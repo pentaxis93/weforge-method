@@ -1,7 +1,7 @@
 # WM-5: Bounded objective orchestration implementation plan
 
 **Status:** Implemented on `workflow` on 2026-09-15 through `/orchestrate WM-5`.
-Tasks 1 and 2 are complete; Task 3's final whole-branch review is in progress.
+Tasks 1 to 3 are complete, including the final whole-branch review.
 The [roadmap](../roadmap.md) records commits, qualification evidence and the
 remaining integration and delivery stages. The decisions below remain the
 rationale; the method skills and their shared contract now define behavior.
@@ -352,12 +352,12 @@ verification evidence; repair only affected definitions/docs if review warrants 
 - [x] Run `python3 methodologies/superpowers/checks/check.py` and
   `git diff --check`. Inspect new repository documentation links separately
   because the method check scans integration Markdown, not all project docs.
-- [ ] Obtain substantive review of the complete coherent method change and
+- [x] Obtain substantive review of the complete coherent method change and
   practice interactions, including authority, payload reachability, checkpoint
   failure paths, ownership limits and both harness artifacts. Use the existing
   review workflow; reuse valid coverage during later converge. Fix justified
   findings and renew only affected checks/review.
-- [ ] Map acceptance 1 to the two fresh-session chains; acceptance 2 to the
+- [x] Map acceptance 1 to the two fresh-session chains; acceptance 2 to the
   judgment cases; acceptance 3 to authority, ownership, interruption, questions
   and inspection artifacts; acceptance 4 to source checks and substantive review.
   Mark implementation complete only when all are met, otherwise record the exact
@@ -383,7 +383,7 @@ review clarified checkpoint phase/association, decision-response handling and
 chain return conditions. No unresolved consequential planning choice remains.
 This is planning self-review, not independent acceptance of unimplemented behavior.
 
-Implementation checkpoint, 2026-09-15: Tasks 1 and 2 are complete on `workflow`;
+Implementation checkpoint, 2026-09-15: Tasks 1 to 3 are complete on `workflow`;
 trials exposed and repaired instruction defects before acceptance. Evidence,
 commits and limits are in the roadmap's WM-5 implementation checkpoint.
 Integration and delivery remain incomplete. Next: `/converge WM-5` (Claude) or

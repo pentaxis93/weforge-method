@@ -30,9 +30,9 @@ WM-5 selection and plan were revised together. Plan-work has now reviewed their
 consistency and made the selected plan actionable. This record
 owns current and earlier work; the design and unit plans remain subordinate.
 
-- Checkpoint: WM-5 implemented on branch `workflow` on 2026-09-15; its final
-  whole-branch review is in progress. See the implementation checkpoint below
-  and the [plan](plans/WM-5.md).
+- Checkpoint: WM-5 implementation complete on branch `workflow` on 2026-09-15;
+  its final whole-branch review found no blocking issues. See the
+  implementation checkpoint below and the [plan](plans/WM-5.md).
 - Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
   WM-5 is implemented on the branch; WM-6 and WM-7 remain future scope.
 - Integration, installation and delivery of the upgrade: not started.
@@ -86,7 +86,7 @@ historical units, with their IDs, plans and evidence preserved below.
 
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
-| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | implemented on `workflow`; final review in progress; not integrated | none for implementation; integration, installation and WM-7 delivery pending | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
+| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | implemented and reviewed on `workflow`; not integrated | none for implementation; integration, installation and WM-7 delivery pending | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | future; needs decomposition when selected | WM-5 contract and behavior | [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
 | WM-7 | Babbie users receive the accepted coherent distribution and a qualified multi-unit journey through verified shipping | WM-5, WM-6 | future; needs decomposition when selected | accepted runtime and both adapters | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
@@ -258,7 +258,11 @@ profile installation and delivery were not performed.
   commands is unverified. No runner, exclusion or runtime-safety claim follows
   from instructions.
 
-Final review: in progress (Sol/high, whole branch from `1fd6175`).
+Final review: a read-only Sol/high (`gpt-5.6-sol`) Codex review of the whole
+branch `1fd6175..aed933d` found no Critical or Important issues and judged the
+change ready for integration review under `/converge`. Its one Minor finding,
+this record still describing the review as in progress, is resolved by this
+update. All four acceptance conditions are met; implementation is complete.
 
 Next: `/converge WM-5` (Claude), `$converge WM-5` (Codex). Integration,
 installation and delivery remain separately recorded stages.

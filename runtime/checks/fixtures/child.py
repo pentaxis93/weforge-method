@@ -110,7 +110,8 @@ class Child:
         identity = barrier["identity"] or {}
         append(step["path"], dict(self.base("barrier"), barrier_state=barrier["state"],
                                   barrier_pid=identity.get("pid"),
-                                  barrier_start_time=identity.get("start_time")))
+                                  barrier_start_time=identity.get("start_time"),
+                                  barrier_deadline=barrier.get("deadline")))
 
     def step_submit(self, step):
         result = self.result(step)

@@ -63,6 +63,18 @@ GROUP = textwrap.dedent("""\
         time.sleep(60)
 """)
 
+# Start a GROUP leader in a new session from a launcher that reports the leader's pid
+# and start time while it is still the leader's parent, then exits: the group is
+# orphaned (reparented away from the test), as after a supervisor's death.
+ORPHAN = textwrap.dedent("""\
+    import subprocess, sys
+    leader = subprocess.Popen([sys.executable, "-I", "-S", "-c", *sys.argv[1:]],
+                              start_new_session=True, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    fields = open(f"/proc/{leader.pid}/stat").read().rsplit(")", 1)[1].split()
+    print(leader.pid, fields[19], flush=True)
+""")
+
 REGISTER = textwrap.dedent("""\
     import json, os, sys
     sys.dont_write_bytecode = True
@@ -125,8 +137,8 @@ def sha256(data):
 class ProcessCase(StateCase):
     """StateCase plus test-owned processes cleaned up by identity."""
 
-    def track(self, pid):
-        start = start_time(pid)
+    def track(self, pid, start=None):
+        start = start_time(pid) if start is None else start
 
         def cleanup():
             try:
@@ -162,6 +174,20 @@ class ProcessCase(StateCase):
         member = int(wait_until(lambda: pidfile.exists() and pidfile.read_text(), what="member"))
         self.track(member)
         return leader, identity, member
+
+    def orphan_group(self, *, ignore_term, leader_exits=False):
+        """An orphaned GROUP: identity of its leader and the member's pid."""
+        pidfile = self.tmp / f"member-{uuid.uuid4().hex}.pid"
+        launcher = subprocess.run([PY, "-I", "-S", "-c", ORPHAN, GROUP, str(pidfile),
+                                   "1" if ignore_term else "0", "1" if leader_exits else "0"],
+                                  capture_output=True, text=True, timeout=DEADLINE,
+                                  stdin=subprocess.DEVNULL)
+        pid, start = map(int, launcher.stdout.split())
+        self.track(pid, start)
+        identity = ownership.Identity(ownership.boot_id(), pid, start, pid, pid)
+        member = int(wait_until(lambda: pidfile.exists() and pidfile.read_text(), what="member"))
+        self.track(member)
+        return identity, member
 
     def hold(self, path):
         holder = self.spawn([PY, "-I", "-S", "-c", HOLD_LOCK, str(path)], stdin=subprocess.PIPE,
@@ -403,10 +429,22 @@ class BarrierTests(ProcessCase):
                dict(base, state="registered"), dict(base, extra=1), dict(base, identity={"pid": 1}),
                dict(worker, state="registered"), dict(worker, state="launched", identity=identity),
                dict(base, id="../escape")]
+        launched = dict(base, state="launched", identity=identity)
+        deadline = {"monotonic": time.monotonic() + 900, "grace_seconds": 5}
+        bad += [dict(base, deadline=deadline), dict(worker, deadline=deadline),
+                dict(launched, deadline={"monotonic": -1, "grace_seconds": 5}),
+                dict(launched, deadline={"monotonic": 10}),
+                dict(launched, deadline={"monotonic": 10, "grace_seconds": 0}),
+                dict(launched, deadline={"monotonic": 10, "grace_seconds": float("inf")}),
+                dict(launched, deadline={**deadline, "clock": "realtime"}),
+                dict(launched, deadline=900)]
         for doc in bad:
             with self.subTest(doc=doc), self.assertRaises(protocol.ProtocolError):
                 ownership.write_barrier(self.body, doc)
-        ownership.write_barrier(self.body, dict(base, state="launched", identity=identity))
+        self.assertIsNone(base["deadline"])
+        ownership.write_barrier(self.body, dict(launched, deadline=deadline))
+        self.assertEqual(ownership.read_barrier(self.body, base["id"])["deadline"], deadline)
+        ownership.write_barrier(self.body, launched)
         self.assertEqual(ownership.read_barrier(self.body, base["id"])["state"], "launched")
         path = Path(self.body.dir, "barriers", f"{base['id']}.json")
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
@@ -481,6 +519,79 @@ class BarrierTests(ProcessCase):
             path.unlink()
         (directory / f".tmp.{uuid.uuid4()}.json.abc").write_text("{")
         self.assertEqual(ownership.list_barriers(self.body), [])
+
+
+class OrphanTerminationTests(ProcessCase):
+    """Cold-path termination signals verified members individually through pidfds."""
+
+    def test_member_surviving_its_terminated_leader_is_killed_through_its_pidfd(self):
+        identity, member = self.orphan_group(ignore_term=True)
+        observation = ownership.terminate_orphan(identity, grace=0.3)
+        self.assertEqual(observation.state, "exited", observation)
+        self.assertEqual(observation.signals, ["SIGTERM", "SIGKILL"])
+        self.assertTrue(gone(identity.pid))
+        wait_until(lambda: gone(member), what="member exit")
+
+    def test_identity_mismatch_signals_nothing(self):
+        identity, member = self.orphan_group(ignore_term=False)
+        for wrong in (dataclasses.replace(identity, start_time=identity.start_time + 1),
+                      dataclasses.replace(identity, boot_id=str(uuid.uuid4()))):
+            with self.subTest(wrong=wrong):
+                observation = ownership.terminate_orphan(wrong, grace=0.2)
+                self.assertEqual(observation.signals, [])
+                self.assertFalse(gone(identity.pid))
+                self.assertFalse(gone(member))
+
+    def test_leader_gone_with_surviving_member_is_never_signalled(self):
+        leader, identity, member = self.group(ignore_term=False, leader_exits=True)
+        self.assertEqual(leader.wait(timeout=DEADLINE), 0)
+        observation = ownership.terminate_orphan(identity, grace=0.2)
+        self.assertEqual((observation.state, observation.signals), ("unknown", []))
+        self.assertFalse(gone(member))
+
+    def test_a_candidate_is_checked_again_after_its_pidfd_is_opened(self):
+        identity, member = self.orphan_group(ignore_term=False)
+        bystander = self.sleeper()
+        real_stat, calls = ownership._stat, []
+
+        def stat(pid):
+            info = real_stat(pid)
+            if pid == bystander.pid and info is not None and not calls:
+                calls.append(pid)  # a group member at scan time, then another process
+                return dataclasses.replace(info, pgid=identity.pgid, sid=identity.sid)
+            return info
+        with mock.patch("runtime.ownership._stat", side_effect=stat):
+            observation = ownership.terminate_orphan(identity, grace=0.3)
+        self.assertEqual(calls, [bystander.pid])
+        self.assertEqual(observation.state, "exited")
+        self.assertIsNone(bystander.poll())
+        wait_until(lambda: gone(member), what="member exit")
+
+    def barrier(self, identity, deadline):
+        return ownership.write_barrier(self.body, dict(
+            ownership.new_barrier("coordinator", run_id=self.run.run_id,
+                                  invocation_id=str(uuid.uuid4())),
+            state="launched", identity=identity.to_json(), deadline=deadline))
+
+    def test_resolution_terminates_only_groups_past_their_deadline_and_grace(self):
+        early, early_member = self.orphan_group(ignore_term=True)
+        waiting = self.barrier(early, {"monotonic": time.monotonic() + 60, "grace_seconds": 0.2})
+        late, late_member = self.orphan_group(ignore_term=True)
+        expired = self.barrier(late, {"monotonic": time.monotonic() - 1, "grace_seconds": 0.2})
+        resolution = ownership.resolve_barriers(self.body)
+        [blocked] = resolution.blocked
+        self.assertEqual(blocked["barrier"]["id"], waiting["id"])
+        self.assertIn("deadline", blocked["required"])
+        self.assertFalse(gone(early.pid) or gone(early_member))
+        [settled] = resolution.settled
+        self.assertEqual(settled["id"], expired["id"])
+        self.assertEqual(settled["settlement"]["basis"], "deadline-terminated")
+        self.assertIn("SIGKILL", settled["settlement"]["detail"])
+        wait_until(lambda: gone(late_member), what="member exit")
+        self.assertTrue(gone(late.pid))
+        passed = ownership.write_barrier(self.body, dict(
+            waiting, deadline={"monotonic": time.monotonic() - 1, "grace_seconds": 0.2}))
+        self.assertIn("has passed", ownership.required_observation(self.body, passed))
 
 
 class NativeWorkerTests(ProcessCase):

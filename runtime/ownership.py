@@ -15,6 +15,10 @@ A barrier records a coordinator, managed worker or native worker before it can
 act. A free kernel lock never clears one: only a definite observation (the gate
 was never released, or the recorded process group is gone) or handle-specific
 terminal evidence settles it. Observation errors are `unknown`, never `exited`.
+A launched process barrier also records its supervised deadline (CLOCK_MONOTONIC
+on the recorded boot) and termination grace. On the cold path, an orphaned group
+whose verified leader is still present after that deadline plus grace is
+terminated through per-process pidfds (terminate_orphan); before it, it blocks.
 
 Enforcement targets Linux on a local filesystem with flock and readable /proc.
 """
@@ -25,7 +29,9 @@ import fcntl
 import hashlib
 import os
 from pathlib import Path
+import math
 import re
+import select
 import signal
 import stat
 import subprocess
@@ -412,6 +418,125 @@ def terminate_group(identity: Identity, grace: float,
     return observation
 
 
+# Cold-path termination through pidfds ----------------------------------------
+
+def _open_pidfd(pid: int) -> int | None:
+    try:
+        return os.pidfd_open(pid)
+    except ProcessLookupError:
+        return None
+
+
+def _reaped(fd: int) -> bool:
+    """The pidfd's process has been reaped, so its pid (and group ID) may be reused."""
+    try:
+        signal.pidfd_send_signal(fd, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def _exited(fd: int) -> bool:
+    """The pidfd's process has terminated (a zombie included): the pidfd polls readable."""
+    return bool(select.select([fd], [], [], 0)[0])
+
+
+def _send(fd: int, sig: int) -> None:
+    try:
+        signal.pidfd_send_signal(fd, sig)
+    except ProcessLookupError:
+        pass
+
+
+def _leader_holds(identity: Identity, fd: int) -> bool:
+    """`fd` names the recorded leader, which is not yet reaped.
+
+    The recorded leader started before `fd` was opened, so a stat that matches
+    its start time, group and session after opening proves the pidfd names it;
+    while it is unreaped its pid, process group and session cannot be reused.
+    """
+    if boot_id() != identity.boot_id:
+        return False
+    info = _stat(identity.pid)
+    if info is None or (info.start_time, info.pgid, info.sid) != (
+            identity.start_time, identity.pgid, identity.sid):
+        return False
+    return not _reaped(fd)
+
+
+def _admit_members(identity: Identity, leader: int, held: dict) -> list:
+    """Hold verified pidfds for group members not yet held; returns the new ones.
+
+    A candidate is checked again after its pidfd is opened, then the leader is
+    confirmed unreaped: the member was in the recorded group while that group
+    could not have been reused.
+    """
+    admitted = []
+    for pid in _proc_pids():
+        if pid == identity.pid or pid in held:
+            continue
+        info = _stat(pid)
+        if info is None or info.state == "Z" or (info.pgid, info.sid) != (identity.pgid,
+                                                                         identity.sid):
+            continue
+        fd = _open_pidfd(pid)
+        if fd is None:
+            continue
+        info = _stat(pid)
+        if (info is None or (info.pgid, info.sid) != (identity.pgid, identity.sid)
+                or not _leader_holds(identity, leader)):
+            os.close(fd)
+            continue
+        held[pid] = fd
+        admitted.append(fd)
+    return admitted
+
+
+def terminate_orphan(identity: Identity, grace: float,
+                     kill_wait: float = KILL_WAIT_SECONDS) -> GroupObservation:
+    """TERM, then KILL after `grace`, an orphaned recorded group (cold path).
+
+    No parent holds an orphan's leader unreaped, so a killpg after verifying the
+    leader could reach a reused group. Each process is signalled through its own
+    pidfd instead, verified after opening (see _leader_holds, _admit_members).
+    Nothing is signalled unless the leader is verified. Members verified while
+    the leader held the group stay held, so they are killed even after the
+    leader has exited and been reaped; members that appear once the leader is
+    gone cannot be verified and leave the group `unknown`.
+    """
+    sent, held = [], {}
+    leader = None
+    try:
+        leader = _open_pidfd(identity.pid)
+        if leader is None or not _leader_holds(identity, leader):
+            observation = observe_group(identity)
+            observation.signals = []
+            return observation
+        held[identity.pid] = leader
+        for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, kill_wait)):
+            _admit_members(identity, leader, held)
+            targets = [fd for fd in held.values() if not _exited(fd)]
+            if not targets:
+                break
+            for fd in targets:
+                _send(fd, sig)
+            sent.append(sig.name)
+            end = time.monotonic() + wait
+            while not all(_exited(fd) for fd in held.values()) and time.monotonic() < end:
+                time.sleep(POLL_SECONDS * 2)
+                for fd in _admit_members(identity, leader, held):
+                    _send(fd, sig)
+    except (OSError, ObservationError) as exc:
+        return GroupObservation("unknown", f"process observation failed during termination: "
+                                f"{exc}", signals=sent)
+    finally:
+        for fd in {*held.values(), *([leader] if leader is not None else [])}:
+            os.close(fd)
+    observation = observe_group(identity)
+    observation.signals = sent
+    return observation
+
+
 # Barriers ------------------------------------------------------------------
 
 BARRIER_TYPES = ("coordinator", "managed-worker", "native-worker")
@@ -419,8 +544,9 @@ BARRIER_STATES = {"coordinator": ("pending", "launched", "settled"),
                   "managed-worker": ("pending", "launched", "settled"),
                   "native-worker": ("pending", "registered", "settled")}
 BARRIER_FIELDS = ("schema_version", "id", "type", "run_id", "invocation_id", "state", "identity",
-                  "harness", "handle", "description", "settlement")
-SETTLEMENT_BASES = ("never-released", "observed-exit", "spawn-failed", "evidence")
+                  "deadline", "harness", "handle", "description", "settlement")
+SETTLEMENT_BASES = ("never-released", "observed-exit", "deadline-terminated", "spawn-failed",
+                    "evidence")
 SETTLEMENT_TEXT = ("terminal_status", "observed_by", "observation", "evidence_sha256", "source",
                    "observation_limits")
 TERMINAL_STATUSES = ("completed", "failed", "cancelled", "killed")
@@ -452,6 +578,14 @@ def _settlement(value) -> dict:
     return value
 
 
+def _deadline(value) -> dict:
+    protocol.require_fields(value, "barrier.deadline", ("monotonic", "grace_seconds"))
+    if not protocol.finite_number(value["monotonic"]) or value["monotonic"] < 0:
+        fail("barrier.deadline.monotonic must be a nonnegative finite CLOCK_MONOTONIC time")
+    protocol.require_seconds(value["grace_seconds"], "barrier.deadline.grace_seconds")
+    return value
+
+
 def validate_barrier(obj) -> dict:
     protocol.require_fields(obj, "barrier", BARRIER_FIELDS)
     protocol.require_version(obj["schema_version"], "barrier.schema_version")
@@ -470,6 +604,10 @@ def validate_barrier(obj) -> dict:
         Identity.from_json(obj["identity"], "barrier.identity")
     if current == "launched" and obj["identity"] is None:
         fail("a launched barrier records the process identity")
+    if obj["deadline"] is not None:
+        if obj["identity"] is None:
+            fail("a barrier records a deadline only with its process identity")
+        _deadline(obj["deadline"])
     if current == "pending" and (obj["identity"] is not None or obj["handle"] is not None):
         fail("a pending barrier has no identity or handle yet")
     for key in ("harness", "handle", "description"):
@@ -489,8 +627,27 @@ def new_barrier(kind: str, *, run_id: str, invocation_id: str, harness: str | No
                 description: str | None = None) -> dict:
     return {"schema_version": 1, "type": kind, "run_id": run_id, "invocation_id": invocation_id,
             "id": invocation_id if kind == "coordinator" else str(uuid.uuid4()),
-            "state": "pending", "identity": None, "harness": harness, "handle": None,
-            "description": description, "settlement": None}
+            "state": "pending", "identity": None, "deadline": None, "harness": harness,
+            "handle": None, "description": description, "settlement": None}
+
+
+def process_deadline(deadline: float, grace: float) -> dict:
+    """A barrier deadline: CLOCK_MONOTONIC time on the recorded boot, plus the grace."""
+    return {"monotonic": deadline, "grace_seconds": grace}
+
+
+def deadline_remaining(doc: Mapping) -> float | None:
+    """Seconds until a process barrier's recorded deadline plus grace passes on this
+    boot; None without a recorded deadline or when the boot cannot be compared."""
+    deadline, identity = doc["deadline"], doc["identity"]
+    if deadline is None or identity is None:
+        return None
+    try:
+        if boot_id() != identity["boot_id"]:
+            return None
+    except OSError:
+        return None
+    return deadline["monotonic"] + deadline["grace_seconds"] - time.monotonic()
 
 
 def barriers_dir(body: state.Body) -> Path:
@@ -578,9 +735,19 @@ def required_observation(body: state.Body, doc: Mapping) -> str:
         return (f"No process identity is recorded for {doc['type']} {doc['id']}: its gate was "
                 "never released, so it could not execute; the next start or resume settles it as "
                 "never-released once no live supervisor holds the body")
-    return (f"Wait until process group {identity['pgid']} (leader pid {identity['pid']}, start "
-            f"time {identity['start_time']}, boot {identity['boot_id']}) has no members, or "
-            "terminate it, then retry")
+    group = (f"process group {identity['pgid']} (leader pid {identity['pid']}, start time "
+             f"{identity['start_time']}, boot {identity['boot_id']})")
+    remaining = deadline_remaining(doc)
+    if remaining is None:
+        return f"Wait until {group} has no members, or terminate it, then retry"
+    if remaining > 0:
+        return (f"Wait until {group} has no members, then retry; its recorded deadline plus grace "
+                f"passes in about {math.ceil(remaining)} seconds, after which the next start or "
+                "resume terminates it (TERM, then KILL) without invoking a model")
+    return (f"The recorded deadline plus grace of {group} has passed: the next start or resume "
+            "terminates it (TERM, then KILL) without invoking a model while its leader is "
+            "verified; members left after their leader is gone cannot be verified, so wait until "
+            "they exit or terminate them, then retry")
 
 
 @dataclass
@@ -592,7 +759,9 @@ class Resolution:
 def resolve_barriers(body: state.Body) -> Resolution:
     """Settle barriers whose ownership is definitely over; report the rest.
 
-    Callers hold the body lock. Pure local observation: no model or task effect.
+    Callers hold the body lock and no live supervision covers these barriers.
+    A group still present after its recorded deadline plus grace is terminated
+    (terminate_orphan). Local observation and cleanup only: no model or task effect.
     """
     resolution = Resolution()
     for doc in unresolved(body):
@@ -608,7 +777,16 @@ def resolve_barriers(body: state.Body) -> Resolution:
                 body, doc, "never-released", "No identity was recorded, so the gate was never "
                 "released and the process could not execute"))
             continue
-        observation = observe_group(Identity.from_json(doc["identity"]))
+        identity = Identity.from_json(doc["identity"])
+        observation = observe_group(identity)
+        remaining = deadline_remaining(doc)
+        if observation.state == "alive" and remaining is not None and remaining <= 0:
+            observation = terminate_orphan(identity, doc["deadline"]["grace_seconds"])
+            if observation.state == "exited" and observation.signals:
+                resolution.settled.append(settle(
+                    body, doc, "deadline-terminated", "Terminated after its recorded deadline "
+                    f"plus grace passed ({', '.join(observation.signals)}): {observation.detail}"))
+                continue
         if observation.state == "exited":
             resolution.settled.append(settle(body, doc, "observed-exit", observation.detail))
         else:

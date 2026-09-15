@@ -214,6 +214,10 @@ class GatedLaunchTests(RunnerCase):
         self.assertEqual((line["barrier_pid"], line["barrier_start_time"]),
                          (line["pid"], line["start_time"]))
         self.assertEqual((line["pgid"], line["sid"]), (line["pid"], line["pid"]))
+        deadline = line["barrier_deadline"]
+        self.assertEqual(deadline["grace_seconds"], self.LIMITS["grace_seconds"])
+        self.assertLess(deadline["monotonic"] - line["mono"], 900)
+        self.assertGreater(deadline["monotonic"] - line["mono"], 900 - DEADLINE)
 
     def assert_cold_failure(self, basis):
         [barrier] = [doc for doc in ownership.list_barriers(self.body()) if doc["type"] == "coordinator"]
@@ -787,6 +791,9 @@ class WorkerTests(RunnerCase):
         barrier = ownership.read_barrier(self.body(), output["worker"])
         self.assertEqual((barrier["type"], barrier["settlement"]["basis"]),
                          ("managed-worker", "observed-exit"))
+        self.assertEqual(barrier["deadline"]["grace_seconds"], self.LIMITS["grace_seconds"])
+        coordinator = ownership.read_barrier(self.body(), entry["invocation_id"])
+        self.assertGreaterEqual(coordinator["deadline"]["monotonic"], barrier["deadline"]["monotonic"])
         self.assertTrue(Path(output["stdout"]).is_relative_to(self.invocation_dir(entry["invocation_id"])))
 
     def test_running_managed_worker_is_terminated_when_its_coordinator_returns(self):

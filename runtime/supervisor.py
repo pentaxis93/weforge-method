@@ -700,10 +700,11 @@ class Segment:
             except ownership.ObservationError as exc:
                 attempt.spawn_error = f"the gated coordinator could not be identified: {exc}"
                 return attempt
-            attempt.barrier = ownership.write_barrier(self.body, dict(
-                barrier, state="launched", identity=identity.to_json()))
-            self._hook("before_release", identity)
             attempt.deadline = time.monotonic() + allowance.invocation_seconds
+            attempt.barrier = ownership.write_barrier(self.body, dict(
+                barrier, state="launched", identity=identity.to_json(),
+                deadline=ownership.process_deadline(attempt.deadline, self.limits["grace_seconds"])))
+            self._hook("before_release", identity)
             attempt.process.release()
             attempt.accepting = True
             self.active = attempt
@@ -980,13 +981,14 @@ class Segment:
                     gated.finish(terminate=False, grace=self.limits["grace_seconds"])
                     ownership.settle(self.body, barrier, "never-released", str(exc))
                     raise Refused("rejected", f"the managed worker could not be identified: {exc}")
-                barrier = ownership.write_barrier(self.body, dict(barrier, state="launched",
-                                                                  identity=identity.to_json()))
+                now = time.monotonic()
+                remaining = attempt.deadline - now
+                deadline = now + min(request.get("seconds", remaining), remaining)
+                barrier = ownership.write_barrier(self.body, dict(
+                    barrier, state="launched", identity=identity.to_json(),
+                    deadline=ownership.process_deadline(deadline, self.limits["grace_seconds"])))
                 gated.release()
-            remaining = attempt.deadline - time.monotonic()
-            worker = ManagedWorker(self, barrier, gated,
-                                   time.monotonic() + min(request.get("seconds", remaining), remaining),
-                                   wake)
+            worker = ManagedWorker(self, barrier, gated, deadline, wake)
             attempt.workers[barrier["id"]] = worker
         ending = worker.wait()
         result = worker.finish(terminate=ending != "exited")

@@ -207,6 +207,7 @@ require_text = _text
 require_uuid = _uuid
 require_path = _path_text
 require_seconds = _seconds
+finite_number = _finite
 
 
 def validate_body(value, where="body") -> str:

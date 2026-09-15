@@ -18,10 +18,10 @@ changing upstream files.
 After accepting intent and selecting the integration in project instructions,
 request one bounded objective advance with `/orchestrate --once [unit-id]` in
 Claude or `$orchestrate --once [unit-id]` in Codex. It selects useful work from
-observed state and returns at a recorded condition. Verified shipping is the
-default endpoint within the supplied scope; request an earlier endpoint when
-needed. An unknown target or unresolved intent becomes a saved question before
-dependent work.
+observed state and returns at a recorded condition. Apply the
+[objective context rule](methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md#objective-context)
+for endpoint carry-forward and the shipping default. An unknown target or
+unresolved intent becomes a saved question before dependent work.
 
 For example, `$orchestrate --once HELP-1; endpoint: verified implementation;
 no publication` requests one advance with an earlier objective endpoint.

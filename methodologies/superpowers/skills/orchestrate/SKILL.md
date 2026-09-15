@@ -28,11 +28,10 @@ the next action; it does not recursively invoke this coordinator.
 ## Advance once
 
 1. Discover accepted spec, supplied scope/constraints, decisions and rationale,
-   requested endpoint and known target through the owning record. Verified
-   shipping is the default endpoint of this explicit objective request unless
-   an earlier endpoint is supplied. Reinvocation preserves the recorded endpoint
-   and constraints; actual restrictions still govern. Carry these inputs into
-   the prepared checkpoint, linking maintained context without a separate
+   requested endpoint and known target through the owning record. Apply the
+   [objective context rule](../weforge-superpowers/references/advance-state.md#objective-context)
+   for carry-forward, endpoint changes and the shipping default. Carry these
+   inputs into the prepared checkpoint with maintained links, without a separate
    approval certificate. Save a question for unsettled intent or target before
    dependent work; independent authorized development may proceed.
 2. Apply the shared contract's bounded conflict observations and reconcile actual

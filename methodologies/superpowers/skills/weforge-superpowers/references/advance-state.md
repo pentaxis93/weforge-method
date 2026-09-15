@@ -6,6 +6,26 @@ explicit, sequential invocation in either harness, not a runner wire schema.
 Unit plans and evidence remain subordinate. Direct practices share the conflict
 observations and replacement procedure without inventing an objective run.
 
+## Objective context
+
+The recorded objective context (accepted spec, supplied scope, constraints,
+endpoint/target and decisions) carries forward to every later invocation of that
+objective until a supplied request changes it. A fresh invocation ID identifies
+another advance under that same context. A later `orchestrate --once` without an
+endpoint continues the recorded objective run.
+
+Verified shipping is the default for an authorized objective run only when
+neither the supplied request nor the owning record provides an endpoint for that
+objective. Changing an endpoint, earlier or later, requires a supplied request
+that says so; record the change and its source. Applicable restrictions still
+govern. An endpoint expressed in prose, such as implementation with passing
+checks and no integration or publication, needs no special field label. If its
+meaning is unresolved, save a question before dependent work.
+
+A replacement checkpoint carries this objective context forward verbatim or by
+link, without reinterpreting it from the new invocation. Reconcile progress and
+evidence against that context to determine the result.
+
 ## Observe before writing
 
 Read the existing checkpoint, relevant Git status/diffs and available status of
@@ -199,6 +219,8 @@ record public/docs/work.md; checkpoint trial-20260915T120000Z-a81f-02;
 evidence public/docs/plans/HELP-1.md`.
 
 Use `/orchestrate --once HELP-1` for the same manual continuation in Claude.
+When a later invocation verifies implementation, this example's recorded endpoint
+is satisfied and its result is `fulfilled`.
 A subsequent request can supply `$orchestrate --once HELP-1; answer Q-1: keep
 the existing output format` in Codex, or `/orchestrate --once HELP-1; answer Q-1:
 keep the existing output format` in Claude. Apply the supplied request's scope

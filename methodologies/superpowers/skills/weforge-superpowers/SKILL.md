@@ -34,11 +34,12 @@ available independently and included in converge.
 
 Explicit `/orchestrate --once [unit-id]` (Claude) or
 `$orchestrate --once [unit-id]` (Codex) selects one bounded objective advance.
-Verified shipping is its default endpoint within the supplied scope; an earlier
-requested endpoint takes precedence. Direct practices retain their documented
-scope. Handoffs name a next action; they neither recursively invoke the outer
-coordinator nor expand authority. Practices composed in an advance return to its
-assignment and return condition. Converge retains its review/repair lifecycle.
+Apply the [objective context rule](references/advance-state.md#objective-context)
+for endpoint carry-forward and the shipping default. Direct practices retain
+their documented scope. Handoffs name a next action; they neither recursively
+invoke the outer coordinator nor expand authority. Practices composed in an
+advance return to its assignment and return condition. Converge retains its
+review/repair lifecycle.
 
 ## 2. Selected scope
 

@@ -43,9 +43,8 @@ Scope, planning, implementation, preparation, review, integration, delivery and
 recovery are available according to need; a small settled change can combine
 practices within its return condition.
 
-Verified shipping is the default endpoint of this explicit objective request,
-within the supplied scope and applicable restrictions. An earlier requested
-endpoint takes precedence. For example:
+Apply the [objective context rule](skills/weforge-superpowers/references/advance-state.md#objective-context)
+for endpoint carry-forward, changes and the shipping default. For example:
 
 | Request | Claude Code | Codex |
 |---|---|---|
@@ -53,8 +52,7 @@ endpoint takes precedence. For example:
 | Continue that objective in a fresh context | `/orchestrate --once HELP-1` | `$orchestrate --once HELP-1` |
 | Supply a saved decision answer | `/orchestrate --once HELP-1; answer Q-1: keep the existing output format` | `$orchestrate --once HELP-1; answer Q-1: keep the existing output format` |
 
-The next invocation preserves the recorded endpoint and constraints. Unknown
-intent or target needs a saved decision before dependent work; independent
+Unknown intent or target needs a saved decision before dependent work; independent
 authorized development can proceed. Callers and decision participants can be
 humans, agents or programs. Requirements and revisable mechanisms differ by
 contract role and rationale, not authorship; no identity attestation is required.

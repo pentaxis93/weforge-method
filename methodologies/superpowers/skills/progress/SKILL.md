@@ -18,7 +18,7 @@ Do not invent completion from a plan checkbox, passing branch test or absent dif
 
 Report concisely:
 
-- Objective and selected stable unit ID, with the authoritative record link.
+- Objective, carried endpoint and selected stable unit ID, with the record link.
 - Planned, implemented, integrated and shipped facts with evidence or uncertainty.
 - Current invocation/checkpoint IDs, phase, assignment and return condition when
   present. Check the block's matching completion marker; report missing markers
@@ -34,7 +34,9 @@ Report concisely:
   target, required decision answer or bounded recovery observation.
 
 For an objective advance, interpret the checkpoint using the policy's
-[advance state contract](../weforge-superpowers/references/advance-state.md).
+[advance state contract](../weforge-superpowers/references/advance-state.md#objective-context).
+If evidence verifies the carried endpoint, report completion; the next status
+command is `/progress` or `$progress`.
 An actionable continuation uses `/orchestrate --once <id>` in Claude or
 `$orchestrate --once <id>` in Codex. If a saved question or specific conflict
 prevents it, give the answer/handoff or status observation needed first. Missing

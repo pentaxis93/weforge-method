@@ -574,6 +574,10 @@ def required_observation(body: state.Body, doc: Mapping) -> str:
         return (f"Run {settle_cmd} with the terminal status of {doc['harness']} handle "
                 f"{doc['handle']} observed through the harness")
     identity = doc["identity"]
+    if identity is None:
+        return (f"No process identity is recorded for {doc['type']} {doc['id']}: its gate was "
+                "never released, so it could not execute; the next start or resume settles it as "
+                "never-released once no live supervisor holds the body")
     return (f"Wait until process group {identity['pgid']} (leader pid {identity['pid']}, start "
             f"time {identity['start_time']}, boot {identity['boot_id']}) has no members, or "
             "terminate it, then retry")

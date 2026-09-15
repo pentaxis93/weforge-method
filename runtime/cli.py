@@ -137,6 +137,15 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
             raise Failure(EXIT_UNRESOLVED, "unreadable-state", str(exc),
                           "Preserve the operational directory for diagnosis; no runner command "
                           "repairs committed records") from None
+        except state.StateError as exc:
+            raise Failure(EXIT_UNRESOLVED, "unreadable-state", str(exc),
+                          "Check the operational path named in the reason and preserve the "
+                          "operational directory for diagnosis; no runner command repairs "
+                          "operational state") from None
+        except control.ControlError as exc:
+            raise Failure(EXIT_UNRESOLVED, "no-response", str(exc),
+                          "The supervisor's outcome for this request is unknown; inspect the run "
+                          "before retrying") from None
         except OSError as exc:
             raise Failure(EXIT_UNRESOLVED, "unreadable-state",
                           f"operational state could not be accessed: {type(exc).__name__}: {exc}",
@@ -402,6 +411,12 @@ def _invocation_context(path: str):
     return invocation, body, run
 
 
+def _no_response(invocation_id: str, action: str, exc: Exception, detail: str) -> Failure:
+    return Failure(EXIT_UNRESOLVED, "no-response",
+                   f"The supervisor of invocation {invocation_id} did not answer the {action}: {exc}",
+                   f"Its outcome is unknown; inspect the body's barriers before retrying ({detail})")
+
+
 def _ask(invocation, message: dict, timeout: float) -> dict:
     return control.request(invocation.control_socket, dict(message, schema_version=1), timeout)
 
@@ -450,6 +465,9 @@ def _worker(args, program: str) -> int:
                           f"no live supervisor holds invocation {inv_id}; managed workers launch "
                           "only under the active invocation", "Launch workers from the active "
                           "coordinator") from None
+        except control.ControlError as exc:
+            raise _no_response(inv_id, "worker launch", exc, "a launched managed worker stays an "
+                               "ownership barrier until its group is observed gone") from None
         fields = {key: response.get(key) for key in ("worker", "ending", "returncode", "group",
                                                      "signals", "overflow", "stdout", "stderr")}
         return _answer("worker launch", response, "worker-exited" if response.get("ending") ==
@@ -472,6 +490,9 @@ def _worker(args, program: str) -> int:
                 body, run.run_id, inv_id, handle))
             response = {"ok": True, "reason": "handle attached without a live supervisor",
                         "worker": barrier["id"], "state": barrier["state"]}
+        except control.ControlError as exc:
+            raise _no_response(inv_id, "worker registration", exc, "the handle may or may not be "
+                               "recorded") from None
         return _answer("worker register", response,
                        "reserved" if response.get("state") == "pending" else "registered",
                        worker=response.get("worker"), state=response.get("state"))
@@ -490,6 +511,9 @@ def _worker(args, program: str) -> int:
             body, inv_id, args.worker, evidence, source))
         response = {"ok": True, "reason": "native handle settled from terminal evidence without a "
                     "live supervisor", "worker": barrier["id"], "state": barrier["state"]}
+    except control.ControlError as exc:
+        raise _no_response(inv_id, "worker settlement", exc, "the handle may or may not be "
+                           "settled") from None
     return _answer("worker settle", response, "settled", worker=response.get("worker"),
                    state=response.get("state"))
 

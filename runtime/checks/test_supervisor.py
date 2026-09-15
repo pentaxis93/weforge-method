@@ -15,11 +15,13 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 import threading
 import time
 import unittest
+from unittest import mock
 import uuid
 
 sys.dont_write_bytecode = True
@@ -223,6 +225,10 @@ class GatedLaunchTests(RunnerCase):
         self.assertEqual(self.lines(), [])
         [reservation] = self.entries("reservation")
         self.assertEqual(self.entries("receipt"), [])
+        code, report = self.cli("inspect", "--workspace", self.ws, "--body", "HELP", "--json")
+        self.assertEqual(code, 0, report)
+        self.assertEqual([item["barrier"]["id"] for item in report["barriers"]], [barrier["id"]])
+        self.assertTrue(report["barriers"][0]["required"])
         code, doc = self.resume([[launched(self.log()), submit("fulfilled")]])
         self.assertEqual(code, 5, doc)
         self.assertRegex(doc["next_action"], "reconcil")
@@ -612,6 +618,100 @@ class ColdBarrierTests(RunnerCase):
         self.assertIsNone(sleeper.poll())
         self.assertEqual(ownership.read_barrier(self.body(), live["id"])["settlement"]["basis"],
                          "observed-exit")
+
+
+class GroupNotGoneTests(RunnerCase):
+    def test_a_result_is_not_usable_while_the_recorded_group_is_not_gone(self):
+        for index, group in enumerate(("unknown", "alive")):
+            with self.subTest(group=group):
+                body, record = f"GROUP{index}", f"public/docs/group{index}.md"
+                (self.ws / record).write_text(f"group {index}\n")
+                request = self.write_request(f"group{index}.json", body=body, record=record)
+                name = f"group{index}"
+                plans = [[launched(self.log(name)), submit("fulfilled")]]
+
+                def survivor(*_, **__):
+                    return ownership.GroupObservation(group, "injected: a surviving member was "
+                                                      "not observed to end", [4242])
+                with mock.patch("runtime.ownership.observe_group", side_effect=survivor), \
+                        mock.patch("runtime.ownership.terminate_group", side_effect=survivor):
+                    code, doc = self.start(plans, request=request)
+                self.assertEqual(code, 3, doc)
+                self.assertEqual(doc["execution_status"], "ownership-blocked")
+                self.assertIsNone(doc["disposition"])
+                [receipt] = self.entries("receipt", body)
+                self.assertEqual(receipt["outcome"], "failed")
+                self.assertRegex(receipt["reason"], "process group did not end")
+                code, doc = self.resume(plans, body=body)
+                self.assertEqual(code, 5, doc)
+                self.assertEqual(len(self.lines(name)), 1)
+
+
+class ErrorContractTests(RunnerCase):
+    def silent_supervisor(self, path, connections):
+        """A listener on the control socket that closes every connection unanswered."""
+        directory = os.open(Path(path).parent, os.O_RDONLY | os.O_DIRECTORY)
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            listener.bind(f"/proc/self/fd/{directory}/{Path(path).name}")
+        finally:
+            os.close(directory)
+        listener.listen(8)
+        listener.settimeout(DEADLINE)
+
+        def serve():
+            for _ in range(connections):
+                try:
+                    conn, _ = listener.accept()
+                except OSError:
+                    return
+                conn.close()
+        thread = threading.Thread(target=serve)
+        thread.start()
+
+        def cleanup():
+            thread.join(DEADLINE)
+            listener.close()
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(path)
+        return cleanup
+
+    def test_unanswered_control_requests_stay_inside_the_exit_contract(self):
+        self.assertEqual(self.start([[launched(self.log()), submit("blocked")]])[0], 0)
+        [line] = self.lines()
+        invocation = self.invocation_dir(line["invocation_id"]) / protocol.INVOCATION_FILE
+        handle, evidence, worker = (self.tmp / name for name in ("handle.json", "evidence.json",
+                                                                 "worker.json"))
+        handle.write_text(json.dumps({"schema_version": 1, "harness": "claude"}))
+        evidence.write_text("{}")
+        worker.write_text(json.dumps({"schema_version": 1, "argv": ["true"]}))
+        cleanup = self.silent_supervisor(Path(self.run_of().dir, protocol.CONTROL_SOCKET), 3)
+        try:
+            for argv in (("launch", "--request", worker), ("register", "--handle", handle),
+                         ("settle", "--worker", str(uuid.uuid4()), "--evidence", evidence)):
+                with self.subTest(action=argv[0]):
+                    code, doc = self.cli("worker", argv[0], "--invocation", invocation, *argv[1:])
+                    self.assertEqual((code, doc["outcome"]), (5, "no-response"), doc)
+                    self.assertTrue(doc["reason"] and doc["next_action"])
+        finally:
+            cleanup()
+
+    def test_lock_path_anomalies_stay_inside_the_exit_contract(self):
+        plans = [[launched(self.log()), submit("blocked")]]
+        self.assertEqual(self.start(plans)[0], 0)
+        run = self.run_of()
+        for path, argv in ((Path(run.dir, ownership.CONTROL_LOCK), ("stop",)),
+                           (Path(run.body.dir, ownership.BODY_LOCK), ("resume",))):
+            with self.subTest(command=argv[0]):
+                path.unlink()
+                path.mkdir(mode=0o700)
+                try:
+                    code, doc = self.cli(*argv, *self.identity_args(), plans=plans)
+                finally:
+                    path.rmdir()
+                self.assertEqual((code, doc["outcome"]), (5, "unreadable-state"), doc)
+                self.assertTrue(doc["reason"] and doc["next_action"])
+        self.assertEqual(len(self.lines()), 1)
 
 
 class WorkerTests(RunnerCase):

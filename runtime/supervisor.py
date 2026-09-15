@@ -796,6 +796,9 @@ class Segment:
         if ending == "output-limit":
             return None, (f"the {result['overflow_stream']} output limit of "
                           f"{self.limits['output_stream_bytes']} bytes was exceeded")
+        if result["group"] != "exited":
+            return None, (f"the process group did not end ({result['group']}: {result['detail']}); "
+                          "a result is usable only once the whole recorded group is gone")
         data = state.read_committed(attempt.invocation.result_path)
         if data is None:
             return None, "the coordinator exited with no associated result"

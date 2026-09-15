@@ -19,7 +19,7 @@ from unittest import mock
 import uuid
 
 sys.dont_write_bytecode = True
-from test_runtime import ROOT, StateCase  # noqa: E402
+from test_runtime import ROOT, StateCase, run_cli  # noqa: E402
 from runtime import ownership, protocol, state  # noqa: E402
 
 PY = sys.executable
@@ -410,6 +410,17 @@ class BarrierTests(ProcessCase):
         self.assertEqual(ownership.read_barrier(self.body, base["id"])["state"], "launched")
         path = Path(self.body.dir, "barriers", f"{base['id']}.json")
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_pending_process_barriers_have_a_required_observation_and_inspect(self):
+        pending = [self.barrier(kind) for kind in ("coordinator", "managed-worker")]
+        for doc in pending:
+            self.assertIn("never released", ownership.required_observation(self.body, doc))
+        code, report = run_cli("inspect", "--workspace", str(self.ws), "--body", "HELP", "--json")
+        self.assertEqual(code, 0, report)
+        self.assertEqual({item["barrier"]["id"] for item in report["barriers"]},
+                         {doc["id"] for doc in pending})
+        for item in report["barriers"]:
+            self.assertIn("never released", item["required"])
 
     def test_free_kernel_lock_never_clears_a_barrier(self):
         proc = self.sleeper()

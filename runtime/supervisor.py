@@ -553,8 +553,8 @@ def recover(body: state.Body, program: str = "weforge-run") -> list:
         live = [entry for entry in entries if entry["type"] == "reservation"
                 and state.receipt_for(entries, entry["invocation_id"]) is None]
         status = state.read_status(run)
-        stale = status is not None and status["execution_status"] == "running" and not live
-        if orphans or stale:
+        stale = status is not None and status["execution_status"] == "running"
+        if (orphans or stale) and not live:
             write_status(run, **settled_status(run, program))
     return resolution.blocked
 

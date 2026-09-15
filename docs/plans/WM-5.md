@@ -1,9 +1,9 @@
 # WM-5: Bounded objective orchestration implementation plan
 
-**Status:** Implemented on `workflow` on 2026-09-15 through `/orchestrate WM-5`.
-Tasks 1 to 3 are complete, including the final whole-branch review.
-The [roadmap](../roadmap.md) records commits, qualification evidence and the
-remaining integration and delivery stages. The decisions below remain the
+**Status:** Implemented on 2026-09-15 through `/orchestrate WM-5` and integrated
+into `main` through `/converge WM-5`. Tasks 1 to 3 are complete, including the
+final whole-branch review. The [roadmap](../roadmap.md) records commits,
+qualification and integration evidence and the remaining delivery stage. The decisions below remain the
 rationale; the method skills and their shared contract now define behavior.
 
 > **For implementers:** Enter through
@@ -386,5 +386,5 @@ This is planning self-review, not independent acceptance of unimplemented behavi
 Implementation checkpoint, 2026-09-15: Tasks 1 to 3 are complete on `workflow`;
 trials exposed and repaired instruction defects before acceptance. Evidence,
 commits and limits are in the roadmap's WM-5 implementation checkpoint.
-Integration and delivery remain incomplete. Next: `/converge WM-5` (Claude) or
-`$converge WM-5` (Codex).
+Integration is recorded in the roadmap; installation and delivery remain
+incomplete.

@@ -29,17 +29,19 @@ tied to actual mechanisms; the spec, WM-5 selection and plan were revised
 together. This record owns current and earlier work; the design and unit plans
 remain subordinate.
 
-- Checkpoint: WM-5 implementation complete on branch `workflow` on 2026-09-15;
-  its final whole-branch review found no blocking issues. See the
-  implementation checkpoint below and the [plan](plans/WM-5.md).
+- Checkpoint: WM-5 integrated into `main` at `d669417` on 2026-09-15 through
+  Radicle patch `b3d00cf`; see the
+  [integration record](#wm-5-integration-2026-09-15). Implementation evidence is
+  in the checkpoint below and the [plan](plans/WM-5.md).
 - Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
-  WM-5 is implemented on the branch; WM-6 and WM-7 remain future scope.
-- Integration: in progress under `/converge WM-5`. Installation and delivery of
-  the upgrade: not started.
-- Current request scope: `/converge WM-5`; prepare, review, publish and integrate
-  the selected unit into `main`. Profile installation and deployment are outside
-  this invocation.
-- Next action: `/converge WM-5` (Claude), `$converge WM-5` (Codex).
+  WM-5 is integrated; WM-6 and WM-7 remain future scope.
+- Integration: verified for WM-5. Installation and delivery of the upgrade: not
+  started; they belong to WM-7 after WM-6.
+- Last request scope: `/converge WM-5` prepared, reviewed, published and
+  integrated the selected unit into `main`. Profile installation and deployment
+  were outside that invocation.
+- Next action: select and decompose WM-6 with `/scope WM-6` (Claude) or
+  `$scope WM-6` (Codex). Delivery of the coherent distribution waits for WM-7.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -87,7 +89,7 @@ historical units, with their IDs, plans and evidence preserved below.
 
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
-| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | implemented and reviewed on `workflow`; not integrated | none for implementation; integration, installation and WM-7 delivery pending | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
+| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; installation and WM-7 delivery pending | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | future; needs decomposition when selected | WM-5 contract and behavior | [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
 | WM-7 | Babbie users receive the accepted coherent distribution and a qualified multi-unit journey through verified shipping | WM-5, WM-6 | future; needs decomposition when selected | accepted runtime and both adapters | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
@@ -265,8 +267,39 @@ change ready for integration review under `/converge`. Its one Minor finding,
 this record still describing the review as in progress, is resolved by this
 update. All four acceptance conditions are met; implementation is complete.
 
-Next: `/converge WM-5` (Claude), `$converge WM-5` (Codex). Integration,
+Integration is recorded in the [next section](#wm-5-integration-2026-09-15);
 installation and delivery remain separately recorded stages.
+
+### WM-5 integration, 2026-09-15
+
+`/converge WM-5` ran with a Claude Code controller (runtime `claude-opus-5[1m]`).
+It did not install profiles or deploy.
+
+- Preparation: the 12 implementation commits were kept unchanged because this
+  record and the verification evidence cite their exact SHAs. Two commits were
+  added: `6f16389` retained the earlier unknown-delivery-target scenario in the
+  checks guide, and `d669417` replaced stale process narration with current state.
+- Review: an independent read-only Codex review (`gpt-5.6-sol`/high requested
+  and reported, session `01a0a65f-ad3a-7823-bc00-c390a351b78f`) covered
+  `1fd6175..d669417`, focusing on `aed933d..d669417` and its interactions, and
+  found no Critical, Important or Minor issues. It reused the final review of
+  `1fd6175..aed933d` (session `01a0a631-1b10-7851-b8cb-f7c4579cca2f`), whose
+  base and content were unchanged.
+- Publication: Radicle patch and revision
+  `b3d00cfa79a2a14979115a97a087c27a0fcaf9b1` publishes range
+  `1fd617567bce9817dc541a2010bd7d3204097dd0..d6694178e14a4022dd452361a0a2a8c8ae3cf479`.
+  Its diff matched the reviewed range, and it records acceptance with this evidence.
+- Integration: `main` fast-forwarded to
+  `d6694178e14a4022dd452361a0a2a8c8ae3cf479`, preserving the reviewed commits.
+  Fresh checks on the integrated target passed: the method check (8 definitions,
+  42 local links, Codex harness skill with 3 links and resolver behavior),
+  `git diff --check` against `1fd6175`, and 85 repository relative links and
+  anchors. Pushing `main` to local Radicle storage updated the canonical
+  reference to `d669417`, and the patch reads back as merged.
+- Not performed: Babbie repinning, profile installation, fresh installed-skill
+  discovery and delivery. The installed profiles still hold the earlier
+  definitions without `--once`. Next: `/scope WM-6` (Claude), `$scope WM-6`
+  (Codex).
 
 ## Establishment objective and constraints
 

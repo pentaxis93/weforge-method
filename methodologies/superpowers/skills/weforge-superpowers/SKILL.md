@@ -6,9 +6,11 @@ description: Use when a project selects the WeForge Superpowers integration, bef
 # WeForge Superpowers
 
 Project instructions select this integration and require this policy before
-upstream methodology skills. Compose the independently installed
-`superpowers:using-superpowers`; apply these project-selected adaptations when
+upstream methodology skills. Apply these project-selected adaptations when
 upstream prescriptions differ. Procedure stays in each stage's owning skill.
+Load policy → selected practice → applicable independently installed upstream
+practices through the harness's skill mechanism; an injected `using-superpowers`
+satisfies that entry point.
 
 Caller, decision participant, coordinator, reviewer and worker are roles; humans,
 agents or programs may supply them. Apply this interpretation to upstream

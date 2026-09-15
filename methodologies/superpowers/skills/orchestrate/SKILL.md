@@ -31,7 +31,7 @@ the next action; it does not recursively invoke this coordinator.
    requested endpoint and known target through the owning record. Apply the
    [objective context rule](../weforge-superpowers/references/advance-state.md#objective-context)
    for carry-forward, endpoint changes and the shipping default. Carry these
-   inputs into the prepared checkpoint with maintained links, without a separate
+   inputs into the initial checkpoint with maintained links, without a separate
    approval certificate. Save a question for unsettled intent or target before
    dependent work; independent authorized development may proceed.
 2. Apply the shared contract's bounded conflict observations and reconcile actual
@@ -46,11 +46,11 @@ the next action; it does not recursively invoke this coordinator.
    release; recovery for uncertain effects. Keep selected-unit exclusions.
    Combine practices for a small settled change when useful; available future
    work does not justify traversing the whole objective.
-4. Prepare the selected practice's inputs. Record a fresh invocation ID and
-   complete prepared assignment before effects: selected unit, intended advance,
-   scope/exclusions and a concrete return condition, such as an actionable plan
-   or a verified contribution ready for integration. Planning and recovery need
-   no fictitious implementation plan. If discovery requires a new owning record,
+4. Prepare the selected practice's inputs under the shared
+   [assignment bounds](../weforge-superpowers/references/advance-state.md#assignments).
+   Record a fresh invocation ID, selected unit, intended advance, scope/exclusions
+   and return condition using the shared checkpoint phase rules. Planning and
+   recovery need no fictitious implementation plan. If discovery needs a new record,
    use the policy's fallback for this initial checkpoint.
 5. Coordinate the selected practices within that assignment. Use the implementation
    path below when needed; retain converge's review/repair lifecycle. Checkpoint

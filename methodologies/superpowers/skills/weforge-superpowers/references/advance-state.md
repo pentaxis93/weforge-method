@@ -37,10 +37,13 @@ succeeded needs target inspection, not blind repetition.
 
 The caller arranges sequential use. A known active conflicting coordinator or
 worker, or a source record observed to change since read, stops the affected
-write. An identifiable unfinished attempt with a conflicting worker of unresolved
-status needs a bounded status observation or caller handoff before that write
-resumes. Report the handle, available observation, affected action and recovery
-needed. Do not overwrite concurrent changes to record or source.
+write. For a known conflicting worker, a bounded observation permits resumption
+only when it resolves that registered handle, such as its own completion/exit
+record or harness status showing it ended. No matching process, unchanged files,
+a stale log or a missing local session record leaves that handle unresolved.
+If it remains unresolved, return the specific handle, observations and affected
+action to the caller for resolution. Do not overwrite concurrent record or source
+changes.
 
 A stale checkpoint alone does not prove a live writer. Missing global session
 visibility does not block an otherwise actionable advance. First use needs no
@@ -54,12 +57,24 @@ entry, including for direct practices. These instructions implement no lock,
 process termination, automatic continuation or resource accounting. Do not invent
 operational records for a future runner or bypass an existing mechanism.
 
+## Assignments
+
+A supplied return condition bounds selection and the assignment even when the
+objective endpoint is later. Preserve that condition; the coordinator may narrow
+it, but may not replace or widen it. When none is supplied, select a concrete
+condition within the request's authority. A reconciliation-only assignment ends
+after observing and recording actual state; completing discovered work requires
+another invocation. Return at the condition or an earlier decision or blocker.
+
 ## Current checkpoint
 
 An explicit objective advance creates a fresh invocation ID, for example
 `wm5-<UTC timestamp>-<random suffix>`, and checkpoint IDs with sequence suffixes.
-IDs associate artifacts, not authenticated participants. Before assignment
-effects, persist its identity and a complete `Phase: prepared` checkpoint.
+IDs associate artifacts, not authenticated participants. An advance whose only
+effect is its returned checkpoint may write it directly after read-only
+inspection; replacement temporaries are part of that checkpoint write.
+Otherwise persist its identity and a complete `Phase: prepared` checkpoint before
+any other effect, including checks that create files.
 Consequential progress uses the same invocation ID, a new checkpoint ID and
 `Phase: in-progress`; the final checkpoint uses `Phase: returned`.
 Only a returned checkpoint carries the result's final disposition. Phases describe
@@ -72,6 +87,7 @@ labels and surrounding layout may suit the existing record:
 |---|---|
 | Objective context | Accepted spec; supplied request scope and constraints; endpoint/target; decisions and rationale, linking maintained detail |
 | Identity | Invocation ID, checkpoint ID, predecessor ID, workspace and coordinated body |
+| Phase | `prepared`, `in-progress` or `returned`; required independently of work stage |
 | Assignment | Selected unit, intended advance, scope/exclusions and concrete return condition |
 | Observation | Source/base/head or relevant dirty changes, review coverage, checks, integration/delivery readback and uncertainty |
 | Execution observations | Current invocation, available coordinator/worker handles, observed conflicts and actual status visibility |
@@ -86,6 +102,12 @@ existing records need no retroactive receipt. Standalone state can remain inline
 without these invocation fields. A direct practice encountering an unfinished
 advance reconciles it before writing; it does not silently assume its authority.
 
+Before replacing a checkpoint or removing a subordinate workspace, retain in the
+owning record or a maintained linked file the covered base/head, reviewer
+provenance, verdict/findings and check evidence needed for reuse by the next
+invocation. A predecessor ID or worker/reviewer session handle alone is not
+durable evidence. No runner ledger or raw transcript is required.
+
 ## Replace and read back
 
 Apply this sequence to the owning record. Progress never performs it, including
@@ -99,9 +121,9 @@ Stop the sequence on any command failure; report it and reconcile before retryin
 
    ```sh
    advance_record=./docs/roadmap.md # substitute the discovered owning file
-   advance_read=$(mktemp "${advance_record}.read.XXXXXX")
-   cp -p "$advance_record" "$advance_read"
-   cat "$advance_read"
+   advance_read=$(mktemp "${advance_record}.read.XXXXXX") || exit 1
+   cp -p "$advance_record" "$advance_read" || exit 1
+   cat "$advance_read" || exit 1
    ```
 
    An advance block lacking its own matching completion marker is uncertain.
@@ -115,12 +137,19 @@ Stop the sequence on any command failure; report it and reconcile before retryin
    other units and necessary decision/evidence links. For an existing record:
 
    ```sh
-   advance_next=$(mktemp "${advance_record}.next.XXXXXX")
-   cp -p "$advance_read" "$advance_next"
+   advance_next=$(mktemp "${advance_record}.next.XXXXXX") || exit 1
+   cp -p "$advance_read" "$advance_next" || exit 1
    ```
 
    Edit only the replacement. Inspect its full contents and diff against the read
-   snapshot. Verify the intended ID, phase, fields and matching final marker of
+   snapshot (`diff` status 1 means differences; above 1 is failure):
+
+   ```sh
+   cat "$advance_next" || exit 1
+   diff -u "$advance_read" "$advance_next" || [ "$?" -eq 1 ] || exit 1
+   ```
+
+   Verify the intended ID, phase, fields and matching final marker of
    the checkpoint block; do not mistake a marker in an example or another block
    for completion. Direct inline state needs no fabricated marker. Preserve the
    original permissions; for a new record use the project's normal file mode.
@@ -132,13 +161,14 @@ Stop the sequence on any command failure; report it and reconcile before retryin
 
    ```sh
    advance_mode=$(stat -c %a "$advance_read" 2>/dev/null ||
-       stat -f '%OMp%03OLp' "$advance_read")
-   chmod "$advance_mode" "$advance_next"
+       stat -f '%OMp%03OLp' "$advance_read") || exit 1
+   chmod "$advance_mode" "$advance_next" || exit 1
    if [ -f "$advance_record" ] && [ ! -L "$advance_record" ] &&
        cmp -s "$advance_record" "$advance_read"; then
-       mv -f "$advance_next" "$advance_record"
+       mv -f "$advance_next" "$advance_record" || exit 1
    else
        printf '%s\n' 'STOP: source changed or unavailable; reconcile before replacement'
+       exit 1
    fi
    ```
 
@@ -147,17 +177,18 @@ Stop the sequence on any command failure; report it and reconcile before retryin
    one file atomically. The comparison and rename are separate operations: this
    is no concurrency exclusion, power-loss durability or transaction across
    linked files and remote effects. Report any command failure and reconcile.
-4. Read back the authoritative path, checking the intended complete contents and
-   the block's matching checkpoint marker:
+4. Read back the authoritative path, verifying complete contents, invocation and
+   checkpoint IDs, phase and the block's matching completion marker:
 
    ```sh
-   cat "$advance_record"
+   cat "$advance_record" || exit 1
    ```
 
    Only after successful matching readback may a returned checkpoint have an
    associated result. A failed write/readback reports the failure and last known
    checkpoint; do not fabricate success. After successful verification, remove
    only this attempt's disposable snapshot and any owned leftover candidate.
+   A prior attempt's leftover is not this invocation's to delete.
 
 An abandoned temporary file is never authoritative. Retain the last complete
 record, inspect actual effects, and recover from observations. An initial

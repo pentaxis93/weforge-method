@@ -6,8 +6,9 @@ description: Use when the caller invokes converge, optionally naming a Radicle p
 # Converge
 
 Carry the selected contribution through preparation, substantive review,
-publication and verified integration. Invocation authorizes this full workflow,
-including merging and cleanup of safely integrated, owned work. That authority
+publication and verified integration. A direct caller invocation authorizes this
+full workflow, including merging and cleanup of safely integrated, owned work.
+Composed use inherits only the advance's authority and return condition. Authority
 persists across interruptions; do not ask again at publication or present a
 finishing menu. Save a question for the decision participant only when the supplied
 context and local state cannot settle a required decision. Claude uses `/converge`;

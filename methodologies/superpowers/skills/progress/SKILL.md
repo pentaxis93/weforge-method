@@ -7,9 +7,10 @@ description: Use when the caller asks for project progress, an advance checkpoin
 
 Read [weforge-superpowers](../weforge-superpowers/SKILL.md), project instructions
 and the authoritative record. This is read-only: do not create or update records,
-edit files, create temporary files in the repository, start workers, implement,
-publish, integrate or ship. Use read-only observations; do not run checks that
-write artifacts or perform the policy's record replacement procedure.
+edit files, create temporary files, start workers, implement, publish, integrate
+or ship. Inspect Git with `GIT_OPTIONAL_LOCKS=0`. Do not run tests or other checks
+that create files, even outside the repository; suppressing bytecode does not
+make them read-only. Do not perform the policy's record replacement procedure.
 
 Inspect enough source/Git/review/delivery evidence to distinguish recorded status
 from observed facts. Report any mismatch after interruption; do not repair it in

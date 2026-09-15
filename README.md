@@ -13,6 +13,11 @@ integration. Upstream Superpowers remains canonical and independently installed;
 this repository composes its skills and documents local adaptations without
 changing upstream files.
 
+Harness adapters are independent packages. The current
+[Codex adapter](harnesses/codex/README.md) supplies worker launching and a
+temporary, evidence-backed noninteractive plugin-skill compatibility path that
+methodologies can reuse without inheriting Superpowers policy.
+
 Each integration owns its policy, skills, references, documentation and checks.
 Future methodologies can use a different internal structure. Future interfaces
 may expose methodology selection and guided progression; this repository does

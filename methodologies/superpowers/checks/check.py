@@ -3,8 +3,11 @@
 from pathlib import Path
 import json
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+METHOD_ROOT = ROOT.parents[1]
+
 
 def main():
     names = json.loads((ROOT / "skills.json").read_text())
@@ -29,6 +32,23 @@ def main():
             assert (path.parent / target).exists(), f"{path}: missing {target}"
             links += 1
     print(f"Validated {len(names)} skill definitions and {links} local links")
+    harness = METHOD_ROOT / "harnesses/codex"
+    harness_names = json.loads((harness / "skills.json").read_text())
+    assert harness_names == ["codex-worker"]
+    definition = (harness / "skills/codex-worker/SKILL.md").read_text()
+    assert re.search(r"^name: codex-worker$", definition.split("---", 2)[1], re.M)
+    assert 'cd "$worker_worktree"' in definition
+    workaround = (harness / "workarounds/plugin-skills-in-exec.md").read_text()
+    assert all(field in workaround for field in (
+        "Status: active", "Observed Codex version: 0.154.0",
+        "https://github.com/openai/codex/issues/37143",
+        "https://github.com/openai/codex/issues/41842", "Retirement criteria",
+    ))
+    orchestrate = (ROOT / "skills/orchestrate/SKILL.md").read_text()
+    assert "Use codex-worker" in orchestrate
+    assert not (ROOT / "skills/orchestrate/references/codex-runner.md").exists()
+    subprocess.run(["python3", str(harness / "checks/check.py")], check=True)
+    print("Validated Codex harness package and resolver behavior")
 
 if __name__ == "__main__":
     main()

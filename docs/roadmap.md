@@ -20,21 +20,22 @@ shared dispatcher, selection UI, benchmark framework or release matrix.
 | WM-1 | Canonical integration and pinned Babbie consumer | none | integrated; profiles installed | none for source/placement | [Migration](plans/WM-1.md) |
 | WM-2 | Scoped workflow and durable continuation | WM-1 | integrated; profiles installed | Codex upstream catalog qualification | [Workflow](plans/WM-2.md) |
 | WM-3 | Project delivery and recorded release state | WM-2 | integrated; delivery partly verified | Codex upstream catalog qualification | [Shipping](plans/WM-3.md) |
+| WM-4 | Codex harness adapter and transient noninteractive plugin-skill workaround | WM-3 | implementation in progress | none | [Harness compatibility](plans/WM-4.md) |
 
-All requested source changes are implemented, independently reviewed and integrated.
-All eight definitions are installed and discoverable in both harnesses. Full
+All WM-1 through WM-3 source changes are implemented, independently reviewed and
+integrated. Their eight definitions are installed and discoverable in both harnesses. Full
 workflow delivery is not marked shipped: fresh Codex CLI sessions omit upstream
 Superpowers from the actual catalog despite its installed/enabled registration.
 The direct-upstream workflow check succeeds in Claude Code and remains blocked
 in Codex CLI. This is a harness prerequisite, not a reason to change or fork
 upstream or install a competing local methodology.
 
-Next action: from Babbie's checkout, `codex /plugins` to investigate upstream
-catalog availability, then repeat the read-only direct-brainstorming check in a
-fresh Codex session. This is an inspection entry point, not a proven repair.
-After that prerequisite succeeds, resume `$ship Babbie` under existing authority:
-reconcile the already-matching profiles and finish missing discovery verification
-without rebuilding, restarting or blindly reinstalling the release.
+WM-4 corrects the broad blocker recorded below: native subagents and exact
+interactive invocation work; noninteractive plugin injection is affected. Its
+Codex harness adapter keeps that temporary defect out of methodology policy.
+Next action: finish WM-4 source and consumer checks, obtain acceptance of the
+method revision, advance Babbie's pin, then place and qualify all nine skills
+without rebuilding or restarting the controller.
 
 ## Integrated revisions and review
 

@@ -82,8 +82,10 @@ permissions in this session are authoritative. Native dispatch does not require
 an external CLI login.
 
 For a Claude controller needing OpenAI workers, or another harness without a
-suitable native runner, read [external Codex runner](references/codex-runner.md).
-The controller can do work directly where the selected Superpowers skill permits.
+suitable native runner, **REQUIRED SUB-SKILL:** Use codex-worker. Supply the
+selected model and effort, worker worktree, role/task brief, fresh output
+directory and every required plugin skill. The controller can do work directly
+where the selected Superpowers skill permits.
 
 The environment may already provide an isolated worktree; let Superpowers
 detect it. Consult project instructions for host access and operational limits.

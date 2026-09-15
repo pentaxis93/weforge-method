@@ -403,6 +403,20 @@ def start_command(program: str, run: state.Run) -> list:
     return [program, "start", "--request", str(Path(run.dir, state.REQUEST_FILE))]
 
 
+def returned_next_action(program: str, run: state.Run, disposition: str, result: Mapping) -> str:
+    """The next action after a returned disposition."""
+    if disposition == "await-decision":
+        return ("Answer the saved questions by ID in ANSWERS.json, then run "
+                f"{resume_command(program, run)} --answers ANSWERS.json")
+    if disposition == "blocked":
+        return (f"{result['next_action']}; once the prerequisite holds, run "
+                f"{resume_command(program, run)}")
+    if disposition == "continue":
+        return (f"Resume with {resume_command(program, run)} to continue with a fresh advance "
+                "within the remaining allowance")
+    return result["next_action"]
+
+
 def pending_next_action(program: str, run: state.Run, pending: recovery.Unresolved) -> str:
     if pending.spent:
         return (f"Attempt {pending.invocation_id} has no usable result and this run's single "
@@ -412,6 +426,25 @@ def pending_next_action(program: str, run: state.Run, pending: recovery.Unresolv
     return (f"Attempt {pending.invocation_id} has no usable result; "
             f"{resume_command(program, run)} launches its single reconciliation within the "
             "remaining allowance")
+
+
+def stopped_next_action(program: str, run: state.Run,
+                        pending: recovery.Unresolved | None) -> str:
+    if pending is None:
+        return f"Resume explicitly with {resume_command(program, run)} to clear the stop"
+    if pending.spent:
+        return pending_next_action(program, run, pending)
+    return (f"Resume explicitly with {resume_command(program, run)} to clear the stop; the resumed "
+            f"run first launches the single reconciliation of attempt {pending.invocation_id}, "
+            "which has no usable result")
+
+
+def exhausted_next_action(program: str, run: state.Run,
+                          pending: recovery.Unresolved | None) -> str:
+    carried = ("" if pending is None else f"; the new run first reconciles attempt "
+               f"{pending.invocation_id}, which has no usable result")
+    return ("Start a new run with fresh finite allowance: "
+            + " ".join(start_command(program, run)) + carried)
 
 
 def failed_receipt_next_action(kind: str, used: bool) -> str:
@@ -438,6 +471,48 @@ def unresolved_reason(run: state.Run, entries, pending: recovery.Unresolved) -> 
 
 ORPHAN_REASON = ("The supervisor ended before settling this attempt; its outcome was not "
                  "observed")
+
+
+def settled_status(run: state.Run, program: str) -> dict:
+    """The status a run's committed records imply once nothing of it is running.
+
+    Pure: it writes nothing. The precedence is the continuation loop's: a returned
+    verdict, then a recorded stop, then exhausted limits, then an unresolved
+    attempt. The cold path writes this over a status left stale at `running` by a
+    supervisor that died before recording its own; inspection presents it.
+    """
+    entries = state.read_journal(run)
+    receipts = [entry for entry in entries if entry["type"] == "receipt"]
+    last = receipts[-1] if receipts else None
+    pending = recovery.unresolved_attempt(run.run_id, entries)
+    if last is not None and last["outcome"] == "returned" and last["disposition"] != "continue":
+        return {"execution": "returned", "stopping_reason": None,
+                "reason": f"The method returned {last['disposition']}: {last['reason']}",
+                "next_action": returned_next_action(program, run, last["disposition"],
+                                                    last["result"])}
+    if ownership.stop_requested(run):
+        return {"execution": "stopped", "stopping_reason": "Stop requested",
+                "reason": "A stop is recorded for this run; no further invocation is launched",
+                "next_action": stopped_next_action(program, run, pending)}
+    allowance = state.compute_allowance(state.read_request(run)["limits"], entries)
+    if allowance.remaining_invocations < 1 or allowance.remaining_seconds <= 0:
+        stopping = ("the invocation count limit is exhausted" if allowance.remaining_invocations < 1
+                    else "the total execution time limit is exhausted")
+        return {"execution": "exhausted", "stopping_reason": stopping,
+                "reason": f"The run's finite allowance is exhausted: {stopping}; no further "
+                          "invocation or reconciliation is launched",
+                "next_action": exhausted_next_action(program, run, pending)}
+    if pending is not None:
+        return {"execution": "failed", "stopping_reason": None,
+                "reason": unresolved_reason(run, entries, pending),
+                "next_action": pending_next_action(program, run, pending)}
+    if last is not None:
+        return {"execution": "returned", "stopping_reason": None,
+                "reason": f"The method returned continue: {last['reason']}",
+                "next_action": returned_next_action(program, run, "continue", last["result"])}
+    prepared = state.prepared_status(run.run_id)
+    return {"execution": "prepared", "stopping_reason": None, "reason": prepared["reason"],
+            "next_action": prepared["next_action"]}
 
 
 def recover(body: state.Body, program: str = "weforge-run") -> list:
@@ -474,11 +549,13 @@ def recover(body: state.Body, program: str = "weforge-run") -> list:
                     "checkpoint": None, "snapshot": None, "result": None,
                     "reason": ORPHAN_REASON + " (no invocation was committed)",
                     "next_action": next_action})
-        if orphans:
-            entries = state.read_journal(run)
-            pending = recovery.unresolved_attempt(run_id, entries)
-            write_status(run, "failed", reason=unresolved_reason(run, entries, pending),
-                         next_action=pending_next_action(program, run, pending))
+        entries = state.read_journal(run)
+        live = [entry for entry in entries if entry["type"] == "reservation"
+                and state.receipt_for(entries, entry["invocation_id"]) is None]
+        status = state.read_status(run)
+        stale = status is not None and status["execution_status"] == "running" and not live
+        if orphans or stale:
+            write_status(run, **settled_status(run, program))
     return resolution.blocked
 
 
@@ -616,28 +693,15 @@ class Segment:
         return EXIT_OWNERSHIP
 
     def _stopped(self, stopping_reason: str, reason: str) -> int:
-        pending = self._pending()
-        if pending is None:
-            next_action = f"Resume explicitly with {self._resume_command()} to clear the stop"
-        elif pending.spent:
-            next_action = pending_next_action(self.program, self.run, pending)
-        else:
-            next_action = (f"Resume explicitly with {self._resume_command()} to clear the stop; "
-                           "the resumed run first launches the single reconciliation of attempt "
-                           f"{pending.invocation_id}, which has no usable result")
         write_status(self.run, "stopped", stopping_reason=stopping_reason, reason=reason,
-                     next_action=next_action)
+                     next_action=stopped_next_action(self.program, self.run, self._pending()))
         return EXIT_STOPPED
 
     def _exhausted(self, stopping_reason: str) -> int:
-        pending = self._pending()
-        carried = ("" if pending is None else f"; the new run first reconciles attempt "
-                   f"{pending.invocation_id}, which has no usable result")
         write_status(self.run, "exhausted", stopping_reason=stopping_reason,
                      reason=f"The run's finite allowance is exhausted: {stopping_reason}; no "
                             "further invocation or reconciliation is launched",
-                     next_action="Start a new run with fresh finite allowance: "
-                                 + " ".join(start_command(self.program, self.run)) + carried)
+                     next_action=exhausted_next_action(self.program, self.run, self._pending()))
         return EXIT_STOPPED
 
     def _unresolved(self, pending: recovery.Unresolved) -> int:
@@ -649,14 +713,7 @@ class Segment:
 
     def _returned(self, accepted: protocol.AcceptedResult) -> int:
         result = accepted.data()
-        if accepted.disposition == "await-decision":
-            next_action = ("Answer the saved questions by ID in ANSWERS.json, then run "
-                           f"{self._resume_command()} --answers ANSWERS.json")
-        elif accepted.disposition == "blocked":
-            next_action = (f"{result['next_action']}; once the prerequisite holds, run "
-                           f"{self._resume_command()}")
-        else:
-            next_action = result["next_action"]
+        next_action = returned_next_action(self.program, self.run, accepted.disposition, result)
         write_status(self.run, "returned", next_action=next_action,
                      reason=f"The method returned {accepted.disposition}: {result['reason']}")
         return EXIT_OK
@@ -758,6 +815,7 @@ class Segment:
                          next_action="Wait for the run to return, or stop it with "
                                      f"{self.program} stop --workspace {self.body.workspace} "
                                      f"--body {self.body.body} --run {self.run.run_id}")
+            self._hook("after_reserve", invocation)
             attempt = Attempt(invocation, barrier, allowance.invocation_seconds)
             try:
                 attempt.process = Gated(spec, invocation.invocation_dir,
@@ -780,6 +838,7 @@ class Segment:
             attempt.accepting = True
             self.active = attempt
             self.launches += 1
+            self._hook("after_release", invocation)
         return attempt
 
     def _supervise(self, attempt: Attempt) -> str:
@@ -819,6 +878,7 @@ class Segment:
             attempt.barrier = ownership.settle(self.body, attempt.barrier, basis, result["detail"])
         harness = self._observe(attempt, result)
         accepted, failure = self._associate(attempt, ending, result)
+        self._hook("before_receipt", invocation)
         if accepted is not None:
             receipt = state.record_returned(self.run, invocation, accepted)
             if invocation.data()["answers"]:
@@ -827,6 +887,7 @@ class Segment:
             used = recovery.recovery_used(state.read_journal(self.run))
             receipt = state.record_failed(self.run, invocation, failure,
                                           failed_receipt_next_action(invocation.kind, used))
+        self._hook("after_receipt", invocation)
         now = time.monotonic()
         state.append_journal(self.run, {"type": "charge", "invocation_id": invocation.invocation_id,
                                         "seconds": max(now - self.mark, 0), "basis": "measured"})
@@ -977,6 +1038,7 @@ class Segment:
                                   "invocation submits exactly one result")
                 accepted = protocol.validate_result(protocol.dumps(result), attempt.invocation)
                 state.write_immutable(attempt.invocation.result_path, accepted.document)
+                self._hook("after_submit", attempt.invocation)
             except (Refused, ProtocolError) as exc:
                 attempt.rejected.append(str(exc))
                 raise

@@ -582,6 +582,23 @@ def _attempts(journal: list) -> list:
     return list(attempts.values())
 
 
+STALE_NOTE = ("no invocation of this run is running: every reserved attempt has a receipt or a "
+              "settled process barrier, so its supervisor ended before recording this status (or "
+              "is recording it now)")
+
+
+def _running_attempts(body: state.Body, journal: list) -> list:
+    """Reserved attempts that could still be running: no receipt, unsettled barrier."""
+    found = []
+    for entry in journal:
+        if entry["type"] != "reservation" or state.receipt_for(journal, entry["invocation_id"]):
+            continue
+        barrier = ownership.read_barrier(body, entry["invocation_id"])
+        if barrier is not None and barrier["state"] != "settled":
+            found.append(entry["invocation_id"])
+    return found
+
+
 def _status_receipt(journal: list, status: dict) -> dict | None:
     seq = status["receipt"]
     if seq is None:
@@ -607,6 +624,7 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         "run_id": None, "execution_status": None, "disposition": None, "checkpoint": None,
         "stopping_reason": None, "questions": [], "allowance": None, "attempts": [],
         "unresolved_attempt": None, "temporaries": [], "barriers": [], "stop_requested": False,
+        "status_stale": False, "recorded_execution_status": None,
     }
     start = [program, "start", "--request", "REQUEST.json"]
     body = state.lookup_body(checkout, body_id)
@@ -657,11 +675,28 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
                       next_command=state.next_command(program, run, None))
         return report
     receipt = _status_receipt(journal, status)
+    spent = bool(pending and pending.spent)
+    if status["execution_status"] == "running" and not _running_attempts(body, journal):
+        derived = supervisor.settled_status(run, program)
+        last = [entry for entry in journal if entry["type"] == "receipt"]
+        last = last[-1] if last else None
+        disposition = last["disposition"] if last and last["outcome"] == "returned" else None
+        report.update(status_stale=True, recorded_execution_status=status["execution_status"],
+                      execution_status=derived["execution"], disposition=disposition,
+                      stopping_reason=derived["stopping_reason"],
+                      reason=f"The recorded status is running, but {STALE_NOTE}. "
+                             + derived["reason"],
+                      next_action=derived["next_action"],
+                      next_command=state.next_command(
+                          program, run, dict(status, execution_status=derived["execution"],
+                                             disposition=disposition), spent=spent))
+        if disposition == "await-decision":
+            report["questions"] = last["result"]["questions"]
+        return report
     report.update(execution_status=status["execution_status"], disposition=status["disposition"],
                   stopping_reason=status["stopping_reason"], reason=status["reason"],
                   next_action=status["next_action"],
-                  next_command=state.next_command(program, run, status,
-                                                  spent=bool(pending and pending.spent)))
+                  next_command=state.next_command(program, run, status, spent=spent))
     if status["checkpoint"] is not None:
         report["checkpoint"] = status["checkpoint"]
     if status["disposition"] == "await-decision" and receipt is not None:

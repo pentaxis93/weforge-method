@@ -1007,7 +1007,6 @@ class InspectRecordsTests(StateCase):
             (self.status("exhausted", stopping_reason="count exhausted"),
              [PROGRAM, "start", "--request", str(Path(self.run.dir) / "request.json")]),
             (self.status("failed", stopping_reason="no associated result"), resume),
-            (self.status("running"), None),
             (self.status("ownership-blocked", stopping_reason="unresolved handle"), None),
         ]
         for status, expected in cases:
@@ -1019,6 +1018,20 @@ class InspectRecordsTests(StateCase):
                 self.assertEqual(doc["stopping_reason"], status["stopping_reason"])
                 self.assertEqual(doc["next_command"], expected)
                 self.assertEqual(doc["checkpoint"], accepted.checkpoint)
+
+    def test_a_running_status_over_a_settled_journal_is_reported_as_stale(self):
+        accepted, _ = self.returned("await-decision")
+        state.write_status(self.run, self.status("running"))
+        code, doc = self.inspect()
+        self.assertEqual(code, 0)
+        self.assertTrue(doc["status_stale"])
+        self.assertEqual((doc["recorded_execution_status"], doc["execution_status"]),
+                         ("running", "returned"))
+        self.assertEqual((doc["disposition"], doc["checkpoint"]),
+                         ("await-decision", accepted.checkpoint))
+        self.assertEqual(doc["questions"], [QUESTION])
+        self.assertEqual(doc["next_command"][-2:], ["--answers", "ANSWERS.json"])
+        self.assertIn("no invocation of this run is running", doc["reason"])
 
     def test_selects_named_run_and_lists_all(self):
         second = state.create_run(self.body, self.req)

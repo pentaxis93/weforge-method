@@ -1,4 +1,4 @@
-# Establish WeForge Method
+# WeForge Method work record
 
 This is the single authoritative record for this coordinated body of work.
 Its owner is `weforge-method` (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`),
@@ -7,13 +7,41 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Receipt-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
-## Objective and constraints
+## Current objective: durable orchestration
+
+Develop WeForge Method to carry an accepted objective through development and
+verified shipping with fresh bounded coordinating invocations, durable working
+memory and a small WeForge-owned runner. Codex and Claude Code are equal
+first-class targets to the extent feasible; both require full lifecycle
+qualification, with capability differences documented explicitly.
+
+The [durable orchestration design](superpowers/specs/2026-09-15-durable-orchestration-design.md)
+records the agreed brainstorming sections and rationale. Its consolidated written
+form is awaiting user review. This record owns the upgrade as well as the earlier
+establishment work; the design and future unit plans remain subordinate.
+
+- Checkpoint: brainstorming sections agreed; written spec prepared for review.
+- Decomposition and selected unit: pending spec review and scope; no new unit IDs
+  or detailed implementation plans have been assigned.
+- Implementation, integration and delivery of the upgrade: not started.
+- Authority: develop and record the design; this brainstorming session does not
+  authorize launching unattended implementation or deployment.
+- Next action: user reviews the consolidated spec, then use scope to decompose
+  the upgrade and select one useful unit before plan-work.
+- Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
+  `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
+  worktree before these design documents. Earlier installation and harness
+  observations below are historical evidence, not fresh upgrade qualification.
+
+## Establishment objective and constraints
 
 Establish WeForge's methodology adaptation layer, migrate Babbie's Superpowers
 adapters, provide scoped continuation and project-specific shipping, and install
 a pinned revision into both harnesses without restarting the controller.
-Upstream remains independently installed and unchanged. No second methodology,
-shared dispatcher, selection UI, benchmark framework or release matrix.
+Upstream remains independently installed and unchanged. The establishment scope
+excluded a second methodology, shared dispatcher, selection UI, benchmark framework
+and release matrix. These historical exclusions do not prohibit the runtime now
+proposed by the current objective; its scope is defined in the linked design.
 
 | ID | Outcome | Dependencies | Stage | Blocker | Plan |
 |---|---|---|---|---|---|

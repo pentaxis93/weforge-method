@@ -1,0 +1,320 @@
+# Durable orchestration through fresh invocations
+
+Status: design sections agreed in brainstorming; consolidated spec awaiting user
+review. This is an architectural specification, not an implementation plan or
+authorization to launch unattended work. Coordinated state remains in the
+[authoritative roadmap](../../roadmap.md).
+
+## Purpose and constraints
+
+Carry an agreed objective professionally through development and verified
+shipping without depending on one growing agent conversation or requiring a
+human to reconstruct routine continuation and recovery. Reliable execution and
+good development judgment are equally necessary to this outcome.
+
+The design preserves four responsibilities:
+
+- Intent: the desired outcome, its purpose and the user's actual constraints.
+- Orchestration: judgment that moves from observed reality toward that outcome.
+- Practices: designing, decomposing, planning, implementing, reviewing,
+  integrating and delivering, composed as needed.
+- Evidence and memory: what happened, what was learned and what that changes.
+
+WeForge owns a small runner using native Codex and Claude Code CLIs. Both
+harnesses are equal first-class targets to the extent feasible: each must support
+the complete lifecycle, not merely serve as a worker for the other. Differences
+in capabilities must be explicit and qualified; equal support does not require
+identical flags, models, tool APIs or internal adapter implementations.
+
+Superpowers is the first method integration. It remains independently installed
+and canonical. Existing commands and skill boundaries may change to express the
+new responsibilities coherently. Neither preserving the current command set nor
+adding a particular new command is a requirement.
+
+## Lifecycle: establish the what, then advance it
+
+The initial phase is qualitatively different from execution. Human-guided
+Superpowers brainstorming develops the intent into a reviewed, accepted spec.
+It may span sessions; execution does not start merely because a draft exists.
+Existing accepted designs and decisions satisfy this phase and need not be
+rediscovered.
+
+The accepted handoff makes the spec, constraints, decisions, established
+authority and requested endpoint discoverable. The default endpoint of an
+authorized objective run is verified shipping to the established project target,
+unless the user requests an earlier endpoint. An unknown target requires a saved
+human decision; the system must not invent one. This runtime default does not
+turn a brainstorming request into authority to implement or deploy.
+
+After that handoff, every invocation enters the same method-owned bounded
+orchestration procedure. Its next action depends on current evidence:
+
+```mermaid
+flowchart TD
+    H[Human-guided brainstorming] --> S[Accepted spec and authority]
+    S --> R[Runner launches fresh advance]
+    R --> M[Method reconciles, selects and coordinates]
+    M --> E[Evidence, checkpoint and result]
+    E --> D{Disposition and run limits}
+    D -->|Continue| R
+    D -->|Decision, blocker or limit| P[Stop with durable state]
+    D -->|Endpoint verified| F[Complete]
+```
+
+A unit is an independently useful outcome with its own acceptance boundary. An
+invocation is one bounded advance toward an outcome; several invocations may
+complete one unit. Planning, implementation, review, integration, delivery and
+recovery are possible advances, not compulsory separate sessions. A small change
+may combine several practices in one invocation. An oversized unit may need
+further decomposition before implementation.
+
+Fresh coordinating contexts are normal. There is one coordinator at a time for
+the coordinated body of work, with parallel workers where justified by the method.
+A worker's review/fix conversation may follow its practice's lifecycle; that does
+not turn the outer coordinator into a persistent conversation.
+
+## Four contracts and their owners
+
+### 1. Accepted design to decomposition: method-owned
+
+Decomposition identifies independently useful outcomes, stable unit IDs,
+dependencies and acceptance boundaries. It indexes and partitions the design;
+it is not a detailed implementation plan. Future units contain enough information
+to establish their purpose and ordering, without individual test cases,
+line-number instructions or prewritten implementation.
+
+Decompose initially, then revise when new evidence warrants it. Preserve valid
+settled work and IDs. Select the next useful unit using dependencies, user
+priorities, current evidence and uncertainty rather than blindly taking the next
+entry. Keep necessary coupled changes together, including across repositories.
+A technical foundation can be a useful unit when it serves a concrete consumer
+outcome; a parser or protocol is not automatically a useful first deliverable.
+
+### 2. Selected unit to implementation plan: method-owned
+
+Plan only the selected unit against the accepted design, global constraints,
+prerequisite results and actual repository state. Resolve consequential technical
+choices, failure behavior and acceptance checks at that point. Later units gain
+detail when selected, incorporating discoveries from earlier work.
+
+An actionable plan is required before implementation. Its size is proportional
+to the work: a small settled change may use an inline plan in the existing record.
+Do not prewrite the whole implementation, repeat code or create a new test harness
+without a concrete need. Selection and a valid plan survive session replacement
+unless evidence invalidates them.
+
+### 3. Prepared invocation to execution: runner-owned boundary
+
+The generic runner accepts prepared execution, independent of the method that
+prepared it. The minimum semantic contract identifies:
+
+- The run, invocation, workspace and coordinated body of work.
+- The bounded assignment and method entry point to execute.
+- Relevant context references, including the accepted spec and authoritative
+  state discovery location, without embedding the entire project history.
+- Established authority and constraints, plus harness/model selection.
+- Operational limits, result destination and the required return protocol.
+
+These are semantic requirements, not approved field names or a serialized schema.
+The executable validates the invocation envelope and launches a fresh coordinator.
+It does not interpret the task graph, choose development practices or assess
+design acceptance.
+
+For this integration, the repeated entry point is method-owned "advance once."
+The method prepares the substantive development work inside that invocation.
+An advance that implements a unit needs its actionable plan; planning or recovery
+advances do not need a fictitious implementation plan to be executable. Worker
+briefs are prepared by method orchestration and are distinct from the outer
+runner's invocation envelope.
+
+### 4. Execution result to work state: method-owned interpretation
+
+Process status and captured output report what execution did. Method orchestration
+interprets evidence under its verification and review policy and updates the
+authoritative work state. A normal invocation performs this interpretation before
+returning its result; a fresh recovery invocation handles uncertain prior results.
+No extra interpretation session is mandatory after every successful invocation.
+
+The returned result identifies its invocation, the recorded checkpoint and
+relevant evidence, and a disposition: continue, await a human decision, blocked,
+or objective fulfilled. The runner checks result structure and association, then
+applies its mechanical continuation rules. It does not independently adjudicate
+whether the code satisfies the spec. Exit code zero and a completion phrase are
+insufficient evidence of objective fulfillment.
+
+## Structured bounded orchestration
+
+Each advance performs these responsibilities as appropriate:
+
+1. Reconcile authoritative state with actual source, process, review, integration
+   and delivery evidence.
+2. Select one useful advance based on dependencies, uncertainty and priorities.
+3. Prepare it through the appropriate method contract.
+4. Coordinate practices and workers with clear scope and authority.
+5. Interpret results using the method's verification and review policy.
+6. Checkpoint evidence, decisions, work state and continuation disposition.
+
+These responsibilities are the execution procedure, not six mandatory artifacts,
+subsystems or sessions. "Take one step toward the spec" describes the purpose
+but is insufficient as an executable instruction. Each advance identifies the
+progress it intends to make and a bounded return condition.
+
+Orchestration includes architectural feedback. Distinguish actual user constraints
+from agent-derived mechanisms even when the latter received design approval.
+Recurring repairs, awkward dependencies and disproportionate machinery prompt
+investigation of the underlying assumption. Revise unsupported mechanisms within
+established authority, communicate material changes and update affected design,
+plans and evidence together. Preserve complexity supported by real requirements.
+Changing unresolved user intent requires a saved human decision.
+
+Scale planning, tests, reviews, delegation and model use to risk and uncertainty.
+Assess useful behavior beyond plan conformity. Reuse evidence when its source and
+target conditions still apply; otherwise renew it. Recognize completed work,
+pointless repetition and release readiness. Meaningful review remains method-owned,
+including review loops and escalation; none becomes generic runner policy.
+
+## Durable memory and discovery
+
+Method-owned working memory has one authoritative, Git-tracked project record,
+discovered through project instructions. Reuse the established record and its
+subordinate plans; use `docs/roadmap.md` as the known fallback when none exists.
+Both harnesses must discover this from a cold session. Cross-repository work has
+one owning record linking the participating changes.
+
+This memory preserves the objective, constraints, authority, decisions and their
+rationale, design, decomposition, selected unit, relevant plans, evidence,
+questions, blockers and next action. The entry record links relevant detail so
+recovery does not require reading every plan or replaying the conversation.
+Implemented, integrated and shipped remain distinct checkpoints.
+
+Runner-owned operational records hold invocation identity, exclusive ownership,
+process status, limits, logs and receipts. They refer to method state; they do not
+maintain a competing task graph or semantic completion status. Cold discovery
+must locate both owners' records without relying on remembered temporary paths.
+
+Checkpoint consequential progress during execution, not only in the final
+response. A checkpoint must be distinguishable from an incomplete write, and a
+receipt must identify the checkpoint it reports. External effects cannot be made
+atomic with local record writes: uncertain ordering requires reconciliation.
+Exact layout, formats and write protocol are selected-unit planning decisions.
+
+The initial recovery guarantee covers fresh sessions and different models or
+harnesses in the same checkout. Method memory remains portable through Git;
+transferring live process ownership or resuming execution on another machine is
+outside the initial guarantee. Saving a checkpoint does not require an automatic
+Git commit after every action.
+
+## Small runner, limits and recovery
+
+The runner owns fresh CLI processes, exclusive coordinator ownership, operational
+limits, output capture, result receipts and continuation. It supports one active
+objective per run and coordinates the same-checkout lifecycle. Ownership applies
+across backend changes and manual continuation: do not begin a new coordinator
+while the previous coordinator or conflicting workers still control the work.
+Harness adapters must account for owned workers during stopping and recovery;
+an exited parent alone does not establish that all writers have stopped.
+
+Every run has a finite allowance. Operational controls bound invocation execution
+and total continuation and permit explicit operator stop. Numeric defaults and
+backend-specific resource accounting require planning and qualification. Limits
+must not depend solely on an agent agreeing to stop, and no unverified cross-backend
+token or cost measurement is assumed.
+
+| Observed outcome | Runner action |
+|---|---|
+| Valid method result | Apply its disposition within remaining limits. |
+| Process failure or missing/malformed result | Preserve uncertainty; permit one fresh reconciliation invocation within remaining limits. |
+| Reconciliation also produces no usable result | Stop and report the unresolved condition. |
+| Operator stop or exhausted limit | Stop execution as supported, launch no further work and retain available evidence. |
+
+The recovery assignment inspects the interrupted attempt and establishes a safe
+continuation. It must not blindly repeat the failed assignment. For example,
+publication followed by a lost receipt requires checking the target before any
+repeat publication. Reconciliation consumes the ordinary run allowance. Explicit
+stop and exhausted limits never trigger an extra recovery invocation. Repeated
+failure must not create an unbounded retry loop.
+
+A forced interruption may lose uncheckpointed progress; recovery accounts for
+that uncertainty rather than promising a final checkpoint from a killed process.
+
+Human questions are saved in method memory with context and the work depending
+on the answer. The runner displays the question and ends agent execution. A fresh
+session records the answer and resumes, preserving prior authority. There is no
+persistent interactive runner console. Inspection must show the latest checkpoint,
+execution status, stopping reason and exact next action without starting work.
+
+## Packaging and equal harness support
+
+Keep three ownership boundaries in this repository:
+
+- Runner: executable lifecycle and the minimal invocation/result protocol.
+- Harness adapters: Codex and Claude Code invocation, output handling, process
+  termination and harness-specific compatibility behavior.
+- Superpowers integration: accepted-spec handoff, bounded orchestration,
+  practices, judgment guidance and method-state interpretation.
+
+Reuse the existing Codex adapter where its capabilities fit. Its current worker
+launch/resume behavior is not itself the new fresh-coordinator lifecycle. Provide
+Claude Code support as a peer, with the same lifecycle and recovery acceptance
+requirements. No silent model/backend substitutions or permission expansion.
+State any unsupported capability and its practical consequence explicitly.
+Verify actual installed CLI behavior during implementation qualification rather
+than relying on historical version observations.
+
+Babbie owns installation, host access and target-specific delivery. Extend its
+consumer integration as needed to deliver the executable, adapters and method
+skills together from an accepted revision, retaining independent upstream
+installation. The existing [delivery procedure](../../delivery.md) is the baseline;
+the selected work must update it for runtime installation and qualification.
+Do not restart the controller casually or treat skill-file placement alone as
+runtime delivery evidence.
+
+The initial design excludes a scheduler, task database, workflow language,
+dashboard, persistent outer model conversation, generalized plugin framework,
+second methodology implementation and cross-machine live migration. Clean ownership
+provides method independence without building hypothetical adapters. No specific
+language, command names, new package layout or numeric defaults are mandated here.
+
+## Acceptance evidence
+
+Mechanical correctness and method judgment need separate evidence.
+
+Mechanical checks must exercise fresh invocation, coordinator exclusion,
+operational limits, stopping and owned-worker handling, valid and invalid receipts,
+checkpoint interruption and the one-attempt reconciliation rule. Include the case
+where an external effect completed but its receipt was lost. Use deterministic
+process/state tests, followed by actual qualification with both CLI backends.
+
+Judgment scenarios use fresh contexts to inspect concrete decisions and artifacts:
+useful decomposition instead of unjustified infrastructure-first work; just-in-time
+planning against prerequisite changes; architectural correction of an unsupported
+mechanism; preservation of justified complexity; a proportionate small change;
+evidence reuse and invalidation; saved human decisions; and uncertain delivery
+reconciled without blind repetition. Reuse the integration's
+[assessment evidence and limits](../../../methodologies/superpowers/references/assessment.md)
+and [workflow scenarios](../../../methodologies/superpowers/checks/README.md).
+Keyword matches or passing lifecycle tests do not prove sound judgment.
+
+The end-to-end demonstration carries a multi-unit objective through verified
+delivery, replacing coordinating sessions and models and exercising a handoff
+between Codex and Claude Code using durable state in the same checkout. Exercise
+each backend as coordinator, including planning, execution, verification and
+resume, without reconstructing chat or repeating completed effects. Record
+versions, requested and observed model information where available, artifacts,
+checks performed, differences and limitations. This is focused qualification,
+not a broad model/platform benchmark or a promise of token savings.
+
+Run `python3 methodologies/superpowers/checks/check.py` for integration changes
+and Babbie's `tests/run` from its checkout for consumer changes. Verify accepted
+source, consumer integration, installed runtime and skills, fresh-session behavior
+and actual delivery target separately. Existing historical receipts establish
+neither implementation nor delivery of this upgrade.
+
+## Handoff to scope
+
+After review of this consolidated spec, scope updates the existing roadmap with
+useful units and dependencies and selects the next unit. It must cover judgment,
+execution mechanics, both harnesses and consumer delivery as one coherent upgrade.
+Only the selected unit proceeds to detailed planning. Wire schemas, atomic-write
+mechanics, package paths, language, command names and concrete limits are resolved
+when needed for that unit, within these ownership and behavior requirements.

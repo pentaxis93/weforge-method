@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Use when the user requests publication or deployment of a release to a specified or established project delivery target.
+description: Use when the caller requests publication or deployment of a release to a specified or established project delivery target.
 ---
 
 # Ship
@@ -10,6 +10,12 @@ work record and the project's delivery instructions before acting. Invocation
 authorizes publishing or deploying the selected release to the specified or
 established target through that procedure. Existing decisions and authorization
 carry forward; do not ask again for an already authorized delivery step.
+
+Claude uses `/ship <release or target>`; Codex uses `$ship <release or target>`.
+When composed in an advance, preserve its context, assignment and return condition
+and checkpoint consequential delivery through the policy's shared state contract.
+Standalone ship keeps its release/target bounds and proportionate state. Observe
+conflicts before writing in either mode.
 
 ## Establish release and target
 
@@ -21,9 +27,10 @@ record that prerequisite and use converge only within existing authority.
 
 Use the project's established procedure for tags/packages/deployment/consumer
 installation as applicable. Do not invent a release platform, version convention,
-matrix or production target. Ask for the unresolved target or delivery decision
-when neither request nor maintained project material settles it; continue only
-independent inspection until answered. Do not perform unrelated deliveries.
+matrix or production target. Save a question for the decision participant when
+neither request nor maintained project material settles the target or delivery
+decision; continue only independent inspection until answered. Do not perform
+unrelated deliveries.
 
 ## Deliver and verify
 
@@ -56,3 +63,5 @@ Keep planning, implementation and integration history intact. End with the
 verified release/target, evidence and one exact next command: progress if the
 requested delivery is complete, scope for the next selected outcome, or the
 specific resume command and blocker if delivery remains unfinished.
+In an advance, return this evidence and next action to its assigned condition;
+do not invoke the outer coordinator or start another release from a handoff.

@@ -1,20 +1,21 @@
 ---
 name: reshape
-description: Use when the user invokes /reshape, when /converge prepares selected work, or when a contribution or explicitly selected repository needs to become a finished, coherent expression of its purpose.
+description: Use when the caller invokes reshape, when converge prepares selected work, or when a contribution or explicitly selected repository needs to become a finished, coherent expression of its purpose.
 ---
 
 # Reshape
 
 Bring the selected work to its fullest coherent expression of purpose. Judge
-correctness, completeness, clarity, architecture and economy against the user's
+correctness, completeness, clarity, architecture and economy against the accepted
 intent, its consumers and its real constraints. The finished source, tests,
 documentation and history should explain and support the work without depending
 on knowledge of the session that produced it.
 
-`/reshape [selected work]` authorizes local preparation, commits and rewriting
-of selected owned, unpublished work. A whole repository is selected only when
-the user says so. Preserve published or shared history unless rewriting it is
-explicitly authorized. Standalone invocation ends with prepared work;
+`/reshape [selected work]` (Claude) or `$reshape [selected work]` (Codex)
+authorizes local preparation, commits and rewriting of selected owned, unpublished
+work. A whole repository is selected only when the supplied request says so.
+Preserve published or shared history unless rewriting is explicitly authorized.
+Standalone invocation ends with prepared work;
 publication and integration belong to `/converge`.
 
 Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the authoritative
@@ -26,6 +27,11 @@ form, but upstream task-workspace cleanup must not erase durable project state.
 Record preparation evidence/blockers for this unit without claiming integration
 or shipment. An independently selected contribution may establish these facts
 through the policy's existing-record-first discovery before preparation.
+
+When composed in an advance, preserve its context, assignment and return condition
+and checkpoint preparation through the policy's shared state contract. Standalone
+reshape retains its preparation boundary and proportionate state. Observe
+conflicts before writing in either mode.
 
 Reuse the caller's established scope, state and evidence. Read the companion
 [orchestrate skill](../orchestrate/SKILL.md) for Superpowers composition and
@@ -39,8 +45,9 @@ information belongs or reconstructing history.
 Establish the intended outcome, audience and consumers, actual requirements,
 constraints and selected work from the conversation, repository instructions,
 maintained product material and behavior. Distinguish these from inherited
-implementation choices, agent-authored plans and earlier acceptance criteria.
-Those records are evidence, not a ceiling on the finished result.
+implementation choices and revisable plans by contract role and rationale,
+regardless of author. Preserve binding acceptance criteria; an earlier mechanism
+does not set a ceiling on the finished result.
 
 Establish the complete range, target and current target SHA, ownership,
 uncommitted changes and publication boundary from the conversation and actual
@@ -64,8 +71,8 @@ needs that repair to be complete.
 Determine whether the result is correct, complete, clear, well-factored and as
 simple as its purpose permits. Add, remove, rewrite or restructure source and
 documentation when that improves the selected work. Resolve routine in-scope
-improvements without another approval. Ask for a user decision when the evidence
-calls for changed intent or expansion beyond the selected work.
+improvements without another approval. Save a question for the decision participant
+when evidence calls for changed intent or expansion beyond the selected work.
 
 Inspect responsibility boundaries, state ownership, dependencies and failure
 recovery. A timer repeatedly repairing permissions, cleanup compensating for
@@ -79,7 +86,7 @@ to an earlier plan do not settle this judgment.
 
 Resolve justified architectural omissions and improvements before history
 construction, updating source, rationale and checks together. Surface decisions
-that change user intent through orchestrate's feedback rule. Standalone reshape
+that change accepted intent through orchestrate's feedback rule. Standalone reshape
 reports unresolved findings; it does not grant patch acceptance.
 
 ## Complete the maintained explanation

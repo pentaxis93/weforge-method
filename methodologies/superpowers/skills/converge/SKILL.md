@@ -1,6 +1,6 @@
 ---
 name: converge
-description: Use when the user invokes /converge, optionally naming a Radicle patch or selected local work, or asks to carry a contribution through to verified integration.
+description: Use when the caller invokes converge, optionally naming a Radicle patch or selected local work, or asks to carry a contribution through to verified integration.
 ---
 
 # Converge
@@ -9,8 +9,9 @@ Carry the selected contribution through preparation, substantive review,
 publication and verified integration. Invocation authorizes this full workflow,
 including merging and cleanup of safely integrated, owned work. That authority
 persists across interruptions; do not ask again at publication or present a
-finishing menu. Ask only for an unresolved decision the conversation and local
-state cannot settle.
+finishing menu. Save a question for the decision participant only when the supplied
+context and local state cannot settle a required decision. Claude uses `/converge`;
+Codex uses `$converge`.
 
 ## Selected work and durable checkpoint
 
@@ -21,6 +22,12 @@ may select an existing contribution; reconcile it with the record, creating only
 the policy's fallback if no suitable record exists. Do not pull deferred product
 units into preparation. Existing authorization and valid evidence carry forward.
 
+When composed in an advance, preserve its context, assignment and return condition;
+checkpoint consequential preparation, review, repair and integration through the
+policy's shared state contract. Keep this practice's review/repair lifecycle.
+Standalone converge retains its integration boundary and proportionate state.
+Observe conflicts before writing in either mode.
+
 After verified integration, update the unit's integration checkpoint with target,
 commit, patch/revision or project-equivalent publication evidence and checks.
 Keep implementation and delivery checkpoints distinct: merge is not shipment.
@@ -29,10 +36,13 @@ for a subsequent unit or ship with a known target for an authorized ready releas
 converge itself grants no deployment authority. Preserve the record and supporting
 plans across finishing and cleanup; session review notes supplement this record.
 
+In an advance, return the integration evidence and next action to its assigned
+condition; do not restart the outer coordinator or expand the assignment.
+
 ## Coordination
 
-Use the project-selected Superpowers integration and the available harness. Read the companion
-[orchestrate skill](../orchestrate/SKILL.md) and invoke its required Superpowers
+Use the project-selected Superpowers integration and available harness. Read the
+companion [orchestrate skill](../orchestrate/SKILL.md) for its required Superpowers
 entry point. Reuse its model preferences and runner selection for repairs and
 independent review. The invoking model coordinates; check only the prerequisites
 of the runner actually needed.

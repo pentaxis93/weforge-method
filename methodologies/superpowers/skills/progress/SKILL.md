@@ -1,13 +1,15 @@
 ---
 name: progress
-description: Use when the user asks for current project progress, blockers, or the next workflow command without starting work.
+description: Use when the caller asks for project progress, an advance checkpoint, saved decisions, execution uncertainty or the exact next action without starting work.
 ---
 
 # Progress
 
 Read [weforge-superpowers](../weforge-superpowers/SKILL.md), project instructions
 and the authoritative record. This is read-only: do not create or update records,
-edit files, start workers, implement, publish, integrate or ship.
+edit files, create temporary files in the repository, start workers, implement,
+publish, integrate or ship. Use read-only observations; do not run checks that
+write artifacts or perform the policy's record replacement procedure.
 
 Inspect enough source/Git/review/delivery evidence to distinguish recorded status
 from observed facts. Report any mismatch after interruption; do not repair it in
@@ -18,11 +20,29 @@ Report concisely:
 
 - Objective and selected stable unit ID, with the authoritative record link.
 - Planned, implemented, integrated and shipped facts with evidence or uncertainty.
+- Current invocation/checkpoint IDs, phase, assignment and return condition when
+  present. Check the block's matching completion marker; report missing markers
+  or mismatched results as uncertainty, without repairing them or inventing IDs.
+- Last returned disposition and reason when available, distinguishing it from a
+  newer prepared or in-progress attempt. A complete write does not establish
+  completed work.
+- Saved questions with IDs, context, dependent work and received answers.
+- Known coordinator/worker observations, conflicts and uncertain effects. Report
+  the limits of exposed status; no global process inventory is required.
 - Blockers and remaining dependency, verification or delivery work.
-- One exact next command for the active harness, including unit or known target.
+- One exact manual next action for the active harness, including unit or known
+  target, required decision answer or bounded recovery observation.
 
-Select the first unfinished stage: `/scope`, `/plan-work <id>`,
-`/orchestrate <id>`, `/converge <id>` or `/ship <established-target>` in Claude;
+For an objective advance, interpret the checkpoint using the policy's
+[advance state contract](../weforge-superpowers/references/advance-state.md).
+An actionable continuation uses `/orchestrate --once <id>` in Claude or
+`$orchestrate --once <id>` in Codex. If a saved question or specific conflict
+prevents it, give the answer/handoff or status observation needed first. Missing
+or stale results require reconciliation; final prose or exit status is insufficient.
+
+For direct practice work, select the first unfinished stage: `/scope`,
+`/plan-work <id>`, `/orchestrate <id>`, `/converge <id>` or
+`/ship <established-target>` in Claude;
 use `$` in place of `/` in Codex. If a decision or prerequisite blocks that
 command, name it explicitly. Do not invent a release target. If all requested
 work is finished, say so; the next status command is `/progress` or `$progress`.

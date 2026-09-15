@@ -6,7 +6,10 @@ mechanism. Consult its installed instructions; this repository neither vendors
 upstream nor changes its files.
 
 The declared installation set is [skills.json](skills.json). Consumers place
-each declared directory under `skills/` in both harnesses from a pinned revision.
+each declared directory under `skills/` recursively in both harnesses from a
+pinned revision. Installed dependencies, including the shared advance reference,
+live inside declared skill directories; repository-only `references/` is not an
+installed dependency. The declaration remains eight skills.
 Babbie Ops uses its `vendor/weforge-method` Git submodule and `host skills`.
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
 
@@ -28,14 +31,45 @@ available; project instructions make this methodology selection effective.
 No dispatcher intercepts the upstream command. Check in a fresh session that
 the project instructions and policy are loaded before direct brainstorming.
 
-## Developer journey
+## Objective advances and direct practices
+
+With accepted intent, use `/orchestrate --once [unit-id]` (Claude) or
+`$orchestrate --once [unit-id]` (Codex) for one bounded objective advance.
+The optional stable unit ID constrains selection; otherwise use the authoritative
+record. These are skill arguments, not an executable or CLI parser. The advance
+reconciles evidence, selects useful work, records an assignment and return
+condition, composes practices and returns a complete checkpoint and disposition.
+Scope, planning, implementation, preparation, review, integration, delivery and
+recovery are available according to need; a small settled change can combine
+practices within its return condition.
+
+Verified shipping is the default endpoint of this explicit objective request,
+within the supplied scope and applicable restrictions. An earlier requested
+endpoint takes precedence. For example:
+
+| Request | Claude Code | Codex |
+|---|---|---|
+| One implementation-only objective advance | `/orchestrate --once HELP-1; endpoint: verified implementation; no publication` | `$orchestrate --once HELP-1; endpoint: verified implementation; no publication` |
+| Continue that objective in a fresh context | `/orchestrate --once HELP-1` | `$orchestrate --once HELP-1` |
+| Supply a saved decision answer | `/orchestrate --once HELP-1; answer Q-1: keep the existing output format` | `$orchestrate --once HELP-1; answer Q-1: keep the existing output format` |
+
+The next invocation preserves the recorded endpoint and constraints. Unknown
+intent or target needs a saved decision before dependent work; independent
+authorized development can proceed. Callers and decision participants can be
+humans, agents or programs. Requirements and revisable mechanisms differ by
+contract role and rationale, not authorship; no identity attestation is required.
+
+Direct practices retain their documented scope. `/plan-work HELP-1` /
+`$plan-work HELP-1` plans the selected unit; `/orchestrate HELP-1` /
+`$orchestrate HELP-1` implements it. Bare orchestrate retains the actual request's
+development scope and never infers objective-wide authority from ambiguity.
 
 | Stage | Claude Code | Codex |
 |---|---|---|
 | Brainstorm | `/superpowers:brainstorming` | `$superpowers:brainstorming` |
 | Scope | `/scope` | `$scope` |
 | Plan work | `/plan-work` | `$plan-work` |
-| Implement | `/orchestrate` | `$orchestrate` |
+| Implement | `/orchestrate <unit-id>` | `$orchestrate <unit-id>` |
 | Integrate | `/converge` | `$converge` |
 | Ship | `/ship <release or target>` | `$ship <release or target>` |
 
@@ -43,27 +77,56 @@ Brainstorm remains upstream and hands its broad approved design into scope.
 Select one useful implementation, detail its technical work, implement and
 converge it, then repeat. Ship when a useful integrated release is ready.
 Existing approved stages and authorization carry forward. These are handoffs,
-not requirements to re-prompt the user at each transition.
+not requirements to re-prompt the caller at each transition. A composed practice
+preserves the advance's assignment and returns its evidence and next action;
+handoffs do not recursively invoke the outer coordinator or expand authority.
+Converge keeps its preparation, review/repair and verified integration lifecycle.
 
-`/progress` / `$progress` reports current state, blockers and the exact next
-command without starting work. `/reshape` / `$reshape` remains independently
+`/progress` / `$progress` reports current state, checkpoint, saved questions,
+known execution/effect uncertainty and the exact manual next action without
+writing files or starting work. `/reshape` / `$reshape` remains independently
 available and is included in converge. See the
 [policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
 
 The invoking model coordinates. Native workers are preferred where available.
 Astra/high is the default for demanding creative work and broad review,
 Sol/high for ordinary implementation and scoped judgment, Terra/medium for
-fully specified mechanical transformations. User or project instructions can
+fully specified mechanical transformations. Caller or project instructions can
 override these defaults. Check the runner's allowlist; never silently substitute
 an unavailable model. Host access and runtime limitations belong to the consumer.
 
 ## State and proportionality
 
 Each coordinated body of work has one authoritative Git-tracked record, named
-in project instructions. It owns the objective, stable unit IDs, outcomes,
-dependencies, stages, blockers, supporting links and next action. Unit plans and
+in project instructions. It owns accepted spec, objective, supplied scope and
+constraints, endpoint/target, decisions and rationale, stable unit IDs, outcomes,
+dependencies, stages, evidence, questions, blockers and next action. Unit plans and
 execution ledgers are subordinate; cross-repository work names one owning record.
 Planning, implementation, integration and delivery remain separate checkpoints.
+
+The installed [advance state contract](skills/weforge-superpowers/references/advance-state.md)
+defines assignment preparation, consequential checkpoints, complete replacement
+and readback, saved answers and recovery. Its completion marker means a complete
+record write, not completed work. Returned results name invocation, record,
+checkpoint and evidence, with exactly one disposition: `continue`,
+`await-decision`, `blocked` or `fulfilled`. Only matching readback supports an
+associated result; a failed write reports uncertainty and the last known checkpoint.
+
+`continue` returns to the caller, which may explicitly invoke `orchestrate --once`
+again in a fresh Codex or Claude context in the same checkout. Resolve saved
+questions by ID; inspect uncertain effects before retrying. A missing or mismatched
+result, incomplete block or abandoned temporary file needs reconciliation against
+actual evidence. Existing valid decisions and completed work survive continuation.
+
+Sequential use is arranged by the caller. Inspect the record, relevant Git changes
+and available status of known handles; observed conflicts stop affected writes.
+No global process inventory, proof of every writer's absence or future runner
+records are required. The method supplies no runner, automatic loop, lock, worker
+termination or enforced resource accounting. Comparison plus same-filesystem
+rename does not enforce exclusion or make linked files and remote effects atomic.
+Use an environment's documented runtime protocol when one exists. Source checks
+and manual replacement exercises do not establish fresh-harness behavior; see the
+roadmap for qualification, integration and delivery evidence and their limits.
 
 Use upstream `writing-plans` for actionable planning with these local exceptions:
 resolve consequential decisions and use code examples where they clarify them,
@@ -76,7 +139,7 @@ coverage must not be relabeled as a newly demonstrated regression failure.
 These adaptations deliberately narrow earlier full-code planning and mandatory
 testing prescriptions. Fresh evidence, meaningful behavioral coverage and
 substantive review still matter. Keep deferred product work outside reshape and
-finishing; revise agent-derived architecture when implementation evidence
+finishing; revise unsupported architecture when implementation evidence
 challenges its justification.
 
 See [worked examples](references/workflow-examples.md) and
@@ -92,8 +155,8 @@ review/finishing semantics on upgrades. Actual tool schemas are authoritative.
 
 Architectural feedback matters: in a seed deployment, an agent-proposed account
 split prompted permission repairs, a status bridge and an ownership catalogue.
-Passing task reviews did not establish that the split served the user outcome.
-Trace constraints to their source; revise unsupported agent-derived choices,
+Passing task reviews did not establish that the split served the accepted outcome.
+Trace constraints to their role and rationale; revise unsupported choices,
 while preserving separation or retry mechanisms justified by real requirements.
 Orchestrate owns this feedback; reshape applies it to the complete contribution.
 

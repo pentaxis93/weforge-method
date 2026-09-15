@@ -10,6 +10,11 @@ authoritative record. Resolve the named or recorded selected unit and its
 requirements, dependencies, exclusions and acceptance conditions. If selection
 is missing, use [scope](../scope/SKILL.md) before detailed planning.
 
+Preserve an active advance's context, assignment and return condition; checkpoint
+planning through the policy's shared state contract. Standalone planning keeps
+proportionate inline state without creating an objective run. Observe conflicts
+before writing in either mode.
+
 Compose `superpowers:writing-plans` for actionable implementation steps and
 self-review, under the policy's proportionality rules. Preserve valid technical
 decisions and existing plans. Do not reopen an approved design without evidence
@@ -17,8 +22,9 @@ that challenges it; clarify unresolved consequential choices now.
 
 The plan must let an implementer understand the changed flow, files/interfaces,
 ordering, consequential design decisions, failure behavior and acceptance checks.
-Separate user constraints from agent-derived choices. Use code examples when
-an interface, tricky behavior or ambiguity needs them; do not prewrite the whole
+Separate required outcomes and constraints from revisable choices by contract
+role and rationale, regardless of author. Use code examples when an interface,
+tricky behavior or ambiguity needs them; do not prewrite the whole
 implementation or duplicate code across tasks. Keep future-unit detail in scope.
 
 Select checks from changed behavior and concrete risks. Reuse coverage; add
@@ -34,6 +40,8 @@ that record is sufficient. Mark the planning checkpoint ready only when technica
 decisions and acceptance checks are actionable; the implementation checkpoint
 remains incomplete. Retain scope, decisions and authorization in the handoff.
 
-Finish with Claude `/orchestrate <unit-id>` or Codex `$orchestrate <unit-id>`.
-A request authorizing execution can continue; do not add an execution-choice
-menu or repeat approval already supplied by the user.
+Finish with the next action: implement the selected unit. For a standalone
+handoff, name Claude `/orchestrate <unit-id>` or Codex `$orchestrate <unit-id>`;
+in an advance, return to its assigned condition without invoking the coordinator
+recursively. Execution can continue only within the supplied request and return
+condition; do not add a choice menu or repeat an already supplied decision.

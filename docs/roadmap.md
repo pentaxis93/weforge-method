@@ -1,13 +1,11 @@
 # Establish WeForge Method
 
 This is the single authoritative record for this coordinated body of work.
-Its canonical owner is `weforge-method` (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`),
-`main:docs/roadmap.md`. It owns changes in `weforge-method` and
-`pentaxis93-babbie-ops`; subordinate plans and external review evidence do not
-independently track project status. A consumer's vendored copy is a snapshot of
-this record at its source pin. Consult the owner's current main for current
-status; if unavailable, report snapshot uncertainty. Delivery receipts may advance
-this record without changing the delivered skill source or requiring another pin.
+Its owner is `weforge-method` (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`),
+`main:docs/roadmap.md`. It owns the participating methodology and Babbie changes.
+A consumer's vendored record is a snapshot at its source pin; consult the owner's
+current main for current state. Receipt-only updates do not require repinning or
+reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
 ## Objective and constraints
 
@@ -17,36 +15,91 @@ a pinned revision into both harnesses without restarting the controller.
 Upstream remains independently installed and unchanged. No second methodology,
 shared dispatcher, selection UI, benchmark framework or release matrix.
 
-| ID | Outcome | Dependencies | Stage | Blocker | Supporting plan |
+| ID | Outcome | Dependencies | Stage | Blocker | Plan |
 |---|---|---|---|---|---|
-| WM-1 | Canonical integration and pinned Babbie consumer | none | implementing | none | [Migration](plans/WM-1.md) |
-| WM-2 | Scoped workflow and durable continuation | WM-1 | implemented | none | [Workflow](plans/WM-2.md) |
-| WM-3 | Project delivery and recorded release state | WM-2 | implemented | none | [Shipping](plans/WM-3.md) |
+| WM-1 | Canonical integration and pinned Babbie consumer | none | integrated; profiles installed | none for source/placement | [Migration](plans/WM-1.md) |
+| WM-2 | Scoped workflow and durable continuation | WM-1 | integrated; profiles installed | Codex upstream catalog qualification | [Workflow](plans/WM-2.md) |
+| WM-3 | Project delivery and recorded release state | WM-2 | integrated; delivery partly verified | Codex upstream catalog qualification | [Shipping](plans/WM-3.md) |
 
-Selected integration unit: WM-3, using the WM-2 workflow. Babbie consumer validation
-for WM-1 is in progress independently. Next action: integrate the accepted
-workflow contribution, review the Babbie consumer, then perform the authorized
-delivery. Delivery procedure is
-[docs/delivery.md](delivery.md).
+All requested source changes are implemented, independently reviewed and integrated.
+All eight definitions are installed and discoverable in both harnesses. Full
+workflow delivery is not marked shipped: fresh Codex CLI sessions omit upstream
+Superpowers from the actual catalog despite its installed/enabled registration.
+The direct-upstream workflow check succeeds in Claude Code and remains blocked
+in Codex CLI. This is a harness prerequisite, not a reason to change or fork
+upstream or install a competing local methodology.
 
-Implementation, integration and delivery are separate facts. No unit is yet
-verified integrated or shipped. Existing user authorization covers implementation,
-convergence and installing accepted definitions with `host skills`.
+Next action: from Babbie's checkout, `codex /plugins` to investigate upstream
+catalog availability, then repeat the read-only direct-brainstorming check in a
+fresh Codex session. This is an inspection entry point, not a proven repair.
+After that prerequisite succeeds, resume `$ship Babbie` under existing authority:
+reconcile the already-matching profiles and finish missing discovery verification
+without rebuilding, restarting or blindly reinstalling the release.
 
-## Participating changes and evidence
+## Integrated revisions and review
 
-- Babbie source/target: `pentaxis93-babbie-ops`, main at
-  `8ab5f303a1d0500f8adaf68de2f217141de00b29`; owned worktree branch `weforge-method`.
-- New repository: `weforge-method`, owned branch `establish-method`.
-- Babbie baseline: `tests/run -q`: 110 tests and health-render fixtures passed.
-- Import provenance: [source record](../methodologies/superpowers/PROVENANCE.md).
+- Method source/pin: `7f692802ff8c99fae3a12af8d37a470a5e0cd33c` on main.
+  Radicle patch and revision `c9e7efe8dba4088ad9210144821d3529289e717f` records
+  independent acceptance and confirmed merge. The import root
+  `cddec31a80100f3215618aaecf8673fd06221f08` was independently reviewed before
+  initialization of the private canonical repository.
+- Babbie consumer: `13958fe23f42cc5a39570d75119d838e73d79417` on main, from
+  `8ab5f303a1d0500f8adaf68de2f217141de00b29` in
+  `rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd`. Patch and revision
+  `402344b6840882395fd645c4c30c96566ca194c4` records independent acceptance and
+  confirmed merge. Its gitlink pins the method source above.
+- Method review was dispatched as Astra/high; consumer review as Sol/high.
+  These identify requested model/effort, not independently resolved telemetry.
+  Review covered whole contributions, intermediate method trees, and repaired
+  consumer conflict-index/mode-handling behavior and its interactions.
+- Import [provenance](../methodologies/superpowers/PROVENANCE.md) preserves original
+  repository, revision and authorship. [Workflow evidence](../methodologies/superpowers/references/verification.md)
+  preserves baseline/revised decision observations and sampling limits.
 
-- Methodology checks: 8 definitions and 33 local links passed; all 8 skills passed
-  `quick_validate.py`. Independent source review requested as Astra/high accepted the complete
-  parentless import/workflow/shipping range and checked every intermediate tree.
-- [Focused workflow evidence](../methodologies/superpowers/references/verification.md)
-  records the baseline and revised decision trials requested as Sol/high with their limits.
-- Canonical private Radicle repository initialized with reviewed import root
-  `cddec31a80100f3215618aaecf8673fd06221f08` on main. Remaining workflow contribution
-  and Babbie consumer still require patch integration; installation is not yet
-  verified. Root publication alone does not complete WM-1's consumer outcome.
+## Source and installation evidence, 2026-09-15
+
+- Method check: 8 definitions/33 integration-local links; all 8 skills passed
+  `quick_validate.py`. Whole-repository/intermediate links were independently
+  checked. Fresh checks passed on the actual integrated method target.
+- Babbie `tests/run -q`: 116 tests and all health-render fixtures passed on the
+  settled contribution, clean consumer clone and actual integrated target.
+  The clean clone initialized the canonical Radicle submodule using the recipe's
+  command-scoped Radicle and file transport permissions.
+- From the integrated Babbie checkout, `host skills --json` ran through its
+  documented host access. First result: all 8 skills, `changed: true`; repeat:
+  all 8, `changed: false`. Both installed harness trees matched all 11 source
+  files, including references and modes, at the exact pin.
+- Hash comparison preserved all 929 unrelated skill/plugin files, including
+  independently installed upstream files. The comparison still passed after
+  the native Codex registration refresh described below.
+- Controller `MainPID` stayed `420357` and `ActiveEnterTimestampMonotonic` stayed
+  `53800966461`. No image rebuild, activation or controller restart occurred.
+
+## Fresh harness observations and delivery limit
+
+Claude Code session `69ced5c2-7031-48e5-872a-9a17b47e5873` reported runtime model
+`claude-opus-5[1m]`. Its startup catalog contained all 8 WeForge skills and
+`superpowers:brainstorming`. Its trace records successful native Skill calls
+for `weforge-superpowers` first, then `superpowers:brainstorming`, followed by a
+read of the project-selected record. It described the broad-design handoff to
+scope; it did not execute that handoff. The read-only trial made no source changes.
+
+Fresh Codex CLI 0.154.0 sessions requested as `gpt-5.6-sol`/high discovered all
+8 WeForge skills and loaded the policy before their response. Both `exec` and
+interactive CLI omitted `superpowers:brainstorming` from the actual catalog.
+The interactive transcript confirms that omission and correctly withheld an
+upstream brainstorming claim. Its session ID is
+`01a0a458-ad35-70c3-96e6-92ec5a8fa1d5`.
+
+`codex plugin list` reported `superpowers@openai-curated-remote` installed and
+enabled at 6.3.0. A native `codex plugin add` refresh returned that same version
+and cache path; a fresh post-refresh session still omitted the upstream skill.
+Trials covered a normal session, an ephemeral session and Babbie's already-trusted
+checkout. No upstream source was edited. WeForge discovery and policy loading
+are verified; Codex direct upstream composition is not. A fallback response based
+only on local policy is not counted as passing that check.
+
+Host-specific qualification is maintained in Babbie's `recipes/orca/README.md`.
+The delivery procedure remains [delivery.md](delivery.md). Existing user authority
+covers convergence and profile delivery; it carries forward to the missing
+verification step. No benchmark or broad production guarantee is claimed.

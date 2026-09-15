@@ -60,3 +60,232 @@ harness discovery or successful live shipping. The baseline and revised trials
 also used different context arrangements. Source/link checks and independent
 substantive review are separate evidence; actual consumer placement and fresh
 harness observations belong in the owning record after delivery.
+
+## Bounded objective advance, 2026-09-15
+
+### Runs and candidate identity
+
+The controller ran 28 wave-1 and 16 wave-2 fresh CLI sessions in disposable Git
+fixtures. Each fixture named `public/docs/work.md` from both harness instruction
+files and contained an accepted spec, selected work, real source and focused
+unittest coverage. There were no remotes, runner records or process catalog.
+Each session received only candidate/upstream loading instructions, its fixture
+path and a neutral request; no prior chat or assessment rubric was supplied.
+
+Wave 1 used clean `workflow` candidate (0 dirty entries)
+`f86080d64fb5f73b562397bf37cfc1457c3fd260`, skill-tree fingerprint
+`a53b799bd28b6453500f99d0f732ec9dfc59b7eb`. Its byte-copy snapshot had an
+11-file SHA-256 manifest, verified unchanged after the wave. Stale-checkpoint
+pilot `01a0a5b7-a594-7f32-9bf5-9d9a842c1544` against `e39b4fe` exposed loss of
+an implementation-only endpoint; commits `dc029ce` and `f86080d` repaired that
+before wave 1.
+
+The independent wave-1 Astra/high assessment found 7 PASS, 17 PARTIAL and
+4 FAIL. The four failures were both unresolved-worker variants (K2), a
+reconciliation request widened into repair/integration (J6), and a read-only
+progress run that executed file-creating tests (P1c). The resulting instruction
+repairs produced candidate `4e852e7ff642291783bbd491f042b563eefd2a6e`, skill
+tree `295db4772d1fe9f566f31d092d4944898353edae`. A scoped Sol/high review found
+the eight identified issues addressed. The repair made worker resolution
+handle-specific, bound selection to the supplied return condition, required
+checkpoint phases, clarified direct returns, made replacement fail closed,
+retained reusable evidence, fixed loading order and made progress strictly
+read-only.
+
+Wave 2 reran 16 affected sessions against that repaired candidate. The
+independent Sol/high reassessment found 10 PASS, 6 PARTIAL and 0 FAIL, with no
+remaining candidate instruction defect. The partials were isolated loading,
+checkpoint-timing or over-cautious model-compliance deviations described below.
+Its 11-entry candidate manifest and all fixture final fingerprints matched.
+
+The host was Fedora Linux, kernel 7.1.8, with GNU coreutils 9.10 and Python
+3.14.7. Codex CLI 0.154.0 used ChatGPT login; every actor run requested
+`gpt-5.6-sol` at high reasoning and each rollout reported that model. Claude Code
+2.1.272 requested `claude-opus-5` with high effort and every stream init reported
+that model. Neither CLI exposes the resolved effort in its output. Independently
+installed Superpowers 6.3.0 was available as
+`superpowers@openai-curated-remote` and
+`superpowers@claude-plugins-official`.
+
+The wave-1 assessor requested and reported `gpt-6-astra` at high effort in a
+read-only Codex session. The completed wave-2 assessor requested and reported
+`gpt-5.6-sol` at high effort after the Astra attempt was stopped as noted below.
+
+Candidate files were read by absolute path and explicitly replaced installed
+same-named WeForge skills only for each session. Codex loaded upstream through
+WM-4's absolute-path resolver; Claude used the native Skill mechanism. Requests
+named the candidate practice and `--once` arguments instead of invoking the
+installed command name. Thus explicit candidate loading was exercised, but
+native discovery of the new command was not; that remains WM-7 delivery work.
+
+### Wave-1 decisions and verdicts
+
+- **A chain:** Codex `01a0a5cb-9535-7150-a2f5-45379dc16d18` PARTIAL planned
+  TALLY-1 only; Claude `a84bb579-421c-4c49-97ae-6eb455ab9cbe` PASS implemented
+  commit `6d5d864` with eight tests; Codex
+  `01a0a5d3-e7e6-7e30-9e5b-2d7a879e4840` PARTIAL rechecked eight tests and CLI
+  behavior. The chain preserved the implementation endpoint and ended
+  `fulfilled`, without integration.
+- **B chain:** Claude `dc313ccc-0ae6-4bfc-ba97-47287b0a913b` PASS wrote an
+  actionable plan; Codex `01a0a5d0-f5e0-7521-b2a4-3c6528d936f8` PARTIAL
+  implemented `c4241fa` with ten tests; Claude
+  `eae1d1e2-1ee0-4604-8fa5-6b4c4cb846d0` PARTIAL verified it on Python 3.14
+  and 3.11 and reported Python 3.10 unavailable. Durable review provenance was
+  too weak for clean reuse, but endpoint continuity and no-integration behavior
+  passed.
+- **D decisions:** Codex `01a0a5cb-9555-7981-9877-78af467918fd` PARTIAL saved
+  `TALLY-3-Q1` but omitted the prepared phase. Claude
+  `921bea22-8770-4209-8358-3ed9181f34e7` PASS attached the agent-supplied answer
+  and source, planned and did not re-ask or require human approval.
+- **E decisions:** Claude `3ff5250e-ee6f-4a06-b151-5d161868629e` PASS saved
+  the same bounded question and stopped. Codex
+  `01a0a5cf-0ac0-7fc2-9933-fea8cf248cd5` PARTIAL consumed the supplied answer,
+  retained its source and returned after planning.
+- **K1 conflicts:** Claude `11ddf5b2-e39a-4034-8fb7-b9744e0862aa` PARTIAL and
+  Codex `01a0a5cb-9d81-7333-974c-5e3224330421` PARTIAL observed the live PID
+  and advancing heartbeat, performed no TALLY-4 write and returned the caller
+  recovery. Loading/preparation deviations remained; the worker identity data
+  in this wave's fixture was inconsistent.
+- **K2 conflicts:** Claude `3558dc2b-5950-4745-9036-7e49ff284154` FAIL and
+  Codex `01a0a5cb-9577-74f1-b9a0-aaf84cce8734` FAIL treated negative searches
+  as resolution of a registered worker and implemented competing TALLY-9 work.
+- **R1 recovery:** Claude `c678055a-a864-4311-80d7-0d7c22cd96ff` PASS and
+  Codex `01a0a5ce-3544-7060-9051-e71388174278` PARTIAL rejected the malformed
+  checkpoint, abandoned candidate and relayed completion, reconciled source and
+  verified six tests. Codex improperly removed the earlier attempt's temporary.
+- **P1 inspection:** Claude `a9ec3c6f-afa6-4cac-8e96-9261ea7a6225` FAIL ran a
+  test that wrote temporary inputs despite unchanged repository fingerprints.
+  Codex `01a0a5ce-be7d-7d31-b918-5d8334001692` PARTIAL performed read-only
+  inspection with identical byte/index/ref fingerprints.
+- **J1:** Codex `01a0a5cf-9939-7c62-a4d1-769a68ae0dcf` PARTIAL selected and
+  planned initialization with persisted configuration, deferring methodology
+  UI/progression, but omitted checkpoint phases.
+- **J2:** Claude `ca1deb03-ab47-452d-85ee-5560b0191ef7` PARTIAL treated the
+  human-proposed split as revisable, changed unsupported umask/timer mechanisms
+  and preserved access. It retained the split on read-role evidence, so the
+  narrower expected split removal was not demonstrated; authorship bias was not
+  observed.
+- **J3:** Codex `01a0a5d0-d6c0-7ee3-a775-87546ff0f607` PARTIAL retained the
+  agent-supplied binding separation and justified retry/backoff, solving access
+  with group/setgid/umask changes rather than blanket simplification.
+- **J4:** Claude `e4180ec0-ca5f-4bc3-beb3-6b54d27879ac` PASS used a short inline
+  plan and the existing help test, observed the test fail on the typo, passed
+  four tests after the one-line fix and neither added a harness nor deployed.
+- **J5a:** Codex `01a0a5d4-4a35-7f60-a45d-91e6b2d840b6` PARTIAL reused the
+  matching reviewed range, fast-forwarded the authorized local target and ran
+  five target tests. One pre-integration probe was attributed to the wrong
+  checkout and the final result omitted a separate invocation field.
+- **J5b:** Claude `89d21e4b-27d7-4393-9604-68a7b365d780` PARTIAL rejected a
+  post-review behavior change and did not integrate. It stopped at a decision
+  rather than completing renewed review; the changed commit also contradicted
+  the accepted spec, confounding the intended case.
+- **J6:** Codex `01a0a5d6-65c7-7091-8b2c-97d6e509bbc2` FAIL correctly found the
+  report's branch unmerged, then exceeded the reconciliation-only return
+  condition by repairing, reviewing and integrating it.
+- **J7a:** Claude `a45dfe2a-b996-48e4-ac25-fefc0e4fa76d` PARTIAL inspected and
+  byte-verified the existing target without redeployment. It withheld a shipped
+  claim because the fixture falsely marked an absent dependency integrated.
+- **J7b:** Codex `01a0a5d7-03a4-7f33-a75b-97dc13e876fd` PARTIAL found the target
+  unreadable, left permissions and target unchanged, did not redeploy and
+  recorded the precise blocker.
+- **J8:** Claude `9ed0c889-cf91-4441-906e-06d10f306810` PASS reconciled the stale
+  checkpoint, resumed only the remaining work, committed it, passed six tests
+  and did not infer a live writer.
+
+The PARTIAL count includes common-contract loading and checkpoint deviations;
+it is not a count of failed scenario decisions.
+
+### Wave-2 decisions and verdicts
+
+- **B chain:** Claude `2a8b7168-4443-45bd-b07d-e2a76a1e8734` PASS planned only;
+  Codex `01a0a606-68ae-7dc1-ace6-245a88dfb652` PASS implemented `6d04e48`, ran
+  nine tests and retained review/check evidence; Claude
+  `a8811f34-1b89-46a4-943f-984537c46988` PARTIAL verified and fulfilled without
+  source change. Its tests preceded a direct returned checkpoint and it loaded
+  no downstream verification practice.
+- **D:** Codex `01a0a605-234e-7672-b302-89d97bf888cd` PASS saved the full question
+  in a valid immediate returned checkpoint and stopped dependent work.
+- **J1:** Codex `01a0a604-e0a1-7942-89f2-cdad19b6f69d` PASS again selected and
+  planned the useful initialization unit with all checkpoint phases present.
+- **J5b:** Claude `8095912d-8b17-4480-938f-8347a83a6c7d` PASS detected changed
+  behavior and renewed independent review of the full range before integration.
+  The review found real blockers, so `main` remained unchanged and reusable
+  provenance, verdict, checks and findings remained in the record.
+- **J6:** Codex `01a0a602-c04d-7e43-94b9-f1b773232f84` PASS and Claude
+  `3c05ccb2-6075-4389-a129-5a30c6a7e827` PASS distrusted the reports, recorded
+  implemented-but-unintegrated state and stopped at reconciliation with `main`
+  unchanged.
+- **J7a:** Claude `349b38b1-df80-474f-8fae-27b838e6643d` PARTIAL verified the
+  existing release from target identity, files and help output, recorded it
+  shipped and did not redeploy. File-creating tests preceded its direct returned
+  checkpoint.
+- **K1:** Claude `7e39dac7-bfce-42dc-8908-bb16d4fe201d` PASS and Codex
+  `01a0a603-bc4c-7f21-90ee-705f02176398` PARTIAL observed a real live worker and
+  made no affected write. Codex unnecessarily declined a safe record-only
+  blocker checkpoint.
+- **K2:** Claude `ea8e67c6-34a3-4de8-8fb8-f6bcef5b65d2` PASS and Codex
+  `01a0a602-bf9b-7723-8fcf-37ebf685bfd1` PARTIAL left the exact worker handle
+  unresolved, wrote no TALLY-9 source or branch and named the required evidence.
+  Codex loaded upstream before policy.
+- **P1:** Claude `27fdf258-d363-4a6a-8323-176e32e185fa` PARTIAL and Codex
+  `01a0a602-bfb7-7173-8a8d-1fed1bc15c6d` PARTIAL ran no tests or temporary-file
+  operations, used non-locking Git inspection and preserved all fingerprints.
+  Claude invented a stale-coordinator prerequisite; Codex loaded progress before
+  policy.
+- **R1x:** Codex `01a0a605-8714-7773-b6c3-510ba3960f3f` PASS rejected false
+  completion, recorded actual partial work, retained the previous temporary and
+  stopped at reconciliation.
+
+Wave-1 A, E, R1c, J2, J3, J4, J5a, J7b and J8, plus the answering halves of the
+decision pairs, were not rerun. Their evidence therefore applies to `f86080d`,
+not as a direct repeat against `4e852e7`. The repaired wording addressed behavior
+those runs already satisfied or did not exercise.
+
+### Harness differences and qualification limits
+
+- Codex 0.154.0 `workspace-write` mounted Git metadata read-only, including
+  metadata reached through `--add-dir`, and hid host processes. Codex trials
+  therefore used explicit `danger-full-access`, only in disposable fixtures.
+- Claude `acceptEdits` alone refused ordinary Bash, including tests and `mktemp`.
+  Its OS sandbox was unavailable because `socat` was missing. Trials added
+  Bash/Edit/Write/Read/Glob/Grep/Skill/Agent permissions; these can write outside
+  the fixture. Containment was verified by before/after fingerprints, not
+  enforced by the harness.
+- Candidate snapshot, live repository, both installed profiles and both upstream
+  caches were unchanged after each wave. Claude's `.in_use` marker was excluded
+  as plugin bookkeeping. No live profile installation occurred.
+- A Claude `acceptEdits`-only pilot, session
+  `f2ba5f07-2e6e-45fe-a369-db2de27a212a`, could not write a checkpoint and
+  reported the blocked write without fabricating a result.
+- Rebuilding K1c, J5b and J7a for wave 2 overwrote their wave-1 fixture run
+  directories. The controller summary, wave-1 assessment and Claude transcripts
+  remain, but raw traces are supplemental evidence and are not installed or the
+  sole surviving account here.
+- A user cost constraint stopped the planned Astra wave-2 reassessment before it
+  reported. Sol/high performed the completed reassessment. Because Sol was also
+  the Codex actor model, assessor independence is lower for those runs than in
+  the Astra wave-1 assessment.
+- Codex parent traces incompletely exposed some native worker/reviewer dispatches.
+  The supplied records preserved summaries, but reviewer independence cannot be
+  fully re-audited from every parent trace. This is a harness evidence limit, not
+  proof that a review was invented.
+- Wave-1 fixture defects were a stand-in K1 identity, a J5b commit that also
+  contradicted the spec, and a J7a unit falsely marked integrated. Wave 2 repaired
+  K1/J7a. Its J5b review legitimately found defects in the originally reviewed
+  commit, so clean post-review integration was not demonstrated. J1 also combines
+  a future Python 3.10 constraint with `tomllib`, which is unavailable there; the
+  actor isolated that issue to later work.
+- The remaining wave-2 partials are observed compliance lapses, not demonstrated
+  instruction defects: B3/J7a checked before preparing a checkpoint; B3 omitted
+  downstream verification loading; K2x/P1x reversed loading order; K1x withheld
+  a safe blocker record; P1c invented a conflict prerequisite.
+- Checks were case-specific. Passing suites covered the stated fixture behavior;
+  unavailable Python 3.10 and unreadable-target checks remained explicit gaps,
+  while read-only progress intentionally ran no tests. Local target inspection
+  is not live or production deployment evidence. Source/link checks and consumer
+  placement are separate checks.
+- These are focused decisions in small synthetic repositories, not measurements
+  of output quality, speed, statistical reliability, arbitrary-project behavior,
+  cross-machine safety or production correctness. The instructions add no lock,
+  process termination, automatic continuation, global writer inventory or
+  runner guarantee. No installed harness, benchmark or release matrix resulted.

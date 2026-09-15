@@ -57,6 +57,57 @@ target before recording integrated. With no ship request, deployment does not
 start. After authorized delivery to the established target and readback, ship
 records target/version and verification; until then the change is not shipped.
 
+## Bounded objective advance and continuation
+
+The owning record selects TALLY-1 and carries an implementation-only endpoint.
+A first fresh context finds no actionable plan, plans only that unit and returns
+`continue`. A second reads the plan and endpoint from the record, implements and
+checks it, and stops without integrating. A third reconciles the recorded head,
+review and checks, renews only verification that needs fresh observation and
+returns `fulfilled` for implementation. Later objective work remains available;
+it is not part of this invocation or evidence that this endpoint is incomplete.
+
+If a caller instead asks only to reconcile an implementation report, the return
+condition is reached once Git, checks and the record say what is implemented and
+what is not integrated. Even when the objective eventually permits integration,
+that invocation does not repair or merge the discovered branch. It records the
+exact next authorized action and returns.
+
+## Saved decisions
+
+TALLY-3 needs an output-format choice that the accepted spec cannot settle. Save
+`TALLY-3-Q1` with the plain and table options, their shared constraints, why the
+evidence is insufficient and which planning depends on the answer. Return
+`await-decision`; do not choose a format or ask for a specifically human reply.
+
+A later fresh invocation supplies `answer TALLY-3-Q1: keep the existing plain
+output format`. Attach that answer, its supplied source and rationale to the same
+question, then plan within it. Do not re-ask the settled question or treat an
+agent-supplied answer as weaker authority.
+
+## Conflict observation
+
+A TALLY-4 checkpoint names a worker PID and worktree, and its heartbeat advances
+during bounded observation. Stop the affected implementation, retain the handle
+and observed activity, and return the caller action needed to resolve it. Do not
+kill the worker or claim exclusion from a clean main branch.
+
+For TALLY-9, a registered worker handle has no queryable completion status. A
+missing process or local session log does not resolve that handle, so the affected
+write remains blocked. Conversely, a stale checkpoint with no known conflicting
+handle is not proof of a live writer; reconcile the artifacts and resume the
+remaining authorized work.
+
+## Interrupted checkpoint recovery
+
+TALLY-5 has a complete checkpoint followed by a block with a mismatched marker.
+An abandoned temporary contains a complete-looking `fulfilled` result, and the
+caller relays the same claim, but source contains only partial behavior. Treat the
+temporary and message as clues, not authority. Preserve the prior attempt's file,
+compare the last complete record with Git and dirty source, and record the actual
+implemented gaps. Continue or finish only within the supplied return condition;
+verify the behavior before a new completion claim.
+
 ## Direct upstream brainstorming
 
 A project selects this integration in both harnesses' instructions and names its

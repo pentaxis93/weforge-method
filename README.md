@@ -62,7 +62,7 @@ Consumers install a selected, pinned revision. Babbie Ops currently uses a Git
 submodule and its `host skills` installer. That is a replaceable consumer choice,
 not part of the methodology architecture.
 
-The [unified system design](docs/designs/weforge-method.md), revised for review,
-describes how these capabilities and durable orchestration fit together in the
-intended system. Current and earlier implementation and delivery state
-live in [docs/roadmap.md](docs/roadmap.md).
+The [unified system design](docs/designs/weforge-method.md) describes how these
+capabilities and durable orchestration fit together in the intended system.
+Current and earlier implementation and delivery state live in
+[docs/roadmap.md](docs/roadmap.md).

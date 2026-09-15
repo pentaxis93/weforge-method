@@ -50,8 +50,8 @@ Requirements carried from the selected scope:
   continuation, process termination, enforced accounting, Babbie installation or
   live deployment in WM-5. No second workflow database or future-unit plans.
 
-The current request is `$plan-work WM-5`: review and finish the selected plan.
-A subsequent WM-5 execution request uses the entry point's documented scope and the supplied request and
+Planning was requested as `$plan-work WM-5`: review and finish the selected plan.
+The WM-5 execution request uses the entry point's documented scope and the supplied request and
 project constraints. Record those inputs; do not demand a separate identity or
 approval certificate. Fixture delivery exercises only disposable local paths
 specified by its request. Integration and live profile delivery remain distinct

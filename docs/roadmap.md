@@ -22,22 +22,23 @@ It defines the intended whole; the earlier unit plans record implementation work
 that supplied the current starting point. This is one evolving system design,
 not a separate runtime design layered over a frozen earlier architecture.
 
-The subsequent `$scope` invocation handed the consolidated spec to decomposition.
-Review then exposed human-only roles and prerequisites requiring unobservable
-execution facts. The agreed correction uses participant roles, supplied request
-scope, bounded observations and guarantees tied to actual mechanisms. The spec,
-WM-5 selection and plan were revised together. Plan-work has now reviewed their
-consistency and made the selected plan actionable. This record
-owns current and earlier work; the design and unit plans remain subordinate.
+Scope decomposed the consolidated spec. Review then exposed human-only roles and
+prerequisites requiring unobservable execution facts. The agreed correction uses
+participant roles, supplied request scope, bounded observations and guarantees
+tied to actual mechanisms; the spec, WM-5 selection and plan were revised
+together. This record owns current and earlier work; the design and unit plans
+remain subordinate.
 
 - Checkpoint: WM-5 implementation complete on branch `workflow` on 2026-09-15;
   its final whole-branch review found no blocking issues. See the
   implementation checkpoint below and the [plan](plans/WM-5.md).
 - Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
   WM-5 is implemented on the branch; WM-6 and WM-7 remain future scope.
-- Integration, installation and delivery of the upgrade: not started.
-- Current request scope: `/orchestrate WM-5`; implement the selected unit.
-  Integration, profile installation and deployment are outside this invocation.
+- Integration: in progress under `/converge WM-5`. Installation and delivery of
+  the upgrade: not started.
+- Current request scope: `/converge WM-5`; prepare, review, publish and integrate
+  the selected unit into `main`. Profile installation and deployment are outside
+  this invocation.
 - Next action: `/converge WM-5` (Claude), `$converge WM-5` (Codex).
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean

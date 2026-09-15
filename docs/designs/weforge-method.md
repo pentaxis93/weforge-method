@@ -1,13 +1,12 @@
 # WeForge Method: unified system design
 
-Status: revised after scope exposed assumptions about participant identity and
-unobservable execution state. The agreed correction uses roles, supplied inputs
-and bounded evidence. Plan-work reviewed consistency with the WM-5 selection and
-plan on 2026-09-15; that planning checkpoint is ready. Future units still need
-their selected-unit planning and qualification. This is an architectural
-specification, not an implementation plan or
-authorization to launch unattended work. Coordinated state remains in the
-[authoritative roadmap](../roadmap.md).
+Status: architectural specification for the current objective. It relies on
+roles, supplied inputs and bounded evidence rather than participant identity or
+unobservable execution state. The [authoritative roadmap](../roadmap.md) records
+its decomposition, selected units and their planning, implementation,
+integration and delivery state. Each future unit still needs selected-unit
+planning and qualification. This is not an implementation plan or authorization
+to launch unattended work.
 
 This design describes the intended whole: methodology integration, development
 practices, durable orchestration, harness support and consumer delivery. It

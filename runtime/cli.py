@@ -1,26 +1,37 @@
-"""weforge-run command line: argument parsing and read-only inspection.
+"""weforge-run command line.
 
-Exit codes: 0 usable result or completed inspection, 2 invalid input/preflight,
-3 ownership blocked, 4 stop/limit, 5 unresolved failure or unreadable state.
-Machine output always carries a reason and next action. Task 1a implements
-inspect only; every other command parses and exits 2 until Task 1b.
+Exit codes: 0 a usable returned disposition (start/resume), a completed inspection
+or a recorded stop/worker action; 2 invalid input or preflight; 3 ownership
+blocked; 4 stop or limit; 5 unresolved execution failure or unreadable state.
+Machine output always carries a reason and next action; exit codes never
+establish method success.
+
+Adapters come from the fixed production mapping ADAPTERS or are injected
+explicitly by callers (tests); there is no plugin loader.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
+from pathlib import Path
 import sys
-from typing import Sequence
+from typing import Mapping, Sequence
 
-from . import protocol, state
+from . import control, ownership, protocol, state, supervisor
 
 EXIT_OK = 0
 EXIT_INVALID = 2
 EXIT_OWNERSHIP = 3
 EXIT_STOPPED = 4
 EXIT_UNRESOLVED = 5
+MAX_INPUT = 16 * 1024 * 1024
 OBSERVATION = ("Committed operational records only; read-only inspection does not probe locks, "
                "processes, sockets or supervisor liveness")
+
+# Fixed production adapter mapping (backend -> adapter). Codex and Claude adapters
+# are added by the harness lifecycle work; until then those backends fail preflight.
+ADAPTERS: dict = {}
 
 
 class UsageError(Exception):
@@ -29,6 +40,18 @@ class UsageError(Exception):
 
 class UnknownRun(state.StateError):
     pass
+
+
+class Failure(Exception):
+    """A command outcome other than success, with its exit code."""
+
+    def __init__(self, code: int, result: str, reason: str, next_action: str, **extra):
+        super().__init__(reason)
+        self.code, self.result, self.next_action, self.extra = code, result, next_action, extra
+
+
+def invalid(reason: str, next_action: str, **extra) -> Failure:
+    return Failure(EXIT_INVALID, "invalid-input", reason, next_action, **extra)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -82,7 +105,8 @@ def outcome(command, result, reason, next_action, **extra) -> dict:
             "next_action": next_action, **extra}
 
 
-def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run") -> int:
+def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
+         adapters: Mapping | None = None, hooks: Mapping | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
     except UsageError as exc:
@@ -91,11 +115,383 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run") -> 
         return EXIT_INVALID
     if args.command == "inspect":
         return _inspect(args, program)
-    name = " ".join(filter(None, (args.command, getattr(args, "worker_command", None))))
-    emit(outcome(name, "not-implemented", f"weforge-run {name} is not implemented until Task 1b",
-                 "Use inspect for read-only discovery, or the explicit sequential path, "
-                 "until Task 1b provides this command"))
-    return EXIT_INVALID
+    adapters = ADAPTERS if adapters is None else adapters
+    command = " ".join(filter(None, (args.command, getattr(args, "worker_command", None))))
+    try:
+        try:
+            if args.command == "start":
+                return _start(args, program, adapters, hooks)
+            if args.command == "resume":
+                return _resume(args, program, adapters, hooks)
+            if args.command == "stop":
+                return _stop(args, program)
+            return _worker(args, program)
+        except ownership.LockBusy as exc:
+            raise Failure(EXIT_OWNERSHIP, "ownership-blocked", str(exc),
+                          "Wait for the other participant, then retry") from None
+        except ownership.Unsupported as exc:
+            raise Failure(EXIT_INVALID, "preflight-failed", str(exc),
+                          "Use a supported local Linux checkout, or continue through the "
+                          "explicit sequential path") from None
+        except state.CorruptRecord as exc:
+            raise Failure(EXIT_UNRESOLVED, "unreadable-state", str(exc),
+                          "Preserve the operational directory for diagnosis; no runner command "
+                          "repairs committed records") from None
+        except OSError as exc:
+            raise Failure(EXIT_UNRESOLVED, "unreadable-state",
+                          f"operational state could not be accessed: {type(exc).__name__}: {exc}",
+                          "Check access to the checkout's Git directory; preserve the operational "
+                          "directory for diagnosis") from None
+    except Failure as exc:
+        emit(outcome(command, exc.result, str(exc), exc.next_action, **exc.extra))
+        return exc.code
+
+
+# Shared helpers ------------------------------------------------------------
+
+def _read_input(path: str, what: str) -> bytes:
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_INPUT + 1)
+    except OSError as exc:
+        raise invalid(f"{what} {path} cannot be read: {exc}", f"Supply a readable {what} file") from None
+    if len(data) > MAX_INPUT:
+        raise invalid(f"{what} {path} exceeds {MAX_INPUT} bytes", f"Supply a smaller {what} file")
+    return data
+
+
+def _adapter(adapters: Mapping, execution: Mapping):
+    backend = execution["backend"]
+    adapter = adapters.get(backend)
+    if adapter is None:
+        raise Failure(EXIT_INVALID, "preflight-failed",
+                      f"The {backend} adapter not yet available in this runner version; no "
+                      "process was launched",
+                      "Use the explicit sequential path until the harness lifecycle adapter for "
+                      f"{backend} is installed")
+    try:
+        adapter.preflight(dict(execution))
+    except supervisor.AdapterError as exc:
+        raise Failure(EXIT_INVALID, "preflight-failed", f"{backend} adapter preflight failed: {exc}",
+                      "Correct the execution settings; access is never broadened to pass "
+                      "preflight") from None
+    return adapter
+
+
+def _resume_command(program: str, run: state.Run) -> str:
+    return (f"{program} resume --workspace {run.body.workspace} --body {run.body.body} "
+            f"--run {run.run_id}")
+
+
+def _locate(args):
+    try:
+        body_id = protocol.validate_body(args.body, "--body")
+        run_id = protocol.validate_run_id(args.run, "--run")
+        checkout = state.discover_checkout(os.path.abspath(args.workspace))
+    except (protocol.ProtocolError, state.StateError) as exc:
+        raise invalid(str(exc), "Correct the workspace, body or run argument") from None
+    body = state.lookup_body(checkout, body_id)
+    if body is None:
+        raise invalid(f"body {body_id} has no operational records in this checkout",
+                      "Start a run with a version 1 request")
+    if run_id not in state.list_runs(body):
+        raise invalid(f"run {run_id} has no committed operational records for body {body_id}",
+                      "Inspect the body to list its runs")
+    return checkout, body, state.Run(body, run_id)
+
+
+@contextlib.contextmanager
+def _owned(body: state.Body, program: str):
+    """Hold the body lock (never waiting) after proving it excludes another process."""
+    lock = ownership.body_lock(body)
+    try:
+        lock.acquire()
+    except ownership.LockBusy:
+        raise Failure(EXIT_OWNERSHIP, "ownership-blocked",
+                      f"Body {body.body} is owned by a live supervisor or another participant in "
+                      "this checkout",
+                      f"Wait for it to return, inspect it with {program} inspect --workspace "
+                      f"{body.workspace} --body {body.body} --json, or stop its run") from None
+    try:
+        ownership.contention_probe(lock)
+        yield lock
+    finally:
+        lock.release()
+
+
+def _recover_or_block(body: state.Body, program: str) -> None:
+    blocked = supervisor.recover(body)
+    if not blocked:
+        return
+    reason = ("Unresolved ownership blocks work on body "
+              f"{body.body}: " + "; ".join(item["reason"] for item in blocked))
+    next_action = " ".join(item["required"] for item in blocked)
+    current = state.current_run_id(body)
+    if current:
+        supervisor.write_status(state.Run(body, current), "ownership-blocked", reason=reason,
+                                next_action=next_action)
+    raise Failure(EXIT_OWNERSHIP, "ownership-blocked", reason, next_action, barriers=blocked)
+
+
+def _refuse_unreconciled(run: state.Run) -> None:
+    pending = supervisor.unreconciled_attempt(state.read_journal(run))
+    if pending:
+        invocation_id = pending["reservation"]["invocation_id"]
+        raise Failure(EXIT_UNRESOLVED, "unresolved",
+                      f"Attempt {invocation_id} of run {run.run_id} ended without a usable "
+                      "associated result",
+                      supervisor.RECONCILIATION_UNAVAILABLE, run_id=run.run_id)
+
+
+def _launch(command: str, body: state.Body, run: state.Run, adapter, program: str, hooks,
+            lock: ownership.PermanentLock) -> int:
+    def work():
+        return supervisor.Segment(body=body, run=run, adapter=adapter, command=command,
+                                  program=program, hooks=hooks).execute()
+    code, doc = supervisor.detach(run, lock, work)
+    if doc is None:
+        try:
+            status = state.read_status(run)
+            recorded = status["execution_status"] if status else "none"
+        except state.StateError as exc:
+            recorded = f"unreadable ({exc})"
+        raise Failure(EXIT_UNRESOLVED, "supervisor-lost",
+                      f"The supervisor of run {run.run_id} ended without reporting an outcome; "
+                      f"recorded status: {recorded}",
+                      f"Inspect the run; {_resume_command(program, run)} resolves any live or "
+                      "unresolved ownership before further work", run_id=run.run_id)
+    emit(doc)
+    return code
+
+
+# start / resume ------------------------------------------------------------
+
+def _start(args, program: str, adapters: Mapping, hooks) -> int:
+    data = _read_input(args.request, "--request")
+    try:
+        doc = protocol.validate_request(protocol.loads(data, "request"))
+        checkout = state.discover_checkout(doc["workspace"])
+        request = protocol.resolve_request(doc, checkout)
+    except (protocol.ProtocolError, state.StateError) as exc:
+        raise invalid(str(exc), "Correct the request, then start again") from None
+    ownership.preflight(checkout.git_dir)
+    adapter = _adapter(adapters, doc["execution"])
+    try:
+        body = ownership.register(request)
+    except state.AliasRejected as exc:
+        raise invalid(str(exc), "Use the body ID registered for this record; an alias cannot "
+                      "bypass exclusion") from None
+    with _owned(body, program) as lock:
+        _recover_or_block(body, program)
+        current = state.current_run_id(body)
+        if current:
+            _refuse_unreconciled(state.Run(body, current))
+        run = state.create_run(body, request)
+        return _launch("start", body, run, adapter, program, hooks, lock)
+
+
+def _resume(args, program: str, adapters: Mapping, hooks) -> int:
+    checkout, body, run = _locate(args)
+    current = state.current_run_id(body)
+    if run.run_id != current:
+        raise invalid(f"run {run.run_id} is superseded by the current run {current}",
+                      "Resume the current run, or start a new run")
+    answers_data = _read_input(args.answers, "--answers") if args.answers else None
+    execution = None
+    if args.execution:
+        try:
+            execution = protocol.validate_execution(protocol.loads(
+                _read_input(args.execution, "--execution"), "execution"), "--execution")
+        except protocol.ProtocolError as exc:
+            raise invalid(str(exc), "--execution may change only backend, model, effort, "
+                          "permissions and plugin skills; authority and limits are fixed") from None
+    effective = execution or state.effective_request(run).data()["execution"]
+    ownership.preflight(checkout.git_dir)
+    adapter = _adapter(adapters, effective)
+    with _owned(body, program) as lock:
+        _recover_or_block(body, program)
+        entries = state.read_journal(run)
+        receipts = [entry for entry in entries if entry["type"] == "receipt"]
+        last = receipts[-1] if receipts else None
+        if last and last["disposition"] == "fulfilled":
+            raise invalid(f"run {run.run_id} is fulfilled; the method's verdict is preserved",
+                          "Start a new run for further work")
+        limits = state.read_request(run)["limits"]
+        allowance = state.compute_allowance(limits, entries)
+        if allowance.remaining_invocations < 1 or allowance.remaining_seconds <= 0:
+            command = [program, "start", "--request", str(Path(run.dir, state.REQUEST_FILE))]
+            reason = f"run {run.run_id} has exhausted its finite allowance; resume cannot extend it"
+            supervisor.write_status(run, "exhausted", stopping_reason="allowance exhausted",
+                                    reason=reason,
+                                    next_action="Start a new run with fresh finite allowance")
+            raise Failure(EXIT_STOPPED, "exhausted", reason,
+                          f"Start a new run with fresh finite allowance: {' '.join(command)}",
+                          run_id=run.run_id, next_command=command)
+        _refuse_unreconciled(run)
+        awaiting = bool(last and last["disposition"] == "await-decision")
+        answers = ()
+        if answers_data is not None:
+            if not awaiting:
+                raise invalid("no saved questions await answers in this run",
+                              "Resume without --answers")
+            try:
+                answers = protocol.validate_answers(answers_data, last["result"]["questions"])
+            except protocol.ProtocolError as exc:
+                raise invalid(str(exc), "Answer saved questions by their IDs") from None
+        elif awaiting and not state.read_pending_answers(run):
+            ids = ", ".join(question["id"] for question in last["result"]["questions"])
+            raise invalid(f"run {run.run_id} awaits a decision on question(s) {ids}",
+                          f"{_resume_command(program, run)} --answers ANSWERS.json")
+        if execution is not None:
+            state.write_execution(run, execution)
+        if answers:
+            state.write_pending_answers(run, answers)
+        ownership.clear_stop(run)
+        return _launch("resume", body, run, adapter, program, hooks, lock)
+
+
+# stop ----------------------------------------------------------------------
+
+def _stop(args, program: str) -> int:
+    _, body, run = _locate(args)
+    ownership.request_stop(run, "Stop requested with weforge-run stop")
+    live, reached = None, "unreachable"
+    try:
+        response = control.request(Path(run.dir, protocol.CONTROL_SOCKET),
+                                   {"schema_version": 1, "op": "stop", "run_id": run.run_id},
+                                   timeout=10)
+        if response.get("ok"):
+            reached, live = "acknowledged", response.get("live_invocation")
+        else:
+            reached = "refused"
+    except control.Unreachable:
+        pass
+    except control.ControlError:
+        reached = "no-response"
+    detail = {"acknowledged": f"the live supervisor is terminating invocation {live}" if live
+              else "the live supervisor launches nothing further",
+              "unreachable": "no live supervisor was reachable",
+              "refused": "the supervisor refused the notification",
+              "no-response": "the supervisor did not answer"}[reached]
+    emit(outcome("stop", "stop-recorded",
+                 f"The stop is durably recorded and no gate is released after it; {detail}",
+                 f"Inspect the run; {_resume_command(program, run)} clears the stop explicitly",
+                 run_id=run.run_id, supervisor=reached, live_invocation=live))
+    return EXIT_OK
+
+
+# worker --------------------------------------------------------------------
+
+def _invocation_context(path: str):
+    data = _read_input(path, "--invocation")
+    try:
+        invocation = protocol.parse_invocation(data)
+        checkout = state.discover_checkout(invocation.workspace)
+    except (protocol.ProtocolError, state.StateError) as exc:
+        raise invalid(str(exc), "Pass the prepared invocation file of the active invocation") from None
+    body = state.lookup_body(checkout, invocation.body)
+    if (body is None or body.record != invocation.record
+            or body.dir != invocation.data()["operational_dir"]):
+        raise invalid("the invocation does not belong to a registered body of its checkout",
+                      "Pass the prepared invocation file of the active invocation")
+    run = state.Run(body, invocation.run_id)
+    stored = state.read_invocation(run, invocation.invocation_id)
+    if stored is None or stored.document != invocation.document:
+        raise invalid("the invocation file is not a prepared invocation recorded for this body",
+                      "Pass the prepared invocation file of the active invocation")
+    return invocation, body, run
+
+
+def _ask(invocation, message: dict, timeout: float) -> dict:
+    return control.request(invocation.control_socket, dict(message, schema_version=1), timeout)
+
+
+def _answer(command: str, response: dict, result: str, **fields) -> int:
+    if response.get("ok"):
+        emit(outcome(command, result, response.get("reason", f"{command} accepted"),
+                     "Continue the coordinator's work", **fields))
+        return EXIT_OK
+    kind = response.get("error")
+    code = EXIT_INVALID if kind in ("invalid", "association") else (
+        EXIT_UNRESOLVED if kind == "internal" else EXIT_OWNERSHIP)
+    raise Failure(code, "invalid-input" if code == EXIT_INVALID else "refused",
+                  str(response.get("reason")), "Correct the request or inspect the run's ownership",
+                  error=kind)
+
+
+def _offline(body: state.Body, program: str, action):
+    """Apply a handle change without a live supervisor, under the body lock."""
+    with _owned(body, program):
+        try:
+            return action()
+        except (protocol.ProtocolError, state.AliasRejected) as exc:
+            raise invalid(str(exc), "Correct the handle or evidence file") from None
+        except state.CorruptRecord:
+            raise
+        except state.StateError as exc:
+            raise invalid(str(exc), "Inspect the body's barriers for the registered handle") from None
+
+
+def _worker(args, program: str) -> int:
+    invocation, body, run = _invocation_context(args.invocation)
+    inv_id = invocation.invocation_id
+    if args.worker_command == "launch":
+        try:
+            request = protocol.loads(_read_input(args.request, "--request"), "worker request")
+        except protocol.ProtocolError as exc:
+            raise invalid(str(exc), "Supply a version 1 worker request") from None
+        data = invocation.data()
+        timeout = data["allowance"]["invocation_seconds"] + data["limits"]["grace_seconds"] + 30
+        try:
+            response = _ask(invocation, {"op": "worker-launch", "invocation_id": inv_id,
+                                         "request": request, "env": dict(os.environ)}, timeout)
+        except control.Unreachable:
+            raise Failure(EXIT_OWNERSHIP, "ownership-blocked",
+                          f"no live supervisor holds invocation {inv_id}; managed workers launch "
+                          "only under the active invocation", "Launch workers from the active "
+                          "coordinator") from None
+        fields = {key: response.get(key) for key in ("worker", "ending", "returncode", "group",
+                                                     "signals", "overflow", "stdout", "stderr")}
+        return _answer("worker launch", response, "worker-exited" if response.get("ending") ==
+                       "exited" else "worker-terminated", **fields)
+    if args.worker_command == "register":
+        try:
+            handle = protocol.loads(_read_input(args.handle, "--handle"), "handle")
+        except protocol.ProtocolError as exc:
+            raise invalid(str(exc), "Supply a version 1 handle file") from None
+        try:
+            response = _ask(invocation, {"op": "worker-register", "invocation_id": inv_id,
+                                         "handle": handle}, control.CONNECTION_TIMEOUT)
+        except control.Unreachable:
+            if not isinstance(handle, dict) or "worker" not in handle:
+                raise Failure(EXIT_OWNERSHIP, "ownership-blocked",
+                              f"no live supervisor holds invocation {inv_id}; a native worker is "
+                              "reserved only by the active invocation before dispatch",
+                              "Reserve workers from the active coordinator") from None
+            barrier = _offline(body, program, lambda: ownership.register_native(
+                body, run.run_id, inv_id, handle))
+            response = {"ok": True, "reason": "handle attached without a live supervisor",
+                        "worker": barrier["id"], "state": barrier["state"]}
+        return _answer("worker register", response,
+                       "reserved" if response.get("state") == "pending" else "registered",
+                       worker=response.get("worker"), state=response.get("state"))
+    evidence = _read_input(args.evidence, "--evidence")
+    source = os.path.abspath(args.evidence)
+    try:
+        text = evidence.decode("utf-8")
+    except UnicodeDecodeError:
+        raise invalid("the evidence file is not UTF-8 JSON", "Supply version 1 terminal evidence") from None
+    try:
+        response = _ask(invocation, {"op": "worker-settle", "invocation_id": inv_id,
+                                     "worker": args.worker, "evidence": text, "source": source},
+                        control.CONNECTION_TIMEOUT)
+    except control.Unreachable:
+        barrier = _offline(body, program, lambda: ownership.settle_native(
+            body, inv_id, args.worker, evidence, source))
+        response = {"ok": True, "reason": "native handle settled from terminal evidence without a "
+                    "live supervisor", "worker": barrier["id"], "state": barrier["state"]}
+    return _answer("worker settle", response, "settled", worker=response.get("worker"),
+                   state=response.get("state"))
 
 
 # Inspection ----------------------------------------------------------------
@@ -174,7 +570,7 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         "operational_records": "absent", "operational_dir": None, "record": None, "runs": [],
         "run_id": None, "execution_status": None, "disposition": None, "checkpoint": None,
         "stopping_reason": None, "questions": [], "allowance": None, "attempts": [],
-        "temporaries": [],
+        "temporaries": [], "barriers": [], "stop_requested": False,
     }
     start = [program, "start", "--request", "REQUEST.json"]
     body = state.lookup_body(checkout, body_id)
@@ -188,7 +584,9 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         return report
     runs = state.list_runs(body)
     report.update(operational_records="present", operational_dir=body.dir, record=body.record,
-                  runs=runs, temporaries=state.list_temporaries(body))
+                  runs=runs, temporaries=state.list_temporaries(body),
+                  barriers=[{"barrier": doc, "required": ownership.required_observation(body, doc)}
+                            for doc in ownership.unresolved(body)])
     if run_id is not None and run_id not in runs:
         raise UnknownRun(f"run {run_id} has no committed operational records for body {body_id}")
     selected = run_id or state.current_run_id(body)
@@ -212,7 +610,8 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
                 if entry["type"] == "receipt" and entry["outcome"] == "returned"]
     report.update(run_id=selected, attempts=_attempts(journal),
                   allowance=state.compute_allowance(request["limits"], journal).to_json(),
-                  checkpoint=returned[-1]["checkpoint"] if returned else None)
+                  checkpoint=returned[-1]["checkpoint"] if returned else None,
+                  stop_requested=ownership.stop_requested(run))
     if status is None:
         report.update(reason="The run request is committed without an execution status; no "
                              "launch outcome is recorded",

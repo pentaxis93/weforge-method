@@ -145,6 +145,9 @@ class ProcessCase(StateCase):
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=DEADLINE)
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
         self.addCleanup(reap)
         return proc
 

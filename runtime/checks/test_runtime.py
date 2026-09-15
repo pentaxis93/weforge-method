@@ -890,7 +890,7 @@ class InspectWithoutRecordsTests(CheckoutCase):
                 self.assertEqual(doc["outcome"], "invalid-input")
                 self.assertTrue(doc["reason"] and doc["next_action"])
 
-    def test_unimplemented_commands_exit_2_until_task_1b(self):
+    def test_commands_reject_invalid_input_before_creating_records(self):
         invocation = str(self.tmp / "invocation file.json")
         cases = [
             ("start", "--request", str(self.tmp / "request file.json")),
@@ -902,12 +902,11 @@ class InspectWithoutRecordsTests(CheckoutCase):
             ("worker", "settle", "--invocation", invocation, "--worker", "w1", "--evidence", "E"),
         ]
         for argv in cases:
-            with self.subTest(argv=argv[0]):
+            with self.subTest(argv=argv[:2]):
                 code, doc = run_cli(*argv)
                 self.assertEqual(code, 2)
-                self.assertEqual(doc["outcome"], "not-implemented")
-                self.assertIn("Task 1b", doc["reason"])
-                self.assertTrue(doc["next_action"])
+                self.assertEqual(doc["outcome"], "invalid-input")
+                self.assertTrue(doc["reason"] and doc["next_action"])
         self.assertFalse((self.ws / ".git/weforge").exists())
 
 

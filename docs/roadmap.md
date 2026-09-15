@@ -26,24 +26,44 @@ The subsequent `$scope` invocation handed the consolidated spec to decomposition
 Review then exposed human-only roles and prerequisites requiring unobservable
 execution facts. The agreed correction uses participant roles, supplied request
 scope, bounded observations and guarantees tied to actual mechanisms. The spec,
-WM-5 selection and plan have been revised together and await review. This record
+WM-5 selection and plan were revised together. Plan-work has now reviewed their
+consistency and made the selected plan actionable. This record
 owns current and earlier work; the design and unit plans remain subordinate.
 
-- Checkpoint: corrected spec/scope/plan awaiting review on 2026-09-15;
-  WM-5's previous implementation-ready verdict is withdrawn. See [plan](plans/WM-5.md).
+- Checkpoint: WM-5 planning ready on 2026-09-15 after review of the corrected
+  design, scope and plan against `66f239e` and current source. This supersedes
+  the withdrawn earlier verdict. See [plan](plans/WM-5.md).
 - Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
-  Only WM-5 is selected with a revised plan; WM-6 and WM-7 remain future scope.
+  Only WM-5 is selected and planned; WM-6 and WM-7 remain future scope.
 - Implementation, integration and delivery of the upgrade: not started.
-- Current request scope: correct the design and affected scope/plan documents.
-  Implementation and deployment are not part of this documentation revision.
-- Next action: review the corrected spec, WM-5 selection and plan together;
-  restore an execution handoff only after the revised contract is settled.
+- Current request scope: `$plan-work WM-5`; finish the selected technical plan.
+  Implementation and deployment are outside this invocation.
+- Next action: `$orchestrate WM-5` (Codex), `/orchestrate WM-5` (Claude).
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
   observations below are historical evidence, not fresh upgrade qualification.
 
 ## Upgrade reconciliation and decomposition
+
+Latest scope reconciliation, 2026-09-15: `workflow` started clean at
+`66f239e4f026f573306bdf58436f4ec477b55975`, three documentation commits ahead of
+local and Radicle-tracking `main` at `1fd6175`. The branch changes only README,
+the design, WM-5 plan and this record; the installed-source definitions still
+provide unit implementation and read-only progress, with no objective advance,
+runner or Claude lifecycle adapter. Babbie's checkout remains clean at
+`51777a8`, pinning `8b425b6`. These are local Git observations; scope did not
+refresh remote acceptance, installed profiles or harness qualification.
+
+The corrected participant and observation contracts preserve the existing
+outcome boundaries: WM-5 supplies useful sequential continuation, WM-6 adds
+enforced automatic execution for both harnesses, and WM-7 delivers and qualifies
+the coupled distribution. Keep these IDs and dependencies. WM-5 remains selected
+with its requirements and acceptance below. At the scope checkpoint its revised
+plan needed review, not reconstruction; the planning checkpoint below now records
+that review. No implementation was performed by scope.
+
+Earlier reconciliation (retained as historical evidence):
 
 Scope inspected the actual source and subordinate WM-2/WM-4 plans on 2026-09-15.
 The clean `workflow` checkout started at `be6f6b2`, two design commits ahead of
@@ -66,7 +86,7 @@ historical units, with their IDs, plans and evidence preserved below.
 
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
-| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | revised scope/plan; awaiting review | settle corrected contract; both harnesses require fresh qualification during execution | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
+| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | planning ready; implementation not started | no planning blocker; both harnesses require fresh qualification during execution | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | future; needs decomposition when selected | WM-5 contract and behavior | [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
 | WM-7 | Babbie users receive the accepted coherent distribution and a qualified multi-unit journey through verified shipping | WM-5, WM-6 | future; needs decomposition when selected | accepted runtime and both adapters | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
@@ -175,9 +195,25 @@ Planning inspected `workflow` at `be6f6b2`, local and Radicle-tracking main at
 are present; fresh authentication, model and behavior checks remain execution
 work. No source implementation, profile installation or delivery was performed.
 
-Next: review the corrected design and selected plan together. The earlier
-implementation-ready checkpoint is withdrawn; no implementation, integration
-or delivery was performed by this revision.
+Planning checkpoint ready, 2026-09-15: `$plan-work WM-5` reviewed the corrected
+spec, selected scope and plan against branch `66f239e`, local and Radicle-tracking
+main `1fd6175`, the eight current method definitions and existing check/scenario
+material. It preserved the preceding uncommitted scope reconciliation. The plan
+now specifies checkpoint phases and result association, a supplied decision-answer
+example, and bounded return conditions for the two fresh-harness chains. These
+clarify the agreed contract without changing selected outcomes or adding runtime
+requirements. Requirements map to the three tasks and all four acceptance checks;
+no consequential planning decision remains unresolved. This is planning self-review,
+not independent implementation review or fresh behavioral qualification.
+Planning verification passed the method check (eight definitions, 32 local links
+and Codex harness/resolver checks), 27 relative file links in the three planning
+documents, and `git diff --check`. No Babbie files changed; its consumer suite and
+fresh harness scenarios were not run for this documentation-only invocation.
+
+Next: `$orchestrate WM-5` (Codex), `/orchestrate WM-5` (Claude). Implementation,
+integration and delivery remain incomplete. Authentication, models, upstream
+loading and coordinator behavior in both harnesses require fresh execution
+evidence; CLI presence and historical receipts do not satisfy those checks.
 
 ## Establishment objective and constraints
 

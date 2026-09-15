@@ -2,8 +2,10 @@
 
 Status: revised after scope exposed assumptions about participant identity and
 unobservable execution state. The agreed correction uses roles, supplied inputs
-and bounded evidence; this consolidated revision is awaiting review. This is an
-architectural specification, not an implementation plan or
+and bounded evidence. Plan-work reviewed consistency with the WM-5 selection and
+plan on 2026-09-15; that planning checkpoint is ready. Future units still need
+their selected-unit planning and qualification. This is an architectural
+specification, not an implementation plan or
 authorization to launch unattended work. Coordinated state remains in the
 [authoritative roadmap](../roadmap.md).
 

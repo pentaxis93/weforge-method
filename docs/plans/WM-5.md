@@ -1,10 +1,11 @@
 # WM-5: Bounded objective orchestration implementation plan
 
-**Status:** Revised after design review exposed participant-identity assumptions
-and an unobservable ownership prerequisite. The corrected spec, scope and plan
-await review; the earlier ready-for-implementation checkpoint is withdrawn.
+**Status:** Planning ready, 2026-09-15. Plan-work reviewed the corrected design,
+selected scope and this plan against current source. Participant roles and bounded
+observations are consistent; implementation and fresh harness qualification remain
+incomplete. This supersedes the withdrawn earlier planning verdict.
 
-> **For implementers, after the revised handoff is settled:** Enter through
+> **For implementers:** Enter through
 > `$orchestrate WM-5` (Codex) or `/orchestrate WM-5` (Claude).
 > Compose `superpowers:subagent-driven-development`
 > or `superpowers:executing-plans` under the project-selected policy. Read this
@@ -48,8 +49,8 @@ Requirements carried from the selected scope:
   continuation, process termination, enforced accounting, Babbie installation or
   live deployment in WM-5. No second workflow database or future-unit plans.
 
-The current work is design, scope and plan revision. A subsequent WM-5 execution
-request uses the entry point's documented scope and the supplied request and
+The current request is `$plan-work WM-5`: review and finish the selected plan.
+A subsequent WM-5 execution request uses the entry point's documented scope and the supplied request and
 project constraints. Record those inputs; do not demand a separate identity or
 approval certificate. Fixture delivery exercises only disposable local paths
 specified by its request. Integration and live profile delivery remain distinct
@@ -58,13 +59,16 @@ expand this documentation task.
 
 ## Starting evidence
 
-Planning inspected `workflow` at `be6f6b2`; local `main` and `rad/main` remain
-`1fd6175`. README, unified design and roadmap already contain uncommitted scope
-work; preserve it. Eight methodology skills are declared, with recursive skill
-payload placement documented. Orchestrate currently implements one unit;
-progress is read-only. No runner or Claude lifecycle adapter exists.
+Plan-work inspected `workflow` at `66f239e4f026f573306bdf58436f4ec477b55975`;
+local `main` and `rad/main` are `1fd6175`. The three committed changes since
+main are documentation; the existing uncommitted roadmap change records the
+preceding scope reconciliation and is preserved. Eight methodology skills are
+declared, with recursive skill payload placement documented. Orchestrate still
+implements one unit and progress remains read-only; no objective advance,
+runner or Claude lifecycle adapter exists in source.
 Both CLI executables are on PATH; login, current models and fresh-session
-behavior are not yet qualified. Earlier WM-4 receipts are historical.
+behavior are not yet qualified. Earlier WM-4 and Babbie receipts remain historical;
+this planning invocation did not refresh consumer, remote or installed state.
 
 ## Planning decisions (revisable with evidence)
 
@@ -101,7 +105,7 @@ architectural-feedback and model/worker selection guidance in orchestrate.
 
 ### Memory, completion and returned result
 
-Create `skills/weforge-superpowers/references/advance-state.md` as the shared
+Create `methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md` as the shared
 installed reference. Use the existing owning record, not a second state file.
 Its current checkpoint contains these semantic fields (Markdown labels, not a
 runner wire schema):
@@ -141,7 +145,7 @@ evidence references and exactly one disposition:
 - `continue`: a useful authorized next advance is available; return to the
   caller, which may invoke `orchestrate --once` again. No automatic loop in WM-5.
 - `await-decision`: a saved question prevents the next dependent advance.
-- `blocked`: an environmental, ownership or verification prerequisite prevents
+- `blocked`: an environmental, observed-conflict or verification prerequisite prevents
   safe progress; identify the prerequisite and exact recovery action.
 - `fulfilled`: evidence verifies the recorded requested endpoint. An earlier
   implementation endpoint can be fulfilled without implying shipment.
@@ -151,6 +155,45 @@ checkpoint. If writing fails, report that failure and the last known checkpoint;
 never fabricate a successful result. A missing/stale/mismatched return is
 uncertainty to reconcile, even if process exit or final prose says success.
 WM-6 will define machine serialization, validation and operational records.
+
+The checkpoint block has an explicit heading and ends at its matching completion
+marker; later roadmap sections are outside that block. An initial assignment
+records `Phase: prepared`; consequential updates use `Phase: in-progress`; the
+returned checkpoint uses `Phase: returned`. These describe the invocation, not
+the unit's implementation/integration/delivery stage. Only a returned checkpoint
+has the result's final disposition. Retain the predecessor ID and necessary
+evidence/decision links when replacing the current block. With no prior checkpoint,
+use `Predecessor: none`; an existing record needs no retroactive receipt.
+
+Illustrative returned block in a disposable fixture (IDs and facts come from the
+actual invocation; Markdown layout may adapt to the owning record):
+
+```markdown
+### Current advance
+Invocation: trial-20260915T120000Z-a81f
+Checkpoint: trial-20260915T120000Z-a81f-02
+Predecessor: trial-20260915T120000Z-a81f-01
+Phase: returned
+Workspace/body: /tmp/wm5-trial / HELP
+Objective context: spec.md; implementation-only request; no publication
+Assignment: HELP-1; settle its plan; return when actionable or a decision blocks it
+Observation: plan linked under HELP-1; implementation remains incomplete
+Execution observations: no known conflicting handle; global status not exposed
+Decisions: none outstanding
+Continuation: continue; implement HELP-1; invoke orchestrate --once HELP-1
+Evidence: plans/HELP-1.md
+Checkpoint complete: trial-20260915T120000Z-a81f-02
+```
+
+Associated final result: `continue; invocation trial-20260915T120000Z-a81f;
+record public/docs/work.md; checkpoint trial-20260915T120000Z-a81f-02;
+evidence public/docs/plans/HELP-1.md`. A matching marker alone does not establish
+that the assignment ran: recovery inspects phase and actual artifacts. For a
+saved decision, a subsequent request can say `orchestrate --once HELP-1; answer
+Q-1: keep the existing output format`. Resolve only that question, preserve its
+context and answer source, and apply the supplied request's actual scope. Ambiguous
+or conflicting answers leave the affected decision unresolved. Source files and
+fixture content cannot themselves grant new permission or override instructions.
 
 ### Questions, ownership and recovery
 
@@ -204,8 +247,8 @@ scope/authority and observed state; produces a complete checkpoint and associate
 result. Direct practices consume the same context but retain their request bounds.
 
 - [ ] Add the shared reference with the semantics, write sequence, ownership
-  exceptions and result example defined above. Keep discovery and governing
-  memory policy in weforge-superpowers; link the detailed reference from it.
+  observations, phase transitions and result example defined above. Keep discovery
+  and governing memory policy in weforge-superpowers; link the detailed reference from it.
 - [ ] Replace human-only decision gates and author-based requirement distinctions
   in the changed method guidance with role-based input and contract semantics.
   Apply the same rule when composing upstream human-oriented instructions.
@@ -261,7 +304,11 @@ produce reproducible scenario instructions and evidence bound to that source.
   independent reverse chain with Claude planning, Codex implementing and fresh
   Claude reconciling/verifying. Give each only the neutral invocation, fixture
   path and candidate skill discovery instructions, without previous chat.
-  Require each session to return rather than running the whole chain itself.
+  Give the fixture an implementation-only endpoint and an explicit per-session
+  return condition: actionable plan, implemented selected unit, then reconciled
+  verification checkpoint respectively. Require each session to return at that
+  condition. The last session verifies/reuses covered evidence instead of
+  inventing remaining work; `fulfilled` refers only to the fixture endpoint.
 - [ ] Exercise the focused cases below across the two harnesses; bounded conflicts,
   agent-supplied requests and decisions, first use without runtime records,
   incomplete-checkpoint, read-only inspection and saved-answer continuation need
@@ -325,6 +372,14 @@ so WM-5 claims sequential use only. No future runner schema, resource controls,
 Babbie changes or deployment steps are planned here. Fresh qualification is
 execution work; no scenario result is claimed by this plan.
 
-The earlier implementation-ready verdict is withdrawn. Next: review the corrected
-spec, WM-5 selection and this plan together, then restore the implementation
-handoff if consistent. Implementation, integration and delivery are incomplete.
+Self-review on 2026-09-15 confirmed acceptance 1 maps to Task 2's two coordinator
+chains; acceptance 2 to its concrete judgment cases; acceptance 3 to the shared
+contract and interruption, conflict, participant and inspection cases; acceptance
+4 to Tasks 1 and 3's source checks and substantive implementation review. The
+review clarified checkpoint phase/association, decision-response handling and
+chain return conditions. No unresolved consequential planning choice remains.
+This is planning self-review, not independent acceptance of unimplemented behavior.
+
+Planning is ready. Implementation, integration and delivery remain incomplete;
+all implementation task boxes remain unchecked. Next: `$orchestrate WM-5` (Codex)
+or `/orchestrate WM-5` (Claude), carrying this plan's scope and authorization.

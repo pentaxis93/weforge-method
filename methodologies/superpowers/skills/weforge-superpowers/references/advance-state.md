@@ -74,13 +74,14 @@ Stop the sequence on any command failure; report it and reconcile before retryin
 
 1. Take a read snapshot and inspect that snapshot as the source for the change.
    Resolve the actual owning file if discovery uses a symlink. For an existing
-   regular record, ordinary shell commands are:
+   regular record, these commands work with Linux/macOS tools. Use absolute or
+   `./`-prefixed paths so filenames cannot be interpreted as options:
 
    ```sh
-   advance_record=docs/roadmap.md # substitute the discovered owning file
+   advance_record=./docs/roadmap.md # substitute the discovered owning file
    advance_read=$(mktemp "${advance_record}.read.XXXXXX")
-   cp -p -- "$advance_record" "$advance_read"
-   cat -- "$advance_read"
+   cp -p "$advance_record" "$advance_read"
+   cat "$advance_read"
    ```
 
    An advance block lacking its own matching completion marker is uncertain.
@@ -95,7 +96,7 @@ Stop the sequence on any command failure; report it and reconcile before retryin
 
    ```sh
    advance_next=$(mktemp "${advance_record}.next.XXXXXX")
-   cp -p -- "$advance_read" "$advance_next"
+   cp -p "$advance_read" "$advance_next"
    ```
 
    Edit only the replacement. Inspect its full contents and diff against the read
@@ -106,14 +107,18 @@ Stop the sequence on any command failure; report it and reconcile before retryin
 3. Immediately before replacement, recheck known conflicts and compare the source
    with the read snapshot. A changed or missing source stops replacement for
    reconciliation; retain the candidate as nonauthoritative material. After the
-   inspection above, the existing-record path is:
+   inspection above, restore the mode with a GNU/BSD `stat` probe (stop if both
+   forms fail), then require a regular, non-symlink destination before moving:
 
    ```sh
-   chmod --reference="$advance_read" -- "$advance_next"
-   if cmp -s -- "$advance_record" "$advance_read"; then
-       mv -T -- "$advance_next" "$advance_record"
+   advance_mode=$(stat -c %a "$advance_read" 2>/dev/null ||
+       stat -f '%OMp%03OLp' "$advance_read")
+   chmod "$advance_mode" "$advance_next"
+   if [ -f "$advance_record" ] && [ ! -L "$advance_record" ] &&
+       cmp -s "$advance_record" "$advance_read"; then
+       mv -f "$advance_next" "$advance_record"
    else
-       printf '%s\n' 'STOP: source changed; reconcile before replacement'
+       printf '%s\n' 'STOP: source changed or unavailable; reconcile before replacement'
    fi
    ```
 
@@ -126,7 +131,7 @@ Stop the sequence on any command failure; report it and reconcile before retryin
    the block's matching checkpoint marker:
 
    ```sh
-   cat -- "$advance_record"
+   cat "$advance_record"
    ```
 
    Only after successful matching readback may a returned checkpoint have an

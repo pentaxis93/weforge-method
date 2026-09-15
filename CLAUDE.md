@@ -13,3 +13,5 @@ reconcile recorded checkpoints with actual source, Git and delivery evidence.
 Checks: `python3 methodologies/superpowers/checks/check.py`; behavioral scenarios
 and assessment limits live with the integration. Babbie consumer changes also
 require Babbie's `tests/run` from its checkout.
+
+Delivery target and procedure: [docs/delivery.md](docs/delivery.md).

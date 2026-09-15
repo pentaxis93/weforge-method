@@ -16,7 +16,7 @@ Brainstorm directly with `superpowers:brainstorming`. Its broad design hands off
 to [scope](../scope/SKILL.md) before detailed implementation planning. Then use
 [plan-work](../plan-work/SKILL.md) → [orchestrate](../orchestrate/SKILL.md) →
 [converge](../converge/SKILL.md). Repeat for subsequent useful units; use
-`ship` when an integrated release is ready for a delivery target.
+[ship](../ship/SKILL.md) when an integrated release is ready for a delivery target.
 Existing approved design, selection, plans and authorization satisfy their
 stages; resume the first unfinished step instead of restarting the journey.
 [Progress](../progress/SKILL.md) only reports. [Reshape](../reshape/SKILL.md) is

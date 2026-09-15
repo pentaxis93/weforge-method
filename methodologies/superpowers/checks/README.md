@@ -29,3 +29,6 @@ Record model/runner provenance, observed decisions, checks actually performed an
 limits in maintained assessment evidence. Keep private trial scratch files out
 of installed dependencies. This is focused qualification, not a benchmark or
 an exhaustive platform/model matrix.
+
+See [verification evidence](../references/verification.md) for the observed baseline,
+current trials and their qualification limits.

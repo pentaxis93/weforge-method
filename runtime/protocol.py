@@ -177,9 +177,18 @@ def _list(value, where, item, *, unique_key=None, nonempty=False):
     return items
 
 
+def _finite(value) -> bool:
+    """A non-bool number representable as a finite float (huge JSON integers are not)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
 def _seconds(value, where):
-    if (isinstance(value, bool) or not isinstance(value, (int, float))
-            or not math.isfinite(value) or value <= 0):
+    if not _finite(value) or value <= 0:
         fail(f"{where} must be a positive finite number of seconds")
     return value
 
@@ -444,9 +453,7 @@ def _allowance(value, where):
         if isinstance(value[key], bool) or not isinstance(value[key], int) or value[key] < 0:
             fail(f"{where}.{key} must be a nonnegative integer")
     for key in ("used_seconds", "remaining_seconds", "invocation_seconds"):
-        number = value[key]
-        if (isinstance(number, bool) or not isinstance(number, (int, float))
-                or not math.isfinite(number) or number < 0):
+        if not _finite(value[key]) or value[key] < 0:
             fail(f"{where}.{key} must be a nonnegative finite number")
     if value["remaining_invocations"] < 1 or value["remaining_seconds"] <= 0:
         fail(f"{where} is exhausted; no invocation can be prepared")

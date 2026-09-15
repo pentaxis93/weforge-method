@@ -300,20 +300,39 @@ def current_run_id(body: Body) -> str | None:
     return _read_json(Path(body.dir, CURRENT_FILE), "current run pointer", _validate_current)
 
 
+def _unreadable(path, exc) -> CorruptRecord:
+    return CorruptRecord(f"operational path {path} is unreadable: {exc}")
+
+
+def _scan(path) -> list | None:
+    """Directory entries, read-only; None if absent, CorruptRecord if unreadable."""
+    try:
+        with os.scandir(path) as entries:
+            return list(entries)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise _unreadable(path, exc) from None
+
+
 def list_runs(body: Body) -> list:
     """Run IDs with a committed request, read-only."""
-    try:
-        entries = list(os.scandir(body.dir))
-    except FileNotFoundError:
-        return []
     runs = []
-    for entry in entries:
+    for entry in _scan(body.dir) or ():
         try:
             protocol.validate_run_id(entry.name)
         except ProtocolError:
             continue
-        if entry.is_dir(follow_symlinks=False) and os.path.isfile(
-                os.path.join(entry.path, REQUEST_FILE)):
+        request = os.path.join(entry.path, REQUEST_FILE)
+        try:
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            mode = os.lstat(request).st_mode
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise _unreadable(request, exc) from None
+        if stat.S_ISREG(mode):
             runs.append(entry.name)
     return sorted(runs)
 
@@ -462,10 +481,7 @@ def validate_entry(obj, *, stored: bool = False) -> dict:
 def read_journal(run: Run) -> list:
     """Committed journal entries in sequence order, read-only; gaps are corruption."""
     directory = Path(run.dir, JOURNAL_DIR)
-    try:
-        names = sorted(entry.name for entry in os.scandir(directory))
-    except FileNotFoundError:
-        return []
+    names = sorted(entry.name for entry in _scan(directory) or ())
     entries = []
     for name in names:
         match = JOURNAL_NAME.fullmatch(name)
@@ -550,14 +566,17 @@ def compute_allowance(limits: Mapping, entries: Sequence[Mapping]) -> protocol.A
 
 def list_temporaries(body: Body) -> list:
     """Retained incomplete temporaries, relative to the Git directory, read-only."""
-    found = []
-    top = weforge_dir(body)
-    try:
-        found.extend(str(Path(entry.path).relative_to(body.git_dir)) for entry in os.scandir(top)
-                     if entry.name.startswith(TEMP_PREFIX))
-    except FileNotFoundError:
+    top = _scan(weforge_dir(body))
+    if top is None:
         return []
-    for directory, _, names in os.walk(body.dir):
+    found = [str(Path(entry.path).relative_to(body.git_dir)) for entry in top
+             if entry.name.startswith(TEMP_PREFIX)]
+
+    def walk_error(exc):
+        if not isinstance(exc, FileNotFoundError):
+            raise _unreadable(exc.filename, exc)
+
+    for directory, _, names in os.walk(body.dir, onerror=walk_error):
         found.extend(str(Path(directory, name).relative_to(body.git_dir)) for name in names
                      if name.startswith(TEMP_PREFIX))
     return sorted(found)

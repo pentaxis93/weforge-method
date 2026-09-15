@@ -124,6 +124,12 @@ def _inspect(args, program: str) -> int:
                      "Preserve the operational directory for diagnosis; no runner command "
                      "repairs committed records"))
         return EXIT_UNRESOLVED
+    except OSError as exc:
+        emit(outcome("inspect", "unreadable-state",
+                     f"operational state could not be read: {type(exc).__name__}: {exc}",
+                     "Check access to the checkout's Git directory and preserve the operational "
+                     "directory for diagnosis; no runner command repairs committed records"))
+        return EXIT_UNRESOLVED
     emit(report)
     return EXIT_OK
 

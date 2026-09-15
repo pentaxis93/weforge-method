@@ -199,7 +199,7 @@ class RequestValidationTests(CheckoutCase):
 
     def test_rejects_nan_infinite_nonpositive_and_mistyped_limits(self):
         for key in ("invocation_seconds", "total_seconds", "grace_seconds"):
-            for value in (0, -1, -0.5, float("nan"), float("inf"), True, "900", None):
+            for value in (0, -1, -0.5, float("nan"), float("inf"), True, "900", None, 10 ** 400):
                 with self.subTest(key=key, value=value), self.assertRaisesRegex(protocol.ProtocolError, key):
                     protocol.validate_request(self.request_doc(limits={key: value}))
         for key in ("max_invocations", "output_stream_bytes"):
@@ -366,6 +366,8 @@ class PreparedInvocationTests(CheckoutCase):
             {"kind": "reconcile"},
             {"allowance": self.allowance(0, 100.0)},
             {"allowance": self.allowance(2, 0.0)},
+            {"allowance": protocol.Allowance(0, 0, 1, 10 ** 400, 900)},
+            {"allowance": protocol.Allowance(10 ** 400, 10 ** 400, 1, 900, 900)},
             {"operational_dir": "relative/dir"},
             {"run_id": "not-a-uuid"},
             {"prior_checkpoint": wrong_record},
@@ -746,6 +748,7 @@ class PersistenceTests(StateCase):
         with self.assertRaises(FileExistsError):
             state.write_immutable(Path(self.run.dir) / "journal/00000001.json", b"{}")
         bad = [{"type": "note"}, {**entries[0], "reserved_seconds": 0},
+               {**entries[0], "reserved_seconds": 10 ** 400}, {**entries[1], "seconds": 10 ** 400},
                {**entries[1], "basis": "guessed"}, {**entries[2], "outcome": "returned"},
                {**entries[0], "seq": 9}]
         for entry in bad:
@@ -1015,6 +1018,68 @@ class InspectRecordsTests(StateCase):
         self.assertEqual(code, 0)
         self.assertEqual(doc["execution_status"], "prepared")
         self.assertEqual(len(doc["temporaries"]), 1)
+
+
+class ReaderTotalityTests(StateCase):
+    """Readers and inspect stay inside the error contract for damaged operational state."""
+
+    def replace_with_file(self, path):
+        shutil.rmtree(path)
+        Path(path).write_text("not a directory\n")
+
+    def lock_out(self, path):
+        if os.geteuid() == 0:
+            self.skipTest("root bypasses directory permissions")
+        os.chmod(path, 0)
+        self.addCleanup(os.chmod, path, 0o700)
+
+    def inspect(self):
+        return run_cli("inspect", "--workspace", str(self.ws), "--body", "HELP", "--json")
+
+    def assertUnreadable(self):
+        code, doc = self.inspect()
+        self.assertEqual((code, doc["outcome"]), (5, "unreadable-state"))
+        self.assertTrue(doc["reason"] and doc["next_action"])
+
+    def test_list_runs_on_file_or_unreadable_body_directory(self):
+        self.lock_out(self.body.dir)
+        with self.assertRaises(state.CorruptRecord):
+            state.list_runs(self.body)
+        self.assertUnreadable()
+        os.chmod(self.body.dir, 0o700)
+        self.replace_with_file(self.body.dir)
+        with self.assertRaises(state.CorruptRecord):
+            state.list_runs(self.body)
+        self.assertUnreadable()
+
+    def test_read_journal_on_file_or_unreadable_journal(self):
+        journal = Path(self.run.dir, "journal")
+        self.lock_out(journal)
+        with self.assertRaises(state.CorruptRecord):
+            state.read_journal(self.run)
+        self.assertUnreadable()
+        os.chmod(journal, 0o700)
+        self.replace_with_file(journal)
+        with self.assertRaises(state.CorruptRecord):
+            state.read_journal(self.run)
+        self.assertUnreadable()
+
+    def test_list_temporaries_on_unreadable_operational_directory(self):
+        self.lock_out(state.weforge_dir(self.body))
+        with self.assertRaises(state.CorruptRecord):
+            state.list_temporaries(self.body)
+
+    def test_out_of_range_journal_number_is_unreadable_state(self):
+        Path(self.run.dir, "journal/00000001.json").write_text(
+            '{"type": "reservation", "invocation_id": "%s", "kind": "advance", '
+            '"reserved_seconds": 1%s, "seq": 1}' % (uuid.uuid4(), "0" * 400))
+        with self.assertRaises(state.CorruptRecord):
+            state.read_journal(self.run)
+        self.assertUnreadable()
+
+    def test_unexpected_os_error_is_exit_5(self):
+        with mock.patch("runtime.state.read_status", side_effect=PermissionError("injected")):
+            self.assertUnreadable()
 
 
 class ReadOnlyInspectionTests(StateCase):

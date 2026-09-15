@@ -83,11 +83,13 @@ existing request semantics; never infer objective-wide authority from ambiguity.
 
 Objective entry applies the documented semantics of the invocation together with
 the supplied request, applicable instructions and recorded scope. Record the
-requested endpoint (verified shipping by default for an objective run), known
-target and material constraints, linking available context rather than requiring
-a transcript or proof of the caller's identity. No extra approval certificate is
-required. Missing target information prompts a question before dependent delivery
-work; in-scope independent development can proceed. Reinvocation reuses the record.
+requested endpoint (verified shipping by default only when neither request nor
+record supplies one), known target and material constraints, linking available
+context rather than requiring a transcript or proof of the caller's identity. No
+extra approval certificate is required. Missing target information prompts a
+question before dependent delivery work; in-scope independent development can
+proceed. Reinvocation reuses the record: its endpoint and scope carry forward to
+later invocations, whatever their IDs, until a supplied request changes them.
 
 An advance reads intent/state, checks for observable conflicts, reconciles
 evidence, then records one assignment with a concrete return condition before acting. Select the

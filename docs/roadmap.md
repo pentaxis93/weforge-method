@@ -130,8 +130,10 @@ or proof of the absence of every other writer is required.
   evidence reuse and proportionate practices.
 - Make accepted spec, constraints, supplied request scope, requested endpoint,
   decisions and rationale discoverable through the one authoritative record. Verified shipping
-  is the default endpoint only for an authorized objective run; direct practice
-  invocation retains its documented request semantics and scope. Recorded
+  is the default endpoint only for an authorized objective run that records no
+  other endpoint; a recorded endpoint carries forward until a supplied request
+  changes it. Direct practice invocation retains its documented request
+  semantics and scope. Recorded
   authority means those inputs and applicable instructions, not verified actor
   identity or reconstructed private delegation history. Required outcomes and
   revisable mechanisms are distinguished by their contract role and rationale.

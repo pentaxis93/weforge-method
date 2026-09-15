@@ -174,7 +174,9 @@ rediscovered.
 The accepted handoff makes the spec, constraints, decisions, established
 authority and requested endpoint discoverable. The default endpoint of an
 authorized objective run is verified shipping to the established project target,
-unless the caller requests an earlier endpoint. If the target cannot be resolved
+unless the caller requests an earlier endpoint. A recorded endpoint carries
+forward to later invocations of that objective until a supplied request changes
+it; a fresh invocation does not reset it. If the target cannot be resolved
 from the request and project records, save a decision for the caller before
 dependent delivery work; the system must not invent one. This runtime default
 does not turn a brainstorming request into authority to implement or deploy.

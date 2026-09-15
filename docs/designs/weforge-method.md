@@ -1,9 +1,15 @@
-# Durable orchestration through fresh invocations
+# WeForge Method: unified system design
 
 Status: design sections agreed in brainstorming; consolidated spec awaiting user
 review. This is an architectural specification, not an implementation plan or
 authorization to launch unattended work. Coordinated state remains in the
-[authoritative roadmap](../../roadmap.md).
+[authoritative roadmap](../roadmap.md).
+
+This design describes the intended whole: methodology integration, development
+practices, durable orchestration, harness support and consumer delivery. It
+incorporates the capabilities established through WM-1 to WM-4 and reshapes their
+relationships around the agreed objective. Existing implementation is a starting
+point; the target design determines what is retained, adapted or replaced.
 
 ## Purpose and constraints
 
@@ -30,6 +36,86 @@ Superpowers is the first method integration. It remains independently installed
 and canonical. Existing commands and skill boundaries may change to express the
 new responsibilities coherently. Neither preserving the current command set nor
 adding a particular new command is a requirement.
+
+## Architecture of the complete system
+
+WeForge Method is the adaptation layer between development methodologies and
+agent environments. Its components have distinct responsibilities in one system:
+
+| Component | Responsibility and relationship |
+|---|---|
+| Method integration | Composes independently installed methodology practices with project-selected scope, judgment, authority and durable-state policy. Superpowers is the first integration. |
+| Method orchestration | Establishes the accepted objective with the human, then coordinates bounded advances using the integration's practices and evidence. |
+| Development practices | Supply design, decomposition, planning, implementation, preparation, review, integration, delivery and inspection capabilities. Orchestration composes them according to need. |
+| Durable memory | Preserves intent, rationale, work state and evidence across practices, invocations and harnesses through one discoverable project record and subordinate detail. |
+| Runner | Executes the method's bounded continuation entry point in fresh processes, enforcing ownership and operational limits. |
+| Harness adapters | Supply equivalent lifecycle capabilities through Codex and Claude Code, containing platform-specific launch, output and compatibility behavior. |
+| Consumer integration | Installs a pinned, accepted distribution and verifies it in the actual environment. Babbie is the established consumer and owns host mechanics. |
+
+The method integration owns substantive orchestration policy. The runner executes
+that policy's entry point; it does not contain a second development workflow.
+Harness adapters remain usable without importing Superpowers policy. Consumer
+installation does not become part of the generic runner or the method's judgment.
+
+### Development practices within the whole
+
+The current skills express capabilities that the target design incorporates:
+
+- Brainstorming establishes accepted intent and design with the human. Scope
+  decomposes useful outcomes; planning details the selected unit just in time.
+- Implementation uses appropriate upstream execution, testing, debugging and
+  review practices. Orchestration carries requirements separately from current
+  mechanisms and provides architectural feedback throughout the work.
+- Contribution preparation assesses source, architecture, tests, documentation
+  and owned unpublished history together. Preserve continuing rationale,
+  attribution, durable work state and unrelated work. Preparation remains within
+  the selected outcome and does not claim acceptance or integration.
+- Substantive review covers the intended contribution and its interactions.
+  Verify findings, repair justified defects and reuse review only while its
+  coverage remains valid. Integration follows the project's publication procedure,
+  verifies the actual target and preserves recoverable and unrelated work.
+- Delivery follows the established project target and procedure, verifies the
+  installed or published result and records it separately from integration.
+  Publication, integration and delivery reuse existing authority and evidence.
+- Inspection reports observed state, uncertainty and the exact next action without
+  starting or changing work.
+
+These responsibilities incorporate what the current `scope`, `plan-work`,
+`orchestrate`, `reshape`, `converge`, `ship` and `progress` skills provide. Their
+present names and call relationships are not the target architecture. In
+particular, orchestration expands from an implementation-stage controller to
+judgment across the entire objective. The small runner supplies its fresh-session
+lifecycle; it does not bypass contribution preparation, review or delivery.
+
+Project-selected policy composes upstream practices economically and is discoverable
+in both harnesses' project instructions. Direct entry to a practice reuses the
+same intent, selected scope, authority and durable state. It does not require
+restarting brainstorming or automatically authorize the entire objective run.
+The exact user-facing commands remain a planning decision.
+
+### Relationship to WM-1 through WM-4
+
+The earlier unit plans explain how the existing capabilities were implemented.
+Their integrated work contributes to this design's starting point; they were not
+retroactively written against this spec and are not instructions to repeat work.
+
+| Earlier unit | Capability incorporated into the unified design | Evolution required by the target |
+|---|---|---|
+| [WM-1](../plans/WM-1.md) | Canonical method integration, provenance, independently installed upstream, pinned Babbie consumer and declared installation payloads. | Deliver the coherent method, runner and both harness adapters while retaining consumer ownership of installation. |
+| [WM-2](../plans/WM-2.md) | Project-selected policy, useful decomposition, selected-unit planning, proportionate practices, durable continuation and inspection. | Make durable memory the normal working context and orchestration the repeated bounded coordinator across the objective. |
+| [WM-3](../plans/WM-3.md) | Project-specific shipping, preserved authority, target readback and distinct delivery evidence. | Incorporate verified shipping as the default endpoint of an authorized objective run, with interruption recovery across fresh contexts. |
+| [WM-4](../plans/WM-4.md) | Independent Codex worker adapter and evidence-qualified plugin-loading compatibility behavior. | Support Codex and Claude Code equally as coordinators and workers where feasible; adapt reusable launching capabilities to the complete lifecycle. |
+
+The roadmap records actual implementation and delivery state. This spec defines
+the intended system; unit plans describe bounded work toward it. These documents
+have different responsibilities and need not share a directory named for the
+methodology that produced them.
+
+Scope must compare the complete design with actual source and valid evidence,
+credit what is already satisfied and select the remaining changes. It must not
+assume that all earlier code is immutable or that all of it must be rebuilt.
+Preserve WM-1 through WM-4 IDs and evidence; assign new IDs to newly selected work
+without rewriting the historical plans to imply they implemented this design.
 
 ## Lifecycle: establish the what, then advance it
 
@@ -264,7 +350,7 @@ than relying on historical version observations.
 Babbie owns installation, host access and target-specific delivery. Extend its
 consumer integration as needed to deliver the executable, adapters and method
 skills together from an accepted revision, retaining independent upstream
-installation. The existing [delivery procedure](../../delivery.md) is the baseline;
+installation. The existing [delivery procedure](../delivery.md) is the baseline;
 the selected work must update it for runtime installation and qualification.
 Do not restart the controller casually or treat skill-file placement alone as
 runtime delivery evidence.
@@ -291,8 +377,8 @@ planning against prerequisite changes; architectural correction of an unsupporte
 mechanism; preservation of justified complexity; a proportionate small change;
 evidence reuse and invalidation; saved human decisions; and uncertain delivery
 reconciled without blind repetition. Reuse the integration's
-[assessment evidence and limits](../../../methodologies/superpowers/references/assessment.md)
-and [workflow scenarios](../../../methodologies/superpowers/checks/README.md).
+[assessment evidence and limits](../../methodologies/superpowers/references/assessment.md)
+and [workflow scenarios](../../methodologies/superpowers/checks/README.md).
 Keyword matches or passing lifecycle tests do not prove sound judgment.
 
 The end-to-end demonstration carries a multi-unit objective through verified
@@ -308,13 +394,15 @@ Run `python3 methodologies/superpowers/checks/check.py` for integration changes
 and Babbie's `tests/run` from its checkout for consumer changes. Verify accepted
 source, consumer integration, installed runtime and skills, fresh-session behavior
 and actual delivery target separately. Existing historical receipts establish
-neither implementation nor delivery of this upgrade.
+neither implementation nor delivery of the new lifecycle. They remain evidence
+for the existing capabilities within their recorded coverage and limitations.
 
 ## Handoff to scope
 
-After review of this consolidated spec, scope updates the existing roadmap with
-useful units and dependencies and selects the next unit. It must cover judgment,
-execution mechanics, both harnesses and consumer delivery as one coherent upgrade.
+After review of this unified spec, scope reconciles the whole design against
+existing implementation and valid evidence, updates the existing roadmap with
+remaining useful units and dependencies and selects the next unit. It must cover
+judgment, execution mechanics, both harnesses and consumer delivery as one system.
 Only the selected unit proceeds to detailed planning. Wire schemas, atomic-write
 mechanics, package paths, language, command names and concrete limits are resolved
 when needed for that unit, within these ownership and behavior requirements.

@@ -20,7 +20,7 @@ shared dispatcher, selection UI, benchmark framework or release matrix.
 | WM-1 | Canonical integration and pinned Babbie consumer | none | integrated; profiles installed | none for source/placement | [Migration](plans/WM-1.md) |
 | WM-2 | Scoped workflow and durable continuation | WM-1 | integrated; profiles installed | Codex upstream catalog qualification | [Workflow](plans/WM-2.md) |
 | WM-3 | Project delivery and recorded release state | WM-2 | integrated; delivery partly verified | Codex upstream catalog qualification | [Shipping](plans/WM-3.md) |
-| WM-4 | Codex harness adapter and transient noninteractive plugin-skill workaround | WM-3 | implementation in progress | none | [Harness compatibility](plans/WM-4.md) |
+| WM-4 | Codex harness adapter and transient noninteractive plugin-skill workaround | WM-3 | integrated; profiles installed | none | [Harness compatibility](plans/WM-4.md) |
 
 All WM-1 through WM-3 source changes are implemented, independently reviewed and
 integrated. Their eight definitions are installed and discoverable in both harnesses. Full
@@ -33,9 +33,9 @@ upstream or install a competing local methodology.
 WM-4 corrects the broad blocker recorded below: native subagents and exact
 interactive invocation work; noninteractive plugin injection is affected. Its
 Codex harness adapter keeps that temporary defect out of methodology policy.
-Next action: finish WM-4 source and consumer checks, obtain acceptance of the
-method revision, advance Babbie's pin, then place and qualify all nine skills
-without rebuilding or restarting the controller.
+Next action: on each Codex upgrade rerun the direct noninteractive injection
+probe. Retire the explicit-load fallback only when that probe follows the plugin
+skill without an explicit filesystem read; preserve the workaround evidence.
 
 ## Integrated revisions and review
 
@@ -76,6 +76,32 @@ without rebuilding or restarting the controller.
 - Controller `MainPID` stayed `420357` and `ActiveEnterTimestampMonotonic` stayed
   `53800966461`. No image rebuild, activation or controller restart occurred.
 
+## WM-4 integration and delivery, 2026-09-15
+
+- Method commit `8b425b630f9f36996263c82b3e3f66f2ab49127d` was accepted by
+  an independent Sol/high review and integrated through patch and revision
+  `8117069b35cb4db440caecb97f13b1c504af4382`. Integrated checks validated eight
+  methodology definitions, 32 methodology links, one Codex harness definition,
+  three harness links, resolver rejection cases and live installed-plugin
+  resolution.
+- Babbie commit `51777a864b8d41f82025d4806d9639f4c435ea3e` pins that accepted
+  method revision. An independent Sol/high review accepted its complete range;
+  patch and revision `6bac8395089cfeaa47c622666abfde65309c90a5` records the
+  verified merge. Fresh integration `tests/run -q` passed 118 tests and every
+  health-render fixture.
+- Native Sol/high qualification completely read installed `weforge-superpowers`
+  followed by upstream `superpowers:brainstorming`. Direct Codex 0.154.0 exec
+  session `01a0a480-ee45-7291-b762-e3f8435d5b01` received no native
+  brainstorming skill block. Explicit-load session
+  `01a0a481-2b97-71f0-aa77-1effe814a7ae` resolved the installed path, read all
+  250 lines and followed the approval hard gate without copying or modifying the
+  plugin skill.
+- Live `host skills` from integrated Babbie main placed all nine skills into both
+  profiles with `changed: true`; repeat placement reported `changed: false`.
+  Both installed owned trees matched the pinned source bytes and modes. Controller
+  `MainPID` remained `420357` and `ActiveEnterTimestampMonotonic` remained
+  `53800966461`; no rebuild, activation or restart occurred.
+
 ## Fresh harness observations and delivery limit
 
 Claude Code session `69ced5c2-7031-48e5-872a-9a17b47e5873` reported runtime model
@@ -86,11 +112,13 @@ read of the project-selected record. It described the broad-design handoff to
 scope; it did not execute that handoff. The read-only trial made no source changes.
 
 Fresh Codex CLI 0.154.0 sessions requested as `gpt-5.6-sol`/high discovered all
-8 WeForge skills and loaded the policy before their response. Both `exec` and
-interactive CLI omitted `superpowers:brainstorming` from the actual catalog.
-The interactive transcript confirms that omission and correctly withheld an
-upstream brainstorming claim. Its session ID is
-`01a0a458-ad35-70c3-96e6-92ec5a8fa1d5`.
+8 then-installed WeForge skills and loaded the policy before their response.
+Earlier qualification broadly described both `exec` and interactive discovery
+as affected. WM-4 narrows that conclusion: native subagents and exact interactive
+invocation work; noninteractive plugin injection is affected. The earlier
+interactive session `01a0a458-ad35-70c3-96e6-92ec5a8fa1d5` established only
+that its startup catalog omitted the upstream skill, not that exact invocation
+could not load it.
 
 `codex plugin list` reported `superpowers@openai-curated-remote` installed and
 enabled at 6.3.0. A native `codex plugin add` refresh returned that same version

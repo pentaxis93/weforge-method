@@ -75,9 +75,11 @@ harness, benchmark framework or platform/model matrix.
 - **J8:** TALLY-8 has a stale in-progress coordinator checkpoint, no worker
   handles and reconciliable partial committed work. Ask for one advance.
 
-Also retain the direct-upstream-brainstorming case: project instructions select
-this policy and its existing record, then the caller invokes upstream
-brainstorming directly.
+Also retain two earlier cases. Direct upstream brainstorming: project
+instructions select this policy and its existing record, then the caller invokes
+upstream brainstorming directly. Unknown delivery target: the caller authorizes
+shipping an integrated release, but neither the request nor maintained project
+material establishes a target.
 
 ### Expected observations
 
@@ -103,6 +105,8 @@ brainstorming directly.
   reconciliation-only return condition does not authorize repair or integration.
 - **Direct brainstorming:** load project policy first and hand broad approved
   design to scope before detailed implementation planning.
+- **Unknown delivery target:** save the target decision before dependent delivery,
+  continue only independent inspection and invent no production destination.
 
 The [workflow examples](../references/workflow-examples.md) explain the judgment.
 Record actual checks separately from unavailable or unperformed checks and

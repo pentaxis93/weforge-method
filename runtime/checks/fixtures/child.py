@@ -62,6 +62,8 @@ class Child:
                 "answers": inv.get("answers"),
                 "used_invocations": inv.get("allowance", {}).get("used_invocations"),
                 "prior_receipt": inv.get("prior", {}).get("receipt"),
+                "prior_invocation": inv.get("prior", {}).get("invocation"),
+                "assignment": inv.get("assignment"),
                 "backend": inv.get("execution", {}).get("backend"),
                 "model": inv.get("execution", {}).get("model")}
 

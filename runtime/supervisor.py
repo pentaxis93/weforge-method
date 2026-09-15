@@ -652,7 +652,9 @@ class Segment:
         invocation = protocol.prepare_invocation(
             self.request, run_id=self.run.run_id, operational_dir=self.body.dir, kind="advance",
             allowance=allowance,
-            prior_receipt=f"{state.JOURNAL_DIR}/{prior['seq']:08d}.json" if prior else None,
+            prior_receipt=str(state.journal_path(self.run, prior["seq"])) if prior else None,
+            prior_invocation=str(protocol.invocation_dir(self.body.dir, self.run.run_id,
+                                                         prior["invocation_id"])) if prior else None,
             prior_checkpoint=prior["checkpoint"] if prior else None,
             answers=state.read_pending_answers(self.run))
         try:

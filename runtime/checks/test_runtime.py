@@ -341,16 +341,20 @@ class PreparedInvocationTests(CheckoutCase):
         checkpoint = {"id": "help-ck-2", "phase": "returned", "record": RECORD,
                       "sha256": sha256(RECORD_BYTES)}
         answers = [{"id": "Q1", "answer": "local", "source": "operator"}]
-        invocation = self.prepare(request, kind="reconcile", prior_receipt="journal/00000002.json",
-                                  prior_checkpoint=checkpoint, answers=answers,
-                                  allowance=self.allowance(3, 120.0))
+        operational = self.ws / ".git/weforge/runs/HELP-key"
+        receipt = str(operational / str(uuid.uuid4()) / "journal/00000002.json")
+        failed = str(operational / str(uuid.uuid4()) / "invocations" / str(uuid.uuid4()))
+        invocation = self.prepare(request, kind="reconcile", prior_receipt=receipt,
+                                  prior_invocation=failed, prior_checkpoint=checkpoint,
+                                  answers=answers, allowance=self.allowance(3, 120.0))
         doc = invocation.data()
         expected = request.data()
         self.assertEqual(doc["protocol_version"], 1)
         self.assertEqual(doc["attempt_kind"], "reconcile")
         self.assertEqual((doc["workspace"], doc["body"], doc["record"]), (str(self.ws), "HELP", RECORD))
-        self.assertEqual(doc["operational_dir"], str(self.ws / ".git/weforge/runs/HELP-key"))
-        self.assertEqual(doc["prior"], {"receipt": "journal/00000002.json", "checkpoint": checkpoint})
+        self.assertEqual(doc["operational_dir"], str(operational))
+        self.assertEqual(doc["prior"], {"receipt": receipt, "invocation": failed,
+                                        "checkpoint": checkpoint})
         self.assertEqual(doc["allowance"]["remaining_invocations"], 3)
         self.assertEqual(doc["allowance"]["invocation_seconds"], 120.0)
         self.assertEqual(doc["answers"], answers)
@@ -361,9 +365,20 @@ class PreparedInvocationTests(CheckoutCase):
         request = self.request()
         wrong_record = {"id": "c", "phase": "returned", "record": "docs/spec.md", "sha256": "0" * 64}
         not_returned = {"id": "c", "phase": "in-progress", "record": RECORD, "sha256": "0" * 64}
+        operational = self.ws / ".git/weforge/runs/HELP-key"
+        receipt = str(operational / str(uuid.uuid4()) / "journal/00000001.json")
+        failed = str(operational / str(uuid.uuid4()) / "invocations" / str(uuid.uuid4()))
         cases = [
             {"kind": "retry"},
             {"kind": "reconcile"},
+            {"kind": "reconcile", "prior_receipt": receipt},
+            {"kind": "reconcile", "prior_invocation": failed},
+            {"prior_receipt": "journal/00000002.json"},
+            {"prior_receipt": str(self.tmp / "elsewhere/journal/00000001.json")},
+            {"prior_invocation": str(self.tmp / "elsewhere")},
+            {"prior_invocation": "invocations/x"},
+            {"assignment": {}},
+            {"assignment": {"work": "Retry everything"}},
             {"allowance": self.allowance(0, 100.0)},
             {"allowance": self.allowance(2, 0.0)},
             {"allowance": protocol.Allowance(0, 0, 1, 10 ** 400, 900)},
@@ -378,6 +393,16 @@ class PreparedInvocationTests(CheckoutCase):
         for change in cases:
             with self.subTest(change=change), self.assertRaises(protocol.ProtocolError):
                 self.prepare(request, **change)
+
+    def test_assignment_override_replaces_only_the_assignment(self):
+        request = self.request()
+        override = {"work": "Reconcile once", "return_condition": "State recorded",
+                    "exclusions": ["No publication", "Do not retry"]}
+        doc = self.prepare(request, assignment=override).data()
+        self.assertEqual(doc["assignment"], override)
+        for key in ("entry", "context", "authority", "execution", "limits"):
+            self.assertEqual(doc[key], request.data()[key], key)
+        self.assertEqual(self.prepare(request).data()["assignment"], request.data()["assignment"])
 
     def test_prepared_invocation_is_immutable(self):
         invocation = self.prepare()

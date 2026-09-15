@@ -531,6 +531,14 @@ INVOCATION_FIELDS = ("protocol_version", "run_id", "invocation_id", "attempt_kin
                      "execution", "limits", "allowance", "prior", "answers")
 
 
+def _operational_path(value, operational: str, where: str) -> str:
+    """An absolute, normalized path inside the body's operational directory."""
+    _absolute_path(value, where)
+    if os.path.normpath(value) != value or value == operational or not _within(value, operational):
+        fail(f"{where} must be a normalized path inside the operational directory {operational}")
+    return value
+
+
 def _invocation(doc, where) -> PreparedInvocation:
     _fields(doc, where, INVOCATION_FIELDS)
     _version(doc["protocol_version"], f"{where}.protocol_version")
@@ -561,11 +569,12 @@ def _invocation(doc, where) -> PreparedInvocation:
     if _limits(doc["limits"], f"{where}.limits") != doc["limits"]:
         fail(f"{where}.limits must record every effective limit")
     _allowance(doc["allowance"], f"{where}.allowance")
-    prior = _fields(doc["prior"], f"{where}.prior", ("receipt", "checkpoint"))
-    if prior["receipt"] is not None:
-        _path_text(prior["receipt"], f"{where}.prior.receipt")
-    elif kind == "reconcile":
-        fail(f"{where}: a reconcile attempt requires the prior failed attempt's receipt")
+    prior = _fields(doc["prior"], f"{where}.prior", ("receipt", "invocation", "checkpoint"))
+    for key in ("receipt", "invocation"):
+        if prior[key] is not None:
+            _operational_path(prior[key], operational, f"{where}.prior.{key}")
+        elif kind == "reconcile":
+            fail(f"{where}: a reconcile attempt requires the prior unsuccessful attempt's {key}")
     if prior["checkpoint"] is not None:
         validate_checkpoint(prior["checkpoint"], f"{where}.prior.checkpoint", record)
     _list(doc["answers"], f"{where}.answers", _answer, unique_key=lambda entry: entry["id"])
@@ -577,12 +586,18 @@ def _invocation(doc, where) -> PreparedInvocation:
 
 def prepare_invocation(request: Request, *, run_id: str, operational_dir: str | Path, kind: str,
                        allowance: Allowance, prior_receipt: str | None = None,
+                       prior_invocation: str | None = None,
                        prior_checkpoint: Mapping | None = None, answers: Sequence[Mapping] = (),
                        assignment: Mapping | None = None) -> PreparedInvocation:
     """Construct an immutable prepared invocation with a fresh invocation ID.
 
     The result destination is always derived inside this invocation's
-    operational directory; callers cannot supply it.
+    operational directory; callers cannot supply it. `prior_receipt` and
+    `prior_invocation` are absolute paths of the attempt this one follows (its
+    journal receipt and invocation directory); a reconcile attempt requires both.
+    `assignment`, when given, replaces the request's assignment for this
+    invocation only (the reconciliation template); entry, context, authority,
+    execution and limits are always the request's.
     """
     source = request.data()
     doc = {
@@ -595,13 +610,14 @@ def prepare_invocation(request: Request, *, run_id: str, operational_dir: str | 
         "record": request.record,
         "operational_dir": str(operational_dir),
         "entry": source["entry"],
-        "assignment": _assignment(dict(assignment), "assignment") if assignment else source["assignment"],
+        "assignment": (source["assignment"] if assignment is None
+                       else _assignment(dict(assignment), "assignment")),
         "context": source["context"],
         "authority": source["authority"],
         "execution": source["execution"],
         "limits": source["limits"],
         "allowance": allowance.to_json(),
-        "prior": {"receipt": prior_receipt,
+        "prior": {"receipt": prior_receipt, "invocation": prior_invocation,
                   "checkpoint": dict(prior_checkpoint) if prior_checkpoint is not None else None},
         "answers": [dict(answer) for answer in answers],
     }

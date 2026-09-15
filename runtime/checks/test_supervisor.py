@@ -273,8 +273,14 @@ class ContinuationTests(RunnerCase):
         self.assertEqual([line["used_invocations"] for line in lines], [0, 1, 2])
         self.assertEqual([line["prior_receipt"] is None for line in lines], [True, False, False])
         self.assertEqual(len(self.entries("reservation")), 3)
-        self.assertEqual([entry["disposition"] for entry in self.entries("receipt")],
+        receipts = self.entries("receipt")
+        self.assertEqual([entry["disposition"] for entry in receipts],
                          ["continue", "continue", "fulfilled"])
+        for line, previous in zip(lines[1:], receipts):
+            self.assertEqual(line["prior_receipt"],
+                             str(state.journal_path(self.run_of(), previous["seq"])))
+            self.assertEqual(line["prior_invocation"],
+                             str(self.invocation_dir(previous["invocation_id"])))
         attributed = [entry["invocation_id"] for entry in self.entries("charge")
                       if entry["invocation_id"]]
         self.assertEqual(sorted(attributed), sorted(line["invocation_id"] for line in lines))

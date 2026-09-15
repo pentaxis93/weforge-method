@@ -498,13 +498,17 @@ def read_journal(run: Run) -> list:
     return entries
 
 
+def journal_path(run: Run, seq: int) -> Path:
+    """Absolute path of a committed journal entry (a receipt's durable reference)."""
+    return Path(run.dir, JOURNAL_DIR, f"{seq:08d}.json")
+
+
 def append_journal(run: Run, entry: Mapping) -> int:
     """Append one immutable entry; returns its sequence number."""
     entry = validate_entry(dict(entry))
     seq = len(read_journal(run)) + 1
-    directory = Path(run.dir, JOURNAL_DIR)
-    ensure_private_dir(directory, run.body.git_dir)
-    write_immutable(directory / f"{seq:08d}.json", protocol.dumps(dict(entry, seq=seq)))
+    ensure_private_dir(Path(run.dir, JOURNAL_DIR), run.body.git_dir)
+    write_immutable(journal_path(run, seq), protocol.dumps(dict(entry, seq=seq)))
     return seq
 
 

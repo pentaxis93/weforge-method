@@ -34,14 +34,14 @@ remain subordinate.
   [integration record](#wm-5-integration-2026-09-15). Implementation evidence is
   in the checkpoint below and the [plan](plans/WM-5.md).
 - Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
-  WM-5 is integrated; WM-6 and WM-7 remain future scope.
+  WM-5 is integrated; WM-6 planning is ready; WM-7 remains future scope.
 - Integration: verified for WM-5. Installation and delivery of the upgrade: not
   started; they belong to WM-7 after WM-6.
-- Last request scope: `/converge WM-5` prepared, reviewed, published and
-  integrated the selected unit into `main`. Profile installation and deployment
-  were outside that invocation.
-- Next action: select and decompose WM-6 with `/scope WM-6` (Claude) or
-  `$scope WM-6` (Codex). Delivery of the coherent distribution waits for WM-7.
+- Last request scope: `$plan-work WM-6` prepares the selected local automatic-
+  continuation outcome. The [plan](plans/WM-6.md) is ready; implementation and
+  delivery are not started by this invocation.
+- Next action: `/orchestrate WM-6` (Claude) or `$orchestrate WM-6` (Codex).
+  Delivery of the coherent distribution waits for WM-7.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -49,7 +49,7 @@ remain subordinate.
 
 ## Upgrade reconciliation and decomposition
 
-Latest scope reconciliation, 2026-09-15: `workflow` started clean at
+Earlier WM-5 scope reconciliation, 2026-09-15: `workflow` started clean at
 `66f239e4f026f573306bdf58436f4ec477b55975`, three documentation commits ahead of
 local and Radicle-tracking `main` at `1fd6175`. The branch changes only README,
 the design, WM-5 plan and this record; the installed-source definitions still
@@ -61,8 +61,8 @@ refresh remote acceptance, installed profiles or harness qualification.
 The corrected participant and observation contracts preserve the existing
 outcome boundaries: WM-5 supplies useful sequential continuation, WM-6 adds
 enforced automatic execution for both harnesses, and WM-7 delivers and qualifies
-the coupled distribution. Keep these IDs and dependencies. WM-5 remains selected
-with its requirements and acceptance below. At the scope checkpoint its revised
+the coupled distribution. Keep these IDs and dependencies. WM-5 was selected at
+that checkpoint with its requirements and acceptance below. At the scope checkpoint its revised
 plan needed review, not reconstruction; the planning checkpoint below now records
 that review. No implementation was performed by scope.
 
@@ -89,8 +89,8 @@ historical units, with their IDs, plans and evidence preserved below.
 
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
-| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; installation and WM-7 delivery pending | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
-| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | future; needs decomposition when selected | WM-5 contract and behavior | [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
+| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; installation and WM-7 delivery pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
+| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | planning ready; implementation incomplete | none for planning; runtime and fresh CLI qualification remain execution work | [Plan](plans/WM-6.md); [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
 | WM-7 | Babbie users receive the accepted coherent distribution and a qualified multi-unit journey through verified shipping | WM-5, WM-6 | future; needs decomposition when selected | accepted runtime and both adapters | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
@@ -102,8 +102,8 @@ external effects.
 Deterministic process checks and actual qualification of both CLIs belong to
 that outcome. A parser, protocol or one-backend launcher alone does not complete
 it. The exclusion mechanism covers its participating executions, not arbitrary
-external writers or unknowable global process state. Reassess its size against
-WM-5 evidence before detailed planning.
+external writers or unknowable global process state. The WM-6 selection below
+reassesses this boundary against WM-5 evidence.
 
 WM-7 includes coupled Babbie installation changes and updates to its procedure,
 accepted source and consumer integration, installed runtime/skill readback,
@@ -114,7 +114,138 @@ must coordinate planning, execution, verification and resume. Record actual
 capabilities and limitations; skill placement alone is insufficient. Babbie
 changes link back to this owning record and require its checkout's `tests/run`.
 
-### Selected unit: WM-5 — bounded objective orchestration
+### Selected unit: WM-6 — finite local automatic continuation
+
+**Scope reconciliation, 2026-09-15.** This invocation started with a clean
+`workflow` checkout at `1294667`, matching local and Radicle-tracking `main`.
+That receipt commit follows the WM-5 implementation/integration target `d669417`.
+Source inspection confirms `orchestrate --once`, its shared Markdown advance
+contract and read-only progress; the Codex package supplies worker guidance and
+plugin resolution. There is no executable runner or Claude lifecycle adapter.
+WM-5's recorded 44-session qualification establishes the sequential method
+boundary within its stated limits; it does not establish process exclusion,
+termination or enforced budgets. Babbie's local checkout at
+`/var/home/core/src/pentaxis93-babbie-ops` remains clean at `51777a8`, with gitlink
+`8b425b6`. These are local observations; no remote refresh, profile readback or
+fresh CLI lifecycle qualification was performed by scope.
+
+**Completion boundary.** A caller can launch a finite local run of prepared
+bounded advances using either Codex or Claude Code as coordinator, inspect and
+stop it, and continue or reconcile interruption from a fresh context in the same
+checkout, including a backend change. The runner enforces its participating
+execution protocol and limits; the method retains substantive judgment and the
+single authoritative work record. This is one useful implementation unit: a
+protocol-only deliverable or a launcher for just one backend cannot satisfy the
+stop, ownership and recovery contract. WM-5 already supplies the method procedure
+and judgment evidence, so they need adaptation and focused requalification rather
+than a new orchestration design.
+
+**Included requirements:**
+
+- A small method-independent runner validates prepared execution: run/invocation,
+  workspace/body, bounded assignment/entry point, context references, supplied
+  authority/constraints, harness/model, limits, result destination and return
+  protocol. It starts a fresh coordinator for each advance, validates result and
+  checkpoint association and applies the method's four dispositions. Exit status
+  or completion prose alone cannot establish fulfillment.
+- Peer Codex and Claude lifecycle adapters launch, capture output and expose
+  supported status/termination observations. Reuse the existing Codex compatibility
+  behavior where suitable. Preserve supplied model and permission settings without
+  silent substitution or expansion; document capability differences and their
+  consequences. Keep adapters independent of Superpowers policy.
+- Enforce coordinator exclusion among participating executions for the same body
+  of work in the checkout, across backends and direct practice entry. Account for
+  launched or registered workers before handoff; parent exit does not settle a
+  known live or unresolved worker. An unresolved handle prevents affected work
+  until bounded recovery resolves it. Specify the participating boundary without
+  asserting visibility or control over arbitrary external writers.
+- Enforce finite invocation and total-run allowances and explicit stop outside
+  model compliance. Stop or exhausted limits launch no further work, including
+  reconciliation. Preserve available records when forced termination loses an
+  uncheckpointed action; make no unsupported token/cost accounting claim.
+- Preserve operational identities, ownership, status, limits, logs and receipts
+  separately from method-owned work state, with cold discovery of both. Adapt the
+  WM-5 checkpoint/result boundary for association and interrupted writes without
+  creating a second roadmap or runner-owned task graph.
+- A failed process or missing, malformed or mismatched result permits at most one
+  fresh reconciliation attempt within remaining ordinary limits. If it also
+  yields no usable result, stop. Recovery inspects prior effects and records safe
+  continuation; it must not blindly repeat an assignment or an external effect
+  whose receipt was lost.
+- Carry saved questions and responses through the continuation interface by
+  question ID, preserving supplied scope, endpoint, constraints and decisions
+  across fresh models/backends. Callers and decision participants may be agents.
+  Read-only inspection reports checkpoint, execution status, stopping reason and
+  exact next action. Explicit sequential use without a runtime retains WM-5's
+  bounded observations and does not require nonexistent runtime records.
+- Update affected method definitions, declared payloads, source usage documentation
+  and focused checks/scenarios together. Source-local execution and qualification
+  belong here; consumer installation remains WM-7.
+
+**Acceptance conditions:**
+
+1. Deterministic process/state checks exercise fresh invocation, all dispositions,
+   invalid envelopes and result association, interrupted checkpoint writes, finite
+   limits and stop. Prove no extra launch after stop or exhaustion and no unbounded
+   recovery loop; retain evidence and uncertainty on failure.
+2. Exercise competing participating coordinators across both backends and direct
+   entry, including worker survival after parent exit and an unresolved registered
+   handle. Verify handoff occurs only when the protocol permits it; describe the
+   enforced boundary and unsupported lifecycle observations explicitly.
+3. Exercise lost receipts after an observable external effect, one successful
+   reconciliation and failed reconciliation. Recovery reads actual effect evidence
+   before any retry, consumes ordinary allowance and preserves valid prior work.
+4. Qualify actual Codex and Claude CLIs as fresh coordinators through the runner,
+   including planning, execution, verification, stop and resume, plus a same-checkout
+   backend handoff and saved decision answered through the ordinary interface.
+   Use disposable bounded work and source-local candidate payloads; inspect decisions
+   and artifacts, not phrase matches. Record versions, requested models/settings,
+   exposed runtime information, artifacts and limitations. Reuse WM-5 judgment
+   evidence where unchanged; rerun scenarios affected by the runtime boundary.
+5. Read-only inspection leaves work state unchanged and identifies the next action
+   after success, decision, interruption, limit and unresolved ownership. Fresh
+   contexts find method and operational records without remembered temporary paths.
+6. `python3 methodologies/superpowers/checks/check.py` and the new focused runtime
+   checks pass. Substantive review covers runner, both adapters and method-boundary
+   interactions. Implementation, integration and delivery are recorded separately;
+   full installed multi-unit delivery qualification remains WM-7.
+
+**Exclusions.** No Babbie repinning, profile installation or live delivery in this
+unit. No scheduler, task database, workflow language, dashboard, persistent outer
+conversation, generic plugin framework, second methodology or cross-machine live
+ownership transfer. No global-writer exclusion or identity verification service.
+
+**Planning checkpoint ready, 2026-09-15.** `$plan-work WM-6` preserved this
+selection and its pre-existing uncommitted roadmap changes. The
+[WM-6 plan](plans/WM-6.md) specifies a standard-library Python runner, peer CLI
+adapters, versioned execution/results, method checkpoint association, per-body
+locking and persistent worker barriers, finite defaults, stop and bounded recovery,
+and the shared direct-practice entry. Initial runtime enforcement targets Linux
+with local filesystem locking and process observations; this is a revisable
+implementation choice, not a new required platform matrix. Sequential WM-5 use
+retains its existing limits.
+
+Planning reconciled `workflow`, local `main` and `rad/main` at `1294667`, inspected
+the actual WM-5 definitions/checks and both CLI help surfaces (Codex 0.154.0,
+Claude Code 2.1.272), and confirmed Babbie's clean `51777a8` checkout pins `8b425b6`.
+No remote refresh, model trial, runtime implementation, profile installation or
+consumer change was performed. Four tasks cover the runner, both adapters, method
+boundary and source-local qualification; all six acceptance conditions have named
+checks. No consequential planning question remains unresolved. This is planning
+self-review, not independent implementation review or runtime qualification.
+
+Planning verification passed `python3 methodologies/superpowers/checks/check.py`
+(eight definitions, 42 method links and Codex harness/resolver checks), 26 relative
+links and anchors in the plan/roadmap, and `git diff --check`. Runtime checks and
+actual CLI lifecycle trials are specified execution work, not existing passing
+evidence. Babbie's suite was not run because no consumer files changed.
+
+Implementation remains incomplete. Dependency WM-5 is satisfied; keep WM-7 at
+outcome level. Next: `/orchestrate WM-6` (Claude) or `$orchestrate WM-6` (Codex).
+
+<a id="selected-unit-wm-5--bounded-objective-orchestration"></a>
+
+### WM-5 scope — bounded objective orchestration
 
 **Completion boundary.** A caller explicitly invokes the method's bounded
 advance in either harness. It discovers accepted intent and supplied request

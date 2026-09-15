@@ -35,6 +35,7 @@ COUNT_LIMITS = ("max_invocations", "output_stream_bytes")
 INVOCATIONS_DIR = "invocations"
 INVOCATION_FILE = "invocation.json"
 RESULT_FILE = "result.json"
+CONTROL_SOCKET = "control.sock"
 
 TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?\Z")
 CHECKPOINT_ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,198}[A-Za-z0-9])?\Z")
@@ -497,6 +498,15 @@ def new_run_id() -> str:
     return str(uuid.uuid4())
 
 
+def validate_execution(value, where="execution") -> dict:
+    """Validate an execution object (backend, model, effort, permissions, plugin skills)."""
+    return _execution(value, where)
+
+
+def validate_answer_list(value, where="answers") -> list:
+    return _list(value, where, _answer, unique_key=lambda entry: entry["id"])
+
+
 @dataclass(frozen=True)
 class PreparedInvocation:
     """Immutable prepared invocation; `document` is the exact bytes given to the child."""
@@ -508,6 +518,7 @@ class PreparedInvocation:
     record: str
     invocation_dir: str
     result_path: str
+    control_socket: str
     document: bytes
 
     def data(self) -> dict:
@@ -516,8 +527,8 @@ class PreparedInvocation:
 
 INVOCATION_FIELDS = ("protocol_version", "run_id", "invocation_id", "attempt_kind", "workspace",
                      "body", "record", "operational_dir", "run_dir", "invocation_dir",
-                     "result_path", "entry", "assignment", "context", "authority", "execution",
-                     "limits", "allowance", "prior", "answers")
+                     "result_path", "control_socket", "entry", "assignment", "context", "authority",
+                     "execution", "limits", "allowance", "prior", "answers")
 
 
 def _invocation(doc, where) -> PreparedInvocation:
@@ -539,6 +550,9 @@ def _invocation(doc, where) -> PreparedInvocation:
         fail(f"{where}.invocation_dir must be this invocation's operational directory")
     if doc["result_path"] != str(expected / RESULT_FILE):
         fail(f"{where}.result_path must be {expected / RESULT_FILE}")
+    socket = run_dir(operational, run_id) / CONTROL_SOCKET
+    if doc["control_socket"] != str(socket):
+        fail(f"{where}.control_socket must be the run's control socket {socket}")
     _entry(doc["entry"], f"{where}.entry")
     _assignment(doc["assignment"], f"{where}.assignment")
     _context(doc["context"], f"{where}.context")
@@ -558,7 +572,7 @@ def _invocation(doc, where) -> PreparedInvocation:
     return PreparedInvocation(run_id=run_id, invocation_id=invocation_id, kind=kind,
                               workspace=workspace, body=body, record=record,
                               invocation_dir=str(expected), result_path=str(expected / RESULT_FILE),
-                              document=dumps(doc))
+                              control_socket=str(socket), document=dumps(doc))
 
 
 def prepare_invocation(request: Request, *, run_id: str, operational_dir: str | Path, kind: str,
@@ -595,7 +609,8 @@ def prepare_invocation(request: Request, *, run_id: str, operational_dir: str | 
     _uuid(run_id, "run_id")
     target = invocation_dir(operational, run_id, doc["invocation_id"])
     doc.update(run_dir=str(run_dir(operational, run_id)), invocation_dir=str(target),
-               result_path=str(target / RESULT_FILE))
+               result_path=str(target / RESULT_FILE),
+               control_socket=str(run_dir(operational, run_id) / CONTROL_SOCKET))
     return _invocation(doc, "invocation")
 
 

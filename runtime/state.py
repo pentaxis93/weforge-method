@@ -508,28 +508,126 @@ def append_journal(run: Run, entry: Mapping) -> int:
     return seq
 
 
+def receipt_for(entries: Sequence[Mapping], invocation_id: str) -> dict | None:
+    """The receipt committed for an invocation, if any (at most one exists)."""
+    for entry in entries:
+        if entry["type"] == "receipt" and entry["invocation_id"] == invocation_id:
+            return dict(entry)
+    return None
+
+
+def _own_invocation(run: Run, invocation: protocol.PreparedInvocation) -> None:
+    expected = protocol.invocation_dir(run.body.dir, run.run_id, invocation.invocation_id)
+    if invocation.run_id != run.run_id or invocation.invocation_dir != str(expected):
+        raise StateError(f"invocation {invocation.invocation_id} belongs to run "
+                         f"{invocation.run_id}, not this run {run.run_id}")
+
+
+def _commit_receipt(run: Run, entry: dict) -> int:
+    """Append a receipt once; a byte-identical retry returns the committed sequence."""
+    existing = receipt_for(read_journal(run), entry["invocation_id"])
+    if existing is not None:
+        existing.pop("seq")
+        if existing == entry:
+            return receipt_for(read_journal(run), entry["invocation_id"])["seq"]
+        raise StateError(f"invocation {entry['invocation_id']} already has a {existing['outcome']} "
+                         "receipt; an invocation has at most one receipt")
+    return append_journal(run, entry)
+
+
 def record_returned(run: Run, invocation: protocol.PreparedInvocation,
                     accepted: protocol.AcceptedResult) -> int:
-    """Store the checkpoint snapshot and an immutable returned receipt."""
-    directory = Path(invocation.invocation_dir)
-    ensure_private_dir(directory, run.body.git_dir)
-    write_immutable(directory / SNAPSHOT_FILE, accepted.record_bytes)
+    """Store the checkpoint snapshot and an immutable returned receipt (retry-safe)."""
+    _own_invocation(run, invocation)
     result = accepted.data()
-    return append_journal(run, {
+    if (result["run_id"], result["invocation_id"]) != (run.run_id, invocation.invocation_id):
+        raise StateError(f"accepted result is for invocation {result['invocation_id']}, not "
+                         f"invocation {invocation.invocation_id}")
+    directory = Path(invocation.invocation_dir)
+    entry = {
         "type": "receipt", "invocation_id": invocation.invocation_id, "kind": invocation.kind,
         "outcome": "returned", "disposition": accepted.disposition,
         "checkpoint": result["checkpoint"],
         "snapshot": os.path.relpath(directory / SNAPSHOT_FILE, run.dir), "result": result,
-        "reason": result["reason"], "next_action": result["next_action"]})
+        "reason": result["reason"], "next_action": result["next_action"]}
+    existing = receipt_for(read_journal(run), invocation.invocation_id)
+    if existing is None:
+        ensure_private_dir(directory, run.body.git_dir)
+        try:
+            write_immutable(directory / SNAPSHOT_FILE, accepted.record_bytes)
+        except FileExistsError:
+            if read_committed(directory / SNAPSHOT_FILE) != accepted.record_bytes:
+                raise StateError(f"a different record snapshot is already committed for "
+                                 f"invocation {invocation.invocation_id}") from None
+    return _commit_receipt(run, validate_entry(entry))
 
 
 def record_failed(run: Run, invocation: protocol.PreparedInvocation, reason: str,
                   next_action: str) -> int:
     """Store an immutable receipt for an attempt without a usable associated result."""
-    return append_journal(run, {
+    _own_invocation(run, invocation)
+    return _commit_receipt(run, validate_entry({
         "type": "receipt", "invocation_id": invocation.invocation_id, "kind": invocation.kind,
         "outcome": "failed", "disposition": None, "checkpoint": None, "snapshot": None,
-        "result": None, "reason": reason, "next_action": next_action})
+        "result": None, "reason": reason, "next_action": next_action}))
+
+
+# Pending answers and execution overrides -----------------------------------
+
+ANSWERS_FILE = "answers.json"
+EXECUTION_FILE = "execution.json"
+
+
+def _validate_pending_answers(obj) -> dict:
+    protocol.require_fields(obj, "pending answers", ("schema_version", "answers", "acknowledged_by"))
+    protocol.require_version(obj["schema_version"], "pending answers.schema_version")
+    protocol.validate_answer_list(obj["answers"], "pending answers.answers")
+    _nullable(obj["acknowledged_by"], "pending answers.acknowledged_by", protocol.require_uuid)
+    return obj
+
+
+def write_pending_answers(run: Run, answers: Sequence[Mapping]) -> None:
+    """Preserve answers until a valid associated result acknowledges them."""
+    doc = {"schema_version": 1, "answers": [dict(answer) for answer in answers],
+           "acknowledged_by": None}
+    replace_atomic(Path(run.dir, ANSWERS_FILE), protocol.dumps(_validate_pending_answers(doc)))
+
+
+def read_pending_answers(run: Run) -> list:
+    doc = _read_json(Path(run.dir, ANSWERS_FILE), "pending answers", _validate_pending_answers)
+    return [] if doc is None else doc["answers"]
+
+
+def clear_pending_answers(run: Run, invocation_id: str) -> None:
+    doc = {"schema_version": 1, "answers": [], "acknowledged_by": invocation_id}
+    replace_atomic(Path(run.dir, ANSWERS_FILE), protocol.dumps(_validate_pending_answers(doc)))
+
+
+def _validate_execution_file(obj) -> dict:
+    protocol.require_fields(obj, "execution override", ("schema_version", "execution"))
+    protocol.require_version(obj["schema_version"], "execution override.schema_version")
+    return protocol.validate_execution(obj["execution"], "execution override.execution")
+
+
+def write_execution(run: Run, execution: Mapping) -> dict:
+    """Record an explicit backend/model/settings change; authority and limits are untouched."""
+    doc = {"schema_version": 1, "execution": protocol.validate_execution(dict(execution))}
+    replace_atomic(Path(run.dir, EXECUTION_FILE), protocol.dumps(doc))
+    return doc["execution"]
+
+
+def read_execution(run: Run) -> dict | None:
+    return _read_json(Path(run.dir, EXECUTION_FILE), "execution override", _validate_execution_file)
+
+
+def effective_request(run: Run) -> protocol.Request:
+    """The run's immutable request with any recorded execution override applied."""
+    doc = read_request(run)
+    override = read_execution(run)
+    if override is not None:
+        doc = dict(doc, execution=override)
+    return protocol.Request(workspace=doc["workspace"], git_dir=run.body.git_dir, body=doc["body"],
+                            record=doc["record"], document=protocol.dumps(doc))
 
 
 def compute_allowance(limits: Mapping, entries: Sequence[Mapping]) -> protocol.Allowance:

@@ -1,0 +1,26 @@
+# WeForge Method
+
+WeForge’s adaptation layer between development methodologies and agentic
+development environments.
+
+WeForge provides an environment where humans and agents work effectively
+together. Projects can choose supported methodologies and receive guided
+workflows around them. These integrations make a methodology practical,
+proportionate and coherent across agent environments.
+
+[Superpowers](methodologies/superpowers/README.md) is the first supported
+integration. Upstream Superpowers remains canonical and independently installed;
+this repository composes its skills and documents local adaptations without
+changing upstream files.
+
+Each integration owns its policy, skills, references, documentation and checks.
+Future methodologies can use a different internal structure. Future interfaces
+may expose methodology selection and guided progression; this repository does
+not implement that interface.
+
+Consumers install a selected, pinned revision. Babbie Ops currently uses a Git
+submodule and its `host skills` installer. That is a replaceable consumer choice,
+not part of the methodology architecture.
+
+Development state for establishing this repository and its Babbie consumer lives
+in [docs/roadmap.md](docs/roadmap.md).

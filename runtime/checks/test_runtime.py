@@ -813,8 +813,11 @@ class AllowanceTests(unittest.TestCase):
     A, B = str(uuid.uuid4()), str(uuid.uuid4())
 
     def reservation(self, invocation, seconds=900, kind="advance"):
-        return {"type": "reservation", "invocation_id": invocation, "kind": kind,
-                "reserved_seconds": seconds}
+        entry = {"type": "reservation", "invocation_id": invocation, "kind": kind,
+                 "reserved_seconds": seconds}
+        if kind == "reconcile":
+            entry["reconciles"] = {"run_id": str(uuid.uuid4()), "invocation_id": self.A}
+        return entry
 
     def charge(self, invocation, seconds, basis="measured"):
         return {"type": "charge", "invocation_id": invocation, "seconds": seconds, "basis": basis}

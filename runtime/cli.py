@@ -18,7 +18,7 @@ from pathlib import Path
 import sys
 from typing import Mapping, Sequence
 
-from . import control, ownership, protocol, state, supervisor
+from . import control, ownership, protocol, recovery, state, supervisor
 
 EXIT_OK = 0
 EXIT_INVALID = 2
@@ -187,9 +187,7 @@ def _adapter(adapters: Mapping, execution: Mapping):
     return adapter
 
 
-def _resume_command(program: str, run: state.Run) -> str:
-    return (f"{program} resume --workspace {run.body.workspace} --body {run.body.body} "
-            f"--run {run.run_id}")
+_resume_command = supervisor.resume_command
 
 
 def _locate(args):
@@ -229,7 +227,7 @@ def _owned(body: state.Body, program: str):
 
 
 def _recover_or_block(body: state.Body, program: str) -> None:
-    blocked = supervisor.recover(body)
+    blocked = supervisor.recover(body, program)
     if not blocked:
         return
     reason = ("Unresolved ownership blocks work on body "
@@ -242,14 +240,31 @@ def _recover_or_block(body: state.Body, program: str) -> None:
     raise Failure(EXIT_OWNERSHIP, "ownership-blocked", reason, next_action, barriers=blocked)
 
 
-def _refuse_unreconciled(run: state.Run) -> None:
-    pending = supervisor.unreconciled_attempt(state.read_journal(run))
-    if pending:
-        invocation_id = pending["reservation"]["invocation_id"]
+def _carried(body: state.Body) -> dict | None:
+    """The prior current run's unresolved attempt, as the new run's carry entry."""
+    current = state.current_run_id(body)
+    if current is None:
+        return None
+    pending = recovery.unresolved_attempt(current, state.read_journal(state.Run(body, current)))
+    if pending is None:
+        return None
+    if pending.receipt is None:
         raise Failure(EXIT_UNRESOLVED, "unresolved",
-                      f"Attempt {invocation_id} of run {run.run_id} ended without a usable "
-                      "associated result",
-                      supervisor.RECONCILIATION_UNAVAILABLE, run_id=run.run_id)
+                      f"Attempt {pending.invocation_id} of run {current} has no recorded outcome",
+                      "Inspect the body's barriers and run; a new run starts only once the prior "
+                      "attempt's outcome is recorded", run_id=current)
+    return recovery.carry_entry(pending)
+
+
+def _refuse_spent(run: state.Run, entries, program: str) -> None:
+    pending = recovery.unresolved_attempt(run.run_id, entries)
+    if pending is not None and pending.spent:
+        raise Failure(EXIT_UNRESOLVED, "unresolved",
+                      f"Attempt {pending.invocation_id} of run {run.run_id} has no usable result "
+                      "and the run's single reconciliation is spent; resume never reconciles it "
+                      "again or retries its work",
+                      supervisor.pending_next_action(program, run, pending), run_id=run.run_id,
+                      next_command=supervisor.start_command(program, run))
 
 
 def _launch(command: str, body: state.Body, run: state.Run, adapter, program: str, hooks,
@@ -292,10 +307,7 @@ def _start(args, program: str, adapters: Mapping, hooks) -> int:
                       "bypass exclusion") from None
     with _owned(body, program) as lock:
         _recover_or_block(body, program)
-        current = state.current_run_id(body)
-        if current:
-            _refuse_unreconciled(state.Run(body, current))
-        run = state.create_run(body, request)
+        run = state.create_run(body, request, carried=_carried(body))
         return _launch("start", body, run, adapter, program, hooks, lock)
 
 
@@ -336,7 +348,7 @@ def _resume(args, program: str, adapters: Mapping, hooks) -> int:
             raise Failure(EXIT_STOPPED, "exhausted", reason,
                           f"Start a new run with fresh finite allowance: {' '.join(command)}",
                           run_id=run.run_id, next_command=command)
-        _refuse_unreconciled(run)
+        _refuse_spent(run, entries, program)
         awaiting = bool(last and last["disposition"] == "await-decision")
         answers = ()
         if answers_data is not None:
@@ -561,9 +573,9 @@ def _attempts(journal: list) -> list:
             continue
         attempt = attempts.setdefault(entry["invocation_id"], {
             "invocation_id": entry["invocation_id"], "kind": entry["kind"], "reservation": None,
-            "receipt": None, "outcome": None, "disposition": None})
+            "reconciles": None, "receipt": None, "outcome": None, "disposition": None})
         if entry["type"] == "reservation":
-            attempt["reservation"] = entry["seq"]
+            attempt.update(reservation=entry["seq"], reconciles=entry.get("reconciles"))
         else:
             attempt.update(receipt=entry["seq"], outcome=entry["outcome"],
                            disposition=entry["disposition"])
@@ -594,7 +606,7 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         "operational_records": "absent", "operational_dir": None, "record": None, "runs": [],
         "run_id": None, "execution_status": None, "disposition": None, "checkpoint": None,
         "stopping_reason": None, "questions": [], "allowance": None, "attempts": [],
-        "temporaries": [], "barriers": [], "stop_requested": False,
+        "unresolved_attempt": None, "temporaries": [], "barriers": [], "stop_requested": False,
     }
     start = [program, "start", "--request", "REQUEST.json"]
     body = state.lookup_body(checkout, body_id)
@@ -632,9 +644,11 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
     journal = state.read_journal(run)
     returned = [entry for entry in journal
                 if entry["type"] == "receipt" and entry["outcome"] == "returned"]
+    pending = recovery.unresolved_attempt(selected, journal)
     report.update(run_id=selected, attempts=_attempts(journal),
                   allowance=state.compute_allowance(request["limits"], journal).to_json(),
                   checkpoint=returned[-1]["checkpoint"] if returned else None,
+                  unresolved_attempt=pending.to_json() if pending else None,
                   stop_requested=ownership.stop_requested(run))
     if status is None:
         report.update(reason="The run request is committed without an execution status; no "
@@ -646,7 +660,8 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
     report.update(execution_status=status["execution_status"], disposition=status["disposition"],
                   stopping_reason=status["stopping_reason"], reason=status["reason"],
                   next_action=status["next_action"],
-                  next_command=state.next_command(program, run, status))
+                  next_command=state.next_command(program, run, status,
+                                                  spent=bool(pending and pending.spent)))
     if status["checkpoint"] is not None:
         report["checkpoint"] = status["checkpoint"]
     if status["disposition"] == "await-decision" and receipt is not None:

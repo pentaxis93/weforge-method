@@ -344,16 +344,26 @@ def prepared_status(run_id: str) -> dict:
             "next_action": "Resume the run to launch its first fresh coordinator"}
 
 
-def create_run(body: Body, request: protocol.Request, run_id: str | None = None) -> Run:
-    """Create a run directory with its immutable request, prepared status and pointer."""
+def create_run(body: Body, request: protocol.Request, run_id: str | None = None,
+               carried: Mapping | None = None) -> Run:
+    """Create a run directory with its immutable request, prepared status and pointer.
+
+    `carried` is the `carry` journal entry of a prior run's unresolved attempt; it
+    is committed before the new run becomes current, so no restart can see the
+    new run without it.
+    """
     if (request.workspace, request.git_dir, request.record, request.body) != (
             body.workspace, body.git_dir, body.record, body.body):
         raise StateError("request identity does not match the registered body")
+    if carried is not None and carried.get("type") != "carry":
+        raise StateError("a new run carries prior facts only as a carry journal entry")
     run = Run(body, protocol.validate_run_id(run_id or protocol.new_run_id()))
     for directory in (Path(run.dir, JOURNAL_DIR), Path(run.dir, protocol.INVOCATIONS_DIR)):
         ensure_private_dir(directory, body.git_dir)
     write_immutable(Path(run.dir, REQUEST_FILE), request.document)
     write_status(run, prepared_status(run.run_id))
+    if carried is not None:
+        append_journal(run, carried)
     set_current_run(body, run.run_id)
     return run
 
@@ -433,11 +443,30 @@ def validate_entry(obj, *, stored: bool = False) -> dict:
     extra = ("seq",) if stored else ()
     if kind == "reservation":
         protocol.require_fields(obj, "reservation", ("type", "invocation_id", "kind",
-                                                     "reserved_seconds", *extra))
+                                                     "reserved_seconds", *extra), ("reconciles",))
         if obj["kind"] not in protocol.ATTEMPT_KINDS:
             fail("reservation.kind must be advance or reconcile")
         protocol.require_seconds(obj["reserved_seconds"], "reservation.reserved_seconds")
         protocol.require_uuid(obj["invocation_id"], "reservation.invocation_id")
+        if obj["kind"] == "reconcile":
+            if "reconciles" not in obj:
+                fail("a reconcile reservation names the attempt it reconciles (reconciles)")
+            target = protocol.require_fields(obj["reconciles"], "reservation.reconciles",
+                                             ("run_id", "invocation_id"))
+            protocol.validate_run_id(target["run_id"], "reservation.reconciles.run_id")
+            protocol.require_uuid(target["invocation_id"], "reservation.reconciles.invocation_id")
+        elif "reconciles" in obj:
+            fail("only a reconcile reservation names a reconciled attempt")
+    elif kind == "carry":
+        protocol.require_fields(obj, "carry", ("type", "run_id", "invocation_id", "kind", "receipt",
+                                               *extra))
+        protocol.validate_run_id(obj["run_id"], "carry.run_id")
+        protocol.require_uuid(obj["invocation_id"], "carry.invocation_id")
+        if obj["kind"] not in protocol.ATTEMPT_KINDS:
+            fail("carry.kind must be advance or reconcile")
+        receipt = obj["receipt"]
+        if isinstance(receipt, bool) or not isinstance(receipt, int) or receipt < 1:
+            fail("carry.receipt must be the carried attempt's receipt sequence number")
     elif kind == "charge":
         protocol.require_fields(obj, "charge", ("type", "invocation_id", "seconds", "basis", *extra))
         _nullable(obj["invocation_id"], "charge.invocation_id", protocol.require_uuid)
@@ -472,7 +501,7 @@ def validate_entry(obj, *, stored: bool = False) -> dict:
         else:
             fail("receipt.outcome must be returned or failed")
     else:
-        fail("journal entry type must be reservation, charge or receipt")
+        fail("journal entry type must be reservation, charge, receipt or carry")
     if stored and (isinstance(obj["seq"], bool) or not isinstance(obj["seq"], int) or obj["seq"] < 1):
         fail("journal entry seq must be a positive integer")
     return obj
@@ -684,13 +713,21 @@ def list_temporaries(body: Body) -> list:
     return sorted(found)
 
 
-def next_command(program: str, run: Run, status: Mapping | None) -> list | None:
-    """The exact runner command that follows a recorded status, or None."""
+def next_command(program: str, run: Run, status: Mapping | None, *,
+                 spent: bool = False) -> list | None:
+    """The exact runner command that follows a recorded status, or None.
+
+    `spent`: the run's unresolved attempt has used its single reconciliation, so
+    only an explicit new run (which carries it) can proceed.
+    """
     identity = ["--workspace", run.body.workspace, "--body", run.body.body, "--run", run.run_id]
     resume = [program, "resume", *identity]
+    start = [program, "start", "--request", str(Path(run.dir, REQUEST_FILE))]
     if status is None:
         return resume
     execution, disposition = status["execution_status"], status["disposition"]
+    if spent and execution in ("stopped", "failed", "exhausted"):
+        return start
     if execution == "returned":
         if disposition == "fulfilled":
             return None
@@ -700,5 +737,5 @@ def next_command(program: str, run: Run, status: Mapping | None) -> list | None:
     if execution in ("prepared", "stopped", "failed"):
         return resume
     if execution == "exhausted":
-        return [program, "start", "--request", str(Path(run.dir, REQUEST_FILE))]
+        return start
     return None

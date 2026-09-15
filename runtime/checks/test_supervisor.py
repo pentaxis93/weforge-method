@@ -234,19 +234,20 @@ class GatedLaunchTests(RunnerCase):
         self.assertEqual([item["barrier"]["id"] for item in report["barriers"]], [barrier["id"]])
         self.assertTrue(report["barriers"][0]["required"])
         code, doc = self.resume([[launched(self.log()), submit("fulfilled")]])
-        self.assertEqual(code, 5, doc)
-        self.assertRegex(doc["next_action"], "reconcil")
-        self.assertEqual(self.lines(), [])
+        self.assertEqual(code, 0, doc)
+        [line] = self.lines()
+        self.assertEqual(line["kind"], "reconcile")
         settled = ownership.read_barrier(self.body(), barrier["id"])
         self.assertEqual(settled["settlement"]["basis"], basis)
-        [receipt] = self.entries("receipt")
-        self.assertEqual(receipt["outcome"], "failed")
-        self.assertEqual(len(self.entries("reservation")), 1)
-        self.assertEqual(self.entries("charge"), [])
-        allowance = state.compute_allowance(state.read_request(self.run_of())["limits"],
-                                            state.read_journal(self.run_of()))
-        self.assertEqual(allowance.used_seconds, reservation["reserved_seconds"])
-        self.assertEqual(self.status()["execution_status"], "failed")
+        orphan, reconciled = self.entries("receipt")
+        self.assertEqual((orphan["invocation_id"], orphan["outcome"]),
+                         (reservation["invocation_id"], "failed"))
+        self.assertEqual((reconciled["kind"], reconciled["outcome"]), ("reconcile", "returned"))
+        self.assertEqual(self.entries("reservation")[1]["reconciles"]["invocation_id"],
+                         reservation["invocation_id"])
+        self.assertEqual([entry for entry in self.entries("charge")
+                          if entry["invocation_id"] == reservation["invocation_id"]], [])
+        self.assertEqual(self.status()["disposition"], "fulfilled")
 
     def test_supervisor_death_after_durable_identity_never_executes_the_child(self):
         code, doc = self.start([[launched(self.log()), submit("fulfilled")]],
@@ -334,24 +335,27 @@ class ContinuationTests(RunnerCase):
         path.write_text(json.dumps({"schema_version": 1, "answers": [answer]}))
         code, doc = self.resume(plans, "--answers", path)
         self.assertEqual(code, 5, doc)
-        self.assertEqual(self.lines()[1]["answers"], [answer])
+        self.assertEqual([line["kind"] for line in self.lines()], ["advance", "advance", "reconcile"])
+        self.assertEqual([line["answers"] for line in self.lines()[1:]], [[answer], [answer]])
         self.assertEqual(state.read_pending_answers(self.run_of()), [answer])
 
     def assert_failed(self, plan, reason):
+        """The advance and its single reconciliation (the same failing plan) both fail."""
         code, doc = self.start([plan])
         self.assertEqual(code, 5, doc)
         self.assertEqual(doc["execution_status"], "failed")
         self.assertRegex(doc["reason"], reason)
         self.assertRegex(doc["next_action"], "reconcil")
-        [receipt] = self.entries("receipt")
-        self.assertEqual(receipt["outcome"], "failed")
-        directory = self.invocation_dir(receipt["invocation_id"])
+        receipts = self.entries("receipt")
+        self.assertEqual([(receipt["kind"], receipt["outcome"]) for receipt in receipts],
+                         [("advance", "failed"), ("reconcile", "failed")])
+        directory = self.invocation_dir(receipts[0]["invocation_id"])
         self.assertTrue((directory / "stdout.log").exists() and (directory / "stderr.log").exists())
         self.assertEqual(ownership.unresolved(self.body()), [])
         code, doc = self.resume([plan])
         self.assertEqual(code, 5, doc)
-        self.assertEqual(len(self.lines()), 1)
-        self.assertEqual(len(self.entries("reservation")), 1)
+        self.assertEqual(len(self.lines()), 2)
+        self.assertEqual(len(self.entries("reservation")), 2)
         return directory
 
     def test_zero_exit_without_a_result_fails(self):
@@ -540,8 +544,10 @@ class StopTests(RunnerCase):
         self.assertEqual(len(self.entries("reservation")), 1)
         self.assertEqual(self.entries("receipt")[0]["outcome"], "failed")
         code, doc = self.resume(plans)
-        self.assertEqual(code, 5, doc)
-        self.assertEqual(len(self.lines()), 1)
+        self.assertEqual(code, 0, doc)
+        self.assertEqual([entry["kind"] for entry in self.entries("reservation")],
+                         ["advance", "reconcile"])
+        self.assertEqual(len(self.lines()), 2)
 
     def test_stop_launch_race_never_releases_a_gate_after_an_acknowledged_stop(self):
         for index, before in enumerate((1, 2, 3)):
@@ -653,8 +659,9 @@ class GroupNotGoneTests(RunnerCase):
                 self.assertEqual(receipt["outcome"], "failed")
                 self.assertRegex(receipt["reason"], "process group did not end")
                 code, doc = self.resume(plans, body=body)
-                self.assertEqual(code, 5, doc)
-                self.assertEqual(len(self.lines(name)), 1)
+                self.assertEqual(code, 0, doc)
+                self.assertEqual([line["kind"] for line in self.lines(name)],
+                                 ["advance", "reconcile"])
 
 
 class ErrorContractTests(RunnerCase):

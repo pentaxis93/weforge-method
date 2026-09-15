@@ -20,8 +20,9 @@ ownership. For every attempt the supervisor:
    one receipt and one final attributed charge;
 5. applies the disposition: `continue` starts a fresh advance within limits;
    `await-decision`, `blocked` and `fulfilled` stop with the method's next action.
-   An attempt without a usable result stops the run as `failed`; see
-   `unreconciled_attempt`, the seam for the single reconciliation transition.
+   An advance without a usable result gets its single persisted reconciliation
+   (see `recovery`) unless a stop or exhausted limit comes first; a
+   reconciliation without a usable result stops the run unresolved.
 
 The local control socket serves live-invocation verification, result
 submission, stop notification and worker launch, registration and settlement.
@@ -40,7 +41,7 @@ import time
 import traceback
 from typing import Callable, Mapping, Protocol
 
-from . import control, ownership, protocol, state
+from . import control, ownership, protocol, recovery, state
 from .protocol import ProtocolError, fail
 
 GATE_RELEASE = b"\x01"
@@ -64,9 +65,6 @@ PUMP_DRAIN = 1.0
 EXIT_OK, EXIT_OWNERSHIP, EXIT_STOPPED, EXIT_UNRESOLVED = 0, 3, 4, 5
 EXIT_BY_STATUS = {"returned": EXIT_OK, "stopped": EXIT_STOPPED, "exhausted": EXIT_STOPPED,
                   "ownership-blocked": EXIT_OWNERSHIP, "failed": EXIT_UNRESOLVED}
-RECONCILIATION_UNAVAILABLE = (
-    "The single reconciliation of a failed attempt is not available in this runner version; "
-    "inspect the preserved outputs and records before any further work on this body")
 
 
 # Adapter interface ---------------------------------------------------------
@@ -377,7 +375,7 @@ class ManagedWorker:
         return self.finish(terminate=True)
 
 
-# Status and the reconciliation seam ----------------------------------------
+# Status, next actions and the cold path --------------------------------------
 
 def write_status(run: state.Run, execution: str, *, reason: str, next_action: str,
                  stopping_reason: str | None = None) -> dict:
@@ -395,32 +393,61 @@ def write_status(run: state.Run, execution: str, *, reason: str, next_action: st
     return status
 
 
-def unreconciled_attempt(entries) -> dict | None:
-    """The last attempt when it has no usable result (failed or missing receipt).
+def resume_command(program: str, run: state.Run) -> str:
+    return (f"{program} resume --workspace {run.body.workspace} --body {run.body.body} "
+            f"--run {run.run_id}")
 
-    Reconciliation seam: a later runner version launches the single persisted
-    reconciliation for this attempt; this version stops the run as `failed`.
-    """
-    reservations = [entry for entry in entries if entry["type"] == "reservation"]
-    if not reservations:
-        return None
-    receipt = state.receipt_for(entries, reservations[-1]["invocation_id"])
-    if receipt is None or receipt["outcome"] == "failed":
-        return {"reservation": reservations[-1], "receipt": receipt}
-    return None
+
+def start_command(program: str, run: state.Run) -> list:
+    """The explicit new start that carries this run's unresolved facts."""
+    return [program, "start", "--request", str(Path(run.dir, state.REQUEST_FILE))]
+
+
+def pending_next_action(program: str, run: state.Run, pending: recovery.Unresolved) -> str:
+    if pending.spent:
+        return (f"Attempt {pending.invocation_id} has no usable result and this run's single "
+                "reconciliation is spent; resume never reconciles it again or retries its work. "
+                "Inspect its preserved outputs and records, then start a new run with fresh finite "
+                "allowance, which first reconciles it: " + " ".join(start_command(program, run)))
+    return (f"Attempt {pending.invocation_id} has no usable result; "
+            f"{resume_command(program, run)} launches its single reconciliation within the "
+            "remaining allowance")
+
+
+def failed_receipt_next_action(kind: str, used: bool) -> str:
+    """A failed receipt's next action; `used`: the run's reconciliation is already spent."""
+    if kind == "reconcile":
+        return ("A reconciliation without a usable result is never reconciled again; the run "
+                "stops unresolved and only an explicit new run carries these facts")
+    if used:
+        return ("This run already used its single reconciliation since its last independently "
+                "successful advance; the run stops unresolved and only an explicit new run "
+                "carries these facts")
+    return ("Its single reconciliation follows within the remaining allowance unless a stop or "
+            "limit ends the run first")
+
+
+def unresolved_reason(run: state.Run, entries, pending: recovery.Unresolved) -> str:
+    detail = ""
+    if not pending.carried and pending.receipt is not None:
+        detail = f": {entries[pending.receipt - 1]['reason']}"
+    return (f"{'Reconciliation' if pending.kind == 'reconcile' else 'Attempt'} "
+            f"{pending.invocation_id} of run {pending.run_id} ended without a usable associated "
+            f"result{detail}")
 
 
 ORPHAN_REASON = ("The supervisor ended before settling this attempt; its outcome was not "
                  "observed")
 
 
-def recover(body: state.Body) -> list:
+def recover(body: state.Body, program: str = "weforge-run") -> list:
     """Cold path before a new segment (callers hold the body lock).
 
-    Settles barriers whose ownership is definitely over, records orphaned
-    attempts (reserved, no receipt, no live barrier) as failed without charging
-    them (their reservation stays charged at its reserved maximum), and returns
-    the barriers that still block affected work.
+    Settles barriers whose ownership is definitely over (terminating orphaned
+    groups past their recorded deadline plus grace), records orphaned attempts
+    (reserved, no receipt, no blocking barrier) as failed without charging them
+    (their reservation stays charged at its reserved maximum) and returns the
+    barriers that still block affected work. Nothing here invokes a model.
     """
     resolution = ownership.resolve_barriers(body)
     blocked = {item["barrier"]["invocation_id"] for item in resolution.blocked}
@@ -436,20 +463,22 @@ def recover(body: state.Body) -> list:
                    and state.receipt_for(entries, entry["invocation_id"]) is None
                    and entry["invocation_id"] not in blocked]
         for entry in orphans:
+            next_action = failed_receipt_next_action(entry["kind"], recovery.recovery_used(entries))
             invocation = state.read_invocation(run, entry["invocation_id"])
             if invocation is not None:
-                state.record_failed(run, invocation, ORPHAN_REASON, RECONCILIATION_UNAVAILABLE)
+                state.record_failed(run, invocation, ORPHAN_REASON, next_action)
             else:
                 state.append_journal(run, {
                     "type": "receipt", "invocation_id": entry["invocation_id"],
                     "kind": entry["kind"], "outcome": "failed", "disposition": None,
                     "checkpoint": None, "snapshot": None, "result": None,
                     "reason": ORPHAN_REASON + " (no invocation was committed)",
-                    "next_action": RECONCILIATION_UNAVAILABLE})
+                    "next_action": next_action})
         if orphans:
-            ids = ", ".join(entry["invocation_id"] for entry in orphans)
-            write_status(run, "failed", reason=f"{ORPHAN_REASON}: {ids}",
-                         next_action=RECONCILIATION_UNAVAILABLE)
+            entries = state.read_journal(run)
+            pending = recovery.unresolved_attempt(run_id, entries)
+            write_status(run, "failed", reason=unresolved_reason(run, entries, pending),
+                         next_action=pending_next_action(program, run, pending))
     return resolution.blocked
 
 
@@ -536,7 +565,9 @@ class Segment:
                 ownership.settle(self.body, attempt.barrier, "observed-exit", result["detail"])
         write_status(self.run, "failed", reason=f"The supervisor failed: {type(exc).__name__}: "
                      f"{exc}; see {Path(self.run.dir, SUPERVISOR_LOG)}",
-                     next_action=RECONCILIATION_UNAVAILABLE)
+                     next_action=f"Inspect the run and its supervisor log; "
+                                 f"{resume_command(self.program, self.run)} settles recorded "
+                                 "ownership and applies the recovery rules to what was recorded")
         return EXIT_UNRESOLVED
 
     def _hook(self, name: str, value) -> None:
@@ -550,11 +581,14 @@ class Segment:
             return True
 
     def _resume_command(self) -> str:
-        return (f"{self.program} resume --workspace {self.body.workspace} --body {self.body.body} "
-                f"--run {self.run.run_id}")
+        return resume_command(self.program, self.run)
+
+    def _pending(self) -> recovery.Unresolved | None:
+        return recovery.unresolved_attempt(self.run.run_id, state.read_journal(self.run))
 
     def _outcome(self, status: dict) -> dict:
         entries = state.read_journal(self.run)
+        pending = recovery.unresolved_attempt(self.run.run_id, entries)
         questions = []
         if status["disposition"] == "await-decision":
             questions = entries[status["receipt"] - 1]["result"]["questions"]
@@ -563,10 +597,12 @@ class Segment:
                 "disposition": status["disposition"], "checkpoint": status["checkpoint"],
                 "stopping_reason": status["stopping_reason"], "reason": status["reason"],
                 "next_action": status["next_action"],
-                "next_command": state.next_command(self.program, self.run, status),
+                "next_command": state.next_command(self.program, self.run, status,
+                                                   spent=bool(pending and pending.spent)),
                 "launches": self.launches,
                 "allowance": state.compute_allowance(self.limits, entries).to_json(),
-                "questions": questions, "barriers": self.blocked}
+                "questions": questions, "barriers": self.blocked,
+                "unresolved_attempt": pending.to_json() if pending else None}
 
     # Terminal statuses -------------------------------------------------------
 
@@ -580,30 +616,35 @@ class Segment:
         return EXIT_OWNERSHIP
 
     def _stopped(self, stopping_reason: str, reason: str) -> int:
-        pending = unreconciled_attempt(state.read_journal(self.run))
-        if pending:
-            next_action = (f"Attempt {pending['reservation']['invocation_id']} has no usable "
-                           f"result. {RECONCILIATION_UNAVAILABLE}")
-        else:
+        pending = self._pending()
+        if pending is None:
             next_action = f"Resume explicitly with {self._resume_command()} to clear the stop"
+        elif pending.spent:
+            next_action = pending_next_action(self.program, self.run, pending)
+        else:
+            next_action = (f"Resume explicitly with {self._resume_command()} to clear the stop; "
+                           "the resumed run first launches the single reconciliation of attempt "
+                           f"{pending.invocation_id}, which has no usable result")
         write_status(self.run, "stopped", stopping_reason=stopping_reason, reason=reason,
                      next_action=next_action)
         return EXIT_STOPPED
 
     def _exhausted(self, stopping_reason: str) -> int:
+        pending = self._pending()
+        carried = ("" if pending is None else f"; the new run first reconciles attempt "
+                   f"{pending.invocation_id}, which has no usable result")
         write_status(self.run, "exhausted", stopping_reason=stopping_reason,
                      reason=f"The run's finite allowance is exhausted: {stopping_reason}; no "
-                            "further invocation is launched",
-                     next_action=f"Start a new run with fresh finite allowance: {self.program} "
-                                 f"start --request {Path(self.run.dir, state.REQUEST_FILE)}")
+                            "further invocation or reconciliation is launched",
+                     next_action="Start a new run with fresh finite allowance: "
+                                 + " ".join(start_command(self.program, self.run)) + carried)
         return EXIT_STOPPED
 
-    def _failed(self, invocation_id: str, failure: str) -> int:
-        directory = protocol.invocation_dir(self.body.dir, self.run.run_id, invocation_id)
-        write_status(self.run, "failed",
-                     reason=f"Attempt {invocation_id} ended without a usable associated result: "
-                            f"{failure}",
-                     next_action=f"Outputs are preserved in {directory}. {RECONCILIATION_UNAVAILABLE}")
+    def _unresolved(self, pending: recovery.Unresolved) -> int:
+        """Stop without a launch: the run's unresolved attempt cannot be reconciled here."""
+        entries = state.read_journal(self.run)
+        write_status(self.run, "failed", reason=unresolved_reason(self.run, entries, pending),
+                     next_action=pending_next_action(self.program, self.run, pending))
         return EXIT_UNRESOLVED
 
     def _returned(self, accepted: protocol.AcceptedResult) -> int:
@@ -637,26 +678,49 @@ class Segment:
                                        f"({self.limits['max_invocations']}) is exhausted")
             if allowance.remaining_seconds <= 0:
                 return self._exhausted("the total execution time limit is exhausted")
-            pending = unreconciled_attempt(entries)
-            if pending:
-                return self._failed(pending["reservation"]["invocation_id"],
-                                    "its single reconciliation is required before another advance")
-            code = self._attempt(entries, allowance)
+            pending = recovery.unresolved_attempt(self.run.run_id, entries)
+            if pending is not None and (pending.spent or pending.receipt is None):
+                return self._unresolved(pending)
+            code = self._attempt(entries, allowance, pending)
             if code is not None:
                 return code
 
-    def _attempt(self, entries, allowance) -> int | None:
+    @staticmethod
+    def _last_checkpoint(entries) -> dict | None:
         returned = [entry for entry in entries
                     if entry["type"] == "receipt" and entry["outcome"] == "returned"]
-        prior = returned[-1] if returned else None
+        return returned[-1]["checkpoint"] if returned else None
+
+    def _prior(self, entries, pending: recovery.Unresolved | None) -> tuple[dict, dict | None]:
+        """Prepared-invocation fields for the next attempt and its `reconciles` target."""
+        if pending is None:
+            returned = [entry for entry in entries
+                        if entry["type"] == "receipt" and entry["outcome"] == "returned"]
+            if not returned:
+                return {"kind": "advance"}, None
+            prior = returned[-1]
+            return {"kind": "advance",
+                    "prior_receipt": str(state.journal_path(self.run, prior["seq"])),
+                    "prior_invocation": str(protocol.invocation_dir(
+                        self.body.dir, self.run.run_id, prior["invocation_id"])),
+                    "prior_checkpoint": prior["checkpoint"]}, None
+        target = state.Run(self.body, pending.run_id)
+        checkpoint = self._last_checkpoint(entries)
+        if checkpoint is None and pending.carried:
+            checkpoint = self._last_checkpoint(state.read_journal(target))
+        return {"kind": "reconcile",
+                "prior_receipt": str(state.journal_path(target, pending.receipt)),
+                "prior_invocation": str(protocol.invocation_dir(self.body.dir, pending.run_id,
+                                                                pending.invocation_id)),
+                "prior_checkpoint": checkpoint,
+                "assignment": recovery.reconcile_assignment(self.request.data()["assignment"])}, {
+            "run_id": pending.run_id, "invocation_id": pending.invocation_id}
+
+    def _attempt(self, entries, allowance, pending: recovery.Unresolved | None) -> int | None:
+        fields, reconciles = self._prior(entries, pending)
         invocation = protocol.prepare_invocation(
-            self.request, run_id=self.run.run_id, operational_dir=self.body.dir, kind="advance",
-            allowance=allowance,
-            prior_receipt=str(state.journal_path(self.run, prior["seq"])) if prior else None,
-            prior_invocation=str(protocol.invocation_dir(self.body.dir, self.run.run_id,
-                                                         prior["invocation_id"])) if prior else None,
-            prior_checkpoint=prior["checkpoint"] if prior else None,
-            answers=state.read_pending_answers(self.run))
+            self.request, run_id=self.run.run_id, operational_dir=self.body.dir,
+            allowance=allowance, answers=state.read_pending_answers(self.run), **fields)
         try:
             spec = check_spec(self.adapter.prepare(invocation))
         except Exception as exc:
@@ -665,20 +729,27 @@ class Segment:
                          next_action="Correct the execution settings or adapter, then resume")
             return EXIT_UNRESOLVED
         self._hook("before_launch", invocation)
-        attempt = self._launch(invocation, spec, allowance)
+        attempt = self._launch(invocation, spec, allowance, reconciles)
         if attempt is None:
             return self._stopped("Stop requested", "A stop was recorded before the next launch; "
                                  "no gate was released")
         ending = self._supervise(attempt)
         return self._settle(attempt, ending)
 
-    def _launch(self, invocation, spec, allowance) -> Attempt | None:
+    def _launch(self, invocation, spec, allowance, reconciles=None) -> Attempt | None:
+        """Reserve, then spawn gated, record identity and release; None after a stop.
+
+        For a reconciliation the reservation names the attempt it reconciles: it is
+        the durable recovery-used flag, committed before any gate is released.
+        """
         with self.serial, ownership.control_lock(self.run).acquire(CONTROL_WAIT):
             if self._stop_requested():
                 return None
-            state.append_journal(self.run, {
-                "type": "reservation", "invocation_id": invocation.invocation_id,
-                "kind": invocation.kind, "reserved_seconds": allowance.invocation_seconds})
+            reservation = {"type": "reservation", "invocation_id": invocation.invocation_id,
+                           "kind": invocation.kind, "reserved_seconds": allowance.invocation_seconds}
+            if reconciles is not None:
+                reservation["reconciles"] = reconciles
+            state.append_journal(self.run, reservation)
             state.write_invocation(self.run, invocation)
             barrier = ownership.write_barrier(self.body, ownership.new_barrier(
                 "coordinator", run_id=self.run.run_id, invocation_id=invocation.invocation_id))
@@ -753,7 +824,9 @@ class Segment:
             if invocation.data()["answers"]:
                 state.clear_pending_answers(self.run, invocation.invocation_id)
         else:
-            receipt = state.record_failed(self.run, invocation, failure, RECONCILIATION_UNAVAILABLE)
+            used = recovery.recovery_used(state.read_journal(self.run))
+            receipt = state.record_failed(self.run, invocation, failure,
+                                          failed_receipt_next_action(invocation.kind, used))
         now = time.monotonic()
         state.append_journal(self.run, {"type": "charge", "invocation_id": invocation.invocation_id,
                                         "seconds": max(now - self.mark, 0), "basis": "measured"})
@@ -834,7 +907,9 @@ class Segment:
                                  f"Invocation {invocation_id} was terminated as an operational "
                                  "limit; captured bytes are retained")
         if accepted is None:
-            return self._failed(invocation_id, failure)
+            if attempt.invocation.kind == "reconcile":
+                return self._unresolved(self._pending())
+            return None  # the loop applies stop and limits, then the single reconciliation
         if harness.reported_model not in (None, self.model):
             return self._stopped(f"The harness reported model {harness.reported_model}, not the "
                                  f"requested {self.model}", "A reported model mismatch stops "

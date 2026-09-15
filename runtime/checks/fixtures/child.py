@@ -17,7 +17,7 @@ import time
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from runtime import control  # noqa: E402
+from runtime import control, recovery  # noqa: E402
 
 BIN = ROOT / "bin" / "weforge-run"
 DEADLINE = 15.0
@@ -127,6 +127,28 @@ class Child:
         response = self.ask({"op": "verify",
                              "invocation_id": step.get("invocation_id", self.inv["invocation_id"])})
         append(step["log"], dict(self.base(step.get("tag", "verify")), response=response))
+
+    def step_effect(self, step):
+        """An observable append-only external effect, following the assignment.
+
+        A coordinator given any assignment but the runner's reconciliation template
+        performs the effect (so a blind retry repeats it). Under the template it only
+        reads the effect evidence of the prior attempt and records it in the owning
+        record through the "method", never performing the effect.
+        """
+        inv = self.inv
+        if inv["assignment"]["work"] != recovery.RECONCILE_WORK:
+            append(step["path"], {"invocation_id": inv["invocation_id"], "effect": "published"})
+            return
+        prior = json.loads(Path(inv["prior"]["invocation"], "invocation.json").read_text())
+        path = Path(step["path"])
+        effects = ([json.loads(line) for line in path.read_text().splitlines()]
+                   if path.exists() else [])
+        append(step["log"], dict(self.base("reconcile"), prior_kind=prior["attempt_kind"],
+                                 prior_invocation_id=prior["invocation_id"], effects=effects))
+        with open(Path(inv["workspace"], inv["record"]), "a") as handle:
+            handle.write(f"Reconciled {len(effects)} observed effect(s) after "
+                         f"{prior['invocation_id']}\n")
 
     def step_record(self, step):
         with open(Path(self.inv["workspace"], self.inv["record"]), "a") as handle:

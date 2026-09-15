@@ -5,10 +5,28 @@ description: Use when the user invokes /orchestrate or requests development with
 
 # Orchestrate
 
+**Required:** Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the
+authoritative record before acting. Resolve the named or recorded selected unit,
+its outcome, dependencies, exclusions and acceptance checks. Reconcile existing
+source, Git and review evidence after interruption; do not rerun completed work.
+If selection or an actionable plan is missing, use scope or plan-work respectively.
+For an already authorized small change, those checkpoints can be short entries
+in the existing record and continue within this invocation.
+
+Implement or resume one selected unit using the applicable upstream execution
+skill. Pass selected requirements and user constraints separately from current
+design choices into worker and review briefs. Validate changed behavior and
+concrete risks using the policy's proportionality rules. Preserve the authoritative
+record and linked plans when upstream removes a disposable task workspace.
+Record implementation commits, check evidence, remaining blockers and the next
+command (`/converge <unit-id>` in Claude, `$converge <unit-id>` in Codex).
+Implementation completion does not mean integration or delivery. Continue into
+converge only when already authorized; do not infer ship authorization.
+
 **REQUIRED SUB-SKILL:** Use superpowers:using-superpowers, including its
 platform adaptation. Let the applicable upstream skills determine the workflow
-from the user's request and existing work. This adapter supplies local model
-preferences and runners. The invoking model remains the controller.
+from the user's request and existing work. This adapter supplies model
+preferences, runners and the selected-unit implementation checkpoint. The invoking model remains the controller.
 
 If Superpowers is unavailable, report the missing dependency and use its
 installation instructions for the actual harness. Do not substitute a local

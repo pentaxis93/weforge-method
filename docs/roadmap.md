@@ -15,11 +15,12 @@ shared dispatcher, selection UI, benchmark framework or release matrix.
 | ID | Outcome | Dependencies | Stage | Blocker | Supporting plan |
 |---|---|---|---|---|---|
 | WM-1 | Canonical integration and pinned Babbie consumer | none | implementing | none | [Migration](plans/WM-1.md) |
-| WM-2 | Scoped workflow and durable continuation | WM-1 | needs decomposition | none | detail when selected |
+| WM-2 | Scoped workflow and durable continuation | WM-1 | implementing | none | [Workflow](plans/WM-2.md) |
 | WM-3 | Project delivery and recorded release state | WM-2 | needs decomposition | none | detail when selected |
 
-Selected unit: WM-1. Next action: complete migration, verify the consumer and
-review the complete contribution before publication.
+Selected integration unit: WM-2, using the WM-1 import. Babbie consumer validation
+for WM-1 is in progress independently. Next action: implement workflow skills,
+verify continuation and review the coordinated contribution before publication.
 
 Implementation, integration and delivery are separate facts. No unit is yet
 verified integrated or shipped. Existing user authorization covers implementation,

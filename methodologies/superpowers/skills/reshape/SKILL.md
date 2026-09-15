@@ -17,6 +17,16 @@ the user says so. Preserve published or shared history unless rewriting it is
 explicitly authorized. Standalone invocation ends with prepared work;
 publication and integration belong to `/converge`.
 
+Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the authoritative
+project record before acting. Preserve selected-unit requirements and exclusions;
+complete necessary coupled omissions without bringing deferred product outcomes
+into finishing. Preserve the record's decomposition, current state and discovery
+when consolidating material. Detailed plans may be reshaped into a maintained
+form, but upstream task-workspace cleanup must not erase durable project state.
+Record preparation evidence/blockers for this unit without claiming integration
+or shipment. An independently selected contribution may establish these facts
+through the policy's existing-record-first discovery before preparation.
+
 Reuse the caller's established scope, state and evidence. Read the companion
 [orchestrate skill](../orchestrate/SKILL.md) for Superpowers composition and
 model preferences; do not restart completed design or planning. For substantive

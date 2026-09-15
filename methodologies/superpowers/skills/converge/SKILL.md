@@ -12,6 +12,23 @@ persists across interruptions; do not ask again at publication or present a
 finishing menu. Ask only for an unresolved decision the conversation and local
 state cannot settle.
 
+## Selected work and durable checkpoint
+
+Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the authoritative
+record before acting. Carry the selected unit's requirements, exclusions and
+acceptance checks into preparation and independent review. A direct invocation
+may select an existing contribution; reconcile it with the record, creating only
+the policy's fallback if no suitable record exists. Do not pull deferred product
+units into preparation. Existing authorization and valid evidence carry forward.
+
+After verified integration, update the unit's integration checkpoint with target,
+commit, patch/revision or project-equivalent publication evidence and checks.
+Keep implementation and delivery checkpoints distinct: merge is not shipment.
+Record blockers on failure, preserving recoverable work. Next command is scope
+for a subsequent unit or ship with a known target for an authorized ready release;
+converge itself grants no deployment authority. Preserve the record and supporting
+plans across finishing and cleanup; session review notes supplement this record.
+
 ## Coordination
 
 Use the project-selected Superpowers integration and the available harness. Read the companion
@@ -34,10 +51,13 @@ integration choice, review timing and cleanup boundaries for those practices.
    branch upstreams and `git worktree list --porcelain`. Establish the intended
    change, complete contribution range, target branch and its current commit,
    active session worktree, and ownership of any other branches/worktrees.
-   Inspect local Radicle identity, repository and patches, including closed
-   patches, before opening anything. Match an existing patch by identity and
+   For Radicle projects, inspect local identity, repository and patches, including
+   closed patches, before opening anything. Match an existing patch by identity and
    content, not just its title. Read [Radicle commands](references/radicle.md)
-   before operating on patch state.
+   before operating on Radicle patch state. For another project forge, use its
+   established publication and merge-readback procedure with the same reviewed
+   range, authorization, target verification and ownership boundaries; the
+   Radicle-specific commands below apply only to Radicle projects.
 2. Resume from observed Git and local Radicle state. Keep a short record in the
    session's existing notes: scope, target SHA, patch/revision IDs, reviewed
    base/head, verdict and findings, checks, and owned worktrees. Reconcile it

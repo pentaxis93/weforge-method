@@ -22,24 +22,162 @@ It defines the intended whole; the earlier unit plans record implementation work
 that supplied the current starting point. This is one evolving system design,
 not a separate runtime design layered over a frozen earlier architecture.
 
-The consolidated spec is awaiting user review after that relationship was made
-explicit. This record owns current and earlier work; the design and unit plans
-are supporting documents with distinct responsibilities.
+The subsequent `$scope` invocation handed the consolidated spec to decomposition.
+Review then exposed human-only roles and prerequisites requiring unobservable
+execution facts. The agreed correction uses participant roles, supplied request
+scope, bounded observations and guarantees tied to actual mechanisms. The spec,
+WM-5 selection and plan have been revised together and await review. This record
+owns current and earlier work; the design and unit plans remain subordinate.
 
-- Checkpoint: brainstorming sections agreed; unified spec revised for review,
-  including the relationship to WM-1 through WM-4.
-- Decomposition and selected unit: pending spec review and scope; no new unit IDs
-  or detailed implementation plans have been assigned.
+- Checkpoint: corrected spec/scope/plan awaiting review on 2026-09-15;
+  WM-5's previous implementation-ready verdict is withdrawn. See [plan](plans/WM-5.md).
+- Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
+  Only WM-5 is selected with a revised plan; WM-6 and WM-7 remain future scope.
 - Implementation, integration and delivery of the upgrade: not started.
-- Authority: develop and record the design; this brainstorming session does not
-  authorize launching unattended implementation or deployment.
-- Next action: user reviews the unified spec, then scope reconciles it against
-  existing implementation and valid evidence, credits satisfied capabilities and
-  selects one useful remaining unit before plan-work.
+- Current request scope: correct the design and affected scope/plan documents.
+  Implementation and deployment are not part of this documentation revision.
+- Next action: review the corrected spec, WM-5 selection and plan together;
+  restore an execution handoff only after the revised contract is settled.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
   observations below are historical evidence, not fresh upgrade qualification.
+
+## Upgrade reconciliation and decomposition
+
+Scope inspected the actual source and subordinate WM-2/WM-4 plans on 2026-09-15.
+The clean `workflow` checkout started at `be6f6b2`, two design commits ahead of
+local and Radicle-tracking `main` at `1fd6175`. The design is branch work, not an
+integrated upgrade. Babbie's clean checkout at `51777a8` still pins `8b425b6`;
+these match the earlier source/consumer receipts. No fresh host installation,
+remote acceptance readback or CLI lifecycle qualification was performed by scope.
+
+| Design responsibility | Existing capability credited | Remaining outcome |
+|---|---|---|
+| Method integration and practices | Eight declared skills, project-selected policy in both instruction files, scoped planning, architectural feedback, preparation, review, integration and shipping guidance | Compose those practices across an objective in a bounded advance; preserve direct practice entry and proportionality (WM-5). |
+| Durable memory and judgment | This discoverable record, subordinate plans, authority preservation, evidence distinctions and historical behavioral assessments | Make cold continuation, saved questions, consequential checkpoints and explicit dispositions the normal orchestration context; qualify actual decisions (WM-5). |
+| Execution and harnesses | Independent Codex worker skill, plugin resolver and qualified temporary workaround | Fresh coordinating processes for both Codex and Claude, ownership including workers, finite limits, stop, receipts and bounded reconciliation; no runner or Claude adapter currently exists (WM-6). |
+| Consumer and delivery | Pinned Babbie submodule, manifest-based skill placement in both profiles, delivery procedure and historical readback | Install the runtime and adapters with the method, then qualify the installed multi-unit lifecycle through verified delivery and cross-harness continuation (WM-7). |
+
+Existing checks establish source integrity and the covered resolver behavior.
+Earlier judgment samples and harness receipts retain their documented limits;
+they do not qualify the new orchestration or runtime. WM-1 through WM-4 remain
+historical units, with their IDs, plans and evidence preserved below.
+
+| ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
+|---|---|---|---|---|---|
+| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | revised scope/plan; awaiting review | settle corrected contract; both harnesses require fresh qualification during execution | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
+| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | future; needs decomposition when selected | WM-5 contract and behavior | [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
+| WM-7 | Babbie users receive the accepted coherent distribution and a qualified multi-unit journey through verified shipping | WM-5, WM-6 | future; needs decomposition when selected | accepted runtime and both adapters | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
+
+WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
+changes together. Its outcome includes invocation/result association, checkpoint
+interruption, coordinator exclusion among participating executions across backend
+changes and direct entry, registered-worker handling, finite invocation/run limits,
+explicit stop and the one-reconciliation rule, including lost receipts after
+external effects.
+Deterministic process checks and actual qualification of both CLIs belong to
+that outcome. A parser, protocol or one-backend launcher alone does not complete
+it. The exclusion mechanism covers its participating executions, not arbitrary
+external writers or unknowable global process state. Reassess its size against
+WM-5 evidence before detailed planning.
+
+WM-7 includes coupled Babbie installation changes and updates to its procedure,
+accepted source and consumer integration, installed runtime/skill readback,
+idempotence and preservation checks. Its end-to-end evidence must carry a
+multi-unit objective through delivery with fresh coordinating sessions, model
+replacement and a same-checkout handoff between both harnesses. Each backend
+must coordinate planning, execution, verification and resume. Record actual
+capabilities and limitations; skill placement alone is insufficient. Babbie
+changes link back to this owning record and require its checkout's `tests/run`.
+
+### Selected unit: WM-5 — bounded objective orchestration
+
+**Completion boundary.** A caller explicitly invokes the method's bounded
+advance in either harness. It discovers accepted intent and supplied request
+scope, reconciles available evidence, performs one useful in-scope advance using
+the existing practices, and leaves evidence and a continuation point that a fresh context
+can use without reconstructing chat. This is independently useful for explicitly
+invoked, sequential continuation before automatic process management exists.
+The caller or decision participant may be human or agent; no identity attestation
+or proof of the absence of every other writer is required.
+
+**Included requirements:**
+
+- Expand orchestration beyond implementation to choose among scope, planning,
+  implementation, preparation, review, integration, delivery and recovery using
+  current evidence. Preserve selected-unit boundaries, architectural feedback,
+  evidence reuse and proportionate practices.
+- Make accepted spec, constraints, supplied request scope, requested endpoint,
+  decisions and rationale discoverable through the one authoritative record. Verified shipping
+  is the default endpoint only for an authorized objective run; direct practice
+  invocation retains its documented request semantics and scope. Recorded
+  authority means those inputs and applicable instructions, not verified actor
+  identity or reconstructed private delegation history. Required outcomes and
+  revisable mechanisms are distinguished by their contract role and rationale.
+- Define an executable advance procedure with a bounded assignment and return
+  condition. Checkpoint consequential progress, distinguish a complete checkpoint
+  from an interrupted write, and associate the returned checkpoint/evidence with
+  a disposition: continue, await decision, blocked or fulfilled.
+- Save questions with context and dependent work; resume with a supplied answer
+  without repeating settled decisions. Inspect uncertain prior effects before
+  repeating them, and preserve implemented/integrated/shipped distinctions.
+- Keep inspection read-only and expose the current checkpoint, known execution
+  uncertainty and exact next action. Sequential continuation checks concrete
+  signs of conflicting execution or changed records and stops affected writes
+  when those observations require reconciliation. It needs no global process
+  inventory or future runner records for first use. Automated exclusion among
+  participating executions and registered-worker termination are WM-6.
+- Update affected method skills, declared payloads, documentation and focused
+  judgment scenarios together, using independently installed upstream practices
+  in both harnesses. Command names and checkpoint representation are planning
+  choices, not additional user requirements.
+
+**Exclusions.** No runner executable, automatic continuation, process termination
+or enforced resource accounting; no claim of runtime safety from instructions
+alone. No Babbie runtime installation or new live deployment. No detailed future
+unit plans, second methodology, scheduler, task database, workflow language,
+dashboard, persistent outer conversation or cross-machine live migration.
+
+**Acceptance conditions:**
+
+1. Fresh Codex and Claude contexts can discover the same accepted objective,
+   selected unit, supplied scope and relevant evidence, perform a bounded advance
+   and leave state another fresh context can resume. Exercise both as coordinators;
+   record requested models, observed runtime information where exposed, versions,
+   artifacts and limitations. Unexposed telemetry is reported, not invented.
+2. Focused scenarios inspect actual decisions for useful decomposition,
+   just-in-time planning, correction of an unsupported mechanism, preservation
+   of justified complexity, a proportionate small change, evidence reuse and
+   invalidation, saved decisions and uncertain delivery without blind
+   repetition. Reuse existing scenario material and assessment limits; phrase
+   matching is not judgment evidence.
+3. Continuation preserves valid completed work and request scope, stops dependent
+   work for unresolved decisions or observed conflicts, and never infers integration
+   or shipment from an implementation report. Exercise incomplete checkpoint recovery and
+   read-only inspection without claiming runner-level guarantees. Exercise an
+   agent caller and decision response, an agent-supplied binding requirement,
+   a human-proposed revisable mechanism and first use without a process catalog
+   or runner records. Identity assumptions and missing global visibility must
+   not become invented gates; known conflicting workers stop affected writes.
+4. `python3 methodologies/superpowers/checks/check.py` passes for changed
+   definitions and links. Substantive review covers the coherent method change
+   and interactions. Integration and delivery remain separately recorded stages.
+
+Revised planning checkpoint, 2026-09-15: [WM-5 plan](plans/WM-5.md) retains explicit
+`orchestrate --once` objective entry, direct unit implementation, a shared installed
+Markdown checkpoint contract, record replacement and focused qualification in
+both harnesses as revisable choices. It replaces universal ownership proof with
+bounded conflict observations and sequential-use limits, and replaces human-only
+roles and authorship-based constraints with supplied contract semantics.
+Planning inspected `workflow` at `be6f6b2`, local and Radicle-tracking main at
+`1fd6175`, and the existing uncommitted scope documents. Both CLI executables
+are present; fresh authentication, model and behavior checks remain execution
+work. No source implementation, profile installation or delivery was performed.
+
+Next: review the corrected design and selected plan together. The earlier
+implementation-ready checkpoint is withdrawn; no implementation, integration
+or delivery was performed by this revision.
 
 ## Establishment objective and constraints
 

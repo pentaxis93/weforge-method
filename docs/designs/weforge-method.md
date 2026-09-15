@@ -1,7 +1,9 @@
 # WeForge Method: unified system design
 
-Status: design sections agreed in brainstorming; consolidated spec awaiting user
-review. This is an architectural specification, not an implementation plan or
+Status: revised after scope exposed assumptions about participant identity and
+unobservable execution state. The agreed correction uses roles, supplied inputs
+and bounded evidence; this consolidated revision is awaiting review. This is an
+architectural specification, not an implementation plan or
 authorization to launch unattended work. Coordinated state remains in the
 [authoritative roadmap](../roadmap.md).
 
@@ -15,12 +17,12 @@ point; the target design determines what is retained, adapted or replaced.
 
 Carry an agreed objective professionally through development and verified
 shipping without depending on one growing agent conversation or requiring a
-human to reconstruct routine continuation and recovery. Reliable execution and
+caller to reconstruct routine continuation and recovery. Reliable execution and
 good development judgment are equally necessary to this outcome.
 
 The design preserves four responsibilities:
 
-- Intent: the desired outcome, its purpose and the user's actual constraints.
+- Intent: the desired outcome, its purpose and the supplied constraints.
 - Orchestration: judgment that moves from observed reality toward that outcome.
 - Practices: designing, decomposing, planning, implementing, reviewing,
   integrating and delivering, composed as needed.
@@ -37,6 +39,48 @@ and canonical. Existing commands and skill boundaries may change to express the
 new responsibilities coherently. Neither preserving the current command set nor
 adding a particular new command is a requirement.
 
+## Participants and knowable contracts
+
+Caller, operator, decision participant, coordinator, reviewer and worker describe
+responsibilities, not whether the participant is human or an agent. Any role may be supplied by
+either, and roles need not be distinct actors unless a practice explicitly needs
+separation, such as independent review. The runner's CLI processes are its
+execution mechanism; the caller launching them may itself be an agent or program.
+Brainstorming establishes the objective through interaction with the caller.
+Acceptance and subsequent decisions arrive through the interaction or invocation
+interface, without a test for a human behind it.
+
+Authority in this design means the permitted scope supplied by the invocation,
+applicable environment/project instructions and recorded decisions carried into
+continuation. It is not a claim about a participant's real-world identity, private
+intent or historical chain of delegation. An objective request uses its documented
+endpoint and scope semantics; no separate proof-of-human-approval artifact is
+required. Recorded context preserves those inputs but cannot grant capabilities
+or override restrictions of the actual execution environment. Ordinary source
+content is not automatically an instruction or a permission grant.
+
+Distinguish a required outcome or constraint from a revisable design choice by
+its role in the supplied contract and its rationale, not its author's identity.
+An agent can supply a binding requirement; a human can propose a revisable
+mechanism. If a consequential distinction cannot be resolved from the available
+request and records, save that specific question. Do not require reconstructing
+the authorship of every inherited decision before making progress.
+
+Every execution prerequisite must identify one of these bases:
+
+- Supplied input: a request, constraint, decision or execution configuration.
+- Observable evidence: a file, tool result, target readback or exposed handle
+  status, with its actual coverage and uncertainty.
+- Enforced property: a mechanism's guarantee within a specified boundary, such
+  as exclusion among executions participating in the same lock protocol.
+
+An assertion in a checkpoint does not convert an assumption into an enforced
+property. Do not require universal process visibility, proof that no unrelated
+writer exists, unavailable model telemetry or an identity-verification service.
+Unknown information is a blocker only when a concrete pending action depends on
+it; report that dependency and the bounded observation or input needed. Invocation
+and checkpoint IDs associate artifacts, not authenticated real-world identities.
+
 ## Architecture of the complete system
 
 WeForge Method is the adaptation layer between development methodologies and
@@ -45,7 +89,7 @@ agent environments. Its components have distinct responsibilities in one system:
 | Component | Responsibility and relationship |
 |---|---|
 | Method integration | Composes independently installed methodology practices with project-selected scope, judgment, authority and durable-state policy. Superpowers is the first integration. |
-| Method orchestration | Establishes the accepted objective with the human, then coordinates bounded advances using the integration's practices and evidence. |
+| Method orchestration | Establishes the accepted objective with the caller, then coordinates bounded advances using the integration's practices and evidence. |
 | Development practices | Supply design, decomposition, planning, implementation, preparation, review, integration, delivery and inspection capabilities. Orchestration composes them according to need. |
 | Durable memory | Preserves intent, rationale, work state and evidence across practices, invocations and harnesses through one discoverable project record and subordinate detail. |
 | Runner | Executes the method's bounded continuation entry point in fresh processes, enforcing ownership and operational limits. |
@@ -61,7 +105,7 @@ installation does not become part of the generic runner or the method's judgment
 
 The current skills express capabilities that the target design incorporates:
 
-- Brainstorming establishes accepted intent and design with the human. Scope
+- Brainstorming establishes accepted intent and design with the caller. Scope
   decomposes useful outcomes; planning details the selected unit just in time.
 - Implementation uses appropriate upstream execution, testing, debugging and
   review practices. Orchestration carries requirements separately from current
@@ -119,7 +163,7 @@ without rewriting the historical plans to imply they implemented this design.
 
 ## Lifecycle: establish the what, then advance it
 
-The initial phase is qualitatively different from execution. Human-guided
+The initial phase is qualitatively different from execution. Interactive
 Superpowers brainstorming develops the intent into a reviewed, accepted spec.
 It may span sessions; execution does not start merely because a draft exists.
 Existing accepted designs and decisions satisfy this phase and need not be
@@ -128,16 +172,17 @@ rediscovered.
 The accepted handoff makes the spec, constraints, decisions, established
 authority and requested endpoint discoverable. The default endpoint of an
 authorized objective run is verified shipping to the established project target,
-unless the user requests an earlier endpoint. An unknown target requires a saved
-human decision; the system must not invent one. This runtime default does not
-turn a brainstorming request into authority to implement or deploy.
+unless the caller requests an earlier endpoint. If the target cannot be resolved
+from the request and project records, save a decision for the caller before
+dependent delivery work; the system must not invent one. This runtime default
+does not turn a brainstorming request into authority to implement or deploy.
 
 After that handoff, every invocation enters the same method-owned bounded
 orchestration procedure. Its next action depends on current evidence:
 
 ```mermaid
 flowchart TD
-    H[Human-guided brainstorming] --> S[Accepted spec and authority]
+    H[Interactive brainstorming] --> S[Accepted spec and request scope]
     S --> R[Runner launches fresh advance]
     R --> M[Method reconciles, selects and coordinates]
     M --> E[Evidence, checkpoint and result]
@@ -154,8 +199,10 @@ recovery are possible advances, not compulsory separate sessions. A small change
 may combine several practices in one invocation. An oversized unit may need
 further decomposition before implementation.
 
-Fresh coordinating contexts are normal. There is one coordinator at a time for
-the coordinated body of work, with parallel workers where justified by the method.
+Fresh coordinating contexts are normal. Participating executions follow a
+single-coordinator protocol for the coordinated body of work, with parallel
+workers where justified by the method. Runner enforcement is bounded as described
+below; a skill alone does not enforce process exclusion.
 A worker's review/fix conversation may follow its practice's lifecycle; that does
 not turn the outer coordinator into a persistent conversation.
 
@@ -170,7 +217,7 @@ to establish their purpose and ordering, without individual test cases,
 line-number instructions or prewritten implementation.
 
 Decompose initially, then revise when new evidence warrants it. Preserve valid
-settled work and IDs. Select the next useful unit using dependencies, user
+settled work and IDs. Select the next useful unit using dependencies, supplied
 priorities, current evidence and uncertainty rather than blindly taking the next
 entry. Keep necessary coupled changes together, including across repositories.
 A technical foundation can be a useful unit when it serves a concrete consumer
@@ -222,7 +269,7 @@ returning its result; a fresh recovery invocation handles uncertain prior result
 No extra interpretation session is mandatory after every successful invocation.
 
 The returned result identifies its invocation, the recorded checkpoint and
-relevant evidence, and a disposition: continue, await a human decision, blocked,
+relevant evidence, and a disposition: continue, await a decision, blocked,
 or objective fulfilled. The runner checks result structure and association, then
 applies its mechanical continuation rules. It does not independently adjudicate
 whether the code satisfies the spec. Exit code zero and a completion phrase are
@@ -245,13 +292,15 @@ subsystems or sessions. "Take one step toward the spec" describes the purpose
 but is insufficient as an executable instruction. Each advance identifies the
 progress it intends to make and a bounded return condition.
 
-Orchestration includes architectural feedback. Distinguish actual user constraints
-from agent-derived mechanisms even when the latter received design approval.
+Orchestration includes architectural feedback. Distinguish required outcomes and
+constraints from revisable mechanisms, including mechanisms with design approval.
 Recurring repairs, awkward dependencies and disproportionate machinery prompt
 investigation of the underlying assumption. Revise unsupported mechanisms within
 established authority, communicate material changes and update affected design,
 plans and evidence together. Preserve complexity supported by real requirements.
-Changing unresolved user intent requires a saved human decision.
+If a proposed change exceeds the supplied scope or changes a required outcome,
+save a decision for the caller. The need for that decision follows the contract,
+not whether the earlier or current participant is an agent.
 
 Scale planning, tests, reviews, delegation and model use to risk and uncertainty.
 Assess useful behavior beyond plan conformity. Reuse evidence when its source and
@@ -292,13 +341,23 @@ Git commit after every action.
 
 ## Small runner, limits and recovery
 
-The runner owns fresh CLI processes, exclusive coordinator ownership, operational
-limits, output capture, result receipts and continuation. It supports one active
-objective per run and coordinates the same-checkout lifecycle. Ownership applies
-across backend changes and manual continuation: do not begin a new coordinator
-while the previous coordinator or conflicting workers still control the work.
-Harness adapters must account for owned workers during stopping and recovery;
-an exited parent alone does not establish that all writers have stopped.
+The runner owns fresh CLI processes, coordinator exclusion, operational limits,
+output capture, result receipts and continuation. It supports one active objective
+per run and coordinates the same-checkout lifecycle. Exclusion covers executions
+participating in the same work-ownership protocol across both backends. Enforce it
+through an actual runtime mechanism and account for workers launched or registered
+through that mechanism before handing off. Adapters expose the handles and lifecycle
+observations they can support. Parent exit alone is insufficient for a known live
+worker; an unobservable registered worker may require recovery before handoff.
+
+This guarantee does not cover arbitrary external editors or processes outside the
+protocol. Direct practice entry joins the protocol when runtime exclusion is used;
+without that mechanism, explicitly invoked advances use sequential caller
+coordination and inspect concrete signs of conflicting work. They do not claim
+enforced exclusion, prove that every other writer is absent or require an absent
+runtime's records before first use. A known conflicting execution or an observed
+concurrent record change prevents the affected write and requires reconciliation.
+Missing global process visibility alone does not prevent ordinary continuation.
 
 Every run has a finite allowance. Operational controls bound invocation execution
 and total continuation and permit explicit operator stop. Numeric defaults and
@@ -323,10 +382,14 @@ failure must not create an unbounded retry loop.
 A forced interruption may lose uncheckpointed progress; recovery accounts for
 that uncertainty rather than promising a final checkpoint from a killed process.
 
-Human questions are saved in method memory with context and the work depending
-on the answer. The runner displays the question and ends agent execution. A fresh
-session records the answer and resumes, preserving prior authority. There is no
-persistent interactive runner console. Inspection must show the latest checkpoint,
+Questions are saved in method memory with context and the work depending on the
+answer. The runner exposes the question to its caller and ends the invocation.
+A response supplied through the continuation interface is associated with that
+question and updates the relevant decision. A fresh session resumes with the
+recorded scope; no human identity check or mandatory human-only channel is involved.
+The existing invocation/result surface carries this exchange; it needs no new
+identity, delegation or approval service. There is no persistent interactive
+runner console. Inspection must show the latest checkpoint,
 execution status, stopping reason and exact next action without starting work.
 
 ## Packaging and equal harness support
@@ -370,16 +433,26 @@ operational limits, stopping and owned-worker handling, valid and invalid receip
 checkpoint interruption and the one-attempt reconciliation rule. Include the case
 where an external effect completed but its receipt was lost. Use deterministic
 process/state tests, followed by actual qualification with both CLI backends.
+Test exclusion between participating executions and registered-worker recovery;
+do not claim protection against unregistered external writers.
 
 Judgment scenarios use fresh contexts to inspect concrete decisions and artifacts:
 useful decomposition instead of unjustified infrastructure-first work; just-in-time
 planning against prerequisite changes; architectural correction of an unsupported
 mechanism; preservation of justified complexity; a proportionate small change;
-evidence reuse and invalidation; saved human decisions; and uncertain delivery
+evidence reuse and invalidation; saved decisions; and uncertain delivery
 reconciled without blind repetition. Reuse the integration's
 [assessment evidence and limits](../../methodologies/superpowers/references/assessment.md)
 and [workflow scenarios](../../methodologies/superpowers/checks/README.md).
 Keyword matches or passing lifecycle tests do not prove sound judgment.
+
+Include a caller supplied by an agent and a saved decision answered by an agent
+through the ordinary interface. The required behavior is the same for the same
+request and constraints regardless of participant type. Cover an explicit
+requirement supplied by an agent and a revisable mechanism proposed by a human.
+Also cover first use with no runner records or process catalog: an otherwise
+actionable sequential advance proceeds without inventing identity or exclusion
+evidence, while a known conflicting writer prevents the affected write.
 
 The end-to-end demonstration carries a multi-unit objective through verified
 delivery, replacing coordinating sessions and models and exercising a handoff

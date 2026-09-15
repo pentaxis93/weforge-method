@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""weforge-run: local WeForge runner entry point.
+
+Loads the runtime package from this script's own distribution root, never
+from the caller's current directory or a global installation, and disables
+bytecode writes before loading it.
+"""
+import os
+import sys
+
+sys.dont_write_bytecode = True
+PROGRAM = os.path.realpath(__file__)
+ROOT = os.path.dirname(os.path.dirname(PROGRAM))
+sys.path.insert(0, ROOT)
+
+import runtime  # noqa: E402
+
+if os.path.dirname(os.path.realpath(runtime.__file__)) != os.path.join(ROOT, "runtime"):
+    sys.stderr.write(f"weforge-run: runtime package did not load from {ROOT}\n")
+    raise SystemExit(2)
+
+from runtime.cli import main  # noqa: E402
+
+raise SystemExit(main(program=PROGRAM))

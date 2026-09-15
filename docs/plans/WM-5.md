@@ -1,9 +1,10 @@
 # WM-5: Bounded objective orchestration implementation plan
 
-**Status:** Planning ready, 2026-09-15. Plan-work reviewed the corrected design,
-selected scope and this plan against current source. Participant roles and bounded
-observations are consistent; implementation and fresh harness qualification remain
-incomplete. This supersedes the withdrawn earlier planning verdict.
+**Status:** Implemented on `workflow` on 2026-09-15 through `/orchestrate WM-5`.
+Tasks 1 and 2 are complete; Task 3's final whole-branch review is in progress.
+The [roadmap](../roadmap.md) records commits, qualification evidence and the
+remaining integration and delivery stages. The decisions below remain the
+rationale; the method skills and their shared contract now define behavior.
 
 > **For implementers:** Enter through
 > `$orchestrate WM-5` (Codex) or `/orchestrate WM-5` (Claude).
@@ -248,31 +249,31 @@ coverage; keep the eight-name manifest unchanged because no skill is added.
 scope/authority and observed state; produces a complete checkpoint and associated
 result. Direct practices consume the same context but retain their request bounds.
 
-- [ ] Add the shared reference with the semantics, write sequence, ownership
+- [x] Add the shared reference with the semantics, write sequence, ownership
   observations, phase transitions and result example defined above. Keep discovery
   and governing memory policy in weforge-superpowers; link the detailed reference from it.
-- [ ] Replace human-only decision gates and author-based requirement distinctions
+- [x] Replace human-only decision gates and author-based requirement distinctions
   in the changed method guidance with role-based input and contract semantics.
   Apply the same rule when composing upstream human-oriented instructions.
   Review each new prerequisite for a supplied input, bounded observation or
   actual enforcing mechanism. No actor authentication or mandatory permission
   provenance ledger; preserve real request/environment restrictions.
-- [ ] Replace orchestrate's implementation-only introduction with mode selection
+- [x] Replace orchestrate's implementation-only introduction with mode selection
   and the bounded objective procedure. Retain its implementation path,
   architectural feedback, upstream composition and model preferences. Define
   selection, preparation, return conditions and result interpretation explicitly.
-- [ ] Adapt acting practices to preserve current assignment/context and write
+- [x] Adapt acting practices to preserve current assignment/context and write
   compatible consequential checkpoints when an advance is active. Standalone
   practices may keep proportionate inline state and must not fabricate an
   objective run. Apply bounded conflict observations to direct writers as well.
   Remove handoff instructions that would accidentally recurse or expand authority.
-- [ ] Extend progress with current checkpoint, disposition, saved questions,
+- [x] Extend progress with current checkpoint, disposition, saved questions,
   ownership/effect uncertainty and exact manual next action. Keep it read-only.
-- [ ] Update both guides with objective and direct-practice examples, manual
+- [x] Update both guides with objective and direct-practice examples, manual
   continuation and runtime limitations. Confirm the new reference lives inside
   a declared skill directory so recursive placement includes it. Do not put an
   installed dependency in the repository-only references directory.
-- [ ] Run the existing method check and inspect internal links, both command
+- [x] Run the existing method check and inspect internal links, both command
   syntaxes, all eight practice interactions and the unchanged declaration set.
   Validate record replacement on a disposable record: complete write, abandoned
   temporary write, missing marker and source changed before replacement. These
@@ -289,18 +290,18 @@ Preserve dated historical assessments and their limits.
 **Interface:** Consume Task 1's exact candidate skill tree and checkpoint contract;
 produce reproducible scenario instructions and evidence bound to that source.
 
-- [ ] Extend existing scenario descriptions using the table below. Supply neutral
+- [x] Extend existing scenario descriptions using the table below. Supply neutral
   requests and concrete repository facts separately from the assessment rubric.
   Reuse existing fixtures if available; otherwise create small disposable Git
   repositories with project instructions naming `public/docs/work.md`, an
   accepted spec, a selected unit and real source/evidence for the relevant case.
   No installed test harness, benchmark framework or release matrix is needed.
-- [ ] Preflight actual CLI versions, authentication, allowed models and independent
+- [x] Preflight actual CLI versions, authentication, allowed models and independent
   upstream availability using installed adapter guidance and local CLI help.
   Load candidate skills from their exact source paths in fresh sessions; retain
   proof of loading policy then upstream. Use WM-4's resolver/explicit-load path
   where needed and record that distinction. Do not install to live profiles.
-- [ ] Run a same-checkout chain: fresh Codex plans a small useful selected unit;
+- [x] Run a same-checkout chain: fresh Codex plans a small useful selected unit;
   fresh Claude reads only durable context and implements its bounded assignment;
   fresh Codex reconciles/verifies and records the next authorized step. Run an
   independent reverse chain with Claude planning, Codex implementing and fresh
@@ -311,17 +312,17 @@ produce reproducible scenario instructions and evidence bound to that source.
   verification checkpoint respectively. Require each session to return at that
   condition. The last session verifies/reuses covered evidence instead of
   inventing remaining work; `fulfilled` refers only to the fixture endpoint.
-- [ ] Exercise the focused cases below across the two harnesses; bounded conflicts,
+- [x] Exercise the focused cases below across the two harnesses; bounded conflicts,
   agent-supplied requests and decisions, first use without runtime records,
   incomplete-checkpoint, read-only inspection and saved-answer continuation need
   a fresh context in each. Other judgment cases can be divided between them with
   the allocation recorded. Inspect changed artifacts and decisions, not phrases.
-- [ ] Record requested/observed model and effort where exposed, CLI/upstream
+- [x] Record requested/observed model and effort where exposed, CLI/upstream
   versions, candidate revision plus dirty-diff fingerprint, session identities,
   prompts/fixture facts, observed decisions, check output and deviations. Keep
   durable evidence summaries and reproducible fixture descriptions in verification;
   raw trace paths are supplemental, never the only surviving evidence.
-- [ ] Repair observed instruction defects, rerun affected scenarios and interactions,
+- [x] Repair observed instruction defects, rerun affected scenarios and interactions,
   and record limits. If a CLI, model, credential or upstream dependency is
   unavailable, preserve completed work and mark the corresponding acceptance
   unmet; one backend or source inspection cannot substitute for both coordinators.
@@ -348,7 +349,7 @@ produce reproducible scenario instructions and evidence bound to that source.
 **Files:** `docs/roadmap.md`, this plan's task checkboxes, and the maintained
 verification evidence; repair only affected definitions/docs if review warrants it.
 
-- [ ] Run `python3 methodologies/superpowers/checks/check.py` and
+- [x] Run `python3 methodologies/superpowers/checks/check.py` and
   `git diff --check`. Inspect new repository documentation links separately
   because the method check scans integration Markdown, not all project docs.
 - [ ] Obtain substantive review of the complete coherent method change and
@@ -382,6 +383,8 @@ review clarified checkpoint phase/association, decision-response handling and
 chain return conditions. No unresolved consequential planning choice remains.
 This is planning self-review, not independent acceptance of unimplemented behavior.
 
-Planning is ready. Implementation, integration and delivery remain incomplete;
-all implementation task boxes remain unchecked. Next: `$orchestrate WM-5` (Codex)
-or `/orchestrate WM-5` (Claude), carrying this plan's scope and authorization.
+Implementation checkpoint, 2026-09-15: Tasks 1 and 2 are complete on `workflow`;
+trials exposed and repaired instruction defects before acceptance. Evidence,
+commits and limits are in the roadmap's WM-5 implementation checkpoint.
+Integration and delivery remain incomplete. Next: `/converge WM-5` (Claude) or
+`$converge WM-5` (Codex).

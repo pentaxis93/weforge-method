@@ -30,15 +30,15 @@ WM-5 selection and plan were revised together. Plan-work has now reviewed their
 consistency and made the selected plan actionable. This record
 owns current and earlier work; the design and unit plans remain subordinate.
 
-- Checkpoint: WM-5 planning ready on 2026-09-15 after review of the corrected
-  design, scope and plan against `66f239e` and current source. This supersedes
-  the withdrawn earlier verdict. See [plan](plans/WM-5.md).
+- Checkpoint: WM-5 implemented on branch `workflow` on 2026-09-15; its final
+  whole-branch review is in progress. See the implementation checkpoint below
+  and the [plan](plans/WM-5.md).
 - Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
-  Only WM-5 is selected and planned; WM-6 and WM-7 remain future scope.
-- Implementation, integration and delivery of the upgrade: not started.
-- Current request scope: `$plan-work WM-5`; finish the selected technical plan.
-  Implementation and deployment are outside this invocation.
-- Next action: `$orchestrate WM-5` (Codex), `/orchestrate WM-5` (Claude).
+  WM-5 is implemented on the branch; WM-6 and WM-7 remain future scope.
+- Integration, installation and delivery of the upgrade: not started.
+- Current request scope: `/orchestrate WM-5`; implement the selected unit.
+  Integration, profile installation and deployment are outside this invocation.
+- Next action: `/converge WM-5` (Claude), `$converge WM-5` (Codex).
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -86,7 +86,7 @@ historical units, with their IDs, plans and evidence preserved below.
 
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
-| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | planning ready; implementation not started | no planning blocker; both harnesses require fresh qualification during execution | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
+| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | implemented on `workflow`; final review in progress; not integrated | none for implementation; integration, installation and WM-7 delivery pending | [Plan](plans/WM-5.md); selected boundary below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | future; needs decomposition when selected | WM-5 contract and behavior | [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
 | WM-7 | Babbie users receive the accepted coherent distribution and a qualified multi-unit journey through verified shipping | WM-5, WM-6 | future; needs decomposition when selected | accepted runtime and both adapters | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
@@ -212,10 +212,56 @@ and Codex harness/resolver checks), 27 relative file links in the three planning
 documents, and `git diff --check`. No Babbie files changed; its consumer suite and
 fresh harness scenarios were not run for this documentation-only invocation.
 
-Next: `$orchestrate WM-5` (Codex), `/orchestrate WM-5` (Claude). Implementation,
-integration and delivery remain incomplete. Authentication, models, upstream
-loading and coordinator behavior in both harnesses require fresh execution
-evidence; CLI presence and historical receipts do not satisfy those checks.
+### WM-5 implementation checkpoint, 2026-09-15
+
+`/orchestrate WM-5` ran with a Claude Code controller (runtime
+`claude-opus-5[1m]`) under `superpowers:subagent-driven-development` and this
+project's policy. It implemented the selected unit on `workflow`; integration,
+profile installation and delivery were not performed.
+
+- Commits after planning checkpoint `4ddf746`: `e39b4fe` bounded objective
+  advance and shared contract; `85aa45c` Linux/macOS replacement commands;
+  `dc029ce` objective-context carry-forward; `f86080d` record alignment;
+  `4e852e7` assignment bounds, worker resolution, phase and evidence rules
+  after trials; `1e74d58` qualification documentation.
+- Workers ran through codex-worker because this Claude controller cannot select
+  OpenAI models natively. Implementation and its repairs used Astra/high; task
+  and scoped reviews, documentation and the wave-2 re-assessment used Sol/high
+  after the user limited delegation to Sol, Opus or cheaper models. Codex
+  0.154.0 mounts Git metadata read-only in `workspace-write`, so the controller
+  committed each worker's hash-verified tree unchanged.
+- Qualification: 44 fresh coordinator sessions in disposable Git fixtures (28
+  against `f86080d`, 16 reruns against `4e852e7`), Codex CLI 0.154.0 requested as
+  `gpt-5.6-sol`/high and Claude Code 2.1.272 requested as `claude-opus-5` with
+  high effort; observed models matched. Candidate skills were loaded by explicit
+  path; the older installed skills and both profiles were left unchanged.
+  Independent assessment: wave 1 (Astra/high) 7 PASS, 17 PARTIAL, 4 FAIL, whose
+  instruction defects `4e852e7` repaired; wave 2 (Sol/high) 10 PASS, 6 PARTIAL,
+  0 FAIL with no remaining instruction defect. See
+  [verification](../methodologies/superpowers/references/verification.md#bounded-objective-advance-2026-09-15).
+- Acceptance: (1) both cross-harness chains carried plan, implementation and
+  verification from durable state alone; (2) judgment scenarios covered
+  decomposition, just-in-time planning, mechanism correction with justified
+  complexity kept, a proportionate small change, evidence reuse and
+  invalidation, saved decisions and uncertain delivery; (3) continuation stopped
+  for decisions and observed or unresolved workers, did not infer integration
+  from a report, recovered interrupted checkpoints and kept progress read-only;
+  (4) `python3 methodologies/superpowers/checks/check.py` passes (eight
+  definitions, 42 local links) and the final whole-branch review is recorded
+  below.
+- Limits: trial harness configuration was operator-supplied (Codex
+  `danger-full-access`, Claude acceptEdits with Bash allowed) and containment was
+  verified by fingerprints rather than enforced; native command-name discovery
+  of `--once` awaits WM-7 installation; the wave-2 assessor shares Sol with the
+  Codex trial model; three wave-1 run directories were overwritten, with their
+  Claude transcripts retained; native macOS execution of the replacement
+  commands is unverified. No runner, exclusion or runtime-safety claim follows
+  from instructions.
+
+Final review: in progress (Sol/high, whole branch from `1fd6175`).
+
+Next: `/converge WM-5` (Claude), `$converge WM-5` (Codex). Integration,
+installation and delivery remain separately recorded stages.
 
 ## Establishment objective and constraints
 

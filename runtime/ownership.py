@@ -437,8 +437,14 @@ def _reaped(fd: int) -> bool:
 
 
 def _exited(fd: int) -> bool:
-    """The pidfd's process has terminated (a zombie included): the pidfd polls readable."""
-    return bool(select.select([fd], [], [], 0)[0])
+    """The pidfd's process has terminated (a zombie included): the pidfd polls readable.
+
+    poll() rather than select(): a verified group can hold more pidfds than FD_SETSIZE,
+    and select() rejects every descriptor at or above that limit.
+    """
+    poller = select.poll()
+    poller.register(fd, select.POLLIN)
+    return bool(poller.poll(0))
 
 
 def _send(fd: int, sig: int) -> None:
@@ -526,7 +532,7 @@ def terminate_orphan(identity: Identity, grace: float,
                 time.sleep(POLL_SECONDS * 2)
                 for fd in _admit_members(identity, leader, held):
                     _send(fd, sig)
-    except (OSError, ObservationError) as exc:
+    except (OSError, ObservationError, ValueError) as exc:
         return GroupObservation("unknown", f"process observation failed during termination: "
                                 f"{exc}", signals=sent)
     finally:

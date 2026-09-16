@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import resource
 import signal
 import subprocess
 import sys
@@ -566,6 +567,25 @@ class OrphanTerminationTests(ProcessCase):
         self.assertEqual(observation.state, "exited")
         self.assertIsNone(bystander.poll())
         wait_until(lambda: gone(member), what="member exit")
+
+    def test_exit_observation_works_for_pidfds_above_the_select_limit(self):
+        """A large verified group holds many pidfds; select(2) rejects fd >= FD_SETSIZE."""
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        wanted = 2048
+        if hard != resource.RLIM_INFINITY and hard < wanted:
+            self.skipTest(f"the open-file hard limit {hard} is below {wanted}")
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        proc = self.sleeper()
+        low = ownership._open_pidfd(proc.pid)
+        self.addCleanup(os.close, low)
+        high = os.dup2(low, 1500)
+        self.addCleanup(os.close, high)
+        self.assertGreaterEqual(high, 1024)
+        self.assertFalse(ownership._exited(high))
+        proc.kill()
+        proc.wait(timeout=DEADLINE)
+        wait_until(lambda: ownership._exited(high), what="the pidfd to report the exit")
 
     def barrier(self, identity, deadline):
         return ownership.write_barrier(self.body, dict(

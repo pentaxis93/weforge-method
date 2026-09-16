@@ -522,10 +522,12 @@ def recover(body: state.Body, program: str = "weforge-run") -> list:
     groups past their recorded deadline plus grace), records orphaned attempts
     (reserved, no receipt, no blocking barrier) as failed without charging them
     (their reservation stays charged at its reserved maximum) and returns the
-    barriers that still block affected work. Nothing here invokes a model.
+    barriers that still block affected work. A run keeps its recorded status while any
+    attempt of it is unsettled or any barrier of it still blocks. Nothing invokes a model.
     """
     resolution = ownership.resolve_barriers(body)
     blocked = {item["barrier"]["invocation_id"] for item in resolution.blocked}
+    blocked_runs = {item["barrier"]["run_id"] for item in resolution.blocked}
     runs = set(state.list_runs(body))
     candidates = {doc["run_id"] for doc in resolution.settled if doc["type"] == "coordinator"}
     current = state.current_run_id(body)
@@ -554,7 +556,7 @@ def recover(body: state.Body, program: str = "weforge-run") -> list:
                 and state.receipt_for(entries, entry["invocation_id"]) is None]
         status = state.read_status(run)
         stale = status is not None and status["execution_status"] == "running"
-        if (orphans or stale) and not live:
+        if (orphans or stale) and not live and run_id not in blocked_runs:
             write_status(run, **settled_status(run, program))
     return resolution.blocked
 
@@ -711,6 +713,18 @@ class Segment:
                      next_action=pending_next_action(self.program, self.run, pending))
         return EXIT_UNRESOLVED
 
+    def _running(self, reason: str) -> None:
+        """Record that a live supervisor holds this run, up to its last receipt.
+
+        Written at every reservation and again as soon as an attempt's receipt is
+        committed, so a `running` status that predates this run's last receipt belongs to
+        a supervisor that died before recording it (see cli inspection and recover).
+        """
+        write_status(self.run, "running", reason=reason,
+                     next_action="Wait for the run to return, or stop it with "
+                                 f"{self.program} stop --workspace {self.body.workspace} "
+                                 f"--body {self.body.body} --run {self.run.run_id}")
+
     def _returned(self, accepted: protocol.AcceptedResult) -> int:
         result = accepted.data()
         next_action = returned_next_action(self.program, self.run, accepted.disposition, result)
@@ -763,14 +777,18 @@ class Segment:
                     "prior_checkpoint": prior["checkpoint"]}, None
         target = state.Run(self.body, pending.run_id)
         checkpoint = self._last_checkpoint(entries)
-        if checkpoint is None and pending.carried:
-            checkpoint = self._last_checkpoint(state.read_journal(target))
+        carried = None
+        if pending.carried:
+            carried = state.read_request(target)["assignment"]
+            if checkpoint is None:
+                checkpoint = self._last_checkpoint(state.read_journal(target))
         return {"kind": "reconcile",
                 "prior_receipt": str(state.journal_path(target, pending.receipt)),
                 "prior_invocation": str(protocol.invocation_dir(self.body.dir, pending.run_id,
                                                                 pending.invocation_id)),
                 "prior_checkpoint": checkpoint,
-                "assignment": recovery.reconcile_assignment(self.request.data()["assignment"])}, {
+                "assignment": recovery.reconcile_assignment(self.request.data()["assignment"],
+                                                            carried)}, {
             "run_id": pending.run_id, "invocation_id": pending.invocation_id}
 
     def _attempt(self, entries, allowance, pending: recovery.Unresolved | None) -> int | None:
@@ -810,11 +828,8 @@ class Segment:
             state.write_invocation(self.run, invocation)
             barrier = ownership.write_barrier(self.body, ownership.new_barrier(
                 "coordinator", run_id=self.run.run_id, invocation_id=invocation.invocation_id))
-            write_status(self.run, "running", reason=f"Invocation {invocation.invocation_id} is "
-                         "running under a live supervisor",
-                         next_action="Wait for the run to return, or stop it with "
-                                     f"{self.program} stop --workspace {self.body.workspace} "
-                                     f"--body {self.body.body} --run {self.run.run_id}")
+            self._running(f"Invocation {invocation.invocation_id} is running under a live "
+                          "supervisor")
             self._hook("after_reserve", invocation)
             attempt = Attempt(invocation, barrier, allowance.invocation_seconds)
             try:
@@ -888,6 +903,8 @@ class Segment:
             receipt = state.record_failed(self.run, invocation, failure,
                                           failed_receipt_next_action(invocation.kind, used))
         self._hook("after_receipt", invocation)
+        self._running(f"Invocation {invocation.invocation_id} settled; the supervisor is "
+                      "recording its outcome and deciding the next step")
         now = time.monotonic()
         state.append_journal(self.run, {"type": "charge", "invocation_id": invocation.invocation_id,
                                         "seconds": max(now - self.mark, 0), "basis": "measured"})
@@ -1100,6 +1117,9 @@ class Segment:
                 if self._stop_requested():
                     raise Refused("rejected", "a stop was requested; no managed worker may be "
                                   "launched")
+                if attempt.deadline - time.monotonic() <= 0:
+                    raise Refused("rejected", "the coordinator's invocation deadline has passed; "
+                                  "no managed worker is launched under an expired invocation")
                 barrier = ownership.write_barrier(self.body, ownership.new_barrier(
                     "managed-worker", run_id=self.run.run_id, invocation_id=invocation_id,
                     description=f"managed worker {request['argv'][0]}"))

@@ -124,8 +124,8 @@ class RunnerCase(CheckoutCase):
     def observation(self, invocation_id, body="HELP"):
         return json.loads((self.invocation_dir(invocation_id, body) / "observation.json").read_text())
 
-    def frontend(self, plans, *argv):
-        config = json.dumps({"plans": plans, "program": PROGRAM})
+    def frontend(self, plans, *argv, **options):
+        config = json.dumps({"plans": plans, "program": PROGRAM, **options})
         proc = subprocess.Popen([sys.executable, "-B", str(FRONTEND), config, *map(str, argv)],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True)

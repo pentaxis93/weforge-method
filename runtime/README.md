@@ -134,7 +134,9 @@ or record the observed state through the method; return without retrying the
 original assignment and without new development or publication; return `blocked`
 with the observation needed when an effect has no observable receipt or readback,
 never assuming it failed and never repeating it. The template carries the original
-exclusions, unit and authority and cannot expand the endpoint. Only a later
+exclusions, unit and authority and cannot expand the endpoint; for an attempt carried
+from an earlier run it carries the union of that run's exclusions and the new request's,
+because both bound the work. Only a later
 independently successful advance restores the single reconciliation for a later
 failure. Stop and exhausted limits outrank recovery; an explicit new `start`
 carries an unresolved attempt (a `carry` entry committed before the new run
@@ -168,6 +170,10 @@ Tested with real processes, on Linux with a local filesystem:
   only an explicit resume clears it.
 - **Limits.** Count and total-time exhaustion, invocation timeout and output
   overflow launch nothing further and keep the captured bytes.
+- **Cold restart.** After a supervisor dies at any point, the next command settles what
+  is definitely over, records an orphaned attempt as failed at its reserved maximum and
+  repairs a status left stale at `running` from the records. Inspection reports such a
+  status as stale, with the status the records imply, instead of presenting it as live.
 - **Recovery.** At most one reconciliation per failure, persisted before launch;
   never recursive; never a blind retry of the original assignment.
 
@@ -189,6 +195,10 @@ Tested with real processes, on Linux with a local filesystem:
   coordinator runs unsupervised until it exits or its deadline passes; its barrier
   blocks other writers meanwhile, and its attempt stays charged at its reserved
   maximum.
+- Between a live supervisor's own status write and its next reservation, inspection
+  cannot tell it from one that has just died: both read as running. The next command's
+  cold path repairs the difference, and a live supervisor still holds the body lock, so a
+  competing start or resume is refused meanwhile.
 - Result submission is association, not authentication: any process of the same
   user that reaches the control socket and knows the active invocation ID can
   submit. The runner re-validates every result after the group ends.

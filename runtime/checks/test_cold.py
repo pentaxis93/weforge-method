@@ -23,9 +23,10 @@ from unittest import mock
 sys.dont_write_bytecode = True
 from test_ownership import gone, start_time, wait_until  # noqa: E402
 from test_recovery import ReconciliationCase  # noqa: E402
-from test_runtime import QUESTION, StateCase  # noqa: E402
+from test_runtime import QUESTION, StateCase, encode, result_for  # noqa: E402
 from test_supervisor import PROGRAM, die, launched, submit  # noqa: E402
-from runtime import ownership, state  # noqa: E402
+from adapter import FixtureAdapter  # noqa: E402
+from runtime import ownership, protocol, state, supervisor  # noqa: E402
 
 REAL_LINK, REAL_FSYNC, REAL_REPLACE, REAL_WRITE = os.link, os.fsync, os.replace, os.write
 
@@ -241,6 +242,97 @@ class StaleStatusTests(ColdCase):
         code, doc = self.resume(plans)
         self.assertEqual(code, 0, doc)
         self.assertEqual(self.kinds(), ["advance", "advance"])
+
+
+class LiveWindowTests(ColdCase):
+    def test_inspection_between_two_attempts_of_a_live_run_is_not_stale(self):
+        """The window after an attempt's receipt and before the next reservation."""
+        fifo = self.fifo("pause.fifo")
+        marker = self.tmp / "paused"
+        plans = [[launched(self.log()), submit("continue")],
+                 [launched(self.log()), submit("fulfilled")]]
+        front = self.frontend(plans, "start", "--request", self.request_path,
+                              pause={"index": 1, "marker": str(marker), "fifo": str(fifo)})
+        wait_until(marker.exists, what="the window between two attempts")
+        try:
+            [receipt] = self.entries("receipt")
+            [line] = self.lines()
+            self.assertEqual(ownership.read_barrier(self.body(), line["invocation_id"])["state"],
+                             "settled")
+            status = self.status()
+            self.assertEqual((status["execution_status"], status["receipt"]),
+                             ("running", receipt["seq"]))
+            report = self.inspect()
+            self.assertFalse(report["status_stale"], report)
+            self.assertEqual(report["execution_status"], "running")
+            self.assertIsNone(report["next_command"])
+            self.assertIsNone(report["unresolved_attempt"])
+        finally:
+            self.release(fifo)
+        code, doc = self.finish(front)
+        self.assertEqual(code, 0, doc)
+        self.assertEqual(doc["disposition"], "fulfilled")
+
+
+class RecoverRepairTests(StateCase):
+    """Cold repair of a recorded status, from records alone."""
+
+    def attempt(self, disposition="continue"):
+        allowance = state.compute_allowance(self.req.data()["limits"],
+                                            state.read_journal(self.run))
+        invocation = protocol.prepare_invocation(self.req, run_id=self.run.run_id,
+                                                 operational_dir=self.body.dir, kind="advance",
+                                                 allowance=allowance)
+        state.write_invocation(self.run, invocation)
+        state.append_journal(self.run, {"type": "reservation", "kind": "advance",
+                                        "invocation_id": invocation.invocation_id,
+                                        "reserved_seconds": allowance.invocation_seconds})
+        accepted = protocol.validate_result(encode(result_for(invocation,
+                                                              disposition=disposition)), invocation)
+        state.record_returned(self.run, invocation, accepted)
+        return invocation
+
+    def running(self):
+        supervisor.write_status(self.run, "running", reason="An invocation is running",
+                                next_action="Wait for the run to return")
+
+    def test_a_stale_status_is_repaired_when_nothing_of_the_run_is_unsettled(self):
+        self.attempt()
+        self.running()
+        self.assertEqual(supervisor.recover(self.body), [])
+        self.assertEqual(state.read_status(self.run)["execution_status"], "returned")
+
+    def test_a_run_with_an_unsettled_native_worker_keeps_its_recorded_status(self):
+        invocation = self.attempt()
+        ownership.register_native(self.body, self.run.run_id, invocation.invocation_id,
+                                  {"schema_version": 1, "harness": "claude"})
+        self.running()
+        blocked = supervisor.recover(self.body)
+        self.assertEqual([item["barrier"]["type"] for item in blocked], ["native-worker"])
+        self.assertEqual(state.read_status(self.run)["execution_status"], "running")
+
+
+class WorkerDeadlineTests(StateCase):
+    def test_a_worker_launch_after_the_coordinator_deadline_is_refused_cleanly(self):
+        allowance = state.compute_allowance(self.req.data()["limits"],
+                                            state.read_journal(self.run))
+        invocation = protocol.prepare_invocation(self.req, run_id=self.run.run_id,
+                                                 operational_dir=self.body.dir, kind="advance",
+                                                 allowance=allowance)
+        state.write_invocation(self.run, invocation)
+        segment = supervisor.Segment(body=self.body, run=self.run, adapter=FixtureAdapter([]),
+                                     command="start", program="weforge-run")
+        barrier = ownership.new_barrier("coordinator", run_id=self.run.run_id,
+                                        invocation_id=invocation.invocation_id)
+        segment.active = supervisor.Attempt(invocation, barrier, allowance.invocation_seconds,
+                                            deadline=time.monotonic() - 1, accepting=True)
+        response = segment.handle({"schema_version": 1, "op": "worker-launch",
+                                   "invocation_id": invocation.invocation_id,
+                                   "request": {"schema_version": 1, "argv": ["/bin/true"]},
+                                   "env": {}})
+        self.assertEqual((response["ok"], response["error"]), (False, "rejected"), response)
+        self.assertRegex(response["reason"], "deadline")
+        self.assertEqual(ownership.list_barriers(self.body), [])
 
 
 class SupervisorWriteFaultTests(ColdCase):

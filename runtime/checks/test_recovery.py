@@ -349,6 +349,22 @@ class ReconciliationTests(ReconciliationCase):
                          str(Path(first.dir, "invocations", failed["invocation_id"])))
         self.assert_one_effect()
 
+    def test_a_carried_reconciliation_carries_both_runs_exclusions(self):
+        def assignment(*exclusions):
+            return {"work": "Publish HELP-1", "return_condition": "Published",
+                    "exclusions": list(exclusions)}
+        first = self.write_request("first.json", assignment=assignment("No force push"),
+                                   limits={"max_invocations": 1, "grace_seconds": 0.5})
+        code, doc = self.start([self.fails()], request=first)
+        self.assertEqual((code, doc["execution_status"]), (4, "exhausted"), doc)
+        second = self.write_request("second.json", assignment=assignment("No deletion"))
+        code, doc = self.start([self.reconciles()], request=second)
+        self.assertEqual(code, 0, doc)
+        self.assertEqual(self.kinds(), ["reconcile"])
+        invocation = self.invocation(self.lines()[1]["invocation_id"])
+        self.assertEqual(invocation["assignment"]["exclusions"],
+                         ["No deletion", "No force push", *recovery.RECONCILE_EXCLUSIONS])
+
     def test_a_new_start_after_a_failed_reconciliation_carries_the_facts_once(self):
         plans = [self.fails(), [launched(self.log()), {"do": "exit", "code": 0}]]
         self.assertEqual(self.start(plans)[0], 5)

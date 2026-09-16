@@ -66,10 +66,20 @@ class Unresolved:
                 "receipt": self.receipt, "spent": self.spent, "carried": self.carried}
 
 
-def reconcile_assignment(original: Mapping) -> dict:
-    """The reconcile invocation's assignment: the template plus the original bounds."""
+def reconcile_assignment(original: Mapping, carried: Mapping | None = None) -> dict:
+    """The reconcile invocation's assignment: the template plus the original bounds.
+
+    `original` is the assignment of the run that launches the reconciliation. When the
+    attempt was carried from an earlier run (`carried` is that run's assignment), both
+    runs bound this work, so the template carries the union of their exclusions: the new
+    request's first, then any the carried run added. The unit stays the launching run's.
+    """
+    exclusions = list(original.get("exclusions", ()))
+    for exclusion in (carried or {}).get("exclusions", ()):
+        if exclusion not in exclusions:
+            exclusions.append(exclusion)
     assignment = {"work": RECONCILE_WORK, "return_condition": RECONCILE_RETURN,
-                  "exclusions": [*original.get("exclusions", ()), *RECONCILE_EXCLUSIONS]}
+                  "exclusions": [*exclusions, *RECONCILE_EXCLUSIONS]}
     if "unit" in original:
         assignment["unit"] = original["unit"]
     return assignment

@@ -1019,9 +1019,12 @@ class InspectRecordsTests(StateCase):
                 self.assertEqual(doc["next_command"], expected)
                 self.assertEqual(doc["checkpoint"], accepted.checkpoint)
 
-    def test_a_running_status_over_a_settled_journal_is_reported_as_stale(self):
+    def test_a_running_status_older_than_the_last_receipt_is_reported_as_stale(self):
         accepted, _ = self.returned("await-decision")
-        state.write_status(self.run, self.status("running"))
+        # A live supervisor records `running` again as soon as it commits a receipt, so a
+        # status still naming the receipt before it is one its supervisor never recorded.
+        state.write_status(self.run, self.status("running", receipt=None, disposition=None,
+                                                 checkpoint=None))
         code, doc = self.inspect()
         self.assertEqual(code, 0)
         self.assertTrue(doc["status_stale"])
@@ -1032,6 +1035,16 @@ class InspectRecordsTests(StateCase):
         self.assertEqual(doc["questions"], [QUESTION])
         self.assertEqual(doc["next_command"][-2:], ["--answers", "ANSWERS.json"])
         self.assertIn("no invocation of this run is running", doc["reason"])
+
+    def test_a_running_status_naming_the_last_receipt_is_live_not_stale(self):
+        self.returned("continue")
+        state.write_status(self.run, self.status("running"))
+        code, doc = self.inspect()
+        self.assertEqual(code, 0)
+        self.assertFalse(doc["status_stale"], doc)
+        self.assertEqual((doc["execution_status"], doc["recorded_execution_status"]),
+                         ("running", None))
+        self.assertIsNone(doc["next_command"])
 
     def test_selects_named_run_and_lists_all(self):
         second = state.create_run(self.body, self.req)

@@ -582,21 +582,25 @@ def _attempts(journal: list) -> list:
     return list(attempts.values())
 
 
-STALE_NOTE = ("no invocation of this run is running: every reserved attempt has a receipt or a "
-              "settled process barrier, so its supervisor ended before recording this status (or "
-              "is recording it now)")
+STALE_NOTE = ("no invocation of this run is running: no reserved attempt is both without a receipt "
+              "and covered by an unsettled process barrier, so its supervisor ended before "
+              "recording this status (or is recording it now)")
 
 
-def _running_attempts(body: state.Body, journal: list) -> list:
-    """Reserved attempts that could still be running: no receipt, unsettled barrier."""
-    found = []
+def _unsettled_attempts(body: state.Body, journal: list) -> tuple[list, list]:
+    """Reserved attempts without a receipt: (possibly running, certainly not running).
+
+    An attempt can still be running while its coordinator barrier is unsettled; a settled
+    barrier means its process group is gone and a missing one that it never launched.
+    """
+    running, ended = [], []
     for entry in journal:
         if entry["type"] != "reservation" or state.receipt_for(journal, entry["invocation_id"]):
             continue
         barrier = ownership.read_barrier(body, entry["invocation_id"])
-        if barrier is not None and barrier["state"] != "settled":
-            found.append(entry["invocation_id"])
-    return found
+        live = barrier is not None and barrier["state"] != "settled"
+        (running if live else ended).append(entry["invocation_id"])
+    return running, ended
 
 
 def _status_receipt(journal: list, status: dict) -> dict | None:
@@ -676,10 +680,14 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         return report
     receipt = _status_receipt(journal, status)
     spent = bool(pending and pending.spent)
-    if status["execution_status"] == "running" and not _running_attempts(body, journal):
+    receipts = [entry for entry in journal if entry["type"] == "receipt"]
+    # A live supervisor records `running` again as soon as it commits a receipt, so a
+    # `running` status that predates this run's last receipt is one it never recorded.
+    behind = status["receipt"] != (receipts[-1]["seq"] if receipts else None)
+    running, ended = _unsettled_attempts(body, journal)
+    if status["execution_status"] == "running" and not running and (ended or behind):
         derived = supervisor.settled_status(run, program)
-        last = [entry for entry in journal if entry["type"] == "receipt"]
-        last = last[-1] if last else None
+        last = receipts[-1] if receipts else None
         disposition = last["disposition"] if last and last["outcome"] == "returned" else None
         report.update(status_stale=True, recorded_execution_status=status["execution_status"],
                       execution_status=derived["execution"], disposition=disposition,

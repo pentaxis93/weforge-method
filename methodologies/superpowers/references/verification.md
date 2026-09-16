@@ -302,8 +302,8 @@ Every session loaded the method from a byte copy of the candidate tree, 21 files
 manifest `tree_sha256` `0c3e9760785bf8484598a077530a3ef8872e3d2c07f8577e7b2aefa0b99a3103`,
 verified unchanged after the trials; no live profile was installed or modified.
 Fixtures were disposable Git checkouts with no remote, each naming
-`public/docs/work.md` from both instruction files. The reproducible recipe and
-the artifact index are in [the runner's qualification notes](../../../runtime/checks/qualification.md).
+`public/docs/work.md` from both instruction files. The method description and
+the evidence index are in [the runner's qualification notes](../../../runtime/checks/qualification.md).
 
 The host was Fedora Linux, kernel 7.1.8, with Python 3.14.7. Codex CLI 0.154.0
 used ChatGPT login; Claude Code 2.1.273. Every request supplied its execution

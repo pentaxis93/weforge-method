@@ -254,6 +254,7 @@ python3 -m unittest discover -s runtime/checks -p 'test_*.py'
 That suite proves the mechanics with real processes and fake adapters. What a
 real coordinator actually does with the contract is a separate question, and
 [checks/qualification.md](checks/qualification.md) records how the complete
-lifecycle was qualified against the real Codex and Claude CLIs: the reproducible
-recipe, the supplied execution settings and their consequences, and the index of
-every trial's artifacts.
+lifecycle was qualified against the real Codex and Claude CLIs: the method, the
+supplied execution settings and their consequences, and the index of every
+trial's artifacts. Trials against live models are not reproducible in the strict
+sense; the suite above is the reproducible part.

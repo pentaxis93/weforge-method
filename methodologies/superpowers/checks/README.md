@@ -20,8 +20,8 @@ control socket:
 python3 -m unittest discover -s runtime/checks -p 'test_*.py'
 ```
 
-Qualification against the real Codex and Claude CLIs — the reproducible recipe,
-the disposable fixtures, the explicitly supplied execution settings and the index
+Qualification against the real Codex and Claude CLIs — the method, the
+disposable fixtures, the explicitly supplied execution settings and the index
 of every trial's artifacts — is recorded with the runner in
 [its qualification notes](../../../runtime/checks/qualification.md).
 

@@ -1,8 +1,15 @@
 # Source-local lifecycle qualification
 
 How the complete local lifecycle was qualified against the real Codex and Claude
-CLIs, and where the evidence for each case lives. This is a reproducible recipe
-and an artifact index, not an installed harness, a benchmark or a release matrix.
+CLIs, and where the evidence for each case lives. This is a method description
+and an evidence index, not an installed harness, a benchmark or a release matrix.
+
+Trials against live models are not reproducible in the strict sense: they need
+real authentication, they cost real usage, and the text a coordinator writes
+differs every run. The reproducible part of this unit is the deterministic suite
+(`python3 -m unittest discover -s runtime/checks -p 'test_*.py'`). What follows
+describes the method precisely enough to judge these claims and to repeat the
+trials approximately.
 
 Deterministic behaviour is proved by
 `python3 -m unittest discover -s runtime/checks -p 'test_*.py'`. That suite
@@ -224,7 +231,13 @@ derives the next action and command from the records instead of replaying the
 stored text (`test_supervisor.py`,
 `test_inspect_reports_a_fresh_next_action_once_a_handle_is_settled`).
 
-## Reproducing one case end to end
+## How one case was run
+
+The `qual.py`, `mkrequest.py` and `socket_probe.py` helpers below are local
+scaffolding under the plan workspace, not part of the delivered tree: they were
+written to drive these trials, and they are untracked along with the artifacts.
+The steps are recorded so the method can be judged and approximately repeated,
+not as a command sequence a later reader can run unchanged.
 
 ```sh
 Q=.superpowers/sdd/WM-6/qualification

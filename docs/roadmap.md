@@ -278,9 +278,12 @@ same-checkout backend replacement went through ordinary `resume --execution`, an
 a saved decision was answered by question ID in a fresh session of the other
 backend in both directions. All 11 Claude invocations reported the requested
 model; all 8 Codex invocations exposed none, so a Codex model stays supplied but
-unverified. The recipe and artifact index are in
+unverified. The method description and evidence index are in
 [qualification notes](../runtime/checks/qualification.md); the trial record is in
 [verification evidence](../methodologies/superpowers/references/verification.md).
+Live-model trials are not reproducible in the strict sense, so those notes
+describe the method rather than offering a command sequence to re-run; the
+deterministic suite is the reproducible part.
 
 | Acceptance condition | Assessment |
 |---|---|

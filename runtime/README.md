@@ -266,6 +266,30 @@ CLI version, the exact argv and the observations that stay unresolved.
   the recorded process group. There is no plugin loader, and tests inject their
   own adapter explicitly.
 
+## Installed distribution
+
+[`distribution.json`](distribution.json) is the complete list of regular files a
+consumer installs to run `weforge-run` away from a source checkout: the entry
+script, the production `runtime/` modules (including the one package
+initializer the imports need), both harness lifecycle adapters, the Codex
+plugin-skill resolver the Codex adapter loads by its relative path, this README
+and the manifest itself. Tests, fixtures and qualification records stay in
+source. The harness directories are namespace packages and need no initializer.
+
+A consumer copies each listed path, with its Git executable bit, to the same
+relative path under one directory per source revision, then exposes
+`bin/weforge-run` on `PATH` (a symlink is fine: the entry resolves its real path).
+The method skills that an active run names in its entry and context are
+installed from their own `skills.json` manifests; a consumer that keeps them
+beside the runtime under the same revision directory gives those paths the same
+lifetime. Upstream Superpowers is never part of this payload. Keep earlier
+revision directories while runs prepared from them may still read them.
+
+The packaging check (`methodologies/superpowers/checks/check.py`) verifies the
+manifest is sorted, tracked, regular and complete; the runtime suite runs the
+read-only commands and loads both adapters and the resolver from a copy made
+from the manifest alone.
+
 ## Checks
 
 ```sh

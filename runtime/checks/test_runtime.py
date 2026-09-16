@@ -882,12 +882,11 @@ def pycache(root):
 
 
 def copy_distribution(target):
-    shutil.copytree(ROOT / "bin", target / "bin")
-    shutil.copytree(ROOT / "runtime", target / "runtime",
-                    ignore=shutil.ignore_patterns("__pycache__", "checks"))
-    # The two harness lifecycle adapters belong to the same distribution root.
-    shutil.copytree(ROOT / "harnesses", target / "harnesses",
-                    ignore=shutil.ignore_patterns("__pycache__", "checks"))
+    """Copy exactly the installed payload that `runtime/distribution.json` declares."""
+    for relative in json.loads((ROOT / "runtime/distribution.json").read_text()):
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / relative, destination)
     return target / "bin/weforge-run"
 
 
@@ -1176,6 +1175,8 @@ class ReadOnlyInspectionTests(StateCase):
         (self.decoy / "runtime").mkdir(parents=True)
         (self.decoy / "runtime/__init__.py").write_text("raise SystemExit(99)\n")
         (self.decoy / "runtime/cli.py").write_text("raise SystemExit(98)\n")
+        (self.decoy / "harnesses/codex").mkdir(parents=True)
+        (self.decoy / "harnesses/codex/lifecycle.py").write_text("raise SystemExit(97)\n")
 
     def launch(self, entry, workspace):
         env = dict(GIT_ENV, PYTHONPATH=str(self.decoy))
@@ -1219,6 +1220,42 @@ class ReadOnlyInspectionTests(StateCase):
         (links / "weforge-run").symlink_to(self.entry)
         doc = self.assertReadOnly(self.ws, links / "weforge-run")
         self.assertEqual(doc["next_command"][0], str(self.entry))
+
+    def test_help_runs_from_the_declared_payload_alone(self):
+        roots = [self.entry.parents[1]]
+        before = [fingerprint(root) for root in roots]
+        env = dict(GIT_ENV, PYTHONPATH=str(self.decoy))
+        completed = subprocess.run([str(self.entry), "--help"], cwd=self.decoy, env=env,
+                                   capture_output=True, text=True, timeout=60)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("inspect", completed.stdout)
+        self.assertEqual(before, [fingerprint(root) for root in roots])
+        self.assertEqual(pycache(self.entry.parents[1]), [])
+
+    def test_adapters_and_resolver_load_from_the_declared_payload(self):
+        dist = self.entry.parents[1]
+        probe = (
+            "import sys\n"
+            "sys.dont_write_bytecode = True\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from runtime import cli\n"
+            "from harnesses.claude import lifecycle as claude\n"
+            "from harnesses.codex import lifecycle as codex\n"
+            "for module in (cli, claude, codex):\n"
+            "    assert module.__file__.startswith(sys.argv[1] + '/'), module.__file__\n"
+            "assert str(codex.RESOLVER).startswith(sys.argv[1] + '/'), codex.RESOLVER\n"
+            "try:\n"
+            "    codex.resolve_installed_skill('unqualified', 'skill')\n"
+            "except ValueError as exc:\n"
+            "    assert 'NAME@MARKETPLACE' in str(exc), exc\n"
+            "else:\n"
+            "    raise AssertionError('resolver accepted an unqualified plugin')\n"
+        )
+        env = dict(GIT_ENV, PYTHONPATH=str(self.decoy))
+        completed = subprocess.run([sys.executable, "-c", probe, str(dist)], cwd=self.decoy,
+                                   env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(pycache(dist), [])
 
     def test_entry_is_executable_and_disables_bytecode_before_imports(self):
         source = (ROOT / "bin/weforge-run").read_text()

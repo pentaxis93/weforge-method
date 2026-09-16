@@ -87,6 +87,23 @@ def main():
     assert not (ROOT / "skills/orchestrate/references/codex-runner.md").exists()
     subprocess.run(["python3", str(harness / "checks/check.py")], check=True)
     print("Validated Codex harness package and resolver behavior")
+    distribution = json.loads((METHOD_ROOT / "runtime/distribution.json").read_text())
+    assert isinstance(distribution, list) and all(isinstance(p, str) for p in distribution)
+    assert distribution == sorted(set(distribution)), "Distribution must be sorted and unique"
+    staged = subprocess.run(["git", "-C", str(METHOD_ROOT), "ls-files", "-s", "-z", "--", *distribution],
+                            check=True, capture_output=True, text=True).stdout
+    modes = {entry.split("\t", 1)[1]: entry.split()[0] for entry in staged.split("\0") if entry}
+    assert set(modes) == set(distribution), f"untracked payload: {set(distribution) - set(modes)}"
+    assert all(mode in ("100644", "100755") for mode in modes.values()), "payload must be regular files"
+    assert modes["bin/weforge-run"] == "100755", "the installed command must be executable"
+    assert not any("checks" in Path(p).parts or "qualification" in p for p in distribution), \
+        "tests and qualification artifacts stay in source"
+    production = {p.relative_to(METHOD_ROOT).as_posix() for p in (METHOD_ROOT / "runtime").glob("*.py")}
+    required = production | {"bin/weforge-run", "runtime/README.md", "runtime/distribution.json",
+                             "harnesses/claude/lifecycle.py", "harnesses/codex/lifecycle.py",
+                             "harnesses/codex/skills/codex-worker/resolve_plugin_skill.py"}
+    assert required <= set(distribution), f"distribution omits {sorted(required - set(distribution))}"
+    print(f"Validated {len(distribution)} declared runtime distribution files")
 
 if __name__ == "__main__":
     main()

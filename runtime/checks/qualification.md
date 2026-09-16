@@ -85,16 +85,35 @@ than an echo of the prompt.
 | `claude-edit` | `permission_mode: acceptEdits`, `permission_prompts: none`, `allowed_tools: Bash Read Write Edit Glob Grep` |
 | `claude-narrow` | the same, plus `strict_mcp_config: true` and `setting_sources: project` |
 
-**Codex `workspace-write` cannot complete a runtime return.** The control socket
-lives under the checkout's own Git directory, and `codex exec` mounts Git
-metadata read-only, so `connect()` fails with `EPERM`. A direct probe
-(`probe-permissions/codex-workspace-write/`) recorded exactly that, while
-`danger-full-access` (`probe-permissions/codex-full-access/`) and Claude's
-`acceptEdits` with explicit `allowed_tools`
-(`probe-permissions/claude-acceptedits/`) both connected. Codex trials therefore
-supply full access explicitly, only inside disposable fixtures, exactly as WM-5's
-trials did. This is a supplied setting with a recorded consequence, never a
-silent broadening: the method never adds or removes one on a caller's behalf.
+**Codex `workspace-write` cannot complete a runtime return, and where the socket
+lives is not the reason.** The first probe
+(`probe-permissions/codex-workspace-write/`) recorded `connect()` failing with
+`EPERM` on the control socket under the checkout's Git directory, which looked
+like the read-only Git metadata mount. Further probes refute that diagnosis:
+
+| Probe directory | Supplied settings | Socket | Result |
+|---|---|---|---|
+| `codex-workspace-write/` | `workspace-write`, `approval never` | under the Git dir | `EPERM` |
+| `codex-workspace-write-socket-bases/` | the same | `/tmp`, `/var/tmp` | `EPERM` for both |
+| `codex-workspace-write-connect-cause/` | the same | inside the writable workspace; `/tmp` at mode 0666 | `EPERM` for both; `bind()` inside the workspace also `EPERM`, while plain file writes to the workspace and to `/tmp` both succeeded |
+| `codex-workspace-write-network-access/` | the same plus `sandbox_workspace_write.network_access=true` | `/tmp` | connected |
+| `codex-workspace-write-network-access-gitdir/` | the same | under the Git dir, and `/tmp` | both connected |
+
+The refusal is therefore the sandbox's restriction on AF_UNIX socket syscalls,
+not the socket's path: the coordinator cannot even create a socket in a
+directory it is allowed to write, and enabling `network_access` makes the
+original Git-dir socket work unchanged. Relocating the control socket would not
+make `workspace-write` usable. The configuration that does work is
+`sandbox_workspace_write.network_access=true`, which this adapter's permission
+surface (`sandbox`, `approval`, `skip_git_repo_check`, `add_dir`) cannot express
+today; adding it is a WM-7 question, not a change made under this evidence.
+
+Until then Codex trials supply `danger-full-access` explicitly, only inside
+disposable fixtures, exactly as WM-5's trials did, while `danger-full-access`
+(`probe-permissions/codex-full-access/`) and Claude's `acceptEdits` with explicit
+`allowed_tools` (`probe-permissions/claude-acceptedits/`) both connect. This is a
+supplied setting with a recorded consequence, never a silent broadening: the
+method never adds or removes one on a caller's behalf.
 
 Reproduce the probe without spending an advance:
 
@@ -125,7 +144,7 @@ Each case has its own directory and is never overwritten.
 
 | Case | Directory | What it establishes |
 |---|---|---|
-| Permission probes | `probe-permissions/` | Which supplied settings can reach the control socket |
+| Permission probes | `probe-permissions/` | Which supplied settings can reach the control socket, and that the Codex refusal is an AF_UNIX restriction rather than the socket's location |
 | Sequential first use | `sequential/` | `inspect` on a checkout with no runtime participation; nothing created |
 | Contention | `ownership/contention-live/` | Competing `start`/`resume` against a live owner; alternate body ID and symlink alias |
 | Chain A | `chain-a/` | Codex plans, explicit stop, `resume --execution` handoff to Claude, single reconciliation |
@@ -188,9 +207,13 @@ both records say plainly that nothing was integrated, published or shipped.
   ownership and no-runtime cases, and a fresh context found both records through
   `git rev-parse --absolute-git-dir` with no remembered path.
 
-One reporting defect was found: after a native handle is settled, `inspect`'s
-stored `next_action` still instructs attaching and settling it, while `barriers`
-correctly lists only the remaining coordinator.
+One reporting defect was found and has since been repaired: after a native
+handle was settled, `inspect`'s stored `next_action` still instructed attaching
+and settling it, while `barriers` beside it correctly listed only the remaining
+coordinator. Once every barrier a body recorded is settled, `inspect` now
+derives the next action and command from the records instead of replaying the
+stored text (`test_supervisor.py`,
+`test_inspect_reports_a_fresh_next_action_once_a_handle_is_settled`).
 
 ## Reproducing one case end to end
 

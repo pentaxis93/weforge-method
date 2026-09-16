@@ -1,7 +1,8 @@
 # WM-9: WeForge Run caller interface
 
-Status: integrated into `main` at `34acca6` as revision `9494a60` of existing
-Radicle patch `d3bf0f0`; delivery remains separate.
+Status: integrated; source `f53d8a6` is pinned by Babbie `62f924e` and installed
+in both live Orca profiles without restart. Exact readback and fresh Codex
+discovery pass; fresh Claude discovery is pending after an HTTP 429 session limit.
 
 ## Outcome and boundary
 
@@ -70,11 +71,11 @@ CLI mechanics.
 
 ## Completion and next action
 
-Implementation, independent behavioral evaluation and source integration are
-complete. Independent Astra/high review found no issues; local and Radicle
-`main` contain `34acca6`, and the accepted patch revision is
-`9494a60a5918e633e736cb078b0ac9839d1c9025`. The package check and all 316
-runtime tests passed on the integrated tree. WM-9 is not delivered. Codex
-`$progress` is the current status action; consumer pinning and installed delivery
-require an explicit `$ship WM-9` or `/ship WM-9` request and the established
-procedure.
+Implementation, independent behavioral evaluation, source integration, consumer
+integration and live placement are complete. Source `f53d8a6` and Babbie
+`62f924e` are integrated; `host method` installed the revision exactly in both
+profiles and repeated unchanged, with the controller and unrelated state
+preserved. Fresh Codex discovery passed. Delivery qualification remains incomplete
+only because the fresh Claude probe was refused by the service's HTTP 429 session
+limit. After its reported 21:50 UTC reset, rerun that read-only discovery probe;
+no placement retry is needed.

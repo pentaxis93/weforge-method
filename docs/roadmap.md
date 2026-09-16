@@ -43,11 +43,14 @@ remain subordinate.
   [delivery receipt](#wm-8-implementation-checkpoint-2026-09-16),
   [selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery) and
   [plan](plans/WM-8.md).
-- Checkpoint: **WM-9 integrated into `main` at `34acca6`** on 2026-09-16 as
+- Checkpoint: **WM-9 integrated and installed in the live Orca profile** on
+  2026-09-16. Source `f53d8a6` contains the accepted `34acca6` implementation as
   revision `9494a60` of existing Radicle patch `d3bf0f0`. It adds the
   caller-facing WeForge Run skill by composing the delivered runtime, without
-  new runtime machinery. Source checks and four independent fresh-agent
-  scenarios pass; delivery remains separate. See the
+  new runtime machinery. Babbie `62f924e` (patch `a3e7981`) pins and installed
+  it without a restart; exact readback, preservation, repeat placement and fresh
+  Codex discovery pass. Fresh Claude discovery is pending because its probe was
+  refused by the account's 429 session limit. See the
   [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16)
   and [plan](plans/WM-9.md).
 - Accepted order, 2026-09-16: **WM-6 integrated → implement and deliver
@@ -88,8 +91,12 @@ remain subordinate.
   previous patch. Result: the reviewed range `9e80102..34acca6` is accepted as
   revision `9494a60` of patch `d3bf0f0`, and local/Radicle `main` both contain
   `34acca6`; this grants no Babbie delivery authority.
-- Next action: Codex `$progress`. Delivery to the established Babbie target
-  requires an explicit `$ship WM-9` (or Claude `/ship WM-9`) request.
+- Current request, 2026-09-16: deploy WM-9 in the live Orca container. Result:
+  Babbie pin `62f924e` is integrated and `host method` installed source
+  `f53d8a6` in both profiles with no restart. Exact target verification passes;
+  fresh Claude discovery remains unqualified because the service returned 429.
+- Next action: after Claude's reported 21:50 UTC reset, rerun the read-only fresh
+  Claude discovery probe. No placement retry is needed.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -144,7 +151,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
-| WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | integrated into `main` at `34acca6` as patch `d3bf0f0` revision `9494a60`; not delivered | explicit delivery authority | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
+| WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint
@@ -537,9 +544,30 @@ fast-forwarded to `34acca6`; the package check and all 316 runtime tests passed
 on that integrated tree. Radicle `main` was then advanced to the same commit and
 read back with the patch up to date and merged.
 
-**Stage and next action.** WM-9 is integrated, not delivered. Codex `$progress`
-is the current status action. Installed Babbie delivery requires an explicit
-`$ship WM-9` or `/ship WM-9` request and the established consumer procedure.
+**Live installation.** Babbie consumer `62f924e7d90aa5c1409c869d535035489e76e332`
+pins source `f53d8a648eaa61e9d333c6ea2aa5e2d29c701247`; consumer patch
+`a3e7981bb515d556e540226b4128670f7ce5cb5a` was independently reviewed,
+accepted and merged. Babbie's `tests/run -q` passed 129 tests and all health
+fixtures. `host method --json` installed the new revision with `changed: true`,
+then returned `changed: false` on repeat. Independent readback matched 31
+distribution files and 32 skill files across both profiles, including identical
+`weforge-run/SKILL.md` bytes; the command resolves to the new revision's
+`bin/weforge-run` and its help runs.
+
+The controller image `d991ad71…`, start time `2026-09-11T15:07:11.106042771Z`,
+PID 420360, unit sha256 `1ffa268e…`, unrelated skill fingerprint, Codex plugin
+fingerprint and prior `49843e5` distribution fingerprint were unchanged. A fresh
+Codex `gpt-5.6-sol` session outside any source checkout loaded the installed
+policy and `/var/lib/orca/.codex/skills/weforge-run/SKILL.md`, found the installed
+command and reported the empty fixture state without mutation. A fresh Claude
+Sonnet 5 probe reached the service but was refused with HTTP 429, “session limit;
+resets 9:50pm UTC”; this is an unavailable qualification, not a failed byte or
+command readback.
+
+**Stage and next action.** WM-9 is integrated and live-installed in both Orca
+profiles without restart. Delivery qualification remains incomplete only for a
+fresh Claude discovery session. After the reported 21:50 UTC reset, rerun that
+read-only probe; do not repeat placement.
 
 ### Selected unit: WM-8 — revised skills before runtime delivery
 

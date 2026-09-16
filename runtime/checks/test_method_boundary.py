@@ -9,6 +9,7 @@ supervisor or the result store.
 Run: python3 -m unittest discover -s runtime/checks -p 'test_*.py'
 """
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -196,6 +197,19 @@ class SubmissionTests(BoundaryCase):
                   "python3 methodologies/superpowers/checks/check.py", "```"]
         code, doc = self.advance(
             {"log": self.log_path(), "record_text": complete(extra=fenced),
+             "options": [("--disposition", "fulfilled"), ("--reason", "Endpoint verified"),
+                         ("--next-action", "No further advance"),
+                         ("--checkpoint", "{checkpoint}")]})
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertEqual(doc["disposition"], "fulfilled")
+
+    def test_a_fenced_example_block_is_not_counted_as_a_second_block(self):
+        """A record that documents the block format inside a fence still has one block."""
+        documented = ["Example of the format:", "```markdown", "### Current advance",
+                      "Phase: returned", "Checkpoint complete: example-id", "```"]
+        code, doc = self.advance(
+            {"log": self.log_path(), "record_text": complete(extra=documented),
              "options": [("--disposition", "fulfilled"), ("--reason", "Endpoint verified"),
                          ("--next-action", "No further advance"),
                          ("--checkpoint", "{checkpoint}")]})
@@ -435,6 +449,53 @@ class DecisionTests(BoundaryCase):
         log = self.bridge_log("two")
         self.assertEqual(log["returncode"], 0, log["stderr"])
         self.assertEqual(doc["disposition"], "fulfilled")
+
+
+class QuestionValidationTests(unittest.TestCase):
+    """The accepted saved-question fields are refused locally, before the exchange."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("weforge_bridge_under_test", BRIDGE)
+        cls.bridge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.bridge)
+
+    def read(self, questions):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary, "questions.json")
+            path.write_text(json.dumps(questions))
+            return self.bridge.read_questions(str(path), "await-decision")
+
+    def refuse(self, questions, pattern):
+        with self.assertRaises(self.bridge.BridgeError) as caught:
+            self.read(questions)
+        self.assertEqual(caught.exception.code, self.bridge.EXIT_INVALID)
+        self.assertRegex(str(caught.exception), pattern)
+
+    def test_the_five_accepted_fields_are_read(self):
+        question = {"id": "Q1", "text": "Which output format?", "blocked_work": "TALLY-3",
+                    "context": "Two options exist", "options": ["plain", "table"]}
+        self.assertEqual(self.read([question]), [question])
+        self.assertEqual(self.read({"questions": [question]}), [question])
+
+    def test_advance_state_vocabulary_is_refused_and_named(self):
+        """The retry both real backends paid is answered locally, naming the field."""
+        self.refuse([{"id": "Q1", "question": "Which format?", "dependent_work": "TALLY-3"}],
+                    "dependent_work.*question|question.*dependent_work")
+        self.refuse([{"id": "Q1", "text": "Which format?", "blocked_work": "TALLY-3",
+                      "why_unsettled": "unclear"}], "why_unsettled")
+
+    def test_malformed_questions_are_refused(self):
+        for questions, pattern in (
+                ([{"id": "Q1", "text": "Which?"}], "missing required field"),
+                ([{"id": "Q 1", "text": "Which?", "blocked_work": "w"}], "id"),
+                ([{"id": "Q1", "text": "", "blocked_work": "w"}], "text"),
+                ([{"id": "Q1", "text": "Which?", "blocked_work": "w", "options": []}], "options"),
+                ([{"id": "Q1", "text": "a", "blocked_work": "w"},
+                  {"id": "Q1", "text": "b", "blocked_work": "w"}], "repeats"),
+                (["not an object"], "must be an object")):
+            with self.subTest(questions=questions):
+                self.refuse(questions, pattern)
 
 
 class IndependenceTests(unittest.TestCase):

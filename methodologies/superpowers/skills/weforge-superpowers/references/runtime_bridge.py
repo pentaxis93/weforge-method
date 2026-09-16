@@ -54,6 +54,14 @@ MARKER = "Checkpoint complete:"
 ATX_HEADING = re.compile(r"#{1,6}\s")
 FENCE = re.compile(r"(`{3,}|~{3,})(.*)$")
 ACKNOWLEDGED_FIELDS = ("decisions", "answers")
+QUESTION_REQUIRED = ("id", "text", "blocked_work")
+QUESTION_OPTIONAL = ("context", "options")
+QUESTION_ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?")
+# The advance state contract's own vocabulary, named in a refusal so the retry
+# both real backends paid on their first await-decision is answered locally.
+QUESTION_ALIASES = {"question": "text", "why_unsettled": "context",
+                    "dependent_work": "blocked_work", "independent_work": "blocked_work",
+                    "independent_work_permitted": "blocked_work"}
 REQUIRED = ("protocol_version", "run_id", "invocation_id", "workspace", "body", "record",
             "control_socket")
 TEMPORARY_MARKS = (".next.", ".read.")
@@ -219,9 +227,24 @@ def parse_block(text: str, note: str = "") -> tuple:
     `segments` keeps every line separate and never merges them, so an
     acknowledgement must be recorded on one line instead of assembled from
     unrelated decisions.
+
+    The scan for the heading is fence-aware for the same reason the block body
+    is: a record that *documents* this block format inside a fenced example
+    would otherwise be counted as carrying two blocks and every return refused.
+    The method's own documents do exactly that.
     """
     lines = text.splitlines()
-    starts = [number for number, line in enumerate(lines) if line.strip() == HEADING]
+    starts, scan = [], None
+    for number, line in enumerate(lines):
+        mark = fence_mark(line)
+        if scan is not None:  # inside a fence every line is literal content
+            if mark is not None and mark[0] == scan[0] and mark[1] >= scan[1] and not mark[2]:
+                scan = None
+            continue
+        if mark is not None:
+            scan = mark
+        elif line.strip() == HEADING:
+            starts.append(number)
     if not starts:
         raise BridgeError(EXIT_CHECKPOINT,
                           f"the owning record has no '{HEADING}' block; a runtime return requires "
@@ -366,6 +389,45 @@ def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
     return fields["checkpoint"]
 
 
+def validate_question(value, where: str) -> dict:
+    """Refuse a saved question locally, naming the offending field.
+
+    The runner accepts exactly these five fields. Validating here means the
+    refusal arrives before the record is written and before the exchange,
+    instead of from the supervisor after a round trip. Both real backends paid a
+    retry on their first `await-decision` by using the advance state contract's
+    own vocabulary, so the aliases below are named in the refusal.
+    """
+    if not isinstance(value, dict):
+        raise BridgeError(EXIT_INVALID, f"{where} must be an object")
+    unknown = sorted(set(value) - set(QUESTION_REQUIRED) - set(QUESTION_OPTIONAL))
+    if unknown:
+        hint = "".join(f" {name!r} is recorded as {QUESTION_ALIASES[name]!r} here;"
+                       for name in unknown if name in QUESTION_ALIASES)
+        raise BridgeError(EXIT_INVALID,
+                          f"{where} has unknown field(s): {', '.join(unknown)}.{hint} a saved "
+                          f"question carries exactly {', '.join(QUESTION_REQUIRED)} and optionally "
+                          f"{', '.join(QUESTION_OPTIONAL)}")
+    missing = [name for name in QUESTION_REQUIRED if name not in value]
+    if missing:
+        raise BridgeError(EXIT_INVALID,
+                          f"{where} is missing required field(s): {', '.join(missing)}")
+    if not isinstance(value["id"], str) or not QUESTION_ID.fullmatch(value["id"]):
+        raise BridgeError(EXIT_INVALID, f"{where}.id must be an identifier of letters, digits, "
+                                        "'.', '_' or '-'")
+    for name in ("text", "blocked_work", "context"):
+        if name in value and (not isinstance(value[name], str) or not value[name].strip()):
+            raise BridgeError(EXIT_INVALID, f"{where}.{name} must be nonempty text")
+    if "options" in value:
+        options = value["options"]
+        if not isinstance(options, list) or not options:
+            raise BridgeError(EXIT_INVALID, f"{where}.options must be a nonempty list")
+        for index, option in enumerate(options):
+            if not isinstance(option, str) or not option.strip():
+                raise BridgeError(EXIT_INVALID, f"{where}.options[{index}] must be nonempty text")
+    return value
+
+
 def read_questions(path: str | None, disposition: str) -> list:
     """Read saved questions; await-decision requires them and the others forbid them."""
     questions = []
@@ -379,6 +441,14 @@ def read_questions(path: str | None, disposition: str) -> list:
         questions = document.get("questions", document) if isinstance(document, dict) else document
         if not isinstance(questions, list):
             raise BridgeError(EXIT_INVALID, f"{path} must hold a list of saved questions")
+        seen = set()
+        for index, question in enumerate(questions):
+            validate_question(question, f"{path} question[{index}]")
+            if question["id"] in seen:
+                raise BridgeError(EXIT_INVALID,
+                                  f"{path} repeats the question ID {question['id']!r}; an answer "
+                                  "is supplied by ID, so each must be unique")
+            seen.add(question["id"])
     if disposition == "await-decision" and not questions:
         raise BridgeError(EXIT_CHECKPOINT,
                           "await-decision requires the saved question(s) that block the next "

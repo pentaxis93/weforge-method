@@ -1,7 +1,7 @@
 # WM-9: WeForge Run caller interface
 
-Status: selected and implemented on the `workflow` branch; independent behavioral
-GREEN evaluation complete; integration and delivery remain separate.
+Status: integrated into `main` at `34acca6` as revision `9494a60` of existing
+Radicle patch `d3bf0f0`; delivery remains separate.
 
 ## Outcome and boundary
 
@@ -70,9 +70,11 @@ CLI mechanics.
 
 ## Completion and next action
 
-Implementation and its independent behavioral gate are complete: the skill,
-manifest, usage docs, package invariants, this plan and the owning roadmap agree;
-source checks and focused fresh-agent scenarios pass. WM-9 remains unintegrated
-and undelivered. The next source action is `$converge WM-9` or `/converge WM-9`;
-consumer pinning and installed delivery require their established authority and
+Implementation, independent behavioral evaluation and source integration are
+complete. Independent Astra/high review found no issues; local and Radicle
+`main` contain `34acca6`, and the accepted patch revision is
+`9494a60a5918e633e736cb078b0ac9839d1c9025`. The package check and all 316
+runtime tests passed on the integrated tree. WM-9 is not delivered. Codex
+`$progress` is the current status action; consumer pinning and installed delivery
+require an explicit `$ship WM-9` or `/ship WM-9` request and the established
 procedure.

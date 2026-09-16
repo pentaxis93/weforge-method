@@ -29,7 +29,11 @@ weforge-run worker  settle   --invocation INVOCATION.json --worker ID --evidence
 
 `start` is foreground, but its run segment is supervised by a detached process in
 its own session: killing the front-end neither releases ownership nor stops the
-live invocation. `resume` always starts fresh coordinators (never a harness
+live invocation. From just before that fork until its result is emitted (and, for
+`bin/weforge-run`, until it exits) the front-end owns SIGINT: an interrupt before
+the supervisor's outcome arrives detaches it with exit 5, outcome `detached` and the
+exact `stop` command; later or repeated interrupts only let the result being emitted
+finish. None escapes as a traceback. `resume` always starts fresh coordinators (never a harness
 conversation resume) and retains consumed allowance, recovery state and context.
 A stopped run needs an explicit `resume` to clear its stop. An exhausted run
 cannot resume; inspection gives the exact new-start command. `inspect` is

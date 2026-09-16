@@ -108,7 +108,15 @@ def outcome(command, result, reason, next_action, **extra) -> dict:
 
 
 def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
-         adapters: Mapping | None = None, hooks: Mapping | None = None) -> int:
+         adapters: Mapping | None = None, hooks: Mapping | None = None,
+         exit_boundary: bool = False) -> int:
+    """Run one command and return its exit code.
+
+    A launching command owns SIGINT from before its fork until its result is emitted,
+    then restores the caller's handler. `exit_boundary` is for an executable that exits
+    as soon as this returns: the launch keeps owning SIGINT until the process exits, so
+    an interrupt after the result is emitted cannot escape the exit contract either.
+    """
     try:
         args = build_parser().parse_args(argv)
     except UsageError as exc:
@@ -122,9 +130,9 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
     try:
         try:
             if args.command == "start":
-                return _start(args, program, adapters, hooks)
+                return _start(args, program, adapters, hooks, exit_boundary)
             if args.command == "resume":
-                return _resume(args, program, adapters, hooks)
+                return _resume(args, program, adapters, hooks, exit_boundary)
             if args.command == "stop":
                 return _stop(args, program)
             return _worker(args, program)
@@ -270,29 +278,36 @@ def _refuse_spent(run: state.Run, entries, program: str) -> None:
 
 
 def _launch(command: str, body: state.Body, run: state.Run, adapter, program: str, hooks,
-            lock: ownership.PermanentLock) -> int:
+            lock: ownership.PermanentLock, exit_boundary: bool) -> int:
+    """Detach the supervisor and emit its result, owning SIGINT for that whole lifetime."""
     def work():
         return supervisor.Segment(body=body, run=run, adapter=adapter, command=command,
                                   program=program, hooks=hooks).execute()
-    code, doc = supervisor.detach(run, lock, work, command=command, program=program)
-    if doc is None:
-        try:
-            status = state.read_status(run)
-            recorded = status["execution_status"] if status else "none"
-        except state.StateError as exc:
-            recorded = f"unreadable ({exc})"
-        raise Failure(EXIT_UNRESOLVED, "supervisor-lost",
-                      f"The supervisor of run {run.run_id} ended without reporting an outcome; "
-                      f"recorded status: {recorded}",
-                      f"Inspect the run; {_resume_command(program, run)} resolves any live or "
-                      "unresolved ownership before further work", run_id=run.run_id)
-    emit(doc)
-    return code
+    hooks = hooks or {}
+    with supervisor.InterruptScope(retain=exit_boundary) as interrupts:
+        code, doc = supervisor.detach(run, lock, work, command=command, program=program,
+                                      interrupts=interrupts, hooks=hooks)
+        if doc is None:
+            try:
+                status = state.read_status(run)
+                recorded = status["execution_status"] if status else "none"
+            except state.StateError as exc:
+                recorded = f"unreadable ({exc})"
+            doc = outcome(command, "supervisor-lost",
+                          f"The supervisor of run {run.run_id} ended without reporting an "
+                          f"outcome; recorded status: {recorded}",
+                          f"Inspect the run; {_resume_command(program, run)} resolves any live or "
+                          "unresolved ownership before further work", run_id=run.run_id)
+            code = EXIT_UNRESOLVED
+        if "before_emit" in hooks:
+            hooks["before_emit"](doc)
+        emit(doc)
+        return code
 
 
 # start / resume ------------------------------------------------------------
 
-def _start(args, program: str, adapters: Mapping, hooks) -> int:
+def _start(args, program: str, adapters: Mapping, hooks, exit_boundary: bool) -> int:
     data = _read_input(args.request, "--request")
     try:
         doc = protocol.validate_request(protocol.loads(data, "request"))
@@ -310,10 +325,10 @@ def _start(args, program: str, adapters: Mapping, hooks) -> int:
     with _owned(body, program) as lock:
         _recover_or_block(body, program)
         run = state.create_run(body, request, carried=_carried(body))
-        return _launch("start", body, run, adapter, program, hooks, lock)
+        return _launch("start", body, run, adapter, program, hooks, lock, exit_boundary)
 
 
-def _resume(args, program: str, adapters: Mapping, hooks) -> int:
+def _resume(args, program: str, adapters: Mapping, hooks, exit_boundary: bool) -> int:
     checkout, body, run = _locate(args)
     current = state.current_run_id(body)
     if run.run_id != current:
@@ -370,7 +385,7 @@ def _resume(args, program: str, adapters: Mapping, hooks) -> int:
         if answers:
             state.write_pending_answers(run, answers)
         ownership.clear_stop(run)
-        return _launch("resume", body, run, adapter, program, hooks, lock)
+        return _launch("resume", body, run, adapter, program, hooks, lock, exit_boundary)
 
 
 # stop ----------------------------------------------------------------------

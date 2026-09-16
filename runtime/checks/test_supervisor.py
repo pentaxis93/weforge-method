@@ -714,6 +714,67 @@ class StopTests(RunnerCase):
         code, stopped = self.stop()
         self.assertEqual((code, stopped["supervisor"]), (0, "acknowledged"), stopped)
 
+    def assert_detached_with_ownership(self, front):
+        """No traceback, the documented detached result and exit, and a supervisor that owns."""
+        out, err = front.communicate(timeout=DEADLINE)
+        self.assertNotIn("Traceback", err)
+        self.assertEqual(err, "")
+        doc = json.loads(out)
+        self.assertEqual((front.returncode, doc["outcome"]), (5, "detached"), doc)
+        run_id = self.run_id()
+        self.assertEqual(doc["run_id"], run_id)
+        self.assertEqual(doc["next_command"], [PROGRAM, "stop", "--workspace", str(self.ws),
+                                               "--body", "HELP", "--run", run_id])
+        self.wait_launches()
+        self.assertEqual(try_lock(Path(self.body().dir, "body.lock")), "blocked")
+        # The fork-time mask never leaks: the supervisor ignores SIGINT without blocking it,
+        # and its coordinator does not inherit it blocked.
+        [line] = self.lines()
+        supervisor_pid = int(Path(f"/proc/{line['pid']}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        sigint = 1 << (signal.SIGINT - 1)
+        for pid in (supervisor_pid, line["pid"]):
+            masks = {key: int(value, 16) & sigint for key, value in (
+                row.split(":\t") for row in Path(f"/proc/{pid}/status").read_text().splitlines()
+                if row.startswith(("SigBlk", "SigIgn")))}
+            self.assertFalse(masks["SigBlk"], pid)
+            if pid == supervisor_pid:
+                self.assertTrue(masks["SigIgn"], pid)
+        code, stopped = self.stop()
+        self.assertEqual((code, stopped["supervisor"]), (0, "acknowledged"), stopped)
+
+    def test_repeated_interrupts_at_every_front_end_window_stay_inside_the_contract(self):
+        """Pre-fork, post-fork, result emission and the exit boundary: repeated SIGINT."""
+        plans = [[launched(self.log()), {"do": "sleep", "seconds": 30}]]
+        for point in ("before_fork", "after_fork", "before_emit", "exit"):
+            with self.subTest(point=point):
+                self.quiesce()
+                (self.logs / "launches.jsonl").unlink(missing_ok=True)
+                marker, fifo = self.tmp / f"{point}.marker", self.fifo(f"{point}.fifo")
+                front = self.frontend(plans, "start", "--request", self.request_path,
+                                      pauses={point: {"marker": str(marker), "fifo": str(fifo)}})
+                if point in ("before_emit", "exit"):
+                    self.wait_launches()  # the front-end waits for the outcome: detach it
+                    front.send_signal(signal.SIGINT)
+                wait_until(marker.exists, what=f"front-end paused at {point}")
+                front.send_signal(signal.SIGINT)
+                front.send_signal(signal.SIGINT)
+                self.release(fifo)
+                self.assert_detached_with_ownership(front)
+
+    def test_an_embedding_caller_gets_its_interrupt_handler_back_after_the_result(self):
+        def caller_handler(signum, frame):
+            raise AssertionError("the launch owns SIGINT until its result is emitted")
+        previous = signal.signal(signal.SIGINT, caller_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+
+        def owned(_doc):
+            self.assertIsNot(signal.getsignal(signal.SIGINT), caller_handler)
+            os.kill(os.getpid(), signal.SIGINT)  # recorded during emission, never raised
+        code, doc = self.start([[launched(self.log()), submit("fulfilled")]],
+                               hooks={"before_emit": owned})
+        self.assertEqual((code, doc["disposition"]), (0, "fulfilled"), doc)
+        self.assertIs(signal.getsignal(signal.SIGINT), caller_handler)
+
     def test_stop_without_a_supervisor_is_durable_until_explicit_resume(self):
         plans = [[launched(self.log()), submit("blocked")], [launched(self.log()), submit("fulfilled")]]
         self.assertEqual(self.start(plans)[0], 0)

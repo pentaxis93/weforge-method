@@ -21,4 +21,5 @@ if os.path.dirname(os.path.realpath(runtime.__file__)) != os.path.join(ROOT, "ru
 
 from runtime.cli import main  # noqa: E402
 
-raise SystemExit(main(program=PROGRAM))
+# This executable exits as soon as main returns, so a launch keeps owning SIGINT until then.
+raise SystemExit(main(program=PROGRAM, exit_boundary=True))

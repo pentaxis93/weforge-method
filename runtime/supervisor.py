@@ -1217,16 +1217,73 @@ class _Interrupted(BaseException):
     """SIGINT reached the front-end while it waited for the supervisor's outcome."""
 
 
-def _interrupt(signum, frame) -> None:
-    # Ignore further interrupts first: a second Ctrl-C must never escape as a
-    # traceback, which is outside the documented exit contract.
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    raise _Interrupted
+INTERRUPTED = object()
+
+
+class InterruptScope:
+    """SIGINT ownership for one front-end launch, from before the fork until its result
+    is emitted.
+
+    While installed, SIGINT is recorded and never raised, except inside `wait`: there
+    an interrupt (or one recorded earlier, before or just after the fork) ends the wait
+    so the front-end detaches. Repeated interrupts are only recorded, so none escapes
+    the documented exit contract as a traceback, however many arrive.
+
+    On exit the previous handler is restored, after the embedding caller's operation
+    (the launch and its emitted result) is complete. With `retain`, for an executable
+    exit boundary that ends the process once the result is emitted, the handler stays
+    installed until exit instead. Outside the main thread nothing is installed and the
+    caller keeps its own handling.
+    """
+
+    def __init__(self, *, retain: bool = False):
+        self.retain = retain
+        self.requested = False
+        self.installed = False
+        self._raising = False
+        self._previous = None
+
+    def __enter__(self) -> "InterruptScope":
+        try:
+            self._previous = signal.signal(signal.SIGINT, self._handle)
+            self.installed = True
+        except ValueError:  # not the main thread
+            pass
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._raising = False
+        if self.installed and not self.retain:
+            previous = signal.SIG_DFL if self._previous is None else self._previous
+            with contextlib.suppress(ValueError):
+                signal.signal(signal.SIGINT, previous)
+            self.installed = False
+
+    def _handle(self, signum, frame) -> None:
+        self.requested = True
+        if self._raising:
+            self._raising = False
+            raise _Interrupted
+
+    def wait(self, operation: Callable[[], object]):
+        """`operation()`'s value, or INTERRUPTED once SIGINT arrives before or during it."""
+        value = INTERRUPTED
+        try:
+            try:
+                self._raising = True
+                if not self.requested:
+                    value = operation()
+            finally:
+                self._raising = False
+        except _Interrupted:
+            pass
+        return value
 
 
 def detach(run: state.Run, lock: ownership.PermanentLock,
            work: Callable[[], tuple[int, dict]], *, command: str = "start",
-           program: str = "weforge-run") -> tuple[int, dict | None]:
+           program: str = "weforge-run", interrupts: InterruptScope | None = None,
+           hooks: Mapping[str, Callable] | None = None) -> tuple[int, dict | None]:
     """Run `work` in a detached supervisor that inherits `lock`; wait for its outcome.
 
     The supervisor starts its own session, so terminal signals and the death of
@@ -1238,30 +1295,42 @@ def detach(run: state.Run, lock: ownership.PermanentLock,
     interrupted front-end reports that the run continues and names the exact
     stop command; ownership is untouched, because the body lock belongs to the
     supervisor from the moment it is detached.
+
+    `interrupts` is the caller's scope when it also owns emitting the result; without
+    one, this call owns SIGINT only for its own duration. The scope is installed
+    before the fork, and SIGINT stays blocked across the fork until the supervisor
+    ignores it and this front-end has handed the body lock over, so an interrupt at
+    any point is only recorded and then detaches the wait.
     """
-    read, write = os.pipe()
-    pid = os.fork()
-    if pid == 0:
-        os.close(read)
-        _supervisor_process(run, write, work)
-    os.close(write)
-    lock.detach()
-    previous = None
-    try:
-        previous = signal.signal(signal.SIGINT, _interrupt)
-    except ValueError:  # not the main thread; the front-end keeps its own handling
-        pass
-    try:
+    hooks = hooks or {}
+    with contextlib.ExitStack() as stack:
+        scope = interrupts if interrupts is not None else stack.enter_context(InterruptScope())
+        if "before_fork" in hooks:
+            hooks["before_fork"](run)
+        read, write = os.pipe()
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+        try:
+            pid = os.fork()
+        except BaseException:
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            os.close(read)
+            os.close(write)
+            raise
+        if pid == 0:
+            os.close(read)
+            _supervisor_process(run, write, work, mask)
+        try:
+            os.close(write)
+            lock.detach()
+            if "after_fork" in hooks:
+                hooks["after_fork"](run)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         with os.fdopen(read, "rb") as stream:
-            data = stream.read()
-    except _Interrupted:
-        return EXIT_UNRESOLVED, _detached_outcome(run, command, program)
-    else:
+            data = scope.wait(stream.read)
+        if data is INTERRUPTED:
+            return EXIT_UNRESOLVED, _detached_outcome(run, command, program)
         os.waitpid(pid, 0)
-    finally:
-        if previous is not None:
-            with contextlib.suppress(ValueError):
-                signal.signal(signal.SIGINT, previous)
     if not data:
         return EXIT_UNRESOLVED, None
     try:
@@ -1271,12 +1340,15 @@ def detach(run: state.Run, lock: ownership.PermanentLock,
         return EXIT_UNRESOLVED, None
 
 
-def _supervisor_process(run: state.Run, write: int, work) -> None:
+def _supervisor_process(run: state.Run, write: int, work, mask) -> None:
     code = EXIT_UNRESOLVED
     try:
-        os.setsid()
+        # SIGINT arrives blocked from the fork; ignore it before unblocking, so a pending
+        # terminal interrupt is discarded rather than run through the front-end's handler.
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+        os.setsid()
         log = os.open(Path(run.dir, SUPERVISOR_LOG),
                       os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         null = os.open(os.devnull, os.O_RDWR | os.O_CLOEXEC)

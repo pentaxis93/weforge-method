@@ -33,14 +33,19 @@ remain subordinate.
   Radicle patch `b3d00cf`; see the
   [integration record](#wm-5-integration-2026-09-15). Implementation evidence is
   in the checkpoint below and the [plan](plans/WM-5.md).
+- Checkpoint: WM-6 is implemented on `workflow`, not integrated; see the
+  [implementation record](#wm-6-implementation-checkpoint-2026-09-16) and the
+  [plan](plans/WM-6.md).
 - Decomposition: WM-5 through WM-7 below partition the remaining outcomes.
-  WM-5 is integrated; WM-6 planning is ready; WM-7 remains future scope.
-- Integration: verified for WM-5. Installation and delivery of the upgrade: not
-  started; they belong to WM-7 after WM-6.
-- Last request scope: `$plan-work WM-6` prepares the selected local automatic-
-  continuation outcome. The [plan](plans/WM-6.md) is ready; implementation and
-  delivery are not started by this invocation.
-- Next action: `/orchestrate WM-6` (Claude) or `$orchestrate WM-6` (Codex).
+  WM-5 is integrated; WM-6 is implemented and awaits integration; WM-7 remains
+  future scope.
+- Integration: verified for WM-5; not started for WM-6. Installation and delivery
+  of the upgrade: not started; they belong to WM-7 after WM-6.
+- Last request scope: `/orchestrate WM-6` implemented the runner, both lifecycle
+  adapters, the method boundary and the source-local qualification. Integration,
+  installation and delivery are not started by this invocation.
+- Next action: `/converge WM-6` (Claude) or `$converge WM-6` (Codex); it must
+  obtain the independent whole-branch review implementation left outstanding.
   Delivery of the coherent distribution waits for WM-7.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
@@ -90,7 +95,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
 | WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; installation and WM-7 delivery pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
-| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | planning ready; implementation incomplete | none for planning; runtime and fresh CLI qualification remain execution work | [Plan](plans/WM-6.md); [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
+| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | implemented on `workflow`; not integrated, installed or delivered | independent whole-branch review of runner, adapters and boundary is outstanding; installation and delivery are WM-7 | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [Runner](designs/weforge-method.md#small-runner-limits-and-recovery) and [harness support](designs/weforge-method.md#packaging-and-equal-harness-support) |
 | WM-7 | Babbie users receive the accepted coherent distribution and a qualified multi-unit journey through verified shipping | WM-5, WM-6 | future; needs decomposition when selected | accepted runtime and both adapters | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
@@ -242,6 +247,66 @@ evidence. Babbie's suite was not run because no consumer files changed.
 
 Implementation remains incomplete. Dependency WM-5 is satisfied; keep WM-7 at
 outcome level. Next: `/orchestrate WM-6` (Claude) or `$orchestrate WM-6` (Codex).
+
+### WM-6 implementation checkpoint, 2026-09-16
+
+`/orchestrate WM-6` ran with a Claude Code controller (runtime `claude-opus-5[1m]`)
+over four tasks: the runner core, the peer Codex and Claude lifecycle adapters,
+the method boundary, and this source-local qualification. `workflow` carries 22
+commits ahead of `main` at `1294667` — the planning checkpoint `f4248fa` through
+`c97f385` — plus this record update. WM-6 is **implemented**; it is not
+integrated, installed or delivered, and this checkpoint claims none of those.
+
+Implemented: `bin/weforge-run` with `runtime/` (protocol validation, read-only
+inspection, ownership locks and barriers, supervision, stop, finite limits,
+workers, one persisted reconciliation and cold-restart repair), the two adapters
+at `harnesses/{codex,claude}/lifecycle.py` behind a fixed mapping, and the method
+boundary — `references/runtime.md`, `runtime_bridge.py`, the adapted policy,
+advance-state, orchestrate, progress and codex-worker definitions, and the payload
+checks. Deterministic coverage is 289 runtime tests.
+
+Qualification against the real CLIs (Codex `codex-cli 0.154.0` on ChatGPT login,
+Claude Code `2.1.273`, Python 3.14.7): 20 coordinator invocations through the
+runner across seven runtime-enabled disposable checkouts, every request supplying
+`gpt-5.6-sol`/high or `claude-opus-5`/high explicitly. Both reciprocal chains ran
+in independent checkouts, and both backends coordinated planning, implementation,
+verification, resume and reconciliation; each chain ended with the unit
+implemented and verified against its accepted spec and integrated nowhere. A
+same-checkout backend replacement went through ordinary `resume --execution`, and
+a saved decision was answered by question ID in a fresh session of the other
+backend in both directions. All 11 Claude invocations reported the requested
+model; all 8 Codex invocations exposed none, so a Codex model stays supplied but
+unverified. The recipe and artifact index are in
+[qualification notes](../runtime/checks/qualification.md); the trial record is in
+[verification evidence](../methodologies/superpowers/references/verification.md).
+
+| Acceptance condition | Assessment |
+|---|---|
+| 1 process/state correctness | Met: 289 deterministic tests plus real fresh identities, three of four dispositions returned live, rejected envelopes, an interrupted return, durable counts, stop and exhaustion launching nothing further. `blocked` was not produced by a real coordinator. |
+| 2 ownership including workers | Met: competing `start`/`resume` refused, alternate body ID rejected, symlink alias mapped to one body, a surviving worker group member terminated before settlement, an unresolved native handle blocking resume until handle-specific evidence. Front-end death with a surviving supervisor was not isolated in a real session. |
+| 3 uncertain effects and bounded recovery | Met: a stop-terminated attempt's stored result refused, its single reconciliation run on the other backend, effects verified by readback with no retry, and a published target read back byte-identical without republication. A failed reconciliation ending a run unresolved was not exercised with a real CLI. |
+| 4 actual peer CLI qualification | Met: both chains, all five roles per backend, backend replacement and the saved decision, with versions, requested and exposed settings and artifacts recorded. |
+| 5 cold read-only inspection | Met with one defect: no creation or mutation in success, decision, interruption, limit, ownership and no-runtime cases, and cold discovery through `git rev-parse --absolute-git-dir` with no remembered path. `inspect`'s stored `next_action` goes stale after a native handle is settled. |
+| 6 checks and substantive review | **Incomplete**: method, payload, harness and runtime checks pass and `git diff --check` is clean, but the independent whole-branch review of runner, adapter and boundary interactions has not been obtained. |
+
+Blockers and findings for that review: Codex `workspace-write` cannot reach the
+control socket under the checkout's Git directory (`EPERM`), so a runtime return
+currently needs full access, supplied explicitly in disposable fixtures; the
+accepted saved-question fields are not documented where a coordinator reads them,
+and the first `await-decision` submission of both backends was refused for using
+`advance-state.md`'s own vocabulary; `inspect`'s stale `next_action`; automatic
+continuation re-runs the same return condition until the allowance is spent; and
+one unexplained transient `ProcessLookupError` in the runtime suite under heavy
+concurrent load, which did not reproduce in two clean runs. Every observed
+failure failed toward refusal — no result was stored that its record does not
+support.
+
+Not performed, deliberately: no Babbie change, repinning, profile installation or
+delivery, so Babbie's `tests/run` is not applicable; installed discovery and the
+multi-unit delivery journey remain WM-7. Only Linux with a local filesystem is
+supported. The per-case assessment was made by the implementing agent, which is
+weaker than WM-5's independent assessor; the outstanding review is the
+compensating control. Next: `/converge WM-6` (Claude) or `$converge WM-6` (Codex).
 
 <a id="selected-unit-wm-5--bounded-objective-orchestration"></a>
 

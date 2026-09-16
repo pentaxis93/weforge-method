@@ -448,24 +448,24 @@ registers before launch when runtime-managed; standalone behavior stays valid.
 `methodologies/superpowers/references/verification.md`, `docs/roadmap.md`, this plan.
 **Create:** `runtime/checks/qualification.md` (reproducible recipe and artifact index).
 
-- [ ] Reuse WM-5 disposable TALLY fixtures and candidate payload snapshot recipe.
+- [x] Reuse WM-5 disposable TALLY fixtures and candidate payload snapshot recipe.
   Store content hashes, neutral requests, fixture source, complete outputs and
   assessment artifacts in a durable indexed evidence location. Keep assessment
   expectations out of coordinator prompts. Do not overwrite earlier run artifacts.
-- [ ] Run both Codex→Claude→Codex and Claude→Codex→Claude chains in independent
+- [x] Run both Codex→Claude→Codex and Claude→Codex→Claude chains in independent
   checkouts via the runner. Across these chains each backend coordinates planning,
   implementation, verification and resume. Force bounded returns to make those
   advances inspectable; include same-checkout backend replacement through ordinary
   `resume --execution`, preserving endpoint and decisions.
-- [ ] Exercise a saved decision returned to an agent caller and answered by ID,
+- [x] Exercise a saved decision returned to an agent caller and answered by ID,
   actual CLI stop mid-invocation then fresh recovery, interrupted checkpoint return,
   direct-entry contention, a worker surviving parent exit and an unresolved native
   handle. Run lost-effect-receipt reconciliation in a disposable local target;
   verify actual effect readback, no blind repetition and no recovery after limits.
-- [ ] Fingerprint method records, Git index/refs and operational files before/after
+- [x] Fingerprint method records, Git index/refs and operational files before/after
   inspect/progress in success, decision, interruption, limit and ownership cases.
   Verify no creation or content mutation; ignore filesystem access-time changes.
-- [ ] Assess actual decisions/artifacts against the six acceptance conditions
+- [x] Assess actual decisions/artifacts against the six acceptance conditions
   below. Reuse unchanged WM-5 judgment evidence with its limits; rerun changed
   runtime-boundary behavior. Record CLI versions, requested and exposed model /
   permission information, output paths, review provenance and unavailable checks.
@@ -520,3 +520,29 @@ Planning has not launched model trials, implemented a runner, installed payloads
 or verified runtime guarantees. Retain existing WM-5 evidence and authorization;
 this request only prepares WM-6. Next: **`$orchestrate WM-6`** (Codex) or
 **`/orchestrate WM-6`** (Claude).
+
+## Implementation record, 2026-09-16
+
+All four tasks are implemented on `workflow` and committed. Task 4 qualified the
+complete source-local lifecycle against the real CLIs (Codex 0.154.0, Claude Code
+2.1.273): 20 coordinator invocations through `weforge-run` across seven
+runtime-enabled disposable checkouts, with both backends coordinating planning,
+implementation, verification, resume and reconciliation, a same-checkout backend
+replacement through ordinary `resume --execution`, and a saved decision answered
+by question ID in each direction. The reproducible recipe and the artifact index
+are in [the runner's qualification notes](../../runtime/checks/qualification.md),
+and the trial record is in
+[verification evidence](../../methodologies/superpowers/references/verification.md).
+
+Acceptance conditions 1–5 are met by that evidence. Condition 6 is **incomplete**:
+the method and runtime checks pass, but the independent whole-branch review of
+runner, adapter and boundary interactions is outstanding, which is why its
+checklist item above stays unticked. Findings left for that review: Codex
+`workspace-write` cannot reach the control socket under the Git directory, so a
+runtime return needs full access; the accepted saved-question fields are not
+documented where a coordinator reads them, and both backends spent a retry
+discovering them; `inspect`'s stored `next_action` goes stale after a native
+handle is settled; and automatic continuation re-runs the same return condition
+until the allowance is spent.
+
+Next: **`$converge WM-6`** (Codex) or **`/converge WM-6`** (Claude).

@@ -274,7 +274,7 @@ def _launch(command: str, body: state.Body, run: state.Run, adapter, program: st
     def work():
         return supervisor.Segment(body=body, run=run, adapter=adapter, command=command,
                                   program=program, hooks=hooks).execute()
-    code, doc = supervisor.detach(run, lock, work)
+    code, doc = supervisor.detach(run, lock, work, command=command, program=program)
     if doc is None:
         try:
             status = state.read_status(run)
@@ -397,7 +397,8 @@ def _stop(args, program: str) -> int:
               "refused": "the supervisor refused the notification",
               "no-response": "the supervisor did not answer"}[reached]
     emit(outcome("stop", "stop-recorded",
-                 f"The stop is durably recorded and no gate is released after it; {detail}",
+                 f"The stop is durably recorded and no gate is released until an explicit resume "
+                 f"clears it; {detail}",
                  f"Inspect the run; {_resume_command(program, run)} clears the stop explicitly",
                  run_id=run.run_id, supervisor=reached, live_invocation=live))
     return EXIT_OK
@@ -707,6 +708,19 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
                   stopping_reason=status["stopping_reason"], reason=status["reason"],
                   next_action=status["next_action"],
                   next_command=state.next_command(program, run, status, spent=spent))
+    if (status["execution_status"] == "ownership-blocked" and not report["barriers"]
+            and ownership.list_barriers(body)):
+        # `barriers` beside this is recomputed live from the barrier records, so replaying a
+        # stored next action that still instructs settling a now-settled handle would
+        # contradict it. Once every barrier this body recorded is settled, derive the action
+        # and command from what the records now imply instead of replaying stored text.
+        derived = supervisor.settled_status(run, program)
+        last = receipts[-1] if receipts else None
+        disposition = last["disposition"] if last and last["outcome"] == "returned" else None
+        report.update(reason=derived["reason"], next_action=derived["next_action"],
+                      next_command=state.next_command(
+                          program, run, dict(status, execution_status=derived["execution"],
+                                             disposition=disposition), spent=spent))
     if status["checkpoint"] is not None:
         report["checkpoint"] = status["checkpoint"]
     if status["disposition"] == "await-decision" and receipt is not None:

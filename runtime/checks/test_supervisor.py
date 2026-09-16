@@ -591,6 +591,23 @@ class StopTests(RunnerCase):
         self.assertEqual(len(self.lines()), 1)
         self.assertEqual(len(self.entries("reservation")), 1)
 
+    def test_interrupting_the_front_end_detaches_it_without_blocking_or_tracebacks(self):
+        """Ctrl-C detaches: it neither waits out the segment nor escapes as a traceback."""
+        plans = [[launched(self.log()), {"do": "sleep", "seconds": 30}]]
+        front = self.frontend(plans, "start", "--request", self.request_path)
+        self.wait_launches()
+        front.send_signal(signal.SIGINT)
+        front.send_signal(signal.SIGINT)  # a second Ctrl-C must not traceback either
+        out, err = front.communicate(timeout=DEADLINE)  # long before the 30 s step ends
+        self.assertNotIn("Traceback", err)
+        doc = json.loads(out)
+        self.assertEqual((front.returncode, doc["outcome"]), (5, "detached"), doc)
+        self.assertIn("stop", doc["next_command"])
+        self.assertTrue(doc["reason"] and doc["next_action"])
+        # Ownership is intact: the supervisor still runs, still owns the body and answers.
+        code, stopped = self.stop()
+        self.assertEqual((code, stopped["supervisor"]), (0, "acknowledged"), stopped)
+
     def test_stop_without_a_supervisor_is_durable_until_explicit_resume(self):
         plans = [[launched(self.log()), submit("blocked")], [launched(self.log()), submit("fulfilled")]]
         self.assertEqual(self.start(plans)[0], 0)
@@ -773,6 +790,75 @@ class WorkerTests(RunnerCase):
         self.assertEqual(code, 0, doc)
         self.assertEqual(doc["disposition"], "fulfilled")
         self.assertEqual(len(self.lines()), 2)
+
+    def test_inspect_reports_a_fresh_next_action_once_a_handle_is_settled(self):
+        """The stored next action named a handle that is now settled; it must not be replayed."""
+        native = self.log("native")
+        plans = [[launched(self.log()), {"do": "native", "harness": "claude", "handle": "agent-7",
+                                         "log": native}, submit()],
+                 [launched(self.log()), submit("fulfilled")]]
+        code, doc = self.start(plans)
+        self.assertEqual(code, 3, doc)
+        [record] = self.lines("native")
+        worker = record["worker"]
+        invocation = self.invocation_dir(record["invocation_id"]) / protocol.INVOCATION_FILE
+        code, blocked = self.cli("inspect", "--workspace", self.ws, "--body", "HELP", "--json")
+        self.assertEqual(code, 0, blocked)
+        self.assertEqual([item["barrier"]["id"] for item in blocked["barriers"]], [worker])
+        self.assertIn("worker settle", blocked["next_action"])
+        code, doc = self.cli("worker", "settle", "--invocation", invocation, "--worker", worker,
+                             "--evidence", self.evidence(worker))
+        self.assertEqual(code, 0, doc)
+        code, settled = self.cli("inspect", "--workspace", self.ws, "--body", "HELP", "--json")
+        self.assertEqual(code, 0, settled)
+        self.assertEqual(settled["barriers"], [])
+        self.assertNotIn("worker settle", settled["next_action"])
+        self.assertNotEqual(settled["next_action"], blocked["next_action"])
+        self.assertIn("resume", " ".join(settled["next_command"] or []))
+
+    def stopped_segment(self, reason: str):
+        """A Segment over a committed run with a durable stop, and its active invocation.
+
+        The guards under test refuse at the control handler, before any gate. A
+        live coordinator cannot exercise them: the supervisor terminates its
+        attempt as soon as it observes a durable stop, so the window in which a
+        running coordinator could call is a race, not a testable state. Nothing
+        is launched here and no socket is bound.
+        """
+        self.assertEqual(self.start([[launched(self.log()), submit("fulfilled")]])[0], 0)
+        invocation_id = self.entries("reservation")[0]["invocation_id"]
+        segment = supervisor.Segment(body=self.body(), run=self.run_of(),
+                                     adapter=FixtureAdapter([[]]), command="start",
+                                     program=PROGRAM)
+        segment._active = lambda wanted: mock.Mock(deadline=time.monotonic() + 60)
+        ownership.request_stop(self.run_of(), reason)
+        return segment, invocation_id
+
+    def test_managed_worker_launch_is_refused_after_a_stop(self):
+        """No new managed worker is dispatched after an acknowledged stop."""
+        segment, invocation_id = self.stopped_segment("Stop recorded before the worker call")
+        before = len(ownership.list_barriers(self.body()))
+        response = segment.handle({
+            "schema_version": 1, "op": "worker-launch", "invocation_id": invocation_id, "env": {},
+            "request": {"schema_version": 1, "argv": [sys.executable, "-c", "pass"],
+                        "cwd": str(self.ws)}})
+        self.assertFalse(response["ok"], response)
+        self.assertEqual(response["error"], "rejected")
+        self.assertRegex(response["reason"], "stop was requested")
+        self.assertEqual(len(ownership.list_barriers(self.body())), before)
+
+    def test_native_reservation_is_refused_after_a_stop(self):
+        """No new native handle is reserved after an acknowledged stop."""
+        segment, invocation_id = self.stopped_segment("Stop recorded before the reservation")
+        before = len(ownership.list_barriers(self.body()))
+        response = segment.handle({"schema_version": 1, "op": "worker-register",
+                                   "invocation_id": invocation_id,
+                                   "handle": {"schema_version": 1, "harness": "claude",
+                                              "description": "Native worker"}})
+        self.assertFalse(response["ok"], response)
+        self.assertEqual(response["error"], "rejected")
+        self.assertRegex(response["reason"], "stop was requested")
+        self.assertEqual(len(ownership.list_barriers(self.body())), before)
 
     def worker_request(self, plan):
         path = self.tmp / f"worker {uuid.uuid4().hex}.json"

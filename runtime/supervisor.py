@@ -29,6 +29,7 @@ submission, stop notification and worker launch, registration and settlement.
 """
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
@@ -401,6 +402,25 @@ def resume_command(program: str, run: state.Run) -> str:
 def start_command(program: str, run: state.Run) -> list:
     """The explicit new start that carries this run's unresolved facts."""
     return [program, "start", "--request", str(Path(run.dir, state.REQUEST_FILE))]
+
+
+def stop_command(program: str, run: state.Run) -> list:
+    """The explicit stop of this run."""
+    return [program, "stop", "--workspace", run.body.workspace, "--body", run.body.body,
+            "--run", run.run_id]
+
+
+def _detached_outcome(run: state.Run, command: str, program: str) -> dict:
+    """What an interrupted front-end reports; the supervised run is untouched."""
+    stop = stop_command(program, run)
+    return {"schema_version": 1, "command": command, "outcome": "detached",
+            "run_id": run.run_id, "execution_status": None, "disposition": None,
+            "reason": f"This front-end was interrupted and detached; the supervisor of run "
+                      f"{run.run_id} keeps running in its own session, still owns the body and "
+                      "will record the segment's outcome",
+            "next_action": "Inspect the run for its outcome, or end it explicitly with "
+                           + " ".join(stop),
+            "next_command": stop}
 
 
 def returned_next_action(program: str, run: state.Run, disposition: str, result: Mapping) -> str:
@@ -1157,13 +1177,31 @@ class Segment:
 
 # Detached supervisor -------------------------------------------------------
 
+class _Interrupted(BaseException):
+    """SIGINT reached the front-end while it waited for the supervisor's outcome."""
+
+
+def _interrupt(signum, frame) -> None:
+    # Ignore further interrupts first: a second Ctrl-C must never escape as a
+    # traceback, which is outside the documented exit contract.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    raise _Interrupted
+
+
 def detach(run: state.Run, lock: ownership.PermanentLock,
-           work: Callable[[], tuple[int, dict]]) -> tuple[int, dict | None]:
+           work: Callable[[], tuple[int, dict]], *, command: str = "start",
+           program: str = "weforge-run") -> tuple[int, dict | None]:
     """Run `work` in a detached supervisor that inherits `lock`; wait for its outcome.
 
     The supervisor starts its own session, so terminal signals and the death of
     this front-end leave it (and the body lock) in place until its segment ends.
     Returns (exit code, outcome) or (EXIT_UNRESOLVED, None) if it ended silently.
+
+    Ctrl-C detaches this front-end instead of waiting: the supervisor ignores
+    SIGINT by design, so reaping it here would block for the whole segment. The
+    interrupted front-end reports that the run continues and names the exact
+    stop command; ownership is untouched, because the body lock belongs to the
+    supervisor from the moment it is detached.
     """
     read, write = os.pipe()
     pid = os.fork()
@@ -1172,11 +1210,22 @@ def detach(run: state.Run, lock: ownership.PermanentLock,
         _supervisor_process(run, write, work)
     os.close(write)
     lock.detach()
+    previous = None
+    try:
+        previous = signal.signal(signal.SIGINT, _interrupt)
+    except ValueError:  # not the main thread; the front-end keeps its own handling
+        pass
     try:
         with os.fdopen(read, "rb") as stream:
             data = stream.read()
-    finally:
+    except _Interrupted:
+        return EXIT_UNRESOLVED, _detached_outcome(run, command, program)
+    else:
         os.waitpid(pid, 0)
+    finally:
+        if previous is not None:
+            with contextlib.suppress(ValueError):
+                signal.signal(signal.SIGINT, previous)
     if not data:
         return EXIT_UNRESOLVED, None
     try:

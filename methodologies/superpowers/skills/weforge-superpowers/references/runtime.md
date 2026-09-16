@@ -70,10 +70,14 @@ reached. These request-level bounds, with `authority`, stay fixed for the whole
 run. Each fresh invocation first reconciles the latest owning record. It then
 chooses the concrete advance: selected unit, practice and local return condition.
 It records that choice in its checkpoint. The choice narrows work within the
-request, never its authority. Such an invocation returns:
+request, never its authority. Such an invocation returns one of the
+[advance state dispositions](advance-state.md#questions-and-return):
 
-- `continue` when its local advance is complete and authorized unfinished
-  objective work remains;
+- `continue` only when its advance changed durable state toward authorized
+  unfinished objective work and a further useful advance is available now;
+- `blocked` or `await-decision` when nothing authorized can advance until an
+  external event or decision, never `continue`, which would relaunch the same
+  stalled request until the invocation limit;
 - `fulfilled` only when evidence verifies `authority.endpoint`.
 
 For example (fields as `protocol.validate_request` accepts them; paths are

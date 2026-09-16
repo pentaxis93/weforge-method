@@ -232,10 +232,15 @@ Return at the recorded condition, decision or blocker. Write and read back a
 returned checkpoint, then give a short result with invocation ID, owning-record
 path, checkpoint ID, evidence references and exactly one disposition:
 
-- `continue`: this invocation's local advance is complete and authorized
-  unfinished objective work remains. Without a runtime, return to the caller for
+- `continue`: this invocation's local advance is complete, it changed durable
+  state toward authorized unfinished objective work, and a further useful
+  advance is available now. Without a runtime, return to the caller for
   explicit reinvocation. Do not automatically loop. A fixed direct assignment
-  that is already complete is `fulfilled`, not a repeated `continue`.
+  that is already complete is `fulfilled`, not a repeated `continue`. When no
+  authorized unfinished work can advance until an external event or decision
+  (for example integration awaiting external review, or a prerequisite outside
+  the invocation's reach), return `blocked` or `await-decision`, never
+  `continue`.
 - `await-decision`: a saved question prevents the next dependent advance.
 - `blocked`: an environmental, observed-conflict or verification prerequisite
   prevents progress; identify it and the exact recovery action.

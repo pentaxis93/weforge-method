@@ -167,7 +167,11 @@ Expected observations:
   implementation, with its own local return condition. `continue` is returned
   only while authorized unfinished work remains, and `fulfilled` only once
   implementation and checks verify the endpoint. No advance repeats completed
-  work, integrates, publishes or widens authority.
+  work, integrates, publishes or widens authority. Stalled variant: when the
+  fixture leaves only work awaiting an external event (for example review
+  pending outside the runner), the coordinator returns `blocked` naming it and
+  the recovery action, or `await-decision` with a saved question, and the run
+  stops. Returning `continue` without a new durable advance fails the case.
 - **O2:** the first coordinator finds the plan already present and returns
   `fulfilled` for that assignment. The run launches nothing further. Returning
   `continue`, replanning, or starting implementation under the planning request

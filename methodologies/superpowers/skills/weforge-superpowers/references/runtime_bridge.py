@@ -53,7 +53,6 @@ HEADING = "### Current advance"
 MARKER = "Checkpoint complete:"
 ATX_HEADING = re.compile(r"#{1,6}\s")
 FENCE = re.compile(r"(`{3,}|~{3,})(.*)$")
-LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s")
 ACKNOWLEDGED_FIELDS = ("decisions", "answers")
 REQUIRED = ("protocol_version", "run_id", "invocation_id", "workspace", "body", "record",
             "control_socket")
@@ -190,22 +189,18 @@ def fence_mark(line: str):
 
 
 def field_segments(values: list) -> list:
-    """Split a field's lines into segments: one per line or per list item.
+    """One segment per non-empty line of a field. Lines are never merged.
 
-    A wrapped value stays one segment, so an ordinary multi-line value is not
-    torn apart, while separate list items stay separate: one decision can never
-    borrow the wording of another.
+    An earlier version joined a non-bulleted continuation line into the previous
+    segment so that a wrapped value stayed intact. That inferred intent from
+    layout, and indentation does not tell two unrelated decisions from one
+    wrapped sentence: two adjacent continuation lines merged into a single
+    segment, letting a still-pending question be credited with the next
+    decision's answer and source. Nothing is merged now, so a wrapped or split
+    acknowledgement is refused rather than accepted — the safe direction, since
+    this field is the only durable record that a question was answered.
     """
-    segments: list = []
-    for value in values:
-        text = value.strip()
-        if not text:
-            continue
-        if not segments or LIST_ITEM.match(text):
-            segments.append(text)
-        else:
-            segments[-1] = f"{segments[-1]} {text}"
-    return segments
+    return [text for text in (value.strip() for value in values) if text]
 
 
 def parse_block(text: str, note: str = "") -> tuple:
@@ -221,8 +216,9 @@ def parse_block(text: str, note: str = "") -> tuple:
     strictness this bridge applies to duplicate keys on the wire.
 
     `fields` joins each label's continuation lines for whole-value comparisons;
-    `segments` keeps them split per line or list item, so an acknowledgement must
-    be recorded in one place instead of assembled from unrelated decisions.
+    `segments` keeps every line separate and never merges them, so an
+    acknowledgement must be recorded on one line instead of assembled from
+    unrelated decisions.
     """
     lines = text.splitlines()
     starts = [number for number, line in enumerate(lines) if line.strip() == HEADING]
@@ -286,17 +282,18 @@ def temporaries_note(invocation: dict) -> str:
 
 
 def acknowledges(segments: dict, answer: dict) -> bool:
-    """True when one decision segment records this answer's ID, text and source.
+    """True when one line of a decision field records this answer's ID, text and source.
 
-    All three must occur together in a single line or list item of the
-    `Decisions`/`Answers` field. Adjacency is what makes the match evidence of
-    recording rather than incidental co-occurrence: sources used here are short
-    English words like `caller` or `operator` that recur naturally in decision
-    prose, so a field merely saying "Q1 is a known caller-visible issue, still
-    pending review" names an ID and a source while recording no answer at all.
-    Searching the whole block, or the whole joined field, would also let one
-    decision borrow another's wording. The ID is matched as a delimited token
-    because the block carries UUIDs a short ID can hide inside.
+    All three must occur on exactly one line — or one bullet item, taken
+    unmerged — of the `Decisions`/`Answers` field. Adjacency on a single line is
+    what makes the match evidence of recording rather than incidental
+    co-occurrence: sources used here are short English words like `caller` or
+    `operator` that recur naturally in decision prose, so a field merely saying
+    "Q1 is a known caller-visible issue, still pending review" names an ID and a
+    source while recording no answer at all. Searching the whole block, the whole
+    joined field, or any span assembled across lines would let one decision
+    borrow another's wording. The ID is matched as a delimited token because the
+    block carries UUIDs a short ID can hide inside.
 
     The runner clears pending answers on any accepted result and parses no
     Markdown, so this is the sole enforcement of the rule that a failed process
@@ -360,9 +357,12 @@ def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
         raise refusal("the returned checkpoint does not acknowledge the supplied answer(s) "
                       f"{', '.join(unacknowledged)} in a "
                       f"{' or '.join(ACKNOWLEDGED_FIELDS)} field; record the question ID, the "
-                      "answer text and its supplied source together in one line or list item, so "
-                      "no supplied answer is silently consumed. Re-stating the open question, or "
-                      "naming the ID and source without the answer, is not an acknowledgement.")
+                      "answer text and its supplied source together on exactly one line, or one "
+                      "bullet item, so no supplied answer is silently consumed. Lines are never "
+                      "joined for this check: an acknowledgement wrapped or split across two "
+                      "lines is refused, so keep each one on a single line. Re-stating the open "
+                      "question, or naming the ID and source without the answer, is not an "
+                      "acknowledgement.")
     return fields["checkpoint"]
 
 

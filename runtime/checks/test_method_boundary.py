@@ -394,6 +394,34 @@ class DecisionTests(BoundaryCase):
         self.assertNotEqual(log["returncode"], 0, log["stdout"])
         self.assertRegex(log["stderr"], "Q1")
 
+    def test_a_wrapped_acknowledgment_is_refused(self):
+        """Adjacent unindented continuation lines are two decisions, never one."""
+        self.advance(self.await_decision("one"))
+        decisions = ("Q1 is a known caller-visible issue, still pending review."
+                     "\n  Q9 answered: keep the existing plain output format (source: caller)")
+        self.drive("resume", *self.identity_args(), "--answers", self.answers_file(),
+                   plans=[{"log": self.log_path("two"),
+                           "record_text": complete(decisions=decisions),
+                           "options": RETURN_OPTIONS}])
+        log = self.bridge_log("two")
+        self.assertNotEqual(log["returncode"], 0, log["stdout"])
+        self.assertRegex(log["stderr"], "one line")
+
+    def test_a_bulleted_acknowledgment_is_accepted(self):
+        """One bullet item carrying the ID, answer and source still returns."""
+        self.advance(self.await_decision("one"))
+        decisions = ("\n  - Q9 still pending review"
+                     "\n  - Q1 answered: keep the existing plain output format (source: caller)")
+        code, doc = self.drive(
+            "resume", *self.identity_args(), "--answers", self.answers_file(),
+            plans=[{"log": self.log_path("two"), "record_text": complete(decisions=decisions),
+                    "options": [("--disposition", "fulfilled"), ("--reason", "Endpoint verified"),
+                                ("--next-action", "No further advance"),
+                                ("--checkpoint", "{checkpoint}")]}])
+        log = self.bridge_log("two")
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertEqual(doc["disposition"], "fulfilled")
+
     def test_an_acknowledged_answer_returns_normally(self):
         self.advance(self.await_decision("one"))
         acknowledged = complete(decisions="Q1 answered: keep the existing plain output format "

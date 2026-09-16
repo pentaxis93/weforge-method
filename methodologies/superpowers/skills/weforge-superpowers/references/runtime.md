@@ -157,14 +157,24 @@ produce a valid result:
 
 Supplied answers are preserved until a valid associated checkpoint acknowledges
 them. Acknowledgement is checked in the block's `Decisions` (or `Answers`) field,
-and **one line or list item** there must carry all three of: the question ID as a
-whole token, the answer's own text, and its supplied source. Write them together:
+where **exactly one line — or one bullet item — must carry all three** of: the
+question ID as a whole token, the answer's own text, and its supplied source.
+Write each acknowledgement on its own single line:
 
     Decisions: Q1 answered: keep the existing plain output format (source: caller)
 
-Spreading them across separate decisions does not count, because one decision
-must not borrow another's wording. Neither does re-stating the still-open
-question, nor naming the ID and source without the answer. Once the runner
+or as one bullet item per question:
+
+    Decisions:
+      - Q1 answered: keep the existing plain output format (source: caller)
+      - Q2 answered: defer the table layout (source: operator)
+
+Lines are never joined for this check, so an acknowledgement wrapped or split
+across two lines is refused rather than accepted. Keep each one on a single line,
+even a long one. Spreading the ID, answer and source across separate decisions
+does not count, because one decision must not borrow another's wording. Neither
+does re-stating the still-open question, nor naming the ID and source without the
+answer. Once the runner
 accepts a result it clears that run's pending answers, and it parses no Markdown,
 so this checkpoint field is the only place the answer is durably recorded: a
 failed process must never silently consume one. `await-decision` carries its

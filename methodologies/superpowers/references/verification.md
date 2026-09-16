@@ -434,12 +434,14 @@ wave-1 defect was resolved at its central decision. Non-PASS sessions:
   review coverage before requesting review.
 - `228e1ec`: check-selection guidance applies to planning as well as implementation
   (found by scoped review of `87a2ba1`).
-- `8880ebd`: converge stops at an earlier endpoint the request or carried objective
-  context records; loading it for a narrower request does not widen authority.
+- `8880ebd`, revised by `126c5e4` after final review: converge honors an earlier
+  endpoint set by the current request; a bare direct invocation is itself the
+  request setting verified integration, while composed or narrower use keeps the
+  carried endpoint and does not widen authority.
 
 ### Qualification limits
 
-- `8880ebd` and `228e1ec` were not behaviorally re-run; the wave-2 endpoint failure
+- `8880ebd`/`126c5e4` and `228e1ec` were not behaviorally re-run; the wave-2 endpoint failure
   is repaired in text only, and one run cannot attribute it to the repair or to
   model variance.
 - One session per variant and harness, one rerun per repaired case: observed

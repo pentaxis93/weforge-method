@@ -25,12 +25,13 @@ and process observation, native Codex and Claude Code CLIs, Markdown skills,
 The [roadmap](../roadmap.md) owns stage and acceptance state.
 
 **Status reconciled, 2026-09-16:** Implemented on `workflow`; the independent
-review of `1294667..72793e2` and subsequent fix wave are recorded. Acceptance of
-the changed substance and interactions remains for converge; no later covering
-review was found. Integration, installation and delivery are unstarted. The
-2026-09-15 planning-only scope below is historical; the current documentation
-session changes no implementation. See the
-[current implementation record](#implementation-record-2026-09-16) and
+review of `1294667..72793e2`, subsequent fix wave and read-only Opus re-review of
+`72793e2..6d29e0f` are recorded. The later documentation range
+`6d29e0f..802fa9e` and preparation repairs, including their interactions, remain
+for converge review. Converge covers preparation, review, Radicle publication and
+verified integration; it grants no delivery authority. Integration, installation
+and delivery remain unstarted. The 2026-09-15 planning scope below is historical.
+See the [current implementation record](#implementation-record-2026-09-16) and
 [owning checkpoint](../roadmap.md#wm-6-implementation-checkpoint-2026-09-16).
 
 ## Requirements and existing evidence
@@ -489,10 +490,11 @@ live-model trials are not strictly reproducible).
   checks; obtain independent review of `1294667..72793e2` and record its findings
   and subsequent repairs. The 2026-09-16 record below preserves the evidence and
   qualifications; these are historical check runs, not fresh checks by planning.
-- [ ] During converge, obtain acceptance covering the material post-review fixes
-  and interactions, settle the recorded Codex qualification deviation, and run
-  fresh relevant checks on the settled contribution. Update the owning record;
-  keep integration/delivery incomplete until separately verified.
+- [ ] During converge, review `6d29e0f..802fa9e` and the preparation repairs with
+  their interactions, retaining the fix-wave re-review coverage and recorded Codex
+  qualification deviation. Preparation checks pass as recorded below; renew
+  affected checks after further changes. Record verified integration separately
+  from delivery.
 
 ## Acceptance mapping and test rationale
 
@@ -573,11 +575,19 @@ handling, clarified fixed-assignment continuation and corrected evidence/guard
 claims. Its report records 297 passing runtime tests (289 before the wave),
 method/harness checks and `git diff --check`. Source and covering tests are
 present. Later documentation commits `5bef123` and `e9c1027` qualify the socket
-remedy evidence and describe the live-trial method accurately. No independent
-review accepting the post-review substance and its interactions was found;
-condition 6's final acceptance remains for converge, which can reuse unchanged
-coverage. The earlier roadmap's unqualified “Met” assessment is superseded by
-this dated reconciliation.
+remedy evidence and describe the live-trial method accurately. A read-only Opus
+subagent (`ae5ea9d324781f6cd`) re-reviewed `72793e2..6d29e0f`: “All items addressed
+or correctly refused, no new Critical/Important breakage. This branch is ready
+for integration.” Only the controller's summary in the untracked `progress.md`
+survives; the roadmap preserves that provenance and its four Minor findings.
+Preparation corrects question-refusal timing, replaces the adapter import regex
+with an AST guard, and checks bridge commands through public argparse parsing;
+the third Ctrl-C window remains explicitly deferred. `6d29e0f..802fa9e` and these
+preparation repairs still need converge review, including their interactions.
+Fresh converge preparation checks passed: 297 runtime tests in 56.695s (`OK`),
+the method and Codex harness checks, and `git diff --check`. The roadmap records
+AST guard and parser validation evidence. Final acceptance and integration remain
+pending.
 
 Preserved qualifications and dispositions:
 

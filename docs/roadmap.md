@@ -33,9 +33,9 @@ remain subordinate.
   Radicle patch `b3d00cf`; see the
   [integration record](#wm-5-integration-2026-09-15).
 - Checkpoint: WM-6 is implemented on `workflow`, not integrated. Its initial
-  whole-branch review and later fixes are recorded; acceptance of uncovered
-  repairs and interactions remains for converge. See the
-  [reconciled checkpoint](#wm-6-implementation-checkpoint-2026-09-16) and
+  whole-branch review, fixes and Opus re-review are recorded; later documentation
+  and preparation repairs with their interactions remain for converge review. See
+  the [reconciled checkpoint](#wm-6-implementation-checkpoint-2026-09-16) and
   [plan](plans/WM-6.md).
 - Checkpoint: WM-8 planning is ready; implementation, qualification, integration
   and delivery are unstarted. See the [selection and requirements](#selected-unit-wm-8--revised-skills-before-runtime-delivery)
@@ -45,14 +45,13 @@ remain subordinate.
   runtime, both adapters and multi-unit delivery lifecycle; it remains future
   scope requiring selection/decomposition. The intermediate skills release uses
   the [existing delivery procedure](delivery.md#existing-skill-profile-procedure).
-- Last request scope, 2026-09-16: update and commit specification, roadmap and
-  planning/delivery documents only. No skill definitions, runtime code, consumer
-  pins or installed profiles change. Named future converge/orchestrate handoffs
-  do not expand this session's endpoint.
-- Next action: **`$converge WM-6`** (Codex), or `/converge WM-6` (Claude).
-  Verify integration after settling preparation and uncovered review work; only
-  then is `$orchestrate WM-8` actionable. This session performs no integration
-  or delivery.
+- Last request scope, 2026-09-16: `/converge WM-6` — prepare, review, publish
+  and integrate WM-6 through Radicle with verified integration. Converge grants
+  no delivery authority. No Babbie/delivery or WM-7/WM-8 implementation; the Codex
+  `network_access` capability remains deferred to WM-7.
+- Next action: continue **`$converge WM-6`** (Codex), or `/converge WM-6`
+  (Claude), through review, publication and verified integration. Only then is
+  `$orchestrate WM-8` actionable.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -104,7 +103,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
 | WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivery in WM-8 and installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
-| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | implemented on `workflow`; not integrated, installed or delivered | initial review obtained; post-review substance/interactions need acceptance in converge; Codex returns qualified only under `danger-full-access`, assignments remain fixed | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
+| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | implemented on `workflow`; not integrated, installed or delivered | initial review and fix-wave re-review obtained; later documentation and preparation repairs need converge review; Codex returns qualified only under `danger-full-access`, assignments remain fixed | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; verified WM-6 integration before implementation | planning ready; implementation, qualification, integration and delivery unstarted | finish and integrate WM-6 | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | future; needs selection/decomposition after WM-8 delivery | accepted runtime/adapters, WM-8 delivery and remaining installed-lifecycle work | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
@@ -388,12 +387,14 @@ that handoff. WM-7 remains at outcome level, now sequenced after WM-8 delivery.
 `/orchestrate WM-6` ran with a Claude Code controller (runtime `claude-opus-5[1m]`)
 over four tasks: the runner core, the peer Codex and Claude lifecycle adapters,
 the method boundary, and this source-local qualification. An independent
-whole-branch review and one fix wave followed it. At this documentation
-reconciliation on 2026-09-16, `workflow:e9c1027` carried 33 commits above local
-and Radicle-tracking `main:1294667`, from planning commit `f4248fa` through
-`e9c1027`. This replaces the earlier checkpoint's stale 31-commit count. WM-6 is
-**implemented**; it is not integrated, installed or delivered. Acceptance of
-uncovered post-review substance and interactions remains for converge.
+whole-branch review, one fix wave and an Opus re-review followed it. The earlier
+documentation reconciliation at `workflow:e9c1027` counted 33 commits above
+`main:1294667`, from planning commit `f4248fa` through `e9c1027`; the fix-wave
+checkpoint `6d29e0f` counted 31. Converge preparation starts from `workflow:802fa9e`,
+34 commits above local `main:1294667`, with the repairs below uncommitted. WM-6 is
+**implemented**; it is not integrated, installed or delivered. The documentation
+range `6d29e0f..802fa9e` and these preparation repairs, including their interactions,
+remain for converge review.
 
 Implemented: `bin/weforge-run` with `runtime/` (protocol validation, read-only
 inspection, ownership locks and barriers, supervision, stop, finite limits,
@@ -402,8 +403,8 @@ at `harnesses/{codex,claude}/lifecycle.py` behind a fixed mapping, and the metho
 boundary — `references/runtime.md`, `runtime_bridge.py`, the adapted policy,
 advance-state, orchestrate, progress and codex-worker definitions, and the payload
 checks. The fix-wave report records 297 passing runtime tests (289 before repairs).
-This planning session inspected source and evidence; it did not rerun runtime
-qualification or certify the repaired contribution for integration.
+Converge preparation adds the bounded repairs below. Live CLI qualification
+remains the recorded trial evidence; fresh deterministic checks are recorded below.
 
 Qualification against the real CLIs (Codex `codex-cli 0.154.0` on ChatGPT login,
 Claude Code `2.1.273`, Python 3.14.7): 20 coordinator invocations through the
@@ -430,29 +431,54 @@ deterministic suite is the reproducible part.
 | 3 uncertain effects and bounded recovery | Met: a stop-terminated attempt's stored result refused, its single reconciliation run on the other backend, effects verified by readback with no retry, and a published target read back byte-identical without republication. A failed reconciliation ending a run unresolved was not exercised with a real CLI. |
 | 4 actual peer CLI qualification | Met: both chains, all five roles per backend, backend replacement and the saved decision, with versions, requested and exposed settings and artifacts recorded. |
 | 5 cold read-only inspection | Met: no creation or mutation in success, decision, interruption, limit, ownership and no-runtime cases, and cold discovery through `git rev-parse --absolute-git-dir` with no remembered path. The stale-`next_action` defect is repaired — once every barrier a body recorded is settled, `inspect` derives the next action and command from the records instead of replaying stored text, under a covering test. |
-| 6 checks and substantive review | Initial review obtained for `1294667..72793e2` (25 commits, 41 files): **ready to merge with fixes**, no Critical, five Important. The fix wave reports passing method/harness/runtime checks and `git diff --check`; source and covering tests are present. No later independent acceptance of the repaired substance/interactions was found. Final acceptance remains for converge; the earlier unqualified “Met” assessment is superseded by this 2026-09-16 reconciliation. |
+| 6 checks and substantive review | Initial review obtained for `1294667..72793e2` (25 commits, 41 files): **ready to merge with fixes**, no Critical, five Important. The fix wave reports passing method/harness/runtime checks and `git diff --check`; source and covering tests are present. The read-only Opus re-review of `72793e2..6d29e0f` reported all items addressed or correctly refused, no new Critical/Important breakage, and readiness for integration, with four Minors carried to preparation below. `6d29e0f..802fa9e` and these preparation repairs remain for converge review; final acceptance and integration are not claimed. |
 
 Review findings and their disposition. The review file
 (`.superpowers/sdd/WM-6/final-review.md`) is untracked local evidence, so its
 verdict and findings are summarized here rather than relied on by path. It is an
 independent read-only whole-branch review; its retained report does not name the
 reviewer's model/session, and it explicitly did not rerun the runtime suite.
-The fix-wave report and Git range `72793e2..6d29e0f` establish subsequent repairs;
-`5bef123` and `e9c1027` refine the evidence wording. A stored diff alone is not a
-review accepting those repairs. Converge must review uncovered behavior and
-interactions, reusing applicable coverage of the earlier range. Four of
-its five Important findings are repaired on this branch: `inspect`'s stale
+The fix-wave report and Git range `72793e2..6d29e0f` establish subsequent repairs.
+A read-only Opus subagent (`ae5ea9d324781f6cd`) re-reviewed that range and reported:
+“All items addressed or correctly refused, no new Critical/Important breakage.
+This branch is ready for integration.” Its report survives only as the controller's
+summary headed “FIX-WAVE RE-REVIEW COMPLETE” in the untracked
+`.superpowers/sdd/WM-6/progress.md`. That summary reports inspection of the
+physical socket-probe artifacts and mutation checks of the two new stop tests.
+Later commits `5bef123` and `e9c1027` refine evidence wording, and `802fa9e` adds
+planning/documentation changes. That `6d29e0f..802fa9e` range and these preparation
+repairs remain for converge's review of uncovered substance and interactions,
+reusing applicable earlier coverage. Four of the initial review's five Important
+findings are repaired on this branch: `inspect`'s stale
 `next_action` (condition 5 above); the accepted saved-question fields, now
 documented in `references/runtime.md` and validated locally by the bridge, which
 names the advance-state term a coordinator used instead of the accepted one;
 automatic continuation's fixed scope, now stated in both `runtime/README.md` and
 `references/runtime.md`; and Ctrl-C, which now detaches the front-end with the
-exact stop command instead of blocking on the reap for a whole segment or
-escaping as a traceback. Seven smaller corrections accompany them: the stop
-wording, a fence-aware scan for the advance block, both adapter READMEs'
+exact stop command instead of blocking on the reap for a whole segment. The
+remaining signal window is deferred below. Seven smaller corrections accompany
+them: the stop wording, a fence-aware scan for the advance block, both adapter READMEs'
 overstated probe sentence, the payload check's subcommand assertion, the adapter
 import guard, an untested macOS claim, and the two missing tests for worker
 launch and native reservation refused after a stop.
+
+The re-review's four Minor findings are dispositioned in this preparation:
+
+- Question-refusal timing: corrected `references/runtime.md` and the
+  `validate_question` docstring. The coordinator already wrote the checkpoint;
+  question validation precedes invocation verification, record reading and result
+  exchange. The bridge never writes the record.
+- Adapter import guard: replaced the line regex with AST inspection of imported
+  module and name components. Synthetic imports cover `from runtime import
+  recovery`, multiline imports, aliases and dotted paths for all four forbidden
+  components; comments, strings and harmless aliases do not trigger it.
+- Third Ctrl-C after handler restoration and before front-end exit: deferred.
+  `detach()` returns to CLI result emission, so leaving SIGINT ignored changes
+  caller signal state beyond this function; a fix needs an exit-lifecycle boundary
+  and a covering signal test. Supervisor behavior is unchanged.
+- Private argparse internals: replaced `_actions`/`_SubParsersAction` inspection
+  with `parse_args` on valid command lines for `submit`, `verify` and `preflight`.
+  This checks the actual public parser without executing bridge commands.
 
 **The fifth Important finding — the control socket — is not repaired, and the
 review's diagnosis of it was wrong.** The review attributed Codex
@@ -468,13 +494,15 @@ this remedy is a recorded observation rather than something a later reader can
 re-check, and the refutation above does not rest on it. The refusal is the
 sandbox's restriction on AF_UNIX socket syscalls, so relocating the socket would
 have changed nothing and was not done; no runner code was changed for it. The
-configuration that appears to work cannot be expressed today, because the Codex adapter's permission surface is `sandbox`,
-`approval`, `skip_git_repo_check` and `add_dir`. **A Codex runtime return is
-therefore still qualified only under `danger-full-access`**, a known deviation
+configuration cannot currently be expressed by the Codex adapter's permission
+surface: `sandbox`, `approval`, `skip_git_repo_check` and `add_dir`. **A Codex
+runtime return is therefore still qualified only under `danger-full-access`**, a known deviation
 from the plan's own rule that an inaccessible protocol is an explicit unsupported
-configuration rather than a reason to broaden access. Adding `network_access` to
-that surface is the smallest change that would end the deviation and belongs to
-WM-7 with its own qualification. The probe evidence is indexed in
+configuration rather than a reason to broaden access. The user deferred adding
+`network_access` to WM-7 with captured invocation settings and fresh qualification.
+It is a candidate remedy, not proof of a full runtime return; if the re-probe
+refutes that setting, revisit the return channel rather than the socket location.
+The probe evidence is indexed in
 [qualification notes](../runtime/checks/qualification.md).
 
 **Known limit of the unit: automatic continuation does not narrow the
@@ -498,19 +526,32 @@ totality test not asserting the CLI's exit-5 path; a near-zero remaining
 allowance still launching; `execute()` skipping `_charge_remainder` when the
 control socket fails to start; `try_lock` duplicated across two test modules;
 roughly eighty duplicated adapter permission lines; and the missing
-abandoned-candidate note on `read_record` and `read_questions` refusals. Every
-observed failure still failed toward refusal — no result was stored that its
-record does not support.
+abandoned-candidate note on `read_record` and `read_questions` refusals; the third
+Ctrl-C window between SIGINT-handler restoration and front-end exit; and the
+fork-to-handler-install signal gap noted in the controller ledger. The historical
+fix-wave report records refusal rather than unsupported result storage; the signal
+windows can still escape the documented CLI exit contract.
+
+Fresh converge preparation checks passed on the prepared working tree:
+`python3 -m unittest discover -s runtime/checks -p 'test_*.py'` reported
+`Ran 297 tests in 56.695s` and `OK`; the method check passed (8 definitions,
+57 local links, 4 policy payload files and Codex harness/resolver checks);
+the standalone Codex harness check passed (1 skill, 6 links); and
+`git diff --check` passed. In-test synthetic imports exercise the AST guard,
+including `from runtime import recovery` and multiline imports. In-memory parser
+mutations confirmed that removing each required subcommand makes the public-API
+check reject it; no mutations remain in source.
 
 Not performed, deliberately: no Babbie change, repinning, profile installation or
 delivery, so Babbie's `tests/run` is not applicable; installed runtime discovery and the
 multi-unit delivery journey remain WM-7. Only Linux with a local filesystem is
 supported. The per-case assessment was made by the implementing agent, which is
 weaker than WM-5's independent assessor; the independent whole-branch review
-supplies additional artifact assessment within its original range, not acceptance
-of later repairs. After WM-6 integration, WM-8 implements and delivers the revised
-skills; WM-7 retains installed-runtime qualification. Next: `/converge WM-6` (Claude) or
-`$converge WM-6` (Codex).
+and fix-wave re-review supply additional artifact assessment within their
+recorded ranges. The later documentation and preparation repairs remain uncovered.
+After WM-6 integration, WM-8 implements and delivers the revised skills;
+WM-7 retains installed-runtime qualification. Next: continue `/converge WM-6`
+(Claude) or `$converge WM-6` (Codex) through review and verified integration.
 
 <a id="selected-unit-wm-5--bounded-objective-orchestration"></a>
 

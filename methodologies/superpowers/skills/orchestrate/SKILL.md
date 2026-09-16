@@ -86,17 +86,24 @@ Reconcile existing source, Git and review evidence after interruption. If select
 or an actionable plan is missing, use scope or plan-work respectively. For an
 authorized small change those checkpoints can be short entries in the existing
 record and continue within the request or active assignment's return condition.
+Honor a planning-only or earlier endpoint before implementation.
 
 Implement or resume one selected unit using the applicable upstream execution
 skill. Pass required outcomes and supplied constraints separately from current
 design choices into worker and review briefs. Validate changed behavior and
 concrete risks using the policy's proportionality rules. Preserve the authoritative
 record and linked plans when upstream removes a disposable task workspace.
-Record implementation commits, check evidence, remaining blockers and the next
-action (integration: `/converge <unit-id>` in Claude, `$converge <unit-id>` in Codex).
-Implementation completion does not mean integration or delivery. Continue into
-converge only within existing authority and the active return condition. Direct
-implementation does not grant delivery authority.
+A worker's completion report is input to the controller's verification of the
+assignment's return condition. Finish necessary authorized local repairs, checks,
+documentation and commits; apply
+[converge's coverage rules](../converge/SKILL.md#review-the-settled-contribution)
+to independent review of changed substance and interactions, reusing valid
+coverage instead of imposing fixed rounds or automatic re-review. Reconcile the
+checkpoint and affected plan with commits, findings, check evidence and remaining
+blockers. Name the first unfinished stage as the next action (integration uses
+`/converge <unit-id>` in Claude, `$converge <unit-id>` in Codex). Continue into
+converge only within existing authority and the return condition. Implementation
+does not establish integration or grant delivery authority.
 
 **REQUIRED SUB-SKILL:** Use superpowers:using-superpowers, including its
 platform adaptation. Let the applicable upstream skills determine the workflow
@@ -173,5 +180,5 @@ requested integration.
 Use the companion [reshape skill](../reshape/SKILL.md) when selected work needs
 to become a complete, coherent expression of its purpose. It assesses source,
 architecture, tests, documentation and unpublished history together. It can
-prepare work standalone; `/converge` invokes it with established context before
-review and after repairs.
+prepare work standalone; converge composes it under its preparation and
+review-coverage rules.

@@ -24,8 +24,9 @@ complete necessary coupled omissions without bringing deferred product outcomes
 into finishing. Preserve the record's decomposition, current state and discovery
 when consolidating material. Detailed plans may be reshaped into a maintained
 form, but upstream task-workspace cleanup must not erase durable project state.
-Record preparation evidence/blockers for this unit without claiming integration
-or shipment. An independently selected contribution may establish these facts
+Reconcile current summary, unit table and plan through the shared state contract,
+retaining dated evidence and limits without claiming integration or shipment.
+An independently selected contribution may establish these facts
 through the policy's existing-record-first discovery before preparation.
 
 When composed in an advance, preserve its context, assignment and return condition
@@ -71,8 +72,10 @@ needs that repair to be complete.
 Determine whether the result is correct, complete, clear, well-factored and as
 simple as its purpose permits. Add, remove, rewrite or restructure source and
 documentation when that improves the selected work. Resolve routine in-scope
-improvements without another approval. Save a question for the decision participant
-when evidence calls for changed intent or expansion beyond the selected work.
+improvements, checks, documentation and authorized commits before handoff. A
+planning-only assignment ends with its plan, before those implementation effects.
+Save the specific decision for changed intent or expanded scope; complete
+independent authorized preparation while dependent work remains unsettled.
 
 Inspect responsibility boundaries, state ownership, dependencies and failure
 recovery. A timer repeatedly repairing permissions, cleanup compensating for
@@ -154,7 +157,9 @@ meaningful boundaries, and identify unresolved findings or assessment limits.
 Confirm unrelated work is intact. With unchanged purpose, constraints and
 evidence, a repeat invocation on settled work makes no further edits.
 
-When called by `/converge`, return the settled work and equivalence evidence to
-its existing review-coverage rules. Substantive changes need coverage; proven
-equivalent history reconstruction can reuse it. Do not add another review
-lifecycle or publish from standalone `/reshape`.
+Apply [converge's review-coverage rules](../converge/SKILL.md#review-the-settled-contribution)
+to the settled work: independent review covers changed substance and interactions;
+metadata edits and proven equivalent reconstruction reuse valid coverage. Return
+the range, coverage and equivalence evidence to the caller, naming any uncovered
+work. Standalone reshape grants neither patch acceptance nor publication; this
+adds no separate review lifecycle.

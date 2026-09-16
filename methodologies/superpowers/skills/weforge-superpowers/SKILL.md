@@ -70,9 +70,17 @@ new harnesses and release matrices need justification against this outcome.
 Suitable inspection or focused manual checks can verify reversible changes;
 there is no compulsory new-test or artificial-failure quota. Meaningful tests,
 fresh evidence and substantive review remain required where behavior/risk needs
-them. Orchestrate owns feedback on revisable architecture. Converge owns
-finishing authorization and review timing. Ceremony scales; existing decisions
-and authority carry forward.
+them. Orchestrate owns feedback on revisable architecture. Converge's
+[review-coverage rules](../converge/SKILL.md#review-the-settled-contribution)
+govern substance, interactions and proven equivalence across preparation and
+repairs; passing tests do not replace independent review.
+
+Complete necessary authorized local repairs, checks, documentation, checkpoints
+and commits within the request's return condition. Honor earlier endpoints,
+including planning-only. Reuse supplied publication, integration and delivery
+authority without a finishing menu. Missing authority, unsettled decisions,
+verification failures and concrete conflicts stop only dependent actions;
+finish independent authorized work within the assignment before returning.
 
 ## 4. Discover durable state
 
@@ -104,8 +112,9 @@ identities and submit the read-back return through the
 [runtime bridge](references/runtime.md#the-bridge).
 Keep the record and necessary supporting plans through upstream cleanup; they
 are not disposable task workspaces. Reshape may improve their maintained form
-without losing state or discovery. After interruption reconcile recorded claims
-with actual source, Git, review, integration and delivery evidence before resuming.
-Preserve prior decisions, authorization and valid evidence. Distinguish planned,
+without losing state or discovery. Reconcile the current summary, unit table and
+subordinate plan with source, Git, checks, review, integration and delivery evidence
+when checkpointing and after interruption. Preserve dated decisions, authorization,
+valid coverage and qualification limits. Distinguish planned,
 implemented, integrated and shipped; a passing branch test or local merge alone
 does not establish the later milestones. Record blockers and the exact next action.

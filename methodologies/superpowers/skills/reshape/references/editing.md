@@ -47,6 +47,11 @@ Documentation is part of the implementation. Add missing setup, examples,
 operating procedures, design rationale and qualification alongside the source
 whose use depends on them. Documentation should describe the resulting system,
 not the sequence of agents, tasks and review rounds that happened to produce it.
+For durable work state, reconcile current summary/table/plan and handoffs under
+the [advance state contract](../../weforge-superpowers/references/advance-state.md).
+Keep dated review ranges, provenance, findings, checks and qualification limits
+where later decisions depend on them; general rationale does not replace that
+evidence. Identify later uncovered repairs separately from retained coverage.
 
 Authorship and valid `Signed-off-by`, `Co-authored-by` and other required trailers
 are lasting information. Carry them with the changes they describe. Reassess
@@ -124,7 +129,11 @@ cannot prove that an intermediate commit works or contains no obsolete record.
 correspondence. It normally ignores merges; inspect them explicitly (or use
 supported merge-diff options) and inspect parentless history directly. Its
 heuristic matching and human-readable output are comparison evidence rather than
-proof of semantic equivalence.
+proof of semantic equivalence. Record old/new base/head correspondence and the
+evidence supporting reuse under
+[converge's coverage rules](../../converge/SKILL.md#review-the-settled-contribution).
+Review uncovered substance and its interactions; changed SHAs alone do not call
+for another review.
 
 ## Source basis
 

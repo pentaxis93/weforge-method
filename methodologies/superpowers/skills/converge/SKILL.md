@@ -27,7 +27,9 @@ When composed in an advance, preserve its context, assignment and return conditi
 checkpoint consequential preparation, review, repair and integration through the
 policy's shared state contract. Keep this practice's review/repair lifecycle.
 Standalone converge retains its integration boundary and proportionate state.
-Observe conflicts before writing in either mode.
+Observe conflicts before writing in either mode. Reconcile current summary,
+unit table and subordinate plan at checkpoints, preserving dated review coverage,
+findings, checks and limits through the shared state contract.
 
 After verified integration, update the unit's integration checkpoint with target,
 commit, patch/revision or project-equivalent publication evidence and checks.
@@ -93,16 +95,17 @@ is reusable when its coverage and evidence still apply.
 Verify findings before acting. Apply justified repairs using the adapter, rerun
 covering checks, and explain disagreements with evidence. If repairs materially
 change the contribution, review the affected substance **and its interactions**
-again. One well-placed review is the aim, never a cap that leaves substantive
-changes unreviewed. Resolve acceptance-blocking findings before proceeding.
+again, retaining applicable coverage for unchanged parts. Review ends when the
+settled contribution has covering evidence and no acceptance-blocking finding;
+neither a fixed round cap nor an automatic extra round determines readiness.
 Architectural edits are substantive and require covering checks and review of
 the changed behavior and its interactions before acceptance.
 
-After justified repairs, use `/reshape` with the same established purpose,
-constraints and selection to fold them into the appropriate unpublished commits,
-repeat its complete assessment and recheck the settled contribution before
-publication. Apply the equivalence and review-coverage rules below to the
-resulting range; review any uncovered substance and interactions.
+When repairs leave preparation unfinished, use `/reshape` with the same purpose,
+constraints and selection to finish source, explanation and appropriate unpublished
+commits. Assess the settled contribution and run covering checks before publication.
+Apply the equivalence and review-coverage rules below to the resulting range;
+review any uncovered substance and interactions.
 
 Metadata edits and demonstrably content-preserving history changes do not
 trigger another review. For rewritten SHAs, compare old/new ranges and trees,
@@ -140,7 +143,10 @@ is uncovered.
    worktree and its checked-out branch, unrelated work, and all unmerged work;
    directory naming alone does not establish ownership. Never force cleanup.
 
-Stop on an actual unresolved decision, failed prerequisite or verification
-failure. Report the concrete patch/revision, Git state, completed checks and
+Complete necessary authorized local preparation, repairs, checks, documentation,
+checkpoints and commits within the return condition. Missing publication or
+integration authority, unresolved decisions, concrete conflicts and failed
+verification stop their dependent actions; finish independent authorized work.
+Report the concrete patch/revision, Git state, completed checks and
 what is needed to resume; retain recoverable work. On success, report the patch,
 integrated commit, checks and cleanup performed or intentionally preserved.

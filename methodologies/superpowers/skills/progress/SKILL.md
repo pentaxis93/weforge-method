@@ -13,8 +13,10 @@ that create files, even outside the repository; suppressing bytecode does not
 make them read-only. Do not perform the policy's record replacement procedure.
 
 Inspect enough source/Git/review/delivery evidence to distinguish recorded status
-from observed facts. Report any mismatch after interruption; do not repair it in
-this command. If no authoritative record exists, report that and point to scope.
+from observed facts, including the current summary, unit table and subordinate
+plan. Report stale or conflicting claims and later uncovered repairs separately
+from dated review/check coverage and qualification limits; do not repair them.
+If no authoritative record exists, report that and point to scope.
 Do not invent completion from a plan checkbox, passing branch test or absent diff.
 
 Report concisely:
@@ -30,9 +32,10 @@ Report concisely:
 - Saved questions with IDs, context, dependent work and received answers.
 - Known coordinator/worker observations, conflicts and uncertain effects. Report
   the limits of exposed status; no global process inventory is required.
-- Blockers and remaining dependency, verification or delivery work.
-- One exact manual next action for the active harness, including unit or known
-  target, required decision answer or bounded recovery observation.
+- Blockers and remaining dependency, verification or delivery work, with the
+  actionable plan link and prerequisite for the first unfinished stage.
+- One exact next command for the active harness, including unit or known target;
+  name any required decision answer or bounded recovery observation before it.
 
 For an objective advance, interpret the checkpoint using the policy's
 [advance state contract](../weforge-superpowers/references/advance-state.md#objective-context).

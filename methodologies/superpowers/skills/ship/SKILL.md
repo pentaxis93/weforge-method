@@ -29,8 +29,12 @@ Use the project's established procedure for tags/packages/deployment/consumer
 installation as applicable. Do not invent a release platform, version convention,
 matrix or production target. Save a question for the decision participant when
 neither request nor maintained project material settles the target or delivery
-decision; continue only independent inspection until answered. Do not perform
-unrelated deliveries.
+decision. Within the assignment, finish independent authorized local release
+preparation: necessary repairs, artifacts, checks, documentation and commits.
+Name the exact dependent action and missing authority, decision, failed check or
+concrete conflict before returning. A composed ship practice inherits authority;
+it cannot supply missing publication permission. Honor earlier return conditions,
+including planning-only, and keep unrelated deliveries outside the request.
 
 ## Deliver and verify
 
@@ -57,11 +61,14 @@ source/integrated revisions, target, artifacts or publication links, delivery
 result, verification evidence and remaining blockers. Mark the release and its
 included units shipped only after target verification. Record the result for each
 target separately when a project actually has more than one; do not infer that
-one target's success proves another's.
+one target's success proves another's. For skill/runtime distributions, distinguish
+source checks, consumer integration, installed skill payloads and installed runtime
+evidence; delivering skills does not establish runtime installation or qualification.
 
-Keep planning, implementation and integration history intact. End with the
-verified release/target, evidence and one exact next command: progress if the
-requested delivery is complete, scope for the next selected outcome, or the
+Reconcile current summary, unit table and affected plan with the delivery evidence,
+retaining dated planning, implementation, integration and qualification history.
+End with the verified release/target, evidence and one exact next command: progress
+if the requested delivery is complete, scope for the next selected outcome, or the
 specific resume command and blocker if delivery remains unfinished.
 In an advance, return this evidence and next action to its assigned condition;
 do not invoke the outer coordinator or start another release from a handoff.

@@ -107,11 +107,20 @@ existing records need no retroactive receipt. Standalone state can remain inline
 without these invocation fields. A direct practice encountering an unfinished
 advance reconciles it before writing; it does not silently assume its authority.
 
-Before replacing a checkpoint or removing a subordinate workspace, retain in the
-owning record or a maintained linked file the covered base/head, reviewer
-provenance, verdict/findings and check evidence needed for reuse by the next
-invocation. A predecessor ID or worker/reviewer session handle alone is not
-durable evidence. No runner ledger or raw transcript is required.
+At each checkpoint, reconcile the current summary, unit table and affected
+subordinate plan with the same observed facts. Replace obsolete present-tense
+status and handoffs; date retained historical claims rather than presenting old
+qualification as current. Keep the plan link, unresolved dependencies and one
+exact next action discoverable to a fresh reader. This updates existing prose,
+not the checkpoint fields or runtime contract.
+
+Before replacement or subordinate-workspace cleanup, retain in the owning record
+or maintained linked evidence the covered base/head, reviewer provenance,
+verdict/findings and their disposition, checks and qualification limits. Separate
+valid coverage from later uncovered repairs and interactions using
+[converge's coverage rules](../../converge/SKILL.md#review-the-settled-contribution).
+A predecessor ID or session handle alone is not durable evidence. No runner
+ledger or raw transcript is required.
 
 ## Replace and read back
 
@@ -138,7 +147,8 @@ Stop the sequence on any command failure; report it and reconcile before retryin
    A matching marker alone does not prove the assignment ran: inspect phase and
    evidence. For an initial record, observe its absence and prepare the policy's
    fallback; no source snapshot or retroactive checkpoint is required.
-2. Write linked evidence first. Prepare the complete replacement in a sibling
+2. Write linked evidence and reconciled subordinate state first. Prepare the
+   complete replacement in a sibling
    temporary file on the same filesystem, preserving all unrelated content,
    other units and necessary decision/evidence links. For an existing record:
 

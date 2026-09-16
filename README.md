@@ -63,8 +63,8 @@ may expose methodology selection and guided progression; this repository does
 not implement that interface.
 
 Consumers install a selected, pinned revision. Babbie Ops currently uses a Git
-submodule and its `host skills` installer; its WM-7 consumer change adds
-`host method` to place the declared runtime distribution with the skills. That is
+submodule and its `host method` installer, which places the declared runtime
+distribution with the skills (`host skills` places skills only). That is
 a replaceable consumer choice, not part of the methodology architecture. Delivery
 is [staged](docs/delivery.md#staged-upgrade), which records current WM-7 state.
 

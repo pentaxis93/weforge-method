@@ -24,8 +24,8 @@ unittest/process fixtures and Babbie's contract suite.
 The [roadmap](../roadmap.md) owns cross-repository state and authority.
 
 **Status, 2026-09-16:** Tasks 1–3 and Task 4's delivery/qualification method are
-implemented and reviewed on `workflow` (`f03c25f..065e377`) and Babbie
-`wm7-runtime` (`5fb057c..b1fc8cf`), unintegrated. Task 4's live placement,
+integrated: method `main` `49843e5` (patch `e77a3b3`) and Babbie `main`
+`824bf02` (patch `7c9dc6e`) pinning it. Task 4's live placement,
 installed discovery, fixture journey and installed gap trials remain. The
 [roadmap checkpoint](../roadmap.md#wm-7-implementation-checkpoint-2026-09-16)
 owns evidence, limits and the next action.

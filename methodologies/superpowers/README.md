@@ -11,9 +11,9 @@ pinned revision. Installed dependencies, including the shared advance
 reference, the runtime reference and its bridge, live inside declared skill
 directories; repository-only `references/` is not an installed dependency. The
 declaration remains eight skills.
-Babbie Ops uses its `vendor/weforge-method` Git submodule and `host skills`;
-its WM-7 consumer change adds `host method` to place these skills with the
-runtime distribution. See [delivery](../../docs/delivery.md#staged-upgrade) for
+Babbie Ops uses its `vendor/weforge-method` Git submodule and `host method`,
+which places these skills with the runtime distribution (`host skills` places
+skills only). See [delivery](../../docs/delivery.md#staged-upgrade) for
 current state.
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
 

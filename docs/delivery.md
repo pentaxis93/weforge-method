@@ -8,8 +8,8 @@ Current coordinated state belongs to this repository's `main:docs/roadmap.md`
 record updates after delivery do not require repinning or reinstalling identical
 skill definitions; record source pin, consumer integration and delivery separately.
 From WM-7 the release also declares an installable `weforge-run` runtime
-distribution; Babbie's WM-7 consumer change adds `host method` to place it with
-the skills (see [WM-7 status](#staged-upgrade)).
+distribution; Babbie's integrated `host method` places it with the skills (see
+[WM-7 status](#staged-upgrade)).
 
 ## Staged upgrade
 
@@ -30,9 +30,10 @@ tasks; the roadmap records their current checkpoint.
   the [skill-profile procedure](#existing-skill-profile-procedure) for both Babbie
   profiles. That release placed skills and their supporting references only; it
   did not install `bin/weforge-run`, `runtime/` or the lifecycle adapters.
-- **WM-7:** the source declares an installable
-  [runtime distribution](../runtime/distribution.json), and Babbie's WM-7
-  consumer change adds `host method` to place it with the skills. Delivery follows the
+- **WM-7:** source `49843e5` (patch `e77a3b3`) declares an installable
+  [runtime distribution](../runtime/distribution.json), and Babbie `824bf02`
+  (patch `7c9dc6e`) pins it and adds `host method` to place it with the skills;
+  both are integrated, not installed. Delivery follows the
   [runtime delivery procedure](#runtime-delivery-procedure) and
   [installed qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7).
   Until the roadmap records separate source, consumer, installed distribution and

@@ -53,7 +53,8 @@ exclusion. Every prerequisite must be a supplied input, bounded observation or
 actual enforcing mechanism; identify the concrete action that depends on it.
 
 If an environment supplies a runtime coordination protocol, use its documented
-entry, including for direct practices. These instructions implement no lock,
+entry, including for direct practices; in this integration that entry is
+[runtime coordination](runtime.md). These instructions implement no lock,
 process termination, automatic continuation or resource accounting. Do not invent
 operational records for a future runner or bypass an existing mechanism.
 
@@ -70,6 +71,10 @@ another invocation. Return at the condition or an earlier decision or blocker.
 
 An explicit objective advance creates a fresh invocation ID, for example
 `wm5-<UTC timestamp>-<random suffix>`, and checkpoint IDs with sequence suffixes.
+Under a supplied runtime the runner issues the run and invocation IDs instead:
+adopt them verbatim and name them in the block as
+[runtime coordination](runtime.md#the-current-advance-block-in-runtime-mode)
+describes.
 IDs associate artifacts, not authenticated participants. An advance whose only
 effect is its returned checkpoint may write it directly after read-only
 inspection; replacement temporaries are part of that checkpoint write.

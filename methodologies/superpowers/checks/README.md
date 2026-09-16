@@ -6,8 +6,22 @@ Run from the repository root:
 python3 methodologies/superpowers/checks/check.py
 ```
 
-This checks declared skill definitions and local references. It does not prove
-instruction following. Babbie owns installation checks and runs its `tests/run`:
+This checks declared skill definitions and local references. It also checks the
+policy's declared payload — `SKILL.md`, the advance-state reference, the runtime
+reference and `runtime_bridge.py` — that the bridge compiles and stays
+independent of the runner package, and that the practices which act under a
+runtime link the runtime reference so it is discoverable from source.
+
+Behavioral coverage of the runtime boundary itself lives with the runner, where
+each case drives the real bridge, a real supervised coordinator and the real
+control socket:
+
+```sh
+python3 -m unittest discover -s runtime/checks -p 'test_*.py'
+```
+
+Neither proves instruction following. Babbie owns installation checks and runs
+its `tests/run`:
 source failure before mutation, pin validation, recursive placement, repeat
 placement and preservation of unrelated skills/upstream plugin content.
 

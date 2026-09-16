@@ -25,6 +25,13 @@ Direct implementation uses the path below. Composed practices inherit the active
 assignment, context and authority, then return to its condition. A handoff names
 the next action; it does not recursively invoke this coordinator.
 
+If the checkout supplies the `weforge-run` runtime for this body, enter through
+its documented
+[runtime coordination](../weforge-superpowers/references/runtime.md) and adopt
+the runner's identities, allowance and bounded recovery. Explicit `--once`
+without runtime participation stays one manual sequential invocation with
+method-generated IDs and a prose return.
+
 ## Advance once
 
 1. Discover accepted spec, supplied scope/constraints, decisions and rationale,
@@ -49,7 +56,9 @@ the next action; it does not recursively invoke this coordinator.
 4. Prepare the selected practice's inputs under the shared
    [assignment bounds](../weforge-superpowers/references/advance-state.md#assignments).
    Record a fresh invocation ID, selected unit, intended advance, scope/exclusions
-   and return condition using the shared checkpoint phase rules. Planning and
+   and return condition using the shared checkpoint phase rules. Under a supplied
+   runtime, adopt the runner-issued run and invocation IDs from the prepared
+   invocation instead of generating one. Planning and
    recovery need no fictitious implementation plan. If discovery needs a new record,
    use the policy's fallback for this initial checkpoint.
 5. Coordinate the selected practices within that assignment. Use the implementation
@@ -64,6 +73,10 @@ the next action; it does not recursively invoke this coordinator.
    `blocked` or `fulfilled`, as defined in the shared contract. A write failure
    reports the failure and last known checkpoint instead of a successful result.
    `continue` returns to the caller for explicit reinvocation; no automatic loop.
+   Under a supplied runtime, submit that read-back return through the
+   [runtime bridge](../weforge-superpowers/references/runtime.md#the-bridge) and
+   let the runner apply the disposition and its single bounded recovery. A
+   refused submission is uncertainty to reconcile, never a successful return.
 
 ## Implement a selected unit
 

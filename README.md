@@ -37,10 +37,14 @@ harness can read it and explicitly invoke `orchestrate --once` again after a
 and exact manual next action without writing or starting work. Callers and
 decision participants are roles, without identity checks.
 
-These are skill instructions for sequential caller coordination. They supply no
-runner, automatic continuation, lock, process termination or enforced resource
+These skill instructions coordinate sequential callers. By themselves they supply
+no runner, automatic continuation, lock, process termination or enforced resource
 accounting. Record replacement and bounded conflict observations do not guarantee
-runtime exclusion or atomic remote effects. See the
+runtime exclusion or atomic remote effects. Where a checkout supplies the
+`weforge-run` runtime, enter through its documented
+[runtime coordination](methodologies/superpowers/skills/weforge-superpowers/references/runtime.md):
+the runner owns exclusion, finite limits, stop and one bounded recovery, while
+the method keeps the record and the meaning of a return. See the
 [integration guide](methodologies/superpowers/README.md) and installed
 [checkpoint contract](methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md)
 for continuation and recovery. Fresh harness qualification and later integration

@@ -7,9 +7,10 @@ upstream nor changes its files.
 
 The declared installation set is [skills.json](skills.json). Consumers place
 each declared directory under `skills/` recursively in both harnesses from a
-pinned revision. Installed dependencies, including the shared advance reference,
-live inside declared skill directories; repository-only `references/` is not an
-installed dependency. The declaration remains eight skills.
+pinned revision. Installed dependencies, including the shared advance
+reference, the runtime reference and its bridge, live inside declared skill
+directories; repository-only `references/` is not an installed dependency. The
+declaration remains eight skills.
 Babbie Ops uses its `vendor/weforge-method` Git submodule and `host skills`.
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
 
@@ -122,7 +123,12 @@ No global process inventory, proof of every writer's absence or future runner
 records are required. The method supplies no runner, automatic loop, lock, worker
 termination or enforced resource accounting. Comparison plus same-filesystem
 rename does not enforce exclusion or make linked files and remote effects atomic.
-Use an environment's documented runtime protocol when one exists. Source checks
+Use an environment's documented runtime protocol when one exists: this
+integration documents
+[runtime coordination](skills/weforge-superpowers/references/runtime.md) for
+checkouts that supply `weforge-run`, covering discovery, direct-practice entry,
+the bridge that submits a read-back returned checkpoint, and the harness
+observation limits that remain. Source checks
 and manual replacement exercises do not establish fresh-harness behavior; see the
 roadmap for qualification, integration and delivery evidence and their limits.
 

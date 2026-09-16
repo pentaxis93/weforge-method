@@ -86,3 +86,24 @@ Use the harness process-lifecycle facilities to observe the command. The
 adapter grants no permission bypass. Report authentication, model, sandbox,
 process and event failures exactly; do not broaden permissions or substitute a
 model silently.
+
+## Under a runtime coordinator
+
+When the calling methodology is running under a runtime coordinator that supplies
+a prepared invocation, that runner owns process supervision, limits and
+ownership. Register the worker with it **before** dispatch, so no launched work
+is outside the recorded ownership:
+
+- Prefer the runner's managed launch, which puts the worker in its own recorded
+  process group, inherits the remaining limits and can be observed and
+  terminated.
+- For a worker this adapter starts itself, reserve the worker ID first and then
+  attach its session handle, so a crash between the two leaves visible
+  unresolved ownership rather than an untracked process.
+- A session that the harness keeps outside that recorded process group cannot be
+  observed or terminated by the runner. It stays an ownership barrier until
+  handle-specific terminal evidence settles it: a parent exit, elapsed time, a
+  clean worktree or a bare "done" never settle it.
+
+Everything above this section stays valid when no runtime coordinator is
+present; standalone use needs no runner and no registration.

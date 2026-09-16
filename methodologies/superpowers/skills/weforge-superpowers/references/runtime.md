@@ -1,0 +1,223 @@
+# Runtime coordination
+
+Some checkouts supply `weforge-run`, a method-independent runner that launches a
+fresh coordinator per bounded advance, enforces exclusion among participating
+executions of one body, keeps finite limits, honours an explicit stop and allows
+one bounded recovery after an unsuccessful attempt. This reference is the
+documented entry the [policy](../SKILL.md) requires when such a protocol exists.
+
+The runner owns operational facts only — identities, allowances, ownership,
+receipts and logs. It never parses the work record and never decides what the
+work means. The [advance state contract](advance-state.md) still owns the record,
+its checkpoints and the meaning of a return. Its Markdown block is not a wire
+schema; in runtime mode the same block additionally carries the runner's
+identities, and `runtime_bridge.py` beside this file converts a read-back
+checkpoint into the runner's version 1 result.
+
+Exit status and prose never establish that the work succeeded. A returned
+disposition does.
+
+## Is this checkout runtime-enabled?
+
+Operational records live outside the work record, under the checkout's own Git
+directory. Discover them; never remember a temporary path:
+
+```sh
+git rev-parse --absolute-git-dir            # <git-dir>
+ls "$(git rev-parse --absolute-git-dir)/weforge/runs"   # bodies with runtime participation
+weforge-run inspect --workspace "$PWD" --body BODY --json
+```
+
+`inspect` is strictly read-only: it opens committed files and creates no
+directory, lock, socket, bytecode or repair state. If no operational records
+exist for this body, the checkout has no runtime participation for it and the
+explicit sequential path below applies unchanged.
+
+A live or unresolved runtime owner cannot be bypassed by working sequentially in
+an enabled checkout. Resolve ownership first.
+
+## Entry
+
+| Situation | Entry |
+|---|---|
+| A new bounded advance | `weforge-run start --request REQUEST.json` |
+| Continue after `continue` | `weforge-run resume --workspace PATH --body BODY --run RUN` |
+| Supply saved answers | `weforge-run resume … --answers ANSWERS.json` |
+| Report state, take no ownership | `weforge-run inspect … --json` |
+| End a run explicitly | `weforge-run stop --workspace PATH --body BODY --run RUN` |
+
+`resume` always starts a fresh coordinator; it is never a harness conversation
+resume, and it retains consumed allowance, recovery state and objective context.
+A stopped run needs an explicit `resume` to clear its stop. An exhausted run
+cannot resume on exhausted allowance: inspection gives the exact new-start
+command, and a new `start` gives new finite allowance without clearing ownership
+barriers or reconciling work on its own.
+
+### Direct practices in an enabled checkout
+
+A direct practice uses the same start surface with one invocation and the
+requested practice as the `entry` text. It does not invent a separate mechanism.
+
+- An existing interactive coordinator that does **not** hold the active
+  invocation hands off to that managed entry before it writes. It never takes a
+  lock with a short-lived helper and then continues unlocked.
+- A managed coordinator verifies its live invocation over the control socket and
+  then composes practices under that one ownership. Composed practices reuse the
+  active ownership and never spawn a recursive coordinator.
+- Read-only progress takes no ownership and needs no invocation.
+
+### The explicit sequential path
+
+Where a body has no runtime participation, `orchestrate --once` remains one
+manual invocation exactly as the [advance state contract](advance-state.md)
+describes: method-generated invocation IDs, a prose return and WM-5's bounded
+observation limits. First use in a checkout with no runtime records needs no
+prior process inventory and no runner records. Runtime mode changes only two
+things: the runner issues the identities, and the return is submitted through the
+bridge instead of being reported as prose.
+
+## The current-advance block in runtime mode
+
+Every rule of the shared contract still applies: a prepared checkpoint before
+assignment effects, in-progress checkpoints at consequential progress, the
+replacement and readback sequence, and retention of review and check evidence
+before a checkpoint is replaced. Operational logs are not the durable work
+record.
+
+In runtime mode the block additionally names the runner's identities, so the
+returned checkpoint can be associated with exactly one invocation:
+
+| Field | Content |
+|---|---|
+| `Run` | The runner-issued run ID from the prepared invocation |
+| `Invocation` | The runner-issued invocation ID; runtime mode adopts it instead of generating one |
+| `Checkpoint` | This checkpoint's ID, repeated verbatim in the block's final completion marker |
+| `Phase` | `returned` only when the advance is returning |
+
+The block still ends at its own matching `Checkpoint complete: <checkpoint-id>`
+line. A marker in another block or in an example never completes it.
+
+## The bridge
+
+The coordinator's prompt names an absolute `invocation.json`. It carries the run
+and invocation identities, the assignment, context, authority, remaining
+allowance, the owning record, the absolute result path, the control socket and
+any pending answers. Read it before acting.
+
+After the returned checkpoint is written **and read back**, submit the result:
+
+```sh
+python3 <this directory>/runtime_bridge.py submit \
+  --invocation "$INVOCATION_JSON" \
+  --disposition continue|await-decision|blocked|fulfilled \
+  --reason "…" --next-action "…" \
+  [--checkpoint CHECKPOINT-ID] [--evidence PATH]… [--questions QUESTIONS.json]
+```
+
+The bridge verifies the invocation is still the live one, reads the record back,
+validates the block, hashes the exact record bytes and submits one version 1
+result over the control socket, which the supervisor stores atomically. The
+coordinator needs no write access to Git metadata.
+
+- `verify` confirms this invocation is live without returning anything.
+- `preflight` probes that the configured harness permissions actually read the
+  entry and context files, read the owning record and reach the control socket.
+  An inaccessible protocol is an explicit unsupported configuration to report —
+  never a reason to broaden permissions.
+
+| Exit | Meaning |
+|---|---|
+| 0 | The supervisor accepted and stored the result |
+| 2 | Invalid input or an unusable prepared invocation |
+| 3 | The record or its current-advance block cannot produce a valid result |
+| 4 | The supervisor refused the association: a stale or no longer active invocation |
+| 5 | The control socket is unreachable, or the exchange failed |
+
+The bridge never writes the owning record. A refused return leaves the last
+complete checkpoint and its linked evidence exactly as the method wrote them;
+reconcile from observed facts rather than from any candidate file. These cannot
+produce a valid result:
+
+- an incomplete block, or a completion marker that belongs to another block;
+- a marker that does not match the block's own checkpoint ID;
+- a phase other than `returned`;
+- a block naming another invocation or run than the prepared one;
+- an abandoned replacement candidate standing in for the authoritative record;
+- a returned checkpoint that does not acknowledge every supplied answer.
+
+Supplied answers are preserved until a valid associated checkpoint acknowledges
+them. Record each answer, its source and the question ID in the returned
+checkpoint; a failed process must never silently consume one. `await-decision`
+carries its saved questions in both the record and the submitted result.
+
+Submitting is association, not authentication, and it is not success: the runner
+re-validates the result after the process group ends. A record changed after the
+return, a nonzero coordinator exit or a surviving process group all make an
+otherwise well-formed result unusable, and recovery follows.
+
+## Recovery, stop and limits
+
+Read `unresolved_attempt` and `next_command` from `inspect --json` rather than
+`execution_status` alone. `attempts[].reconciles` marks a spent reconciliation;
+`status_stale` with `recorded_execution_status` describes a status the cold path
+has not repaired yet, not a live invocation.
+
+A failed advance receives at most one reconciliation, never recursively. Its
+assignment is the runner's fixed template: inspect the previous invocation, its
+logs, checkpoint and effect evidence, then repair or record the observed state
+through the method and return — without retrying the original assignment and
+without new development or publication. When an external effect has no observable
+receipt or readback, return `blocked` naming the observation needed; never assume
+it failed and repeat it. Stop and exhausted limits outrank recovery.
+
+Live or unresolved workers block a handoff until bounded observation resolves
+them. A native handle the harness started outside the recorded process group
+cannot be queried or terminated by the runner: it needs handle-specific terminal
+evidence. Parent exit, elapsed time, a clean checkout or a bare "done" never
+settle it.
+
+## Harness support and its limits
+
+Both backends coordinate the whole local lifecycle. Supplied model, effort and
+permission settings are passed exactly: no substitution, no fallback model, no
+implicit broadening, and an outer coordinator is always a fresh session.
+
+**Reported-model verification differs by backend.** Claude's stream-JSON `init`
+event exposes the session model, so a mismatch between the served and the
+requested model stops continuation for caller resolution. `codex exec` exposes no
+model anywhere in its event stream, so that guard is inoperative for Codex: a
+Codex run cannot detect that the harness served a different model than requested.
+No substitute signal exists — do not infer one from tool output or prose. Record
+the requested Codex model as supplied but unverified, and keep that an explicit
+unavailable observation in the checkpoint's execution observations.
+
+**Ambient harness configuration is a supplied execution setting, not a default.**
+A probed Claude session still loaded ambient MCP servers and ran ambient hooks
+even though the supplied tool settings were narrow: `--tools` restricts built-in
+tools only. Narrowing that surface is possible — `restricted`, `strict_mcp_config`
+and `setting_sources` are explicit permission settings a request can carry — but
+the method never adds one on the caller's behalf, because that would silently
+change a supplied configuration, and never removes one, because that would
+broaden access. Therefore:
+
+- A request that needs a bounded tool surface states those settings explicitly
+  and carries the consequence of each.
+- A request that does not narrow them runs with the harness's ambient
+  configuration. Ambient hooks and MCP servers can then act during the advance
+  outside the recorded assignment, so the advance's effects are **not** bounded
+  by the supplied permissions alone. Record that as an explicit uncertainty in
+  the checkpoint's execution observations rather than assuming it away.
+
+A permission denial, an authentication or model failure, or an incompatible CLI
+capability is a visible failure to report exactly. Never resolve one by expanding
+access or substituting a backend.
+
+## What this protocol does not give you
+
+Enforcement covers participating executions of one body in one checkout; it is
+not a claim of global control. Processes that leave their recorded group and
+external writers that never registered are outside it. There is no kill-proof
+watchdog: after the supervisor is killed, a released coordinator runs until it
+exits or its deadline passes. Only Linux with a readable `/proc` and a local
+filesystem is supported; elsewhere preflight fails without launching and the
+explicit sequential path stays available. There is no token or cost budget.

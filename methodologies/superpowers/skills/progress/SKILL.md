@@ -49,3 +49,30 @@ For direct practice work, select the first unfinished stage: `/scope`,
 use `$` in place of `/` in Codex. If a decision or prerequisite blocks that
 command, name it explicitly. Do not invent a release target. If all requested
 work is finished, say so; the next status command is `/progress` or `$progress`.
+
+## Runtime-enabled checkouts
+
+If the environment supplies the `weforge-run` runtime, discover its operational
+records instead of remembering a path, following
+[runtime coordination](../weforge-superpowers/references/runtime.md):
+
+```sh
+git rev-parse --absolute-git-dir
+weforge-run inspect --workspace "$PWD" --body BODY --json
+```
+
+This stays read-only, like everything else in this command: create no directory,
+lock, socket, repair state or bytecode. Invoke any inspection helper so it writes
+no bytecode (`python3 -B`, with `sys.dont_write_bytecode` set on entry).
+
+Report `execution_status` together with `unresolved_attempt` and `next_command`,
+not the status alone. Treat `status_stale` with `recorded_execution_status` as a
+status the cold path has not repaired yet, not as a live invocation, and say so.
+Name `attempts[].reconciles` when a run has spent its single reconciliation.
+
+Then give the exact next command for the observed state: the `resume` with
+`--answers` after a saved decision, the `resume` that clears an explicit stop,
+the new `start` an exhausted allowance requires, or the specific terminal
+observation an unresolved worker handle needs before any affected work. If no
+operational records exist for the body, say that it has no runtime participation
+and give the sequential command instead.

@@ -43,6 +43,13 @@ invoke the outer coordinator nor expand authority. Practices composed in an
 advance return to its assignment and return condition. Converge retains its
 review/repair lifecycle.
 
+Where the checkout supplies the `weforge-run` runtime for this body, enter
+through its documented [runtime entry](references/runtime.md), including for
+direct practices: one managed invocation owns the advance, composed practices
+reuse that ownership instead of spawning another coordinator, and read-only
+progress takes none. Without runtime participation, explicit `--once` remains
+one manual sequential invocation.
+
 ## 2. Selected scope
 
 One unit is the implementation boundary. Carry its outcome, requirements,
@@ -89,7 +96,10 @@ checkpoint consequential progress using the shared
 [advance state contract](references/advance-state.md). Standalone practices keep
 proportionate inline state without fabricating an objective invocation. All
 writers, including direct practices, follow that reference's bounded conflict
-observations and record replacement procedure; inspection stays read-only.
+observations and record replacement procedure; inspection stays read-only. In a
+runtime-enabled checkout those writers additionally adopt the runner-issued
+identities and submit the read-back return through the
+[runtime bridge](references/runtime.md#the-bridge).
 Keep the record and necessary supporting plans through upstream cleanup; they
 are not disposable task workspaces. Reshape may improve their maintained form
 without losing state or discovery. After interruption reconcile recorded claims

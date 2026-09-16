@@ -32,12 +32,29 @@ def main():
             assert (path.parent / target).exists(), f"{path}: missing {target}"
             links += 1
     print(f"Validated {len(names)} skill definitions and {links} local links")
+    policy = ROOT / "skills/weforge-superpowers"
+    payload = ("SKILL.md", "references/advance-state.md", "references/runtime.md",
+               "references/runtime_bridge.py")
+    for relative in payload:
+        assert (policy / relative).exists(), f"missing declared payload file {relative}"
+    bridge = (policy / "references/runtime_bridge.py").read_text()
+    compile(bridge, "runtime_bridge.py", "exec")
+    assert not re.search(r"(?m)^\s*(from|import)\s+runtime\b", bridge), \
+        "the installed bridge must stay independent of the runner package"
+    for command in ("submit", "verify", "preflight"):
+        assert f'"{command}"' in bridge, f"the bridge must offer {command}"
+    for name in ("weforge-superpowers/SKILL.md", "orchestrate/SKILL.md", "progress/SKILL.md"):
+        assert "references/runtime.md" in (ROOT / "skills" / name).read_text(), \
+            f"{name} must link the runtime reference for source discovery"
+    print(f"Validated {len(payload)} policy payload files and their runtime references")
     harness = METHOD_ROOT / "harnesses/codex"
     harness_names = json.loads((harness / "skills.json").read_text())
     assert harness_names == ["codex-worker"]
     definition = (harness / "skills/codex-worker/SKILL.md").read_text()
     assert re.search(r"^name: codex-worker$", definition.split("---", 2)[1], re.M)
     assert 'cd "$worker_worktree"' in definition
+    assert "Under a runtime coordinator" in definition, \
+        "worker guidance must register with a runtime coordinator before dispatch"
     workaround = (harness / "workarounds/plugin-skills-in-exec.md").read_text()
     assert all(field in workaround for field in (
         "Status: active", "Observed Codex version: 0.154.0",

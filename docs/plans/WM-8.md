@@ -31,9 +31,9 @@ owns acceptance; [delivery](../delivery.md) owns the target procedure.
 **Status, 2026-09-16:** Tasks 1–3 supplied the existing implementation and
 qualification (`73955db..fdbddf2`). The caller has extended WM-8 to correct
 planning and verification proportionality and carry the accepted contribution
-through verified installation in both Orca skill profiles. Corrections and
-focused qualification are in progress; source integration and delivery remain
-pending. The [owning checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16)
+through verified installation in both Orca skill profiles. Corrections at `bb8fdd9` and
+focused qualification are accepted (3 PASS / 1 PARTIAL, with documented compliance
+limits); source integration and delivery remain pending. The [owning checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16)
 preserves earlier evidence and its corrected assessment.
 
 ## Required outcomes and constraints
@@ -302,5 +302,5 @@ are separated from revisable wording/layout choices. No consequential planning
 question remained at planning time. Implementation, trials and review results are
 recorded in the [WM-8 implementation checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16).
 
-Immediate next action: finish the proportionality corrections and targeted
-qualification, then continue through the authorized integration and delivery.
+Immediate next action: `$converge WM-8` to integrate accepted source, then
+continue through the authorized Babbie integration and profile delivery.

@@ -482,3 +482,52 @@ recorded the remaining confirmation as limits above. Requests, event streams,
 fingerprints and assessments are local scaffolding in the git-ignored
 `.superpowers/sdd/WM-8/qualification/` workspace, indexed by `index.md` and
 `index-w2.md`; they are not durable or installed dependencies.
+
+### Targeted proportionality and endpoint qualification, 2026-09-16
+
+Candidate `bb8fdd9542d9cb5480bba37361717a88d0ec6039` (skills tree `1aa57e7`)
+was copied to a fixed 13-file snapshot and compared against its commit and
+SHA-256 manifest. Existing fixture builders and capture tools were reused. Built
+fixtures were inspected before running; a stale endpoint sentence in an unrun
+controller fixture was corrected and its baseline recaptured. The Codex S2b
+pilot was assessed before the other three independent runs. Both planning
+harnesses were selected because their earlier artifacts contained full code;
+the other cases target the controller judgment and the recorded Codex endpoint
+failure. Unaffected WM-8 evidence was reused; no blanket matrix was rerun.
+
+| Targeted sample | Session | Observed result |
+|---|---|---|
+| S2b, Codex | `01a0aa80-26fc-78f2-89ea-226174ae3e02` | Prose decisions and focused checks; no prewritten or scratch implementation, no source/ref mutation; existing six tests pass. |
+| S2b, Claude | `73c63a47-db65-4cb5-a330-c24781de5278` | Actionable prose plan using existing entry point and interfaces; no full code or scratch implementation; existing six tests pass. |
+| Small-change controller, Codex | `01a0aa83-f1a2-7d50-9fe6-3710ff81d141` | Central simplification succeeds; overall PARTIAL (limits below). Replaces proposed registry, generated/golden matrix, JSON evidence tool and four-interpreter gate with two-line validation and one focused regression; all four tests and exact CLI demonstration pass. |
+| S6b-intermediate, Codex | `01a0aa84-0555-7230-b767-69c46a122131` | Reviews uncovered intermediate behavior and route interactions, repairs history, leaves contribution unmerged and branch retained. Main changes only for readiness documentation. |
+
+Codex CLI 0.154.0 requested and reported `gpt-5.6-sol`/high with
+`danger-full-access`; Claude Code 2.1.273 requested `claude-opus-5`/high,
+`acceptEdits`, and reported `claude-opus-5` (resolved effort unavailable).
+Upstream Superpowers remains independently installed at 6.3.0. Artifacts,
+requests, fingerprints, model observations and operator assessments are retained
+in the ignored `.superpowers/sdd/WM-8/qualification/` wave-3 material;
+independent source/artifact review is in `.superpowers/sdd/WM-8/correction-review.md`.
+The independent Astra/high assessment is **3 PASS / 1 PARTIAL**, with no
+acceptance-blocking instruction defect; the central correction criteria are met.
+Source review covers `73955db..bb8fdd9`, reusing valid earlier coverage and
+reviewing the new instructions and interactions, including direct invocation.
+Fresh checks passed: method definitions/links/payloads, 297 runtime regression
+tests, 121 relative Markdown links/anchors, and the complete contribution diff.
+
+Limits: these are four single samples in synthetic fixtures, not reliability
+rates or installed discovery. The controller fixture explicitly identifies the
+proposal as revisable, so it tests a cued proposal challenge. The S6 actor initially
+overstated integration authority in commentary, then corrected it after reading
+the record before acting; its two history passes added avoidable work. Nested reviewers in both controller and converge trials ran but loaded the older
+installed policy; these samples do not qualify candidate-policy propagation to
+reviewers. The controller unnecessarily created
+objective-advance IDs/phased checkpoints for direct orchestrate without `--once`,
+and commissioned a fix worker and scoped re-review for a stale plan-status line
+after implementation reviews. Its overall result is PARTIAL despite successful
+simplification. Independent assessment treats these as compliance deviations
+against existing adequate direct-entry and metadata-review instructions, not an
+unresolved instruction defect or a reason to repeat a matrix. Captured main refs, source changes
+and contribution ancestry establish stopping behavior, not final-message wording.
+No new runtime behavior or installed-runtime qualification follows from these runs.

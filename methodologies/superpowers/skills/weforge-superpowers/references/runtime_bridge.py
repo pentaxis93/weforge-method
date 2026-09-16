@@ -40,6 +40,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import stat
 import sys
@@ -50,6 +51,8 @@ SCHEMA_VERSION = 1
 DISPOSITIONS = ("continue", "await-decision", "blocked", "fulfilled")
 HEADING = "### Current advance"
 MARKER = "Checkpoint complete:"
+ATX_HEADING = re.compile(r"#{1,6}\s")
+ACKNOWLEDGED_FIELDS = ("decisions", "answers")
 REQUIRED = ("protocol_version", "run_id", "invocation_id", "workspace", "body", "record",
             "control_socket")
 TEMPORARY_MARKS = (".next.", ".read.")
@@ -61,6 +64,13 @@ EXIT_INVALID = 2
 EXIT_CHECKPOINT = 3
 EXIT_ASSOCIATION = 4
 EXIT_CONTROL = 5
+
+# The supervisor's refusal kinds, mapped so a caller can branch on the exit code
+# rather than on the reason text. An unknown kind stays an unresolved control
+# failure rather than being reported as a stale invocation.
+ERROR_EXITS = {"association": EXIT_ASSOCIATION, "inactive": EXIT_ASSOCIATION,
+               "invalid": EXIT_INVALID, "rejected": EXIT_INVALID,
+               "internal": EXIT_CONTROL}
 
 
 class BridgeError(Exception):
@@ -162,27 +172,29 @@ def abandoned_temporaries(invocation: dict) -> list:
             and any(mark in name[len(path.name):] for mark in TEMPORARY_MARKS)]
 
 
-def parse_block(text: str) -> tuple:
+def parse_block(text: str, note: str = "") -> tuple:
     """Return (fields, marker, block text) for the one current-advance block.
 
     The block runs from its heading to its own matching completion marker and
-    ends at the next heading: a marker in another block or an example never
-    completes this one.
+    ends at the next ATX heading of any level, so a marker or a field line in a
+    later section never completes or overrides this block. A repeated field label
+    is refused rather than silently resolved last-wins, matching the strictness
+    this bridge applies to duplicate keys on the wire.
     """
     lines = text.splitlines()
     starts = [number for number, line in enumerate(lines) if line.strip() == HEADING]
     if not starts:
         raise BridgeError(EXIT_CHECKPOINT,
                           f"the owning record has no '{HEADING}' block; a runtime return requires "
-                          "one complete current-advance block")
+                          "one complete current-advance block" + note)
     if len(starts) > 1:
         raise BridgeError(EXIT_CHECKPOINT,
                           f"the owning record has {len(starts)} '{HEADING}' blocks; exactly one is "
-                          "authoritative, so reconcile them before returning")
+                          "authoritative, so reconcile them before returning" + note)
     start = starts[0]
     end = len(lines)
     for number in range(start + 1, len(lines)):
-        if lines[number].startswith("### "):
+        if ATX_HEADING.match(lines[number]):
             end = number
             break
     fields, marker, block, label = {}, None, [], None
@@ -200,66 +212,94 @@ def parse_block(text: str) -> tuple:
         name, separator, value = line.partition(":")
         if separator and name.strip():
             label = name.strip().lower()
+            if label in fields:
+                raise BridgeError(EXIT_CHECKPOINT,
+                                  f"the current-advance block repeats the field {label!r}; one "
+                                  "field cannot carry two values" + note)
             fields[label] = value.strip()
         else:
             label = None
     return fields, marker, "\n".join(block)
 
 
+def temporaries_note(invocation: dict) -> str:
+    """A sentence naming abandoned candidates, appended to every checkpoint refusal."""
+    leftovers = abandoned_temporaries(invocation)
+    if not leftovers:
+        return ""
+    return (f" Abandoned replacement temporaries remain beside the record "
+            f"({', '.join(leftovers)}); they are never authoritative, so recover the "
+            "checkpoint from observed facts instead of from a candidate.")
+
+
+def acknowledges(fields: dict, answer: dict) -> bool:
+    """True when a decision field records this answer's question ID and its source.
+
+    The ID must appear as a delimited token inside the block's decision field,
+    never merely somewhere in the block: the block already carries the run and
+    invocation UUIDs, the checkpoint ID and the marker, so a bare substring test
+    lets a short question ID match incidentally inside them, and lets a block that
+    only re-states the still-open question pass as an acknowledgement. Requiring
+    the supplied source alongside the ID separates "answered, from this source"
+    from "asked". The runner clears pending answers on any accepted result and
+    parses no Markdown, so this is the sole enforcement of the rule that a failed
+    process must never lose or silently consume a supplied answer.
+    """
+    identifier = str(answer.get("id", "")).strip()
+    source = str(answer.get("source", "")).strip()
+    value = " ".join(fields[name] for name in ACKNOWLEDGED_FIELDS if name in fields)
+    if not identifier or not source or not value:
+        return False
+    token = re.compile(rf"(?<![0-9A-Za-z_-]){re.escape(identifier)}(?![0-9A-Za-z_-])")
+    return bool(token.search(value)) and source.casefold() in value.casefold()
+
+
 def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
     """Validate the read-back block and return the checkpoint ID it completed."""
+    note = temporaries_note(invocation)
+
+    def refusal(message: str) -> BridgeError:
+        return BridgeError(EXIT_CHECKPOINT, message + note)
+
     try:
         text = record.decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise BridgeError(EXIT_CHECKPOINT, f"the owning record is not UTF-8: {exc}") from None
-    fields, marker, block = parse_block(text)
-    leftovers = abandoned_temporaries(invocation)
-    note = ""
-    if leftovers:
-        note = (f" Abandoned replacement temporaries remain beside the record "
-                f"({', '.join(leftovers)}); they are never authoritative, so recover the "
-                "checkpoint from observed facts instead of from a candidate.")
+        raise refusal(f"the owning record is not UTF-8: {exc}") from None
+    fields, marker, _ = parse_block(text, note)
     if marker is None:
-        raise BridgeError(EXIT_CHECKPOINT,
-                          "the current-advance block has no matching completion marker of its own; "
-                          "an incomplete block cannot produce a valid result, and the last complete "
-                          "checkpoint stands." + note)
+        raise refusal("the current-advance block has no matching completion marker of its own; an "
+                      "incomplete block cannot produce a valid result, and the last complete "
+                      "checkpoint stands.")
     missing = [name for name in ("invocation", "run", "checkpoint", "phase") if name not in fields]
     if missing:
-        raise BridgeError(EXIT_CHECKPOINT,
-                          "the current-advance block is missing required runtime field(s): "
-                          f"{', '.join(missing)}. A runtime return names its run, invocation, "
-                          "checkpoint and phase explicitly." + note)
+        raise refusal("the current-advance block is missing required runtime field(s): "
+                      f"{', '.join(missing)}. A runtime return names its run, invocation, "
+                      "checkpoint and phase explicitly.")
     if marker != fields["checkpoint"]:
-        raise BridgeError(EXIT_CHECKPOINT,
-                          f"the completion marker {marker!r} does not match the block's checkpoint "
-                          f"{fields['checkpoint']!r}; a mismatched marker does not complete this "
-                          "checkpoint." + note)
+        raise refusal(f"the completion marker {marker!r} does not match the block's checkpoint "
+                      f"{fields['checkpoint']!r}; a mismatched marker does not complete this "
+                      "checkpoint.")
     if fields["phase"] != "returned":
-        raise BridgeError(EXIT_CHECKPOINT,
-                          f"the current-advance block records phase {fields['phase']!r}; only a "
-                          "returned checkpoint carries a result's disposition.")
+        raise refusal(f"the current-advance block records phase {fields['phase']!r}; only a "
+                      "returned checkpoint carries a result's disposition.")
     if fields["invocation"] != invocation["invocation_id"]:
-        raise BridgeError(EXIT_CHECKPOINT,
-                          f"the block's invocation {fields['invocation']!r} is not this prepared "
-                          f"invocation {invocation['invocation_id']!r}; a stale checkpoint cannot "
-                          "return for this advance.")
+        raise refusal(f"the block's invocation {fields['invocation']!r} is not this prepared "
+                      f"invocation {invocation['invocation_id']!r}; a stale checkpoint cannot "
+                      "return for this advance.")
     if fields["run"] != invocation["run_id"]:
-        raise BridgeError(EXIT_CHECKPOINT,
-                          f"the block's run {fields['run']!r} is not this run "
-                          f"{invocation['run_id']!r}.")
+        raise refusal(f"the block's run {fields['run']!r} is not this run "
+                      f"{invocation['run_id']!r}.")
     if wanted is not None and wanted != fields["checkpoint"]:
-        raise BridgeError(EXIT_CHECKPOINT,
-                          f"the returned checkpoint {wanted!r} is not the one read back from the "
-                          f"record ({fields['checkpoint']!r}).")
-    unacknowledged = [answer.get("id") for answer in invocation["answers"]
-                      if isinstance(answer, dict) and str(answer.get("id")) not in block]
+        raise refusal(f"the returned checkpoint {wanted!r} is not the one read back from the "
+                      f"record ({fields['checkpoint']!r}).")
+    unacknowledged = [str(answer.get("id")) for answer in invocation["answers"]
+                      if not (isinstance(answer, dict) and acknowledges(fields, answer))]
     if unacknowledged:
-        raise BridgeError(EXIT_CHECKPOINT,
-                          "the returned checkpoint does not acknowledge the supplied answer(s) "
-                          f"{', '.join(str(name) for name in unacknowledged)}; record each answer "
-                          "and its source against the question ID before returning, so no supplied "
-                          "answer is silently consumed.")
+        raise refusal("the returned checkpoint does not acknowledge the supplied answer(s) "
+                      f"{', '.join(unacknowledged)} in a "
+                      f"{' or '.join(ACKNOWLEDGED_FIELDS)} field; record each question ID together "
+                      "with the answer and its supplied source, so no supplied answer is silently "
+                      "consumed. Re-stating the open question is not an acknowledgement.")
     return fields["checkpoint"]
 
 
@@ -330,9 +370,9 @@ def exchange(path: str, message: dict, timeout: float = TIMEOUT) -> dict:
     if not isinstance(response, dict):
         raise BridgeError(EXIT_CONTROL, "the control response is not an object")
     if not response.get("ok"):
-        raise BridgeError(EXIT_ASSOCIATION,
-                          f"the supervisor refused {message['op']} "
-                          f"({response.get('error', 'unknown')}): "
+        kind = response.get("error", "unknown")
+        raise BridgeError(ERROR_EXITS.get(kind, EXIT_CONTROL),
+                          f"the supervisor refused {message['op']} ({kind}): "
                           f"{response.get('reason', 'no reason given')}")
     return response
 
@@ -363,7 +403,9 @@ def command_preflight(args) -> int:
     unreadable = []
     entry = invocation.get("entry") or {}
     context = invocation.get("context") or {}
-    wanted = [*(entry.get("files") or []), *(context.get("references") or [])]
+    authority = invocation.get("authority") or {}
+    wanted = [*(entry.get("files") or []), *(context.get("references") or []),
+              *(authority.get("references") or [])]
     if context.get("spec"):
         wanted.append(context["spec"])
     for relative in wanted:
@@ -378,10 +420,11 @@ def command_preflight(args) -> int:
     except BridgeError as exc:
         unreadable.append(str(exc))
     if unreadable:
-        raise BridgeError(EXIT_CHECKPOINT,
+        raise BridgeError(EXIT_INVALID,
                           "the configured harness permissions do not read this invocation's "
                           f"context: {'; '.join(unreadable)}. An inaccessible input is an explicit "
-                          "unsupported configuration; report it instead of broadening access.")
+                          "unsupported configuration to report; never broaden access to resolve "
+                          "it, and do not mistake it for a checkpoint to reconcile.")
     response = verify(invocation)
     json.dump({"bridge": "preflight", "invocation_id": invocation["invocation_id"],
                "context_files": len(wanted), "control_socket": "reachable",

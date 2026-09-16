@@ -54,6 +54,12 @@ if "record_text" in plan:
 if "candidate_text" in plan:  # an abandoned replacement candidate beside the record
     open(record + ".next.abandoned", "w", encoding="utf-8").write(fill(plan["candidate_text"]))
 
+for relative in plan.get("remove", []):  # make a supplied context file unreadable
+    try:
+        os.remove(os.path.join(inv["workspace"], relative))
+    except FileNotFoundError:
+        pass
+
 argument = inv_path
 if plan.get("stale"):  # a prepared invocation whose identity is no longer active
     argument = os.path.join(inv["invocation_dir"], "stale.json")
@@ -191,6 +197,23 @@ class SubmissionTests(BoundaryCase):
         self.assertEqual(code, 5, doc)  # the coordinator exited nonzero: no usable return
 
 
+class PreflightTests(BoundaryCase):
+    def test_preflight_reports_readable_context_and_a_reachable_socket(self):
+        code, doc = self.advance({"log": self.log_path(), "op": "preflight", "exit": 7})
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertIn("reachable", log["stdout"])
+        self.assertEqual(code, 5, doc)  # the coordinator exited nonzero: no usable return
+
+    def test_preflight_refuses_an_unreadable_context_file(self):
+        """An inaccessible input is an unsupported configuration (2), not a checkpoint (3)."""
+        self.advance({"log": self.log_path(), "op": "preflight", "remove": ["docs/ref.md"],
+                      "exit": 7})
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 2, log["stderr"])
+        self.assertRegex(log["stderr"], "unsupported configuration")
+
+
 class BlockValidationTests(BoundaryCase):
     def refuse(self, plan, *, pattern):
         """The bridge refuses; no result is stored and the record keeps its last checkpoint."""
@@ -215,6 +238,18 @@ class BlockValidationTests(BoundaryCase):
 
     def test_phase_must_be_returned_to_emit_a_result(self):
         self.refuse({"record_text": complete(phase="in-progress")}, pattern="phase")
+
+    def test_a_later_heading_of_any_level_ends_the_block(self):
+        """A later section neither completes an unfinished block nor overrides its fields."""
+        text = (complete(marker=None)
+                + "\n## Later roadmap section\nPhase: returned\n"
+                  "Checkpoint complete: {checkpoint}\n")
+        self.refuse({"record_text": text}, pattern="completion marker")
+
+    def test_a_repeated_field_label_is_refused(self):
+        """Duplicate labels are refused, as duplicate keys are on the wire."""
+        text = complete().replace("Phase: returned", "Phase: returned\nPhase: in-progress")
+        self.refuse({"record_text": text}, pattern="repeats the field")
 
     def test_a_block_naming_another_invocation_is_stale(self):
         self.refuse({"record_text": complete(), "block_invocation": str(uuid.uuid4())},
@@ -304,6 +339,17 @@ class DecisionTests(BoundaryCase):
         self.assertEqual(log["answers"], [{"id": "Q1",
                                            "answer": "keep the existing plain output format",
                                            "source": "caller"}])
+        self.assertNotEqual(log["returncode"], 0, log["stdout"])
+        self.assertRegex(log["stderr"], "Q1")
+
+    def test_restating_the_open_question_does_not_acknowledge_the_answer(self):
+        """'Q1 saved' names the ID but records neither the answer nor its source."""
+        self.advance(self.await_decision("one"))
+        self.drive("resume", *self.identity_args(), "--answers", self.answers_file(),
+                   plans=[{"log": self.log_path("two"),
+                           "record_text": complete(decisions="Q1 saved"),
+                           "options": RETURN_OPTIONS}])
+        log = self.bridge_log("two")
         self.assertNotEqual(log["returncode"], 0, log["stdout"])
         self.assertRegex(log["stderr"], "Q1")
 

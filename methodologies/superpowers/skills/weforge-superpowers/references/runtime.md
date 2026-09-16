@@ -94,8 +94,11 @@ returned checkpoint can be associated with exactly one invocation:
 | `Checkpoint` | This checkpoint's ID, repeated verbatim in the block's final completion marker |
 | `Phase` | `returned` only when the advance is returning |
 
-The block still ends at its own matching `Checkpoint complete: <checkpoint-id>`
-line. A marker in another block or in an example never completes it.
+The block ends at its own matching `Checkpoint complete: <checkpoint-id>` line,
+and at the next ATX heading of any level. A marker or a field line in a later
+section therefore never completes or overrides this block, and the block itself
+must contain no example marker line. Each field label may appear only once: a
+repeated label is refused rather than resolved last-wins.
 
 ## The bridge
 
@@ -128,26 +131,35 @@ coordinator needs no write access to Git metadata.
 | Exit | Meaning |
 |---|---|
 | 0 | The supervisor accepted and stored the result |
-| 2 | Invalid input or an unusable prepared invocation |
+| 2 | Invalid input, an unusable prepared invocation, an unsupported or inaccessible configuration, or a request the supervisor rejected as malformed |
 | 3 | The record or its current-advance block cannot produce a valid result |
 | 4 | The supervisor refused the association: a stale or no longer active invocation |
-| 5 | The control socket is unreachable, or the exchange failed |
+| 5 | The control socket is unreachable, the exchange failed, or the supervisor reported an internal error |
+
+A configuration problem is always 2 and a checkpoint problem always 3, so an
+inaccessible tool surface is never mistaken for a checkpoint to reconcile.
 
 The bridge never writes the owning record. A refused return leaves the last
 complete checkpoint and its linked evidence exactly as the method wrote them;
 reconcile from observed facts rather than from any candidate file. These cannot
 produce a valid result:
 
-- an incomplete block, or a completion marker that belongs to another block;
+- an incomplete block, or a completion marker that belongs to another section;
 - a marker that does not match the block's own checkpoint ID;
+- a field label repeated inside the block;
 - a phase other than `returned`;
 - a block naming another invocation or run than the prepared one;
 - an abandoned replacement candidate standing in for the authoritative record;
 - a returned checkpoint that does not acknowledge every supplied answer.
 
 Supplied answers are preserved until a valid associated checkpoint acknowledges
-them. Record each answer, its source and the question ID in the returned
-checkpoint; a failed process must never silently consume one. `await-decision`
+them. Acknowledgement is checked in the block's `Decisions` (or `Answers`) field,
+which must name the question ID as a whole token **and** carry the answer's
+supplied source text. Re-stating the still-open question there is not an
+acknowledgement, and naming the ID elsewhere in the block does not count. Once
+the runner accepts a result it clears that run's pending answers, and it parses
+no Markdown, so this checkpoint field is the only place the answer is durably
+recorded: a failed process must never silently consume one. `await-decision`
 carries its saved questions in both the record and the submitted result.
 
 Submitting is association, not authentication, and it is not success: the runner

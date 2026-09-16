@@ -18,6 +18,9 @@ from pathlib import Path
 import sys
 from typing import Mapping, Sequence
 
+from harnesses.claude import lifecycle as claude_lifecycle
+from harnesses.codex import lifecycle as codex_lifecycle
+
 from . import control, ownership, protocol, recovery, state, supervisor
 
 EXIT_OK = 0
@@ -29,9 +32,8 @@ MAX_INPUT = 16 * 1024 * 1024
 OBSERVATION = ("Committed operational records only; read-only inspection does not probe locks, "
                "processes, sockets or supervisor liveness")
 
-# Fixed production adapter mapping (backend -> adapter). Codex and Claude adapters
-# are added by the harness lifecycle work; until then those backends fail preflight.
-ADAPTERS: dict = {}
+# Fixed production adapter mapping (backend -> adapter); no discovery, no plugin loader.
+ADAPTERS: dict = {"codex": codex_lifecycle.ADAPTER, "claude": claude_lifecycle.ADAPTER}
 
 
 class UsageError(Exception):

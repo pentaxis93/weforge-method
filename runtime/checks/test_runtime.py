@@ -885,6 +885,9 @@ def copy_distribution(target):
     shutil.copytree(ROOT / "bin", target / "bin")
     shutil.copytree(ROOT / "runtime", target / "runtime",
                     ignore=shutil.ignore_patterns("__pycache__", "checks"))
+    # The two harness lifecycle adapters belong to the same distribution root.
+    shutil.copytree(ROOT / "harnesses", target / "harnesses",
+                    ignore=shutil.ignore_patterns("__pycache__", "checks"))
     return target / "bin/weforge-run"
 
 

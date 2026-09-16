@@ -1,0 +1,283 @@
+"""Claude Code lifecycle adapter for weforge-run.
+
+The runner owns process supervision, limits, ownership and the four
+dispositions. This adapter only describes how one fresh Claude coordinator is
+launched and what its stream-JSON output exposes:
+
+- `preflight(execution)` proves the CLI is installed and that every supplied
+  model, effort and permission setting is one this adapter passes through
+  unchanged. A runner-controlled flag, a blanket bypass or an unsupported
+  setting is refused here with an explicit reason, before anything is launched.
+- `prepare(invocation)` builds a direct `claude --print` argv (never a shell
+  string) with a fresh explicit session ID, the stdin prompt and the
+  environment.
+- `observe(events, returncode)` reads the captured stream-JSON output for the
+  session identity, the exposed model and harness errors.
+
+Every coordinator is a fresh print-mode session with its own session ID: this
+adapter never resumes, continues or forks a conversation. It makes no method or
+development judgment, and it never broadens permissions, substitutes a model or
+invents telemetry. An authentication, permission, model-availability or
+CLI-capability failure is reported as it happened.
+
+Python 3.11+ standard library only. This module imports the runner's adapter
+interface and nothing from the method.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import uuid
+from typing import Mapping
+
+from runtime.protocol import INVOCATION_FILE, PreparedInvocation
+from runtime.supervisor import AdapterError, Capabilities, HarnessObservation, LaunchSpec
+
+# Documented choices (claude 2.1.273); local help is the initial reference only,
+# and every value is passed through exactly as supplied.
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+PERMISSION_MODES = ("acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan")
+PERMISSION_PROMPTS = ("host", "none")
+SETTING_SOURCES = ("user", "project", "local")
+
+SCALAR = {"permission_mode": ("--permission-mode", PERMISSION_MODES),
+          "permission_prompts": ("--permission-prompts", PERMISSION_PROMPTS)}
+SOURCES = "setting_sources"
+FLAGS = {"restricted": "--restricted", "strict_mcp_config": "--strict-mcp-config"}
+LISTS = {"add_dir": "--add-dir", "allowed_tools": "--allowed-tools",
+         "disallowed_tools": "--disallowed-tools", "tools": "--tools"}
+SUPPORTED = tuple(sorted((*SCALAR, SOURCES, *FLAGS, *LISTS)))
+
+RUNNER_CONTROLLED = {
+    "model": "--model carries execution.model",
+    "effort": "--effort carries execution.effort",
+    "session_id": "--session-id is a fresh identity the adapter issues per invocation",
+    "print": "--print is required for a non-interactive coordinator",
+    "output_format": "--output-format stream-json is required for the event stream",
+    "verbose": "--verbose is required alongside stream-json",
+    "input_format": "the prompt is supplied as text on stdin",
+    "json_schema": "a structured output schema cannot replace the runner's result association",
+    "resume": "every outer coordinator is a fresh session, never a resumed conversation",
+    "continue": "every outer coordinator is a fresh session, never a continued conversation",
+    "fork_session": "every outer coordinator is a fresh session, never a forked conversation",
+    "from_pr": "every outer coordinator is a fresh session, never a resumed conversation",
+    "teleport": "every outer coordinator is a fresh local session",
+    "cloud": "the coordinator runs locally under the runner's supervision",
+    "background": "the runner supervises the coordinator in its own recorded process group",
+    "bg": "the runner supervises the coordinator in its own recorded process group",
+    "worktree": "the workspace is the request's checkout",
+}
+REFUSED = {
+    "fallback_model": "an unavailable model is a visible failure, never silently replaced by "
+                      "another model",
+    "dangerously_skip_permissions":
+        "a blanket bypass is never configured by this adapter; supply the explicit permission "
+        "mode and tool settings you intend",
+    "allow_dangerously_skip_permissions":
+        "a blanket bypass is never configured by this adapter; supply the explicit permission "
+        "mode and tool settings you intend",
+}
+
+MAX_REPORTED = 5
+
+# What the runner can observe about workers this backend can start. A managed
+# worker launched through `weforge-run worker launch` is an ordinary local
+# process in its own recorded group: its status and termination are observed by
+# the runner. Everything else this CLI can start is not (see README.md).
+WORKER_OBSERVATIONS = ("runner-managed local process group",)
+
+RUNTIME_BLOCK = """\
+weforge-run prepared this fresh coordinator for one bounded advance.
+
+Prepared invocation: {path}
+
+Read that file before acting. It carries the run and invocation identities, the
+assignment, context, authority, remaining allowance, the owning record, the
+absolute result path and the control socket the result is submitted on. This is
+a fresh session: never resume, continue or fork an earlier conversation."""
+
+
+def _check_permissions(permissions: Mapping) -> None:
+    for key, value in permissions.items():
+        if key in RUNNER_CONTROLLED:
+            raise AdapterError(f"permission setting {key!r} conflicts with a flag the runner "
+                               f"controls: {RUNNER_CONTROLLED[key]}")
+        if key in REFUSED:
+            raise AdapterError(f"permission setting {key!r} is not configured by this adapter: "
+                               f"{REFUSED[key]}")
+        if key in SCALAR:
+            flag, choices = SCALAR[key]
+            if not isinstance(value, str) or value not in choices:
+                raise AdapterError(f"permission setting {key!r} ({flag}) must be exactly one of "
+                                   f"{', '.join(choices)}; {value!r} is not a documented value")
+        elif key == SOURCES:
+            if not isinstance(value, str) or not all(
+                    item in SETTING_SOURCES for item in value.split(",")):
+                raise AdapterError(f"permission setting {key!r} (--setting-sources) must be a "
+                                   f"comma-separated list of {', '.join(SETTING_SOURCES)}; "
+                                   f"{value!r} is not")
+        elif key in FLAGS:
+            if not isinstance(value, bool):
+                raise AdapterError(f"permission setting {key!r} ({FLAGS[key]}) must be true or "
+                                   f"false; {value!r} is not")
+        elif key in LISTS:
+            values = [value] if isinstance(value, str) else value
+            if (not isinstance(values, list) or not values
+                    or not all(isinstance(item, str) and item for item in values)):
+                raise AdapterError(f"permission setting {key!r} ({LISTS[key]}) must be text or a "
+                                   "nonempty list of text")
+            if key == "add_dir":
+                for item in values:
+                    if not os.path.isabs(item):
+                        raise AdapterError(f"permission setting {key!r} must name absolute "
+                                           f"directories; {item!r} is relative")
+        else:
+            raise AdapterError(f"permission setting {key!r} is not supported by the Claude "
+                               f"adapter; supported settings are {', '.join(SUPPORTED)}")
+
+
+def _permission_arguments(permissions: Mapping) -> list:
+    argv = []
+    for key in sorted(SCALAR):
+        if key in permissions:
+            argv += [SCALAR[key][0], permissions[key]]
+    if SOURCES in permissions:
+        argv += ["--setting-sources", permissions[SOURCES]]
+    for key in sorted(FLAGS):
+        if permissions.get(key):
+            argv.append(FLAGS[key])
+    # Variadic options last: each consumes values until the next option.
+    for key in sorted(LISTS):
+        if key in permissions:
+            value = permissions[key]
+            argv.append(LISTS[key])
+            argv += [value] if isinstance(value, str) else list(value)
+    return argv
+
+
+def _message(event: Mapping) -> str:
+    for field in ("result", "message", "error", "reason"):
+        value = event.get(field)
+        if isinstance(value, str) and value:
+            return value
+        if isinstance(value, Mapping):
+            nested = value.get("message") or value.get("text")
+            if isinstance(nested, str) and nested:
+                return nested
+    return json.dumps(event, sort_keys=True)[:200]
+
+
+class ClaudeAdapter:
+    """Launch and observation of one fresh `claude --print` coordinator."""
+
+    backend = "claude"
+
+    def __init__(self, executable: str = "claude"):
+        self.executable = executable
+
+    # Preflight ---------------------------------------------------------------
+
+    def _validate(self, execution: Mapping) -> None:
+        if execution.get("backend") != self.backend:
+            raise AdapterError(f"the Claude adapter cannot execute backend "
+                               f"{execution.get('backend')!r}; a backend is never substituted")
+        effort = execution.get("effort")
+        if effort not in EFFORT_LEVELS:
+            raise AdapterError(f"execution.effort {effort!r} is not one of this CLI's documented "
+                               f"levels ({', '.join(EFFORT_LEVELS)}); an effort is never "
+                               "substituted for a supported one")
+        if execution.get("plugin_skills"):
+            # Refused on both paths, so a supplied setting is never silently dropped.
+            raise AdapterError("execution.plugin_skills is not supported by the Claude adapter; "
+                               "installed plugin skills load natively in a Claude session")
+        _check_permissions(execution.get("permissions") or {})
+
+    def preflight(self, execution: Mapping) -> Capabilities:
+        self._validate(execution)
+        if shutil.which(self.executable) is None:
+            raise AdapterError(f"the Claude CLI {self.executable!r} is not installed or not "
+                               "executable here; an unavailable backend is a visible failure, "
+                               "never replaced by another backend")
+        return Capabilities(backend=self.backend, worker_observations=WORKER_OBSERVATIONS,
+                            native_worker_termination=False)
+
+    # Launch ------------------------------------------------------------------
+
+    def prepare(self, invocation: PreparedInvocation) -> LaunchSpec:
+        data = invocation.data()
+        execution = data["execution"]
+        self._validate(execution)
+        argv = [self.executable, "--print",
+                "--model", execution["model"],
+                "--effort", execution["effort"],
+                "--session-id", str(uuid.uuid4()),  # a fresh identity for every invocation
+                "--output-format", "stream-json",
+                "--verbose"]
+        argv += _permission_arguments(execution["permissions"])
+        sections = [RUNTIME_BLOCK.format(path=Path(invocation.invocation_dir) / INVOCATION_FILE),
+                    data["entry"]["text"]]  # the supplied entry text, unchanged
+        return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
+                          cwd=invocation.workspace, env=dict(os.environ))
+
+    # Observation -------------------------------------------------------------
+
+    def observe(self, events: bytes, returncode: int | None) -> HarnessObservation:
+        session_id = reported_model = None
+        errors: list = []
+        parsed = failures = 0
+        for number, raw in enumerate(events.split(b"\n"), start=1):
+            line = raw.strip()
+            if not line:
+                continue
+            parsed += 1
+            try:
+                event = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                failures += 1
+                if failures <= MAX_REPORTED:
+                    errors.append(f"harness event line {number} is not JSON: {exc}")
+                continue
+            if not isinstance(event, dict):
+                continue
+            kind, subtype = event.get("type"), event.get("subtype")
+            if kind == "system" and subtype == "init":
+                value = event.get("session_id")
+                if session_id is None and isinstance(value, str) and value:
+                    session_id = value
+                model = event.get("model")
+                if reported_model is None and isinstance(model, str) and model:
+                    reported_model = model
+            if kind == "result":
+                value = event.get("session_id")
+                if session_id is None and isinstance(value, str) and value:
+                    session_id = value
+                if event.get("is_error") or (isinstance(subtype, str)
+                                             and subtype.startswith("error")):
+                    errors.append(f"harness result {subtype}: {_message(event)}")
+                denials = event.get("permission_denials")
+                if isinstance(denials, list) and denials:
+                    # A denied permission is recorded as it happened; access is never widened.
+                    names = ", ".join(sorted({
+                        str(denial.get("tool_name", denial)) if isinstance(denial, dict)
+                        else str(denial) for denial in denials}))
+                    errors.append(f"the harness denied {len(denials)} permission request(s): "
+                                  f"{names}")
+            elif kind == "error":
+                errors.append(f"harness error event: {_message(event)}")
+        if failures > MAX_REPORTED:
+            errors.append(f"{failures} of {parsed} harness event lines could not be parsed")
+        if parsed == 0:
+            errors.append("no harness events were captured; the Claude stream-JSON output is "
+                          "absent, so no session identity or model is known")
+        elif session_id is None:
+            errors.append("no session identity was exposed in the captured harness events")
+        if returncode not in (0, None):
+            errors.append(f"the Claude CLI exited with status {returncode}")
+        return HarnessObservation(session_id=session_id, reported_model=reported_model,
+                                  errors=tuple(errors),
+                                  supported_worker_observations=WORKER_OBSERVATIONS)
+
+
+ADAPTER = ClaudeAdapter()

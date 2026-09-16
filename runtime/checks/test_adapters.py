@@ -1,0 +1,558 @@
+"""Deterministic checks for the Codex and Claude lifecycle adapters (Task 2).
+
+Nothing here invokes a real CLI: every check builds argv, stdin, environment and
+harness observations from fixed inputs, so the suite is reproducible on a machine
+without either harness installed. The bounded real probes are separate and
+disposable, and their transcripts live in the adapter documentation.
+
+Run: python3 -m unittest discover -s runtime/checks -p 'test_*.py'
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+import uuid
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from runtime import cli, protocol, supervisor  # noqa: E402
+from runtime.supervisor import AdapterError  # noqa: E402
+from harnesses.claude import lifecycle as claude_lifecycle  # noqa: E402
+from harnesses.codex import lifecycle as codex_lifecycle  # noqa: E402
+
+RECORD = "public/docs/work.md"
+ENTRY_TEXT = "Advance HELP once.\nReturn at the condition."
+
+
+def value_after(argv, flag):
+    """The single value of `flag` in argv, requiring exactly one occurrence."""
+    positions = [index for index, item in enumerate(argv) if item == flag]
+    assert len(positions) == 1, f"{flag} appears {len(positions)} times in {argv}"
+    return argv[positions[0] + 1]
+
+
+def values_after(argv, flag):
+    """Every value of a repeatable or variadic `flag` until the next option."""
+    values = []
+    for index, item in enumerate(argv):
+        if item != flag:
+            continue
+        for candidate in argv[index + 1:]:
+            if candidate.startswith("-"):
+                break
+            values.append(candidate)
+    return values
+
+
+class AdapterCase(unittest.TestCase):
+    """A disposable checkout whose paths contain spaces; no CLI is invoked."""
+
+    backend = "codex"
+
+    def setUp(self):
+        self.tmp = Path(os.path.realpath(tempfile.mkdtemp(prefix="weforge adapter ")))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.ws = self.tmp / "work space"
+        (self.ws / "public/docs").mkdir(parents=True)
+        (self.ws / RECORD).write_text("# Work\n")
+        (self.ws / ".git").mkdir()
+        (self.ws / "docs").mkdir()
+        (self.ws / "docs/entry notes.md").write_text("entry\n")
+        self.checkout = protocol.Checkout(workspace=str(self.ws), git_dir=str(self.ws / ".git"))
+        # An existing executable file stands in for an installed CLI in preflight.
+        self.binary = self.tmp / "installed cli"
+        self.binary.write_text("#!/bin/sh\nexit 0\n")
+        self.binary.chmod(0o755)
+
+    def execution(self, **changes):
+        doc = {"backend": "codex", "model": "gpt-5.6-sol", "effort": "high",
+               "permissions": {"sandbox": "workspace-write", "approval": "never"}}
+        doc.update(changes)
+        return doc
+
+    def invocation(self, execution=None, **changes):
+        doc = {
+            "schema_version": 1,
+            "workspace": str(self.ws),
+            "body": "HELP",
+            "record": RECORD,
+            "entry": {"text": ENTRY_TEXT, "files": ["docs/entry notes.md"]},
+            "assignment": {"work": "Plan HELP-1", "return_condition": "Plan recorded"},
+            "context": {},
+            "authority": {"request": "Plan HELP-1", "endpoint": "HELP-1 planned"},
+            "execution": execution or self.execution(),
+        }
+        request = protocol.resolve_request(protocol.validate_request(doc), self.checkout)
+        return protocol.prepare_invocation(
+            request, run_id=str(uuid.uuid4()),
+            operational_dir=str(self.ws / ".git/weforge/runs/HELP-key"), kind="advance",
+            allowance=protocol.Allowance(used_invocations=0, used_seconds=0.0,
+                                         remaining_invocations=8, remaining_seconds=3600.0,
+                                         invocation_seconds=900.0), **changes)
+
+
+# Codex ---------------------------------------------------------------------
+
+class CodexPreflightTests(AdapterCase):
+    def adapter(self, **changes):
+        return codex_lifecycle.CodexAdapter(executable=str(self.binary), **changes)
+
+    def test_accepts_supplied_sandbox_and_approval_and_reports_capabilities(self):
+        capabilities = self.adapter().preflight(self.execution())
+        self.assertIsInstance(capabilities, supervisor.Capabilities)
+        self.assertEqual(capabilities.backend, "codex")
+        self.assertFalse(capabilities.native_worker_termination)
+        self.assertTrue(capabilities.worker_observations)
+
+    def test_rejects_a_missing_executable_without_substituting_a_backend(self):
+        adapter = codex_lifecycle.CodexAdapter(executable=str(self.tmp / "not installed"))
+        with self.assertRaisesRegex(AdapterError, "not installed|cannot be found|not found"):
+            adapter.preflight(self.execution())
+
+    def test_rejects_another_backend(self):
+        with self.assertRaisesRegex(AdapterError, "claude"):
+            self.adapter().preflight(self.execution(backend="claude"))
+
+    def test_rejects_runner_controlled_flag_conflicts(self):
+        for key in ("model", "effort", "config", "cd", "json", "output_last_message", "profile",
+                    "resume"):
+            with self.subTest(key=key), self.assertRaisesRegex(AdapterError, "runner"):
+                self.adapter().preflight(self.execution(permissions={key: "anything"}))
+
+    def test_rejects_a_fallback_model(self):
+        with self.assertRaisesRegex(AdapterError, "fallback"):
+            self.adapter().preflight(self.execution(permissions={"fallback_model": "other"}))
+
+    def test_rejects_a_blanket_sandbox_and_approval_bypass(self):
+        for key in ("dangerously_bypass_approvals_and_sandbox", "dangerously_bypass_hook_trust"):
+            with self.subTest(key=key), self.assertRaisesRegex(AdapterError, "explicit"):
+                self.adapter().preflight(self.execution(permissions={key: True}))
+
+    def test_rejects_unsupported_settings_naming_the_supported_ones(self):
+        with self.assertRaisesRegex(AdapterError, "turbo") as caught:
+            self.adapter().preflight(self.execution(permissions={"turbo": True}))
+        self.assertIn("sandbox", str(caught.exception))
+
+    def test_rejects_settings_the_exec_surface_does_not_accept(self):
+        # --search exists on the interactive `codex`, not on `codex exec`.
+        with self.assertRaisesRegex(AdapterError, "search"):
+            self.adapter().preflight(self.execution(permissions={"search": True}))
+
+    def test_rejects_values_outside_the_documented_choices(self):
+        cases = ({"sandbox": "anything-goes"}, {"approval": "sometimes"}, {"sandbox": True},
+                 {"approval": ["never"]}, {"search": "yes"}, {"add_dir": True})
+        for permissions in cases:
+            with self.subTest(permissions=permissions), self.assertRaises(AdapterError):
+                self.adapter().preflight(self.execution(permissions=permissions))
+
+    def test_resolves_required_plugin_skills_and_reports_resolver_failure(self):
+        resolved = self.tmp / "cache/superpowers/skills/brainstorming/SKILL.md"
+        resolved.parent.mkdir(parents=True)
+        resolved.write_text("---\nname: brainstorming\n---\n")
+        calls = []
+
+        def resolver(plugin, skill):
+            calls.append((plugin, skill))
+            return str(resolved)
+
+        execution = self.execution(plugin_skills=[{"plugin": "superpowers@market",
+                                                   "skill": "brainstorming"}])
+        self.adapter(resolver=resolver).preflight(execution)
+        self.assertEqual(calls, [("superpowers@market", "brainstorming")])
+
+        def failing(plugin, skill):
+            raise ValueError("plugin superpowers@market must be installed and enabled")
+
+        with self.assertRaisesRegex(AdapterError, "installed and enabled"):
+            self.adapter(resolver=failing).preflight(execution)
+
+
+class CodexPrepareTests(AdapterCase):
+    def setUp(self):
+        super().setUp()
+        self.adapter = codex_lifecycle.CodexAdapter()
+
+    def spec(self, execution=None, **changes):
+        invocation = self.invocation(execution, **changes)
+        spec = supervisor.check_spec(self.adapter.prepare(invocation))
+        return invocation, spec
+
+    def test_launches_a_fresh_exec_with_json_events_and_a_last_message_file(self):
+        invocation, spec = self.spec()
+        self.assertEqual(spec.argv[:2], ("codex", "exec"))
+        self.assertIn("--json", spec.argv)
+        self.assertEqual(value_after(spec.argv, "--output-last-message"),
+                         str(Path(invocation.invocation_dir) / "last-message.md"))
+        self.assertEqual(spec.argv[-1], "-", "the prompt is read from stdin")
+
+    def test_never_resumes_or_continues_an_outer_conversation(self):
+        _, spec = self.spec()
+        for forbidden in ("resume", "--resume", "fork", "--last", "-c", "--continue"):
+            self.assertNotIn(forbidden, spec.argv)
+
+    def test_preserves_the_exact_model_effort_and_permission_settings(self):
+        _, spec = self.spec()
+        self.assertEqual(value_after(spec.argv, "--model"), "gpt-5.6-sol")
+        self.assertEqual(values_after(spec.argv, "--config"),
+                         ['model_reasoning_effort="high"', 'approval_policy="never"'])
+        self.assertEqual(value_after(spec.argv, "--sandbox"), "workspace-write")
+        self.assertNotIn("--ask-for-approval", spec.argv, "codex exec has no approval flag")
+        self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", spec.argv)
+
+    def test_passes_optional_permission_settings_only_when_supplied(self):
+        extra = self.ws / "other space"
+        extra.mkdir()
+        _, spec = self.spec(self.execution(permissions={
+            "sandbox": "read-only", "approval": "on-request",
+            "skip_git_repo_check": True, "add_dir": [str(extra)]}))
+        self.assertIn("--skip-git-repo-check", spec.argv)
+        self.assertIn('approval_policy="on-request"', spec.argv)
+        self.assertEqual(values_after(spec.argv, "--add-dir"), [str(extra)])
+
+    def test_uses_only_options_the_exec_surface_accepts(self):
+        """`codex exec` is narrower than the interactive `codex` (codex-cli 0.154.0)."""
+        extra = self.ws / "other space"
+        extra.mkdir()
+        _, spec = self.spec(self.execution(permissions={
+            "sandbox": "read-only", "approval": "never", "skip_git_repo_check": True,
+            "add_dir": [str(extra)]}))
+        accepted = {"--model", "--config", "--cd", "--json", "--output-last-message", "--sandbox",
+                    "--add-dir", "--skip-git-repo-check"}
+        used = {argument for argument in spec.argv if argument.startswith("-")} - {"-"}
+        self.assertEqual(used - accepted, set())
+
+    def test_keeps_paths_with_spaces_as_single_arguments(self):
+        invocation, spec = self.spec()
+        self.assertIn(" ", str(self.ws))
+        self.assertEqual(value_after(spec.argv, "--cd"), str(self.ws))
+        self.assertEqual(spec.cwd, str(self.ws))
+        for argument in spec.argv:
+            self.assertNotIn("\\ ", argument, "a path is never shell-escaped in an argv list")
+        self.assertIn(str(Path(invocation.invocation_dir)), value_after(
+            spec.argv, "--output-last-message"))
+
+    def test_the_prompt_carries_the_entry_text_and_the_prepared_invocation_path(self):
+        invocation, spec = self.spec()
+        prompt = spec.stdin_bytes.decode("utf-8")
+        self.assertIn(ENTRY_TEXT, prompt)
+        self.assertIn(str(Path(invocation.invocation_dir) / protocol.INVOCATION_FILE), prompt)
+
+    def test_prepends_an_explicit_read_instruction_for_required_plugin_skills(self):
+        resolved = str(self.tmp / "cache/superpowers/skills/brainstorming/SKILL.md")
+        self.adapter = codex_lifecycle.CodexAdapter(resolver=lambda plugin, skill: resolved)
+        _, spec = self.spec(self.execution(
+            permissions={"sandbox": "read-only"},
+            plugin_skills=[{"plugin": "superpowers@market", "skill": "brainstorming"}]))
+        prompt = spec.stdin_bytes.decode("utf-8")
+        self.assertIn(resolved, prompt)
+        self.assertIn("read the following required skill completely", prompt)
+        self.assertLess(prompt.index(resolved), prompt.index(ENTRY_TEXT),
+                        "the explicit-load instruction precedes the unchanged entry text")
+
+    def test_inherits_the_environment_needed_for_authentication(self):
+        _, spec = self.spec()
+        self.assertEqual(spec.env.get("PATH"), os.environ.get("PATH"))
+
+
+class CodexObserveTests(unittest.TestCase):
+    def setUp(self):
+        self.adapter = codex_lifecycle.CodexAdapter()
+
+    def events(self, *objects):
+        return b"".join(json.dumps(item).encode() + b"\n" for item in objects)
+
+    def test_reads_the_session_identity_from_the_thread_started_event(self):
+        observation = self.adapter.observe(self.events(
+            {"type": "thread.started", "thread_id": "0199f0e2-thread"},
+            {"type": "turn.completed"}), 0)
+        self.assertEqual(observation.session_id, "0199f0e2-thread")
+        self.assertEqual(observation.errors, ())
+
+    def test_reports_an_exposed_model_without_fabricating_one(self):
+        exposed = self.adapter.observe(self.events(
+            {"type": "thread.started", "thread_id": "t", "model": "gpt-5.6-sol"}), 0)
+        self.assertEqual(exposed.reported_model, "gpt-5.6-sol")
+        silent = self.adapter.observe(self.events({"type": "thread.started", "thread_id": "t"}), 0)
+        self.assertIsNone(silent.reported_model)
+
+    def test_records_missing_runtime_telemetry_as_an_explicit_absence(self):
+        empty = self.adapter.observe(b"", None)
+        self.assertIsNone(empty.session_id)
+        self.assertIsNone(empty.reported_model)
+        self.assertTrue(any("no harness event" in error for error in empty.errors))
+        quiet = self.adapter.observe(self.events({"type": "turn.completed"}), 0)
+        self.assertIsNone(quiet.session_id)
+        self.assertTrue(any("session" in error for error in quiet.errors))
+
+    def test_records_event_parsing_errors_without_raising(self):
+        observation = self.adapter.observe(
+            b'not json\n{"type": "thread.started", "thread_id": "t"}\n{"broken": \n', 0)
+        self.assertEqual(observation.session_id, "t")
+        self.assertTrue(any("line 1" in error for error in observation.errors))
+        self.assertTrue(any("line 3" in error for error in observation.errors))
+
+    def test_bounds_the_number_of_reported_parse_errors(self):
+        observation = self.adapter.observe(b"garbage\n" * 200, 0)
+        self.assertLessEqual(len(observation.errors), 8)
+        self.assertTrue(any("200" in error for error in observation.errors))
+
+    def test_reports_harness_error_events_and_a_nonzero_exit(self):
+        observation = self.adapter.observe(self.events(
+            {"type": "thread.started", "thread_id": "t"},
+            {"type": "error", "message": "model gpt-5.6-sol is not available"}), 1)
+        self.assertTrue(any("not available" in error for error in observation.errors))
+        self.assertTrue(any("status 1" in error for error in observation.errors))
+
+    def test_tolerates_undecodable_and_truncated_capture(self):
+        observation = self.adapter.observe(b'\xff\xfe\n{"type": "thread.started", "thread_id": "t"', 0)
+        self.assertIsInstance(observation, supervisor.HarnessObservation)
+        self.assertTrue(observation.errors)
+
+
+# Claude --------------------------------------------------------------------
+
+class ClaudeCase(AdapterCase):
+    def execution(self, **changes):
+        doc = {"backend": "claude", "model": "claude-opus-5", "effort": "high",
+               "permissions": {"permission_mode": "acceptEdits"}}
+        doc.update(changes)
+        return doc
+
+
+class ClaudePreflightTests(ClaudeCase):
+    def adapter(self, **changes):
+        return claude_lifecycle.ClaudeAdapter(executable=str(self.binary), **changes)
+
+    def test_accepts_supplied_permission_settings_and_reports_capabilities(self):
+        capabilities = self.adapter().preflight(self.execution())
+        self.assertEqual(capabilities.backend, "claude")
+        self.assertFalse(capabilities.native_worker_termination)
+        self.assertTrue(capabilities.worker_observations)
+
+    def test_rejects_a_missing_executable_without_substituting_a_backend(self):
+        adapter = claude_lifecycle.ClaudeAdapter(executable=str(self.tmp / "not installed"))
+        with self.assertRaisesRegex(AdapterError, "not installed|cannot be found|not found"):
+            adapter.preflight(self.execution())
+
+    def test_rejects_another_backend(self):
+        with self.assertRaisesRegex(AdapterError, "codex"):
+            self.adapter().preflight(self.execution(backend="codex"))
+
+    def test_rejects_runner_controlled_flag_conflicts(self):
+        for key in ("model", "effort", "session_id", "print", "output_format", "verbose",
+                    "resume", "fork_session", "input_format"):
+            with self.subTest(key=key), self.assertRaisesRegex(AdapterError, "runner"):
+                self.adapter().preflight(self.execution(permissions={key: "anything"}))
+
+    def test_rejects_a_fallback_model(self):
+        with self.assertRaisesRegex(AdapterError, "fallback"):
+            self.adapter().preflight(self.execution(permissions={"fallback_model": "other"}))
+
+    def test_rejects_a_blanket_permission_bypass_flag(self):
+        for key in ("dangerously_skip_permissions", "allow_dangerously_skip_permissions"):
+            with self.subTest(key=key), self.assertRaisesRegex(AdapterError, "explicit"):
+                self.adapter().preflight(self.execution(permissions={key: True}))
+
+    def test_accepts_an_explicitly_supplied_bypass_permission_mode(self):
+        self.adapter().preflight(self.execution(permissions={"permission_mode": "bypassPermissions"}))
+
+    def test_rejects_unsupported_settings_naming_the_supported_ones(self):
+        with self.assertRaisesRegex(AdapterError, "turbo") as caught:
+            self.adapter().preflight(self.execution(permissions={"turbo": True}))
+        self.assertIn("permission_mode", str(caught.exception))
+
+    def test_rejects_values_outside_the_documented_choices(self):
+        cases = ({"permission_mode": "whateverEdits"}, {"permission_prompts": "everyone"},
+                 {"setting_sources": "elsewhere"}, {"permission_mode": True},
+                 {"restricted": "yes"}, {"allowed_tools": True})
+        for permissions in cases:
+            with self.subTest(permissions=permissions), self.assertRaises(AdapterError):
+                self.adapter().preflight(self.execution(permissions=permissions))
+
+    def test_rejects_required_plugin_skills_on_both_paths(self):
+        execution = self.execution(plugin_skills=[{"plugin": "superpowers@market",
+                                                   "skill": "brainstorming"}])
+        with self.assertRaisesRegex(AdapterError, "plugin_skills"):
+            self.adapter().preflight(execution)
+        with self.assertRaisesRegex(AdapterError, "plugin_skills"):
+            claude_lifecycle.ClaudeAdapter().prepare(self.invocation(execution))
+
+    def test_rejects_an_effort_outside_the_documented_levels(self):
+        with self.assertRaisesRegex(AdapterError, "effort"):
+            self.adapter().preflight(self.execution(effort="extreme"))
+        for effort in ("low", "medium", "high", "xhigh", "max"):
+            with self.subTest(effort=effort):
+                self.adapter().preflight(self.execution(effort=effort))
+
+
+class ClaudePrepareTests(ClaudeCase):
+    def setUp(self):
+        super().setUp()
+        self.adapter = claude_lifecycle.ClaudeAdapter()
+
+    def spec(self, execution=None, **changes):
+        invocation = self.invocation(execution or self.execution(), **changes)
+        spec = supervisor.check_spec(self.adapter.prepare(invocation))
+        return invocation, spec
+
+    def test_launches_fresh_print_mode_with_stream_json_and_verbose(self):
+        _, spec = self.spec()
+        self.assertEqual(spec.argv[0], "claude")
+        self.assertIn("--print", spec.argv)
+        self.assertEqual(value_after(spec.argv, "--output-format"), "stream-json")
+        self.assertIn("--verbose", spec.argv)
+
+    def test_never_resumes_or_continues_an_outer_conversation(self):
+        _, spec = self.spec()
+        for forbidden in ("--resume", "-r", "--continue", "--fork-session", "--from-pr",
+                          "--teleport", "--bg", "--background"):
+            self.assertNotIn(forbidden, spec.argv)
+
+    def test_uses_a_fresh_explicit_session_identity_for_every_invocation(self):
+        first = value_after(self.spec()[1].argv, "--session-id")
+        second = value_after(self.spec()[1].argv, "--session-id")
+        self.assertNotEqual(first, second)
+        for session in (first, second):
+            self.assertEqual(str(uuid.UUID(session)), session)
+
+    def test_preserves_the_exact_model_effort_and_permission_settings(self):
+        _, spec = self.spec()
+        self.assertEqual(value_after(spec.argv, "--model"), "claude-opus-5")
+        self.assertEqual(value_after(spec.argv, "--effort"), "high")
+        self.assertEqual(value_after(spec.argv, "--permission-mode"), "acceptEdits")
+        self.assertNotIn("--dangerously-skip-permissions", spec.argv)
+        self.assertNotIn("--fallback-model", spec.argv)
+
+    def test_passes_optional_permission_settings_only_when_supplied(self):
+        extra = self.ws / "other space"
+        extra.mkdir()
+        _, spec = self.spec(self.execution(permissions={
+            "permission_mode": "plan", "permission_prompts": "none", "restricted": True,
+            "strict_mcp_config": True, "setting_sources": "project,local",
+            "allowed_tools": ["Read", "Bash(git *)"], "disallowed_tools": ["WebFetch"],
+            "add_dir": [str(extra)]}))
+        self.assertIn("--restricted", spec.argv)
+        self.assertIn("--strict-mcp-config", spec.argv)
+        self.assertEqual(value_after(spec.argv, "--permission-prompts"), "none")
+        self.assertEqual(value_after(spec.argv, "--setting-sources"), "project,local")
+        self.assertEqual(values_after(spec.argv, "--allowed-tools"), ["Read", "Bash(git *)"])
+        self.assertEqual(values_after(spec.argv, "--disallowed-tools"), ["WebFetch"])
+        self.assertEqual(values_after(spec.argv, "--add-dir"), [str(extra)])
+
+    def test_keeps_paths_with_spaces_as_single_arguments(self):
+        extra = self.ws / "other space"
+        extra.mkdir()
+        _, spec = self.spec(self.execution(permissions={"permission_mode": "plan",
+                                                        "add_dir": [str(extra)]}))
+        self.assertIn(" ", str(extra))
+        self.assertEqual(spec.cwd, str(self.ws))
+        self.assertEqual(values_after(spec.argv, "--add-dir"), [str(extra)])
+
+    def test_the_prompt_carries_the_entry_text_and_the_prepared_invocation_path(self):
+        invocation, spec = self.spec()
+        prompt = spec.stdin_bytes.decode("utf-8")
+        self.assertIn(ENTRY_TEXT, prompt)
+        self.assertIn(str(Path(invocation.invocation_dir) / protocol.INVOCATION_FILE), prompt)
+
+    def test_uses_only_options_the_print_surface_accepts(self):
+        """Every option is one `claude --help` documents (claude 2.1.273)."""
+        extra = self.ws / "other space"
+        extra.mkdir()
+        _, spec = self.spec(self.execution(permissions={
+            "permission_mode": "plan", "permission_prompts": "none", "restricted": True,
+            "strict_mcp_config": True, "setting_sources": "project,local",
+            "allowed_tools": ["Read"], "disallowed_tools": ["WebFetch"], "tools": ["Read"],
+            "add_dir": [str(extra)]}))
+        accepted = {"--print", "--model", "--effort", "--session-id", "--output-format",
+                    "--verbose", "--permission-mode", "--permission-prompts", "--setting-sources",
+                    "--restricted", "--strict-mcp-config", "--allowed-tools", "--disallowed-tools",
+                    "--tools", "--add-dir"}
+        used = {argument for argument in spec.argv if argument.startswith("-")}
+        self.assertEqual(used - accepted, set())
+
+    def test_inherits_the_environment_needed_for_authentication(self):
+        _, spec = self.spec()
+        self.assertEqual(spec.env.get("PATH"), os.environ.get("PATH"))
+
+
+class ClaudeObserveTests(unittest.TestCase):
+    def setUp(self):
+        self.adapter = claude_lifecycle.ClaudeAdapter()
+
+    def events(self, *objects):
+        return b"".join(json.dumps(item).encode() + b"\n" for item in objects)
+
+    def test_reads_session_identity_and_exposed_model_from_the_init_event(self):
+        observation = self.adapter.observe(self.events(
+            {"type": "system", "subtype": "init", "session_id": "3f2b", "model": "claude-opus-5"},
+            {"type": "result", "subtype": "success", "is_error": False}), 0)
+        self.assertEqual(observation.session_id, "3f2b")
+        self.assertEqual(observation.reported_model, "claude-opus-5")
+        self.assertEqual(observation.errors, ())
+
+    def test_reports_no_model_when_the_harness_exposes_none(self):
+        observation = self.adapter.observe(self.events(
+            {"type": "system", "subtype": "init", "session_id": "3f2b"}), 0)
+        self.assertIsNone(observation.reported_model)
+
+    def test_records_missing_runtime_telemetry_as_an_explicit_absence(self):
+        empty = self.adapter.observe(b"", None)
+        self.assertIsNone(empty.session_id)
+        self.assertTrue(any("no harness event" in error for error in empty.errors))
+        quiet = self.adapter.observe(self.events({"type": "assistant"}), 0)
+        self.assertIsNone(quiet.session_id)
+        self.assertTrue(any("session" in error for error in quiet.errors))
+
+    def test_records_event_parsing_errors_without_raising(self):
+        observation = self.adapter.observe(
+            b'not json\n{"type": "system", "subtype": "init", "session_id": "s"}\n', 0)
+        self.assertEqual(observation.session_id, "s")
+        self.assertTrue(any("line 1" in error for error in observation.errors))
+
+    def test_reports_permission_denials_as_a_visible_observation(self):
+        observation = self.adapter.observe(self.events(
+            {"type": "system", "subtype": "init", "session_id": "s"},
+            {"type": "result", "subtype": "success", "is_error": False,
+             "permission_denials": [{"tool_name": "Bash", "tool_input": {}}]}), 0)
+        self.assertTrue(any("denied" in error and "Bash" in error
+                            for error in observation.errors))
+
+    def test_reports_an_error_result_and_a_nonzero_exit(self):
+        observation = self.adapter.observe(self.events(
+            {"type": "system", "subtype": "init", "session_id": "s"},
+            {"type": "result", "subtype": "error_during_execution", "is_error": True,
+             "result": "Invalid model name"}), 1)
+        self.assertTrue(any("Invalid model name" in error for error in observation.errors))
+        self.assertTrue(any("status 1" in error for error in observation.errors))
+
+
+# The fixed mapping ---------------------------------------------------------
+
+class AdapterMappingTests(unittest.TestCase):
+    def test_the_fixed_mapping_covers_every_protocol_backend(self):
+        self.assertEqual(sorted(cli.ADAPTERS), sorted(protocol.BACKENDS))
+
+    def test_each_adapter_answers_for_its_own_backend(self):
+        for backend, adapter in cli.ADAPTERS.items():
+            with self.subTest(backend=backend):
+                self.assertEqual(adapter.backend, backend)
+                for name in ("preflight", "prepare", "observe"):
+                    self.assertTrue(callable(getattr(adapter, name)))
+
+    def test_no_adapter_imports_the_method_or_the_runner_recovery_rules(self):
+        for module in (codex_lifecycle, claude_lifecycle):
+            source = Path(module.__file__).read_text()
+            with self.subTest(module=module.__name__):
+                for forbidden in ("recovery", "methodologies", "superpowers.", "runtime_bridge"):
+                    self.assertNotIn(f"import {forbidden}", source)
+                    self.assertNotIn(f"from {forbidden}", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

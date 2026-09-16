@@ -1,0 +1,298 @@
+"""Codex lifecycle adapter for weforge-run.
+
+The runner owns process supervision, limits, ownership and the four
+dispositions. This adapter only describes how one fresh Codex coordinator is
+launched and what its event stream exposes:
+
+- `preflight(execution)` proves the CLI is installed and that every supplied
+  model, effort and permission setting is one this adapter passes through
+  unchanged. A runner-controlled flag, a blanket bypass or an unsupported
+  setting is refused here with an explicit reason, before anything is launched.
+- `prepare(invocation)` builds a direct `codex exec` argv (never a shell
+  string), the stdin prompt and the environment.
+- `observe(events, returncode)` reads the captured JSONL event stream for the
+  session identity, the exposed model and harness errors.
+
+Every coordinator is a fresh `codex exec`: this adapter never resumes, forks or
+continues a conversation. It makes no method or development judgment, and it
+never broadens permissions, substitutes a model or invents telemetry. An
+authentication, permission, model-availability or CLI-capability failure is
+reported as it happened.
+
+Python 3.11+ standard library only. This module imports the runner's adapter
+interface and nothing from the method.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+from typing import Mapping
+
+from runtime.protocol import INVOCATION_FILE, PreparedInvocation
+from runtime.supervisor import AdapterError, Capabilities, HarnessObservation, LaunchSpec
+
+HERE = Path(__file__).resolve().parent
+RESOLVER = HERE / "skills/codex-worker/resolve_plugin_skill.py"
+LAST_MESSAGE = "last-message.md"
+
+# Documented `codex exec` choices (codex-cli 0.154.0). `codex exec` is a narrower
+# surface than the interactive `codex`: it has neither --ask-for-approval nor
+# --search, so the supplied approval policy travels as a config override, whose
+# variants are the ones this CLI itself names. Local help is the initial
+# reference only, and every value is passed through exactly as supplied.
+SANDBOX_MODES = ("read-only", "workspace-write", "danger-full-access")
+APPROVAL_POLICIES = ("untrusted", "on-failure", "on-request", "granular", "never")
+
+SCALAR = {"sandbox": ("--sandbox", SANDBOX_MODES),
+          "approval": ("--config approval_policy", APPROVAL_POLICIES)}
+FLAGS = {"skip_git_repo_check": "--skip-git-repo-check"}
+LISTS = {"add_dir": "--add-dir"}
+SUPPORTED = tuple(sorted((*SCALAR, *FLAGS, *LISTS)))
+
+RUNNER_CONTROLLED = {
+    "model": "--model carries execution.model",
+    "effort": "--config model_reasoning_effort carries execution.effort",
+    "config": "--config carries the supplied effort and approval policy",
+    "cd": "--cd is the invocation's workspace",
+    "json": "--json is required for the event stream",
+    "output_last_message": "--output-last-message is an operational output file",
+    "output_schema": "--output-schema cannot replace the runner's result association",
+    "profile": "a profile would layer settings the request does not state",
+    "oss": "the backend and provider come from the request",
+    "local_provider": "the backend and provider come from the request",
+    "image": "the prompt is the prepared invocation's entry text",
+    "worktree": "the workspace is the request's checkout",
+    "ephemeral": "session persistence is the harness's own",
+    "resume": "every outer coordinator is a fresh exec, never a resumed conversation",
+    "continue": "every outer coordinator is a fresh exec, never a continued conversation",
+    "fork": "every outer coordinator is a fresh exec, never a forked conversation",
+}
+REFUSED = {
+    "fallback_model": "an unavailable model is a visible failure, never silently replaced by "
+                      "another model",
+    "dangerously_bypass_approvals_and_sandbox":
+        "a blanket bypass is never configured by this adapter; supply the explicit sandbox and "
+        "approval settings you intend",
+    "dangerously_bypass_hook_trust":
+        "hook trust is never bypassed by this adapter; supply the explicit sandbox and approval "
+        "settings you intend",
+}
+
+# Event types that carry session or model telemetry, and those that report failure.
+SESSION_EVENTS = ("thread.started", "session.created", "session_configured", "turn.started")
+ERROR_EVENTS = ("error", "turn.failed", "thread.error", "stream.error")
+MAX_REPORTED = 5
+
+# What the runner can observe about workers this backend can start. A managed
+# worker launched through `weforge-run worker launch` is an ordinary local
+# process in its own recorded group: its status and termination are observed by
+# the runner. Everything else this CLI can start is not (see README.md).
+WORKER_OBSERVATIONS = ("runner-managed local process group",)
+
+SKILL_INSTRUCTION = ("Before acting, read the following required skill completely from its "
+                     "absolute SKILL.md path and follow it: {path}")
+RUNTIME_BLOCK = """\
+weforge-run prepared this fresh coordinator for one bounded advance.
+
+Prepared invocation: {path}
+
+Read that file before acting. It carries the run and invocation identities, the
+assignment, context, authority, remaining allowance, the owning record, the
+absolute result path and the control socket the result is submitted on. This is
+a fresh session: never resume, continue or fork an earlier conversation."""
+
+
+def resolve_installed_skill(plugin: str, skill: str) -> str:
+    """Resolve one installed plugin skill with the package's own resolver.
+
+    The installed upstream skill is read where it is installed; it is never
+    copied, edited or presented as native plugin injection.
+    """
+    spec = importlib.util.spec_from_file_location("weforge_codex_resolve_plugin_skill", RESOLVER)
+    if spec is None or spec.loader is None:
+        raise ValueError(f"the resolver {RESOLVER} could not be loaded")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return str(module.resolve(plugin, skill))
+
+
+def _check_permissions(permissions: Mapping) -> None:
+    for key, value in permissions.items():
+        if key in RUNNER_CONTROLLED:
+            raise AdapterError(f"permission setting {key!r} conflicts with a flag the runner "
+                               f"controls: {RUNNER_CONTROLLED[key]}")
+        if key in REFUSED:
+            raise AdapterError(f"permission setting {key!r} is not configured by this adapter: "
+                               f"{REFUSED[key]}")
+        if key in SCALAR:
+            flag, choices = SCALAR[key]
+            if not isinstance(value, str) or value not in choices:
+                raise AdapterError(f"permission setting {key!r} ({flag}) must be exactly one of "
+                                   f"{', '.join(choices)}; {value!r} is not a documented value")
+        elif key in FLAGS:
+            if not isinstance(value, bool):
+                raise AdapterError(f"permission setting {key!r} ({FLAGS[key]}) must be true or "
+                                   f"false; {value!r} is not")
+        elif key in LISTS:
+            values = [value] if isinstance(value, str) else value
+            if (not isinstance(values, list) or not values
+                    or not all(isinstance(item, str) and item for item in values)):
+                raise AdapterError(f"permission setting {key!r} ({LISTS[key]}) must be text or a "
+                                   "nonempty list of text")
+            for item in values:
+                if not os.path.isabs(item):
+                    raise AdapterError(f"permission setting {key!r} must name absolute "
+                                       f"directories; {item!r} is relative")
+        else:
+            raise AdapterError(f"permission setting {key!r} is not supported by the Codex adapter; "
+                               f"supported settings are {', '.join(SUPPORTED)}")
+
+
+def _permission_arguments(permissions: Mapping) -> list:
+    argv = []
+    if "sandbox" in permissions:
+        argv += ["--sandbox", permissions["sandbox"]]
+    if "approval" in permissions:
+        argv += ["--config", f'approval_policy="{permissions["approval"]}"']
+    for key in sorted(FLAGS):
+        if permissions.get(key):
+            argv.append(FLAGS[key])
+    for key in sorted(LISTS):
+        if key in permissions:
+            value = permissions[key]
+            for item in ([value] if isinstance(value, str) else value):
+                argv += [LISTS[key], item]
+    return argv
+
+
+def _message(event: Mapping) -> str:
+    for field in ("message", "error", "reason", "detail"):
+        value = event.get(field)
+        if isinstance(value, str) and value:
+            return value
+        if isinstance(value, Mapping):
+            nested = value.get("message")
+            if isinstance(nested, str) and nested:
+                return nested
+    return json.dumps(event, sort_keys=True)[:200]
+
+
+class CodexAdapter:
+    """Launch and observation of one fresh `codex exec` coordinator."""
+
+    backend = "codex"
+
+    def __init__(self, executable: str = "codex", resolver=None):
+        self.executable = executable
+        self._resolver = resolver or resolve_installed_skill
+        self._skills: dict = {}
+
+    # Preflight ---------------------------------------------------------------
+
+    def _validate(self, execution: Mapping) -> None:
+        if execution.get("backend") != self.backend:
+            raise AdapterError(f"the Codex adapter cannot execute backend "
+                               f"{execution.get('backend')!r}; a backend is never substituted")
+        effort = execution.get("effort")
+        if not isinstance(effort, str) or '"' in effort or "\\" in effort:
+            raise AdapterError(f"execution.effort {effort!r} cannot be passed to "
+                               "model_reasoning_effort as an exact TOML string")
+        _check_permissions(execution.get("permissions") or {})
+
+    def _skill_path(self, plugin: str, skill: str) -> str:
+        key = (plugin, skill)
+        if key not in self._skills:
+            try:
+                path = self._resolver(plugin, skill)
+            except Exception as exc:
+                raise AdapterError(f"required plugin skill {skill!r} of {plugin!r} could not be "
+                                   f"resolved: {exc}") from None
+            if not isinstance(path, str) or not os.path.isabs(path):
+                raise AdapterError(f"required plugin skill {skill!r} of {plugin!r} did not resolve "
+                                   f"to an absolute SKILL.md path: {path!r}")
+            self._skills[key] = path
+        return self._skills[key]
+
+    def preflight(self, execution: Mapping) -> Capabilities:
+        self._validate(execution)
+        if shutil.which(self.executable) is None:
+            raise AdapterError(f"the Codex CLI {self.executable!r} is not installed or not "
+                               "executable here; an unavailable backend is a visible failure, "
+                               "never replaced by another backend")
+        for entry in execution.get("plugin_skills", ()):
+            self._skill_path(entry["plugin"], entry["skill"])
+        return Capabilities(backend=self.backend, worker_observations=WORKER_OBSERVATIONS,
+                            native_worker_termination=False)
+
+    # Launch ------------------------------------------------------------------
+
+    def prepare(self, invocation: PreparedInvocation) -> LaunchSpec:
+        data = invocation.data()
+        execution = data["execution"]
+        self._validate(execution)
+        permissions = execution["permissions"]
+        argv = [self.executable, "exec",
+                "--model", execution["model"],
+                "--config", f'model_reasoning_effort="{execution["effort"]}"',
+                "--cd", invocation.workspace,
+                "--json",
+                "--output-last-message", str(Path(invocation.invocation_dir) / LAST_MESSAGE)]
+        argv += _permission_arguments(permissions)
+        argv.append("-")  # the prompt is read from stdin, never interpolated into a command
+        sections = [SKILL_INSTRUCTION.format(path=self._skill_path(entry["plugin"], entry["skill"]))
+                    for entry in execution.get("plugin_skills", ())]
+        sections.append(RUNTIME_BLOCK.format(
+            path=Path(invocation.invocation_dir) / INVOCATION_FILE))
+        sections.append(data["entry"]["text"])  # the supplied entry text, unchanged
+        return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
+                          cwd=invocation.workspace, env=dict(os.environ))
+
+    # Observation -------------------------------------------------------------
+
+    def observe(self, events: bytes, returncode: int | None) -> HarnessObservation:
+        session_id = reported_model = None
+        errors: list = []
+        parsed = failures = 0
+        for number, raw in enumerate(events.split(b"\n"), start=1):
+            line = raw.strip()
+            if not line:
+                continue
+            parsed += 1
+            try:
+                event = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                failures += 1
+                if failures <= MAX_REPORTED:
+                    errors.append(f"harness event line {number} is not JSON: {exc}")
+                continue
+            if not isinstance(event, dict):
+                continue
+            kind = event.get("type")
+            if kind in SESSION_EVENTS:
+                for field in ("thread_id", "session_id", "id"):
+                    value = event.get(field)
+                    if session_id is None and isinstance(value, str) and value:
+                        session_id = value
+                model = event.get("model")
+                if reported_model is None and isinstance(model, str) and model:
+                    reported_model = model
+            if kind in ERROR_EVENTS:
+                errors.append(f"harness {kind} event: {_message(event)}")
+        if failures > MAX_REPORTED:
+            errors.append(f"{failures} of {parsed} harness event lines could not be parsed")
+        if parsed == 0:
+            errors.append("no harness events were captured; the Codex event stream is absent, so "
+                          "no session identity or model is known")
+        elif session_id is None:
+            errors.append("no session identity was exposed in the captured harness events")
+        if returncode not in (0, None):
+            errors.append(f"the Codex CLI exited with status {returncode}")
+        return HarnessObservation(session_id=session_id, reported_model=reported_model,
+                                  errors=tuple(errors),
+                                  supported_worker_observations=WORKER_OBSERVATIONS)
+
+
+ADAPTER = CodexAdapter()

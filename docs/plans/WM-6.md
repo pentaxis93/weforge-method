@@ -1,10 +1,11 @@
 # WM-6: Finite local automatic continuation implementation plan
 
-> **For implementers:** Enter through `$orchestrate WM-6` (Codex) or
+> **Historical implementation entry, 2026-09-15:** `$orchestrate WM-6` (Codex) or
 > `/orchestrate WM-6` (Claude). Compose `superpowers:subagent-driven-development`
 > or `superpowers:executing-plans` under the project-selected
 > `weforge-superpowers` policy. Read this plan and its spec; preserve the
 > requirements, exclusions and authorization below.
+> Current continuation is `$converge WM-6` (Codex) or `/converge WM-6` (Claude).
 
 **Goal:** Run finite automatic continuation locally with either harness, inspect
 and stop it, and safely resume or reconcile interruption in the same checkout.
@@ -23,8 +24,14 @@ and process observation, native Codex and Claude Code CLIs, Markdown skills,
 [WM-6 selection](../roadmap.md#selected-unit-wm-6--finite-local-automatic-continuation).
 The [roadmap](../roadmap.md) owns stage and acceptance state.
 
-**Status:** Planning ready; implementation, review, integration and delivery
-remain incomplete. This invocation authorizes planning only.
+**Status reconciled, 2026-09-16:** Implemented on `workflow`; the independent
+review of `1294667..72793e2` and subsequent fix wave are recorded. Acceptance of
+the changed substance and interactions remains for converge; no later covering
+review was found. Integration, installation and delivery are unstarted. The
+2026-09-15 planning-only scope below is historical; the current documentation
+session changes no implementation. See the
+[current implementation record](#implementation-record-2026-09-16) and
+[owning checkpoint](../roadmap.md#wm-6-implementation-checkpoint-2026-09-16).
 
 ## Requirements and existing evidence
 
@@ -45,9 +52,11 @@ remain incomplete. This invocation authorizes planning only.
 - Operational records are separate from the single method-owned work record.
   Both are discoverable after interruption and backend replacement.
 - No Babbie change, profile installation or live delivery. WM-7 owns the coupled
-  distribution and installed multi-unit shipping qualification. No scheduler,
-  task database, workflow language, dashboard, generic plugin framework, second
-  methodology, identity service or cross-machine live ownership transfer.
+  distribution and installed multi-unit shipping qualification; the 2026-09-16
+  sequence inserts WM-8 skills delivery before WM-7 without changing WM-6 scope.
+  No scheduler, task database, workflow language, dashboard, generic plugin
+  framework, second methodology, identity service or cross-machine live ownership
+  transfer.
 
 ### Reconciled baseline (2026-09-15)
 
@@ -353,6 +362,12 @@ assist the model, but cannot replace bridge readback and runner association chec
 Each task is a reviewable deliverable, not a separately releasable WM unit. Keep
 interfaces above consistent and integrate all tasks before claiming WM-6 complete.
 
+**Task state reconciled, 2026-09-16:** Tasks 1–3 are implemented. Their lists below
+retain the original 2026-09-15 planning steps as historical instructions, not
+outstanding actions; the unmaintained empty checkboxes have been removed. The
+implementation record below preserves evidence and deviations. Task 4's checklist
+distinguishes recorded qualification from the remaining acceptance work.
+
 ### Task 1: Operational protocol, supervision and deterministic recovery
 
 **Create:** `bin/weforge-run`, `runtime/__init__.py`, `runtime/cli.py`,
@@ -366,20 +381,20 @@ allowances and receipts; ownership owns locks/handles; supervisor consumes a
 Use a test adapter explicitly injected by tests, never a production arbitrary
 plugin loader.
 
-- [ ] Implement request/result validation and read-only inspection with focused
+- Implement request/result validation and read-only inspection with focused
   unit tests for the actual malformed inputs and association failures above.
-- [ ] Implement gated launch, lock/barrier ownership, stop serialization, worker
+- Implement gated launch, lock/barrier ownership, stop serialization, worker
   launch/register/settle, durable limits and process-group cleanup. Test real
   subprocess behavior rather than mocking away the ownership mechanism.
-- [ ] Implement the four dispositions and persisted one-reconciliation transition;
+- Implement the four dispositions and persisted one-reconciliation transition;
   use a fixture child that writes an observable append-only effect then exits
   before returning a receipt. Recovery reads that effect and returns without
   appending it again. Assert exactly one effect and exact launch counts.
-- [ ] Exercise competing processes, aliases, parent/supervisor death, surviving
+- Exercise competing processes, aliases, parent/supervisor death, surviving
   workers, unknown native handles, stop/launch races, PID identity mismatch,
   journal/write fault injection and cold restart. A pending child must not execute
   before durable registration. Fault tests fail on unsafe behavior, not import errors.
-- [ ] Run `python3 -m unittest discover -s runtime/checks -p 'test_*.py'`.
+- Run `python3 -m unittest discover -s runtime/checks -p 'test_*.py'`.
   Document guarantees and unsupported observations. Review/commit this deliverable.
 
 ### Task 2: Peer Codex and Claude lifecycle adapters
@@ -392,16 +407,16 @@ plugin loader.
 **Interfaces:** Both adapters implement `preflight`, `prepare`, `observe` above;
 CLI uses their fixed mapping. Neither imports the method bridge.
 
-- [ ] Build argv/stdin/output handling for both actual CLI help surfaces; test
+- Build argv/stdin/output handling for both actual CLI help surfaces; test
   paths with spaces, invalid settings, exact model/permission preservation,
   fresh session identity, event errors and missing runtime telemetry.
-- [ ] Connect adapter processes to Task 1 supervision and handle registration.
+- Connect adapter processes to Task 1 supervision and handle registration.
   State which native workers have supported status/termination and which remain
   unresolved. Qualify no lifecycle capability based solely on process exit.
-- [ ] Run deterministic adapter/runtime tests and existing Codex resolver checks.
+- Run deterministic adapter/runtime tests and existing Codex resolver checks.
   Perform one bounded disposable source-local coordinator probe per CLI using
   explicitly supplied execution settings; retain failures without changing them.
-- [ ] Record versions, argv without secrets, requested/exposed settings and
+- Record versions, argv without secrets, requested/exposed settings and
   limitations in adapter documentation. Review/commit both adapters together.
 
 ### Task 3: Connect method checkpoints, decisions and direct entry
@@ -423,22 +438,22 @@ acting practice through the policy. Bridge consumes prepared invocation plus the
 read-back method checkpoint and submits the version 1 result to the supervisor. Worker guidance
 registers before launch when runtime-managed; standalone behavior stays valid.
 
-- [ ] Implement bridge validation and result emission; exercise wrong block/marker,
+- Implement bridge validation and result emission; exercise wrong block/marker,
   interrupted replacement, record changes, stale IDs, returned phase, questions
   and acknowledgement of supplied answers. Preserve last complete checkpoint and
   method evidence when a return cannot be emitted.
-- [ ] Adapt advance/orchestrate to runner-issued IDs, bounded recovery and return
+- Adapt advance/orchestrate to runner-issued IDs, bounded recovery and return
   to the runner. Keep explicit `--once` without runtime as one manual invocation.
   Adapt common policy entry so direct acting practices join the same ownership;
   composed practices reuse active ownership without spawning recursive coordinators.
-- [ ] Extend progress to read-only operational discovery and exact commands after
+- Extend progress to read-only operational discovery and exact commands after
   decision, stop, limit or unresolved handles. Ensure inspection does not import
   modules in a way that creates bytecode; entry uses `sys.dont_write_bytecode`.
-- [ ] Update source usage and declared payload checks together. The eight skill
+- Update source usage and declared payload checks together. The eight skill
   names stay unchanged unless an actual new skill proves necessary; new supporting
   files belong to the existing policy payload and are checked for source discovery.
   Do not change Babbie's installer or call that payload installed.
-- [ ] Run method checks plus runtime/boundary tests; inspect guidance through every
+- Run method checks plus runtime/boundary tests; inspect guidance through every
   direct practice's shared policy link and verify sequential first use still works.
   Review/commit the coupled boundary change.
 
@@ -446,7 +461,8 @@ registers before launch when runtime-managed; standalone behavior stays valid.
 
 **Modify:** `runtime/README.md`, `methodologies/superpowers/checks/README.md`,
 `methodologies/superpowers/references/verification.md`, `docs/roadmap.md`, this plan.
-**Create:** `runtime/checks/qualification.md` (reproducible recipe and artifact index).
+**Create:** `runtime/checks/qualification.md` (qualification method and artifact index;
+live-model trials are not strictly reproducible).
 
 - [x] Reuse WM-5 disposable TALLY fixtures and candidate payload snapshot recipe.
   Store content hashes, neutral requests, fixture source, complete outputs and
@@ -469,11 +485,14 @@ registers before launch when runtime-managed; standalone behavior stays valid.
   below. Reuse unchanged WM-5 judgment evidence with its limits; rerun changed
   runtime-boundary behavior. Record CLI versions, requested and exposed model /
   permission information, output paths, review provenance and unavailable checks.
-- [ ] Run both required check commands, `git diff --check`, and relative-link
-  checks. Obtain substantive independent review of runner/adapters/boundary
-  interactions and repair findings within WM-6. Update the authoritative record
-  with actual implementation evidence and next `$converge WM-6` action. Leave
-  integration/delivery incomplete until separately verified.
+- [x] Run both required check commands, `git diff --check`, and relative-link
+  checks; obtain independent review of `1294667..72793e2` and record its findings
+  and subsequent repairs. The 2026-09-16 record below preserves the evidence and
+  qualifications; these are historical check runs, not fresh checks by planning.
+- [ ] During converge, obtain acceptance covering the material post-review fixes
+  and interactions, settle the recorded Codex qualification deviation, and run
+  fresh relevant checks on the settled contribution. Update the owning record;
+  keep integration/delivery incomplete until separately verified.
 
 ## Acceptance mapping and test rationale
 
@@ -505,9 +524,11 @@ git diff --check
 Babbie's `tests/run` is not applicable without consumer changes. Authentication,
 model access or lifecycle capability failures leave the affected acceptance
 condition incomplete, with the exact missing input/observation recorded; they
-must not be described as passed. Installed discovery and full delivery remain WM-7.
+must not be described as passed. Installed runtime discovery and full multi-unit
+lifecycle delivery remain WM-7; installed skill discovery and skills delivery are
+WM-8 under the 2026-09-16 sequence.
 
-## Planning self-review and handoff
+## Historical planning self-review and handoff, 2026-09-15
 
 The six acceptance conditions map to concrete tasks/checks. Required outcomes are
 separate from language/layout/defaults and Linux mechanism choices. Runner,
@@ -516,33 +537,70 @@ share the same exclusion boundary. Stop/exhaustion outrank recovery, and recover
 cannot retry unknown effects. No task implements WM-7. Interfaces and failure
 transitions are specified without prewriting the implementation.
 
-Planning has not launched model trials, implemented a runner, installed payloads
-or verified runtime guarantees. Retain existing WM-5 evidence and authorization;
-this request only prepares WM-6. Next: **`$orchestrate WM-6`** (Codex) or
-**`/orchestrate WM-6`** (Claude).
+At that planning checkpoint no model trials, runner implementation, installation
+or runtime qualification had occurred. The then-next action was
+`$orchestrate WM-6` (Codex) or `/orchestrate WM-6` (Claude). Implementation and
+review subsequently superseded that handoff as recorded below; retain the valid
+WM-5 evidence and authorization.
 
 ## Implementation record, 2026-09-16
 
-All four tasks are implemented on `workflow` and committed. Task 4 qualified the
-complete source-local lifecycle against the real CLIs (Codex 0.154.0, Claude Code
-2.1.273): 20 coordinator invocations through `weforge-run` across seven
-runtime-enabled disposable checkouts, with both backends coordinating planning,
-implementation, verification, resume and reconciliation, a same-checkout backend
-replacement through ordinary `resume --execution`, and a saved decision answered
-by question ID in each direction. The reproducible recipe and the artifact index
-are in [the runner's qualification notes](../../runtime/checks/qualification.md),
+All four tasks are implemented on `workflow`. Reconciliation began at `e9c1027`,
+33 commits above local and Radicle-tracking `main:1294667`; WM-6 remains
+unintegrated. Task 4 recorded 20 coordinator invocations through `weforge-run`
+across seven disposable checkouts with Codex 0.154.0 and Claude Code 2.1.273.
+Both backends coordinated planning, implementation, verification, resume and
+reconciliation across manually segmented chains, with backend replacement through
+`resume --execution` and saved questions answered in each direction. The method
+and artifact index are in [qualification notes](../../runtime/checks/qualification.md),
 and the trial record is in
 [verification evidence](../../methodologies/superpowers/references/verification.md).
+These are prior qualification observations, not newly executed trials.
 
-Acceptance conditions 1–5 are met by that evidence. Condition 6 is **incomplete**:
-the method and runtime checks pass, but the independent whole-branch review of
-runner, adapter and boundary interactions is outstanding, which is why its
-checklist item above stays unticked. Findings left for that review: Codex
-`workspace-write` cannot reach the control socket under the Git directory, so a
-runtime return needs full access; the accepted saved-question fields are not
-documented where a coordinator reads them, and both backends spent a retry
-discovering them; `inspect`'s stored `next_action` goes stale after a native
-handle is settled; and automatic continuation re-runs the same return condition
-until the allowance is spent.
+The initial implementation checkpoint at `72793e2` recorded acceptance conditions
+1–5 as met and whole-branch review as outstanding. That statement is historical.
+An independent read-only review of `1294667..72793e2` (25 commits, 41 files) then
+returned **ready to merge with fixes**, with no Critical and five Important
+findings. The local report `.superpowers/sdd/WM-6/final-review.md` identifies its
+range but does not record the reviewer's model/session provenance. The durable
+[roadmap summary](../roadmap.md#wm-6-implementation-checkpoint-2026-09-16)
+preserves the verdict, findings, dispositions and limits without requiring that
+ignored local file.
 
-Next: **`$converge WM-6`** (Codex) or **`/converge WM-6`** (Claude).
+The fix wave through `6d29e0f` added question validation and fence-aware scanning,
+corrected stale inspection after handle settlement, repaired front-end SIGINT
+handling, clarified fixed-assignment continuation and corrected evidence/guard
+claims. Its report records 297 passing runtime tests (289 before the wave),
+method/harness checks and `git diff --check`. Source and covering tests are
+present. Later documentation commits `5bef123` and `e9c1027` qualify the socket
+remedy evidence and describe the live-trial method accurately. No independent
+review accepting the post-review substance and its interactions was found;
+condition 6's final acceptance remains for converge, which can reuse unchanged
+coverage. The earlier roadmap's unqualified “Met” assessment is superseded by
+this dated reconciliation.
+
+Preserved qualifications and dispositions:
+
+- Codex runtime returns remain qualified only with explicitly supplied
+  `danger-full-access`. Probes refuted socket location as the cause of
+  `workspace-write` failure; the sandbox refused AF_UNIX operations even in
+  writable directories. The reported `network_access=true` connection lacks
+  captured invocation flags and is not a qualified full runtime return. The
+  adapter cannot currently express it. No socket relocation or permission change
+  was made. Converge must assess the recorded deviation; any later permission
+  capability/qualification belongs to runtime work, not WM-8 skills.
+- Accepted question fields are now documented and locally validated; stale
+  `inspect` next-action handling is repaired under a covering test. These are
+  no longer outstanding implementation findings.
+- Automatic continuation retains the same assignment and return condition.
+  Qualification used explicit segmented requests, not automatic multi-stage
+  progress. Guidance now states the limit; redesign is deferred.
+- A real coordinator did not return `blocked`; live front-end death with a
+  surviving supervisor and failed reconciliation were not isolated. The
+  transient `ProcessLookupError` remains unexplained, and the deferred runtime
+  findings remain enumerated in the roadmap. No new platform qualification,
+  Babbie check, pin update or installation is claimed here.
+
+Next: **`$converge WM-6`** (Codex) or **`/converge WM-6`** (Claude), including
+review of uncovered repairs and verified integration. Then implement and deliver
+[WM-8's revised skills](WM-8.md) before selecting WM-7's full installed lifecycle.

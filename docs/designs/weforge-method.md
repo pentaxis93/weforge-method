@@ -226,6 +226,14 @@ entry. Keep necessary coupled changes together, including across repositories.
 A technical foundation can be a useful unit when it serves a concrete consumer
 outcome; a parser or protocol is not automatically a useful first deliverable.
 
+Each selected boundary must be demonstrable: name who can use the result, what
+they can do when it is complete, and the observation that distinguishes success
+from a partial foundation. Keep changes together when that demonstration needs
+them together. Split work when each resulting outcome has its own useful
+demonstration and acceptance boundary; file count, subsystem names and task lists
+alone do not establish a unit. Preserve dependencies and deferred outcomes in the
+owning record so the boundary can be judged before implementation starts.
+
 ### 2. Selected unit to implementation plan: method-owned
 
 Plan only the selected unit against the accepted design, global constraints,
@@ -238,6 +246,14 @@ to the work: a small settled change may use an inline plan in the existing recor
 Do not prewrite the whole implementation, repeat code or create a new test harness
 without a concrete need. Selection and a valid plan survive session replacement
 unless evidence invalidates them.
+
+Planning feeds back into selection. If resolving the selected unit exposes new
+outcomes, a materially larger scope or prerequisites that invalidate its useful
+boundary, revise the decomposition and selected scope before implementing those
+changes. Retain the accepted intent, stable IDs, rationale and valid evidence;
+update the roadmap and affected plan together. Routine implementation detail
+does not need another scope stage. Save a decision only when the revision would
+change accepted intent or exceed supplied authority.
 
 ### 3. Prepared invocation to execution: runner-owned boundary
 
@@ -311,6 +327,35 @@ target conditions still apply; otherwise renew it. Recognize completed work,
 pointless repetition and release readiness. Meaningful review remains method-owned,
 including review loops and escalation; none becomes generic runner policy.
 
+### Completion and review boundaries
+
+Within the supplied scope and return condition, finish authorized local work:
+necessary repairs, proportionate verification, maintained documentation and
+checkpoints, and commits when authorized. A completed worker report or an initial
+review is evidence to assess, not a reason to leave known necessary local work
+unfinished. Preserve explicit planning-only, inspection-only and other earlier
+endpoints; this rule does not widen an assignment or start a later unit.
+
+Distinguish those local responsibilities from external stopping conditions.
+Publication, integration and delivery follow the authority already supplied for
+their practice and the established target procedure. Do not request the same
+permission again. If a necessary external action lacks authority, a decision is
+unsettled, a prerequisite fails or a concrete conflict prevents progress, finish
+independent authorized preparation, then record the exact blocked action, its
+reason and the input or observation needed to resume. Stop at the requested
+endpoint even when further work is available; name one actionable next command
+from observed state without invoking it recursively.
+
+Review is driven by uncovered substance and interactions, not by a fixed number
+of review or repair rounds. Bind coverage to requirements, target context and
+the actual contribution range. After repairs, review changed behavior and its
+interactions where existing evidence no longer covers them; resolve blocking
+findings before acceptance. Reuse valid coverage for unchanged substance and
+proven equivalent history changes. A new SHA alone does not require another
+review, and an identical final tree alone does not establish that intermediate
+commits and interactions are equivalent. Neither a fixed review cap nor a
+ritual full re-review after every metadata change satisfies this contract.
+
 ## Durable memory and discovery
 
 Method-owned working memory has one authoritative, Git-tracked project record,
@@ -324,6 +369,15 @@ rationale, design, decomposition, selected unit, relevant plans, evidence,
 questions, blockers and next action. The entry record links relevant detail so
 recovery does not require reading every plan or replaying the conversation.
 Implemented, integrated and shipped remain distinct checkpoints.
+
+Maintain a coherent current checkpoint across the record's summary, unit table
+and subordinate plan. When state changes, replace stale present-tense claims;
+retain earlier decisions, checks and qualifications as explicitly dated history.
+Record what a review actually covered separately from repairs and later
+acceptance. A fresh context must discover the accepted requirements, actionable
+plan, outstanding prerequisite and exact next action from project instructions
+and maintained links, without reconstructing chat or treating obsolete handoffs
+as current instructions.
 
 Runner-owned operational records hold invocation identity, exclusive ownership,
 process status, limits, logs and receipts. They refer to method state; they do not
@@ -421,6 +475,17 @@ the selected work must update it for runtime installation and qualification.
 Do not restart the controller casually or treat skill-file placement alone as
 runtime delivery evidence.
 
+The staged upgrade is **finish and integrate WM-6 → implement and deliver WM-8's
+revised skills → proceed with WM-7**. WM-8 supplies the scope, planning, completion,
+checkpoint and review improvements above through the existing skill-profile
+delivery path. It preserves the current runner/bridge interfaces and sequential
+use without runtime participation. Its accepted source may contain WM-6 runtime
+code, but skill placement does not install or qualify that executable lifecycle.
+WM-7 retains responsibility for the complete installed distribution: executable,
+both adapters, compatible skills, consumer mechanics and the multi-unit journey
+through verified delivery. The intermediate release neither completes WM-7 nor
+requires postponing useful skills until WM-7's runtime work is done.
+
 The initial design excludes a scheduler, task database, workflow language,
 dashboard, persistent outer model conversation, generalized plugin framework,
 second methodology implementation and cross-machine live migration. Clean ownership
@@ -448,6 +513,14 @@ reconciled without blind repetition. Reuse the integration's
 [assessment evidence and limits](../../methodologies/superpowers/references/assessment.md)
 and [workflow scenarios](../../methodologies/superpowers/checks/README.md).
 Keyword matches or passing lifecycle tests do not prove sound judgment.
+
+For the WM-8 skills change, exercise demonstrable scope boundaries, planning
+feedback when a selected unit expands, reconciliation of stale current state,
+completion of authorized local repairs, a genuine external stopping condition,
+and review of uncovered substance after a repair alongside reuse for equivalent
+history changes. Retain concrete decisions, artifacts and assessment limits for
+fresh contexts in both harnesses. These focused trials and intermediate installed
+skill discovery do not replace WM-7's complete installed-runtime qualification.
 
 Include a caller supplied by an agent and a saved decision answered by an agent
 through the ordinary interface. The required behavior is the same for the same

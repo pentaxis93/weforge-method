@@ -8,6 +8,45 @@ Current coordinated state belongs to this repository's `main:docs/roadmap.md`
 record updates after delivery do not require repinning or reinstalling identical
 skill definitions; record source pin, consumer integration and delivery separately.
 
+## Staged upgrade
+
+The accepted order, recorded on 2026-09-16, is **finish and integrate WM-6 →
+implement and deliver WM-8's revised skills → proceed with WM-7**. The
+[roadmap](roadmap.md) owns current prerequisites and release evidence; the
+[WM-8 plan](plans/WM-8.md) owns the intermediate skills work. This documentation
+checkpoint performs no installation, consumer pin update or runtime change.
+
+- **WM-6:** integrate the source-local runner, adapters and method boundary with
+  their documented qualifications. Integration is a prerequisite for WM-8
+  implementation; it is not delivery to installed profiles.
+- **WM-8:** integrate the revised skills, then deliver their declared payloads
+  to both Babbie skill profiles using the existing procedure below. The selected
+  source pin includes integrated WM-6, but this release places skills and their
+  supporting references only; it does not install `bin/weforge-run`, `runtime/`
+  or the lifecycle adapters. Preserve the bridge's existing payload and interface,
+  the sequential path and independently installed upstream Superpowers. Verify
+  source/consumer acceptance, payload readback, idempotence, preservation and
+  fresh-session skill discovery before recording WM-8 shipped.
+- **WM-7:** after WM-8 delivery, select/decompose the remaining complete installed
+  runtime outcome. Extend Babbie's installation mechanics and this procedure for
+  the executable and both adapters, qualify their permission/capability limits,
+  and demonstrate a multi-unit journey through verified shipping with fresh
+  contexts, model replacement and a same-checkout handoff between harnesses.
+  WM-8's skill placement receipts cannot satisfy that lifecycle acceptance.
+
+Runtime permission support, assignment progression and the deferred WM-6 runtime
+findings stay with the later runtime selection; see the
+[WM-6 checkpoint](roadmap.md#wm-6-implementation-checkpoint-2026-09-16).
+Do not silently expand permissions or claim automatic multi-stage progression
+from the current fixed-assignment runner.
+
+## Existing skill-profile procedure
+
+Use this procedure for WM-8 after accepted source integration. Delivery executes
+under the supplied release/target authority; a planning document alone does not
+launch it. If a prerequisite or target readback fails, record the exact stopping
+condition and complete independent authorized local preparation before handoff.
+
 1. Verify the methodology definitions, references and relevant workflow scenarios;
    review and integrate the selected source revision in this repository.
 2. Update Babbie's submodule pin to that accepted revision. Run Babbie's required

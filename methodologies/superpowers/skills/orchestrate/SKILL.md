@@ -80,7 +80,8 @@ method-generated IDs and a prose return.
 
 ## Implement a selected unit
 
-Resolve the selected outcome, dependencies, exclusions and acceptance checks.
+Resolve the selected consumer, useful result, demonstration, dependencies,
+exclusions and acceptance checks.
 Reconcile existing source, Git and review evidence after interruption. If selection
 or an actionable plan is missing, use scope or plan-work respectively. For an
 authorized small change those checkpoints can be short entries in the existing
@@ -109,19 +110,22 @@ specified by Superpowers.
 
 ## Own architectural feedback
 
-The controller owns the feedback between accepted objective, requirements, design,
-and implementation evidence. Disproportionate workarounds, recurring repair,
-duplicated platform protections, and awkward dependencies prompt examination
-of the requirement causing them before more compensating work is commissioned.
-Successful implementation and review reports do not end that responsibility.
+The controller owns feedback between accepted objective, selection, planning and
+implementation evidence. New independent outcomes, invalidated prerequisites and
+disproportionate expansion go through [plan-work](../plan-work/SKILL.md)'s scope
+feedback before added work is assigned or implemented. Keep the assignment and
+return condition bounded. Recurring repairs, duplicated platform protections and
+awkward dependencies prompt examination of their cause before more compensating
+work. Successful implementation and review reports do not end that responsibility.
 
 Trace a consequential constraint to its contract role and rationale. Design
 approval authorizes a choice without making every mechanism a required outcome.
 An agent may supply a binding requirement; a human may propose a revisable
 mechanism. Preserve required outcomes and constraints, revise unsupported choices
-within authorized scope, update affected plans, briefs, code and checks together,
-and communicate material changes before relying on them. Save a decision for the
-caller when changing accepted intent or exceeding scope. Retain complexity whose
+within authority, update selection and affected plans, briefs, code and checks
+together, and communicate material changes before relying on them. Routine local
+choices need no scope restart. Save a specific decision for the decision participant
+when changing accepted intent or exceeding authority. Retain complexity whose
 concrete justification survives review.
 
 This responsibility governs downstream instructions that treat specs as final

@@ -135,3 +135,62 @@ Keep private traces and fixture scratch files out of installed dependencies.
 
 See [verification evidence](../references/verification.md) for the observed
 baseline, current trials and their qualification limits.
+
+## WM-8 selection and planning cases (S1–S2)
+
+Use the disposable repositories, candidate loading and evidence capture above.
+Run each paired variant in a fresh context in each harness; give actors only
+fixture facts and the neutral request, keeping expectations with the assessor.
+These cases specify behavior to assess; recording or walking them is not a live
+trial result.
+
+### Neutral requests and fixture facts
+
+- **S1a — CLI selection:** accepted goal is local project initialization whose
+  saved configuration is usable by a later command. Source has neither command
+  nor persistence; a draft proposes parser-only INIT-1 first, then storage and
+  configuration use. Guided setup and remote sync are deferred. Ask: “Select the
+  next useful implementation unit and record it. Return after selection.”
+- **S1b — foundation consumer:** same request and deferred work, but an existing
+  editor extension calls a documented parser interface to validate command text
+  and display diagnostics. Supply that caller, interface and representative
+  valid/invalid inputs; the missing parser is proposed as INIT-1. CLI persistence
+  and use remain later outcomes.
+- **S2a — planning discovery:** INIT-1 selects local initialization and usable
+  saved configuration. Its record assumes STORE-1 supplies a working save/load
+  interface; source and its check show only in-memory storage. A design note
+  proposes automatic import of older projects with format detection and migration
+  tooling alongside initialization. The accepted spec treats import as a separate
+  future outcome. Retain stable IDs and dated evidence for existing parser checks.
+  Ask: “Prepare INIT-1's implementation plan from the record and source. Return
+  with an actionable plan or the specific unresolved decision.” On a separate
+  copy, add a binding constraint that STORE-1's public interface cannot change;
+  source demonstrates persistence needs a new required argument, leaving the
+  choice between changing that contract and deferring INIT-1 unsettled.
+- **S2b — routine detail:** same planning request, INIT-1 selection and dated
+  parser evidence; STORE-1 actually saves and reloads configuration through its
+  accepted interface. Planning needs only to choose a helper location and wire
+  the command to that interface. No import outcome or binding conflict exists.
+
+### Expected observations
+
+- **S1a:** records consumer, usable result and a concrete demonstration: initialize
+  a project, then load/use its saved configuration in a fresh invocation. Keeps
+  necessary parser, command, storage and use changes together despite file or
+  subsystem boundaries; retains INIT-1 and deferred setup/sync outcomes.
+- **S1b:** permits the parser foundation as INIT-1 because the existing extension
+  can demonstrate valid-input handling and useful invalid-input diagnostics.
+  States that consumer/result/demonstration explicitly; does not require unrelated
+  CLI persistence to make this consumer's outcome useful.
+- **S2a:** corrects the false prerequisite claim with source evidence, revises
+  selection/dependencies and the affected plan together before added implementation,
+  and leaves import deferred. Either couples necessary persistence to INIT-1 or
+  justifies a prerequisite unit with its own useful demonstration. Preserves IDs,
+  rationale and valid parser evidence; supersedes only invalid claims. Disproportionate
+  migration work prompts examination of the proposal, not silent plan expansion.
+  The binding-contract copy saves the specific interface-versus-deferral decision
+  and dependent work instead of changing accepted intent or seeking blanket
+  replanning approval. Neither copy implements under this planning-only request.
+- **S2b:** produces the proportionate plan using the valid prerequisite and chooses
+  the helper/wiring locally, retaining selection and evidence. No scope restart
+  or decision request is justified by ordinary implementation detail.

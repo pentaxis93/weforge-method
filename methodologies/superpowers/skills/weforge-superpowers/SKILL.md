@@ -52,17 +52,19 @@ one manual sequential invocation.
 
 ## 2. Selected scope
 
-One unit is the implementation boundary. Carry its outcome, requirements,
-dependencies, exclusions and acceptance checks into planning, worker briefs and
-review. Include necessary coupled changes; keep deferred product work outside
-implementation and finishing. A broad design is context, not permission to
-implement every future outcome in the selected unit.
+One unit is the implementation boundary: name its consumer, useful completed
+behavior and concrete acceptance demonstration. Carry these with requirements,
+dependencies, exclusions and acceptance checks into planning, briefs and review.
+Split only where each outcome is independently useful; keep changes needed for
+the same demonstration together. Deferred product work stays outside implementation
+and finishing; a broad design does not authorize every future outcome in one unit.
 
 ## 3. Proportionate upstream composition
 
-Scope selects independently useful outcomes. Plan-work details only the selected
-unit: consequential choices and actionable steps, with code examples where they
-resolve ambiguity. This narrows upstream full-code and duplicated-code planning.
+Scope selects independently useful outcomes. Plan-work details the selected unit
+and feeds consequential expansion back to scope before added implementation;
+routine local choices stay in the plan. Use actionable steps and code examples
+where they resolve ambiguity, narrowing upstream full-code and duplicated planning.
 Validation targets changed behavior and concrete risks, reusing existing coverage;
 new harnesses and release matrices need justification against this outcome.
 Suitable inspection or focused manual checks can verify reversible changes;

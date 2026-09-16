@@ -6,9 +6,9 @@ description: Use when one implementation unit is selected and needs an actionabl
 # Plan work
 
 **Required:** Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the
-authoritative record. Resolve the named or recorded selected unit and its
-requirements, dependencies, exclusions and acceptance conditions. If selection
-is missing, use [scope](../scope/SKILL.md) before detailed planning.
+authoritative record. Resolve the selected unit's consumer, useful result,
+demonstration, requirements, dependencies, exclusions and acceptance conditions.
+If selection is missing, use [scope](../scope/SKILL.md) before detailed planning.
 
 Preserve an active advance's context, assignment and return condition; checkpoint
 planning through the policy's shared state contract. Standalone planning keeps
@@ -19,6 +19,15 @@ Compose `superpowers:writing-plans` for actionable implementation steps and
 self-review, under the policy's proportionality rules. Preserve valid technical
 decisions and existing plans. Do not reopen an approved design without evidence
 that challenges it; clarify unresolved consequential choices now.
+
+If planning exposes an additional independently useful outcome, an invalidated
+prerequisite or disproportionate expansion, return the evidence to scope. Revise
+the selected boundary, dependencies and affected plan together before implementing
+added work; preserve accepted intent, stable IDs, rationale and valid evidence.
+Keep independent outcomes deferred and necessary coupled changes together. Routine
+local design choices proceed in the plan. Save a specific decision for the decision
+participant only when a revision would change accepted intent or exceed authority;
+stop dependent work until resolved. Rescoping does not widen the return condition.
 
 The plan must let an implementer understand the changed flow, files/interfaces,
 ordering, consequential design decisions, failure behavior and acceptance checks.
@@ -36,12 +45,13 @@ State unavailable checks and their consequence without claiming they passed.
 
 Store the plan in the project's established location and link it under its stable
 unit ID in the authoritative record. For a small change, a short inline plan in
-that record is sufficient. Mark the planning checkpoint ready only when technical
-decisions and acceptance checks are actionable; the implementation checkpoint
-remains incomplete. Retain scope, decisions and authorization in the handoff.
+that record is sufficient. Mark planning ready only when selection and plan agree,
+prerequisites are supported and decisions and acceptance checks are actionable;
+implementation remains incomplete. Retain scope, decisions and authority in handoff.
 
-Finish with the next action: implement the selected unit. For a standalone
-handoff, name Claude `/orchestrate <unit-id>` or Codex `$orchestrate <unit-id>`;
-in an advance, return to its assigned condition without invoking the coordinator
-recursively. Execution can continue only within the supplied request and return
-condition; do not add a choice menu or repeat an already supplied decision.
+Finish with the next action: resolve a blocker or implement the ready unit. For
+a ready standalone handoff, name Claude `/orchestrate <unit-id>` or Codex
+`$orchestrate <unit-id>`; in an advance, return to its assigned condition without
+invoking the coordinator recursively. Execution can continue only within the
+supplied request and return condition; do not add a choice menu or repeat an
+already supplied decision.

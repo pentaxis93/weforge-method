@@ -16,9 +16,10 @@ its request bounds and proportionate inline state. Observe conflicts before
 writing in either mode.
 
 1. Establish the objective, supplied constraints and actual behavior. Identify
-   coherent outcomes and dependencies. Prefer independently useful outcomes over
-   horizontal parser/framework/test-infrastructure tasks; keep necessary coupled
-   changes together, including across repositories when the outcome requires it.
+   consumers, useful outcomes and dependencies. Split only where each outcome
+   has its own useful demonstration; file or subsystem boundaries alone do not
+   define units. Keep changes needed for one demonstration together, including
+   across repositories. A foundation qualifies when it serves a concrete consumer.
 2. Reuse suitable project-native planning/state material. If none exists, create
    and Git-track `docs/roadmap.md`; identify this one record in both harnesses'
    project instructions. For cross-repository work identify its owner and link
@@ -28,18 +29,22 @@ writing in either mode.
    current stage, blockers and supporting links. Future work needs only enough
    detail to understand purpose and ordering; mark it as needing decomposition
    where appropriate. No detailed plans for all future units.
-4. Select one implementation from the supplied request, dependencies and existing
-   authorization. State its useful completion boundary, included requirements,
-   exclusions and acceptance conditions. A small settled change can be a single
-   short entry with its plan inline; no compulsory separate design document.
-   Save a question for the decision participant when intent is unresolved;
-   otherwise record the selection and proceed within the requested scope.
-5. Record selection and next action: plan the unit (Claude `/plan-work <unit-id>`,
-   Codex `$plan-work <unit-id>`). Scope itself does not start implementation.
+4. Select one implementation from the request, dependencies and authority. Record
+   its consumer, what they can do when it is complete, and a concrete demonstration
+   distinguishing that result from a partial foundation, with requirements,
+   exclusions and acceptance conditions. When planning evidence invalidates this
+   boundary, revise selection and dependencies with the affected plan before added
+   implementation; retain stable IDs, rationale and valid evidence. Save a specific
+   decision only for unsettled intent or authority. A small settled change can use
+   one short entry with an inline plan; no compulsory separate design document.
+5. Record selection and next action: resolve a blocking decision or plan the unit
+   (Claude `/plan-work <unit-id>`, Codex `$plan-work <unit-id>`).
+   Scope itself does not start implementation.
    In an advance, return to its assigned condition; otherwise continue only when
    the supplied request already authorizes the next stage.
 
-For a CLI, an initial useful unit might initialize a project and persist its
-configuration with the minimal command/parser support it needs; methodology
-selection UI and guided progression remain later outcomes. A parser-only unit is
-appropriate only when it itself serves the selected consumer outcome.
+For a CLI user, initialize a project and load/use its saved configuration in a
+fresh invocation: parser, command and persistence changes belong together for
+that demonstration; guided setup remains deferred. Conversely, a parser serving
+an existing editor extension can be a unit demonstrated by that consumer's valid
+input handling and useful diagnostics, without adding unrelated CLI persistence.

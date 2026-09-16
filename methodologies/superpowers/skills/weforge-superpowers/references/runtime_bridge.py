@@ -263,11 +263,16 @@ def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
     return fields["checkpoint"]
 
 
-def read_questions(path: str | None, disposition: str, block_needed: bool) -> list:
+def read_questions(path: str | None, disposition: str) -> list:
     """Read saved questions; await-decision requires them and the others forbid them."""
     questions = []
     if path is not None:
-        document = loads(Path(path).read_bytes() if os.path.exists(path) else b"", f"{path}")
+        try:
+            data = Path(path).read_bytes()
+        except OSError as exc:
+            raise BridgeError(EXIT_INVALID,
+                              f"the questions file {path} is unreadable: {exc}") from None
+        document = loads(data, f"the questions file {path}")
         questions = document.get("questions", document) if isinstance(document, dict) else document
         if not isinstance(questions, list):
             raise BridgeError(EXIT_INVALID, f"{path} must hold a list of saved questions")
@@ -390,7 +395,7 @@ def command_submit(args) -> int:
     if args.disposition not in DISPOSITIONS:
         raise BridgeError(EXIT_INVALID,
                           f"--disposition must be exactly one of {', '.join(DISPOSITIONS)}")
-    questions = read_questions(args.questions, args.disposition, True)
+    questions = read_questions(args.questions, args.disposition)
     verify(invocation)  # never emit a return for an invocation that is no longer live
     record = read_record(invocation)
     checkpoint = validate_block(invocation, record, args.checkpoint)

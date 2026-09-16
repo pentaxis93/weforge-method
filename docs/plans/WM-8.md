@@ -28,11 +28,11 @@ submodule and skill-profile placement procedure. No new runtime or test framewor
 The [WM-8 selection](../roadmap.md#selected-unit-wm-8--revised-skills-before-runtime-delivery)
 owns acceptance; [delivery](../delivery.md) owns the target procedure.
 
-**Status, 2026-09-16:** Planning ready. Implementation, behavioral qualification,
-integration and delivery are **unstarted**. WM-6 is integrated at `8d8c3a7`
-through Radicle patch `55b4694`, satisfying the implementation prerequisite.
-The next action is `$orchestrate WM-8` (Codex) or `/orchestrate WM-8` (Claude);
-this integration receipt update starts no WM-8 work.
+**Status, 2026-09-16:** Tasks 1–3 are implemented on `workflow` (`73955db..e0584b6`),
+qualified and independently reviewed; integration and delivery are not started.
+The [implementation checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16)
+owns commits, evidence and limits. Next: `$converge WM-8` (Codex) or
+`/converge WM-8` (Claude).
 
 ## Required outcomes and constraints
 
@@ -123,16 +123,16 @@ portion of `orchestrate/SKILL.md` in the table above;
 **Consumes:** accepted requirements and verified WM-6 source. **Produces:** the
 selection/plan contract used by Task 2 and a concrete scenario rubric for Task 3.
 
-- [ ] Reconcile the post-converge baseline, preserving any accepted WM-6 fixes.
+- [x] Reconcile the post-converge baseline, preserving any accepted WM-6 fixes.
   Update the owning roadmap's WM-8 implementation checkpoint within the current
   request's scope before consequential work.
-- [ ] Add the consumer/result/demonstration boundary to selection. Include a
+- [x] Add the consumer/result/demonstration boundary to selection. Include a
   contrasting coupled-change case so file boundaries do not imply separate units.
-- [ ] Add planning feedback for new outcomes, invalidated prerequisites and
+- [x] Add planning feedback for new outcomes, invalidated prerequisites and
   disproportionate expansion: revise selected scope and plan together before
   implementing added work. Preserve ordinary local design judgment and route
   only changes of accepted intent/authority to a decision participant.
-- [ ] Walk S1–S2 against the draft instructions and write the neutral fixture
+- [x] Walk S1–S2 against the draft instructions and write the neutral fixture
   requests plus separate assessment expectations in the existing checks guide.
   Inspect for contradictory scope/plan handoffs; run the methodology check and
   `git diff --check`, then commit the coherent selection/planning change.
@@ -147,19 +147,19 @@ and its editing reference, `converge`, `ship`, and `progress` files above;
 finishing that assignment and a durable, accurate handoff without changing runtime
 interfaces or expanding the request.
 
-- [ ] Reconcile the record's current summary/table/plan when writing a checkpoint;
+- [x] Reconcile the record's current summary/table/plan when writing a checkpoint;
   date historical claims and preserve review range, findings, checks and limits.
   Keep the existing observation, replacement and readback protocol intact.
-- [ ] Make authorized local completion explicit in acting practices. Apply the
+- [x] Make authorized local completion explicit in acting practices. Apply the
   earlier requested endpoint and carry supplied external authority forward.
   Name missing authority, unresolved decisions, verification failures or concrete
   conflicts as stopping conditions only for the dependent action. Keep progress
   entirely read-only, including when it detects stale state.
-- [ ] Align orchestrate and reshape with converge's existing substance/interaction
+- [x] Align orchestrate and reshape with converge's existing substance/interaction
   review contract. Remove any contradictory fixed-round or automatic re-review
   instruction in the integration; preserve independent review and justified
   repair. Do not patch upstream skills or introduce another approval gate.
-- [ ] Inspect checkpoint examples against the runtime reference and bridge tests:
+- [x] Inspect checkpoint examples against the runtime reference and bridge tests:
   no changed marker, field, disposition, answer acknowledgment or result shape.
   Run methodology and existing runtime regression checks, inspect their output,
   and commit the coherent completion/state change. Record failures as unfinished
@@ -175,26 +175,26 @@ interfaces or expanding the request.
 **Consumes:** settled candidate skills and S1–S6. **Produces:** inspectable source
 qualification, independent review coverage and the integration handoff.
 
-- [ ] Freeze a candidate payload snapshot with revision/dirty fingerprint and
+- [x] Freeze a candidate payload snapshot with revision/dirty fingerprint and
   hashes using the existing checks guide. Run S1–S6 in fresh Codex and Claude
   contexts against small disposable repositories, explicit model/effort and
   permission settings, and independently installed upstream skills. Use the
   established candidate-loading path; do not install trials in live profiles.
-- [ ] Keep the rubric outside actor prompts. Assess actual boundaries, edits,
+- [x] Keep the rubric outside actor prompts. Assess actual boundaries, edits,
   Git state, review decisions, stops and next commands. Retain neutral requests,
   artifacts, exposed model/CLI information and unavailable observations. Use an
   independent assessor for the changed judgments; extend trials only for a
   concrete unresolved failure or risk, not to fill a run quota.
-- [ ] Repair justified instruction defects and rerun affected cases. Update the
+- [x] Repair justified instruction defects and rerun affected cases. Update the
   usage guide and root README to explain changed behavior, staged release and
   unchanged runtime limits. Record evidence and limitations in the maintained
   verification reference; do not treat phrase matches as behavioral proof.
-- [ ] Obtain independent substantive review of the complete intended skills
+- [x] Obtain independent substantive review of the complete intended skills
   contribution, requirements, scenario evidence and runtime-boundary interactions.
   Bind review to exact base/head and target; cover material subsequent repairs
   and interactions, reusing unaffected evidence. Resolve blocking findings and
   run the commands below before recording implementation complete.
-- [ ] Reconcile current summary, table and this plan. Record implementation
+- [x] Reconcile current summary, table and this plan. Record implementation
   commits, checks, review coverage, unresolved limits and the next integration
   command. Commit only the settled authorized source work. Integration and
   delivery remain separate checkpoints.
@@ -241,10 +241,9 @@ its checkout; source tests cannot substitute for that suite or target readback.
 1. **Prerequisite satisfied:** WM-6 is integrated at `8d8c3a7` through Radicle
    patch `55b4694`. Preserve its Codex `danger-full-access` qualification limit,
    fixed-assignment behavior and other named observations.
-2. **Next:** `$orchestrate WM-8` implements Tasks 1–3; implementation is unstarted.
-   Direct implementation ends at its authorized implementation checkpoint unless
-   the supplied request grants a later endpoint; this plan creates no such grant.
-3. **After implementation:** `$converge WM-8` prepares/reviews the whole contribution
+2. **Done:** `/orchestrate WM-8` implemented Tasks 1–3 and stopped at the
+   implementation checkpoint; it granted no later endpoint.
+3. **Next:** `$converge WM-8` prepares/reviews the whole contribution
    and verifies source integration. Preserve valid coverage, and review newly
    uncovered substance and interactions. Record target commit and publication
    readback in the owning roadmap.
@@ -268,8 +267,7 @@ The six selection acceptance conditions map to Tasks 1–3, S1–S6 and the deli
 handoff. All eight skill responsibilities are assigned without a new namespace;
 runtime and independent-upstream boundaries are preserved. Required outcomes
 are separated from revisable wording/layout choices. No consequential planning
-question remains. Verification of this documentation is recorded in the
-[WM-8 planning checkpoint](../roadmap.md#wm-8-planning-checkpoint-2026-09-16);
-implementation trials, implementation review and installation remain unstarted.
+question remained at planning time. Implementation, trials and review results are
+recorded in the [WM-8 implementation checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16).
 
-Immediate next action: **`$orchestrate WM-8`** (Codex) or **`/orchestrate WM-8`** (Claude).
+Immediate next action: **`$converge WM-8`** (Codex) or **`/converge WM-8`** (Claude).

@@ -46,7 +46,7 @@ remain subordinate.
 - Accepted order, 2026-09-16: **WM-6 integrated → implement and deliver
   WM-8's revised skills → proceed with WM-7**. WM-7 retains the complete installed
   runtime, both adapters and multi-unit delivery lifecycle; it is now selected
-  for planning by `$scope WM-7` (see the selection below). The intermediate
+  with a ready [implementation plan](plans/WM-7.md) from `$plan-work WM-7`. The intermediate
   skills release uses
   the [existing delivery procedure](delivery.md#existing-skill-profile-procedure).
 - Previous fulfilled request, 2026-09-16: strengthen WM-8 planning, execution/review and
@@ -54,11 +54,11 @@ remain subordinate.
   cases; integrate source and Babbie's pin and verify live installation in both
   Orca profiles. This authorizes the established Radicle and SSH delivery steps.
   That request did not start WM-7.
-- Current request, 2026-09-16: `$scope WM-7`. Select the remaining installed
-  lifecycle outcome against accepted design and observed prerequisites. Endpoint:
-  scoped and recorded; no implementation or delivery in this invocation.
-- Next action: `$plan-work WM-7` (Codex) or `/plan-work WM-7` (Claude).
-  Selection is complete; detailed planning and implementation have not started.
+- Current request, 2026-09-16: `$plan-work WM-7`. Resolve the selected installed
+  lifecycle into an actionable technical plan. Endpoint: planning ready and
+  recorded; no implementation, integration or delivery in this invocation.
+- Next action: `$orchestrate WM-7` (Codex) or `/orchestrate WM-7` (Claude).
+  [Planning](plans/WM-7.md) is ready; implementation remains incomplete.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -112,7 +112,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivered in WM-8; installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
-| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | selected; ready for planning | no scope decision outstanding; runtime capability gaps require planning and qualification | [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
+| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | planning ready; implementation incomplete | no planning decision outstanding; installed lifecycle qualification pending | [Plan](plans/WM-7.md); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint
@@ -254,11 +254,53 @@ did not refresh remote acceptance, host contents or CLI qualification.
 checkpoint changes no Babbie or runtime code; their suites and live lifecycle
 qualification were not rerun.
 
-**State and next action.** Selected, not planned or implemented; no unsettled
-scope decision blocks planning. `$plan-work WM-7` / `/plan-work WM-7` must resolve
-packaging, continuation and supported execution choices against this boundary.
-Apply planning feedback if evidence reveals an independently useful prerequisite
-or disproportionate expansion; preserve WM-7's accepted consumer outcome and ID.
+**State and next action.** [Planning is ready](plans/WM-7.md); implementation
+remains incomplete. No consequential intent decision is outstanding. Implement
+with `$orchestrate WM-7` (Codex) or `/orchestrate WM-7` (Claude), preserving the
+selected consumer outcome and ID and the invoked stage's return condition.
+
+### WM-7 planning checkpoint, 2026-09-16
+
+Standalone `$plan-work WM-7` used the project-selected policy and upstream
+writing-plans with its proportionality adaptations. It created no objective run
+and performed no implementation, new behavioral trials or live delivery.
+
+- Baseline: `workflow` at `2933fbb`, local `main` at `ca4ed32`; integrated WM-6
+  `8d8c3a7` and delivered WM-8 source `8de3df2` are ancestors. Babbie's clean
+  checkout at `5fb057c` records pin `8de3df2`, and the vendored checkout is clean
+  at that SHA. `git submodule status` reports `-` (local registration absent),
+  despite readable source and Git metadata. Reconcile registration using the
+  existing initialization recipe before placement. This does not invalidate the
+  retained WM-8 host receipt; no host readback was repeated here.
+- No runtime participation directory, unfinished advance or known conflicting
+  worker handle was found for this worktree. Standalone sequential planning used
+  bounded source observations and the shared replacement/readback procedure;
+  no global exclusion claim follows.
+- The plan keeps the existing version 1 request/result interface. The method
+  selects one unfinished advance on each invocation under a reusable objective
+  request; fixed direct assignments keep their own bounds. No `next_action`
+  parser, hidden assignment channel or second workflow engine is proposed.
+- Every deferred WM-6 finding has a disposition. Concrete accounting, publication,
+  signal and diagnostic repairs precede extended runtime use; broad module and
+  permission refactors and shared test-helper machinery are declined without a
+  demonstrated requirement. Permission probes retain operation-level evidence
+  and may establish an optional explicit Codex setting, never an implicit remedy.
+- Babbie will install a revision-addressed distribution and compatible skills,
+  exposing the runner through its existing profile PATH. Old distributions remain
+  available for active runs. The plan separates source acceptance, consumer
+  integration, installation and a two-unit shipping demonstration with both
+  harnesses, cold resume and model replacement.
+- Fresh baseline verification passed: method check (8 definitions, 68 local
+  links, 4 policy payload files and Codex harness/resolver checks); all 297 runtime
+  tests in 57.612 seconds; Babbie's `tests/run -q` (118 tests and every
+  health-render fixture). These validate existing source, not planned behavior.
+  Planning self-review mapped all five acceptance conditions to concrete tasks,
+  failure paths and proportionate checks; no implementation was prewritten.
+- Planning documents passed relative-link inspection and `git diff --check`.
+  Installed permissions, new progression, new distribution and live lifecycle
+  qualification remain unperformed. WM-7 is planned, not implemented or shipped.
+
+Next action: `$orchestrate WM-7` (Codex) or `/orchestrate WM-7` (Claude).
 
 ### Selected unit: WM-8 — revised skills before runtime delivery
 

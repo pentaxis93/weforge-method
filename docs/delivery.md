@@ -15,9 +15,9 @@ deliver WM-8's revised skills → proceed with WM-7**. The
 [roadmap](roadmap.md) owns current prerequisites and release evidence; the
 [WM-8 plan](plans/WM-8.md) owns the completed intermediate skills work.
 The [WM-7 selection](roadmap.md#selected-unit-wm-7--installed-objective-lifecycle)
-now owns the remaining installed lifecycle; its next action is `$plan-work WM-7`
-or `/plan-work WM-7`. Scope performs no installation, consumer pin update or
-runtime change.
+owns the remaining installed lifecycle; its [implementation plan](plans/WM-7.md)
+is ready. Next is `$orchestrate WM-7` or `/orchestrate WM-7`. Planning performed
+no installation, consumer pin update or runtime change.
 
 - **WM-6:** the source-local runner, adapters and method boundary are integrated
   at `8d8c3a7` through Radicle patch `55b4694`, with their documented qualifications.
@@ -32,7 +32,7 @@ runtime change.
   the sequential path and independently installed upstream Superpowers. Verify
   source/consumer acceptance, payload readback, idempotence, preservation and
   fresh-session skill discovery before recording WM-8 shipped.
-- **WM-7:** selected after WM-8 delivery; detailed planning remains. Extend
+- **WM-7:** planning ready after WM-8 delivery; implementation remains. Extend
   Babbie's installation mechanics and this procedure for
   the executable and both adapters, qualify their permission/capability limits,
   and demonstrate a multi-unit journey through verified shipping with fresh

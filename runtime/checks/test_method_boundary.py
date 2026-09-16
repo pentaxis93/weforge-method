@@ -1,0 +1,345 @@
+"""Method boundary checks: the bridge, its checkpoint validation and the real socket (Task 3).
+
+Every case runs a real supervisor, a real gated coordinator process and the real
+control socket. The coordinator is a small driver that writes the owning record
+exactly as the method's replacement procedure would, then runs the installed
+bridge as its own process; nothing here mocks the control exchange, the
+supervisor or the result store.
+
+Run: python3 -m unittest discover -s runtime/checks -p 'test_*.py'
+"""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import uuid
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE / "fixtures"))
+from test_runtime import RECORD  # noqa: E402
+from test_supervisor import PROGRAM, RunnerCase  # noqa: E402
+from runtime import cli, protocol, state  # noqa: E402
+from runtime.supervisor import Capabilities, HarnessObservation, LaunchSpec  # noqa: E402
+
+BRIDGE = ROOT / "methodologies/superpowers/skills/weforge-superpowers/references/runtime_bridge.py"
+
+# The coordinator: write the owning record, run the bridge, record its outcome.
+# Placeholders are substituted from the prepared invocation the runner issued.
+DRIVER = r'''
+import json, os, subprocess, sys
+sys.dont_write_bytecode = True
+inv_path, bridge, plan = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+inv = json.loads(open(inv_path, encoding="utf-8").read())
+record = os.path.join(inv["workspace"], inv["record"])
+checkpoint = plan.get("checkpoint", "ck-" + inv["invocation_id"][:8])
+
+
+def fill(text):
+    return (text.replace("{invocation}", plan.get("block_invocation", inv["invocation_id"]))
+                .replace("{run}", inv["run_id"]).replace("{checkpoint}", checkpoint))
+
+
+if "record_text" in plan:
+    temporary = record + ".next.driver"
+    open(temporary, "w", encoding="utf-8").write(fill(plan["record_text"]))
+    os.rename(temporary, record)
+if "candidate_text" in plan:  # an abandoned replacement candidate beside the record
+    open(record + ".next.abandoned", "w", encoding="utf-8").write(fill(plan["candidate_text"]))
+
+argument = inv_path
+if plan.get("stale"):  # a prepared invocation whose identity is no longer active
+    argument = os.path.join(inv["invocation_dir"], "stale.json")
+    open(argument, "w", encoding="utf-8").write(json.dumps(dict(inv, invocation_id=plan["stale"])))
+
+argv = [sys.executable, "-B", bridge, plan.get("op", "submit"), "--invocation", argument]
+for name, value in plan.get("options", []):
+    argv += [name, fill(value)]
+if "questions" in plan:
+    path = os.path.join(inv["invocation_dir"], "questions.json")
+    open(path, "w", encoding="utf-8").write(json.dumps(plan["questions"]))
+    argv += ["--questions", path]
+done = subprocess.run(argv, capture_output=True, text=True)
+# One line per attempt, so a later reconciliation never hides the first attempt.
+with open(plan["log"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(
+        {"returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr,
+         "invocation_id": inv["invocation_id"], "answers": inv["answers"]}) + "\n")
+if "after_text" in plan:  # the record changes after the return was submitted
+    open(record, "a", encoding="utf-8").write(plan["after_text"])
+sys.exit(plan.get("exit", 0))
+'''
+
+FIELDS = ("Invocation", "Run", "Checkpoint", "Predecessor", "Phase", "Assignment",
+          "Observation", "Execution observations", "Decisions", "Continuation", "Evidence")
+
+RETURN_OPTIONS = [("--disposition", "continue"), ("--reason", "Plan recorded"),
+                  ("--next-action", "Implement HELP-1"), ("--checkpoint", "{checkpoint}")]
+
+
+def record_text(*, marker="{checkpoint}", heading="### Current advance", tail="", **fields):
+    """An owning record whose current-advance block carries the given fields."""
+    lines = ["# Work", "", heading]
+    for label in FIELDS:
+        value = fields.get(label.lower().replace(" ", "_"))
+        if value is not None:
+            lines.append(f"{label}: {value}")
+    if marker is not None:
+        lines.append(f"Checkpoint complete: {marker}")
+    return "\n".join([*lines, "", tail, ""])
+
+
+def complete(**changes):
+    """A complete returned block for the active invocation."""
+    fields = {"invocation": "{invocation}", "run": "{run}", "checkpoint": "{checkpoint}",
+              "predecessor": "none", "phase": "returned", "assignment": "Plan HELP-1",
+              "observation": "plan linked under HELP-1", "decisions": "none outstanding",
+              "continuation": "implement HELP-1", "evidence": "public/docs/plans/HELP-1.md"}
+    fields.update(changes)
+    return record_text(**fields)
+
+
+class BridgeAdapter:
+    """Injected adapter whose coordinator runs the real bridge (never loaded by the runner)."""
+
+    def __init__(self, plans):
+        self.plans = list(plans)
+
+    def preflight(self, execution):
+        return Capabilities(backend=execution["backend"])
+
+    def prepare(self, invocation):
+        index = invocation.data()["allowance"]["used_invocations"]
+        plan = self.plans[min(index, len(self.plans) - 1)]
+        path = Path(invocation.invocation_dir, protocol.INVOCATION_FILE)
+        return LaunchSpec(argv=(sys.executable, "-I", "-S", "-c", DRIVER, str(path), str(BRIDGE),
+                                json.dumps(plan)),
+                          stdin_bytes=b"", cwd=invocation.workspace,
+                          env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+
+    def observe(self, events, returncode):
+        return HarnessObservation(session_id="bridge")
+
+
+class BoundaryCase(RunnerCase):
+    """A real run whose coordinator drives the installed bridge."""
+
+    def drive(self, *argv, plans):
+        adapter = BridgeAdapter(plans)
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = cli.main([str(arg) for arg in argv], program=PROGRAM,
+                            adapters={"codex": adapter, "claude": adapter}, hooks=None)
+        return code, json.loads(buffer.getvalue())
+
+    def advance(self, *plans):
+        return self.drive("start", "--request", self.request_path, plans=plans)
+
+    def log_path(self, name="bridge"):
+        return str(self.logs / f"{name}.json")
+
+    def bridge_log(self, name="bridge", attempt=0):
+        """One attempt's bridge outcome; attempt 0 is the advance, 1 its reconciliation."""
+        lines = (self.logs / f"{name}.json").read_text().splitlines()
+        return json.loads(lines[attempt])
+
+    def record_bytes(self):
+        return (self.ws / RECORD).read_bytes()
+
+    def checkpoint_id(self, name="bridge"):
+        return "ck-" + self.bridge_log(name)["invocation_id"][:8]
+
+    def assertNoResultStored(self):
+        run = self.run_of()
+        for entry in state.read_journal(run):
+            if entry["type"] != "reservation":
+                continue
+            path = Path(protocol.invocation_dir(self.body().dir, run.run_id,
+                                                entry["invocation_id"]), protocol.RESULT_FILE)
+            self.assertFalse(path.exists(), f"a refused return stored {path}")
+
+
+class SubmissionTests(BoundaryCase):
+    def test_complete_returned_block_submits_a_usable_result(self):
+        plan = {"log": self.log_path(), "record_text": complete(),
+                "options": [("--disposition", "fulfilled"), ("--reason", "Endpoint verified"),
+                            ("--next-action", "No further advance"),
+                            ("--checkpoint", "{checkpoint}"),
+                            ("--evidence", "public/docs/plans/HELP-1.md")]}
+        code, doc = self.advance(plan)
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertEqual(code, 0, doc)
+        self.assertEqual(doc["disposition"], "fulfilled")
+        status = self.status()
+        self.assertEqual(status["execution_status"], "returned")
+        self.assertEqual(status["checkpoint"]["id"], self.checkpoint_id())
+
+    def test_verify_reports_the_live_invocation(self):
+        plan = {"log": self.log_path(), "op": "verify", "exit": 7}
+        code, doc = self.advance(plan)
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertIn(log["invocation_id"], log["stdout"])
+        self.assertEqual(code, 5, doc)  # the coordinator exited nonzero: no usable return
+
+
+class BlockValidationTests(BoundaryCase):
+    def refuse(self, plan, *, pattern):
+        """The bridge refuses; no result is stored and the record keeps its last checkpoint."""
+        plan.setdefault("log", self.log_path())
+        plan.setdefault("options", RETURN_OPTIONS)
+        code, doc = self.advance(plan)
+        log = self.bridge_log()
+        self.assertNotEqual(log["returncode"], 0, log["stdout"])
+        self.assertRegex(log["stderr"], pattern)
+        self.assertNoResultStored()
+        return code, doc, log
+
+    def test_a_marker_in_another_block_does_not_complete_this_one(self):
+        text = complete(marker=None) + "\n### Earlier advance\nCheckpoint complete: {checkpoint}\n"
+        self.refuse({"record_text": text}, pattern="completion marker")
+
+    def test_a_mismatched_marker_is_not_a_complete_checkpoint(self):
+        self.refuse({"record_text": complete(marker="help-ck-other")}, pattern="completion marker")
+
+    def test_a_block_without_its_marker_is_incomplete(self):
+        self.refuse({"record_text": complete(marker=None)}, pattern="completion marker")
+
+    def test_phase_must_be_returned_to_emit_a_result(self):
+        self.refuse({"record_text": complete(phase="in-progress")}, pattern="phase")
+
+    def test_a_block_naming_another_invocation_is_stale(self):
+        self.refuse({"record_text": complete(), "block_invocation": str(uuid.uuid4())},
+                    pattern="invocation")
+
+    def test_an_interrupted_replacement_keeps_the_last_complete_checkpoint(self):
+        """The candidate holds the returned block; the authoritative record does not."""
+        _, _, log = self.refuse({"record_text": complete(phase="in-progress", marker=None),
+                                 "candidate_text": complete()},
+                                pattern="completion marker")
+        self.assertRegex(log["stderr"], r"\.next\.")  # the abandoned candidate is named
+        self.assertIn(b"Phase: in-progress", self.record_bytes())
+        self.assertNotIn(b"Phase: returned", self.record_bytes())
+
+    def test_a_refused_return_preserves_the_record_and_its_evidence(self):
+        self.refuse({"record_text": complete(marker=None)}, pattern="completion marker")
+        self.assertIn(b"public/docs/plans/HELP-1.md", self.record_bytes())
+
+
+class AssociationTests(BoundaryCase):
+    def test_a_stale_invocation_id_is_refused_by_the_live_supervisor(self):
+        stale = str(uuid.uuid4())
+        self.advance({"log": self.log_path(), "record_text": complete(), "stale": stale,
+                      "block_invocation": stale, "options": RETURN_OPTIONS})
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 4, log["stderr"])
+        self.assertRegex(log["stderr"], "not the active invocation|inactive")
+
+    def test_a_record_changed_after_the_return_is_not_usable(self):
+        code, doc = self.advance(
+            {"log": self.log_path(), "record_text": complete(),
+             "after_text": "\nEdited after the return\n",
+             "options": [("--disposition", "fulfilled"), ("--reason", "Endpoint verified"),
+                         ("--next-action", "No further advance"),
+                         ("--checkpoint", "{checkpoint}")]})
+        self.assertEqual(self.bridge_log()["returncode"], 0)  # the submission itself succeeded
+        self.assertNotEqual(code, 0, doc)
+        self.assertRegex(json.dumps(doc), "record|sha256|not usable")
+
+
+class DecisionTests(BoundaryCase):
+    QUESTION = [{"id": "Q1", "text": "Which output format?", "context": "Two options exist",
+                 "options": ["plain", "table"], "blocked_work": "TALLY-3 implementation"}]
+
+    def await_decision(self, log="one"):
+        return {"log": self.log_path(log), "record_text": complete(decisions="Q1 saved"),
+                "questions": self.QUESTION,
+                "options": [("--disposition", "await-decision"),
+                            ("--reason", "Output format is unresolved"),
+                            ("--next-action", "Answer Q1"), ("--checkpoint", "{checkpoint}")]}
+
+    def answers_file(self):
+        path = self.tmp / "answers.json"
+        path.write_text(json.dumps({"schema_version": 1, "answers": [
+            {"id": "Q1", "answer": "keep the existing plain output format",
+             "source": "caller"}]}))
+        return str(path)
+
+    def test_await_decision_carries_its_saved_questions(self):
+        code, doc = self.advance(self.await_decision("bridge"))
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertEqual(doc["disposition"], "await-decision")
+        _, report = self.drive("inspect", "--workspace", self.ws, "--body", "HELP", "--json",
+                               plans=[{}])
+        self.assertEqual([question["id"] for question in report["questions"]], ["Q1"])
+
+    def test_await_decision_without_questions_is_refused(self):
+        self.advance({"log": self.log_path(), "record_text": complete(),
+                      "options": [("--disposition", "await-decision"), ("--reason", "Unresolved"),
+                                  ("--next-action", "Answer it"),
+                                  ("--checkpoint", "{checkpoint}")]})
+        log = self.bridge_log()
+        self.assertNotEqual(log["returncode"], 0)
+        self.assertRegex(log["stderr"], "question")
+
+    def test_supplied_answers_must_be_acknowledged_by_the_checkpoint(self):
+        """Invocation 1 saves Q1; the resumed invocation must record the supplied answer."""
+        self.advance(self.await_decision("one"))
+        self.assertEqual(self.bridge_log("one")["returncode"], 0)
+        # The resumed coordinator returns a checkpoint that never mentions Q1.
+        self.drive("resume", *self.identity_args(), "--answers", self.answers_file(),
+                   plans=[{"log": self.log_path("two"),
+                           "record_text": complete(decisions="none outstanding"),
+                           "options": RETURN_OPTIONS}])
+        log = self.bridge_log("two")
+        self.assertEqual(log["answers"], [{"id": "Q1",
+                                           "answer": "keep the existing plain output format",
+                                           "source": "caller"}])
+        self.assertNotEqual(log["returncode"], 0, log["stdout"])
+        self.assertRegex(log["stderr"], "Q1")
+
+    def test_an_acknowledged_answer_returns_normally(self):
+        self.advance(self.await_decision("one"))
+        acknowledged = complete(decisions="Q1 answered: keep the existing plain output format "
+                                          "(source: caller)")
+        code, doc = self.drive(
+            "resume", *self.identity_args(), "--answers", self.answers_file(),
+            plans=[{"log": self.log_path("two"), "record_text": acknowledged,
+                    "options": [("--disposition", "fulfilled"), ("--reason", "Endpoint verified"),
+                                ("--next-action", "No further advance"),
+                                ("--checkpoint", "{checkpoint}")]}])
+        log = self.bridge_log("two")
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertEqual(doc["disposition"], "fulfilled")
+
+
+class IndependenceTests(unittest.TestCase):
+    def test_the_bridge_does_not_import_the_runner(self):
+        self.assertNotRegex(BRIDGE.read_text(), r"(?m)^\s*(from|import)\s+runtime\b")
+
+    def test_the_bridge_runs_where_the_runner_is_absent(self):
+        """The installed payload has no runner beside it; the bridge must still run."""
+        with tempfile.TemporaryDirectory() as temporary:
+            copy = Path(temporary, "runtime_bridge.py")
+            shutil.copy(BRIDGE, copy)
+            invocation = Path(temporary, "invocation.json")
+            invocation.write_text("{}")
+            done = subprocess.run([sys.executable, "-I", "-B", str(copy), "verify",
+                                   "--invocation", str(invocation)],
+                                  capture_output=True, text=True, cwd=temporary, timeout=60)
+        self.assertNotIn("ModuleNotFoundError", done.stderr)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertRegex(done.stderr, "invocation")
+
+
+if __name__ == "__main__":
+    unittest.main()

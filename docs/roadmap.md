@@ -7,6 +7,14 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Receipt-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
+The [documentation skill](../methodologies/superpowers/skills/documentation/SKILL.md)
+is a Method contribution to the externally owned WeForge Work objective DOC-1.
+Its authoritative scope, acceptance and progress record is `weforge-work`
+`.specify/memory/roadmap.md`, entry **DOC-1 — Reusable documentation capability
+demonstrated in Commons**; its subordinate design, plan and evidence remain there.
+This pointer records the contribution relationship without transferring DOC-1
+ownership or changing this record's objectives, checkpoints or units.
+
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and

@@ -10,12 +10,66 @@ each declared directory under `skills/` recursively in both harnesses from a
 pinned revision. Installed dependencies, including the shared advance
 reference, the runtime reference and its bridge, live inside declared skill
 directories; repository-only `references/` is not an installed dependency. The
-declaration contains nine skills.
+declaration contains ten skills, including the standalone `documentation` skill.
 Babbie Ops uses its `vendor/weforge-method` Git submodule and `host method`,
 which places these skills with the runtime distribution (`host skills` places
 skills only). See [delivery](../../docs/delivery.md#staged-upgrade) for
 current state.
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
+
+## Standalone documentation assessment and improvement
+
+[Documentation](skills/documentation/SKILL.md) works in any repository without
+selecting this integration, installing upstream Superpowers or loading other
+skills. Assessment leaves the assessed material unchanged and returns findings;
+improvement assesses, edits within scope and returns a verified, reviewable diff
+with unresolved findings. New documentation uses improvement mode; maintenance
+is repeated use. Reshape composes it when documentation matters to selected work
+and remains accountable for its findings.
+
+To install it alone, obtain a local Git checkout of WeForge Method containing the
+desired committed revision. Set `documentation_revision` to its full commit SHA
+containing the skill, and retain that SHA with the installation. A base revision
+from before the skill was added cannot supply it. From Bash, replace the example
+paths and SHA below; choose the target for the consuming repository:
+
+```bash
+set -euo pipefail
+documentation_source=/absolute/path/to/weforge-method
+documentation_revision=FULL_COMMIT_SHA_CONTAINING_THE_SKILL
+documentation_target=/absolute/path/to/consumer/.agents/skills/documentation
+# For Claude Code instead: /absolute/path/to/consumer/.claude/skills/documentation
+documentation_stage=$(mktemp -d)
+git -C "$documentation_source" archive --format=tar \
+  --output="$documentation_stage/source.tar" "$documentation_revision" \
+  methodologies/superpowers/skills/documentation
+tar -xf "$documentation_stage/source.tar" -C "$documentation_stage"
+test ! -e "$documentation_target"
+mkdir -p "$(dirname "$documentation_target")"
+cp -R "$documentation_stage/methodologies/superpowers/skills/documentation" \
+  "$documentation_target"
+```
+
+The destination must be absent; reconcile an existing installation deliberately.
+Repeat with the other target to install for both harnesses. Copy the complete
+directory, including any `references/` directory present at the selected revision.
+The current skill is one `SKILL.md`, including its source attribution and MIT
+notice. See [provenance](PROVENANCE.md#documentation-skill) for origin and reuse.
+
+Start a fresh session in the consuming repository. Confirm the discovered
+`documentation` skill and the path actually loaded, then invoke either mode:
+
+| Mode | Claude Code | Codex |
+|---|---|---|
+| Assessment | `/documentation assessment: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; sources: implementation and tests; return findings here without edits.` | `$documentation assessment: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; sources: implementation and tests; return findings here without edits.` |
+| Improvement | `/documentation improvement: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; allowed changes: these two files; sources: implementation and tests; return verified diff and unresolved findings; leave uncommitted.` | `$documentation improvement: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; allowed changes: these two files; sources: implementation and tests; return verified diff and unresolved findings; leave uncommitted.` |
+
+These are natural-language assignments, not parsed flags. Replace the paths,
+tasks and boundaries with the actual assignment. Local skill paths and explicit
+invocation follow [Claude Code's skill documentation](https://code.claude.com/docs/en/skills)
+and [Codex's skill documentation](https://learn.chatgpt.com/docs/build-skills).
+File placement alone does not demonstrate discovery or successful use; retain
+fresh-session loading and task evidence when qualifying an installation.
 
 ## Select the integration for a project
 

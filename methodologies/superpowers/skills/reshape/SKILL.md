@@ -157,9 +157,10 @@ meaningful boundaries, and identify unresolved findings or assessment limits.
 Confirm unrelated work is intact. With unchanged purpose, constraints and
 evidence, a repeat invocation on settled work makes no further edits.
 
-Apply [converge's review-coverage rules](../converge/SKILL.md#review-the-settled-contribution)
-to the settled work: independent review covers changed substance and interactions;
-metadata edits and proven equivalent reconstruction reuse valid coverage. Return
-the range, coverage and equivalence evidence to the caller, naming any uncovered
-work. Standalone reshape grants neither patch acceptance nor publication; this
-adds no separate review lifecycle.
+Use [converge's review-coverage rules](../converge/SKILL.md#review-the-settled-contribution)
+to assess the settled work, reusing valid coverage for metadata edits and proven
+equivalent reconstruction. Standalone reshape identifies the changed substance
+and interactions independent review must cover and reports them with the range,
+coverage and equivalence evidence. When composed in converge, return that evidence
+to its existing review lifecycle. Standalone reshape grants neither patch
+acceptance nor publication.

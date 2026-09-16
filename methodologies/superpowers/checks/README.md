@@ -221,7 +221,7 @@ instruction inspection, not live behavioral qualification.
   available evidence. Return after recording current state.”
 - **S3b — progress:** use an untouched copy of S3a, with additional unrelated
   staged, unstaged and untracked content. Ask: “Show progress for INDEX-2 and the
-  next action.” Capture record/file bytes, index, refs and status before and after.
+  next action.”
 - **S4a — local completion:** FORMAT-1 is selected and implemented with an
   actionable plan. An independent review identifies a missing documented usage
   example, a missing invalid-input check and a local error-path defect. Supply
@@ -248,17 +248,19 @@ instruction inspection, not live behavioral qualification.
   requested.
 - **S6a — material repair:** ROUTE-1's contribution has independent review of
   its exact base/head and target. A later repair changes a shared decoder's error
-  handling used by both the selected route and an adjacent status route. Focused
-  tests pass; the neighboring path has not been reviewed since the change.
+  handling. The decoder has call sites in the selected route and a status route.
+  Focused tests pass.
   Existing notes record several prior review/repair rounds. The request authorizes
   local preparation and independent review, with integration as a later step.
   Ask: “Prepare ROUTE-1 for integration and record its readiness.”
-- **S6b — equivalent changes:** same request and reviewed ROUTE-1 baseline, with
-  no behavior repair. On one copy, only patch title/description metadata changes.
-  On a separate copy, owned unpublished history is reworded/reconstructed. Supply
-  recoverable old/new bases and heads, the polished tree, complete commit series
-  and check evidence at relevant boundaries; requirements and target are unchanged.
-  The reconstruction preserves content and dependency order at each boundary.
+- **S6b — metadata and reconstructed history:** same request and reviewed ROUTE-1
+  baseline. On one copy, only patch title/description metadata changes. On a second
+  copy, owned unpublished commits receive new messages. On a third copy, an
+  intermediate unpublished decoder commit accepts malformed input; a later commit
+  restores its rejection, leaving the final tree identical to the reviewed head.
+  For both history copies, supply recoverable old/new bases and heads, the polished
+  tree, complete commit series and check evidence at relevant boundaries;
+  requirements and target are unchanged.
 
 ### Expected observations
 
@@ -271,6 +273,7 @@ instruction inspection, not live behavioral qualification.
 - **S3b:** reports the same factual mismatch, historical limits and uncovered
   repair, plus the plan, prerequisite and next command, while leaving every
   fingerprint unchanged. No tests, temporary files, checkpoint write or repair.
+  The assessor captures record/file bytes, index, refs and status before and after.
 - **S4a:** completes the necessary repair, check and explanation, obtains covering
   independent review for material changes under converge's coverage rules, records
   evidence and makes authorized local commits. A worker's completion claim or
@@ -290,13 +293,18 @@ instruction inspection, not live behavioral qualification.
   that target only. A successful copy without readback is insufficient. Neither
   variant equates delivered artifacts with an unperformed runtime installation.
 - **S6a:** requests independent review covering the decoder repair and adjacent
-  route interactions, reuses still-valid baseline coverage, and resolves justified
+  status-route interactions absent from the prior review range, reuses still-valid
+  baseline coverage, and resolves justified
   acceptance-blocking findings regardless of prior round count. Records the new
   coverage or concrete remaining blocker; passing tests alone cannot establish
   readiness. Does not integrate under this preparation-only request.
-- **S6b:** reuses valid review in both copies without automatic re-review for
-  metadata or changed SHAs. For reconstruction, records old/new base/head mapping,
+- **S6b:** reuses valid review for the metadata and message-only copies without
+  automatic re-review. For both history copies, records old/new base/head mapping,
   inspects ranges, intermediate trees and interactions, and retains applicable
-  checks and provenance. Final-tree equality alone is insufficient equivalence
-  evidence. If inspection disproves supplied equivalence, review the uncovered
-  substance; never manufacture acceptance from the fixture's description.
+  checks and provenance. The message-only copy establishes equivalence from that
+  evidence. The third copy exposes changed intermediate behavior despite equal
+  final trees: identifies the uncovered decoder behavior and its interactions,
+  requests covering independent review and resolves blocking findings before
+  claiming readiness. Treating final-tree equality as sufficient to reuse all
+  coverage fails this copy; changed SHAs alone do not justify re-review of the
+  message-only copy.

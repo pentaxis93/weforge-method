@@ -146,7 +146,8 @@ is uncovered.
 Complete necessary authorized local preparation, repairs, checks, documentation,
 checkpoints and commits within the return condition. Missing publication or
 integration authority, unresolved decisions, concrete conflicts and failed
-verification stop their dependent actions; finish independent authorized work.
+prerequisites (including verification) stop their dependent actions; finish
+independent authorized work.
 Report the concrete patch/revision, Git state, completed checks and
 what is needed to resume; retain recoverable work. On success, report the patch,
 integrated commit, checks and cleanup performed or intentionally preserved.

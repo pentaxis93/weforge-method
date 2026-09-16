@@ -197,8 +197,9 @@ coordinator needs no write access to Git metadata.
 - `verify` confirms this invocation is live without returning anything.
 - `preflight` probes that the configured harness permissions actually read the
   entry and context files, read the owning record and reach the control socket.
-  An inaccessible protocol is an explicit unsupported configuration to report —
-  never a reason to broaden permissions.
+  An unreadable input or a permission-refused socket connect exits 2 as an
+  explicit unsupported configuration to report — never a reason to broaden
+  permissions.
 
 ### Saved questions
 
@@ -227,10 +228,10 @@ record keeps the contract's own vocabulary.
 | Exit | Meaning |
 |---|---|
 | 0 | The supervisor accepted and stored the result |
-| 2 | Invalid input, an unusable prepared invocation, an unsupported or inaccessible configuration, or a request the supervisor rejected as malformed |
+| 2 | Invalid input, an unusable prepared invocation, an unsupported or inaccessible configuration (including harness permissions that refuse `connect()` to the control socket with `EPERM` or `EACCES`), or a request the supervisor rejected as malformed |
 | 3 | The record or its current-advance block cannot produce a valid result |
 | 4 | The supervisor refused the association: a stale or no longer active invocation |
-| 5 | The control socket is unreachable, the exchange failed, or the supervisor reported an internal error |
+| 5 | The control socket is unreachable (for example `ECONNREFUSED` or `ENOENT`), the exchange failed, or the supervisor reported an internal error |
 
 A configuration problem is always 2 and a checkpoint problem always 3, so an
 inaccessible tool surface is never mistaken for a checkpoint to reconcile.
@@ -313,9 +314,11 @@ supplied Codex settings have completed the bridge return:
   coordinator only connects to the runner-bound socket, so read-only Git metadata
   does not matter.
 
-Plain `workspace-write` refuses that AF_UNIX connect with `EPERM`, so `preflight`
-cannot reach the socket. That is an unsupported configuration to report, not a
-checkpoint problem. The caller supplies any different setting.
+Plain `workspace-write` refuses that AF_UNIX connect with `EPERM` (executed
+probe). The bridge classifies a permission-refused connect as exit 2, an
+unsupported configuration, never as a lost supervisor or a checkpoint problem.
+That classification is covered by a bridge test, not by a runner trial under
+plain `workspace-write`. The caller supplies any different setting.
 
 **Reported-model verification differs by backend.** Claude's stream-JSON `init`
 event exposes the session model, so a mismatch between the served and the

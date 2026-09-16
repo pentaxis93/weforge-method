@@ -3,8 +3,9 @@
 Every case runs a real supervisor, a real gated coordinator process and the real
 control socket. The coordinator is a small driver that writes the owning record
 exactly as the method's replacement procedure would, then runs the installed
-bridge as its own process; nothing here mocks the control exchange, the
-supervisor or the result store.
+bridge as its own process; those cases mock nothing in the control exchange, the
+supervisor or the result store. A few in-process checks inject a bridge-local
+failure that a real sandbox would produce (a refused connect, a listing failure).
 
 Run: python3 -m unittest discover -s runtime/checks -p 'test_*.py'
 """
@@ -550,6 +551,56 @@ class RefusalNoteTests(unittest.TestCase):
             refused = self.submit("continue")
         self.assertEqual(refused.code, self.bridge.EXIT_CHECKPOINT)
         self.assertRegex(str(refused), "owning record absent.md is unreadable")
+
+
+class ControlPermissionTests(unittest.TestCase):
+    """A sandbox refusing the control connection is a configuration (2), not a lost supervisor."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("weforge_bridge_permissions", BRIDGE)
+        cls.bridge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.bridge)
+
+    def test_preflight_reports_a_refused_connect_as_an_unsupported_configuration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / RECORD).parent.mkdir(parents=True)
+            (root / RECORD).write_text("# Work\n")
+            run = root / "run"
+            run.mkdir()
+            invocation = root / "invocation.json"
+            invocation.write_text(json.dumps({
+                "protocol_version": 1, "run_id": "run", "invocation_id": "inv",
+                "workspace": temporary, "body": "HELP", "record": RECORD,
+                "control_socket": str(run / "control.sock")}))
+            before = {path: (path.read_bytes(), path.stat().st_mtime_ns)
+                      for path in root.rglob("*") if path.is_file()}
+            refused = OSError(1, "Operation not permitted")
+            connection = mock.MagicMock()
+            connection.connect.side_effect = PermissionError(*refused.args)
+            args = self.bridge.build_parser().parse_args(
+                ["preflight", "--invocation", str(invocation)])
+            with mock.patch.object(self.bridge.socket, "socket", return_value=connection), \
+                    self.assertRaises(self.bridge.BridgeError) as caught:
+                self.bridge.command_preflight(args)
+            after = {path: (path.read_bytes(), path.stat().st_mtime_ns)
+                     for path in root.rglob("*") if path.is_file()}
+        self.assertEqual(caught.exception.code, self.bridge.EXIT_INVALID)
+        message = str(caught.exception)
+        self.assertIn(str(run / "control.sock"), message)
+        self.assertRegex(message, "connect")
+        self.assertRegex(message, "unsupported configuration")
+        self.assertNotRegex(message, "supervisor may have ended")
+        self.assertEqual(after, before, "a refused preflight writes nothing")
+        connection.close.assert_called_once()
+
+    def test_an_unreachable_socket_stays_a_control_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(self.bridge.BridgeError) as caught:
+                self.bridge.exchange(str(Path(temporary, "control.sock")),
+                                     {"op": "verify"}, timeout=1)
+        self.assertEqual(caught.exception.code, self.bridge.EXIT_CONTROL)
 
 
 class IndependenceTests(unittest.TestCase):

@@ -28,10 +28,11 @@ them, and the failure names what must be reconciled.
                                 --reason TEXT --next-action TEXT
                                 [--checkpoint ID] [--evidence PATH]... [--questions FILE]
 
-Exit codes: 0 accepted; 2 invalid input or an unusable prepared invocation;
-3 the record or its current-advance block cannot produce a valid result;
-4 the supervisor refused the association (a stale or inactive invocation);
-5 the control socket is unreachable or the exchange failed.
+Exit codes: 0 accepted; 2 invalid input, an unusable prepared invocation, or an
+unsupported configuration (unreadable context, or harness permissions that refuse
+the control-socket connect); 3 the record or its current-advance block cannot
+produce a valid result; 4 the supervisor refused the association (a stale or
+inactive invocation); 5 the control socket is unreachable or the exchange failed.
 
 Python 3.11+ standard library only.
 """
@@ -492,6 +493,14 @@ def exchange(path: str, message: dict, timeout: float = TIMEOUT) -> dict:
     try:
         try:
             connection.connect(f"/proc/self/fd/{opened}/{name}")
+        except PermissionError as exc:
+            # A sandbox refusal (EPERM/EACCES), not a lost supervisor: nothing to reconcile.
+            raise BridgeError(EXIT_INVALID,
+                              f"the configured harness permissions refuse connect() to the "
+                              f"control socket {path}: {exc}. An inaccessible control socket is "
+                              "an explicit unsupported configuration to report; never broaden "
+                              "access to resolve it, and do not mistake it for a lost supervisor "
+                              "or a checkpoint to reconcile.") from None
         finally:
             os.close(opened)
         connection.sendall(json.dumps(message, allow_nan=False).encode("utf-8"))

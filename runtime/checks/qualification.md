@@ -92,10 +92,11 @@ than an echo of the prompt.
 | `claude-edit` | `permission_mode: acceptEdits`, `permission_prompts: none`, `allowed_tools: Bash Read Write Edit Glob Grep` |
 | `claude-narrow` | the same, plus `strict_mcp_config: true` and `setting_sources: project` |
 
-**WM-6 state (superseded for `workspace-write` by the
-[2026-09-16 re-probe below](#codex-workspace-write-2026-09-16)): Codex runtime
-returns were qualified only under `danger-full-access`.** The older `workspace-write` probes do not establish a refused `connect()`:
-their `EPERM` and `BIND-FAILED` lines occur only in final `agent_message` text,
+**WM-6 state: Codex runtime returns were qualified only under
+`danger-full-access`.** For `workspace-write` this is superseded by the
+[2026-09-16 re-probe below](#codex-workspace-write-2026-09-16).
+
+The older `workspace-write` probes do not establish a refused `connect()`: their `EPERM` and `BIND-FAILED` lines occur only in final `agent_message` text,
 without corresponding `command_execution` events. The recorded evidence differs
 by operation:
 

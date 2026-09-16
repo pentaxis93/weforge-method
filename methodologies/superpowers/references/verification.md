@@ -353,10 +353,10 @@ session identity came from `thread.started` instead.
 
 ### Harness differences and qualification limits
 
-- **Codex runtime returns remain qualified only under `danger-full-access`**
-  (as of this section; see the
-  [WM-7 section](#reusable-objective-advance-and-codex-settings-wm-7-2026-09-16)
-  for workspace-write). The older workspace-write probes' `connect()` refusals were model-reported,
+- **Codex runtime returns remain qualified only under `danger-full-access`.**
+  This holds as of this section; for workspace-write see the
+  [WM-7 section](#reusable-objective-advance-and-codex-settings-wm-7-2026-09-16).
+  The older workspace-write probes' `connect()` refusals were model-reported,
   without executed command events. A later probe with recorded argv executed
   `bind()` inside the writable workspace and received `EPERM`; it did not test
   connect to a listener bound outside the sandbox. Executed connections in the

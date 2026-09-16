@@ -60,7 +60,7 @@ SUPPORTED = tuple(sorted((*SCALAR, *FLAGS, *LISTS, *CONFIG_BOOLEANS)))
 RUNNER_CONTROLLED = {
     "model": "--model carries execution.model",
     "effort": "--config model_reasoning_effort carries execution.effort",
-    "config": "--config carries the supplied effort and approval policy",
+    "config": "--config carries the supplied effort, approval policy and network access",
     "cd": "--cd is the invocation's workspace",
     "json": "--json is required for the event stream",
     "output_last_message": "--output-last-message is an operational output file",

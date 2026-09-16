@@ -10,7 +10,7 @@ each declared directory under `skills/` recursively in both harnesses from a
 pinned revision. Installed dependencies, including the shared advance
 reference, the runtime reference and its bridge, live inside declared skill
 directories; repository-only `references/` is not an installed dependency. The
-declaration remains eight skills.
+declaration contains nine skills.
 Babbie Ops uses its `vendor/weforge-method` Git submodule and `host method`,
 which places these skills with the runtime distribution (`host skills` places
 skills only). See [delivery](../../docs/delivery.md#staged-upgrade) for
@@ -129,6 +129,14 @@ again in a fresh Codex or Claude context in the same checkout. Resolve saved
 questions by ID; inspect uncertain effects before retrying. A missing or mismatched
 result, incomplete block or abandoned temporary file needs reconciliation against
 actual evidence. Existing valid decisions and completed work survive continuation.
+
+Where the installed runtime participates, use `/weforge-run` in Claude Code or
+`$weforge-run` in Codex to prepare, start, inspect, answer, resume or stop a run.
+A bare invocation discovers the checkout's recorded context, reports its current
+state and gives one available next action. This caller interface composes the
+existing runtime; it does not perform methodology work or grant coordinator
+authority. The objective and direct-practice interfaces above remain the managed
+coordinator entry points.
 
 Sequential use is arranged by the caller. Inspect the record, relevant Git changes
 and available status of known handles; observed conflicts stop affected writes.

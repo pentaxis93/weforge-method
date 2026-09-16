@@ -6,7 +6,9 @@ Run from the repository root:
 python3 methodologies/superpowers/checks/check.py
 ```
 
-This checks declared skill definitions and local references. It also checks the
+This checks declared skill definitions and local references, including that the
+declared `weforge-run` caller interface links the installed canonical request
+contract and accepted example instead of carrying a second schema. It also checks the
 policy's declared payload — `SKILL.md`, the advance-state reference, the runtime
 reference and `runtime_bridge.py` — that the bridge compiles and stays
 independent of the runner package, and that the practices which act under a

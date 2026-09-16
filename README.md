@@ -30,6 +30,13 @@ implementation; no publication`. Direct `$plan-work HELP-1` / `/plan-work HELP-1
 plans the selected unit; `$orchestrate HELP-1` / `/orchestrate HELP-1` implements
 it. Direct practices retain their documented scope and authority.
 
+When the installed runtime participates, `/weforge-run` in Claude or
+`$weforge-run` in Codex is the caller interface for preparing, starting,
+inspecting, answering, resuming and stopping bounded runs. A bare invocation
+discovers recorded context, reports state and gives one available next action.
+It operates the existing runner without gaining coordinator authority; managed
+sessions still enter through the objective or direct-practice interfaces above.
+
 One discoverable Git-tracked record holds intent, constraints, rationale,
 evidence, questions and the current checkpoint. A fresh context in either
 harness can read it and explicitly invoke `orchestrate --once` again after a

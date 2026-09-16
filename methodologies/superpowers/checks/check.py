@@ -16,6 +16,7 @@ def main():
     names = json.loads((ROOT / "skills.json").read_text())
     assert isinstance(names, list) and names and all(isinstance(n, str) for n in names)
     assert names == sorted(set(names)), "Manifest must be sorted and unique"
+    assert "weforge-run" in names, "The installed package must declare its runner interface"
     assert set(names) == {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}
     for name in names:
         assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name), name
@@ -26,6 +27,10 @@ def main():
         assert re.search(r"^name: " + re.escape(name) + r"$", front, re.M), path
         assert re.search(r"^description: .+", front, re.M), path
         assert text.split("---", 2)[2].strip(), path
+    run_skill = ROOT / "skills/weforge-run/SKILL.md"
+    run_links = set(re.findall(r"\[[^]\n]+\]\(([^)]+)\)", run_skill.read_text()))
+    assert "../weforge-superpowers/references/runtime.md#request-patterns" in run_links, \
+        "The installed runner interface must link the canonical request contract and example"
     links = 0
     for path in ROOT.rglob("*.md"):
         for target in re.findall(r"\[[^]\n]+\]\(([^)]+)\)", path.read_text()):

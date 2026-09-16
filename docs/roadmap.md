@@ -45,8 +45,8 @@ remain subordinate.
   [plan](plans/WM-8.md).
 - Checkpoint: **WM-9 selected and implemented on the `workflow` branch** on
   2026-09-16. It adds the caller-facing WeForge Run skill by composing the
-  delivered runtime, without new runtime machinery. Source checks pass;
-  controller-run fresh-agent evaluation, integration and delivery remain
+  delivered runtime, without new runtime machinery. Source checks and four
+  independent fresh-agent scenarios pass; integration and delivery remain
   separate. See the [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16)
   and [plan](plans/WM-9.md).
 - Accepted order, 2026-09-16: **WM-6 integrated → implement and deliver
@@ -82,10 +82,10 @@ remain subordinate.
   [delivery checkpoint](#wm-7-delivery-and-installed-qualification-2026-09-16).
 - Current request, 2026-09-16: implement WM-9's source interface and verification
   package, without integration or delivery authority. The supplied plan is
-  accepted intent. Result: source implementation complete; independent
-  fresh-agent evaluation remains with the controller.
-- Next action: independently evaluate WM-9's focused behavioral scenarios, then
-  review it for integration. WM-5 through WM-8 remain delivered; WM-9 is not.
+  accepted intent. Result: source implementation and independent behavioral
+  GREEN evaluation complete.
+- Next action: review and integrate WM-9 through `/converge WM-9` or
+  `$converge WM-9`. WM-5 through WM-8 remain delivered; WM-9 is not.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -140,7 +140,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
-| WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | implemented on `workflow`; controller behavioral evaluation pending; not integrated or delivered | independent focused evaluation and integration review | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
+| WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | implemented on `workflow`; independent behavioral GREEN complete; not integrated or delivered | integration review | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint
@@ -515,15 +515,21 @@ to invent work but a guessed body and missing general discovery, preparation,
 decision-routing and lifecycle guidance. After implementation, the focused
 package check passes with 9 skill definitions and 78 local links, including the
 new contract link; the unchanged-runtime regression suite passes all 316 tests.
-Independent fresh-agent GREEN evaluation remains controller work and is not
-claimed by this checkpoint. No Babbie files changed, so consumer testing and
+Four independent fresh Sol/high contexts then passed the behavioral GREEN gate:
+accepted reusable-objective preparation and launch; bare discovery against an
+inconsistent claimed record; saved-answer role routing and cold continuation; and
+separate stopped, exhausted, unresolved and fulfilled runs with actor-neutral
+authority. The emitted request passed `runtime.protocol.validate_request`, and
+the answer transfer used the documented version-1 shape. These were read-only
+instruction scenarios with no runner mutation; existing runtime coverage remains
+the evidence for CLI mechanics. No Babbie files changed, so consumer testing and
 delivery were not part of this implementation assignment.
 
 **Stage and next action.** WM-9 is implemented on the `workflow` branch, not
-integrated and not delivered. Run the focused independent behavioral evaluation
-and integration review; accepted source then proceeds through `/converge WM-9`
-or `$converge WM-9`. Delivery requires the established consumer procedure and
-separate authority.
+integrated and not delivered. Its independent behavioral evaluation is complete;
+accepted source next proceeds through `/converge WM-9` or `$converge WM-9` for
+review and integration. Delivery requires the established consumer procedure
+and separate authority.
 
 ### Selected unit: WM-8 — revised skills before runtime delivery
 

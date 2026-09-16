@@ -1,7 +1,7 @@
 # WM-9: WeForge Run caller interface
 
 Status: selected and implemented on the `workflow` branch; independent behavioral
-evaluation, integration and delivery remain separate.
+GREEN evaluation complete; integration and delivery remain separate.
 
 ## Outcome and boundary
 
@@ -50,18 +50,29 @@ python3 methodologies/superpowers/checks/check.py
 python3 -m unittest discover -s runtime/checks -p 'test_*.py'
 ```
 
-Independent fresh-agent evaluation remains the behavioral gate. Use separate
-contexts to cover: request preparation and launch; bare cold discovery and one
-next action; saved-answer routing by contract role; continuation across fresh
-calls; two independent workspace/body/run contexts; explicit stop; exhausted
-allowance; uncertain effects and ownership; fulfilled/blocked dispositions; and
-actor-neutral decisions. Assess actions and preserved evidence, not keywords.
+Independent behavioral GREEN used four fresh Sol/high contexts. They demonstrated:
+
+- a reusable-objective request accepted by `runtime.protocol.validate_request`,
+  preserving the endpoint, exclusions, exact execution settings and a finite
+  three-invocation limit through a private temporary file and exact start command;
+- bare discovery that rejected a nonexistent claimed record, did not substitute
+  the real roadmap or guess PAYMENTS state, and returned record identification as
+  its one next action;
+- exact workspace/body/run inspection, outcome-versus-implementation decision
+  routing, faithful version-1 answer transfer and cold resume without gaining
+  authority; and
+- separate stopped, exhausted, unresolved and fulfilled bodies/runs, each with
+  one state-appropriate action and actor-neutral authority handling.
+
+These instruction-level scenarios were read-only and performed no runner mutation.
+They close the RED omissions; existing runtime coverage remains the evidence for
+CLI mechanics.
 
 ## Completion and next action
 
-Implementation is complete when the skill, manifest, usage docs, package
-invariants, this plan and the owning roadmap agree and both source check suites
-pass. The controller then performs independent fresh-agent evaluation and review.
-Accepted source can proceed through `$converge WM-9` or `/converge WM-9`;
+Implementation and its independent behavioral gate are complete: the skill,
+manifest, usage docs, package invariants, this plan and the owning roadmap agree;
+source checks and focused fresh-agent scenarios pass. WM-9 remains unintegrated
+and undelivered. The next source action is `$converge WM-9` or `/converge WM-9`;
 consumer pinning and installed delivery require their established authority and
 procedure.

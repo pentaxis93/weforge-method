@@ -315,11 +315,13 @@ socket. Five probes show the location is not the cause: the same coordinator was
 refused on sockets in `/tmp`, in `/var/tmp`, inside its own writable workspace
 and at mode 0666, and could not even `bind()` a socket in a directory it was
 allowed to write, while plain file writes to those same directories succeeded.
-With `sandbox_workspace_write.network_access=true` the original Git-dir socket
-connects unchanged. The refusal is the sandbox's restriction on AF_UNIX socket
-syscalls, so relocating the socket would have changed nothing and was not done;
-no runner code was changed for it. The configuration that does work cannot be
-expressed today, because the Codex adapter's permission surface is `sandbox`,
+With `sandbox_workspace_write.network_access=true` supplied, the original Git-dir
+socket connects unchanged; no probe artifact records that invocation's flags, so
+this remedy is a recorded observation rather than something a later reader can
+re-check, and the refutation above does not rest on it. The refusal is the
+sandbox's restriction on AF_UNIX socket syscalls, so relocating the socket would
+have changed nothing and was not done; no runner code was changed for it. The
+configuration that appears to work cannot be expressed today, because the Codex adapter's permission surface is `sandbox`,
 `approval`, `skip_git_repo_check` and `add_dir`. **A Codex runtime return is
 therefore still qualified only under `danger-full-access`**, a known deviation
 from the plan's own rule that an inaccessible protocol is an explicit unsupported

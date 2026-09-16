@@ -99,14 +99,23 @@ like the read-only Git metadata mount. Further probes refute that diagnosis:
 | `codex-workspace-write-network-access/` | the same plus `sandbox_workspace_write.network_access=true` | `/tmp` | connected |
 | `codex-workspace-write-network-access-gitdir/` | the same | under the Git dir, and `/tmp` | both connected |
 
+A third `codex-workspace-write-socket-bases/` case, with the socket under the Git
+directory, establishes nothing: its listener never bound (`AF_UNIX path too
+long`), so no attempt reached the sandbox.
+
 The refusal is therefore the sandbox's restriction on AF_UNIX socket syscalls,
 not the socket's path: the coordinator cannot even create a socket in a
 directory it is allowed to write, and enabling `network_access` makes the
-original Git-dir socket work unchanged. Relocating the control socket would not
-make `workspace-write` usable. The configuration that does work is
-`sandbox_workspace_write.network_access=true`, which this adapter's permission
+original Git-dir socket work unchanged. That part is corroborated by listener-side
+residue — zero-byte listener logs, and no `self.sock` left behind by a `bind()`
+that would not have unlinked it. Relocating the control socket would not make
+`workspace-write` usable. The configuration that appears to work is
+`sandbox_workspace_write.network_access=true`; no probe directory records the
+invoking `codex` argv or config, so that specific remedy is a recorded
+observation rather than a re-checkable artifact, and it should be re-probed with
+its invocation captured before anything is built on it. This adapter's permission
 surface (`sandbox`, `approval`, `skip_git_repo_check`, `add_dir`) cannot express
-today; adding it is a WM-7 question, not a change made under this evidence.
+it today; adding it is a WM-7 question, not a change made under this evidence.
 
 Until then Codex trials supply `danger-full-access` explicitly, only inside
 disposable fixtures, exactly as WM-5's trials did, while `danger-full-access`

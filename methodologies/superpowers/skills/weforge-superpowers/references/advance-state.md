@@ -121,8 +121,9 @@ Stop the sequence on any command failure; report it and reconcile before retryin
 
 1. Take a read snapshot and inspect that snapshot as the source for the change.
    Resolve the actual owning file if discovery uses a symlink. For an existing
-   regular record, these commands work with Linux/macOS tools. Use absolute or
-   `./`-prefixed paths so filenames cannot be interpreted as options:
+   regular record, these commands use POSIX shell tools and were verified on
+   Linux; macOS is untested here. Use absolute or `./`-prefixed paths so
+   filenames cannot be interpreted as options:
 
    ```sh
    advance_record=./docs/roadmap.md # substitute the discovered owning file

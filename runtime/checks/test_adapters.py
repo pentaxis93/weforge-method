@@ -549,9 +549,11 @@ class AdapterMappingTests(unittest.TestCase):
         for module in (codex_lifecycle, claude_lifecycle):
             source = Path(module.__file__).read_text()
             with self.subTest(module=module.__name__):
-                for forbidden in ("recovery", "methodologies", "superpowers.", "runtime_bridge"):
-                    self.assertNotIn(f"import {forbidden}", source)
-                    self.assertNotIn(f"from {forbidden}", source)
+                # Match import lines, not substrings: `import runtime.recovery` and
+                # `from runtime.recovery import ...` must fail this guard too.
+                for forbidden in ("recovery", "methodologies", "superpowers", "runtime_bridge"):
+                    self.assertNotRegex(
+                        source, rf"(?m)^\s*(?:from|import)\s+[\w.]*\b{forbidden}\b")
 
 
 if __name__ == "__main__":

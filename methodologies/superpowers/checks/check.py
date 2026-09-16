@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check integration packaging and local references; behavioral trials are separate."""
 from pathlib import Path
+import argparse
+import importlib.util
 import json
 import re
 import subprocess
@@ -41,8 +43,18 @@ def main():
     compile(bridge, "runtime_bridge.py", "exec")
     assert not re.search(r"(?m)^\s*(from|import)\s+runtime\b", bridge), \
         "the installed bridge must stay independent of the runner package"
+    # Assert against the parser the bridge actually builds: a bare substring search
+    # is satisfied by the module docstring, which proves nothing about the surface.
+    spec = importlib.util.spec_from_file_location("weforge_runtime_bridge",
+                                                  policy / "references/runtime_bridge.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    registered = set()
+    for action in module.build_parser()._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            registered |= set(action.choices)
     for command in ("submit", "verify", "preflight"):
-        assert f'"{command}"' in bridge, f"the bridge must offer {command}"
+        assert command in registered, f"the bridge parser must offer {command}"
     for name in ("weforge-superpowers/SKILL.md", "orchestrate/SKILL.md", "progress/SKILL.md"):
         assert "references/runtime.md" in (ROOT / "skills" / name).read_text(), \
             f"{name} must link the runtime reference for source discovery"

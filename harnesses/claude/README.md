@@ -92,8 +92,14 @@ own. The coordinator read the prepared invocation and returned its exact
   group are not observable or terminable by this adapter; they stay ownership
   barriers until handle-specific terminal evidence settles them. No lifecycle
   capability is claimed from a process exit alone.
-- Local `--help` is the starting reference only; every claim above that is not
-  marked as a limitation was observed in the probe.
+- Local `--help` is the starting reference only. The probe exercised exactly one
+  setting set — model `claude-opus-5`, effort `high`, permission mode
+  `acceptEdits`, permission prompts `none`, tools `Read` — so only the launch,
+  argv, settings exposure, session identity and event parsing under those
+  settings were observed against the real CLI. The rest of the documented
+  surface (`--add-dir`, `--restricted`, `--strict-mcp-config`,
+  `--setting-sources`, `--allowed-tools`, `--disallowed-tools`) is covered by
+  the deterministic adapter checks, not by this probe.
 
 ## Checks
 

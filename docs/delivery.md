@@ -10,15 +10,16 @@ skill definitions; record source pin, consumer integration and delivery separate
 
 ## Staged upgrade
 
-The accepted order, recorded on 2026-09-16, is **finish and integrate WM-6 →
-implement and deliver WM-8's revised skills → proceed with WM-7**. The
+The accepted order, recorded on 2026-09-16, is **WM-6 integrated → implement and
+deliver WM-8's revised skills → proceed with WM-7**. The
 [roadmap](roadmap.md) owns current prerequisites and release evidence; the
 [WM-8 plan](plans/WM-8.md) owns the intermediate skills work. This documentation
 checkpoint performs no installation, consumer pin update or runtime change.
 
-- **WM-6:** integrate the source-local runner, adapters and method boundary with
-  their documented qualifications. Integration is a prerequisite for WM-8
-  implementation; it is not delivery to installed profiles.
+- **WM-6:** the source-local runner, adapters and method boundary are integrated
+  at `8d8c3a7` through Radicle patch `55b4694`, with their documented qualifications.
+  WM-8's implementation prerequisite is satisfied. WM-6 is not installed or
+  delivered.
 - **WM-8:** integrate the revised skills, then deliver their declared payloads
   to both Babbie skill profiles using the existing procedure below. The selected
   source pin includes integrated WM-6, but this release places skills and their

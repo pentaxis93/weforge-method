@@ -5,7 +5,8 @@
 > or `superpowers:executing-plans` under the project-selected
 > `weforge-superpowers` policy. Read this plan and its spec; preserve the
 > requirements, exclusions and authorization below.
-> Current continuation is `$converge WM-6` (Codex) or `/converge WM-6` (Claude).
+> WM-6 is integrated; next is `$orchestrate WM-8` (Codex) or
+> `/orchestrate WM-8` (Claude).
 
 **Goal:** Run finite automatic continuation locally with either harness, inspect
 and stop it, and safely resume or reconcile interruption in the same checkout.
@@ -24,15 +25,12 @@ and process observation, native Codex and Claude Code CLIs, Markdown skills,
 [WM-6 selection](../roadmap.md#selected-unit-wm-6--finite-local-automatic-continuation).
 The [roadmap](../roadmap.md) owns stage and acceptance state.
 
-**Status reconciled, 2026-09-16:** Implemented on `workflow`; the independent
-review of `1294667..72793e2`, subsequent fix wave and read-only Opus re-review of
-`72793e2..6d29e0f` are recorded. Independent Opus review of the documentation and
-preparation range `6d29e0f..cb66177` returned **ready with fixes**; its resulting
-repairs and interactions await converge re-check. Converge covers preparation,
-review, Radicle publication and verified integration; it grants no delivery authority. Integration, installation
-and delivery remain unstarted. The 2026-09-15 planning scope below is historical.
-See the [current implementation record](#implementation-record-2026-09-16) and
-[owning checkpoint](../roadmap.md#wm-6-implementation-checkpoint-2026-09-16).
+**Status, 2026-09-16:** Integrated into `main` at `8d8c3a7` through Radicle patch
+`55b4694`. Review covers the contribution through the scoped Opus re-review of
+`cb66177..8d8c3a7` (**ready to merge**); integrated-target checks passed.
+Installation and delivery remain unperformed. The 2026-09-15 planning scope below
+is historical. See the [implementation record](#implementation-record-2026-09-16)
+and [integration checkpoint](../roadmap.md#wm-6-implementation-checkpoint-2026-09-16).
 
 ## Requirements and existing evidence
 
@@ -367,7 +365,7 @@ interfaces above consistent and integrate all tasks before claiming WM-6 complet
 retain the original 2026-09-15 planning steps as historical instructions, not
 outstanding actions; the unmaintained empty checkboxes have been removed. The
 implementation record below preserves evidence and deviations. Task 4's checklist
-distinguishes recorded qualification from the remaining acceptance work.
+records qualification and completed convergence.
 
 ### Task 1: Operational protocol, supervision and deterministic recovery
 
@@ -490,10 +488,11 @@ live-model trials are not strictly reproducible).
   checks; obtain independent review of `1294667..72793e2` and record its findings
   and subsequent repairs. The 2026-09-16 record below preserves the evidence and
   qualifications; these are historical check runs, not fresh checks by planning.
-- [ ] During converge, re-check repairs from the independent review of
-  `6d29e0f..cb66177` and their interactions, retaining applicable prior coverage
-  and the recorded Codex qualification limit. Renew affected checks after further
-  changes. Record verified integration separately from delivery.
+- [x] Converge reviewed repairs and interactions through `8d8c3a7`, preserving
+  applicable prior coverage and Codex qualification limits. Radicle patch
+  `55b4694` is merged; integration at `8d8c3a7` is verified with 297 runtime tests,
+  method and Codex harness checks, and a clean range whitespace check. Installation
+  and delivery remain unperformed.
 
 ## Acceptance mapping and test rationale
 
@@ -546,9 +545,9 @@ WM-5 evidence and authorization.
 
 ## Implementation record, 2026-09-16
 
-All four tasks are implemented on `workflow`. Reconciliation began at `e9c1027`,
-33 commits above local and Radicle-tracking `main:1294667`; WM-6 remains
-unintegrated. Task 4 recorded 20 coordinator invocations through `weforge-run`
+All four tasks are integrated into `main` at `8d8c3a7`. Reconciliation began at
+`e9c1027`, then 33 commits above local and Radicle-tracking `main:1294667`.
+Task 4 recorded 20 coordinator invocations through `weforge-run`
 across seven disposable checkouts with Codex 0.154.0 and Claude Code 2.1.273.
 Both backends coordinated planning, implementation, verification, resume and
 reconciliation across manually segmented chains, with backend replacement through
@@ -575,7 +574,8 @@ claims. Its report records 297 passing runtime tests (289 before the wave),
 method/harness checks and `git diff --check`. Source and covering tests are
 present. Later documentation commits `5bef123` and `e9c1027` qualified the socket
 remedy evidence and described the live-trial method; the socket account is
-further corrected below. A read-only Opus subagent (`ae5ea9d324781f6cd`) re-reviewed `72793e2..6d29e0f`: “All items addressed
+further corrected below. A read-only Opus subagent (`ae5ea9d324781f6cd`) re-reviewed
+`72793e2..6d29e0f`: “All items addressed
 or correctly refused, no new Critical/Important breakage. This branch is ready
 for integration.” Only the controller's summary in the untracked `progress.md`
 survives; the roadmap preserves that provenance and its four Minor findings.
@@ -585,10 +585,13 @@ returned **ready with fixes**: one Important finding on socket evidence and Mino
 record/check findings. The roadmap preserves its passing checks (including 297
 runtime tests) and guard/parser mutation evidence. The resulting repairs correct
 the evidence and status, name missing bridge commands in assertions, and document
-the AST guard's static-only coverage. These repairs and their interactions await
-converge re-check;
-final acceptance and integration are not claimed. The third Ctrl-C window remains
-deferred.
+the AST guard's static-only coverage in `169c406` and `8d8c3a7`. Scoped Opus
+re-review of `cb66177..8d8c3a7` returned **ready to merge**; two optional Minors
+were accepted, as recorded in the roadmap. Radicle patch `55b4694` published the
+38-commit contribution and reads back as merged at `8d8c3a7`. Fresh checks on the
+integrated target passed (297 runtime tests, 59.4s; method and Codex harness
+checks), and the integrated range's `git diff --check` was clean. Installation
+and delivery remain unperformed. The third Ctrl-C window remains deferred.
 
 Preserved qualifications and dispositions:
 
@@ -618,6 +621,7 @@ Preserved qualifications and dispositions:
   findings remain enumerated in the roadmap. No new platform qualification,
   Babbie check, pin update or installation is claimed here.
 
-Next: **`$converge WM-6`** (Codex) or **`/converge WM-6`** (Claude), including
-review of uncovered repairs and verified integration. Then implement and deliver
-[WM-8's revised skills](WM-8.md) before selecting WM-7's full installed lifecycle.
+Next: **`$orchestrate WM-8`** (Codex) or **`/orchestrate WM-8`** (Claude).
+[WM-8's revised skills](WM-8.md) have their integration prerequisite satisfied;
+implementation and delivery remain unstarted. WM-7's full installed lifecycle
+follows WM-8 delivery.

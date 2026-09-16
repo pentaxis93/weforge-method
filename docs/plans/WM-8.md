@@ -1,6 +1,6 @@
 # WM-8: Revised skills implementation and delivery plan
 
-> **For implementers:** After verified WM-6 integration, enter through
+> **For implementers:** WM-6 integration is verified at `8d8c3a7`. Enter through
 > `$orchestrate WM-8` (Codex) or `/orchestrate WM-8` (Claude). Compose
 > `superpowers:subagent-driven-development` or `superpowers:executing-plans`
 > under the project-selected `weforge-superpowers` policy. Read the spec and
@@ -29,10 +29,10 @@ The [WM-8 selection](../roadmap.md#selected-unit-wm-8--revised-skills-before-run
 owns acceptance; [delivery](../delivery.md) owns the target procedure.
 
 **Status, 2026-09-16:** Planning ready. Implementation, behavioral qualification,
-integration and delivery are **unstarted**. The current request authorizes only
-documentation and its commit. WM-6 is implemented on `workflow` but not integrated;
-its remaining review/integration work is the immediate prerequisite. This plan
-does not authorize executing its tasks in the documentation session.
+integration and delivery are **unstarted**. WM-6 is integrated at `8d8c3a7`
+through Radicle patch `55b4694`, satisfying the implementation prerequisite.
+The next action is `$orchestrate WM-8` (Codex) or `/orchestrate WM-8` (Claude);
+this integration receipt update starts no WM-8 work.
 
 ## Required outcomes and constraints
 
@@ -79,10 +79,10 @@ blocker returns to selection rather than being silently folded into WM-8.
 Planning began at clean `workflow:e9c1027`, 33 commits above local and
 Radicle-tracking `main:1294667`. The
 [WM-6 checkpoint](../roadmap.md#wm-6-implementation-checkpoint-2026-09-16)
-records review of `1294667..72793e2`, the later fixes, qualification limits and
-uncovered acceptance work. At implementation entry, re-read integrated source
-and any fixes from converge before applying this plan; do not replay an old diff.
-Babbie's local checkout is `51777a8`, pinning `8b425b6`; this is a Git observation,
+records review of `1294667..72793e2`, subsequent reviews and repairs, and verified
+integration at `8d8c3a7`. At implementation entry, use that integrated source and
+its qualification limits; do not replay an old diff. Planning observed Babbie's
+local checkout at `51777a8`, pinning `8b425b6`; that is historical Git evidence,
 not a fresh target or profile readback.
 
 Keep shared requirements concise in policy and advance-state; owning skills
@@ -238,10 +238,10 @@ its checkout; source tests cannot substitute for that suite or target readback.
 
 ## Subsequent integration and delivery handoffs
 
-1. **Prerequisite now:** finish WM-6 preparation, review uncovered fixes and verify
-   integration through `$converge WM-6`. Preserve its Codex `danger-full-access`
-   qualification limit, fixed-assignment behavior and other named observations.
-2. **After that evidence exists:** `$orchestrate WM-8` implements Tasks 1–3.
+1. **Prerequisite satisfied:** WM-6 is integrated at `8d8c3a7` through Radicle
+   patch `55b4694`. Preserve its Codex `danger-full-access` qualification limit,
+   fixed-assignment behavior and other named observations.
+2. **Next:** `$orchestrate WM-8` implements Tasks 1–3; implementation is unstarted.
    Direct implementation ends at its authorized implementation checkpoint unless
    the supplied request grants a later endpoint; this plan creates no such grant.
 3. **After implementation:** `$converge WM-8` prepares/reviews the whole contribution
@@ -272,4 +272,4 @@ question remains. Verification of this documentation is recorded in the
 [WM-8 planning checkpoint](../roadmap.md#wm-8-planning-checkpoint-2026-09-16);
 implementation trials, implementation review and installation remain unstarted.
 
-Immediate next action: **`$converge WM-6`**.
+Immediate next action: **`$orchestrate WM-8`** (Codex) or **`/orchestrate WM-8`** (Claude).

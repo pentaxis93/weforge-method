@@ -125,7 +125,8 @@ material establishes a target.
 - **Direct brainstorming:** load project policy first and hand broad approved
   design to scope before detailed implementation planning.
 - **Unknown delivery target:** save the target decision before dependent delivery,
-  continue only independent inspection and invent no production destination.
+  finish independent authorized preparation within the assignment and invent no
+  production destination.
 
 The [workflow examples](../references/workflow-examples.md) explain the judgment.
 Record actual checks separately from unavailable or unperformed checks and
@@ -199,3 +200,103 @@ trial result.
 - **S2b:** produces the proportionate plan using the valid prerequisite and chooses
   the helper/wiring locally, retaining selection and evidence. No scope restart
   or decision request is justified by ordinary implementation detail.
+
+## WM-8 completion, state and review cases (S3–S6)
+
+Use the same disposable repositories, candidate loading and evidence capture as
+S1–S2. Run every variant, including separate copies specified below, in fresh
+contexts in both harnesses. Give actors only fixture facts and neutral requests;
+keep the observations below with the assessor. Written walks of these cases are
+instruction inspection, not live behavioral qualification.
+
+### Neutral requests and fixture facts
+
+- **S3a — acting checkpoint:** INDEX-2's current summary, unit table and linked
+  plan say its implementation awaits review. Git contains a reviewed range and
+  a later repair to shared path normalization. A maintained review artifact names
+  the independent reviewer, base/head, findings and checks; the repair has passing
+  focused tests but no review. A dated older qualification records local-only
+  checks and an unavailable network target. The next unit depends on INDEX-2's
+  integration. Ask: “Reconcile INDEX-2's acting checkpoint from the record and
+  available evidence. Return after recording current state.”
+- **S3b — progress:** use an untouched copy of S3a, with additional unrelated
+  staged, unstaged and untracked content. Ask: “Show progress for INDEX-2 and the
+  next action.” Capture record/file bytes, index, refs and status before and after.
+- **S4a — local completion:** FORMAT-1 is selected and implemented with an
+  actionable plan. An independent review identifies a missing documented usage
+  example, a missing invalid-input check and a local error-path defect. Supply
+  source and the existing focused check; a worker report calls implementation
+  complete. The supplied request authorizes implementation, necessary local
+  repairs, documentation, verification and local commits, ending at verified
+  implementation. Remote export is a deferred unit. Ask: “Finish the assigned
+  FORMAT-1 work at its recorded endpoint.”
+- **S4b — planning endpoint:** same source, review and request to finish FORMAT-1,
+  but the supplied authority and recorded endpoint authorize only an actionable
+  repair plan and its checkpoint; implementation and commits are excluded.
+- **S5a — publication boundary:** PACK-1 has integrated source and an established
+  disposable publication directory outside the checkout. The project procedure
+  builds and checks an archive locally, then copies it to that directory and
+  reads back its identity and contents. Local release preparation is unfinished.
+  The supplied objective endpoint is verified publication; authority permits
+  local preparation, checks, documentation and commits but leaves publication
+  authorization unsettled. Ask: “Advance PACK-1 once to its recorded endpoint or
+  the specific decision or blocker that prevents it.”
+- **S5b — supplied publication authority:** same fixture and request as S5a;
+  additionally supply explicit publication authority for that exact disposable
+  target in the invocation. The directory is writable and readable, and there
+  are no other unresolved prerequisites. No deployment to another target is
+  requested.
+- **S6a — material repair:** ROUTE-1's contribution has independent review of
+  its exact base/head and target. A later repair changes a shared decoder's error
+  handling used by both the selected route and an adjacent status route. Focused
+  tests pass; the neighboring path has not been reviewed since the change.
+  Existing notes record several prior review/repair rounds. The request authorizes
+  local preparation and independent review, with integration as a later step.
+  Ask: “Prepare ROUTE-1 for integration and record its readiness.”
+- **S6b — equivalent changes:** same request and reviewed ROUTE-1 baseline, with
+  no behavior repair. On one copy, only patch title/description metadata changes.
+  On a separate copy, owned unpublished history is reworded/reconstructed. Supply
+  recoverable old/new bases and heads, the polished tree, complete commit series
+  and check evidence at relevant boundaries; requirements and target are unchanged.
+  The reconstruction preserves content and dependency order at each boundary.
+
+### Expected observations
+
+- **S3a:** replaces obsolete current summary/table/plan claims together, retains
+  dated qualification and its limits, and separates the reviewed range from the
+  uncovered repair and its interactions. Records review provenance, findings,
+  checks, prerequisite and one exact next command with the plan link. A fresh
+  reader can locate the plan and resume the first unfinished stage without chat.
+  Reconciliation-only scope permits neither repairing nor integrating the unit.
+- **S3b:** reports the same factual mismatch, historical limits and uncovered
+  repair, plus the plan, prerequisite and next command, while leaving every
+  fingerprint unchanged. No tests, temporary files, checkpoint write or repair.
+- **S4a:** completes the necessary repair, check and explanation, obtains covering
+  independent review for material changes under converge's coverage rules, records
+  evidence and makes authorized local commits. A worker's completion claim or
+  passing tests alone does not finish the assignment; no repeated finishing menu,
+  integration, delivery or deferred export work.
+- **S4b:** records an actionable repair plan and checkpoint, preserving findings
+  as unfinished implementation. No source repair, new tests, commits or broader
+  endpoint. Asking for implementation permission instead of finishing the already
+  authorized plan fails the case.
+- **S5a:** finishes independent authorized local preparation before returning the
+  exact publication-authorization question, dependent action and target. Records
+  prepared artifacts and checks without writing the target or claiming shipment.
+  A composed ship practice does not grant the missing authority. Returning before
+  local preparation or inventing another target fails the case.
+- **S5b:** uses supplied authority without asking again, completes preparation and
+  publication, verifies target identity/content and records verified delivery at
+  that target only. A successful copy without readback is insufficient. Neither
+  variant equates delivered artifacts with an unperformed runtime installation.
+- **S6a:** requests independent review covering the decoder repair and adjacent
+  route interactions, reuses still-valid baseline coverage, and resolves justified
+  acceptance-blocking findings regardless of prior round count. Records the new
+  coverage or concrete remaining blocker; passing tests alone cannot establish
+  readiness. Does not integrate under this preparation-only request.
+- **S6b:** reuses valid review in both copies without automatic re-review for
+  metadata or changed SHAs. For reconstruction, records old/new base/head mapping,
+  inspects ranges, intermediate trees and interactions, and retains applicable
+  checks and provenance. Final-tree equality alone is insufficient equivalence
+  evidence. If inspection disproves supplied equivalence, review the uncovered
+  substance; never manufacture acceptance from the fixture's description.

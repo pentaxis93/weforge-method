@@ -547,6 +547,8 @@ class AdapterMappingTests(unittest.TestCase):
                     self.assertTrue(callable(getattr(adapter, name)))
 
     def test_no_adapter_imports_the_method_or_the_runner_recovery_rules(self):
+        # Static imports only: importlib/__import__ loads, including the Codex
+        # adapter's by-path resolver load, are outside this guard's coverage.
         def imported_components(source):
             components = set()
             for node in ast.walk(ast.parse(source)):

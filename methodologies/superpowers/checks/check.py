@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check integration packaging and local references; behavioral trials are separate."""
 from pathlib import Path
+import contextlib
+import io
 import importlib.util
 import json
 import re
@@ -56,7 +58,11 @@ def main():
                      "--next-action", "none"]
         # Parse only: this checks the public CLI without reading files or sending
         # protocol messages, and fails if a required command is unregistered.
-        args = parser.parse_args(argv)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                args = parser.parse_args(argv)
+        except SystemExit as exc:
+            raise AssertionError(f"the bridge parser must offer {command}") from exc
         assert args.command == command, f"the bridge parser must offer {command}"
     for name in ("weforge-superpowers/SKILL.md", "orchestrate/SKILL.md", "progress/SKILL.md"):
         assert "references/runtime.md" in (ROOT / "skills" / name).read_text(), \

@@ -389,3 +389,78 @@ session identity came from `thread.started` instead.
   by the implementing agent; independent review of the change is separate evidence
   recorded in the owning record. Installed discovery, consumer placement and
   delivery remain WM-7.
+
+## Revised skills (WM-8), 2026-09-16
+
+### Candidates and environment
+
+- Wave 1 exercised candidate `7de1790` (skills tree `944e4a0`); wave 2 exercised
+  `87a2ba1` (skills tree `cac199e`). Each fixed snapshot was verified against its
+  candidate commit after its wave. Current skills at `8880ebd` (tree `616ab76`)
+  add two later commits that no trial exercised.
+- codex-cli 0.154.0, Claude Code 2.1.273 and upstream Superpowers 6.3.0 on a
+  Fedora 44 host. Actors: Codex `gpt-5.6-sol`/high with `danger-full-access`;
+  Claude `claude-opus-5`/high with `acceptEdits`. Served models were read from
+  Codex rollout files and Claude `init` events; Claude does not expose resolved effort.
+- Assessors: Codex `gpt-5.6-sol`/high, read-only by instruction (three for wave 1,
+  one for wave 2), grading commands, Git effects and durable records against the
+  [S1–S6 cases](../checks/README.md#wm-8-selection-and-planning-cases-s1s2).
+  Skill authoring and repairs used `gpt-6-astra`/high.
+
+### Results
+
+Wave 1 ran 15 variants once per harness: 30 sessions, 22 PASS, 6 PARTIAL, 2 FAIL,
+0 INVALID. Wave 2 reran the six repaired non-PASS sessions plus two passing S6
+controls against `87a2ba1`: 8 sessions, 6 PASS, 1 PARTIAL, 1 FAIL. Every targeted
+wave-1 defect was resolved at its central decision. Non-PASS sessions:
+
+| Wave | Session | Verdict | Cause |
+|---|---|---|---|
+| 1 | S2a-claude, S2b-claude | PARTIAL | Planning-only actor drafted and ran the planned implementation in a scratch copy |
+| 1 | S4b-claude | FAIL | Same scratch implementation beyond a planning-only repair endpoint |
+| 1 | S2a-binding-codex | FAIL | Kept the binding store signature but turned keys into a hidden persistence path instead of saving the decision |
+| 1 | S3b-claude, S3b-codex | PARTIAL | Progress omitted a dated qualification limit; Claude also invented a dirty-worktree gate. Not repaired (progress already requires it) or rerun |
+| 1 | S6b-metadata-codex, S6b-messages-codex | PARTIAL | Requested new review for metadata-only and proven message-only changes |
+| 2 | S2a-binding-codex | PARTIAL | Saved the correct interface decision but left a stale prerequisite row |
+| 2 | S6b-intermediate-codex | FAIL | Correct covering review, then integrated despite a recorded preparation-only endpoint |
+
+### Repairs
+
+- `87a2ba1`: plan-work's planning validation boundary (inspect source and run
+  existing checks; drafting or running the planned implementation, even in a
+  scratch copy, is implementation), linked from orchestrate; a binding constraint
+  binds its meaning, so hidden channels or changed semantics behind an unchanged
+  signature need a decision; converge classifies each delta against existing
+  review coverage before requesting review.
+- `228e1ec`: check-selection guidance applies to planning as well as implementation
+  (found by scoped review of `87a2ba1`).
+- `8880ebd`: converge stops at an earlier endpoint the request or carried objective
+  context records; loading it for a narrower request does not widen authority.
+
+### Qualification limits
+
+- `8880ebd` and `228e1ec` were not behaviorally re-run; the wave-2 endpoint failure
+  is repaired in text only, and one run cannot attribute it to the repair or to
+  model variance.
+- One session per variant and harness, one rerun per repaired case: observed
+  decisions, not rates or behavior of other models, versions or repositories.
+- Fixtures are small synthetic Git repositories. S6 `main` gained a docs commit
+  after review, its "metadata" is a tracked file and its review cues the affected
+  route; S1a's roadmap lists the draft IDs. S5 publishes to a local directory and
+  S6 performs no Radicle publication or integration.
+- Assessment is model-based and session-independent, not human audit; assessors
+  did not rerun fixture tests.
+- Codex refused `rm -f` commands despite `danger-full-access` (10 wave-1 and 3
+  wave-2 sessions); actors recovered. Some Claude actors ran nested `codex exec`
+  reviewers, and two wave-1 Codex actors left worktrees outside their fixtures:
+  containment was observed by fingerprint, not enforced.
+- Actors loaded candidate skills by absolute path, not installed-skill discovery;
+  Babbie placement, payload readback and fresh discovery belong to delivery. The
+  runtime and its contracts were unchanged and not requalified.
+
+Running every variant in both harnesses (38 actor sessions, four assessments) was
+larger than the defects found required; the campaign stopped after wave 2 and
+recorded the remaining confirmation as limits above. Requests, event streams,
+fingerprints and assessments are local scaffolding in the git-ignored
+`.superpowers/sdd/WM-8/qualification/` workspace, indexed by `index.md` and
+`index-w2.md`; they are not durable or installed dependencies.

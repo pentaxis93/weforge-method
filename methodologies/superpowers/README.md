@@ -73,18 +73,25 @@ development scope and never infers objective-wide authority from ambiguity.
 | Ship | `/ship <release or target>` | `$ship <release or target>` |
 
 Brainstorm remains upstream and hands its broad approved design into scope.
-Select one useful implementation, detail its technical work, implement and
-converge it, then repeat. Ship when a useful integrated release is ready.
-Existing approved stages and authorization carry forward. These are handoffs,
-not requirements to re-prompt the caller at each transition. A composed practice
-preserves the advance's assignment and returns its evidence and next action;
-handoffs do not recursively invoke the outer coordinator or expand authority.
-Converge keeps its preparation, review/repair and verified integration lifecycle.
+Scope selects one unit with a named consumer, usable result and demonstration;
+plan-work owns feedback that revises selection before added work is implemented.
+Implement and converge the unit, then repeat. Ship a useful integrated release.
+Existing approved stages and authorization carry forward without re-prompting.
+Finish necessary authorized local repairs, checks, documentation, checkpoints and
+commits within the return condition, honoring earlier endpoints such as
+planning-only; name the exact missing authority, decision, failed check or
+conflict that stops an external action. A composed practice preserves the
+advance's assignment and returns its evidence and next action; handoffs do not
+recursively invoke the outer coordinator or expand authority.
+Converge keeps its preparation, review/repair and verified integration lifecycle
+up to any earlier recorded endpoint. It classifies each delta against existing
+review before reviewing uncovered substance and interactions; neither round counts
+nor new commit IDs decide review.
 
-`/progress` / `$progress` reports current state, checkpoint, saved questions,
-known execution/effect uncertainty and the exact manual next action without
-writing files or starting work. `/reshape` / `$reshape` remains independently
-available and is included in converge. See the
+`/progress` / `$progress` reports current state, checkpoint, stale or conflicting
+claims, saved questions, execution/effect uncertainty and the exact next command
+with its prerequisite, without writing files or starting work. `/reshape` /
+`$reshape` remains independently available and is included in converge. See the
 [policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
 
 The invoking model coordinates. Native workers are preferred where available.
@@ -102,6 +109,8 @@ constraints, endpoint/target, decisions and rationale, stable unit IDs, outcomes
 dependencies, stages, evidence, questions, blockers and next action. Unit plans and
 execution ledgers are subordinate; cross-repository work names one owning record.
 Planning, implementation, integration and delivery remain separate checkpoints.
+Checkpoints reconcile summary, unit table and plan with observed evidence,
+replacing obsolete present-tense status while keeping dated history and limits.
 
 The installed [advance state contract](skills/weforge-superpowers/references/advance-state.md)
 defines assignment preparation, consequential checkpoints, complete replacement
@@ -135,9 +144,11 @@ roadmap for qualification, integration and delivery evidence and their limits.
 Use upstream `writing-plans` for actionable planning with these local exceptions:
 resolve consequential decisions and use code examples where they clarify them,
 without prewriting or repeating the entire implementation. Detail future units
-only enough to understand outcomes and dependencies. Validate changed behavior
-and concrete risks, reuse coverage and justify additional harnesses or release
-matrices. A reversible edit may use focused inspection/manual checks. Existing
+only enough to understand outcomes and dependencies. Planning validates claims by
+inspecting source and running existing checks; drafting or running the planned
+implementation, even in a scratch copy, is implementation. Validate changed
+behavior and concrete risks, reuse coverage and justify additional harnesses or
+release matrices. A reversible edit may use focused inspection/manual checks. Existing
 coverage must not be relabeled as a newly demonstrated regression failure.
 
 These adaptations deliberately narrow earlier full-code planning and mandatory

@@ -64,7 +64,9 @@ not implement that interface.
 
 Consumers install a selected, pinned revision. Babbie Ops currently uses a Git
 submodule and its `host skills` installer. That is a replaceable consumer choice,
-not part of the methodology architecture.
+not part of the methodology architecture. Delivery is
+[staged](docs/delivery.md#staged-upgrade): WM-8's revised skills reach Babbie
+before WM-7's installed runtime; skills delivery does not install or change it.
 
 The [unified system design](docs/designs/weforge-method.md) describes how these
 capabilities and durable orchestration fit together in the intended system.

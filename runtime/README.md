@@ -177,6 +177,27 @@ Tested with real processes, on Linux with a local filesystem:
 - **Recovery.** At most one reconciliation per failure, persisted before launch;
   never recursive; never a blind retry of the original assignment.
 
+## Harness adapters
+
+Two adapters implement the same small interface — `preflight(execution)`,
+`prepare(invocation)` and `observe(events, returncode)` — and the CLI holds them
+in a fixed mapping (`codex`, `claude`). There is no discovery and no plugin
+loader. The runner owns supervision, limits and ownership; an adapter only
+describes one launch and reports what the harness exposed.
+
+- [`harnesses/codex/lifecycle.py`](../harnesses/codex/README.md) — a fresh
+  `codex exec` with JSONL events and a last-message file.
+- [`harnesses/claude/lifecycle.py`](../harnesses/claude/README.md) — a fresh
+  `claude --print` session with stream-JSON output and an explicit session ID.
+
+Both preserve the supplied model, effort and permission settings exactly: no
+substitution, no fallback model, no implicit broadening, and no outer `--resume`
+or `--continue` — an outer coordinator is always fresh. A runner-controlled flag
+conflict, an unsupported setting, a missing CLI, an authentication or permission
+failure and an unavailable model are visible failures: preflight refuses them
+with a reason and nothing is launched. Each adapter's README records the probed
+CLI version, the exact argv and the observations that stay unresolved.
+
 ## Unsupported, and observations with limits
 
 - Only Linux with a readable `/proc` and a local filesystem is supported; other
@@ -204,8 +225,13 @@ Tested with real processes, on Linux with a local filesystem:
   submit. The runner re-validates every result after the group ends.
 - Hard links to the owning record are not aliases of it: an atomic record
   replacement breaks them, so they are separate records.
-- The `codex` and `claude` backends have no adapter in this version and fail
-  preflight; tests inject their own adapter explicitly. There is no plugin loader.
+- An adapter never widens what it was given: a runner-controlled flag conflict,
+  a blanket bypass request or an unsupported setting fails preflight instead.
+  `codex exec` exposes no model in its event stream, so a Codex reported-model
+  mismatch cannot be observed; Claude's stream-JSON `init` event does expose one.
+  Neither adapter can observe or terminate a native handle its CLI starts outside
+  the recorded process group. There is no plugin loader, and tests inject their
+  own adapter explicitly.
 
 ## Checks
 

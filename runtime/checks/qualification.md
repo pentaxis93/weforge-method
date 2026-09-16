@@ -92,40 +92,42 @@ than an echo of the prompt.
 | `claude-edit` | `permission_mode: acceptEdits`, `permission_prompts: none`, `allowed_tools: Bash Read Write Edit Glob Grep` |
 | `claude-narrow` | the same, plus `strict_mcp_config: true` and `setting_sources: project` |
 
-**Codex `workspace-write` cannot complete a runtime return, and where the socket
-lives is not the reason.** The first probe
-(`probe-permissions/codex-workspace-write/`) recorded `connect()` failing with
-`EPERM` on the control socket under the checkout's Git directory, which looked
-like the read-only Git metadata mount. Further probes refute that diagnosis:
+**Codex runtime returns remain qualified only under `danger-full-access`.**
+The older `workspace-write` probes do not establish a refused `connect()`:
+their `EPERM` and `BIND-FAILED` lines occur only in final `agent_message` text,
+without corresponding `command_execution` events. The recorded evidence differs
+by operation:
 
-| Probe directory | Supplied settings | Socket | Result |
-|---|---|---|---|
-| `codex-workspace-write/` | `workspace-write`, `approval never` | under the Git dir | `EPERM` |
-| `codex-workspace-write-socket-bases/` | the same | `/tmp`, `/var/tmp` | `EPERM` for both |
-| `codex-workspace-write-connect-cause/` | the same | inside the writable workspace; `/tmp` at mode 0666 | `EPERM` for both; `bind()` inside the workspace also `EPERM`, while plain file writes to the workspace and to `/tmp` both succeeded |
-| `codex-workspace-write-network-access/` | the same plus `sandbox_workspace_write.network_access=true` | `/tmp` | connected |
-| `codex-workspace-write-network-access-gitdir/` | the same | under the Git dir, and `/tmp` | both connected |
+| Probe directory | Recorded settings | Executed evidence and limits |
+|---|---|---|
+| `codex-workspace-write/` | Reported `workspace-write`, `approval never` | No command ran; the Git-dir `connect()` refusal is model-reported only. |
+| `codex-workspace-write-socket-bases/` | Same reported settings | Only the Git-dir client ran, failing with `AF_UNIX path too long`; `/tmp` and `/var/tmp` refusals are model-reported only. The listener also failed to bind the overlong path, so this case tests no sandbox permission. |
+| `codex-workspace-write-connect-cause/` | Same reported settings | Only E/F file-write commands ran successfully; the workspace and mode-0666 `/tmp` connect refusals and workspace bind refusal are model-reported only. |
+| `codex-workspace-write-network-access/` | Reported addition of `sandbox_workspace_write.network_access=true`; invoking argv/config not retained | A client executed and connected to `/tmp`; the claimed setting cannot be tied to captured invocation evidence. |
+| `codex-workspace-write-network-access-gitdir/` | Same reported addition; invoking argv/config not retained | Clients executed and connected under the Git dir and in `/tmp`; the claimed setting remains unverified. |
+| `codex-full-access/` | Reported `danger-full-access` | The client executed and connected under the Git dir; full runtime returns are separately qualified by the lifecycle trials. |
+| `codex-workspace-write-executed-bind-2026-09-16/` | Codex CLI 0.154.0, `-s workspace-write`; invoking argv in `INVOCATION.md` | `events.jsonl` records an executed workspace probe: `socket()` succeeded, but `bind()` raised `PermissionError: [Errno 1] Operation not permitted`. The same session's runtime suite reported control-socket `EPERM`; this was an authoring session, not a lifecycle qualification trial. |
 
-A third `codex-workspace-write-socket-bases/` case, with the socket under the Git
-directory, establishes nothing: its listener never bound (`AF_UNIX path too
-long`), so no attempt reached the sandbox.
+The executed bind probe used a temporary directory inside the writable workspace.
+It establishes that **bind refusal is not merely a Git-dir location issue**.
+It did not test `connect()` from the sandbox to a socket bound outside it, which
+is the runner's actual return path. Neither that connect refusal nor the proposed
+`network_access` remedy's invoking argv/config is established by executed,
+re-checkable evidence. The return-path cause and whether relocation helps remain
+unsettled.
 
-The refusal is therefore the sandbox's restriction on AF_UNIX socket syscalls,
-not the socket's path: the coordinator cannot even create a socket in a
-directory it is allowed to write. The refusal is corroborated by listener-side
-residue — zero-byte listener logs, and no `self.sock` left behind by a `bind()`
-that would not have unlinked it. The separate reported `network_access` trials
-connected to the original Git-dir socket unchanged. Relocating the control socket
-would not make `workspace-write` usable. The configuration that appears to work is
-`sandbox_workspace_write.network_access=true`; no probe directory records the
-invoking `codex` argv or config, so that specific remedy is a recorded
-observation rather than a re-checkable artifact, and it should be re-probed with
-its invocation captured before anything is built on it. This adapter's permission
-surface (`sandbox`, `approval`, `skip_git_repo_check`, `add_dir`) cannot express
-it today. The user deferred that capability to WM-7 with captured invocation
-settings and fresh qualification; if the setting is not the lever, revisit the
-return channel rather than the socket location. No permission change was made
-under this evidence.
+The earlier review, fix wave and re-review drew broader conclusions from
+model-reported lines. Empty listener logs and a missing `self.sock` do not
+corroborate those refusals: they are equally consistent with commands never
+having run. The executed bind evidence supports only the narrower conclusion
+above.
+
+WM-7 must capture invoking argv/config and executed command events for both bind
+and connect, with and without `sandbox_workspace_write.network_access`, including
+a relocated socket path and a listener bound outside the sandbox. The adapter's
+current permission surface (`sandbox`, `approval`, `skip_git_repo_check`, `add_dir`)
+cannot express that key. Permission expansion remains deferred to WM-7; no socket
+relocation or permission change is made here.
 
 Until then Codex trials supply `danger-full-access` explicitly, only inside
 disposable fixtures, exactly as WM-5's trials did, while `danger-full-access`
@@ -163,7 +165,8 @@ Each case has its own directory and is never overwritten.
 
 | Case | Directory | What it establishes |
 |---|---|---|
-| Permission probes | `probe-permissions/` | Which supplied settings can reach the control socket, and that the Codex refusal is an AF_UNIX restriction rather than the socket's location |
+| Permission probes | `probe-permissions/` | Executed connections and path-length failure, plus model-reported refusals; operation and invocation-evidence limits are distinguished above |
+| Executed workspace bind | `probe-permissions/codex-workspace-write-executed-bind-2026-09-16/` | Captured invocation and executed bind refusal inside the writable workspace; no test of connect to an external listener |
 | Sequential first use | `sequential/` | `inspect` on a checkout with no runtime participation; nothing created |
 | Contention | `ownership/contention-live/` | Competing `start`/`resume` against a live owner; alternate body ID and symlink alias |
 | Chain A | `chain-a/` | Codex plans, explicit stop, `resume --execution` handoff to Claude, single reconciliation |
@@ -174,8 +177,8 @@ Each case has its own directory and is never overwritten.
 | Interrupted return | `interrupt/` | A real coordinator reconciling a mismatched marker and an abandoned candidate |
 | Lost effect receipt | `effect/` | The published release is read back before anything is decided, and is not published again |
 
-Each case directory holds its `request.json`, the runner's emitted JSON, the
-`fingerprint-before.json`, and a `weforge/` copy of the operational tree with
+Each runtime lifecycle case directory holds its `request.json`, the runner's
+emitted JSON, `fingerprint-before.json`, and a `weforge/` copy of the operational tree with
 every `invocation.json`, `result.json`, `observation.json`, journal entry and
 captured `stdout.log`/`stderr.log`.
 

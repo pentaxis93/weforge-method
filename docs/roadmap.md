@@ -33,8 +33,8 @@ remain subordinate.
   Radicle patch `b3d00cf`; see the
   [integration record](#wm-5-integration-2026-09-15).
 - Checkpoint: WM-6 is implemented on `workflow`, not integrated. Its initial
-  whole-branch review, fixes and Opus re-review are recorded; later documentation
-  and preparation repairs with their interactions remain for converge review. See
+  reviews and preparation fixes are recorded, including the independent Opus
+  review of `6d29e0f..cb66177`; the resulting repairs await converge re-check. See
   the [reconciled checkpoint](#wm-6-implementation-checkpoint-2026-09-16) and
   [plan](plans/WM-6.md).
 - Checkpoint: WM-8 planning is ready; implementation, qualification, integration
@@ -103,7 +103,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
 | WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivery in WM-8 and installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
-| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | implemented on `workflow`; not integrated, installed or delivered | initial review and fix-wave re-review obtained; later documentation and preparation repairs need converge review; Codex returns qualified only under `danger-full-access`, assignments remain fixed | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
+| WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | implemented on `workflow`; not integrated, installed or delivered | independent review through `cb66177` ready with fixes; resulting repairs need converge re-check; Codex returns qualified only under `danger-full-access`, assignments remain fixed | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; verified WM-6 integration before implementation | planning ready; implementation, qualification, integration and delivery unstarted | finish and integrate WM-6 | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | future; needs selection/decomposition after WM-8 delivery | accepted runtime/adapters, WM-8 delivery and remaining installed-lifecycle work | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
@@ -390,11 +390,12 @@ the method boundary, and this source-local qualification. An independent
 whole-branch review, one fix wave and an Opus re-review followed it. The earlier
 documentation reconciliation at `workflow:e9c1027` counted 33 commits above
 `main:1294667`, from planning commit `f4248fa` through `e9c1027`; the fix-wave
-checkpoint `6d29e0f` counted 31. Converge preparation starts from `workflow:802fa9e`,
-34 commits above local `main:1294667`, with the repairs below uncommitted. WM-6 is
-**implemented**; it is not integrated, installed or delivered. The documentation
-range `6d29e0f..802fa9e` and these preparation repairs, including their interactions,
-remain for converge review.
+checkpoint `6d29e0f` counted 31. Preparation repairs are committed on `workflow`
+above `802fa9e` (34 commits above local `main:1294667`): code/test repairs in
+`e5aeadb` and the corrected record in `cb66177`. The independent review below
+covers `6d29e0f..cb66177`; its resulting repairs await converge re-check. WM-6 is
+**implemented**; final acceptance and integration are not claimed. Installation
+and delivery remain unperformed.
 
 Implemented: `bin/weforge-run` with `runtime/` (protocol validation, read-only
 inspection, ownership locks and barriers, supervision, stop, finite limits,
@@ -431,7 +432,7 @@ deterministic suite is the reproducible part.
 | 3 uncertain effects and bounded recovery | Met: a stop-terminated attempt's stored result refused, its single reconciliation run on the other backend, effects verified by readback with no retry, and a published target read back byte-identical without republication. A failed reconciliation ending a run unresolved was not exercised with a real CLI. |
 | 4 actual peer CLI qualification | Met: both chains, all five roles per backend, backend replacement and the saved decision, with versions, requested and exposed settings and artifacts recorded. |
 | 5 cold read-only inspection | Met: no creation or mutation in success, decision, interruption, limit, ownership and no-runtime cases, and cold discovery through `git rev-parse --absolute-git-dir` with no remembered path. The stale-`next_action` defect is repaired — once every barrier a body recorded is settled, `inspect` derives the next action and command from the records instead of replaying stored text, under a covering test. |
-| 6 checks and substantive review | Initial review obtained for `1294667..72793e2` (25 commits, 41 files): **ready to merge with fixes**, no Critical, five Important. The fix wave reports passing method/harness/runtime checks and `git diff --check`; source and covering tests are present. The read-only Opus re-review of `72793e2..6d29e0f` reported all items addressed or correctly refused, no new Critical/Important breakage, and readiness for integration, with four Minors carried to preparation below. `6d29e0f..802fa9e` and these preparation repairs remain for converge review; final acceptance and integration are not claimed. |
+| 6 checks and substantive review | Initial review obtained for `1294667..72793e2` (25 commits, 41 files): **ready to merge with fixes**, no Critical, five Important. The fix wave reports passing method/harness/runtime checks and `git diff --check`; source and covering tests are present. The read-only Opus re-review of `72793e2..6d29e0f` reported all items addressed or correctly refused, no new Critical/Important breakage, and readiness for integration, with four Minors carried to preparation below. Independent Opus review of `6d29e0f..cb66177` returned **ready with fixes**; its findings and repairs are recorded below and await converge re-check. Final acceptance and integration are not claimed. |
 
 Review findings and their disposition. The review file
 (`.superpowers/sdd/WM-6/final-review.md`) is untracked local evidence, so its
@@ -446,11 +447,10 @@ summary headed “FIX-WAVE RE-REVIEW COMPLETE” in the untracked
 `.superpowers/sdd/WM-6/progress.md`. That summary reports inspection of the
 physical socket-probe artifacts and mutation checks of the two new stop tests.
 Later commits `5bef123` and `e9c1027` refine evidence wording, and `802fa9e` adds
-planning/documentation changes. That `6d29e0f..802fa9e` range and these preparation
-repairs remain for converge's review of uncovered substance and interactions,
-reusing applicable earlier coverage. Four of the initial review's five Important
-findings are repaired on this branch: `inspect`'s stale
-`next_action` (condition 5 above); the accepted saved-question fields, now
+planning/documentation changes. The later independent converge review below
+covers those changes and the preparation repairs through `cb66177`. Four of the
+initial review's five Important findings are repaired on this branch: `inspect`'s
+stale `next_action` (condition 5 above); the accepted saved-question fields, now
 documented in `references/runtime.md` and validated locally by the bridge, which
 names the advance-state term a coordinator used instead of the accepted one;
 automatic continuation's fixed scope, now stated in both `runtime/README.md` and
@@ -480,30 +480,49 @@ The re-review's four Minor findings are dispositioned in this preparation:
   with `parse_args` on valid command lines for `submit`, `verify` and `preflight`.
   This checks the actual public parser without executing bridge commands.
 
-**The fifth Important finding — the control socket — is not repaired, and the
-review's diagnosis of it was wrong.** The review attributed Codex
-`workspace-write`'s `EPERM` to the socket living under the checkout's Git
-directory, which `codex exec` mounts read-only, and recommended relocating the
-socket. Five probes show the location is not the cause: the same coordinator was
-refused on sockets in `/tmp`, in `/var/tmp`, inside its own writable workspace
-and at mode 0666, and could not even `bind()` a socket in a directory it was
-allowed to write, while plain file writes to those same directories succeeded.
-With `sandbox_workspace_write.network_access=true` supplied, the original Git-dir
-socket connects unchanged; no probe artifact records that invocation's flags, so
-this remedy is a recorded observation rather than something a later reader can
-re-check, and the refutation above does not rest on it. The refusal is the
-sandbox's restriction on AF_UNIX socket syscalls, so relocating the socket would
-have changed nothing and was not done; no runner code was changed for it. The
-configuration cannot currently be expressed by the Codex adapter's permission
-surface: `sandbox`, `approval`, `skip_git_repo_check` and `add_dir`. **A Codex
-runtime return is therefore still qualified only under `danger-full-access`**, a known deviation
-from the plan's own rule that an inaccessible protocol is an explicit unsupported
-configuration rather than a reason to broaden access. The user deferred adding
-`network_access` to WM-7 with captured invocation settings and fresh qualification.
-It is a candidate remedy, not proof of a full runtime return; if the re-probe
-refutes that setting, revisit the return channel rather than the socket location.
-The probe evidence is indexed in
-[qualification notes](../runtime/checks/qualification.md).
+Independent converge review: a read-only Opus subagent reviewed
+`6d29e0f..cb66177` and returned **ready with fixes**, with one Important finding
+(overstated socket-refusal evidence) and Minor record/check findings. It reported
+passing method and Codex harness checks, clean `git diff --check`, and 297 runtime
+tests `OK`. Its mutations verified that removing `preflight` from the bridge
+parser made `check.py` exit 2, and a multiline
+`from runtime import (protocol, recovery as r)` made the AST guard test fail.
+
+The resulting repairs correct the evidence and committed-preparation status in
+place; preserve a named assertion when a bridge subcommand is missing; and state
+that the AST guard covers static imports, excluding `importlib`/`__import__`
+loads. No tracked text cites the old sandboxed-test log name, so its local rename
+requires no tracked change. These repairs and their interactions await converge
+re-check; final acceptance and integration are not claimed.
+
+**The control-socket cause remains unsettled.** The original review attributed
+`workspace-write` connect refusal to the Git-dir location; the fix wave and
+re-review instead concluded that AF_UNIX restrictions made relocation ineffective.
+Both conclusions relied on model-reported refusal lines. In the older probes,
+no command ran in `codex-workspace-write/`; only the overlong Git-dir client ran
+in `socket-bases/`; and only E/F file writes ran in `connect-cause/`. Their other
+`EPERM`/`BIND-FAILED` lines lack command-execution evidence. Empty listener logs
+and a missing `self.sock` also fit commands never having run. The network-access
+and full-access clients did execute and connect; the path-too-long failure was
+also executed. The network-access invocations' argv/config were not captured.
+
+The evidence directory `codex-workspace-write-executed-bind-2026-09-16/` records
+Codex CLI 0.154.0 with `-s workspace-write` in `INVOCATION.md` and an executed
+probe in `events.jsonl`: AF_UNIX `socket()` succeeded, but `bind()` inside the
+writable workspace raised `PermissionError: [Errno 1] Operation not permitted`.
+The same session's runtime suite reported control-socket `EPERM`. This establishes
+that bind refusal is not merely a Git-dir location issue; it does not test the
+runner's return path, connecting from the sandbox to an externally bound socket.
+Connect refusal and the proposed `network_access` remedy remain unestablished by
+executed, re-checkable evidence; relocation may or may not help that path.
+
+**Codex runtime returns remain qualified only under `danger-full-access`.**
+Permission expansion stays deferred to WM-7. Its re-probe must capture argv/config
+and executed command events for bind and connect, with and without
+`sandbox_workspace_write.network_access`, at the current and a relocated path,
+including a listener bound outside the sandbox. No socket or permission behavior
+changes here. The operation-by-operation evidence and new directory are indexed
+in [qualification notes](../runtime/checks/qualification.md).
 
 **Known limit of the unit: automatic continuation does not narrow the
 assignment.** A `continue` result relaunches a fresh coordinator from the same
@@ -532,7 +551,7 @@ fork-to-handler-install signal gap noted in the controller ledger. The historica
 fix-wave report records refusal rather than unsupported result storage; the signal
 windows can still escape the documented CLI exit contract.
 
-Fresh converge preparation checks passed on the prepared working tree:
+Before this review, converge preparation checks passed on the prepared tree:
 `python3 -m unittest discover -s runtime/checks -p 'test_*.py'` reported
 `Ran 297 tests in 56.695s` and `OK`; the method check passed (8 definitions,
 57 local links, 4 policy payload files and Codex harness/resolver checks);
@@ -540,7 +559,9 @@ the standalone Codex harness check passed (1 skill, 6 links); and
 `git diff --check` passed. In-test synthetic imports exercise the AST guard,
 including `from runtime import recovery` and multiline imports. In-memory parser
 mutations confirmed that removing each required subcommand makes the public-API
-check reject it; no mutations remain in source.
+check reject it. The current assertion repair was verified by in-memory removal
+of each of `submit`, `verify` and `preflight`: every case raises the named
+`AssertionError` with empty stderr. No mutations remain in source.
 
 Not performed, deliberately: no Babbie change, repinning, profile installation or
 delivery, so Babbie's `tests/run` is not applicable; installed runtime discovery and the
@@ -548,7 +569,8 @@ multi-unit delivery journey remain WM-7. Only Linux with a local filesystem is
 supported. The per-case assessment was made by the implementing agent, which is
 weaker than WM-5's independent assessor; the independent whole-branch review
 and fix-wave re-review supply additional artifact assessment within their
-recorded ranges. The later documentation and preparation repairs remain uncovered.
+recorded ranges. The independent review through `cb66177` extends that coverage;
+its resulting repairs remain pending converge re-check.
 After WM-6 integration, WM-8 implements and delivers the revised skills;
 WM-7 retains installed-runtime qualification. Next: continue `/converge WM-6`
 (Claude) or `$converge WM-6` (Codex) through review and verified integration.

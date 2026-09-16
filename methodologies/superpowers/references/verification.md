@@ -353,13 +353,17 @@ session identity came from `thread.started` instead.
 
 ### Harness differences and qualification limits
 
-- **Codex `workspace-write` cannot complete a runtime return.** The control
-  socket lives under the checkout's Git directory, which `codex exec` mounts
-  read-only, so `connect()` fails with `EPERM`. Codex trials supplied
-  `danger-full-access` explicitly, only in disposable fixtures, exactly as the
-  trials above did. The narrower sandbox is unusable for runtime mode as the
-  operational directory is currently placed, and that is a supplied setting with
-  a recorded consequence, never a silent broadening.
+- **Codex runtime returns remain qualified only under `danger-full-access`.**
+  The older workspace-write probes' `connect()` refusals were model-reported,
+  without executed command events. A later probe with recorded argv executed
+  `bind()` inside the writable workspace and received `EPERM`; it did not test
+  connect to a listener bound outside the sandbox. Executed connections in the
+  reported `network_access` probes lack captured invoking argv/config, so the
+  return-path cause, that remedy and the value of relocation remain unsettled.
+  The qualification notes distinguish these artifacts. WM-7 must capture
+  argv/config and executed bind/connect events with and without `network_access`,
+  including a relocated path. Lifecycle trials supplied `danger-full-access`
+  explicitly in disposable fixtures; no permission expansion is inferred.
 - **Ambient configuration behaves as the method states.** An un-narrowed Claude
   session loaded three connected MCP servers, 75 tools, the installed Superpowers
   plugin and ran ambient hooks; supplying `strict_mcp_config` with

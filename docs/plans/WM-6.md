@@ -26,10 +26,10 @@ The [roadmap](../roadmap.md) owns stage and acceptance state.
 
 **Status reconciled, 2026-09-16:** Implemented on `workflow`; the independent
 review of `1294667..72793e2`, subsequent fix wave and read-only Opus re-review of
-`72793e2..6d29e0f` are recorded. The later documentation range
-`6d29e0f..802fa9e` and preparation repairs, including their interactions, remain
-for converge review. Converge covers preparation, review, Radicle publication and
-verified integration; it grants no delivery authority. Integration, installation
+`72793e2..6d29e0f` are recorded. Independent Opus review of the documentation and
+preparation range `6d29e0f..cb66177` returned **ready with fixes**; its resulting
+repairs and interactions await converge re-check. Converge covers preparation,
+review, Radicle publication and verified integration; it grants no delivery authority. Integration, installation
 and delivery remain unstarted. The 2026-09-15 planning scope below is historical.
 See the [current implementation record](#implementation-record-2026-09-16) and
 [owning checkpoint](../roadmap.md#wm-6-implementation-checkpoint-2026-09-16).
@@ -490,11 +490,10 @@ live-model trials are not strictly reproducible).
   checks; obtain independent review of `1294667..72793e2` and record its findings
   and subsequent repairs. The 2026-09-16 record below preserves the evidence and
   qualifications; these are historical check runs, not fresh checks by planning.
-- [ ] During converge, review `6d29e0f..802fa9e` and the preparation repairs with
-  their interactions, retaining the fix-wave re-review coverage and recorded Codex
-  qualification deviation. Preparation checks pass as recorded below; renew
-  affected checks after further changes. Record verified integration separately
-  from delivery.
+- [ ] During converge, re-check repairs from the independent review of
+  `6d29e0f..cb66177` and their interactions, retaining applicable prior coverage
+  and the recorded Codex qualification limit. Renew affected checks after further
+  changes. Record verified integration separately from delivery.
 
 ## Acceptance mapping and test rationale
 
@@ -574,31 +573,39 @@ corrected stale inspection after handle settlement, repaired front-end SIGINT
 handling, clarified fixed-assignment continuation and corrected evidence/guard
 claims. Its report records 297 passing runtime tests (289 before the wave),
 method/harness checks and `git diff --check`. Source and covering tests are
-present. Later documentation commits `5bef123` and `e9c1027` qualify the socket
-remedy evidence and describe the live-trial method accurately. A read-only Opus
-subagent (`ae5ea9d324781f6cd`) re-reviewed `72793e2..6d29e0f`: “All items addressed
+present. Later documentation commits `5bef123` and `e9c1027` qualified the socket
+remedy evidence and described the live-trial method; the socket account is
+further corrected below. A read-only Opus subagent (`ae5ea9d324781f6cd`) re-reviewed `72793e2..6d29e0f`: “All items addressed
 or correctly refused, no new Critical/Important breakage. This branch is ready
 for integration.” Only the controller's summary in the untracked `progress.md`
 survives; the roadmap preserves that provenance and its four Minor findings.
-Preparation corrects question-refusal timing, replaces the adapter import regex
-with an AST guard, and checks bridge commands through public argparse parsing;
-the third Ctrl-C window remains explicitly deferred. `6d29e0f..802fa9e` and these
-preparation repairs still need converge review, including their interactions.
-Fresh converge preparation checks passed: 297 runtime tests in 56.695s (`OK`),
-the method and Codex harness checks, and `git diff --check`. The roadmap records
-AST guard and parser validation evidence. Final acceptance and integration remain
-pending.
+Preparation repairs above `802fa9e` are committed as `e5aeadb` (code/tests) and
+`cb66177` (record). A read-only Opus subagent reviewed `6d29e0f..cb66177` and
+returned **ready with fixes**: one Important finding on socket evidence and Minor
+record/check findings. The roadmap preserves its passing checks (including 297
+runtime tests) and guard/parser mutation evidence. The resulting repairs correct
+the evidence and status, name missing bridge commands in assertions, and document
+the AST guard's static-only coverage. These repairs and their interactions await
+converge re-check;
+final acceptance and integration are not claimed. The third Ctrl-C window remains
+deferred.
 
 Preserved qualifications and dispositions:
 
-- Codex runtime returns remain qualified only with explicitly supplied
-  `danger-full-access`. Probes refuted socket location as the cause of
-  `workspace-write` failure; the sandbox refused AF_UNIX operations even in
-  writable directories. The reported `network_access=true` connection lacks
-  captured invocation flags and is not a qualified full runtime return. The
-  adapter cannot currently express it. No socket relocation or permission change
-  was made. Converge must assess the recorded deviation; any later permission
-  capability/qualification belongs to runtime work, not WM-8 skills.
+- Codex runtime returns remain qualified only under `danger-full-access`.
+  Older workspace-write `EPERM`/`BIND-FAILED` lines were model-reported only;
+  executed commands covered file writes and a path-too-long failure. The initial
+  review, fix wave and re-review drew broader conclusions from those reports;
+  empty listener logs and an absent socket do not corroborate execution. The new
+  indexed probe captures argv and an executed AF_UNIX bind refusal inside the
+  writable workspace, establishing that bind refusal is not merely a Git-dir
+  location issue. It does not test connect to an externally bound socket.
+  Network-access and full-access clients executed and connected, but the proposed
+  `network_access` remedy lacks captured invoking argv/config. Connect refusal,
+  its cause and whether relocation helps remain unsettled. WM-7 must capture
+  argv/config and executed bind/connect events with and without `network_access`,
+  including a relocated path and an external listener. No permission capability
+  or socket relocation is added in WM-6.
 - Accepted question fields are now documented and locally validated; stale
   `inspect` next-action handling is repaired under a covering test. These are
   no longer outstanding implementation findings.

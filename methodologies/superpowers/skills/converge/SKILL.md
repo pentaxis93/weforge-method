@@ -6,11 +6,12 @@ description: Use when the caller invokes converge, optionally naming a Radicle p
 # Converge
 
 Carry the selected contribution through preparation, substantive review,
-publication and verified integration, stopping at an earlier endpoint the supplied
-request or carried objective context records. A bare direct caller invocation
-authorizes this full workflow, including merging and cleanup of safely integrated,
-owned work; loading this practice for a narrower request does not widen authority.
-Composed use inherits only the advance's authority and return condition. Authority
+publication and verified integration unless the current supplied request sets an
+earlier endpoint. A bare direct caller invocation is itself a supplied request
+setting this contribution's endpoint to verified integration, including merging
+and cleanup of safely integrated, owned work; record that endpoint change and its
+source. Composed or loaded under a narrower request, Converge keeps the carried
+endpoint and return condition; practice selection does not widen authority. Authority
 persists across interruptions; do not ask again at publication or present a
 finishing menu. Save a question for the decision participant only when the supplied
 context and local state cannot settle a required decision. Claude uses `/converge`;

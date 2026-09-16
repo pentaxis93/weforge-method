@@ -83,8 +83,9 @@ planning-only; name the exact missing authority, decision, failed check or
 conflict that stops an external action. A composed practice preserves the
 advance's assignment and returns its evidence and next action; handoffs do not
 recursively invoke the outer coordinator or expand authority.
-Converge keeps its preparation, review/repair and verified integration lifecycle
-up to any earlier recorded endpoint. It classifies each delta against existing
+Converge keeps its preparation, review/repair and verified integration lifecycle.
+A bare direct invocation sets that endpoint; composed or narrower requests keep
+their earlier endpoint. It classifies each delta against existing
 review before reviewing uncovered substance and interactions; neither round counts
 nor new commit IDs decide review.
 

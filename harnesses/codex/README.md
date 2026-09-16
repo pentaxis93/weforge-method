@@ -32,7 +32,7 @@ spaces need no quoting:
 codex exec --model MODEL --config model_reasoning_effort="LEVEL" --cd WORKSPACE
            --json --output-last-message INVOCATION_DIR/last-message.md
            [--sandbox MODE] [--config approval_policy="POLICY"]
-           [--config sandbox_workspace_write.network_access=true|false]
+           [--config sandbox_workspace_write.network_access=true]
            [--skip-git-repo-check] [--add-dir DIR] -
 ```
 
@@ -46,7 +46,11 @@ the variants this CLI itself names). Supplied `permissions` keys: `sandbox`,
 `sandbox_workspace_write.network_access`, and only when supplied. It is accepted
 only with an explicitly supplied `sandbox: workspace-write`, because Codex
 ignores the key under other modes. A non-boolean value, or the key under any
-other sandbox, fails preflight.
+other sandbox, fails preflight. An explicit `false` also fails preflight as an
+unsupported configuration: under it the bridge cannot connect back (see the
+return path below). An omitted key is accepted, because ambient Codex
+configuration may enable network access; without it, the coordinator's bridge
+`preflight` exits 2 (unsupported configuration) and no result reaches the runner.
 
 The supplied model, effort and permission settings are passed through exactly.
 The adapter never resumes, forks or continues a conversation, never adds a
@@ -108,7 +112,8 @@ index in
 - `workspace-write` with `network_access` false: AF_UNIX `bind()` and
   `connect()` are refused with `EPERM`, both under the Git directory and at a
   short relocated workspace path. The bridge cannot return, and relocation does
-  not help.
+  not help. The adapter therefore refuses an explicit `false` in preflight,
+  before anything is reserved or launched.
 - `workspace-write` with `network_access` true: `connect()` succeeds, while
   `bind()` under the read-only `.git` fails with `EROFS`. A real runner trial
   (`gpt-5.6-luna`, low, approval `never`) completed bridge `preflight` and

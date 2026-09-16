@@ -315,10 +315,13 @@ supplied Codex settings have completed the bridge return:
   does not matter.
 
 Plain `workspace-write` refuses that AF_UNIX connect with `EPERM` (executed
-probe). The bridge classifies a permission-refused connect as exit 2, an
-unsupported configuration, never as a lost supervisor or a checkpoint problem.
-That classification is covered by a bridge test, not by a runner trial under
-plain `workspace-write`. The caller supplies any different setting.
+probe). The Codex adapter refuses an explicit `network_access: false` in
+preflight, before anything is reserved. An omitted key is accepted because
+ambient Codex configuration may enable network access; without it, the
+coordinator's bridge `preflight` exits 2, an unsupported configuration, never a
+lost supervisor or a checkpoint problem, and no result reaches the runner. That
+classification is covered by a bridge test, not by a runner trial under plain
+`workspace-write`. The caller supplies any different setting.
 
 **Reported-model verification differs by backend.** Claude's stream-JSON `init`
 event exposes the session model, so a mismatch between the served and the

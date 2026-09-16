@@ -152,13 +152,21 @@ class CodexPreflightTests(AdapterCase):
             with self.subTest(permissions=permissions), self.assertRaises(AdapterError):
                 self.adapter().preflight(self.execution(permissions=permissions))
 
-    def test_accepts_network_access_true_false_or_omitted_under_workspace_write(self):
+    def test_accepts_network_access_true_or_omitted_under_workspace_write(self):
         for permissions in ({"sandbox": "workspace-write", "approval": "never",
                              "network_access": True},
-                            {"sandbox": "workspace-write", "approval": "never",
-                             "network_access": False},
                             {"sandbox": "workspace-write", "approval": "never"}):
             with self.subTest(permissions=permissions):
+                self.adapter().preflight(self.execution(permissions=permissions))
+
+    def test_refuses_explicit_network_access_false_under_workspace_write(self):
+        # Executed qualification: the bridge cannot connect back, so this fails clearly
+        # in preflight instead of spending an attempt and its reconciliation.
+        for approval in ("never", "on-request"):
+            permissions = {"sandbox": "workspace-write", "approval": approval,
+                           "network_access": False}
+            with self.subTest(approval=approval), self.assertRaisesRegex(
+                    AdapterError, r"(?s)network_access.*false.*unsupported.*qualification"):
                 self.adapter().preflight(self.execution(permissions=permissions))
 
     def test_rejects_network_access_that_is_not_a_boolean(self):
@@ -242,16 +250,12 @@ class CodexPrepareTests(AdapterCase):
         self.assertEqual(values_after(spec.argv, "--add-dir"), [str(extra)])
 
     def test_passes_network_access_unchanged_only_when_supplied(self):
-        for value, expected in ((True, "sandbox_workspace_write.network_access=true"),
-                                (False, "sandbox_workspace_write.network_access=false")):
-            with self.subTest(value=value):
-                _, spec = self.spec(self.execution(permissions={
-                    "sandbox": "workspace-write", "approval": "never",
-                    "network_access": value}))
-                self.assertEqual(values_after(spec.argv, "--config"),
-                                 ['model_reasoning_effort="high"', 'approval_policy="never"',
-                                  expected])
-                self.assertEqual(value_after(spec.argv, "--sandbox"), "workspace-write")
+        _, spec = self.spec(self.execution(permissions={
+            "sandbox": "workspace-write", "approval": "never", "network_access": True}))
+        self.assertEqual(values_after(spec.argv, "--config"),
+                         ['model_reasoning_effort="high"', 'approval_policy="never"',
+                          "sandbox_workspace_write.network_access=true"])
+        self.assertEqual(value_after(spec.argv, "--sandbox"), "workspace-write")
         _, spec = self.spec()
         self.assertFalse([item for item in spec.argv if "network_access" in item],
                          "an omitted setting is never supplied on the caller's behalf")

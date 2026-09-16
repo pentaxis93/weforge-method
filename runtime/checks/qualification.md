@@ -159,8 +159,9 @@ Other observations from the re-probe:
   Relocating operational state is unnecessary and was not done.
 - On that evidence, the Codex adapter accepts an optional strict boolean
   `network_access`, passed unchanged as `sandbox_workspace_write.network_access`
-  only when supplied, and only with an explicit `sandbox: workspace-write`
-  (`test_adapters.py`).
+  only when supplied, and only with an explicit `sandbox: workspace-write`.
+  An explicit `false` is refused in preflight as unsupported, because the
+  bridge cannot return under it (`test_adapters.py`).
 - Claude's `acceptEdits` with explicit `allowed_tools` still connects. Unless
   `strict_mcp_config` and `setting_sources: project` narrow it, the session
   loads 3 claude.ai MCP servers, the Superpowers plugin and user `SessionStart`

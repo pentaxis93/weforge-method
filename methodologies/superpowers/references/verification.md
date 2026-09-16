@@ -570,7 +570,8 @@ listener were captured.
   `weforge-run start` trial completed bridge `preflight` and `submit`, and its
   `fulfilled` result was accepted.
 - The Codex adapter therefore accepts a strict optional boolean
-  `network_access`, only with explicit `workspace-write`.
+  `network_access`, only with explicit `workspace-write`, and refuses an
+  explicit `false` in preflight because the bridge cannot return under it.
 - The baselines still connect: Codex `danger-full-access` with approval `never`,
   and Claude's explicit `acceptEdits` settings.
 - Ambient effects were recorded. Claude loads MCP servers, plugins and hooks

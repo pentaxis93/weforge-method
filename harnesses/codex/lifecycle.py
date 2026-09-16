@@ -146,6 +146,13 @@ def _check_permissions(permissions: Mapping) -> None:
                 raise AdapterError(f"permission setting {key!r} (--config {config}) applies only "
                                    f"to an explicitly supplied sandbox {mode!r}; it is never "
                                    "configured where Codex would ignore it")
+            if key == "network_access" and value is False:
+                raise AdapterError("permission setting 'network_access' false with sandbox "
+                                   "'workspace-write' is an unsupported configuration: executed "
+                                   "qualification shows the sandbox refuses the bridge's control "
+                                   "connect, so no result can return (runtime/checks/"
+                                   "qualification.md, Codex workspace-write, 2026-09-16); supply "
+                                   "network_access true or danger-full-access")
         elif key in FLAGS:
             if not isinstance(value, bool):
                 raise AdapterError(f"permission setting {key!r} ({FLAGS[key]}) must be true or "

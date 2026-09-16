@@ -105,9 +105,12 @@ class Server:
         self._sock: socket.socket | None = None
         self._closed = threading.Event()
         self._thread: threading.Thread | None = None
+        self._bound = False
 
     def start(self) -> None:
+        """Bind and listen; on failure nothing this call opened or bound is left behind."""
         directory = _open_dir(self.path)
+        sock = None
         try:
             try:
                 info = os.lstat(self.path)
@@ -119,11 +122,17 @@ class Server:
                 os.unlink(self.path)  # left by an ended supervisor; the body lock is held
             sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
             sock.bind(f"/proc/self/fd/{directory}/{self.path.name}")
+            self._bound = True
+            os.chmod(self.path, 0o600)
+            sock.listen(16)
+            sock.settimeout(ACCEPT_POLL)
+        except BaseException:
+            if sock is not None:
+                sock.close()
+            self._unlink()
+            raise
         finally:
             os.close(directory)
-        os.chmod(self.path, 0o600)
-        sock.listen(16)
-        sock.settimeout(ACCEPT_POLL)
         self._sock = sock
         self._thread = threading.Thread(target=self._serve, name="weforge-control", daemon=True)
         self._thread.start()
@@ -169,6 +178,13 @@ class Server:
             self._sock.close()
         if self._thread is not None:
             self._thread.join(timeout=2 * ACCEPT_POLL + 1)
+        self._unlink()
+
+    def _unlink(self) -> None:
+        """Remove only a socket this server bound; never a path it refused to replace."""
+        if not self._bound:
+            return
+        self._bound = False
         try:
             os.unlink(self.path)
         except FileNotFoundError:

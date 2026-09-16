@@ -104,7 +104,13 @@ termination grace, 10 MiB captured per output stream. Positive finite overrides
 are recorded in the run's request. Every launch is reserved durably before the
 spawn, including a reconciliation and a spawn that then fails. Each attempt has
 exactly one receipt and one final attributed charge; supervision and worker
-draining are charged too. When a crash leaves an attempt's elapsed time
+draining are charged too. Segment setup (control-socket startup, adapter preparation,
+reservation and spawn) is part of the elapsed time charged exactly once, including
+when socket startup fails. The remaining total is re-assessed with that time under
+launch serialization before reserving and again before releasing the gate; setup is
+taken from the invocation's window, never added to it, and a launch whose window has
+closed is declined (before reservation nothing is recorded; after it the unreleased
+attempt gets a failed receipt and its charge). When a crash leaves an attempt's elapsed time
 unknowable, it stays charged at its reserved maximum — time is never recovered by
 clock rollback. Termination grace permits cleanup only, never another invocation.
 There is no token or cost budget.

@@ -598,6 +598,7 @@ class Attempt:
     deadline: float = 0.0
     accepting: bool = False
     spawn_error: str | None = None
+    declined: str | None = None
     rejected: list = field(default_factory=list)
     workers: dict = field(default_factory=dict)
 
@@ -625,17 +626,20 @@ class Segment:
     # Lifecycle ---------------------------------------------------------------
 
     def execute(self) -> tuple[int, dict]:
+        """Run the segment; every exit path closes the server and charges elapsed time once."""
         try:
-            self.server.start()
-        except (OSError, control.ControlError) as exc:
-            status = write_status(self.run, "failed", reason=f"The control socket could not be "
-                                  f"created: {exc}; nothing was launched",
-                                  next_action="Check the run's operational directory, then resume")
-            return EXIT_UNRESOLVED, self._outcome(status)
-        try:
-            code = self._loop()
-        except Exception as exc:
-            code = self._emergency(exc)
+            try:
+                self.server.start()
+            except (OSError, control.ControlError) as exc:
+                write_status(self.run, "failed", reason=f"The control socket could not be "
+                             f"created: {exc}; nothing was launched",
+                             next_action="Check the run's operational directory, then resume")
+                code = EXIT_UNRESOLVED
+            else:
+                try:
+                    code = self._loop()
+                except Exception as exc:
+                    code = self._emergency(exc)
         finally:
             self.server.close()
             self._charge_remainder()
@@ -681,6 +685,12 @@ class Segment:
 
     def _resume_command(self) -> str:
         return resume_command(self.program, self.run)
+
+    def _allowance(self, entries) -> protocol.Allowance:
+        """Remaining allowance counting this segment's elapsed, not yet charged time."""
+        elapsed = {"type": "charge", "invocation_id": None, "basis": "measured",
+                   "seconds": max(time.monotonic() - self.mark, 0.0)}
+        return state.compute_allowance(self.limits, [*entries, elapsed])
 
     def _pending(self) -> recovery.Unresolved | None:
         return recovery.unresolved_attempt(self.run.run_id, state.read_journal(self.run))
@@ -763,7 +773,7 @@ class Segment:
                 return self._stopped("Stop requested", "A stop was requested; no further "
                                      "invocation is launched")
             entries = state.read_journal(self.run)
-            allowance = state.compute_allowance(self.limits, entries)
+            allowance = self._allowance(entries)
             if allowance.remaining_invocations < 1:
                 return self._exhausted(f"the invocation count limit "
                                        f"({self.limits['max_invocations']}) is exhausted")
@@ -824,24 +834,39 @@ class Segment:
                          next_action="Correct the execution settings or adapter, then resume")
             return EXIT_UNRESOLVED
         self._hook("before_launch", invocation)
-        attempt = self._launch(invocation, spec, allowance, reconciles)
-        if attempt is None:
+        attempt = self._launch(invocation, spec, reconciles)
+        if attempt == "stopped":
             return self._stopped("Stop requested", "A stop was recorded before the next launch; "
                                  "no gate was released")
+        if attempt == "exhausted":
+            return self._exhausted("the total execution time limit is exhausted")
         ending = self._supervise(attempt)
         return self._settle(attempt, ending)
 
-    def _launch(self, invocation, spec, allowance, reconciles=None) -> Attempt | None:
-        """Reserve, then spawn gated, record identity and release; None after a stop.
+    def _launch(self, invocation, spec, reconciles=None) -> Attempt | str:
+        """Reserve, then spawn gated, record identity and release.
 
-        For a reconciliation the reservation names the attempt it reconciles: it is
-        the durable recovery-used flag, committed before any gate is released.
+        Returns "stopped" after a stop and "exhausted" when setup has consumed the
+        remaining total allowance, both before anything is reserved. For a
+        reconciliation the reservation names the attempt it reconciles: it is the
+        durable recovery-used flag, committed before any gate is released.
+
+        The allowance is re-assessed here, under launch serialization, from the
+        committed journal plus this segment's elapsed uncharged time. Its end is a fixed
+        monotonic instant, so time spent reserving, spawning and recording identity is
+        taken from the invocation's window rather than added to it; a launch whose
+        window has closed before release is declined with its gate unreleased.
         """
         with self.serial, ownership.control_lock(self.run).acquire(CONTROL_WAIT):
             if self._stop_requested():
-                return None
+                return "stopped"
+            recorded = state.compute_allowance(self.limits, state.read_journal(self.run))
+            budget_end = self.mark + recorded.remaining_seconds
+            window = min(self.limits["invocation_seconds"], budget_end - time.monotonic())
+            if window <= 0:
+                return "exhausted"
             reservation = {"type": "reservation", "invocation_id": invocation.invocation_id,
-                           "kind": invocation.kind, "reserved_seconds": allowance.invocation_seconds}
+                           "kind": invocation.kind, "reserved_seconds": window}
             if reconciles is not None:
                 reservation["reconciles"] = reconciles
             state.append_journal(self.run, reservation)
@@ -851,7 +876,7 @@ class Segment:
             self._running(f"Invocation {invocation.invocation_id} is running under a live "
                           "supervisor")
             self._hook("after_reserve", invocation)
-            attempt = Attempt(invocation, barrier, allowance.invocation_seconds)
+            attempt = Attempt(invocation, barrier, window)
             try:
                 attempt.process = Gated(spec, invocation.invocation_dir,
                                         self.limits["output_stream_bytes"], self.wake)
@@ -864,11 +889,15 @@ class Segment:
             except ownership.ObservationError as exc:
                 attempt.spawn_error = f"the gated coordinator could not be identified: {exc}"
                 return attempt
-            attempt.deadline = time.monotonic() + allowance.invocation_seconds
+            attempt.deadline = min(time.monotonic() + window, budget_end)
             attempt.barrier = ownership.write_barrier(self.body, dict(
                 barrier, state="launched", identity=identity.to_json(),
                 deadline=ownership.process_deadline(attempt.deadline, self.limits["grace_seconds"])))
             self._hook("before_release", identity)
+            if attempt.deadline - time.monotonic() <= 0:
+                attempt.declined = ("the total execution time limit was exhausted before the gate "
+                                    "was released; the coordinator never executed")
+                return attempt
             attempt.process.release()
             attempt.accepting = True
             self.active = attempt
@@ -879,6 +908,8 @@ class Segment:
     def _supervise(self, attempt: Attempt) -> str:
         if attempt.spawn_error:
             return "spawn-failed"
+        if attempt.declined:
+            return "exhausted"
         process = attempt.process
         while True:
             if process.exited.is_set():
@@ -909,7 +940,8 @@ class Segment:
         if attempt.process is None:
             ownership.settle(self.body, attempt.barrier, "spawn-failed", attempt.spawn_error)
         elif result["group"] == "exited":
-            basis = "observed-exit" if attempt.process.identity else "never-released"
+            basis = ("observed-exit" if attempt.process.released_monotonic is not None
+                     else "never-released")
             attempt.barrier = ownership.settle(self.body, attempt.barrier, basis, result["detail"])
         harness = self._observe(attempt, result)
         accepted, failure = self._associate(attempt, ending, result)
@@ -963,6 +995,8 @@ class Segment:
         """Re-validate the submitted result after the whole group is gone."""
         if attempt.spawn_error:
             return None, attempt.spawn_error
+        if attempt.declined:
+            return None, attempt.declined
         if ending == "stopped":
             return None, "the invocation was terminated by an explicit stop"
         if ending == "timeout":
@@ -989,6 +1023,8 @@ class Segment:
         if blocked:
             return self._ownership_blocked(blocked)
         invocation_id = attempt.invocation.invocation_id
+        if ending == "exhausted":
+            return self._exhausted("the total execution time limit is exhausted")
         if ending == "stopped":
             return self._stopped("Stop requested", f"Invocation {invocation_id} was terminated "
                                  "by an explicit stop; no further invocation is launched")

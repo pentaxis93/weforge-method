@@ -444,7 +444,9 @@ class LimitTests(RunnerCase):
         self.assertEqual(code, 4, doc)
         self.assertEqual(doc["execution_status"], "exhausted")
         [reservation] = self.entries("reservation")
-        self.assertEqual(reservation["reserved_seconds"], 1)
+        # The segment's setup before the reservation is taken from, not added to, the total.
+        self.assertLessEqual(reservation["reserved_seconds"], 1)
+        self.assertGreater(reservation["reserved_seconds"], 0.5)
         code, doc = self.resume(plans)
         self.assertEqual(code, 4, doc)
         self.assertEqual(len(self.lines()), 1)
@@ -463,6 +465,110 @@ class LimitTests(RunnerCase):
         self.assertTrue(self.observation(line["invocation_id"])["overflow"])
         self.assertEqual(self.entries("receipt")[0]["outcome"], "failed")
         self.assertEqual(len(self.entries("reservation")), 1)
+
+
+class SlowPreparation(FixtureAdapter):
+    """Spends `seconds` of segment time in its first prepare, as a slow adapter would."""
+
+    def __init__(self, plans, seconds):
+        super().__init__(plans)
+        self.seconds = seconds
+
+    def prepare(self, invocation):
+        if invocation.data()["allowance"]["used_invocations"] == 0:
+            time.sleep(self.seconds)
+        return super().prepare(invocation)
+
+
+class SetupAccountingTests(RunnerCase):
+    """Setup time counts against the allowance and is charged exactly once."""
+
+    def start_with(self, adapter, request, hooks=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["start", "--request", str(request)], program=PROGRAM,
+                            adapters={"codex": adapter, "claude": adapter}, hooks=hooks)
+        return code, json.loads(out.getvalue())
+
+    def charged(self):
+        return sum(entry["seconds"] for entry in self.entries("charge"))
+
+    def test_preparation_that_exhausts_the_allowance_launches_nothing(self):
+        request = self.write_request("setup.json", limits={"total_seconds": 1, "grace_seconds": 0.3})
+        adapter = SlowPreparation([[launched(self.log()), submit("fulfilled")]], 1.3)
+        code, doc = self.start_with(adapter, request)
+        self.assertEqual((code, doc["execution_status"], doc["launches"]), (4, "exhausted", 0), doc)
+        self.assertEqual(self.entries("reservation"), [])
+        self.assertEqual(self.lines(), [])
+        [charge] = self.entries("charge")
+        self.assertIsNone(charge["invocation_id"])
+        self.assertGreaterEqual(charge["seconds"], 1.3)
+        self.assertEqual(doc["allowance"]["remaining_seconds"], 0)
+
+    def test_preparation_time_is_not_added_to_a_still_positive_budget(self):
+        request = self.write_request("partial.json",
+                                     limits={"total_seconds": 2.5, "grace_seconds": 0.3})
+        adapter = SlowPreparation([[launched(self.log()), submit("fulfilled")]], 1.0)
+        code, doc = self.start_with(adapter, request)
+        self.assertEqual((code, doc["disposition"]), (0, "fulfilled"), doc)
+        [reservation] = self.entries("reservation")
+        self.assertLessEqual(reservation["reserved_seconds"], 1.5)
+        [line] = self.lines()
+        observation = self.observation(line["invocation_id"])
+        self.assertEqual(observation["reserved_seconds"], reservation["reserved_seconds"])
+        [attributed] = [entry for entry in self.entries("charge") if entry["invocation_id"]]
+        self.assertGreaterEqual(attributed["seconds"], 1.0)
+        self.assertLessEqual(self.charged(), 2.5)
+
+    def test_time_between_reservation_and_gate_release_can_exhaust_the_launch(self):
+        request = self.write_request("release.json", limits={"total_seconds": 1, "grace_seconds": 0.3})
+        adapter = FixtureAdapter([[launched(self.log()), submit("fulfilled")]])
+        code, doc = self.start_with(adapter, request,
+                                    hooks={"before_release": lambda _: time.sleep(1.3)})
+        self.assertEqual((code, doc["execution_status"], doc["launches"]), (4, "exhausted", 0), doc)
+        self.assertEqual(self.lines(), [])
+        [reservation] = self.entries("reservation")
+        [receipt] = self.entries("receipt")
+        self.assertEqual((receipt["invocation_id"], receipt["outcome"]),
+                         (reservation["invocation_id"], "failed"))
+        attributed = [entry for entry in self.entries("charge")
+                      if entry["invocation_id"] == reservation["invocation_id"]]
+        self.assertEqual(len(attributed), 1)
+        self.assertGreaterEqual(attributed[0]["seconds"], 1.3)
+        observation = self.observation(reservation["invocation_id"])
+        self.assertEqual(observation["ending"], "exhausted")
+        self.assertIsNone(observation["released_monotonic"])
+        barrier = ownership.read_barrier(self.body(), reservation["invocation_id"])
+        self.assertEqual((barrier["state"], barrier["settlement"]["basis"]),
+                         ("settled", "never-released"))
+        self.assertEqual(doc["unresolved_attempt"]["invocation_id"], reservation["invocation_id"])
+        self.assertEqual(doc["next_command"][:2], [PROGRAM, "start"])
+
+    def test_a_control_socket_that_fails_to_start_is_charged_and_inspectable(self):
+        with mock.patch.object(socket.socket, "listen", side_effect=OSError(errno.EACCES, "injected")):
+            code, doc = self.start([[launched(self.log()), submit("fulfilled")]])
+        self.assertEqual((code, doc["execution_status"]), (5, "failed"), doc)
+        self.assertRegex(doc["reason"], "control socket could not be created.*injected")
+        self.assertEqual((self.lines(), self.entries("reservation")), ([], []))
+        [charge] = self.entries("charge")
+        self.assertEqual((charge["invocation_id"], charge["basis"]), (None, "measured"))
+        self.assertGreater(charge["seconds"], 0)
+        self.assertFalse(os.path.lexists(Path(self.run_of().dir, protocol.CONTROL_SOCKET)))
+        code, report = self.cli("inspect", "--workspace", self.ws, "--body", "HELP", "--json")
+        self.assertEqual((code, report["execution_status"]), (0, "failed"), report)
+        self.assertRegex(report["reason"], "control socket")
+        self.assertEqual(report["allowance"]["used_seconds"], charge["seconds"])
+
+    def test_a_path_the_control_socket_refuses_to_replace_is_preserved(self):
+        run = self.start([[launched(self.log()), submit("blocked")]])[1]["run_id"]
+        occupied = Path(self.run_of().dir, protocol.CONTROL_SOCKET)
+        occupied.write_text("not a socket\n")
+        code, doc = self.resume([[launched(self.log()), submit("fulfilled")]], run=run)
+        self.assertEqual((code, doc["execution_status"]), (5, "failed"), doc)
+        self.assertRegex(doc["reason"], "not a socket")
+        self.assertEqual(occupied.read_text(), "not a socket\n")
+        self.assertEqual(len(self.lines()), 1)
+        self.assertIsNone(self.entries("charge")[-1]["invocation_id"])
 
 
 class ProcessGroupTests(RunnerCase):

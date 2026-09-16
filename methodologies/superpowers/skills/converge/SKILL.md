@@ -103,7 +103,11 @@ Request independent review only for uncovered substance and interactions, giving
 the reviewer the complete intended contribution and its requirements as context:
 exact base/head and target SHA, full diff and commit series, relevant context,
 existing coverage and check results. Request substantive correctness and requirement
-review of what is uncovered, not merely formatting or the last commit.
+review of what is uncovered. Ask reviewers to challenge unnecessary implementation
+machinery and verification. Explicitly consider a materially simpler sufficient approach before
+commissioning further implementation or checks, even when proposed work fits scope.
+Use the existing review brief and findings to justify retained complexity; add no
+stage or artifact for this judgment.
 
 Verify findings before acting. Apply justified repairs using the adapter, rerun
 covering checks, and explain disagreements with evidence. If repairs materially

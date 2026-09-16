@@ -120,7 +120,11 @@ specified by Superpowers.
 
 The controller owns feedback between accepted objective, selection, planning and
 implementation evidence. Apply [plan-work's planning-feedback rule](../plan-work/SKILL.md)
-before added work is assigned or implemented. Keep the assignment and
+before added work is assigned or implemented. Before commissioning implementation
+or verification, challenge unnecessary machinery in the plan, worker proposal or
+review finding, even within scope. Explicitly consider a materially simpler
+sufficient approach; use existing briefs and findings to record consequential
+choices, without a new stage or artifact. Keep the assignment and
 return condition bounded. Recurring repairs, duplicated platform protections and
 awkward dependencies prompt examination of their cause before more compensating
 work. Successful implementation and review reports do not end that responsibility.

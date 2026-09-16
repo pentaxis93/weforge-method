@@ -36,9 +36,12 @@ does not widen the return condition.
 The plan must let an implementer understand the changed flow, files/interfaces,
 ordering, consequential design decisions, failure behavior and acceptance checks.
 Separate required outcomes and constraints from revisable choices by contract
-role and rationale, regardless of author. Use code examples when an interface,
-tricky behavior or ambiguity needs them; do not prewrite the whole
-implementation or duplicate code across tasks. Keep future-unit detail in scope.
+role and rationale, regardless of author. Examples resolve specific ambiguities;
+upstream full implementation code, duplicated code and mandatory code blocks are
+overridden. Do not prewrite the implementation. Keep future-unit detail in scope.
+Consider a materially simpler sufficient approach before settling the plan.
+Remove unnecessary abstractions, machinery and verification even when they fit
+the selected scope; retain complexity only for a concrete requirement or risk.
 
 Validate planning claims by inspecting source and running existing checks. A minimal
 throwaway experiment is justified only to settle a specific unresolved technical
@@ -56,7 +59,8 @@ State unavailable checks and their consequence without claiming they passed.
 Store the plan in the project's established location and link it under its stable
 unit ID in the authoritative record. For a small change, a short inline plan in
 that record is sufficient. Mark planning ready only when selection and plan agree,
-prerequisites are supported and decisions and acceptance checks are actionable;
+prerequisites are supported, decisions and acceptance checks are actionable, and
+implementation and verification contain no unjustified complexity;
 implementation remains incomplete. Retain scope, decisions and authority in handoff.
 
 Finish with the next action: resolve a blocker or implement the ready unit. For

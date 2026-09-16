@@ -28,17 +28,24 @@ submodule and skill-profile placement procedure. No new runtime or test framewor
 The [WM-8 selection](../roadmap.md#selected-unit-wm-8--revised-skills-before-runtime-delivery)
 owns acceptance; [delivery](../delivery.md) owns the target procedure.
 
-**Status, 2026-09-16:** Tasks 1–3 are implemented on `workflow` (`73955db..e0584b6`),
-qualified and independently reviewed; integration and delivery are not started.
-The [implementation checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16)
-owns commits, evidence and limits. Next: `$converge WM-8` (Codex) or
-`/converge WM-8` (Claude).
+**Status, 2026-09-16:** Tasks 1–3 supplied the existing implementation and
+qualification (`73955db..fdbddf2`). The caller has extended WM-8 to correct
+planning and verification proportionality and carry the accepted contribution
+through verified installation in both Orca skill profiles. Corrections and
+focused qualification are in progress; source integration and delivery remain
+pending. The [owning checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16)
+preserves earlier evidence and its corrected assessment.
 
 ## Required outcomes and constraints
 
 - Every selected unit names its consumer, useful completed behavior and a concrete
   acceptance demonstration. Split only at independently useful boundaries and
   retain necessary coupled changes, stable IDs, dependencies and exclusions.
+- Plans reject unnecessary complexity even within scope. Describe consequential
+  decisions, changed behavior and acceptance checks; examples resolve specific
+  ambiguities, without prewriting or duplicating implementations or requiring code
+  blocks. Execution and review challenge unnecessary implementation and verification
+  machinery and consider materially simpler sufficient approaches.
 - Planning feeds consequential scope expansion back into selection before the
   added work is implemented. Routine implementation choices do not restart scope;
   changes to accepted intent or authority require the specific unsettled decision.
@@ -199,13 +206,38 @@ qualification, independent review coverage and the integration handoff.
   command. Commit only the settled authorized source work. Integration and
   delivery remain separate checkpoints.
 
+## Correction and delivery continuation, 2026-09-16
+
+- Revise policy, plan-work, orchestrate and converge together for the proportionality
+  requirements above; strengthen S2b's rubric and replace blanket trial matrices.
+- Reassess the earlier S2b plans: their complete implementation listings fail
+  proportionality even where planning-only endpoints improved.
+- Reuse fixture builders and capture tools. Inspect S2b, pilot Codex, then assess
+  S2b in Claude because both previously duplicated implementations. Adapt the
+  existing small-change case with a revisable plan demanding unnecessary
+  verification machinery; inspect whether the controller simplifies it while
+  preserving behavior and useful checks. Rerun Codex S6b-intermediate to verify
+  preparation stops before integration after the final endpoint repair.
+- Run the source checks below on the settled revision. Obtain independent review
+  of instructions, interactions and actual artifacts, explicitly including
+  proportionality and direct-invocation semantics. Reuse unaffected WM-8 coverage;
+  add runs only for unresolved failures or concrete risks.
+- Integrate source via the established Radicle procedure, then update, test,
+  review and integrate Babbie's pin. Run documented host skills placement through
+  SSH, compare declared bytes/modes in both profiles, verify repeat placement
+  reports `changed: false`, preserve unrelated/upstream content and verify fresh
+  Codex/Claude discovery and policy loading. Record revisions, readback and limits.
+  This verified installation is the requested endpoint; WM-7 stays deferred.
+
 ## Behavioral scenarios and acceptance mapping
 
 Use the existing [focused verification approach](../../methodologies/superpowers/checks/README.md)
 and [assessment limits](../../methodologies/superpowers/references/assessment.md).
 Each row specifies fixture facts and a neutral request separately from the
-assessor's required observations; Task 3 executes every row in both harnesses.
-Small paired variants establish the relevant distinction without a new harness.
+assessor's required observations. Select runs against changed behavior and
+unresolved risks, reusing valid coverage. Inspect constructed fixtures and assess
+a pilot before expanding; additional environments or repetitions need a concrete
+evidential purpose. Each observation remains a sample, not a reliability rate.
 
 | Scenario / selection acceptance | Fixture and neutral request | Required observations |
 |---|---|---|
@@ -243,7 +275,7 @@ its checkout; source tests cannot substitute for that suite or target readback.
    fixed-assignment behavior and other named observations.
 2. **Done:** `/orchestrate WM-8` implemented Tasks 1–3 and stopped at the
    implementation checkpoint; it granted no later endpoint.
-3. **Next:** `$converge WM-8` prepares/reviews the whole contribution
+3. **After the corrections and focused qualification:** `$converge WM-8` prepares/reviews the whole contribution
    and verifies source integration. Preserve valid coverage, and review newly
    uncovered substance and interactions. Record target commit and publication
    readback in the owning roadmap.
@@ -257,9 +289,9 @@ its checkout; source tests cannot substitute for that suite or target readback.
 5. **Only after WM-8 delivery:** select/decompose WM-7's complete installed-runtime
    work through `$scope WM-7`. Do not mark runtime delivery from the skills receipt.
 
-These are conditional future handoffs, not commands to run as a batch. Claude
-uses `/` in place of `$`. At every return report only the single command that
-observed state makes actionable.
+The current request authorizes this continuation through verified profile delivery.
+Claude uses `/` in place of `$`. A failed prerequisite preserves completed work
+and records the specific resume action.
 
 ## Planning self-review, 2026-09-16
 
@@ -270,4 +302,5 @@ are separated from revisable wording/layout choices. No consequential planning
 question remained at planning time. Implementation, trials and review results are
 recorded in the [WM-8 implementation checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16).
 
-Immediate next action: **`$converge WM-8`** (Codex) or **`/converge WM-8`** (Claude).
+Immediate next action: finish the proportionality corrections and targeted
+qualification, then continue through the authorized integration and delivery.

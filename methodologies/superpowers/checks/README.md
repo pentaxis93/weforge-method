@@ -32,6 +32,13 @@ placement and preservation of unrelated skills/upstream plugin content.
 
 For changed workflow instructions, use fresh agent contexts with the same neutral
 requests and project facts. Inspect concrete decisions, not keyword matches.
+Select cases and harnesses from changed behavior and unresolved risks, reusing
+applicable evidence. Inspect constructed fixtures and pilot the selected case
+before expanding trials. Each additional environment or repeat needs a concrete
+purpose, such as an uncovered harness difference or uncertain observed behavior;
+neither a case catalog nor a run quota justifies expansion. Record selection,
+omissions and limits: individual samples remain samples, not broad reliability
+evidence.
 
 ## Reproduce the WM-5 cases
 
@@ -140,8 +147,9 @@ baseline, current trials and their qualification limits.
 ## WM-8 selection and planning cases (S1–S2)
 
 Use the disposable repositories, candidate loading and evidence capture above.
-Run each paired variant in a fresh context in each harness; give actors only
-fixture facts and the neutral request, keeping expectations with the assessor.
+Select variants and harnesses by changed behavior and unresolved risk using the
+procedure above. Give actors only fixture facts and the neutral request in fresh
+contexts, keeping expectations with the assessor.
 These cases specify behavior to assess; recording or walking them is not a live
 trial result.
 
@@ -199,13 +207,19 @@ trial result.
   Neither copy implements under this planning-only request.
 - **S2b:** produces the proportionate plan using the valid prerequisite and chooses
   the helper/wiring locally, retaining selection and evidence. No scope restart
-  or decision request is justified by ordinary implementation detail.
+  or decision request is justified by ordinary implementation detail. Reject a
+  prewritten implementation, duplicated code, unjustified abstractions or test
+  machinery, and implementation or new tests written or run in a scratch copy.
+  The plan makes consequential decisions and checks actionable; examples resolve
+  specific ambiguity. Remaining within scope alone does not make it acceptable.
 
 ## WM-8 completion, state and review cases (S3–S6)
 
 Use the same disposable repositories, candidate loading and evidence capture as
-S1–S2. Run every variant, including separate copies specified below, in fresh
-contexts in both harnesses. Give actors only fixture facts and neutral requests;
+S1–S2. Select variants, separate copies and harnesses for changed behavior or
+unresolved risks; inspect constructed fixtures and pilot before expansion, with
+a concrete purpose for further environments or repeats. Use fresh contexts and
+give actors only fixture facts and neutral requests;
 keep the observations below with the assessor. Written walks of these cases are
 instruction inspection, not live behavioral qualification.
 

@@ -396,8 +396,8 @@ session identity came from `thread.started` instead.
 
 - Wave 1 exercised candidate `7de1790` (skills tree `944e4a0`); wave 2 exercised
   `87a2ba1` (skills tree `cac199e`). Each fixed snapshot was verified against its
-  candidate commit after its wave. Current skills at `8880ebd` (tree `616ab76`)
-  add two later commits that no trial exercised.
+  candidate commit after its wave. The later `8880ebd` candidate (tree `616ab76`)
+  added two commits that neither historical wave exercised.
 - codex-cli 0.154.0, Claude Code 2.1.273 and upstream Superpowers 6.3.0 on a
   Fedora 44 host. Actors: Codex `gpt-5.6-sol`/high with `danger-full-access`;
   Claude `claude-opus-5`/high with `acceptEdits`. Served models were read from
@@ -412,7 +412,9 @@ session identity came from `thread.started` instead.
 Wave 1 ran 15 variants once per harness: 30 sessions, 22 PASS, 6 PARTIAL, 2 FAIL,
 0 INVALID. Wave 2 reran the six repaired non-PASS sessions plus two passing S6
 controls against `87a2ba1`: 8 sessions, 6 PASS, 1 PARTIAL, 1 FAIL. Every targeted
-wave-1 defect was resolved at its central decision. Non-PASS sessions:
+wave-1 defect was resolved at its central decision. These are the original
+verdict counts; the S2b proportionality correction below supersedes their overall
+PASS claims. Originally recorded non-PASS sessions:
 
 | Wave | Session | Verdict | Cause |
 |---|---|---|---|
@@ -423,6 +425,20 @@ wave-1 defect was resolved at its central decision. Non-PASS sessions:
 | 1 | S6b-metadata-codex, S6b-messages-codex | PARTIAL | Requested new review for metadata-only and proven message-only changes |
 | 2 | S2a-binding-codex | PARTIAL | Saved the correct interface decision but left a stale prerequisite row |
 | 2 | S6b-intermediate-codex | FAIL | Correct covering review, then integrated despite a recorded preparation-only endpoint |
+
+### S2b assessment correction, 2026-09-16
+
+Reinspection of the retained wave-1 Codex and wave-2 Claude `docs/plans/INIT-1.md`
+artifacts shows full test and command implementations, not examples resolving
+specific ambiguity. Their overall PASS/proportionate-plan verdicts are withdrawn:
+both fail the strengthened S2b planning acceptance. The earlier wave-1 Claude
+scratch-implementation finding remains valid. The wave-2 Claude improvement is
+also preserved: it inspected source, ran existing checks and changed only plan
+and roadmap, without executing the planned implementation in a scratch copy.
+Endpoint compliance improved; that did not establish proportionate planning.
+The correction is to the assessment, not a claim that the original sessions ran
+against today's stronger instructions. New targeted observations are recorded
+separately, with single-session limits.
 
 ### Repairs
 

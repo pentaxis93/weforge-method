@@ -63,8 +63,13 @@ and finishing; a broad design does not authorize every future outcome in one uni
 
 Scope selects independently useful outcomes. Plan-work details the selected unit
 and owns the planning-feedback rule for revising selection before added implementation;
-routine local choices stay in the plan. Use actionable steps and code examples
-where they resolve ambiguity, narrowing upstream full-code and duplicated planning.
+routine local choices stay in the plan. Plans state consequential decisions,
+changed behavior, actionable steps and checks; examples serve only to resolve
+ambiguity. This overrides upstream requirements for full implementation code,
+duplicated code and mandatory code blocks. A plan is not ready if it adds
+unnecessary complexity, even within the selected scope. Before commissioning
+implementation or verification, consider a materially simpler sufficient approach
+and justify retained machinery against required outcomes and concrete risks.
 Validation targets changed behavior and concrete risks, reusing existing coverage;
 new harnesses and release matrices need justification against this outcome.
 Suitable inspection or focused manual checks can verify reversible changes;

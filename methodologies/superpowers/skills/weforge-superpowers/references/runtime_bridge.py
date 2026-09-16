@@ -52,6 +52,8 @@ DISPOSITIONS = ("continue", "await-decision", "blocked", "fulfilled")
 HEADING = "### Current advance"
 MARKER = "Checkpoint complete:"
 ATX_HEADING = re.compile(r"#{1,6}\s")
+FENCE = re.compile(r"(`{3,}|~{3,})(.*)$")
+LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s")
 ACKNOWLEDGED_FIELDS = ("decisions", "answers")
 REQUIRED = ("protocol_version", "run_id", "invocation_id", "workspace", "body", "record",
             "control_socket")
@@ -172,14 +174,55 @@ def abandoned_temporaries(invocation: dict) -> list:
             and any(mark in name[len(path.name):] for mark in TEMPORARY_MARKS)]
 
 
+def fence_mark(line: str):
+    """(character, length, info) of a code-fence line, or None.
+
+    A fence may be indented up to three spaces; a closing fence repeats the same
+    character at least as many times and carries no info string.
+    """
+    stripped = line.lstrip(" ")
+    if len(line) - len(stripped) > 3:
+        return None
+    match = FENCE.match(stripped)
+    if match is None:
+        return None
+    return match.group(1)[0], len(match.group(1)), match.group(2).strip()
+
+
+def field_segments(values: list) -> list:
+    """Split a field's lines into segments: one per line or per list item.
+
+    A wrapped value stays one segment, so an ordinary multi-line value is not
+    torn apart, while separate list items stay separate: one decision can never
+    borrow the wording of another.
+    """
+    segments: list = []
+    for value in values:
+        text = value.strip()
+        if not text:
+            continue
+        if not segments or LIST_ITEM.match(text):
+            segments.append(text)
+        else:
+            segments[-1] = f"{segments[-1]} {text}"
+    return segments
+
+
 def parse_block(text: str, note: str = "") -> tuple:
-    """Return (fields, marker, block text) for the one current-advance block.
+    """Return (fields, segments, marker, block text) for the current-advance block.
 
     The block runs from its heading to its own matching completion marker and
     ends at the next ATX heading of any level, so a marker or a field line in a
-    later section never completes or overrides this block. A repeated field label
-    is refused rather than silently resolved last-wins, matching the strictness
-    this bridge applies to duplicate keys on the wire.
+    later section never completes or overrides this block. Fenced code spans
+    (``` or ~~~) inside the block are literal content: a heading-like comment, a
+    field-like line or a quoted marker inside a fence is never mistaken for
+    structure, so a checkpoint may quote command output safely. A repeated field
+    label is refused rather than silently resolved last-wins, matching the
+    strictness this bridge applies to duplicate keys on the wire.
+
+    `fields` joins each label's continuation lines for whole-value comparisons;
+    `segments` keeps them split per line or list item, so an acknowledgement must
+    be recorded in one place instead of assembled from unrelated decisions.
     """
     lines = text.splitlines()
     starts = [number for number, line in enumerate(lines) if line.strip() == HEADING]
@@ -192,13 +235,20 @@ def parse_block(text: str, note: str = "") -> tuple:
                           f"the owning record has {len(starts)} '{HEADING}' blocks; exactly one is "
                           "authoritative, so reconcile them before returning" + note)
     start = starts[0]
-    end = len(lines)
-    for number in range(start + 1, len(lines)):
-        if ATX_HEADING.match(lines[number]):
-            end = number
-            break
-    fields, marker, block, label = {}, None, [], None
-    for line in lines[start + 1:end]:
+    fields, raw, marker, block, label, fence = {}, {}, None, [], None, None
+    for line in lines[start + 1:]:
+        mark = fence_mark(line)
+        if fence is not None:  # inside a fence every line is literal content
+            block.append(line)
+            if mark is not None and mark[0] == fence[0] and mark[1] >= fence[1] and not mark[2]:
+                fence = None
+            continue
+        if mark is not None:
+            fence, label = mark, None
+            block.append(line)
+            continue
+        if ATX_HEADING.match(line):
+            break  # the next section of any level ends this block
         block.append(line)
         if line.startswith(MARKER):
             marker = line[len(MARKER):].strip()
@@ -208,6 +258,7 @@ def parse_block(text: str, note: str = "") -> tuple:
             continue
         if line[:1].isspace() and label:  # a continuation of the previous field
             fields[label] = f"{fields[label]} {line.strip()}"
+            raw[label].append(line)
             continue
         name, separator, value = line.partition(":")
         if separator and name.strip():
@@ -217,9 +268,11 @@ def parse_block(text: str, note: str = "") -> tuple:
                                   f"the current-advance block repeats the field {label!r}; one "
                                   "field cannot carry two values" + note)
             fields[label] = value.strip()
+            raw[label] = [value]
         else:
             label = None
-    return fields, marker, "\n".join(block)
+    segments = {name: field_segments(values) for name, values in raw.items()}
+    return fields, segments, marker, "\n".join(block)
 
 
 def temporaries_note(invocation: dict) -> str:
@@ -232,26 +285,35 @@ def temporaries_note(invocation: dict) -> str:
             "checkpoint from observed facts instead of from a candidate.")
 
 
-def acknowledges(fields: dict, answer: dict) -> bool:
-    """True when a decision field records this answer's question ID and its source.
+def acknowledges(segments: dict, answer: dict) -> bool:
+    """True when one decision segment records this answer's ID, text and source.
 
-    The ID must appear as a delimited token inside the block's decision field,
-    never merely somewhere in the block: the block already carries the run and
-    invocation UUIDs, the checkpoint ID and the marker, so a bare substring test
-    lets a short question ID match incidentally inside them, and lets a block that
-    only re-states the still-open question pass as an acknowledgement. Requiring
-    the supplied source alongside the ID separates "answered, from this source"
-    from "asked". The runner clears pending answers on any accepted result and
-    parses no Markdown, so this is the sole enforcement of the rule that a failed
-    process must never lose or silently consume a supplied answer.
+    All three must occur together in a single line or list item of the
+    `Decisions`/`Answers` field. Adjacency is what makes the match evidence of
+    recording rather than incidental co-occurrence: sources used here are short
+    English words like `caller` or `operator` that recur naturally in decision
+    prose, so a field merely saying "Q1 is a known caller-visible issue, still
+    pending review" names an ID and a source while recording no answer at all.
+    Searching the whole block, or the whole joined field, would also let one
+    decision borrow another's wording. The ID is matched as a delimited token
+    because the block carries UUIDs a short ID can hide inside.
+
+    The runner clears pending answers on any accepted result and parses no
+    Markdown, so this is the sole enforcement of the rule that a failed process
+    must never lose or silently consume a supplied answer.
     """
     identifier = str(answer.get("id", "")).strip()
     source = str(answer.get("source", "")).strip()
-    value = " ".join(fields[name] for name in ACKNOWLEDGED_FIELDS if name in fields)
-    if not identifier or not source or not value:
+    text = str(answer.get("answer", "")).strip()
+    if not identifier or not source or not text:
         return False
     token = re.compile(rf"(?<![0-9A-Za-z_-]){re.escape(identifier)}(?![0-9A-Za-z_-])")
-    return bool(token.search(value)) and source.casefold() in value.casefold()
+    for name in ACKNOWLEDGED_FIELDS:
+        for segment in segments.get(name, ()):
+            folded = segment.casefold()
+            if token.search(segment) and source.casefold() in folded and text.casefold() in folded:
+                return True
+    return False
 
 
 def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
@@ -265,7 +327,7 @@ def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
         text = record.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise refusal(f"the owning record is not UTF-8: {exc}") from None
-    fields, marker, _ = parse_block(text, note)
+    fields, segments, marker, _ = parse_block(text, note)
     if marker is None:
         raise refusal("the current-advance block has no matching completion marker of its own; an "
                       "incomplete block cannot produce a valid result, and the last complete "
@@ -293,13 +355,14 @@ def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
         raise refusal(f"the returned checkpoint {wanted!r} is not the one read back from the "
                       f"record ({fields['checkpoint']!r}).")
     unacknowledged = [str(answer.get("id")) for answer in invocation["answers"]
-                      if not (isinstance(answer, dict) and acknowledges(fields, answer))]
+                      if not (isinstance(answer, dict) and acknowledges(segments, answer))]
     if unacknowledged:
         raise refusal("the returned checkpoint does not acknowledge the supplied answer(s) "
                       f"{', '.join(unacknowledged)} in a "
-                      f"{' or '.join(ACKNOWLEDGED_FIELDS)} field; record each question ID together "
-                      "with the answer and its supplied source, so no supplied answer is silently "
-                      "consumed. Re-stating the open question is not an acknowledgement.")
+                      f"{' or '.join(ACKNOWLEDGED_FIELDS)} field; record the question ID, the "
+                      "answer text and its supplied source together in one line or list item, so "
+                      "no supplied answer is silently consumed. Re-stating the open question, or "
+                      "naming the ID and source without the answer, is not an acknowledgement.")
     return fields["checkpoint"]
 
 

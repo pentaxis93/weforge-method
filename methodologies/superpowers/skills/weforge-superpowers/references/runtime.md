@@ -96,9 +96,12 @@ returned checkpoint can be associated with exactly one invocation:
 
 The block ends at its own matching `Checkpoint complete: <checkpoint-id>` line,
 and at the next ATX heading of any level. A marker or a field line in a later
-section therefore never completes or overrides this block, and the block itself
-must contain no example marker line. Each field label may appear only once: a
-repeated label is refused rather than resolved last-wins.
+section therefore never completes or overrides this block. Fenced code spans
+inside the block (opened by three backticks or three tildes) are literal content:
+a heading-like comment, a field-like line or a quoted marker inside a fence is
+never mistaken for structure, so a checkpoint may quote command output safely.
+Outside a fence the block must contain no example marker line. Each field label
+may appear only once: a repeated label is refused rather than resolved last-wins.
 
 ## The bridge
 
@@ -154,13 +157,18 @@ produce a valid result:
 
 Supplied answers are preserved until a valid associated checkpoint acknowledges
 them. Acknowledgement is checked in the block's `Decisions` (or `Answers`) field,
-which must name the question ID as a whole token **and** carry the answer's
-supplied source text. Re-stating the still-open question there is not an
-acknowledgement, and naming the ID elsewhere in the block does not count. Once
-the runner accepts a result it clears that run's pending answers, and it parses
-no Markdown, so this checkpoint field is the only place the answer is durably
-recorded: a failed process must never silently consume one. `await-decision`
-carries its saved questions in both the record and the submitted result.
+and **one line or list item** there must carry all three of: the question ID as a
+whole token, the answer's own text, and its supplied source. Write them together:
+
+    Decisions: Q1 answered: keep the existing plain output format (source: caller)
+
+Spreading them across separate decisions does not count, because one decision
+must not borrow another's wording. Neither does re-stating the still-open
+question, nor naming the ID and source without the answer. Once the runner
+accepts a result it clears that run's pending answers, and it parses no Markdown,
+so this checkpoint field is the only place the answer is durably recorded: a
+failed process must never silently consume one. `await-decision` carries its
+saved questions in both the record and the submitted result.
 
 Submitting is association, not authentication, and it is not success: the runner
 re-validates the result after the process group ends. A record changed after the

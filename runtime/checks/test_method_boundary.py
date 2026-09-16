@@ -90,13 +90,15 @@ RETURN_OPTIONS = [("--disposition", "continue"), ("--reason", "Plan recorded"),
                   ("--next-action", "Implement HELP-1"), ("--checkpoint", "{checkpoint}")]
 
 
-def record_text(*, marker="{checkpoint}", heading="### Current advance", tail="", **fields):
+def record_text(*, marker="{checkpoint}", heading="### Current advance", tail="", extra=(),
+                **fields):
     """An owning record whose current-advance block carries the given fields."""
     lines = ["# Work", "", heading]
     for label in FIELDS:
         value = fields.get(label.lower().replace(" ", "_"))
         if value is not None:
             lines.append(f"{label}: {value}")
+    lines.extend(extra)
     if marker is not None:
         lines.append(f"Checkpoint complete: {marker}")
     return "\n".join([*lines, "", tail, ""])
@@ -187,6 +189,19 @@ class SubmissionTests(BoundaryCase):
         status = self.status()
         self.assertEqual(status["execution_status"], "returned")
         self.assertEqual(status["checkpoint"]["id"], self.checkpoint_id())
+
+    def test_a_fenced_heading_comment_does_not_end_the_block(self):
+        """Quoted command output inside the block is literal content, not a new section."""
+        fenced = ["Check output:", "```bash", "# Validated 8 skill definitions",
+                  "python3 methodologies/superpowers/checks/check.py", "```"]
+        code, doc = self.advance(
+            {"log": self.log_path(), "record_text": complete(extra=fenced),
+             "options": [("--disposition", "fulfilled"), ("--reason", "Endpoint verified"),
+                         ("--next-action", "No further advance"),
+                         ("--checkpoint", "{checkpoint}")]})
+        log = self.bridge_log()
+        self.assertEqual(log["returncode"], 0, log["stderr"])
+        self.assertEqual(doc["disposition"], "fulfilled")
 
     def test_verify_reports_the_live_invocation(self):
         plan = {"log": self.log_path(), "op": "verify", "exit": 7}
@@ -348,6 +363,32 @@ class DecisionTests(BoundaryCase):
         self.drive("resume", *self.identity_args(), "--answers", self.answers_file(),
                    plans=[{"log": self.log_path("two"),
                            "record_text": complete(decisions="Q1 saved"),
+                           "options": RETURN_OPTIONS}])
+        log = self.bridge_log("two")
+        self.assertNotEqual(log["returncode"], 0, log["stdout"])
+        self.assertRegex(log["stderr"], "Q1")
+
+    def test_incidental_co_occurrence_does_not_acknowledge_the_answer(self):
+        """An ID and a source in prose, recording no answer, is not an acknowledgement."""
+        self.advance(self.await_decision("one"))
+        self.drive("resume", *self.identity_args(), "--answers", self.answers_file(),
+                   plans=[{"log": self.log_path("two"),
+                           "record_text": complete(
+                               decisions="Q1 is a known caller-visible issue, still pending "
+                                         "review."),
+                           "options": RETURN_OPTIONS}])
+        log = self.bridge_log("two")
+        self.assertNotEqual(log["returncode"], 0, log["stdout"])
+        self.assertRegex(log["stderr"], "Q1")
+
+    def test_one_decision_cannot_borrow_another_decisions_wording(self):
+        """The answer must be recorded in the answered question's own list item."""
+        self.advance(self.await_decision("one"))
+        decisions = ("\n  - Q1 still pending review"
+                     "\n  - Q9 answered: keep the existing plain output format (source: caller)")
+        self.drive("resume", *self.identity_args(), "--answers", self.answers_file(),
+                   plans=[{"log": self.log_path("two"),
+                           "record_text": complete(decisions=decisions),
                            "options": RETURN_OPTIONS}])
         log = self.bridge_log("two")
         self.assertNotEqual(log["returncode"], 0, log["stdout"])

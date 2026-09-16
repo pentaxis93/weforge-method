@@ -30,16 +30,13 @@ tasks; the roadmap records their current checkpoint.
   the [skill-profile procedure](#existing-skill-profile-procedure) for both Babbie
   profiles. That release placed skills and their supporting references only; it
   did not install `bin/weforge-run`, `runtime/` or the lifecycle adapters.
-- **WM-7:** source `49843e5` (patch `e77a3b3`) declares an installable
-  [runtime distribution](../runtime/distribution.json), and Babbie `824bf02`
-  (patch `7c9dc6e`) pins it and adds `host method` to place it with the skills;
-  both are integrated, not installed. Delivery follows the
-  [runtime delivery procedure](#runtime-delivery-procedure) and
-  [installed qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7).
-  Until the roadmap records separate source, consumer, installed distribution and
-  fixture shipping receipts, WM-7 is neither delivered nor qualified; installed
-  qualification remains pending. WM-8's skill placement receipts cannot satisfy
-  that lifecycle acceptance.
+- **WM-7:** delivered on 2026-09-16. Source `49843e5` (patch `e77a3b3`)
+  declares the [runtime distribution](../runtime/distribution.json); Babbie
+  `824bf02` (patch `7c9dc6e`) pins it and `host method` placed it with the skills
+  in the controller profile. The roadmap records the separate source, consumer,
+  installed distribution and fixture shipping receipts and the
+  [installed qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7)
+  limits. WM-8's skill placement receipts did not substitute for that evidence.
 
 Preserve the bridge's existing payload and interface, the sequential path and
 independently installed upstream Superpowers. Do not silently expand permissions

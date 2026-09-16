@@ -314,8 +314,9 @@ unverified.
 
 ## Installed lifecycle qualification (WM-7)
 
-This section describes the method for qualifying the placed distribution; it
-records no result. It runs only after the
+This section describes the method for qualifying the placed distribution; the
+[installed evidence index](#installed-evidence-index) lists its executed cases.
+It runs only after the
 [runtime delivery procedure](../../docs/delivery.md#runtime-delivery-procedure)
 has placed and read back the pinned revision, within supplied delivery authority.
 Every session uses the installed `weforge-run` and profile skills, never a source
@@ -380,17 +381,21 @@ existing mechanical tests.
 ### Installed evidence index
 
 Directories follow the [evidence index](#evidence-index) conventions under
-`.superpowers/sdd/WM-7/qualification/installed/`. No row has been executed.
+`.superpowers/sdd/WM-7/qualification/installed/` (local, untracked). Executed on
+2026-09-16 against revision `49843e5`; each directory has a `SUMMARY.md`. The
+[roadmap](../../docs/roadmap.md#wm-7-delivery-and-installed-qualification-2026-09-16)
+records the receipts and limits.
 
 | Case | Directory | What it must establish | Status |
 |---|---|---|---|
-| Placement readback | `placement/` | Emitted JSON, installed bytes/modes, command real path, skills, repeat `changed: false`, before/after fingerprints and controller identity | pending, not executed |
-| Fresh discovery | `discovery-codex/`, `discovery-claude/` | Installed skills and command discovered; policy and upstream skill loaded through the supported resolver; installed execution without a source checkout | pending, not executed |
-| Codex U1 with cold resume | `journey/u1-codex/` | U1 lifecycle, saved decision answered by ID on cold resume, integration commit | pending, not executed |
-| Harness switch | `journey/switch/` | `resume --execution` to Claude with the inter-unit answer by ID; U1 effects not repeated | pending, not executed |
-| Claude U2 and delivery | `journey/u2-claude/` | U2 lifecycle; delivery-decision resume with a different supplied Claude model; target hash; delivery not repeated | pending, not executed |
-| Missing prerequisite | `gaps/blocked/` | `blocked` with no further launch | pending, not executed |
-| Front-end kill | `gaps/front-end-kill/` | Supervisor retains ownership; later inspectable return | pending, not executed |
-| Failed reconciliation | `gaps/failed-reconciliation/` | Exit 5; no recursive recovery | pending, not executed |
-| Lost delivery receipt | `gaps/lost-receipt/` | Target bytes inspected and effect recorded; nothing copied again | pending, not executed |
-| Review and assessment | `review/` | Independent fixture review and lifecycle-trace assessment, with provenance | pending, not executed |
+| Placement readback | `placement/` | Emitted JSON, installed bytes/modes, command real path, skills, repeat `changed: false`, before/after fingerprints and controller identity | passed |
+| Fresh discovery | `discovery-codex/`, `discovery-claude/` | Installed skills and command discovered; policy and upstream skill loaded through the supported resolver; installed execution without a source checkout | passed |
+| Codex U1 with cold resume | `journey/` (run `bfec887a`, invocations `555768aa`–`a29b6f85`) | U1 lifecycle, saved decision answered by ID on cold resume, integration commit | passed |
+| Harness switch | `journey/` (`856222bb`) | `resume --execution` to Claude with the inter-unit answer by ID; U1 effects not repeated | passed |
+| Claude U2 and delivery | `journey/` (`856222bb`–`987d10c0`), `claude-planning-exhaustion/` | U2 lifecycle; delivery-decision resume with a different supplied Claude model; target hash; delivery not repeated | passed with qualifications (journey U2 planning combined with implementation; separate Claude planning shown in the focused trial) |
+| New run after exhaustion | `claude-planning-exhaustion/` | Endpoint preserved and consumed allowance reported by a new start | passed |
+| Missing prerequisite | `gaps/blocked/` | `blocked` with no further launch | passed |
+| Front-end kill | `gaps/front-end-kill/` | Supervisor retains ownership; later inspectable return | passed |
+| Failed reconciliation | `gaps/failed-reconciliation/` | Exit 5; no recursive recovery | passed |
+| Lost delivery receipt | `gaps/lost-receipt/` | Target bytes inspected and effect recorded; nothing copied again | passed |
+| Review and assessment | `review/` | Independent fixture review and lifecycle-trace assessment, with provenance | passed with qualifications; dispositions in `review/DISPOSITIONS.md` |

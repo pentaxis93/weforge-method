@@ -46,9 +46,10 @@ remain subordinate.
 - Accepted order, 2026-09-16: **WM-6 integrated → implement and deliver
   WM-8's revised skills → proceed with WM-7**. WM-7 retains the complete installed
   runtime, both adapters and multi-unit delivery lifecycle. Its source and consumer
-  contributions are **integrated** (method `49843e5`, patch `e77a3b3`; Babbie
-  `824bf02`, patch `7c9dc6e`), not installed, delivered or qualified; see the
-  [checkpoint](#wm-7-implementation-checkpoint-2026-09-16). The intermediate
+  contributions are integrated (method `49843e5`, patch `e77a3b3`; Babbie
+  `824bf02`, patch `7c9dc6e`) and **WM-7 is delivered** to both Orca profiles
+  with installed lifecycle qualification, with limits; see the
+  [delivery checkpoint](#wm-7-delivery-and-installed-qualification-2026-09-16). The intermediate
   skills release uses
   the [existing delivery procedure](delivery.md#existing-skill-profile-procedure).
 - Previous fulfilled request, 2026-09-16: strengthen WM-8 planning, execution/review and
@@ -60,15 +61,21 @@ remain subordinate.
   recorded, without implementation.
 - Previous request, 2026-09-16: `/orchestrate WM-7` implemented and reviewed the
   source and candidate consumer changes without integration.
-- Current request, 2026-09-16: bare Claude `/converge WM-7`, whose direct invocation
+- Previous request, 2026-09-16: bare Claude `/converge WM-7`, whose direct invocation
   sets the endpoint to verified integration of both contributions, including
   merge and cleanup of owned integrated work. It grants no delivery authority.
   Standalone sequential use: no runtime participation directory existed.
   Result: endpoint reached; see the
   [checkpoint](#wm-7-implementation-checkpoint-2026-09-16).
-- Next action: `/ship WM-7` (Claude) or `$ship WM-7` (Codex) to Babbie's Orca
-  profiles through the [runtime delivery procedure](delivery.md#runtime-delivery-procedure)
-  and installed lifecycle qualification; it requires supplied delivery authority.
+- Current request, 2026-09-16: Claude `/ship WM-7`, whose invocation authorizes
+  delivery to the established target (Babbie's Orca profiles) through the
+  [runtime delivery procedure](delivery.md#runtime-delivery-procedure), including
+  its SSH `host method` placement and installed qualification. Standalone
+  sequential use: no runtime participation directory existed in this worktree.
+  Result: delivered and qualified with limits; see the
+  [delivery checkpoint](#wm-7-delivery-and-installed-qualification-2026-09-16).
+- Next action: Claude `/progress` or Codex `$progress`. WM-5 through WM-8 are
+  delivered; any further outcome of the unified design needs a new scope.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -122,7 +129,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivered in WM-8; installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
-| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | integrated: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`) pinning it; not installed or qualified | installed placement and lifecycle qualification pending (delivery authority) | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
+| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint
@@ -264,11 +271,11 @@ did not refresh remote acceptance, host contents or CLI qualification.
 checkpoint changes no Babbie or runtime code; their suites and live lifecycle
 qualification were not rerun.
 
-**State and next action.** The source and consumer contributions are integrated,
-as recorded in the [checkpoint](#wm-7-implementation-checkpoint-2026-09-16);
-the installed parts of acceptance conditions 1–4 remain unmet. No consequential
-intent decision is outstanding. Next: `/ship WM-7` or `$ship WM-7` under supplied
-delivery authority, preserving the selected consumer outcome and ID.
+**State and next action.** Integrated as recorded in the
+[implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16) and
+delivered with installed qualification as recorded in the
+[delivery checkpoint](#wm-7-delivery-and-installed-qualification-2026-09-16),
+which maps acceptance conditions 1–5 to evidence and limits.
 
 ### WM-7 planning checkpoint, 2026-09-16
 
@@ -408,10 +415,70 @@ launch. New skill text has not been assessed by a live coordinator.
 **Unmet acceptance.** Live `host method` placement/readback, fresh-session
 installed discovery, the two-unit shipping journey with Codex/Claude handoff and
 model replacement, and installed trials for the three WM-6 real-coordinator gaps
-and lost delivery receipt. WM-7 is integrated, not installed, delivered or qualified.
+and lost delivery receipt. At that checkpoint WM-7 was integrated, not installed,
+delivered or qualified.
 
-Next action: `/ship WM-7` (Claude) or `$ship WM-7` (Codex) under supplied delivery
-authority, following the [runtime delivery procedure](delivery.md#runtime-delivery-procedure).
+Next action at that checkpoint: `/ship WM-7` or `$ship WM-7`, since performed; see
+the [delivery checkpoint](#wm-7-delivery-and-installed-qualification-2026-09-16).
+
+### WM-7 delivery and installed qualification, 2026-09-16
+
+Claude `/ship WM-7` followed the [runtime delivery procedure](delivery.md#runtime-delivery-procedure)
+under the project policy, standalone and sequential. It did not activate, restart
+or rebuild the controller. Evidence is local and untracked under
+`.superpowers/sdd/WM-7/qualification/installed/`, each case with a `SUMMARY.md`,
+indexed in [installed qualification](../runtime/checks/qualification.md#installed-evidence-index).
+
+**Release.** Units: WM-7 (with the WM-5/WM-6 runtime it installs). Placed revision
+`49843e5e8d5a56eb54b48c9dc476fbe880fc41ff`; target: Babbie's controller profile
+(`/var/mnt/stores/orca/controller-profile`, mounted in Orca at `/var/lib/orca`),
+both Claude Code and Codex.
+
+| Receipt | Evidence |
+|---|---|
+| Source acceptance | Method `main` = `rad/main` `419afd1` (`49843e5..419afd1` is record-only). Method check (8 definitions, 76 links, 4 policy payload files, Codex harness/resolver, 14 distribution files) and 316 runtime tests OK (`placement/source-checks.txt`). |
+| Consumer pin and integration | Babbie `main` = `rad/main` `824bf02`, `vendor/weforge-method` clean at `49843e5`; `tests/run -q` 129 passed with every health-render fixture. `git submodule status` still shows `-`; `host method`'s gitlink/HEAD/clean checks passed. |
+| Installed distribution | `ssh babbie-host '… recipes/orca/p93-orca host method --json'`: `changed: true`, distribution `…/.local/share/weforge-method/49843e5…`, commandTarget `../share/weforge-method/49843e5…/bin/weforge-run`, 9 skills. Readback: 61 placements byte- and exec-bit-exact against `git ls-tree 49843e5` (30 distribution files; 15 skill files in each harness, no extras); command real path is the revision's `bin/weforge-run`. Repeat: `changed: false`. Before/after fingerprints: unrelated skills, 873 upstream plugin files, controller image `d991ad71…`, start 2026-09-11 15:07:11 UTC, PID 420360 and unit sha256 `1ffa268e…` unchanged; only the new revision directory and link differ. |
+| Fresh discovery | Fresh `claude --print` (Sonnet 5, served `claude-sonnet-5`) and `codex exec` (`gpt-5.6-sol`, served unverifiable) in a disposable project selecting the integration, `PYTHONPATH` unset: all 9 skills discovered; policy loaded from the installed profile; upstream brainstorming loaded natively (Claude plugin) and through the installed `codex-worker` resolver (Codex); installed `weforge-run` on `PATH`, `inspect` and `--help` run. |
+| Fixture shipping | Two-unit `tally` fixture, run `bfec887a`, one reusable objective request (identical request fields in all invocations): Codex `gpt-5.6-sol` (`danger-full-access`/`never`) saved `Q-U1-FORMAT`, cold-resumed with the answer and advanced through U1 planning, implementation, native-subagent task and final review and integration in 4 automatic `continue` advances, then saved `Q-U2-SUMMARY`. `resume --execution` switched to Claude `claude-opus-5` with that answer: U2 implemented, subagent-reviewed and integrated without repeating U1; saved `Q-RELEASE-LABEL`. Cold resume with a different model, `claude-sonnet-5`, delivered `tally-0.1.0.py` whose sha256 `060a5938…` equals `main:tally.py`, `fulfilled` after 8 invocations. A new run on the finished objective returned `fulfilled` in 1 launch with the target inode/mtime unchanged. |
+| WM-6 gaps | Real Claude coordinators on the installed runner: missing prerequisite → `blocked`, 1 launch; SIGKILL of the front-end only → supervisor kept ownership, later `returned`/`fulfilled`; `Read`-only coordinator → failed advance plus one failed reconciliation, exit 5, 2 launches; coordinator group killed after an external copy → the single reconciliation read the target hash back, recorded the effect and returned `fulfilled` with the target untouched. |
+| Review | Independent Claude Opus subagent review of the fixture contributions and lifecycle trace: both pass with qualifications (`review/`). Its Important findings were resolved: Codex review session rollouts archived; a focused Claude trial (`claude-planning-exhaustion/`) planned U2 as a separate advance after loading plan-work and demonstrated exhaustion (exit 4) followed by a new start that preserved the endpoint, reported fresh allowance and advanced without re-planning. |
+
+**Acceptance.** (1) Integrated contributions, installed runtime and skills,
+fresh-session discovery, self-resolving installed execution, byte/mode readback,
+unchanged repeat and preserved unrelated/upstream content: met. (2) Multi-unit
+journey to verified delivery with real continuation, both backends, cold resume,
+harness switch and model replacement: met with the limits below. (3) Changed
+continuation/installation behavior covered by the WM-7 suites and installed
+trials; the three real-coordinator gaps and the lost receipt closed as above.
+(4) Executed permission evidence from the implementation checkpoint is retained;
+both harnesses completed the lifecycle under the explicitly supplied settings
+recorded here. (5) Method, runtime and Babbie checks pass on the integrated
+targets; independent review is recorded.
+
+**Qualification limits.** One disposable fixture, one run of each trial; live
+model behavior is not reproducible. Codex served models are unverifiable; Claude
+`reported_model` matched each request. Ambient Claude/Codex hooks and MCP servers
+were not narrowed (no MCP tool use observed). Codex ran under
+`danger-full-access` because fixture integration writes Git metadata; the
+`workspace-write` with `network_access` return remains the implementation-stage
+bridge trial only. Coordinator step size varies: Claude Opus combined U2
+planning with implementation in the journey (separate planning shown only in the
+focused trial) and Codex spent an advance only saving a question. Minor contract
+deviations observed: a delivery advance verified liveness after its copy and
+briefly placed then removed a sample in the target; coordinators located the
+bridge by filesystem search; the repeat-run checkpoint was edited in place with
+`Predecessor: none` and left uncommitted; stray temporary and `questions.json`
+files. The Codex U1 final reviewer ran on `gpt-6-astra`, per the installed
+orchestrate model table, against the operator's cost preference; reviewer models
+are not recorded in fixture checkpoints. The lost-receipt `blocked` branch without
+an observable readback was not exercised live. Implementation-checkpoint limits
+(unresolved declined attempts, writable revision trees, `runtime/README.md`
+non-payload links, omitted Codex `network_access`) remain. These feed the
+deferred methodology upgrade; none is a delivery blocker.
+
+**State and next action.** WM-7 is delivered and installed-qualified with the
+limits above. Next: Claude `/progress` or Codex `$progress`.
 
 ### Selected unit: WM-8 — revised skills before runtime delivery
 

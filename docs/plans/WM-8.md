@@ -28,13 +28,14 @@ submodule and skill-profile placement procedure. No new runtime or test framewor
 The [WM-8 selection](../roadmap.md#selected-unit-wm-8--revised-skills-before-runtime-delivery)
 owns acceptance; [delivery](../delivery.md) owns the target procedure.
 
-**Status, 2026-09-16:** Tasks 1–3 supplied the existing implementation and
-qualification (`73955db..fdbddf2`). The caller has extended WM-8 to correct
-planning and verification proportionality and carry the accepted contribution
-through verified installation in both Orca skill profiles. Corrections at `bb8fdd9` and
-focused qualification are accepted (3 PASS / 1 PARTIAL, with documented compliance
-limits); source integration and delivery remain pending. The [owning checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16)
-preserves earlier evidence and its corrected assessment.
+**Status, 2026-09-16:** Complete through verified installation in both Orca skill
+profiles. Source `8de3df2` (Radicle patch `be1168f`) and Babbie consumer `5fb057c`
+(patch `9e5b84a`) are integrated. Both profiles match all 15 declared files and
+modes; repeat placement is unchanged, unrelated/upstream content is preserved,
+and fresh Codex/Claude discovery and policy loading succeeded. The
+[owning receipt](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16) records
+source/review/check evidence and limits, including the controller's PARTIAL
+behavioral result and Codex's explicit-load workaround. WM-7 remains deferred.
 
 ## Required outcomes and constraints
 
@@ -275,17 +276,15 @@ its checkout; source tests cannot substitute for that suite or target readback.
    fixed-assignment behavior and other named observations.
 2. **Done:** `/orchestrate WM-8` implemented Tasks 1–3 and stopped at the
    implementation checkpoint; it granted no later endpoint.
-3. **After the corrections and focused qualification:** `$converge WM-8` prepares/reviews the whole contribution
-   and verifies source integration. Preserve valid coverage, and review newly
-   uncovered substance and interactions. Record target commit and publication
-   readback in the owning roadmap.
-4. **After source acceptance, under delivery authority:** `$ship Babbie` follows
-   [the existing skill-profile procedure](../delivery.md#existing-skill-profile-procedure):
-   update the consumer gitlink to the accepted source, run Babbie's `tests/run`,
-   review/integrate the consumer change, place the declared skills, compare both
-   profiles and modes, repeat for `changed: false`, check unrelated/upstream
-   preservation, then verify discovery in fresh sessions of both harnesses.
-   Record source pin, consumer integration, actual readback and remaining limits.
+3. **Done:** `$converge WM-8` prepared/reviewed the whole contribution and
+   verified source integration at `8de3df2` through patch `be1168f`, preserving
+   valid coverage and recording the target and publication readback.
+4. **Done under supplied delivery authority:** `$ship Babbie` followed
+   [the existing skill-profile procedure](../delivery.md#existing-skill-profile-procedure).
+   Consumer `5fb057c` is reviewed/integrated, its required suite passes, both
+   profiles match bytes/modes, repeat placement is unchanged, unrelated/upstream
+   content is preserved and fresh Codex/Claude policy loading is verified. The
+   owning roadmap records exact identities, readback and remaining limits.
 5. **Only after WM-8 delivery:** select/decompose WM-7's complete installed-runtime
    work through `$scope WM-7`. Do not mark runtime delivery from the skills receipt.
 
@@ -302,5 +301,5 @@ are separated from revisable wording/layout choices. No consequential planning
 question remained at planning time. Implementation, trials and review results are
 recorded in the [WM-8 implementation checkpoint](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16).
 
-Immediate next action: `$converge WM-8` to integrate accepted source, then
-continue through the authorized Babbie integration and profile delivery.
+The requested endpoint is fulfilled. Next: `$progress` (Codex) or `/progress`
+(Claude) for read-only inspection; WM-7 needs separate selection.

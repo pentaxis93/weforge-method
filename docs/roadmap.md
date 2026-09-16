@@ -36,10 +36,11 @@ remain subordinate.
   `55b4694`, with verified integration on 2026-09-16. It is not installed or
   delivered. See the [integration checkpoint](#wm-6-implementation-checkpoint-2026-09-16)
   and [plan](plans/WM-6.md).
-- Checkpoint: WM-8 corrections at `bb8fdd9` are qualified and independently
-  accepted on `workflow`, extending the existing `73955db..fdbddf2` implementation.
-  Source integration and profile delivery are pending. See the
-  [implementation checkpoint](#wm-8-implementation-checkpoint-2026-09-16),
+- Checkpoint: **WM-8 delivered** to both Orca skill profiles on 2026-09-16.
+  Source `8de3df2` (patch `be1168f`) and Babbie `5fb057c` (patch `9e5b84a`)
+  are integrated. Payload bytes/modes, repeat placement, preservation and fresh
+  Codex/Claude policy loading are verified. See the
+  [delivery receipt](#wm-8-implementation-checkpoint-2026-09-16),
   [selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery) and
   [plan](plans/WM-8.md).
 - Accepted order, 2026-09-16: **WM-6 integrated → implement and deliver
@@ -52,8 +53,8 @@ remain subordinate.
   cases; integrate source and Babbie's pin and verify live installation in both
   Orca profiles. This authorizes the established Radicle and SSH delivery steps.
   WM-7 runtime delivery and broader methodology redesign remain deferred.
-- Next action: integrate accepted WM-8 source with `$converge WM-8`, then
-  deliver through [the existing procedure](delivery.md) under the supplied authority.
+- Requested endpoint: fulfilled. Next action: `$progress` (Codex) or `/progress`
+  (Claude) for read-only inspection. WM-7 remains future selection, not started.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -104,10 +105,10 @@ historical units, with their IDs, plans and evidence preserved below.
 
 | ID | Useful outcome | Dependencies | Stage | Blocker | Supporting scope |
 |---|---|---|---|---|---|
-| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivery in WM-8 and installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
+| WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivered in WM-8; installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
-| WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | corrections at `bb8fdd9` qualified and accepted; not integrated or delivered | source integration next | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
-| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | future; needs selection/decomposition after WM-8 delivery | WM-8 delivery and remaining installed-lifecycle work | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
+| WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
+| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | future; needs selection/decomposition after WM-8 delivery | selection/decomposition and remaining installed-lifecycle work | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint
@@ -214,7 +215,7 @@ this unit silently.
 
 ### WM-8 implementation checkpoint, 2026-09-16
 
-**Implementation and corrections accepted; not integrated or delivered.**
+**Delivered to both Orca profiles; requested endpoint fulfilled.**
 `/orchestrate WM-8` executed the
 [plan](plans/WM-8.md) on `workflow` from `73955db` (clean, equal to `main` and
 `rad/main`). Skill authoring and trial-driven repairs used `gpt-6-astra`/high Codex
@@ -242,7 +243,8 @@ review used `gpt-5.6-sol`/high or Opus actors, as the caller directed.
   `git diff --check 73955db e0584b6` clean. Runtime interfaces, checkpoint fields,
   dispositions and upstream Superpowers are unchanged.
 
-**Limits.** `228e1ec` and `8880ebd`/`126c5e4` were not behaviorally re-run. Trials
+**Earlier limits, before this continuation.** `228e1ec` and
+`8880ebd`/`126c5e4` had not been behaviorally re-run. Trials
 are single sessions in small synthetic fixtures with model-based assessment;
 candidates were loaded by absolute path, not installed discovery. The caller judged
 the campaign (every variant in both harnesses) larger than the defects required;
@@ -273,9 +275,64 @@ and captures remain in `.superpowers/sdd/WM-8/`.
 selection, plan and delivery procedure at `e9c1027`..`802fa9e`; a fresh-context
 Sol review corrected two stale WM-6 plan statements.
 
-Next: **`/converge WM-8`** (Claude) or **`$converge WM-8`** (Codex) to prepare,
-integrate the accepted contribution. Babbie skills delivery follows under the
-current request's supplied authority; WM-7 selection follows delivery.
+**Source integration, 2026-09-16.** Accepted source
+`8de3df254db3be3e26595ca3cf319a290944e95a` was published through Radicle patch and
+revision `be1168ffd663d9e9c98e500e1223f785d95b4531`. Its published diff matched
+`73955db..8de3df2`; `main` fast-forwarded without rewriting reviewed history.
+Fresh checks on the integrated checkout passed the method check, full-range diff
+check and 297 runtime tests. The canonical Radicle ref and patch read back the
+same commit and merged status. `8de3df2` changes only acceptance records after
+the independently reviewed `bb8fdd9` skills tree.
+
+**Consumer integration and placement, 2026-09-16.** Babbie
+`5fb057cb460d42a1863a100a6cc0190c779fb981` pins the source above and records the
+release note. Independent Sol/high review accepted `51777a8..5fb057c` with no
+findings, including declared-payload compatibility and the runtime exclusion.
+Radicle patch/revision `9e5b84a812528adf14ee2c76772a2d579d8ebf4e` matched the
+reviewed diff and reads back merged at that commit. Fresh integrated `tests/run -q`
+passed 118 tests and all health-render fixtures; source and consumer are clean.
+
+From integrated Babbie, the documented `host skills --json` ran through
+`ssh babbie-host`: first placement reported all nine skills and `changed: true`;
+repeat placement reported `changed: false`. All 15 declared payload files per
+profile match source bytes and modes in both `.codex/skills` and `.claude/skills`.
+All 931 unrelated skill/plugin files were preserved. Controller `MainPID=420357` and
+`ActiveEnterTimestampMonotonic=53800966461` are unchanged; no restart, activation or image rebuild was performed.
+Receipts and readback are local `.superpowers/sdd/WM-8/delivery/` evidence.
+**Fresh installed-session verification.** Claude Code 2.1.273 session
+`41089497-50bf-44e0-ab11-1ebfcf7b6e47` reported `claude-opus-5`, discovered all
+nine skills and natively invoked installed `weforge-superpowers` before
+`superpowers:brainstorming` 6.3.0. Its policy output includes the new planning
+proportionality rule and broad-design handoff to scope.
+
+Codex CLI 0.154.0 confirmation session `01a0aa9c-7138-78a1-b101-c7fe2288534a`
+requested and reported `gpt-5.6-sol`/high. It discovered all nine skills, loaded
+installed policy first, successfully validated the enabled upstream plugin through
+the installed resolver, then fully read brainstorming 6.3.0 from its installed
+path. It used the qualified explicit-load workaround; native noninteractive
+plugin injection remains unqualified. Both sessions were read-only by request
+and left source and consumer checkouts clean. Final payload/preservation readback
+still passed afterwards.
+
+One initial Codex probe (`01a0aa9a-051f-7f52-aa07-7362b334811c`) used an
+operator-selected `read-only` sandbox, whose blocked network lookup prevented
+resolver registration validation. That run loaded policy and later the cached
+upstream file, but is not credited as successful resolver validation. A direct
+resolver check succeeded, justifying the single fresh confirmation with the
+already-used `danger-full-access` qualification setting and a read-only task.
+This is a supplied test setting, not a permission default or WM-7 runtime result.
+Claude used `acceptEdits` with only Bash/Read/Glob/Grep/Skill allowed and no edits;
+resolved Claude effort is unavailable (high requested).
+
+**Completion and limits.** WM-8 is delivered. The source pin includes WM-6 code,
+but only skills and declared supporting references were placed: no executable
+runtime, lifecycle-adapter installation or multi-unit lifecycle is claimed.
+The 3 PASS / 1 PARTIAL behavioral assessment and nested-policy propagation limits
+above remain. The active method worktree is preserved. Git refused ordinary
+removal of the clean integrated Babbie worktree because it contains a submodule;
+it and `wm8-skills` were retained without forced cleanup (submodule deinitialized).
+Receipt-only updates to this owning record do not require repinning unchanged
+payloads. Next: `$progress` / `/progress`; WM-7 remains unselected future work.
 
 ### Selected unit: WM-6 — finite local automatic continuation
 

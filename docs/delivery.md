@@ -13,23 +13,27 @@ skill definitions; record source pin, consumer integration and delivery separate
 The accepted order, recorded on 2026-09-16, is **WM-6 integrated → implement and
 deliver WM-8's revised skills → proceed with WM-7**. The
 [roadmap](roadmap.md) owns current prerequisites and release evidence; the
-[WM-8 plan](plans/WM-8.md) owns the intermediate skills work. This documentation
-checkpoint performs no installation, consumer pin update or runtime change.
+[WM-8 plan](plans/WM-8.md) owns the completed intermediate skills work.
+The [WM-7 selection](roadmap.md#selected-unit-wm-7--installed-objective-lifecycle)
+now owns the remaining installed lifecycle; its next action is `$plan-work WM-7`
+or `/plan-work WM-7`. Scope performs no installation, consumer pin update or
+runtime change.
 
 - **WM-6:** the source-local runner, adapters and method boundary are integrated
   at `8d8c3a7` through Radicle patch `55b4694`, with their documented qualifications.
   WM-8's implementation prerequisite is satisfied. WM-6 is not installed or
   delivered.
-- **WM-8:** integrate the revised skills, then deliver their declared payloads
-  to both Babbie skill profiles using the existing procedure below. The selected
+- **WM-8:** delivered on 2026-09-16, with source `8de3df2` and Babbie `5fb057c`;
+  the roadmap records target readback and qualification limits. Delivery used
+  the existing procedure below for both Babbie skill profiles. The selected
   source pin includes integrated WM-6, but this release places skills and their
   supporting references only; it does not install `bin/weforge-run`, `runtime/`
   or the lifecycle adapters. Preserve the bridge's existing payload and interface,
   the sequential path and independently installed upstream Superpowers. Verify
   source/consumer acceptance, payload readback, idempotence, preservation and
   fresh-session skill discovery before recording WM-8 shipped.
-- **WM-7:** after WM-8 delivery, select/decompose the remaining complete installed
-  runtime outcome. Extend Babbie's installation mechanics and this procedure for
+- **WM-7:** selected after WM-8 delivery; detailed planning remains. Extend
+  Babbie's installation mechanics and this procedure for
   the executable and both adapters, qualify their permission/capability limits,
   and demonstrate a multi-unit journey through verified shipping with fresh
   contexts, model replacement and a same-checkout handoff between harnesses.

@@ -621,7 +621,8 @@ Preserved qualifications and dispositions:
   findings remain enumerated in the roadmap. No new platform qualification,
   Babbie check, pin update or installation is claimed here.
 
-Next: **`$orchestrate WM-8`** (Codex) or **`/orchestrate WM-8`** (Claude).
-[WM-8's revised skills](WM-8.md) have their integration prerequisite satisfied;
-implementation and delivery remain unstarted. WM-7's full installed lifecycle
-follows WM-8 delivery.
+Subsequent state, 2026-09-16: [WM-8's revised skills](WM-8.md) are delivered.
+The subsequent `$scope WM-7` request selected the remaining installed lifecycle
+in the [owning roadmap](../roadmap.md#selected-unit-wm-7--installed-objective-lifecycle).
+Next: **`$plan-work WM-7`** (Codex) or **`/plan-work WM-7`** (Claude).
+WM-6's qualification limits and deferred findings above remain planning inputs.

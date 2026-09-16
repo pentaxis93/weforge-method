@@ -35,7 +35,9 @@ modes; repeat placement is unchanged, unrelated/upstream content is preserved,
 and fresh Codex/Claude discovery and policy loading succeeded. The
 [owning receipt](../roadmap.md#wm-8-implementation-checkpoint-2026-09-16) records
 source/review/check evidence and limits, including the controller's PARTIAL
-behavioral result and Codex's explicit-load workaround. WM-7 remains deferred.
+behavioral result and Codex's explicit-load workaround. The subsequent
+`$scope WM-7` request selected the installed lifecycle for planning; see the
+[current selection](../roadmap.md#selected-unit-wm-7--installed-objective-lifecycle).
 
 ## Required outcomes and constraints
 

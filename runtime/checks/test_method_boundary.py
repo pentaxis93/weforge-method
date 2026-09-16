@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import uuid
 
 sys.dont_write_bytecode = True
@@ -293,6 +294,14 @@ class BlockValidationTests(BoundaryCase):
         self.assertIn(b"Phase: in-progress", self.record_bytes())
         self.assertNotIn(b"Phase: returned", self.record_bytes())
 
+    def test_an_unreadable_record_refusal_names_abandoned_candidates(self):
+        """Removing the record after writing a candidate: read_record refuses with the note."""
+        _, _, log = self.refuse({"record_text": complete(), "candidate_text": complete(),
+                                 "remove": [RECORD]},
+                                pattern="owning record .* is unreadable")
+        self.assertEqual(log["returncode"], 3, log["stderr"])
+        self.assertRegex(log["stderr"], r"Abandoned replacement temporaries remain .*\.next\.")
+
     def test_a_refused_return_preserves_the_record_and_its_evidence(self):
         self.refuse({"record_text": complete(marker=None)}, pattern="completion marker")
         self.assertIn(b"public/docs/plans/HELP-1.md", self.record_bytes())
@@ -352,8 +361,17 @@ class DecisionTests(BoundaryCase):
                                   ("--next-action", "Answer it"),
                                   ("--checkpoint", "{checkpoint}")]})
         log = self.bridge_log()
-        self.assertNotEqual(log["returncode"], 0)
+        self.assertEqual(log["returncode"], 3, log["stderr"])
         self.assertRegex(log["stderr"], "question")
+        self.assertNotRegex(log["stderr"], "Abandoned")
+        self.advance({"log": self.log_path("candidate"), "record_text": complete(),
+                      "candidate_text": complete(),
+                      "options": [("--disposition", "await-decision"), ("--reason", "Unresolved"),
+                                  ("--next-action", "Answer it"),
+                                  ("--checkpoint", "{checkpoint}")]})
+        log = self.bridge_log("candidate")
+        self.assertEqual(log["returncode"], 3, log["stderr"])
+        self.assertRegex(log["stderr"], r"question.*Abandoned replacement temporaries remain .*\.next\.")
 
     def test_supplied_answers_must_be_acknowledged_by_the_checkpoint(self):
         """Invocation 1 saves Q1; the resumed invocation must record the supplied answer."""
@@ -496,6 +514,42 @@ class QuestionValidationTests(unittest.TestCase):
                 (["not an object"], "must be an object")):
             with self.subTest(questions=questions):
                 self.refuse(questions, pattern)
+
+
+class RefusalNoteTests(unittest.TestCase):
+    """A failure to list candidates never replaces the primary refusal or its exit code."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("weforge_bridge_notes", BRIDGE)
+        cls.bridge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.bridge)
+
+    def submit(self, disposition):
+        with tempfile.TemporaryDirectory() as temporary:
+            invocation = Path(temporary, "invocation.json")
+            invocation.write_text(json.dumps({
+                "protocol_version": 1, "run_id": "run", "invocation_id": "inv",
+                "workspace": temporary, "body": "HELP", "record": "absent.md",
+                "control_socket": str(Path(temporary, "control.sock"))}))
+            args = self.bridge.build_parser().parse_args([
+                "submit", "--invocation", str(invocation), "--disposition", disposition,
+                "--reason", "r", "--next-action", "n"])
+            with self.assertRaises(self.bridge.BridgeError) as caught:
+                self.bridge.command_submit(args)
+        return caught.exception
+
+    def test_listing_failures_preserve_the_primary_error(self):
+        broken = mock.patch.object(self.bridge, "abandoned_temporaries",
+                                   side_effect=RuntimeError("listing failed"))
+        with broken:
+            refused = self.submit("await-decision")
+        self.assertEqual(refused.code, self.bridge.EXIT_CHECKPOINT)
+        self.assertRegex(str(refused), "requires the saved question")
+        with broken, mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
+            refused = self.submit("continue")
+        self.assertEqual(refused.code, self.bridge.EXIT_CHECKPOINT)
+        self.assertRegex(str(refused), "owning record absent.md is unreadable")
 
 
 class IndependenceTests(unittest.TestCase):

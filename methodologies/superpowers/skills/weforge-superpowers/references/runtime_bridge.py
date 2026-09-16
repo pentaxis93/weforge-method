@@ -295,13 +295,25 @@ def parse_block(text: str, note: str = "") -> tuple:
 
 
 def temporaries_note(invocation: dict) -> str:
-    """A sentence naming abandoned candidates, appended to every checkpoint refusal."""
-    leftovers = abandoned_temporaries(invocation)
+    """A sentence naming abandoned candidates, appended to every checkpoint refusal.
+
+    Diagnostic only: if the candidates cannot be listed, the note is omitted so the
+    primary refusal and its exit code stand unchanged.
+    """
+    try:
+        leftovers = abandoned_temporaries(invocation)
+    except Exception:
+        return ""
     if not leftovers:
         return ""
     return (f" Abandoned replacement temporaries remain beside the record "
             f"({', '.join(leftovers)}); they are never authoritative, so recover the "
             "checkpoint from observed facts instead of from a candidate.")
+
+
+def noted(error: BridgeError, invocation: dict) -> BridgeError:
+    """The same refusal and exit code, naming any abandoned candidates."""
+    return BridgeError(error.code, f"{error}{temporaries_note(invocation)}")
 
 
 def acknowledges(segments: dict, answer: dict) -> bool:
@@ -572,9 +584,15 @@ def command_submit(args) -> int:
     if args.disposition not in DISPOSITIONS:
         raise BridgeError(EXIT_INVALID,
                           f"--disposition must be exactly one of {', '.join(DISPOSITIONS)}")
-    questions = read_questions(args.questions, args.disposition)
+    try:
+        questions = read_questions(args.questions, args.disposition)
+    except BridgeError as exc:
+        raise noted(exc, invocation) from None
     verify(invocation)  # never emit a return for an invocation that is no longer live
-    record = read_record(invocation)
+    try:
+        record = read_record(invocation)
+    except BridgeError as exc:
+        raise noted(exc, invocation) from None
     checkpoint = validate_block(invocation, record, args.checkpoint)
     result = {
         "schema_version": SCHEMA_VERSION,

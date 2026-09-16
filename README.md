@@ -63,12 +63,10 @@ may expose methodology selection and guided progression; this repository does
 not implement that interface.
 
 Consumers install a selected, pinned revision. Babbie Ops currently uses a Git
-submodule and its `host method` installer, which places the skills with the
-runtime distribution. That is a replaceable consumer choice, not part of the
-methodology architecture. Delivery is
-[staged](docs/delivery.md#staged-upgrade): WM-8's revised skills reached Babbie
-through the skills-only `host skills`; WM-7's installed runtime remains to be
-delivered and qualified.
+submodule and its `host skills` installer; its WM-7 consumer change adds
+`host method` to place the declared runtime distribution with the skills. That is
+a replaceable consumer choice, not part of the methodology architecture. Delivery
+is [staged](docs/delivery.md#staged-upgrade), which records current WM-7 state.
 
 The [unified system design](docs/designs/weforge-method.md) describes how these
 capabilities and durable orchestration fit together in the intended system.

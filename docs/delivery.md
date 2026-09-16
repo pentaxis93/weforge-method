@@ -7,8 +7,9 @@ Current coordinated state belongs to this repository's `main:docs/roadmap.md`
 (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`). A vendored roadmap is a snapshot. Receipt-only
 record updates after delivery do not require repinning or reinstalling identical
 skill definitions; record source pin, consumer integration and delivery separately.
-From WM-7 the release also carries the `weforge-run` runtime distribution, placed
-with the skills by Babbie's `host method`.
+From WM-7 the release also declares an installable `weforge-run` runtime
+distribution; Babbie's WM-7 consumer change adds `host method` to place it with
+the skills (see [WM-7 status](#staged-upgrade)).
 
 ## Staged upgrade
 
@@ -30,8 +31,8 @@ tasks; the roadmap records their current checkpoint.
   profiles. That release placed skills and their supporting references only; it
   did not install `bin/weforge-run`, `runtime/` or the lifecycle adapters.
 - **WM-7:** the source declares an installable
-  [runtime distribution](../runtime/distribution.json), and Babbie's candidate
-  `host method` places it with the skills. Delivery follows the
+  [runtime distribution](../runtime/distribution.json), and Babbie's WM-7
+  consumer change adds `host method` to place it with the skills. Delivery follows the
   [runtime delivery procedure](#runtime-delivery-procedure) and
   [installed qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7).
   Until the roadmap records separate source, consumer, installed distribution and
@@ -93,8 +94,10 @@ fields and operational limitations.
    confirm its initialized `vendor/weforge-method` checkout is clean at that pin.
 2. Before placement, fingerprint the state that must not change: unrelated
    skills and upstream plugin files in both harness profiles, any earlier
-   `weforge-method` revision directories, and controller identity (running
-   image, unit bytes, container start time). Save the fingerprints as evidence.
+   `weforge-method` revision directories, and controller identity: the running
+   image ID and start time from `podman inspect orca-controller` on the host,
+   which Babbie's host code also reads, and the installed unit bytes. Save the
+   fingerprints as evidence.
 3. From the integrated Babbie checkout, run
    `recipes/orca/p93-orca host method --json` through the documented host access
    path. Save the emitted JSON. A failure names its stopping step with a

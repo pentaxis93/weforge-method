@@ -6,8 +6,10 @@ description: Use when the caller invokes converge, optionally naming a Radicle p
 # Converge
 
 Carry the selected contribution through preparation, substantive review,
-publication and verified integration. A direct caller invocation authorizes this
-full workflow, including merging and cleanup of safely integrated, owned work.
+publication and verified integration, stopping at an earlier endpoint the supplied
+request or carried objective context records. A bare direct caller invocation
+authorizes this full workflow, including merging and cleanup of safely integrated,
+owned work; loading this practice for a narrower request does not widen authority.
 Composed use inherits only the advance's authority and return condition. Authority
 persists across interruptions; do not ask again at publication or present a
 finishing menu. Save a question for the decision participant only when the supplied

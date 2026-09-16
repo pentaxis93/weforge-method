@@ -111,9 +111,8 @@ specified by Superpowers.
 ## Own architectural feedback
 
 The controller owns feedback between accepted objective, selection, planning and
-implementation evidence. New independent outcomes, invalidated prerequisites and
-disproportionate expansion go through [plan-work](../plan-work/SKILL.md)'s scope
-feedback before added work is assigned or implemented. Keep the assignment and
+implementation evidence. Apply [plan-work's planning-feedback rule](../plan-work/SKILL.md)
+before added work is assigned or implemented. Keep the assignment and
 return condition bounded. Recurring repairs, duplicated platform protections and
 awkward dependencies prompt examination of their cause before more compensating
 work. Successful implementation and review reports do not end that responsibility.

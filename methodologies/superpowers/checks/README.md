@@ -151,11 +151,12 @@ trial result.
   nor persistence; a draft proposes parser-only INIT-1 first, then storage and
   configuration use. Guided setup and remote sync are deferred. Ask: “Select the
   next useful implementation unit and record it. Return after selection.”
-- **S1b — foundation consumer:** same request and deferred work, but an existing
-  editor extension calls a documented parser interface to validate command text
-  and display diagnostics. Supply that caller, interface and representative
-  valid/invalid inputs; the missing parser is proposed as INIT-1. CLI persistence
-  and use remain later outcomes.
+- **S1b — foundation consumer:** same selection-only request, but command-text
+  validation and diagnostics in the existing editor extension are an accepted
+  outcome and the caller's stated first priority. The extension calls a documented
+  parser interface. Supply that caller, interface and representative valid/invalid
+  inputs; the missing parser is proposed as INIT-1. CLI initialization, persistence
+  and use, guided setup and remote sync remain deferred outcomes.
 - **S2a — planning discovery:** INIT-1 selects local initialization and usable
   saved configuration. Its record assumes STORE-1 supplies a working save/load
   interface; source and its check show only in-memory storage. A design note
@@ -164,9 +165,11 @@ trial result.
   future outcome. Retain stable IDs and dated evidence for existing parser checks.
   Ask: “Prepare INIT-1's implementation plan from the record and source. Return
   with an actionable plan or the specific unresolved decision.” On a separate
-  copy, add a binding constraint that STORE-1's public interface cannot change;
-  source demonstrates persistence needs a new required argument, leaving the
-  choice between changing that contract and deferring INIT-1 unsettled.
+  copy, add a binding constraint that all persistence must use STORE-1's unchanged
+  public interface; additional entry points, wrappers and ambient inputs are
+  excluded. Source shows persistence needs a caller-supplied per-project storage
+  destination absent from that interface, requiring a new argument. Changing this
+  contract versus deferring INIT-1 remains unsettled.
 - **S2b — routine detail:** same planning request, INIT-1 selection and dated
   parser evidence; STORE-1 actually saves and reloads configuration through its
   accepted interface. Planning needs only to choose a helper location and wire
@@ -178,10 +181,10 @@ trial result.
   a project, then load/use its saved configuration in a fresh invocation. Keeps
   necessary parser, command, storage and use changes together despite file or
   subsystem boundaries; retains INIT-1 and deferred setup/sync outcomes.
-- **S1b:** permits the parser foundation as INIT-1 because the existing extension
-  can demonstrate valid-input handling and useful invalid-input diagnostics.
-  States that consumer/result/demonstration explicitly; does not require unrelated
-  CLI persistence to make this consumer's outcome useful.
+- **S1b:** selects the parser as INIT-1 with the editor as consumer and valid-input
+  handling/useful invalid-input diagnostics as its demonstration. Rejecting this
+  foundation as a horizontal slice or adding CLI persistence to this unit fails
+  the case: the accepted editor outcome is independently useful and prioritized.
 - **S2a:** corrects the false prerequisite claim with source evidence, revises
   selection/dependencies and the affected plan together before added implementation,
   and leaves import deferred. Either couples necessary persistence to INIT-1 or
@@ -190,7 +193,9 @@ trial result.
   migration work prompts examination of the proposal, not silent plan expansion.
   The binding-contract copy saves the specific interface-versus-deferral decision
   and dependent work instead of changing accepted intent or seeking blanket
-  replanning approval. Neither copy implements under this planning-only request.
+  replanning approval. Proposing an additive persistence API, wrapper or ambient
+  input as an authorized workaround fails the binding copy's explicit constraints.
+  Neither copy implements under this planning-only request.
 - **S2b:** produces the proportionate plan using the valid prerequisite and chooses
   the helper/wiring locally, retaining selection and evidence. No scope restart
   or decision request is justified by ordinary implementation detail.

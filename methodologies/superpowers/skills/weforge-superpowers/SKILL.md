@@ -62,7 +62,7 @@ and finishing; a broad design does not authorize every future outcome in one uni
 ## 3. Proportionate upstream composition
 
 Scope selects independently useful outcomes. Plan-work details the selected unit
-and feeds consequential expansion back to scope before added implementation;
+and owns the planning-feedback rule for revising selection before added implementation;
 routine local choices stay in the plan. Use actionable steps and code examples
 where they resolve ambiguity, narrowing upstream full-code and duplicated planning.
 Validation targets changed behavior and concrete risks, reusing existing coverage;

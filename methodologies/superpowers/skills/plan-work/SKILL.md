@@ -21,9 +21,10 @@ decisions and existing plans. Do not reopen an approved design without evidence
 that challenges it; clarify unresolved consequential choices now.
 
 If planning exposes an additional independently useful outcome, an invalidated
-prerequisite or disproportionate expansion, return the evidence to scope. Revise
-the selected boundary, dependencies and affected plan together before implementing
-added work; preserve accepted intent, stable IDs, rationale and valid evidence.
+prerequisite or disproportionate expansion, apply [scope's boundary rules](../scope/SKILL.md)
+within this planning step. Revise the selected boundary, dependencies and affected
+plan together before implementing added work; preserve accepted intent, stable
+IDs, rationale and valid evidence.
 Keep independent outcomes deferred and necessary coupled changes together. Routine
 local design choices proceed in the plan. Save a specific decision for the decision
 participant only when a revision would change accepted intent or exceed authority;

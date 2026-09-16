@@ -31,10 +31,10 @@ writing in either mode.
    where appropriate. No detailed plans for all future units.
 4. Select one implementation from the request, dependencies and authority. Record
    its consumer, what they can do when it is complete, and a concrete demonstration
-   distinguishing that result from a partial foundation, with requirements,
-   exclusions and acceptance conditions. When planning evidence invalidates this
-   boundary, revise selection and dependencies with the affected plan before added
-   implementation; retain stable IDs, rationale and valid evidence. Save a specific
+   distinguishing a usable result from unused groundwork, with requirements,
+   exclusions and acceptance conditions. Apply
+   [plan-work's planning-feedback rule](../plan-work/SKILL.md) for revisions during
+   planning; retain stable IDs, rationale and valid evidence. Save a specific
    decision only for unsettled intent or authority. A small settled change can use
    one short entry with an inline plan; no compulsory separate design document.
 5. Record selection and next action: resolve a blocking decision or plan the unit
@@ -43,8 +43,8 @@ writing in either mode.
    In an advance, return to its assigned condition; otherwise continue only when
    the supplied request already authorizes the next stage.
 
-For a CLI user, initialize a project and load/use its saved configuration in a
-fresh invocation: parser, command and persistence changes belong together for
-that demonstration; guided setup remains deferred. Conversely, a parser serving
-an existing editor extension can be a unit demonstrated by that consumer's valid
-input handling and useful diagnostics, without adding unrelated CLI persistence.
+For a booking API client, reserve an available slot and observe it as unavailable
+to another client: the endpoint and storage belong together; reminders stay
+deferred. Conversely, a date-arithmetic library serving an existing billing
+service can demonstrate correct invoice periods across month boundaries without
+adding a new customer portal.

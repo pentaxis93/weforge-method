@@ -36,8 +36,9 @@ remain subordinate.
   `55b4694`, with verified integration on 2026-09-16. It is not installed or
   delivered. See the [integration checkpoint](#wm-6-implementation-checkpoint-2026-09-16)
   and [plan](plans/WM-6.md).
-- Checkpoint: WM-8 planning is ready and its WM-6 integration prerequisite is
-  satisfied; implementation, qualification, integration and delivery are unstarted.
+- Checkpoint: WM-8 implementation is in progress on `workflow` from `73955db`
+  (started 2026-09-16 by `/orchestrate WM-8`, Tasks 1–3 of the plan);
+  qualification, integration and delivery are not yet done.
   See the [selection and requirements](#selected-unit-wm-8--revised-skills-before-runtime-delivery)
   and [actionable plan](plans/WM-8.md).
 - Accepted order, 2026-09-16: **WM-6 integrated → implement and deliver
@@ -45,13 +46,13 @@ remain subordinate.
   runtime, both adapters and multi-unit delivery lifecycle; it remains future
   scope requiring selection/decomposition. The intermediate skills release uses
   the [existing delivery procedure](delivery.md#existing-skill-profile-procedure).
-- Last request scope, 2026-09-16: `/converge WM-6` — preparation, review,
-  Radicle publication and verified integration, now complete. This receipt update
-  records that outcome only. Converge grants no delivery authority; no Babbie/delivery
-  or WM-7/WM-8 implementation occurred. Codex `network_access` remains deferred
-  to WM-7.
-- Next action: **`$orchestrate WM-8`** (Codex) or **`/orchestrate WM-8`** (Claude).
-  The integration prerequisite is satisfied; WM-8 implementation has not started.
+- Current request scope, 2026-09-16: `/orchestrate WM-8` — implement the plan's
+  Tasks 1–3 through an implementation checkpoint. The caller directed `gpt-6-astra`
+  workers for skill authoring and Sol/Opus or cheaper for other work. No
+  integration, publication, Babbie delivery or WM-7 work is authorized.
+  Codex `network_access` remains deferred to WM-7.
+- Next action: resume **`/orchestrate WM-8`** (Claude) or **`$orchestrate WM-8`**
+  (Codex) at the first incomplete plan task; reconcile commits above `73955db`.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -104,7 +105,7 @@ historical units, with their IDs, plans and evidence preserved below.
 |---|---|---|---|---|---|
 | WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivery in WM-8 and installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
-| WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | planning ready; implementation, qualification, integration and delivery unstarted | none; ready for implementation | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
+| WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | implementation in progress from `73955db`; qualification, integration and delivery pending | none known | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | future; needs selection/decomposition after WM-8 delivery | WM-8 delivery and remaining installed-lifecycle work | [Delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary

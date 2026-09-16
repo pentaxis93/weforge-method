@@ -54,11 +54,16 @@ remain subordinate.
   cases; integrate source and Babbie's pin and verify live installation in both
   Orca profiles. This authorizes the established Radicle and SSH delivery steps.
   That request did not start WM-7.
-- Current request, 2026-09-16: `$plan-work WM-7`. Resolve the selected installed
-  lifecycle into an actionable technical plan. Endpoint: planning ready and
-  recorded; no implementation, integration or delivery in this invocation.
-- Next action: `$orchestrate WM-7` (Codex) or `/orchestrate WM-7` (Claude).
-  [Planning](plans/WM-7.md) is ready; implementation remains incomplete.
+- Previous request, 2026-09-16: `$plan-work WM-7` ended with planning ready and
+  recorded, without implementation.
+- Current request, 2026-09-16: `/orchestrate WM-7` (selected-unit implementation).
+  Endpoint: implement and verify the WM-7 source contribution and a candidate
+  Babbie consumer change (plan Tasks 1–3 and the delivery-procedure extension),
+  with independent review. No integration, consumer pin acceptance, live host
+  placement or installed lifecycle qualification in this invocation. Standalone
+  sequential use: no runtime participation directory exists for this worktree.
+- Next action: implementation in progress on `workflow` from `af0e371`; see the
+  [plan](plans/WM-7.md).
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness

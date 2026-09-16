@@ -45,8 +45,9 @@ remain subordinate.
   [plan](plans/WM-8.md).
 - Accepted order, 2026-09-16: **WM-6 integrated → implement and deliver
   WM-8's revised skills → proceed with WM-7**. WM-7 retains the complete installed
-  runtime, both adapters and multi-unit delivery lifecycle; it is now selected
-  with a ready [implementation plan](plans/WM-7.md) from `$plan-work WM-7`. The intermediate
+  runtime, both adapters and multi-unit delivery lifecycle. Its source and candidate
+  consumer contributions are implemented and reviewed but not integrated; see the
+  [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16). The intermediate
   skills release uses
   the [existing delivery procedure](delivery.md#existing-skill-profile-procedure).
 - Previous fulfilled request, 2026-09-16: strengthen WM-8 planning, execution/review and
@@ -58,12 +59,16 @@ remain subordinate.
   recorded, without implementation.
 - Current request, 2026-09-16: `/orchestrate WM-7` (selected-unit implementation).
   Endpoint: implement and verify the WM-7 source contribution and a candidate
-  Babbie consumer change (plan Tasks 1–3 and the delivery-procedure extension),
-  with independent review. No integration, consumer pin acceptance, live host
+  Babbie consumer change (plan Tasks 1–3 and Task 4's documentation), with
+  independent review. No integration, consumer pin acceptance, live host
   placement or installed lifecycle qualification in this invocation. Standalone
-  sequential use: no runtime participation directory exists for this worktree.
-- Next action: implementation in progress on `workflow` from `af0e371`; see the
-  [plan](plans/WM-7.md).
+  sequential use: no runtime participation directory existed for this worktree.
+  Result: endpoint reached; see the
+  [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16).
+- Next action: `/converge WM-7` (Claude) or `$converge WM-7` (Codex) to accept and
+  integrate source `workflow` at `065e377` or later, then repin Babbie's
+  `wm7-runtime` to the integrated revision. Installed delivery and lifecycle
+  qualification follow under supplied delivery authority.
 - Baseline reconciliation, 2026-09-15: the working branch `workflow` and local
   `main` both pointed to `1fd617567bce9817dc541a2010bd7d3204097dd0`, with a clean
   worktree before these design documents. Earlier installation and harness
@@ -117,7 +122,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-5 | A caller can invoke one bounded objective-level advance, then continue from a fresh Codex or Claude context using durable state | Established WM-1 through WM-4 capabilities | integrated into `main` at `d669417` (patch `b3d00cf`) | none; skills delivered in WM-8; installed runtime delivery in WM-7 pending | [Plan](plans/WM-5.md); original scope below; [orchestration](designs/weforge-method.md#structured-bounded-orchestration) and [memory](designs/weforge-method.md#durable-memory-and-discovery) |
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
-| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | planning ready; implementation incomplete | no planning decision outstanding; installed lifecycle qualification pending | [Plan](plans/WM-7.md); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
+| WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | implemented and reviewed on `workflow` (`f03c25f..065e377`) and Babbie `wm7-runtime` (`5fb057c..b1fc8cf`); not integrated, installed or qualified | integration, installed placement and lifecycle qualification pending | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint
@@ -259,10 +264,12 @@ did not refresh remote acceptance, host contents or CLI qualification.
 checkpoint changes no Babbie or runtime code; their suites and live lifecycle
 qualification were not rerun.
 
-**State and next action.** [Planning is ready](plans/WM-7.md); implementation
-remains incomplete. No consequential intent decision is outstanding. Implement
-with `$orchestrate WM-7` (Codex) or `/orchestrate WM-7` (Claude), preserving the
-selected consumer outcome and ID and the invoked stage's return condition.
+**State and next action.** Implementation of the source and candidate consumer
+contributions is recorded in the
+[implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); acceptance
+conditions 1, 2 and the installed parts of 3–4 remain unmet. No consequential
+intent decision is outstanding. Next: `/converge WM-7` or `$converge WM-7`,
+preserving the selected consumer outcome and ID.
 
 ### WM-7 planning checkpoint, 2026-09-16
 
@@ -305,7 +312,91 @@ and performed no implementation, new behavioral trials or live delivery.
   Installed permissions, new progression, new distribution and live lifecycle
   qualification remain unperformed. WM-7 is planned, not implemented or shipped.
 
-Next action: `$orchestrate WM-7` (Codex) or `/orchestrate WM-7` (Claude).
+Next action at that checkpoint: `$orchestrate WM-7` or `/orchestrate WM-7`,
+since performed; see below.
+
+### WM-7 implementation checkpoint, 2026-09-16
+
+Claude `/orchestrate WM-7` composed upstream subagent-driven development under the
+project policy: native Opus implementers and reviewers, Sonnet for small scoped
+re-reviews, per-task spec/quality review, one whole-contribution review and one
+fix wave. The controller ruled that Task 4's live placement, fresh-session
+installed discovery, fixture journey and installed WM-6 gap trials follow
+integration and delivery authority; only its procedure and evidence method were
+implemented. No integration, host placement or live lifecycle trial occurred.
+
+**Contributions (unintegrated).**
+
+| Repository | Range | Content |
+|---|---|---|
+| weforge-method `workflow` | `f03c25f..065e377` | Task 1 runtime repairs `1443d39`, `52cc1bc`, `730c606`, `ef45380`; Task 2 reusable objective request and Codex `network_access` `b3aab75`, `8b5fcee`; Task 3 `runtime/distribution.json` `75b7567`; Task 4 delivery/qualification method `8efc603`, `b655eae`; final fixes `50ebc43`, `065e377` |
+| Babbie `wm7-runtime` (worktree `.orca-worktrees/pentaxis93-babbie-ops/wm7-runtime`) | `5fb057c..b1fc8cf` | `host method --json` placing a revision-addressed distribution under `.local/share/weforge-method/<sha>/` with compatible skills and an owned relative `.local/bin/weforge-run` link (`db29333`); instruction and recipe docs (`ea72202`, `6e64f2c`); candidate gitlink `065e377` (`b1fc8cf`), not an accepted pin |
+
+**Behavior.** Every deferred WM-6 finding received its planned disposition:
+staged run publication, attributed discovery errors, CLI totality reason,
+setup-inclusive allowance with one charge, charged socket-start failure, SIGINT
+ownership across launch and result emission (`cli.main(exit_boundary=...)`),
+abandoned-candidate notes on refusals; broad splits and shared test helpers
+declined; `ProcessLookupError` not reproduced in three serial runs. The runtime
+reference documents two request patterns: a reusable objective request whose
+coordinator selects one unfinished advance per invocation, and fixed direct
+assignments. `continue` requires durable progress plus a further available
+advance; otherwise `blocked` or `await-decision`. The bridge reports a
+permission-refused control connect as exit 2. The Codex adapter accepts optional
+`network_access` only with explicit `workspace-write` and refuses explicit
+`false` there; an omitted key remains ambient.
+
+**Executed permission evidence** (Codex 0.154.0, Claude Code 2.1.273; indexed in
+[qualification notes](../runtime/checks/qualification.md)): `workspace-write` with
+`network_access=true` connects to an externally bound listener at the Git-dir and
+relocated locations, and one `weforge-run start` trial completed bridge
+`preflight` and `submit` with `fulfilled` accepted. `network_access=false` refuses
+bind and connect (`EPERM`) at both. Codex `danger-full-access`/`never` and Claude's
+previously qualified settings still connect. Claude loads ambient claude.ai MCP
+servers, hooks and plugins unless narrowed; Codex loads `~/.codex/hooks.json`
+invisibly. Probe models were cheap (`gpt-5.6-luna` low, Claude Haiku); the Codex
+served model is unverified. Evidence is local and untracked under
+`.superpowers/sdd/WM-7/qualification/`, as in WM-6.
+
+**Review coverage.** Per-task Opus reviews: Task 1 clean (4 Minor deferred);
+Task 2 one Important (bridge exit classification) fixed and re-reviewed; Task 3
+one Important (stale Babbie `CLAUDE.md` pin instruction) fixed and re-reviewed;
+Task 4 one overclaim of `host method` use fixed and re-reviewed. Whole-contribution
+Opus review of method `f03c25f..b655eae` and Babbie `5fb057c..6e64f2c`: **ready
+with fixes**, 0 Critical, 2 Important, 5 Minor. Important 1 (this stale record)
+is repaired by this checkpoint; Important 2 (no stalled-invocation disposition)
+and Minor 1 (explicit `network_access: false`) were fixed in `50ebc43`/`065e377`,
+and an Opus scoped re-review of `b655eae..065e377` plus gitlink-only `b1fc8cf`
+found both addressed with no new breakage. Converge must still judge whether this
+coverage suffices for integration.
+
+**Checks.** At `065e377`: method check passes (8 definitions, 75 local links, 4
+policy payload files, Codex harness/resolver, 14 distribution files); runtime suite
+316 tests OK in 66.4 s. Babbie at `b1fc8cf` (pin `065e377`): `tests/run -q` 129
+passed with every health-render fixture; `git diff --check` clean in both
+repositories. Babbie's fixture tests exercised placement, repeat `changed: false`,
+refusals, modes, retained revisions and installed `--help`/`inspect` from an
+unrelated directory without `PYTHONPATH`.
+
+**Retained limits and deferred Minors.** A declined or pre-gate-stopped launch
+leaves an unresolved attempt that spends the next start's reconciliation (v1
+receipt rules). A crashed supervisor can leave setup time before a total-capped
+reservation uncharged. New timing tests may flake under heavy load; fix the test,
+not the runtime, if observed. Interruption between run publication and pointer
+update leaves an inert non-current run. Advertised `invocation_seconds` can exceed
+the reserved window by preparation time. Revision trees are writable by the
+controller uid, so stray writes turn a repeat placement into a refusal. The
+installed `runtime/README.md` links to non-payload files. An omitted Codex
+`network_access` without ambient enablement fails at bridge preflight after
+launch. New skill text has not been assessed by a live coordinator.
+
+**Unmet acceptance.** Integration of both contributions, an accepted consumer
+pin, live `host method` placement/readback, fresh-session installed discovery,
+the two-unit shipping journey with Codex/Claude handoff and model replacement,
+and installed trials for the three WM-6 real-coordinator gaps and lost delivery
+receipt. WM-7 is implemented, not integrated, delivered or qualified.
+
+Next action: `/converge WM-7` (Claude) or `$converge WM-7` (Codex).
 
 ### Selected unit: WM-8 — revised skills before runtime delivery
 

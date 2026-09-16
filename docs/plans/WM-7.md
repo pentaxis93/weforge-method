@@ -23,9 +23,12 @@ unittest/process fixtures and Babbie's contract suite.
 [WM-7 selection](../roadmap.md#selected-unit-wm-7--installed-objective-lifecycle).
 The [roadmap](../roadmap.md) owns cross-repository state and authority.
 
-**Status, 2026-09-16:** Planning ready; implementation, new qualification,
-integration and runtime delivery remain incomplete. This standalone `$plan-work
-WM-7` ends with the reviewed plan and recorded evidence, without deployment.
+**Status, 2026-09-16:** Tasks 1–3 and Task 4's delivery/qualification method are
+implemented and reviewed on `workflow` (`f03c25f..065e377`) and Babbie
+`wm7-runtime` (`5fb057c..b1fc8cf`), unintegrated. Task 4's live placement,
+installed discovery, fixture journey and installed gap trials remain. The
+[roadmap checkpoint](../roadmap.md#wm-7-implementation-checkpoint-2026-09-16)
+owns evidence, limits and the next action.
 
 ## Requirements, baseline and simpler choices
 
@@ -307,4 +310,4 @@ paths, concrete files and interfaces, retained evidence and simpler alternatives
 No implementation or new tests were drafted or run during planning. Fresh baseline
 check results and qualification limits are recorded in the owning roadmap.
 
-**Next action:** Codex `$orchestrate WM-7` or Claude `/orchestrate WM-7`.
+**Next action:** Claude `/converge WM-7` or Codex `$converge WM-7`.

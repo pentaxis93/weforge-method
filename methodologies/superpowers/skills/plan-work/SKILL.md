@@ -46,7 +46,7 @@ question the plan cannot otherwise answer. Drafting or running the planned
 implementation or its new tests, including in a scratch copy, is implementation
 and waits for the implementation stage within the supplied endpoint.
 
-For implementation, select checks from changed behavior and concrete risks. Reuse
+Select checks from changed behavior and concrete risks. Reuse
 coverage; add regression tests where they establish behavior. A missing-module import
 failure is not evidence that a regression test detects the intended defect. Justify any
 new test harness, environment requirement or release matrix against the selected

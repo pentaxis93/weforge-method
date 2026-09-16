@@ -581,3 +581,34 @@ Details and the evidence index are in
 [the runner's qualification notes](../../../runtime/checks/qualification.md#codex-workspace-write-2026-09-16).
 These are single samples with a trivial scripted entry, not reliability evidence.
 No reconciliation, stop or worker path was exercised under `workspace-write`.
+
+## Installed objective lifecycle (WM-7), pending
+
+The installed lifecycle is qualified only after authorized placement, from the
+installed `weforge-run` and profile skills, in fresh sessions. The method and its
+evidence index are in
+[the runner's qualification notes](../../../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7);
+delivery readback precedes it in the
+[runtime delivery procedure](../../../docs/delivery.md#runtime-delivery-procedure).
+It must record:
+
+- a disposable two-unit text-report fixture (U1 report, U2 optional summary
+  count), each unit with its own plan, output and check, shipping to a separate
+  local directory with hash readback;
+- one reusable objective request: Codex coordinates U1, including a cold resume
+  from a saved fixture decision; `resume --execution` switches the same run and
+  checkout to Claude with the inter-unit answer supplied by ID; Claude
+  coordinates U2 and resumes at the delivery decision with a different explicitly
+  supplied Claude model;
+- per invocation: concrete advance, request hash, context/decision carry-forward,
+  output demonstration, check and independent review evidence, integration
+  commit and target hash, with no repeated U1 effect or delivery after
+  replacement;
+- installed trials for the three WM-6 real-coordinator gaps (`blocked` without
+  another launch, front-end kill with supervisor ownership retained, exit 5
+  without recursive recovery) and a lost-receipt delivery reconciled by
+  inspecting target bytes.
+
+Assessment limits: none of this has run. Cases O1–O2 above remain unassessed, and
+no installed discovery, lifecycle or delivery claim is made until the evidence
+index rows are executed and independently assessed.

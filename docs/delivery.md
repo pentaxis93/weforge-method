@@ -1,12 +1,14 @@
 # Delivering WeForge Method to Babbie
 
-The current delivery target is Babbie's Claude Code and Codex skill profiles.
+The current delivery target is Babbie's Claude Code and Codex controller profiles.
 A release is the selected accepted Git revision, consumed through Babbie Ops'
 `vendor/weforge-method` submodule. No new tag/version scheme is required.
 Current coordinated state belongs to this repository's `main:docs/roadmap.md`
 (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`). A vendored roadmap is a snapshot. Receipt-only
 record updates after delivery do not require repinning or reinstalling identical
 skill definitions; record source pin, consumer integration and delivery separately.
+From WM-7 the release also carries the `weforge-run` runtime distribution, placed
+with the skills by Babbie's `host method`.
 
 ## Staged upgrade
 
@@ -15,42 +17,44 @@ deliver WM-8's revised skills → proceed with WM-7**. The
 [roadmap](roadmap.md) owns current prerequisites and release evidence; the
 [WM-8 plan](plans/WM-8.md) owns the completed intermediate skills work.
 The [WM-7 selection](roadmap.md#selected-unit-wm-7--installed-objective-lifecycle)
-owns the remaining installed lifecycle; its [implementation plan](plans/WM-7.md)
-is ready. Next is `$orchestrate WM-7` or `/orchestrate WM-7`. Planning performed
-no installation, consumer pin update or runtime change.
+owns the installed lifecycle and its [implementation plan](plans/WM-7.md) the
+tasks; the roadmap records their current checkpoint.
 
 - **WM-6:** the source-local runner, adapters and method boundary are integrated
   at `8d8c3a7` through Radicle patch `55b4694`, with their documented qualifications.
   WM-8's implementation prerequisite is satisfied. WM-6 is not installed or
-  delivered.
+  delivered by itself; its installation belongs to WM-7.
 - **WM-8:** delivered on 2026-09-16, with source `8de3df2` and Babbie `5fb057c`;
   the roadmap records target readback and qualification limits. Delivery used
-  the existing procedure below for both Babbie skill profiles. The selected
-  source pin includes integrated WM-6, but this release places skills and their
-  supporting references only; it does not install `bin/weforge-run`, `runtime/`
-  or the lifecycle adapters. Preserve the bridge's existing payload and interface,
-  the sequential path and independently installed upstream Superpowers. Verify
-  source/consumer acceptance, payload readback, idempotence, preservation and
-  fresh-session skill discovery before recording WM-8 shipped.
-- **WM-7:** planning ready after WM-8 delivery; implementation remains. Extend
-  Babbie's installation mechanics and this procedure for
-  the executable and both adapters, qualify their permission/capability limits,
-  and demonstrate a multi-unit journey through verified shipping with fresh
-  contexts, model replacement and a same-checkout handoff between harnesses.
-  WM-8's skill placement receipts cannot satisfy that lifecycle acceptance.
+  the [skill-profile procedure](#existing-skill-profile-procedure) for both Babbie
+  profiles. That release placed skills and their supporting references only; it
+  did not install `bin/weforge-run`, `runtime/` or the lifecycle adapters.
+- **WM-7:** the source declares an installable
+  [runtime distribution](../runtime/distribution.json), and Babbie's candidate
+  `host method` places it with the skills. Delivery follows the
+  [runtime delivery procedure](#runtime-delivery-procedure) and
+  [installed qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7).
+  Until the roadmap records separate source, consumer, installed distribution and
+  fixture shipping receipts, WM-7 is neither delivered nor qualified; installed
+  qualification remains pending. WM-8's skill placement receipts cannot satisfy
+  that lifecycle acceptance.
 
-Runtime permission support, assignment progression and the deferred WM-6 runtime
-findings stay with the later runtime selection; see the
-[WM-6 checkpoint](roadmap.md#wm-6-implementation-checkpoint-2026-09-16).
-Do not silently expand permissions or claim automatic multi-stage progression
-from the current fixed-assignment runner.
+Preserve the bridge's existing payload and interface, the sequential path and
+independently installed upstream Superpowers. Do not silently expand permissions
+or claim automatic multi-stage progression the runner does not implement; the
+[WM-6 checkpoint](roadmap.md#wm-6-implementation-checkpoint-2026-09-16) records the
+runtime findings deferred at that point.
 
 ## Existing skill-profile procedure
 
-Use this procedure for WM-8 after accepted source integration. Delivery executes
-under the supplied release/target authority; a planning document alone does not
-launch it. If a prerequisite or target readback fails, record the exact stopping
-condition and complete independent authorized local preparation before handoff.
+This procedure places skills only. It delivered WM-8 and remains valid for a
+skills-only placement through `host skills`, but a pin change to a revision that
+declares the runtime distribution is delivered with the
+[runtime delivery procedure](#runtime-delivery-procedure) so the profile's
+`weforge-run` matches its skills. Delivery executes under the supplied
+release/target authority; a planning document alone does not launch it. If a
+prerequisite or target readback fails, record the exact stopping condition and
+complete independent authorized local preparation before handoff.
 
 1. Verify the methodology definitions, references and relevant workflow scenarios;
    review and integrate the selected source revision in this repository.
@@ -72,6 +76,53 @@ condition and complete independent authorized local preparation before handoff.
    fresh-session observations and remaining qualifications in `docs/roadmap.md`.
    A failed installation/readback leaves delivery incomplete even if both source
    contributions are already integrated. Reconcile profile contents before retry.
+
+## Runtime delivery procedure
+
+This procedure places the skills and the runtime distribution together. It runs
+only after the source and consumer contributions are independently accepted and
+integrated, and only within supplied delivery authority. It never activates or
+rebuilds the controller. Babbie's `recipes/orca/README.md`, `AGENTS.md` and
+`recipes/orca/SSH.md` own host access, profile paths, `host method` result
+fields and operational limitations.
+
+1. Verify the selected source on the integrated WeForge Method target: its
+   `python3 methodologies/superpowers/checks/check.py` and the runtime suite
+   (`python3 -m unittest discover -s runtime/checks -p 'test_*.py'`). Verify the
+   integrated Babbie target at the pinned revision with its `tests/run`, and
+   confirm its initialized `vendor/weforge-method` checkout is clean at that pin.
+2. Before placement, fingerprint the state that must not change: unrelated
+   skills and upstream plugin files in both harness profiles, any earlier
+   `weforge-method` revision directories, and controller identity (running
+   image, unit bytes, container start time). Save the fingerprints as evidence.
+3. From the integrated Babbie checkout, run
+   `recipes/orca/p93-orca host method --json` through the documented host access
+   path. Save the emitted JSON. A failure names its stopping step with a
+   readback; inspect that profile state before any rerun.
+4. Read back the installed result against the pinned source: every distribution
+   file's bytes and mode under the reported `distribution` directory, the
+   reported `commandTarget`, and that the command's real path is the revision's
+   `bin/weforge-run`. Compare every declared skill file and mode in both
+   harnesses and confirm they are the skills the reported revision declares.
+5. Repeat `host method --json`: expect `changed: false`. Repeat the step 2
+   fingerprints and confirm unrelated/upstream files, earlier revisions and
+   controller identity are unchanged. A restart or activation is a failure of
+   this procedure, not a remedy.
+6. Start fresh Claude Code and Codex sessions in a project selecting this
+   integration, not the source checkout. In each, confirm discovery of the
+   declared skills and of `weforge-run` on `PATH`, load the project policy and
+   an upstream skill through that harness's supported native or explicit
+   resolver path, and run the installed command (for example `inspect`) with no
+   source checkout on the load path. Record requested models as supplied and
+   served models only where the harness exposes them. Already running sessions
+   are not evidence.
+7. Qualify the installed lifecycle as described in
+   [installed lifecycle qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7).
+8. Record source acceptance, consumer pin/integration, installed distribution
+   readback and fixture shipping as separate receipts in `docs/roadmap.md`, with
+   remaining qualifications. A failed readback, fresh-session check or lifecycle
+   demonstration leaves delivery incomplete even when both contributions are
+   integrated. Inspect uncertain target effects before any retry.
 
 Other consumers define their own delivery procedures and revision-pin mechanism.
 Host paths and access mechanics remain consumer-owned.

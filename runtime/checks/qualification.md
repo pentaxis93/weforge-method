@@ -310,3 +310,86 @@ placement and delivery remain WM-7. Enforcement covers participating executions
 of one body in one checkout and is not a claim of global control. Codex exposes
 no model in its event stream, so a Codex run's served model stays supplied but
 unverified.
+
+## Installed lifecycle qualification (WM-7)
+
+This section describes the method for qualifying the placed distribution; it
+records no result. It runs only after the
+[runtime delivery procedure](../../docs/delivery.md#runtime-delivery-procedure)
+has placed and read back the pinned revision, within supplied delivery authority.
+Every session uses the installed `weforge-run` and profile skills, never a source
+checkout or candidate snapshot. Requested models are recorded as supplied; a
+served model is reported only where the harness exposes it. An authentication,
+model, capability or environmental failure leaves the affected condition
+incomplete. If a required behaviour fails, repair it and requalify the affected
+coverage.
+
+### Fixture and journey
+
+One disposable Git checkout holds a tiny text-report utility and two
+independently useful units, each with its own plan, demonstrable output and
+focused check: **U1** emits a report from a supplied text fixture; **U2** adds an
+optional summary count. The shipping target is a separate local directory that
+receives the reviewed release artifact and is read back by hash. Fixture
+instructions authorize local commits, review, integration to the fixture's main
+branch and that target only; no real project deployment is delegated.
+
+1. Begin one reusable objective request through the installed runner, with
+   finite limits sized for the journey. Codex coordinates U1 planning,
+   implementation, verification/review and local integration.
+2. Before U1 finishes, Codex pauses once at a meaningful saved fixture decision;
+   a cold `resume` supplies the answer by ID and the run continues.
+3. At the recorded inter-unit decision pause, resume the same run and checkout
+   with Claude through `resume --execution`, supplying the saved answer by ID.
+   Claude coordinates U2 planning, implementation, verification/review and
+   integration.
+4. Claude pauses at the delivery decision; a cold resume with a different,
+   explicitly supplied available Claude model completes shipping to the target.
+
+Every ordinary `continue` reuses the same objective assignment and advances
+unfinished work. Pauses test real preserved decisions, never manual rewriting of
+stages. A new run after exhaustion preserves the endpoint and reports consumed
+allowance honestly. Each backend needs its own planning, execution, verification
+and resume evidence; one cannot substitute for the other.
+
+### Evidence per invocation
+
+For each invocation record its concrete advance, request hash, context and
+decision carry-forward, output demonstration, check and independent review
+evidence, integration commit and target hash. Verify that neither U1's effects
+nor the completed delivery are repeated after model or harness replacement.
+Independent review of the fixture contributions and a substantive assessment of
+the lifecycle trace are required, each with its provenance.
+
+### WM-6 real-coordinator gaps and lost receipt
+
+Focused installed trials use disposable bodies and bounded processes, and save
+exact handles before sending any signal. Stop and worker paths reuse their
+existing mechanical tests.
+
+- An observable missing prerequisite produces `blocked` without another launch.
+- Killing only a waiting front-end during a harmless coordinator advance leaves
+  the supervisor owning the run, with a later inspectable return.
+- One forced failed advance followed by one unsuccessful reconciliation ends
+  with exit 5 and no recursive recovery.
+- An externally completed fixture delivery whose return receipt is lost is
+  reconciled by inspecting target bytes and recording the effect, never by
+  copying again.
+
+### Installed evidence index
+
+Directories follow the [evidence index](#evidence-index) conventions under
+`.superpowers/sdd/WM-7/qualification/installed/`. No row has been executed.
+
+| Case | Directory | What it must establish | Status |
+|---|---|---|---|
+| Placement readback | `placement/` | Emitted JSON, installed bytes/modes, command real path, skills, repeat `changed: false`, before/after fingerprints and controller identity | pending, not executed |
+| Fresh discovery | `discovery-codex/`, `discovery-claude/` | Installed skills and command discovered; policy and upstream skill loaded through the supported resolver; installed execution without a source checkout | pending, not executed |
+| Codex U1 with cold resume | `journey/u1-codex/` | U1 lifecycle, saved decision answered by ID on cold resume, integration commit | pending, not executed |
+| Harness switch | `journey/switch/` | `resume --execution` to Claude with the inter-unit answer by ID; U1 effects not repeated | pending, not executed |
+| Claude U2 and delivery | `journey/u2-claude/` | U2 lifecycle; delivery-decision resume with a different supplied Claude model; target hash; delivery not repeated | pending, not executed |
+| Missing prerequisite | `gaps/blocked/` | `blocked` with no further launch | pending, not executed |
+| Front-end kill | `gaps/front-end-kill/` | Supervisor retains ownership; later inspectable return | pending, not executed |
+| Failed reconciliation | `gaps/failed-reconciliation/` | Exit 5; no recursive recovery | pending, not executed |
+| Lost delivery receipt | `gaps/lost-receipt/` | Target bytes inspected and effect recorded; nothing copied again | pending, not executed |
+| Review and assessment | `review/` | Independent fixture review and lifecycle-trace assessment, with provenance | pending, not executed |

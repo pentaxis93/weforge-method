@@ -15,7 +15,7 @@ from unittest import mock
 import uuid
 
 sys.dont_write_bytecode = True
-from test_runtime import StateCase  # noqa: E402
+from test_runtime import StateCase, run_cli  # noqa: E402
 from test_supervisor import PROGRAM, RunnerCase, launched, submit  # noqa: E402
 from runtime import ownership, protocol, recovery, state  # noqa: E402
 
@@ -168,14 +168,41 @@ class JournalEntryTests(StateCase):
         self.assertEqual((allowance.used_invocations, allowance.used_seconds), (0, 0))
 
     def test_a_carried_run_records_its_facts_before_it_becomes_current(self):
-        carry = {"type": "carry", "run_id": self.run.run_id, "invocation_id": str(uuid.uuid4()),
-                 "kind": "advance", "receipt": 1}
-        for failing in ("runtime.state.append_journal", "runtime.state.set_current_run"):
+        invocation = str(uuid.uuid4())
+        state.append_journal(self.run, self.reservation(invocation_id=invocation))
+        state.append_journal(self.run, {
+            "type": "receipt", "invocation_id": invocation, "kind": "advance", "outcome": "failed",
+            "disposition": None, "checkpoint": None, "snapshot": None, "result": None,
+            "reason": "no usable result", "next_action": "reconcile it"})
+        pending = recovery.unresolved_attempt(self.run.run_id, state.read_journal(self.run))
+        carry = recovery.carry_entry(pending)
+        # A failed carry append and an interruption while staging publish nothing: discovery
+        # offers no incomplete run, the old unresolved attempt stays current and carryable, and
+        # the staged material is retained as a diagnostic temporary.
+        for failing, error in (("runtime.state.append_journal", OSError("injected")),
+                               ("runtime.state.write_status", KeyboardInterrupt())):
             with self.subTest(failing=failing):
-                with mock.patch(failing, side_effect=OSError("injected")):
-                    with self.assertRaises(OSError):
+                temporaries = set(state.list_temporaries(self.body))
+                with mock.patch(failing, side_effect=error):
+                    with self.assertRaises(type(error)):
                         state.create_run(self.body, self.req, carried=carry)
+                self.assertEqual(state.list_runs(self.body), [self.run.run_id])
                 self.assertEqual(state.current_run_id(self.body), self.run.run_id)
+                self.assertEqual(recovery.unresolved_attempt(
+                    self.run.run_id, state.read_journal(self.run)), pending)
+                [staged] = set(state.list_temporaries(self.body)) - temporaries
+                self.assertTrue(Path(self.body.git_dir, staged).is_dir(), staged)
+                code, report = run_cli("inspect", "--workspace", str(self.ws), "--body", "HELP",
+                                       "--json")
+                self.assertEqual(code, 0, report)
+                self.assertEqual((report["runs"], report["run_id"]),
+                                 ([self.run.run_id], self.run.run_id))
+                self.assertEqual(report["unresolved_attempt"]["invocation_id"], invocation)
+                self.assertIn(staged, report["temporaries"])
+        with mock.patch("runtime.state.set_current_run", side_effect=OSError("injected")):
+            with self.assertRaises(OSError):
+                state.create_run(self.body, self.req, carried=carry)
+        self.assertEqual(state.current_run_id(self.body), self.run.run_id)
         run = state.create_run(self.body, self.req, carried=carry)
         self.assertEqual(state.current_run_id(self.body), run.run_id)
         [entry] = state.read_journal(run)

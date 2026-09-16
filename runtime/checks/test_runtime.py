@@ -1120,10 +1120,40 @@ class ReaderTotalityTests(StateCase):
             state.read_journal(self.run)
         self.assertUnreadable()
 
+    def test_list_runs_names_the_path_each_failed_observation_probed(self):
+        request = os.path.join(self.run.dir, "request.json")
+
+        class Unobservable:
+            name, path = self.run.run_id, self.run.dir
+
+            def is_dir(self, follow_symlinks=True):
+                raise PermissionError(13, "injected directory observation")
+
+        with mock.patch("runtime.state._scan", return_value=[Unobservable()]):
+            with self.assertRaises(state.CorruptRecord) as caught:
+                state.list_runs(self.body)
+        self.assertIn(f"{self.run.dir} is unreadable", str(caught.exception))
+        self.assertNotIn("request.json", str(caught.exception))
+        with mock.patch("runtime.state.os.lstat",
+                        side_effect=PermissionError(13, "injected request observation")):
+            with self.assertRaises(state.CorruptRecord) as caught:
+                state.list_runs(self.body)
+        self.assertIn(f"{request} is unreadable", str(caught.exception))
+
     def test_list_temporaries_on_unreadable_operational_directory(self):
         self.lock_out(state.weforge_dir(self.body))
         with self.assertRaises(state.CorruptRecord):
             state.list_temporaries(self.body)
+        os.chmod(state.weforge_dir(self.body), 0o700)
+        # Through the CLI: only the temporaries scan reads the invocations directory.
+        invocations = Path(self.run.dir, "invocations")
+        self.lock_out(invocations)
+        before = fingerprint(self.ws)
+        code, doc = self.inspect()
+        self.assertEqual((code, doc["outcome"]), (5, "unreadable-state"), doc)
+        self.assertIn(str(invocations), doc["reason"])
+        self.assertTrue(doc["next_action"])
+        self.assertEqual(fingerprint(self.ws), before)
 
     def test_out_of_range_journal_number_is_unreadable_state(self):
         Path(self.run.dir, "journal/00000001.json").write_text(

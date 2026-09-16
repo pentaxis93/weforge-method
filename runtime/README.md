@@ -91,8 +91,11 @@ directory, in private directories (0700) and files (0600):
 After any interruption, find them with `git rev-parse --absolute-git-dir` and read
 them with `inspect --json`; no temporary path has to be remembered. The journal is
 append-only (`reservation`, `charge`, `receipt`, `carry`); status and pointers are
-replaced atomically with fsync of the file and its directory. Incomplete
-temporaries (`.tmp.` prefix) are retained for diagnosis and never read as state.
+replaced atomically with fsync of the file and its directory. A new run is staged
+in a `.tmp.run.<run>` sibling and published by one rename once its request, status
+and any `carry` entry are committed; only then does it become current. Incomplete
+temporaries (`.tmp.` prefix, including an unpublished staged run) are retained for
+diagnosis and never read as state.
 
 ## Limits and accounting
 

@@ -8,6 +8,7 @@ Layout (all private: directories 0700, files 0600):
     <git-dir>/weforge/runs/<body-key>/<run>/status.json   execution status (replaced)
     <git-dir>/weforge/runs/<body-key>/<run>/journal/NNNNNNNN.json   append-only entries
     <git-dir>/weforge/runs/<body-key>/<run>/invocations/<id>/...    see protocol.py
+    <git-dir>/weforge/runs/<body-key>/.tmp.run.<run>/  a run staged before publication
 
 Writers assume the caller serializes them with the ownership locks of Task 1b
 (the registry lock for register_body, the run lock for everything else).
@@ -323,10 +324,15 @@ def list_runs(body: Body) -> list:
             protocol.validate_run_id(entry.name)
         except ProtocolError:
             continue
-        request = os.path.join(entry.path, REQUEST_FILE)
         try:
             if not entry.is_dir(follow_symlinks=False):
                 continue
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise _unreadable(entry.path, exc) from None
+        request = os.path.join(entry.path, REQUEST_FILE)
+        try:
             mode = os.lstat(request).st_mode
         except FileNotFoundError:
             continue
@@ -344,13 +350,27 @@ def prepared_status(run_id: str) -> dict:
             "next_action": "Resume the run to launch its first fresh coordinator"}
 
 
+@dataclass(frozen=True)
+class _StagedRun(Run):
+    """A run being assembled in its owned, nonauthoritative staging directory."""
+    staging: str = ""
+
+    @property
+    def dir(self) -> str:
+        return self.staging
+
+
 def create_run(body: Body, request: protocol.Request, run_id: str | None = None,
                carried: Mapping | None = None) -> Run:
     """Create a run directory with its immutable request, prepared status and pointer.
 
-    `carried` is the `carry` journal entry of a prior run's unresolved attempt; it
-    is committed before the new run becomes current, so no restart can see the
-    new run without it.
+    The run is assembled in a sibling staging directory (".tmp." prefix, never read
+    as state) and published by one rename only once its request, status and any
+    `carried` entry are committed; the current pointer moves after that. A failure
+    or interruption before publication leaves no run for discovery to offer, keeps
+    the prior current run (and its unresolved attempt) current and retains the
+    staged material as a diagnostic temporary. `carried` is the `carry` journal entry
+    of a prior run's unresolved attempt.
     """
     if (request.workspace, request.git_dir, request.record, request.body) != (
             body.workspace, body.git_dir, body.record, body.body):
@@ -358,12 +378,20 @@ def create_run(body: Body, request: protocol.Request, run_id: str | None = None,
     if carried is not None and carried.get("type") != "carry":
         raise StateError("a new run carries prior facts only as a carry journal entry")
     run = Run(body, protocol.validate_run_id(run_id or protocol.new_run_id()))
-    for directory in (Path(run.dir, JOURNAL_DIR), Path(run.dir, protocol.INVOCATIONS_DIR)):
+    ensure_private_dir(body.dir, body.git_dir)
+    if os.path.lexists(run.dir):
+        raise StateError(f"run {run.run_id} already has operational records at {run.dir}")
+    staged = _StagedRun(body, run.run_id, str(Path(body.dir, f"{TEMP_PREFIX}run.{run.run_id}")))
+    os.mkdir(staged.dir, 0o700)
+    fsync_dir(body.dir)
+    for directory in (Path(staged.dir, JOURNAL_DIR), Path(staged.dir, protocol.INVOCATIONS_DIR)):
         ensure_private_dir(directory, body.git_dir)
-    write_immutable(Path(run.dir, REQUEST_FILE), request.document)
-    write_status(run, prepared_status(run.run_id))
+    write_immutable(Path(staged.dir, REQUEST_FILE), request.document)
+    write_status(staged, prepared_status(run.run_id))
     if carried is not None:
-        append_journal(run, carried)
+        append_journal(staged, carried)
+    os.rename(staged.dir, run.dir)
+    fsync_dir(body.dir)
     set_current_run(body, run.run_id)
     return run
 
@@ -707,9 +735,11 @@ def list_temporaries(body: Body) -> list:
         if not isinstance(exc, FileNotFoundError):
             raise _unreadable(exc.filename, exc)
 
-    for directory, _, names in os.walk(body.dir, onerror=walk_error):
-        found.extend(str(Path(directory, name).relative_to(body.git_dir)) for name in names
+    for directory, dirs, names in os.walk(body.dir, onerror=walk_error):
+        # A temporary directory (an unpublished staged run) is reported whole, not entered.
+        found.extend(str(Path(directory, name).relative_to(body.git_dir)) for name in [*dirs, *names]
                      if name.startswith(TEMP_PREFIX))
+        dirs[:] = [name for name in dirs if not name.startswith(TEMP_PREFIX)]
     return sorted(found)
 
 

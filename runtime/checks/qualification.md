@@ -92,8 +92,9 @@ than an echo of the prompt.
 | `claude-edit` | `permission_mode: acceptEdits`, `permission_prompts: none`, `allowed_tools: Bash Read Write Edit Glob Grep` |
 | `claude-narrow` | the same, plus `strict_mcp_config: true` and `setting_sources: project` |
 
-**Codex runtime returns remain qualified only under `danger-full-access`.**
-The older `workspace-write` probes do not establish a refused `connect()`:
+**WM-6 state (superseded for `workspace-write` by the
+[2026-09-16 re-probe below](#codex-workspace-write-2026-09-16)): Codex runtime
+returns were qualified only under `danger-full-access`.** The older `workspace-write` probes do not establish a refused `connect()`:
 their `EPERM` and `BIND-FAILED` lines occur only in final `agent_message` text,
 without corresponding `command_execution` events. The recorded evidence differs
 by operation:
@@ -122,19 +123,50 @@ corroborate those refusals: they are equally consistent with commands never
 having run. The executed bind evidence supports only the narrower conclusion
 above.
 
-WM-7 must capture invoking argv/config and executed command events for both bind
-and connect, with and without `sandbox_workspace_write.network_access`, including
-a relocated socket path and a listener bound outside the sandbox. The adapter's
-current permission surface (`sandbox`, `approval`, `skip_git_repo_check`, `add_dir`)
-cannot express that key. Permission expansion remains deferred to WM-7; no socket
-relocation or permission change is made here.
+WM-6 deferred the next steps to WM-7: capture invoking argv/config and executed
+command events for both bind and connect, with and without
+`sandbox_workspace_write.network_access`, at a relocated path as well, against a
+listener bound outside the sandbox. The adapter could not then express that key.
+WM-6's lifecycle trials therefore supplied `danger-full-access` explicitly, only
+inside disposable fixtures. Both it (`probe-permissions/codex-full-access/`) and
+Claude's `acceptEdits` with explicit `allowed_tools`
+(`probe-permissions/claude-acceptedits/`) connect. A supplied setting is never a
+silent broadening: the method never adds or removes one on a caller's behalf.
 
-Until then Codex trials supply `danger-full-access` explicitly, only inside
-disposable fixtures, exactly as WM-5's trials did, while `danger-full-access`
-(`probe-permissions/codex-full-access/`) and Claude's `acceptEdits` with explicit
-`allowed_tools` (`probe-permissions/claude-acceptedits/`) both connect. This is a
-supplied setting with a recorded consequence, never a silent broadening: the
-method never adds or removes one on a caller's behalf.
+### Codex workspace-write, 2026-09-16
+
+WM-7 re-probed with executed commands only. CLIs were `codex-cli 0.154.0` and
+Claude Code `2.1.273`. The literal argv is in each case's `INVOCATION.md`, and
+effective policy comes from the Codex rollout `turn_context`. A listener was
+bound outside the sandbox with a known token, and each probe step printed its
+own result. Evidence is under `.superpowers/sdd/WM-7/qualification/` (untracked,
+like WM-6's). Its `SUMMARY.md` files give the full tables.
+
+| Supplied Codex settings | AF_UNIX bind (Git dir / relocated) | connect to external listener (Git dir / relocated) | Bridge return |
+|---|---|---|---|
+| `workspace-write`, approval `never`, `network_access=false` | `EPERM` / `EPERM` | `EPERM` / `EPERM` | cannot return |
+| `workspace-write`, approval `never`, `network_access=true` | `EROFS` (`.git` is read-only) / OK | OK, token returned / OK, token returned | **qualified**: runner trial completed `preflight` and `submit`; `fulfilled` accepted |
+| `danger-full-access`, approval `never` | OK / OK | OK / OK | qualified (WM-5/WM-6 lifecycle trials; reprobed) |
+
+Other observations from the re-probe:
+
+- The direct absolute paths (169–188 bytes) failed only with `AF_UNIX path too
+  long`, in every case. That is a path-length limit, not a sandbox refusal.
+  `/proc/self/fd/N` and relative forms avoid it.
+- File reads of the invocation location succeeded in every case.
+- The runner binds outside the sandbox, so the return path needs only connect.
+  Relocating operational state is unnecessary and was not done.
+- On that evidence, the Codex adapter accepts an optional strict boolean
+  `network_access`, passed unchanged as `sandbox_workspace_write.network_access`
+  only when supplied, and only with an explicit `sandbox: workspace-write`
+  (`test_adapters.py`).
+- Claude's `acceptEdits` with explicit `allowed_tools` still connects. Unless
+  `strict_mcp_config` and `setting_sources: project` narrow it, the session
+  loads 3 claude.ai MCP servers, the Superpowers plugin and user `SessionStart`
+  hooks. With that narrowing, none are reported.
+- Codex loads ambient `~/.codex/hooks.json` hooks with no `--json` events. In
+  the runner trial it also read an installed ambient Codex skill that the
+  request did not supply.
 
 Reproduce the probe without spending an advance:
 
@@ -159,7 +191,8 @@ evidence directory.
 
 ## Evidence index
 
-Artifacts live under `.superpowers/sdd/WM-6/qualification/`, which is untracked
+Artifacts live under `.superpowers/sdd/WM-6/qualification/`, and the WM-7 rows'
+directories under `.superpowers/sdd/`. Both are untracked
 local evidence; this document and the reports are the durable account of it.
 Each case has its own directory and is never overwritten.
 
@@ -176,6 +209,9 @@ Each case has its own directory and is never overwritten.
 | Decision E | `decision-e/` | Claude saves a question; the answer is supplied by ID to a Codex session |
 | Interrupted return | `interrupt/` | A real coordinator reconciling a mismatched marker and an abandoned candidate |
 | Lost effect receipt | `effect/` | The published release is read back before anything is decided, and is not published again |
+| WM-7 Codex network-access re-probe | `WM-7/qualification/probe-permissions/codex-network-access-2026-09-16/` | Executed socket/bind/connect at Git-dir and relocated paths, with `network_access` false and true, captured argv, `turn_context` and listener readback |
+| WM-7 baseline re-probe | `WM-7/qualification/probe-permissions/baseline-settings-2026-09-16/` | Codex `danger-full-access`/`never` and Claude `claude-edit`/`claude-narrow` connect; ambient MCP, hook and plugin effects |
+| WM-7 runner bridge under workspace-write | `WM-7/qualification/runner-bridge-codex-workspace-write-network-2026-09-16/` | One `weforge-run start` trial: `workspace-write`, `never`, `network_access: true`; executed bridge `preflight` and `submit`; `fulfilled` accepted; `inspect.json`, operational tree, effective `turn_context`, reconstructed argv |
 
 Each runtime lifecycle case directory holds its `request.json`, the runner's
 emitted JSON, `fingerprint-before.json`, and a `weforge/` copy of the operational tree with

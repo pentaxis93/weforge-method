@@ -138,16 +138,24 @@ whole recorded process group is gone and the result still validates against the
 current record bytes.
 
 **What automatic continuation does and does not do.** A `continue` result
-launches a fresh coordinator from the same request: the assignment's `work` and
-`return_condition` are reused verbatim, so the scope genuinely does not move
-between advances. A coordinator that has already satisfied the return condition
-satisfies it again — observed in qualification, where three successive advances
-each reported the condition was already met — and the run can spend its whole
-allowance without producing new work. Continuation is finite and safe, but it is
-bounded repetition rather than accumulating progress. Bound each link with
-`max_invocations` and supply a new request per stage. Letting a result's
-`next_action` narrow the next attempt's assignment under the same authority is
-future work; this runner does not do it.
+launches a fresh coordinator from the same request. The assignment's `work` and
+`return_condition` are reused verbatim, and the runner never narrows them from a
+result: there is no next-assignment field, record parser or `next_action` channel.
+Progress across advances therefore depends on how the request is written. The
+method's [runtime reference](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md#request-patterns)
+documents two supported patterns:
+
+- **A reusable objective request.** It asks for one useful unfinished step toward
+  the endpoint. Each fresh coordinator reconciles the owning record and records
+  the concrete advance it chose. It returns `continue` while authorized work
+  remains and `fulfilled` only at the endpoint.
+- **A fixed direct assignment.** It names one stage and returns `fulfilled` once
+  that stage is met. A new request carries the next stage.
+
+A fixed assignment that keeps returning `continue` repeats. Qualification
+observed three successive advances that each reported the condition already met,
+spending the allowance without new work. Continuation stays finite either way,
+so bound each run with `max_invocations`.
 
 **The single reconciliation.** A failed advance gets at most one fresh
 `reconcile` invocation. Its reservation names the attempt it reconciles and is the

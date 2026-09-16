@@ -50,7 +50,12 @@ SCALAR = {"sandbox": ("--sandbox", SANDBOX_MODES),
           "approval": ("--config approval_policy", APPROVAL_POLICIES)}
 FLAGS = {"skip_git_repo_check": "--skip-git-repo-check"}
 LISTS = {"add_dir": "--add-dir"}
-SUPPORTED = tuple(sorted((*SCALAR, *FLAGS, *LISTS)))
+# Boolean config overrides passed unchanged, each meaningful only under one sandbox mode.
+# `network_access` was qualified through the runner's bridge preflight and return under
+# `workspace-write` (runtime/checks/qualification.md); Codex ignores it in other modes, so
+# supplying it elsewhere is refused rather than silently having no effect.
+CONFIG_BOOLEANS = {"network_access": ("sandbox_workspace_write.network_access", "workspace-write")}
+SUPPORTED = tuple(sorted((*SCALAR, *FLAGS, *LISTS, *CONFIG_BOOLEANS)))
 
 RUNNER_CONTROLLED = {
     "model": "--model carries execution.model",
@@ -132,6 +137,15 @@ def _check_permissions(permissions: Mapping) -> None:
             if not isinstance(value, str) or value not in choices:
                 raise AdapterError(f"permission setting {key!r} ({flag}) must be exactly one of "
                                    f"{', '.join(choices)}; {value!r} is not a documented value")
+        elif key in CONFIG_BOOLEANS:
+            config, mode = CONFIG_BOOLEANS[key]
+            if not isinstance(value, bool):
+                raise AdapterError(f"permission setting {key!r} (--config {config}) must be true "
+                                   f"or false; {value!r} is not")
+            if permissions.get("sandbox") != mode:
+                raise AdapterError(f"permission setting {key!r} (--config {config}) applies only "
+                                   f"to an explicitly supplied sandbox {mode!r}; it is never "
+                                   "configured where Codex would ignore it")
         elif key in FLAGS:
             if not isinstance(value, bool):
                 raise AdapterError(f"permission setting {key!r} ({FLAGS[key]}) must be true or "
@@ -157,6 +171,9 @@ def _permission_arguments(permissions: Mapping) -> list:
         argv += ["--sandbox", permissions["sandbox"]]
     if "approval" in permissions:
         argv += ["--config", f'approval_policy="{permissions["approval"]}"']
+    for key in sorted(CONFIG_BOOLEANS):
+        if key in permissions:
+            argv += ["--config", f"{CONFIG_BOOLEANS[key][0]}={str(permissions[key]).lower()}"]
     for key in sorted(FLAGS):
         if permissions.get(key):
             argv.append(FLAGS[key])

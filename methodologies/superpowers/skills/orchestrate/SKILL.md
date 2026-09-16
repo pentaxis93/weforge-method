@@ -77,6 +77,10 @@ method-generated IDs and a prose return.
    [runtime bridge](../weforge-superpowers/references/runtime.md#the-bridge) and
    let the runner apply the disposition and its single bounded recovery. A
    refused submission is uncertainty to reconcile, never a successful return.
+   The runner relaunches `continue` from the same request. Under a reusable
+   objective request, reselect from the reconciled record each time. A fixed
+   assignment already met is `fulfilled`
+   ([request patterns](../weforge-superpowers/references/runtime.md#request-patterns)).
 
 ## Implement a selected unit
 

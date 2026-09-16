@@ -63,7 +63,11 @@ operational records for a future runner or bypass an existing mechanism.
 A supplied return condition bounds selection and the assignment even when the
 objective endpoint is later. Preserve that condition; the coordinator may narrow
 it, but may not replace or widen it. When none is supplied, select a concrete
-condition within the request's authority. A reconciliation-only assignment ends
+condition within the request's authority. A reusable objective assignment, one
+that asks for the next useful unfinished step, is narrowed afresh by each
+invocation. Reconcile the latest owning record first. Then record the selected
+unit, practice and local return condition in the checkpoint. That narrows the
+work, never the authority. A reconciliation-only assignment ends
 after observing and recording actual state; completing discovered work requires
 another invocation. Return at the condition or an earlier decision or blocker.
 
@@ -228,13 +232,17 @@ Return at the recorded condition, decision or blocker. Write and read back a
 returned checkpoint, then give a short result with invocation ID, owning-record
 path, checkpoint ID, evidence references and exactly one disposition:
 
-- `continue`: a useful authorized next advance is available; return to the
-  caller for explicit reinvocation. Do not automatically loop.
+- `continue`: this invocation's local advance is complete and authorized
+  unfinished objective work remains. Without a runtime, return to the caller for
+  explicit reinvocation. Do not automatically loop. A fixed direct assignment
+  that is already complete is `fulfilled`, not a repeated `continue`.
 - `await-decision`: a saved question prevents the next dependent advance.
 - `blocked`: an environmental, observed-conflict or verification prerequisite
   prevents progress; identify it and the exact recovery action.
-- `fulfilled`: evidence verifies the recorded requested endpoint. An earlier
-  implementation endpoint can be fulfilled without implying shipment.
+- `fulfilled`: evidence verifies the recorded requested endpoint. For a fixed
+  direct or planning-only assignment, that endpoint is the assignment's own
+  narrower one. An earlier implementation endpoint can be fulfilled without
+  implying shipment.
 
 If an observed conflict prevents even the checkpoint write, report that failure,
 the last known checkpoint and the required reconciliation rather than claiming

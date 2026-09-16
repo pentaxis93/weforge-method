@@ -353,8 +353,10 @@ session identity came from `thread.started` instead.
 
 ### Harness differences and qualification limits
 
-- **Codex runtime returns remain qualified only under `danger-full-access`.**
-  The older workspace-write probes' `connect()` refusals were model-reported,
+- **Codex runtime returns remain qualified only under `danger-full-access`**
+  (as of this section; see the
+  [WM-7 section](#reusable-objective-advance-and-codex-settings-wm-7-2026-09-16)
+  for workspace-write). The older workspace-write probes' `connect()` refusals were model-reported,
   without executed command events. A later probe with recorded argv executed
   `bind()` inside the writable workspace and received `EPERM`; it did not test
   connect to a listener bound outside the sandbox. Executed connections in the
@@ -531,3 +533,51 @@ against existing adequate direct-entry and metadata-review instructions, not an
 unresolved instruction defect or a reason to repeat a matrix. Captured main refs, source changes
 and contribution ancestry establish stopping behavior, not final-message wording.
 No new runtime behavior or installed-runtime qualification follows from these runs.
+
+## Reusable objective advance and Codex settings (WM-7), 2026-09-16
+
+### Request patterns
+
+The runtime reference replaced the blanket guidance of one new request per stage
+with two supported patterns. The first is a reusable objective request: each
+fresh invocation reconciles the owning record and records its own concrete
+advance. The second is a fixed direct assignment, which returns `fulfilled` once
+met. The advance-state dispositions, orchestrate's runtime return step and the
+runner README were updated to match. No schema field, runner parser or
+`next_action` channel was added, and the WM-6 observation of a repeated fixed
+condition is retained. The documented example request was validated by calling
+`runtime.protocol.validate_request` on the JSON extracted from the reference.
+
+Assessment limits: no live coordinator ran a reusable objective request for this
+change. Cases O1–O2 in the [checks](../checks/README.md) specify the behavior to
+assess, but they are not results. The instruction change is small and
+reversible, and the runner mechanics are unchanged. The behavioral claim is
+therefore unqualified until those cases run, most usefully alongside WM-7's
+installed lifecycle journey.
+
+### Codex execution settings
+
+Executed probes against `codex-cli 0.154.0` and Claude Code `2.1.273`, plus one
+runner trial, settled the question the WM-6 limits left open. Commands were
+executed, and the literal argv, rollout `turn_context` and an externally bound
+listener were captured.
+
+- Under `workspace-write` with `network_access=false`, AF_UNIX bind and connect
+  are refused with `EPERM`, both under the Git dir and at a relocated workspace
+  path.
+- With `network_access=true`, connect succeeds at both locations. Bind under
+  `.git` fails with `EROFS`, which the runner does not need. A real
+  `weforge-run start` trial completed bridge `preflight` and `submit`, and its
+  `fulfilled` result was accepted.
+- The Codex adapter therefore accepts a strict optional boolean
+  `network_access`, only with explicit `workspace-write`.
+- The baselines still connect: Codex `danger-full-access` with approval `never`,
+  and Claude's explicit `acceptEdits` settings.
+- Ambient effects were recorded. Claude loads MCP servers, plugins and hooks
+  unless `strict_mcp_config` and `setting_sources` narrow them. Codex loads
+  hooks and installed skills invisibly.
+
+Details and the evidence index are in
+[the runner's qualification notes](../../../runtime/checks/qualification.md#codex-workspace-write-2026-09-16).
+These are single samples with a trivial scripted entry, not reliability evidence.
+No reconciliation, stop or worker path was exercised under `workspace-write`.

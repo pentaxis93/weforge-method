@@ -32,6 +32,7 @@ spaces need no quoting:
 codex exec --model MODEL --config model_reasoning_effort="LEVEL" --cd WORKSPACE
            --json --output-last-message INVOCATION_DIR/last-message.md
            [--sandbox MODE] [--config approval_policy="POLICY"]
+           [--config sandbox_workspace_write.network_access=true|false]
            [--skip-git-repo-check] [--add-dir DIR] -
 ```
 
@@ -39,7 +40,13 @@ codex exec --model MODEL --config model_reasoning_effort="LEVEL" --cd WORKSPACE
 `--ask-for-approval` nor `--search`, so a supplied approval policy travels as a
 config override (`untrusted`, `on-failure`, `on-request`, `granular` or `never`,
 the variants this CLI itself names). Supplied `permissions` keys: `sandbox`,
-`approval`, `skip_git_repo_check`, `add_dir`.
+`approval`, `network_access`, `skip_git_repo_check`, `add_dir`.
+
+`network_access` is an optional strict boolean. It is passed unchanged as
+`sandbox_workspace_write.network_access`, and only when supplied. It is accepted
+only with an explicitly supplied `sandbox: workspace-write`, because Codex
+ignores the key under other modes. A non-boolean value, or the key under any
+other sandbox, fails preflight.
 
 The supplied model, effort and permission settings are passed through exactly.
 The adapter never resumes, forks or continues a conversation, never adds a
@@ -90,6 +97,28 @@ does not, and failed in 0.0 s with exit 2, no events and
 corrected to the documented `exec` surface, and a check now holds its argv to
 the options `codex exec` accepts.
 
+### Workspace-write return path (codex-cli 0.154.0, 2026-09-16)
+
+The runner binds its control socket under the Git directory, outside the
+sandbox. The coordinator must connect to it through `/proc/self/fd/N`. Executed
+probes and one trial through `weforge-run` established the following (evidence
+index in
+[qualification notes](../../runtime/checks/qualification.md#codex-workspace-write-2026-09-16)):
+
+- `workspace-write` with `network_access` false: AF_UNIX `bind()` and
+  `connect()` are refused with `EPERM`, both under the Git directory and at a
+  short relocated workspace path. The bridge cannot return, and relocation does
+  not help.
+- `workspace-write` with `network_access` true: `connect()` succeeds, while
+  `bind()` under the read-only `.git` fails with `EROFS`. A real runner trial
+  (`gpt-5.6-luna`, low, approval `never`) completed bridge `preflight` and
+  `submit`, and the runner accepted the `fulfilled` result.
+- `danger-full-access` with approval `never` remains supported and was reprobed.
+
+Codex also loads ambient `~/.codex/hooks.json` hooks and installed Codex skills
+without reporting them in `--json` events. A supplied permission does not bound
+those.
+
 ### Limitations
 
 - The probe establishes launch, settings, session identity and event parsing for
@@ -109,7 +138,8 @@ the options `codex exec` accepts.
 - Local `--help` is the starting reference only. The probe exercised exactly one
   setting set — model `gpt-5.6-sol`, effort `high`, sandbox `read-only`,
   approval `never` — so only the launch, argv, session identity and event
-  parsing under those settings were observed against the real CLI. The rest of
-  the documented surface (`--add-dir`, `--skip-git-repo-check`, the other
-  `sandbox` and `approval` values) is covered by the deterministic adapter
-  checks, not by this probe.
+  parsing under those settings were observed against the real CLI. The
+  workspace-write return path above adds one runner trial with
+  `network_access: true`. The rest of the documented surface (`--add-dir`,
+  `--skip-git-repo-check`, the other `sandbox` and `approval` values) is covered
+  by the deterministic adapter checks, not by a probe.

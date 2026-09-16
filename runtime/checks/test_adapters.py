@@ -152,6 +152,31 @@ class CodexPreflightTests(AdapterCase):
             with self.subTest(permissions=permissions), self.assertRaises(AdapterError):
                 self.adapter().preflight(self.execution(permissions=permissions))
 
+    def test_accepts_network_access_true_false_or_omitted_under_workspace_write(self):
+        for permissions in ({"sandbox": "workspace-write", "approval": "never",
+                             "network_access": True},
+                            {"sandbox": "workspace-write", "approval": "never",
+                             "network_access": False},
+                            {"sandbox": "workspace-write", "approval": "never"}):
+            with self.subTest(permissions=permissions):
+                self.adapter().preflight(self.execution(permissions=permissions))
+
+    def test_rejects_network_access_that_is_not_a_boolean(self):
+        for value in ("true", "false", 1, 0, ["true"]):
+            permissions = {"sandbox": "workspace-write", "approval": "never",
+                           "network_access": value}
+            with self.subTest(value=value), self.assertRaisesRegex(AdapterError,
+                                                                   "network_access"):
+                self.adapter().preflight(self.execution(permissions=permissions))
+
+    def test_rejects_network_access_outside_an_explicit_workspace_write_sandbox(self):
+        for permissions in ({"network_access": True},
+                            {"sandbox": "read-only", "network_access": True},
+                            {"sandbox": "danger-full-access", "network_access": False}):
+            with self.subTest(permissions=permissions), self.assertRaisesRegex(
+                    AdapterError, "workspace-write"):
+                self.adapter().preflight(self.execution(permissions=permissions))
+
     def test_resolves_required_plugin_skills_and_reports_resolver_failure(self):
         resolved = self.tmp / "cache/superpowers/skills/brainstorming/SKILL.md"
         resolved.parent.mkdir(parents=True)
@@ -215,6 +240,21 @@ class CodexPrepareTests(AdapterCase):
         self.assertIn("--skip-git-repo-check", spec.argv)
         self.assertIn('approval_policy="on-request"', spec.argv)
         self.assertEqual(values_after(spec.argv, "--add-dir"), [str(extra)])
+
+    def test_passes_network_access_unchanged_only_when_supplied(self):
+        for value, expected in ((True, "sandbox_workspace_write.network_access=true"),
+                                (False, "sandbox_workspace_write.network_access=false")):
+            with self.subTest(value=value):
+                _, spec = self.spec(self.execution(permissions={
+                    "sandbox": "workspace-write", "approval": "never",
+                    "network_access": value}))
+                self.assertEqual(values_after(spec.argv, "--config"),
+                                 ['model_reasoning_effort="high"', 'approval_policy="never"',
+                                  expected])
+                self.assertEqual(value_after(spec.argv, "--sandbox"), "workspace-write")
+        _, spec = self.spec()
+        self.assertFalse([item for item in spec.argv if "network_access" in item],
+                         "an omitted setting is never supplied on the caller's behalf")
 
     def test_uses_only_options_the_exec_surface_accepts(self):
         """`codex exec` is narrower than the interactive `codex` (codex-cli 0.154.0)."""

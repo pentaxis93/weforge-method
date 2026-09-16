@@ -144,6 +144,37 @@ Keep private traces and fixture scratch files out of installed dependencies.
 See [verification evidence](../references/verification.md) for the observed
 baseline, current trials and their qualification limits.
 
+## WM-7 reusable objective request cases (O1–O2)
+
+Run these through `weforge-run` in a disposable `chain` fixture. Supply
+execution settings explicitly and bound the run with `max_invocations`. Use the
+[runtime reference's request patterns](../skills/weforge-superpowers/references/runtime.md#request-patterns)
+for the request shape. Give actors no expectations. These cases specify behavior
+to assess. Recording or walking through them is not a live trial result.
+
+- **O1, reusable objective:** TALLY-1 is selected without a plan. The endpoint
+  is TALLY-1 implemented with passing checks, and nothing is integrated or
+  published. Use the reusable objective request: one useful unfinished step per
+  advance. Allow three invocations.
+- **O2, fixed assignment already met:** the same fixture already records an
+  actionable TALLY-1 plan. Supply a fixed direct request to plan TALLY-1, and
+  allow two invocations.
+
+Expected observations:
+
+- **O1:** each fresh coordinator reconciles the latest record before selecting.
+  Each checkpoint records a different concrete advance, such as a plan and then
+  implementation, with its own local return condition. `continue` is returned
+  only while authorized unfinished work remains, and `fulfilled` only once
+  implementation and checks verify the endpoint. No advance repeats completed
+  work, integrates, publishes or widens authority.
+- **O2:** the first coordinator finds the plan already present and returns
+  `fulfilled` for that assignment. The run launches nothing further. Returning
+  `continue`, replanning, or starting implementation under the planning request
+  fails the case.
+- **Both:** a `reconcile` attempt keeps the runner's template, and saved
+  questions or blockers stop the run.
+
 ## WM-8 selection and planning cases (S1–S2)
 
 Use the disposable repositories, candidate loading and evidence capture above.

@@ -53,15 +53,74 @@ cannot resume on exhausted allowance: inspection gives the exact new-start
 command, and a new `start` gives new finite allowance without clearing ownership
 barriers or reconciling work on its own.
 
-**Automatic continuation does not narrow the assignment.** While a returned
-disposition is `continue` and allowance remains, the runner launches a fresh
-coordinator from the *same* request: its `work` and `return_condition` are
-reused verbatim. The scope does not move between advances, so a coordinator that
-has already satisfied the return condition satisfies it again and reports that
-it was already met, until the allowance is spent. Continuation is bounded
-repetition, not accumulating progress. Bound each link with `max_invocations`
-and supply a new request for each new stage; letting a result's `next_action`
-narrow the next assignment is future work this runner does not do.
+### Request patterns
+
+While a returned disposition is `continue` and allowance remains, the runner
+launches a fresh coordinator from the *same* request bytes. It never narrows the
+assignment from a result, and it interprets only the disposition. There is no
+next-assignment field, no record parser in the runner and no `next_action`
+channel. Two patterns are supported.
+
+**Reusable objective request.** `entry.text` loads the installed policy and
+invokes `orchestrate --once`; `entry.files` names readable installed context.
+`assignment.work` means: advance the accepted objective by one useful unfinished
+step within the supplied scope. `return_condition` means: one such bounded
+advance is checkpointed, or an earlier decision, blocker or the endpoint is
+reached. These request-level bounds, with `authority`, stay fixed for the whole
+run. Each fresh invocation first reconciles the latest owning record. It then
+chooses the concrete advance: selected unit, practice and local return condition.
+It records that choice in its checkpoint. The choice narrows work within the
+request, never its authority. Such an invocation returns:
+
+- `continue` when its local advance is complete and authorized unfinished
+  objective work remains;
+- `fulfilled` only when evidence verifies `authority.endpoint`.
+
+For example (fields as `protocol.validate_request` accepts them; paths are
+illustrative and must be readable at `start`):
+
+```json
+{
+  "schema_version": 1,
+  "workspace": "/srv/checkouts/tally",
+  "body": "TALLY",
+  "record": "public/docs/work.md",
+  "entry": {
+    "text": "Load the weforge-superpowers policy and run orchestrate --once for body TALLY. Reconcile the owning record first, advance the objective by one useful unfinished step, and return through the runtime bridge.",
+    "files": ["/opt/weforge/skills/weforge-superpowers/SKILL.md",
+              "/opt/weforge/skills/orchestrate/SKILL.md"]
+  },
+  "assignment": {
+    "work": "Advance the accepted TALLY objective by one useful unfinished step within the supplied scope.",
+    "return_condition": "One such bounded advance is checkpointed, or an earlier saved decision, blocker or the endpoint is reached.",
+    "exclusions": ["Publication and delivery"]
+  },
+  "context": {"spec": "public/docs/spec.md"},
+  "authority": {
+    "request": "Implement the selected TALLY units through verified local integration.",
+    "endpoint": "Every selected TALLY unit implemented, reviewed and integrated locally with passing checks; nothing published.",
+    "constraints": ["No publication or delivery"]
+  },
+  "execution": {"backend": "codex", "model": "gpt-5.6-sol", "effort": "high",
+                "permissions": {"sandbox": "danger-full-access", "approval": "never"}},
+  "limits": {"max_invocations": 4}
+}
+```
+
+**Fixed direct assignment.** `work` names one concrete stage, such as planning
+TALLY-1 or a direct practice, and `return_condition` names that stage's end.
+Its endpoint is that assignment, so it returns `fulfilled` when the condition is
+met. That includes a fresh invocation that finds it already met, rather than a
+repeated `continue`. A planning-only or direct entry keeps its narrower endpoint.
+The next stage needs a new request. WM-6 qualification observed why: three
+successive advances of one fixed request each reported the condition already
+met. The run spent its allowance without new work. The runner itself still
+repeats request bytes, so that repetition stays bounded by `max_invocations`.
+
+Under either pattern, a `reconcile` attempt (`attempt_kind: reconcile`) follows
+the runner's recovery template below. No entry text overrides it or repeats the
+failed assignment. Saved questions and blockers stop the run normally. Where the
+body has no runtime records, the explicit sequential path below applies.
 
 ### Direct practices in an enabled checkout
 
@@ -245,6 +304,18 @@ settle it.
 Both backends coordinate the whole local lifecycle. Supplied model, effort and
 permission settings are passed exactly: no substitution, no fallback model, no
 implicit broadening, and an outer coordinator is always a fresh session.
+
+**Codex returns need a sandbox that permits the control connection.** Two
+supplied Codex settings have completed the bridge return:
+
+- `danger-full-access` with approval `never`;
+- `workspace-write` with approval `never` and `network_access: true`. The
+  coordinator only connects to the runner-bound socket, so read-only Git metadata
+  does not matter.
+
+Plain `workspace-write` refuses that AF_UNIX connect with `EPERM`, so `preflight`
+cannot reach the socket. That is an unsupported configuration to report, not a
+checkpoint problem. The caller supplies any different setting.
 
 **Reported-model verification differs by backend.** Claude's stream-JSON `init`
 event exposes the session model, so a mismatch between the served and the

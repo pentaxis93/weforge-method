@@ -393,8 +393,9 @@ def validate_question(value, where: str) -> dict:
     """Refuse a saved question locally, naming the offending field.
 
     The runner accepts exactly these five fields. Validating here means the
-    refusal arrives before the record is written and before the exchange,
-    instead of from the supervisor after a round trip. Both real backends paid a
+    refusal arrives before submit verifies the invocation, reads the record or
+    exchanges a result with the supervisor. The coordinator has already written
+    its checkpoint; the bridge never writes the record. Both real backends paid a
     retry on their first `await-decision` by using the advance state contract's
     own vocabulary, so the aliases below are named in the refusal.
     """

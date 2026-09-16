@@ -146,8 +146,10 @@ coordinator needs no write access to Git metadata.
 `--questions QUESTIONS.json` carries the questions an `await-decision` return
 saves. The file holds a list of question objects, or an object with a
 `questions` list. Version 1 accepts exactly these fields, and the bridge refuses
-any other locally — naming the offending field — before the record is written
-and before the exchange:
+any other locally — naming the offending field — before `submit` verifies the
+invocation, reads the record or exchanges a result with the supervisor. The
+coordinator has already written its checkpoint; the bridge never writes the
+record:
 
 | Field | Required | Content |
 |---|---|---|

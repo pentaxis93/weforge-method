@@ -7,6 +7,7 @@ disposable, and their transcripts live in the adapter documentation.
 
 Run: python3 -m unittest discover -s runtime/checks -p 'test_*.py'
 """
+import ast
 import json
 import os
 from pathlib import Path
@@ -546,14 +547,40 @@ class AdapterMappingTests(unittest.TestCase):
                     self.assertTrue(callable(getattr(adapter, name)))
 
     def test_no_adapter_imports_the_method_or_the_runner_recovery_rules(self):
+        def imported_components(source):
+            components = set()
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    paths = [alias.name for alias in node.names]
+                    if isinstance(node, ast.ImportFrom) and node.module:
+                        paths.append(node.module)
+                    for path in paths:
+                        components.update(path.split("."))
+            return components
+
+        forbidden = {"recovery", "methodologies", "superpowers", "runtime_bridge"}
+        # Exercise the guard itself, including imported names and multiline forms.
+        for name in sorted(forbidden):
+            for source in (
+                f"import runtime.{name} as allowed",
+                f"from runtime.{name}.helpers import allowed",
+                f"from runtime import {name}",
+                f"from runtime import (\n    protocol,\n    {name} as allowed,\n)",
+                f"from . import {name}",
+                f"import os, runtime.{name}",
+            ):
+                with self.subTest(source=source):
+                    self.assertEqual(forbidden & imported_components(source), {name})
+        self.assertFalse(forbidden & imported_components(
+            "from runtime import protocol as recovery\n"
+            "# import runtime.recovery\n"
+            "example = 'from runtime import recovery'\n"
+            "import recovery_helpers\n"))
+
         for module in (codex_lifecycle, claude_lifecycle):
-            source = Path(module.__file__).read_text()
             with self.subTest(module=module.__name__):
-                # Match import lines, not substrings: `import runtime.recovery` and
-                # `from runtime.recovery import ...` must fail this guard too.
-                for forbidden in ("recovery", "methodologies", "superpowers", "runtime_bridge"):
-                    self.assertNotRegex(
-                        source, rf"(?m)^\s*(?:from|import)\s+[\w.]*\b{forbidden}\b")
+                self.assertFalse(forbidden & imported_components(
+                    Path(module.__file__).read_text()))
 
 
 if __name__ == "__main__":

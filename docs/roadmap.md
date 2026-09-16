@@ -12,8 +12,11 @@ is a Method contribution to the externally owned WeForge Work objective DOC-1.
 Its authoritative scope, acceptance and progress record is `weforge-work`
 `.specify/memory/roadmap.md`, entry **DOC-1 — Reusable documentation capability
 demonstrated in Commons**; its subordinate design, plan and evidence remain there.
-This pointer records the contribution relationship without transferring DOC-1
-ownership or changing this record's objectives, checkpoints or units.
+The skill joins the declared installation set, so Babbie placements from a revision
+containing it add it to both profiles: ten method skills plus `codex-worker`,
+compared with the nine method skills plus `codex-worker` in earlier receipts.
+DOC-1 records this contribution's Method integration and delivery state. This
+pointer changes no existing objective, checkpoint or unit.
 
 ## Current objective: the unified WeForge Method design
 

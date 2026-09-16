@@ -10,18 +10,20 @@ each declared directory under `skills/` recursively in both harnesses from a
 pinned revision. Installed dependencies, including the shared advance
 reference, the runtime reference and its bridge, live inside declared skill
 directories; repository-only `references/` is not an installed dependency. The
-declaration contains ten skills, including the standalone `documentation` skill.
+declaration contains ten method skills, including standalone `documentation`.
 Babbie Ops uses its `vendor/weforge-method` Git submodule and `host method`,
 which places these skills with the runtime distribution (`host skills` places
-skills only). See [delivery](../../docs/delivery.md#staged-upgrade) for
-current state.
+skills only). Babbie also places the Codex harness's `codex-worker`, making eleven
+skills across those sets. A repin containing `documentation` adds it to both
+profiles; placement replaces a differing same-name skill tree. See
+[delivery](../../docs/delivery.md#staged-upgrade) for current state.
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
 
 ## Standalone documentation assessment and improvement
 
-[Documentation](skills/documentation/SKILL.md) works in any repository without
-selecting this integration, installing upstream Superpowers or loading other
-skills. Assessment leaves the assessed material unchanged and returns findings;
+[Documentation](skills/documentation/SKILL.md) requires no other skill,
+upstream Superpowers installation or project integration. Assessment leaves
+the assessed material unchanged and returns findings;
 improvement assesses, edits within scope and returns a verified, reviewable diff
 with unresolved findings. New documentation uses improvement mode; maintenance
 is repeated use. Reshape composes it when documentation matters to selected work
@@ -34,20 +36,26 @@ from before the skill was added cannot supply it. From Bash, replace the example
 paths and SHA below; choose the target for the consuming repository:
 
 ```bash
+(
 set -euo pipefail
 documentation_source=/absolute/path/to/weforge-method
 documentation_revision=FULL_COMMIT_SHA_CONTAINING_THE_SKILL
 documentation_target=/absolute/path/to/consumer/.agents/skills/documentation
 # For Claude Code instead: /absolute/path/to/consumer/.claude/skills/documentation
+if [[ -e "$documentation_target" || -L "$documentation_target" ]]; then
+  printf 'Destination already exists: %s\n' "$documentation_target" >&2
+  exit 1
+fi
 documentation_stage=$(mktemp -d)
+trap 'rm -rf -- "$documentation_stage"' EXIT
 git -C "$documentation_source" archive --format=tar \
   --output="$documentation_stage/source.tar" "$documentation_revision" \
   methodologies/superpowers/skills/documentation
 tar -xf "$documentation_stage/source.tar" -C "$documentation_stage"
-test ! -e "$documentation_target"
 mkdir -p "$(dirname "$documentation_target")"
 cp -R "$documentation_stage/methodologies/superpowers/skills/documentation" \
   "$documentation_target"
+)
 ```
 
 The destination must be absent; reconcile an existing installation deliberately.

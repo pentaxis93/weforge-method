@@ -94,14 +94,16 @@ reports unresolved findings; it does not grant patch acceptance.
 
 ## Complete the maintained explanation
 
-Where selected work includes consequential documentation, invoke **documentation**
+Where selected work includes consequential documentation, invoke
+[documentation](../documentation/SKILL.md)
 with the selected material, reader or maintainer tasks, allowed changes, technical
 sources and return condition. Use assessment mode for findings without edits, or
 improvement mode for authorized documentation changes. Consume its findings and
 verification; reshape remains responsible for resolving or disclosing each
 consequential finding and its effect on completion. If the skill is unavailable,
 report that and proceed with reshape's own judgment; unavailability is never
-evidence that documentation is complete.
+evidence that documentation is complete. Reuse valid assessment rather than repeating
+it; reshape retains its own continuing-use, consolidation and history judgments.
 
 Write documentation for users and maintainers of the finished system. Supply
 missing explanations, examples, usage, operating instructions and qualification

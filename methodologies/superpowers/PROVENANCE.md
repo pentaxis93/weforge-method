@@ -38,12 +38,13 @@ The existing reshape maintained-explanation guidance and consumer/rationale
 tracing informed preservation and scope judgment. Three short checks are
 paraphrased adaptations from
 [mblode/agent-skills docs-writing](https://github.com/mblode/agent-skills/tree/e64f58dd4a611c151f0e2f7b584e46ef8ceb408c/skills/docs-writing),
-revision `e64f58dd4a611c151f0e2f7b584e46ef8ceb408c`: process/temporal residue,
-expected command output and runtime, and definitions before use. Copyright
+revision `e64f58dd4a611c151f0e2f7b584e46ef8ceb408c`: temporal residue,
+expected command output, and definitions before use. Copyright
 (c) 2026 Matthew Blode; MIT. Copies or substantial portions must retain the
 copyright and permission notice. The complete MIT notice is retained in the
 skill itself so recursive installation, including standalone installation,
-preserves it. No Plone skill text or templates were reused.
+preserves it. Waiting-time guidance and the broader process/conversational residue
+sweep synthesize Task 1 findings. No Plone skill text or templates were reused.
 
 Background sources were researched on 2026-09-16. The skill cites them beside its
 attribution and uses independently worded guidance:
@@ -72,4 +73,4 @@ attribution and uses independently worded guidance:
 The Good Docs Project templates and Vale were researched but supply no copied
 material or runtime dependency. Source licenses are not replaced by the MIT notice
 for the mblode adaptations. Packaging checks do not establish skill effectiveness;
-fresh-context trials and substantive review belong to DOC-1's controller.
+fresh-context trials and substantive review belong to DOC-1's acceptance evidence.

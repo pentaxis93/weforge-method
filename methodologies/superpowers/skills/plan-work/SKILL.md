@@ -27,8 +27,11 @@ plan together before implementing added work; preserve accepted intent, stable
 IDs, rationale and valid evidence.
 Keep independent outcomes deferred and necessary coupled changes together. Routine
 local design choices proceed in the plan. Save a specific decision for the decision
-participant only when a revision would change accepted intent or exceed authority;
-stop dependent work until resolved. Rescoping does not widen the return condition.
+participant only when a revision would change accepted intent, a binding constraint's
+contract role or rationale, or exceed authority. For a binding interface, preserving
+its signature while changing semantics or adding hidden channels changes the
+contract and requires that decision; stop dependent work until resolved. Rescoping
+does not widen the return condition.
 
 The plan must let an implementer understand the changed flow, files/interfaces,
 ordering, consequential design decisions, failure behavior and acceptance checks.
@@ -37,9 +40,15 @@ role and rationale, regardless of author. Use code examples when an interface,
 tricky behavior or ambiguity needs them; do not prewrite the whole
 implementation or duplicate code across tasks. Keep future-unit detail in scope.
 
-Select checks from changed behavior and concrete risks. Reuse coverage; add
-regression tests where they establish behavior. A missing-module import failure
-is not evidence that a regression test detects the intended defect. Justify any
+Validate planning claims by inspecting source and running existing checks. A minimal
+throwaway experiment is justified only to settle a specific unresolved technical
+question the plan cannot otherwise answer. Drafting or running the planned
+implementation or its new tests, including in a scratch copy, is implementation
+and waits for the implementation stage within the supplied endpoint.
+
+For implementation, select checks from changed behavior and concrete risks. Reuse
+coverage; add regression tests where they establish behavior. A missing-module import
+failure is not evidence that a regression test detects the intended defect. Justify any
 new test harness, environment requirement or release matrix against the selected
 outcome; suitable inspection or focused manual checks can cover reversible edits.
 State unavailable checks and their consequence without claiming they passed.

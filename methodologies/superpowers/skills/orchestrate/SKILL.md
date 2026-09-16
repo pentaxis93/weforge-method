@@ -86,7 +86,8 @@ Reconcile existing source, Git and review evidence after interruption. If select
 or an actionable plan is missing, use scope or plan-work respectively. For an
 authorized small change those checkpoints can be short entries in the existing
 record and continue within the request or active assignment's return condition.
-Honor a planning-only or earlier endpoint before implementation.
+Honor a planning-only or earlier endpoint before implementation, applying
+[plan-work's validation boundary](../plan-work/SKILL.md) to planning checks.
 
 Implement or resume one selected unit using the applicable upstream execution
 skill. Pass required outcomes and supplied constraints separately from current

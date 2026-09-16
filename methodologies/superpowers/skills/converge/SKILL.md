@@ -86,35 +86,36 @@ integration choice, review timing and cleanup boundaries for those practices.
 
 ## Review the settled contribution
 
-Give the independent reviewer the complete intended contribution and its
-requirements: exact base/head and target SHA, full diff and commit series,
-relevant context, and check results. Request substantive correctness and
-requirement review, not merely formatting or the last commit. Existing review
-is reusable when its coverage and evidence still apply.
+Before requesting any independent review, classify the delta against existing
+review coverage. Reuse applicable coverage for metadata-only changes and
+demonstrably content-preserving history; these do not trigger another review.
+For rewritten SHAs, compare old/new ranges and per-commit trees, assess interactions,
+check that requirements and target context are unchanged, and record old/new
+base/head and per-commit mapping with equivalence evidence. A new SHA alone is not
+a substantive change; an identical final tree alone does not prove every intermediate
+commit or interaction unchanged. If equivalence cannot be established, treat that
+substance or interaction as uncovered.
+
+Request independent review only for uncovered substance and interactions, giving
+the reviewer the complete intended contribution and its requirements as context:
+exact base/head and target SHA, full diff and commit series, relevant context,
+existing coverage and check results. Request substantive correctness and requirement
+review of what is uncovered, not merely formatting or the last commit.
 
 Verify findings before acting. Apply justified repairs using the adapter, rerun
 covering checks, and explain disagreements with evidence. If repairs materially
-change the contribution, review the affected substance **and its interactions**
-again, retaining applicable coverage for unchanged parts. Review ends when the
-settled contribution has covering evidence and no acceptance-blocking finding;
-neither a fixed round cap nor an automatic extra round determines readiness.
+change the contribution, classify the delta again and review uncovered substance
+**and its interactions**, retaining applicable coverage for unchanged parts. Review
+ends when the settled contribution has covering evidence and no acceptance-blocking
+finding; neither a fixed round cap nor an automatic extra round determines readiness.
 Architectural edits are substantive and require covering checks and review of
 the changed behavior and its interactions before acceptance.
 
 When repairs leave preparation unfinished, use `/reshape` with the same purpose,
 constraints and selection to finish source, explanation and appropriate unpublished
 commits. Assess the settled contribution and run covering checks before publication.
-Apply the equivalence and review-coverage rules below to the resulting range;
+Apply the equivalence and review-coverage rules above to the resulting range;
 review any uncovered substance and interactions.
-
-Metadata edits and demonstrably content-preserving history changes do not
-trigger another review. For rewritten SHAs, compare old/new ranges and trees,
-check that requirements and target context are unchanged, and record the
-mapping and equivalence evidence. A new SHA alone is not a substantive change;
-an identical final tree alone does not prove every intermediate commit or
-interaction unchanged. Reuse review for proven equivalent history rewrites
-under these coverage rules. If equivalence cannot be established, review what
-is uncovered.
 
 ## Publish, integrate and finish
 

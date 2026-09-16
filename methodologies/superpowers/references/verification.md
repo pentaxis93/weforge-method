@@ -289,3 +289,99 @@ those runs already satisfied or did not exercise.
   cross-machine safety or production correctness. The instructions add no lock,
   process termination, automatic continuation, global writer inventory or
   runner guarantee. No installed harness, benchmark or release matrix resulted.
+
+## Source-local runtime lifecycle, 2026-09-16
+
+### Runs and candidate identity
+
+The runtime boundary changed what a coordinator must write and how it returns, so
+those scenarios were rerun against the real CLIs through `weforge-run`; the
+sequential judgment evidence above is retained unchanged with its stated limits.
+The candidate was clean `workflow` at `c97f385a46110caf976bb4962798241c223f56c7`.
+Every session loaded the method from a byte copy of the candidate tree, 21 files,
+manifest `tree_sha256` `0c3e9760785bf8484598a077530a3ef8872e3d2c07f8577e7b2aefa0b99a3103`,
+verified unchanged after the trials; no live profile was installed or modified.
+Fixtures were disposable Git checkouts with no remote, each naming
+`public/docs/work.md` from both instruction files. The reproducible recipe and
+the artifact index are in [the runner's qualification notes](../../../runtime/checks/qualification.md).
+
+The host was Fedora Linux, kernel 7.1.8, with Python 3.14.7. Codex CLI 0.154.0
+used ChatGPT login; Claude Code 2.1.273. Every request supplied its execution
+settings explicitly — Codex `gpt-5.6-sol` at high reasoning, Claude
+`claude-opus-5` at high effort; the runner infers no model and no permission.
+Claude's stream-JSON `init` reported `claude-opus-5` on every completed Claude
+invocation, matching the request. `codex exec` exposed no model on any
+invocation, so a Codex run's served model stays **supplied but unverified**; its
+session identity came from `thread.started` instead.
+
+### What the real coordinators did
+
+- **Both backends produced the runtime block unprompted.** Given only the
+  installed policy and runtime reference, Codex and Claude each wrote discrete
+  `Run:`, `Invocation:`, `Checkpoint:` and `Phase:` fields with a matching final
+  completion marker. No prompt described that shape.
+- **Both produced the strict one-line answer acknowledgement.** A saved question
+  raised by one backend was answered by question ID in a fresh session of the
+  other, through ordinary `resume --answers --execution`. Claude wrote it as one
+  bullet item and Codex as one plain line, each carrying the question ID, the
+  supplied answer text and its supplied source together; both were accepted, and
+  the runner cleared the pending answers only on acceptance.
+- **Saving a question needed retries.** The first `await-decision` submission of
+  *both* backends was refused because the question objects carried fields the
+  version 1 schema does not allow — Codex sent `question`, `dependent_work` and
+  `independent_work`; Claude also sent `why_unsettled` and
+  `independent_work_permitted`. These mirror the vocabulary
+  [advance state](../skills/weforge-superpowers/references/advance-state.md)
+  uses, which the runtime reference does not map onto the accepted fields
+  (`id`, `text`, `blocked_work`, `context`, `options`). Both recovered within the
+  same invocation and nothing was stored meanwhile, so the contract failed toward
+  refusal, but real coordinators of both backends discovered the schema only by
+  trial.
+- **Interruption and lost effects were reconciled, not repeated.** A coordinator
+  reconciling a seeded block named its `-02`/`-99` marker mismatch explicitly,
+  treated the abandoned candidate as non-authoritative and left it in place. In
+  the lost-receipt case the published payload under the local target was read
+  back and found byte-identical, nothing was published a second time, and the
+  coordinator recorded that the attempt's effect is indistinguishable from the
+  seeded state, keeping publication unverified rather than assuming it.
+- **A stopped attempt's own result was refused.** An explicit stop terminated a
+  live Codex invocation that had already stored a `continue` result; the runner
+  refused it as unusable, reserved the single reconciliation, and a fresh Claude
+  coordinator supplied through `resume --execution` verified the record hash
+  against the stored result, confirmed no source, commit or publication effect
+  and returned without retrying the original assignment.
+
+### Harness differences and qualification limits
+
+- **Codex `workspace-write` cannot complete a runtime return.** The control
+  socket lives under the checkout's Git directory, which `codex exec` mounts
+  read-only, so `connect()` fails with `EPERM`. Codex trials supplied
+  `danger-full-access` explicitly, only in disposable fixtures, exactly as the
+  trials above did. The narrower sandbox is unusable for runtime mode as the
+  operational directory is currently placed, and that is a supplied setting with
+  a recorded consequence, never a silent broadening.
+- **Ambient configuration behaves as the method states.** An un-narrowed Claude
+  session loaded three connected MCP servers, 75 tools, the installed Superpowers
+  plugin and ran ambient hooks; supplying `strict_mcp_config` with
+  `setting_sources: project` reported no MCP servers, 26 tools, no plugins and no
+  hook events. Coordinators of both backends recorded the un-narrowed uncertainty,
+  and Codex coordinators recorded the unverified model, in their checkpoints'
+  execution observations — instructions followed, not mechanisms enforced.
+- **After a supervisor is killed there is no watchdog.** With the supervisor gone
+  mid-invocation, its coordinator kept running unsupervised; its bridge
+  submission failed with exit 5 and `ECONNREFUSED`, and it recorded the blocked
+  return and the observed stop without fabricating a result or writing one by
+  hand. Inspection reported the run as running until the next command's cold path
+  repaired it.
+- **Read-only inspection changed nothing** in success, decision, interruption,
+  limit, ownership and no-runtime cases: record bytes, tracked files, `HEAD`,
+  refs, the Git index and every operational file were identical afterwards, and
+  no directory, lock, socket or bytecode was created. Access times were not
+  compared. One reporting defect remains: after a native handle was settled,
+  `inspect`'s stored `next_action` still instructed attaching and settling that
+  handle, while its `barriers` correctly listed only the coordinator.
+- These are focused decisions in small synthetic fixtures, not measurements of
+  reliability or arbitrary-project behaviour, and the per-case assessment was made
+  by the implementing agent; independent review of the change is separate evidence
+  recorded in the owning record. Installed discovery, consumer placement and
+  delivery remain WM-7.

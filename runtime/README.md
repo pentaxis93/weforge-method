@@ -124,6 +124,18 @@ A result is usable only when the coordinator exited by itself with status 0, its
 whole recorded process group is gone and the result still validates against the
 current record bytes.
 
+**What automatic continuation does and does not do.** A `continue` result
+launches a fresh coordinator from the same request: the assignment's `work` and
+`return_condition` are reused verbatim, so the scope genuinely does not move
+between advances. A coordinator that has already satisfied the return condition
+satisfies it again — observed in qualification, where three successive advances
+each reported the condition was already met — and the run can spend its whole
+allowance without producing new work. Continuation is finite and safe, but it is
+bounded repetition rather than accumulating progress. Bound each link with
+`max_invocations` and supply a new request per stage. Letting a result's
+`next_action` narrow the next attempt's assignment under the same authority is
+future work; this runner does not do it.
+
 **The single reconciliation.** A failed advance gets at most one fresh
 `reconcile` invocation. Its reservation names the attempt it reconciles and is the
 durable recovery-used flag: committed under the run's control lock, after the stop

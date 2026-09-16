@@ -53,6 +53,16 @@ cannot resume on exhausted allowance: inspection gives the exact new-start
 command, and a new `start` gives new finite allowance without clearing ownership
 barriers or reconciling work on its own.
 
+**Automatic continuation does not narrow the assignment.** While a returned
+disposition is `continue` and allowance remains, the runner launches a fresh
+coordinator from the *same* request: its `work` and `return_condition` are
+reused verbatim. The scope does not move between advances, so a coordinator that
+has already satisfied the return condition satisfies it again and reports that
+it was already met, until the allowance is spent. Continuation is bounded
+repetition, not accumulating progress. Bound each link with `max_invocations`
+and supply a new request for each new stage; letting a result's `next_action`
+narrow the next assignment is future work this runner does not do.
+
 ### Direct practices in an enabled checkout
 
 A direct practice uses the same start surface with one invocation and the
@@ -130,6 +140,28 @@ coordinator needs no write access to Git metadata.
   entry and context files, read the owning record and reach the control socket.
   An inaccessible protocol is an explicit unsupported configuration to report —
   never a reason to broaden permissions.
+
+### Saved questions
+
+`--questions QUESTIONS.json` carries the questions an `await-decision` return
+saves. The file holds a list of question objects, or an object with a
+`questions` list. Version 1 accepts exactly these fields, and the bridge refuses
+any other locally — naming the offending field — before the record is written
+and before the exchange:
+
+| Field | Required | Content |
+|---|---|---|
+| `id` | yes | Short identifier (letters, digits, `.`, `_`, `-`); the ID an answer is later supplied by, and unique within the file |
+| `text` | yes | The question itself |
+| `blocked_work` | yes | The work that cannot proceed until it is answered |
+| `context` | no | What leaves it unsettled |
+| `options` | no | A nonempty list of candidate answers |
+
+The [advance state contract](advance-state.md) names some of these differently
+in the record: its `question` is `text` here, `why_unsettled` is `context`, and
+`dependent_work`, `independent_work` and `independent_work_permitted` are
+described in `blocked_work`. Use the names above in the submitted file; the
+record keeps the contract's own vocabulary.
 
 | Exit | Meaning |
 |---|---|

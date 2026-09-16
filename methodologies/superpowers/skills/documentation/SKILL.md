@@ -153,12 +153,16 @@ Return a proportionate report, in the caller's existing format where suitable:
 - **Basis and coverage:** inspected revision and pre-existing changes; candidate
   diff or before/after artifacts for improvement; named tasks; material inspected,
   depth, omissions and unavailable sources.
+  Describe the residue sweep performed, its material and results, or state that
+  it was not performed.
 - **Findings:** source location (file and line or stable section), affected task,
   supporting evidence, consequence, remedy and remedy owner: documentation, code,
   specification or protocol, or release. Name the concrete owning artifact or
   role when known; expose unresolved ownership. For normative or pinned material,
   include remedy classification and evidence. Separate defects, uncertainties and
   optional preferences.
+  Take locations from each cited file's own numbering, not concatenated output,
+  and spot-check them before returning.
 - **Dispositions and changes:** account for every consequential finding as fixed
   with evidence, retained with rationale, deferred with reason, or returned to an
   owner with the needed decision/action. State changes made, or none in assessment.

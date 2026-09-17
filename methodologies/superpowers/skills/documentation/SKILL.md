@@ -5,27 +5,43 @@ description: Use when documentation is the object of an assessment, writing, imp
 
 # Documentation
 
-Make documentation support the reader's or maintainer's task. Judge meaning
-against technical evidence and usefulness in context. For incidental edits during
-other work, use only the guidance and verification needed for their consequences.
+Help readers understand what matters and accomplish what they came to do. Judge
+explanation, organization and prose together, using technical evidence to support
+that judgment. Accurate statements alone do not make a useful document. For
+incidental edits during other work, apply the guidance and checks their
+consequences warrant.
 
-## Establish the assignment
+## Invoke and establish the assignment
 
-Infer from the request and repository: **mode, selected material, reader or
-maintainer tasks, allowed changes, available technical sources, and what to deliver
-and when to stop (return condition)**. No input schema is required. Reuse supplied
-decisions; make routine editorial choices autonomously. Ask only about unresolved
-meaning, authority or scope. When edits are not clearly authorized, use assessment
-and state that assumption. Return unanswered questions with independent work
-completed; do not stall that work or guess the dependent decision.
+| Codex | Claude Code | Behavior |
+|---|---|---|
+| `$documentation [target or request]` | `/documentation [target or request]` | Improve documentation |
+| `$documentation improve [target or request]` | `/documentation improve [target or request]` | Explicit improvement |
+| `$documentation assess [target or request]` | `/documentation assess [target or request]` | Return findings without editing assessed material |
 
-| Mode | Work and boundary |
-|---|---|
-| Assessment | Inspect and return findings. Leave assessed material unchanged; return the report or write it outside the assessed tree. Run checks that create artifacts in a disposable copy or external workspace. |
-| Improvement | Assess, change within the allowed scope, verify, and retain a reviewable diff. Return consequential findings whose remedies belong outside the assignment. |
+The brackets indicate optional text, not literal syntax. With no target, use the
+material already selected in context; otherwise select authored documentation in
+the current repository. The remaining request can describe audience, scope,
+constraints and desired outcome in ordinary language. No assignment form or
+executable parser is required. For example, `$documentation README.md for people
+deciding whether this project solves their problem` requests improvement;
+`/documentation assess` assesses the contextual selection or repository default.
 
-New documentation is improvement; maintenance is repeated use. Neither mode
-independently authorizes changes to executable behavior, commits or publication.
+Improvement is the default. Explicit read-only instructions take precedence,
+including callers that request “assessment mode” in prose. Assessment leaves the
+assessed material unchanged: return findings in the response or outside the
+assessed tree, and run artifact-producing checks in a disposable copy or external
+workspace. Improvement assesses, edits within scope, verifies and retains a
+reviewable diff. New documentation is improvement; maintenance is repeated use.
+Invocation authorizes documentation changes within scope, not executable behavior
+changes, normative amendments, commits or publication by itself. A composing
+workflow's scope, authority and return condition remain binding.
+
+Infer the selected material, reader or maintainer needs and likely prior knowledge,
+allowed changes, technical sources, and what to deliver and when to stop from the
+request and repository. Reuse supplied decisions and make routine editorial
+choices autonomously. Ask only about unresolved meaning, authority or scope;
+complete independent work while returning the specific dependent decision.
 
 Identify the revision or snapshot and existing changes; preserve unrelated work.
 Read applicable instructions and document relationships. Content and authority
@@ -38,16 +54,29 @@ expectations rather than blindly updating snapshots.
 Survey the selection: record what was read closely, surveyed, omitted or unavailable.
 Keep coverage within the assignment; location inside source never excludes it.
 
-## Judge by purpose
+## Establish the reader's need
 
-Follow the task through entry points, links and prerequisites. Find missing
-knowledge, confusing terminology and dead ends; explain unfamiliar terms before
-use. Apply relevant prompts below, including multiple purposes within one document.
-They are not a compulsory scorecard or prescribed page tree.
+Identify what the reader needs to understand, decide or accomplish, and what they
+can reasonably be expected to know already. For introductory material, first ask
+whether the reader can judge relevance: what problem exists, what this project
+provides, whom it serves and why it might matter to them. Do not assume they have
+already chosen to adopt it or begin an implementation journey.
+
+Follow the relevant entry points, links and prerequisites. Examine the explanation,
+information order, terminology, examples, navigation and prose as a whole. Where
+does the reader have to infer a connection, remember an unexplained term, search
+for context or work through detail before knowing why it matters? Support each
+finding with a passage or omission and a concrete reader consequence: unnecessary
+effort, a mistaken understanding, inability to judge relevance or a blocked task.
+Distinguish these defects from optional stylistic preferences.
+
+Use the purpose-specific questions below where they help, including multiple
+purposes within one document. They are prompts for judgment, not a compulsory
+scorecard or prescribed page tree.
 
 | Purpose | Questions that matter |
 |---|---|
-| Orientation / README | Can the reader explain the problem, what the project provides, who it serves, its relationship to other projects and where to go next? |
+| Orientation / README | Can a newcomer judge whether the project is relevant, explain the problem and what it currently provides, understand whom it serves and its relationship to other projects, and choose where to go next? |
 | Tutorial / guide | Can the reader reach an observable result from stated prerequisites? Is a tutorial's sequence learnable, a task guide's path actionable? Does the reader have needed choices, recovery, working directory, environment, commands, expected output and waiting times? |
 | Reference | Can readers locate precise inputs, defaults, outputs, errors, constraints and version applicability across the supported surface? |
 | Explanation / rationale | Can maintainers understand the model, reasons, tradeoffs and constraints well enough to change it? Distinguish facts, decisions and historical evidence. |
@@ -55,16 +84,35 @@ They are not a compulsory scorecard or prescribed page tree.
 | Contributor / agent guidance | Can newcomers or fresh agents determine scope, prerequisites, executable steps, authority, checks, handoffs and stopping conditions? Verify commands and paths; distinguish rules from examples and observations. Find conflicts, obsolete process and duplicated authority; preserve owner constraints and their maintained sources. |
 | Docstrings / comments | Against implementation and callers, does a caller learn needed behavior, inputs, returns, exceptions, side effects and preconditions? Are promises and examples accurate? Do comments supply non-obvious reasons, invariants, ordering or workarounds, or mechanics the code alone cannot explain? Are language conventions followed? |
 
+## Write a coherent explanation
+
+Favor concrete explanations that connect ideas: show what something is, why it
+matters and how it works at the depth this reader needs. Introduce terms before
+relying on them. Use informative headings that help readers locate answers and
+examples that make a mechanism, choice or consequence intelligible. Explain what
+an example demonstrates and any limits on applying it. Distinguish existing
+capabilities from intended or possible future work.
+
+Put details where readers need them. Establish purpose and the relevant model
+before asking a newcomer to absorb machinery; keep prerequisites and consequences
+beside the action or decision they inform. Develop connected reasoning rather
+than a sequence of unsupported assertions. Preserve worthwhile complexity,
+rationale and qualifications. Choose depth and structure for the material: no
+universal page template, length quota or vocabulary blacklist establishes quality.
+
 Before moving, splitting or deleting material, find its rationale in documents,
 consumers and relevant history. Preserve deliberate reading sequences, useful
 explanations, normative standing, stable anchors and owner-controlled entry points.
 Mixed purposes or duplicated context alone are not defects. Structural change
-needs a demonstrated task obstacle; preserve context at the point of use.
+needs a demonstrated reader obstacle; preserve context at the point of use.
 
 ## Verify claims and relevance
 
-Trace consequential claims to authoritative specifications, implementation and
-callers, tests or command results at the relevant version. Agreement among prose
+Select checks for consequential claims and changes in this assignment. Use them
+to test the explanation and proposed remedies; a large check inventory cannot
+substitute for editorial judgment. Trace consequential claims to authoritative
+specifications, implementation and callers, tests or command results at the
+relevant version. Agreement among prose
 pages is not technical verification. Distinguish required from observed behavior;
 an implementation discrepancy does not authorize rewriting its contract.
 
@@ -73,9 +121,9 @@ and reversible, using disposable environments where useful. External, irreversib
 costly or credentialed effects require assignment authorization; otherwise leave
 those commands unexecuted and affected claims unverified. Apply this bound to
 fresh readers too.
-Run applicable examples, success/failure paths and existing checks in the documented
-setup. Record commands, environment, exit status and output; measured runtime is
-not a portable promise. Missing dependencies or sources limit the affected claim;
+Run the examples, success/failure paths and existing checks needed to support the
+affected claims in the documented setup. Record commands, environment, exit status
+and output; measured runtime is not a portable promise. Missing dependencies or sources limit the affected claim;
 name it and continue independent work. Never invent correctness or a successful run.
 
 Sweep selected prose **and source documentation** for process labels (“phase two”),
@@ -118,24 +166,34 @@ wording also to release. A guide edit may mitigate the defect without resolving 
 
 ## Improve and verify the result
 
-In improvement mode, retain findings before editing; prioritize task consequences.
-Preserve meaning, useful structure and attribution. Review the diff for unsupported
-claims, lost rationale, altered normative force and accidental behavior changes,
-including docstring or example runtime/test effects. Recheck affected links,
-commands and behavior. Retain before/after artifacts, including new files.
+In improvement mode, retain consequential findings before editing and prioritize
+their reader effects. When isolated edits cannot repair the explanation, revise
+the organization and reasoning together within the assignment's authority.
+Preserve meaning, deliberate structure and attribution; a substantial repair may
+require rewriting a section or document, not merely polishing its sentences.
+
+Read the resulting document as a whole, from its intended entry point. Check that
+the opening establishes relevance, each part builds on what the reader knows,
+examples and detail serve its purpose, and the reader can reach the intended
+understanding, choice or result. Review the diff for unsupported claims, lost
+rationale, altered normative force and accidental behavior changes, including
+docstring or example runtime/test effects. Recheck affected links, commands and
+behavior. Retain before/after artifacts, including new files.
 
 ### Fresh-reader test
 
-For consequential changes to understanding, navigation or a runnable journey,
-use a fresh reader when the assignment and available participants allow it:
+When a reader trial would answer a consequential uncertainty and the assignment
+and available participants allow it, test the relevant understanding, choice or
+action. A trial of an introduction may ask a reader to explain relevance and
+choose a next step; it need not become an implementation exercise.
 
-1. Give a reader unfamiliar with the authoring context a concrete task, the entry
-   point, expected prior knowledge, realistic resources and the execution bounds
-   above. Withhold authoring notes, findings, answers and coaching. State whether
-   this is a person or an agent in a fresh context.
-2. Observe the reading path, explanations, choices, commands, results and points
-   of confusion or intervention. Retain the task, material revision and observations;
-   a reader's claim of success is insufficient.
+1. Give a reader unfamiliar with the authoring context a concrete task, a realistic
+   entry point, expected prior knowledge, resources and execution bounds. Withhold
+   the reading route, expected answer, authoring notes, findings and coaching.
+   State whether this is a person or an agent in a fresh context.
+2. Observe the reading path, explanations, choices, commands where relevant,
+   results and points of confusion or intervention. Retain the task, material
+   revision and observations; a reader's claim of success is insufficient.
 3. Independently compare the explanation and produced artifacts with technical
    sources and the intended task outcome. Distinguish completion through the docs
    from success obtained through outside knowledge or assistance. Repair in-scope
@@ -148,13 +206,14 @@ walkthrough is not a fresh-reader test. Tools establish only properties they che
 
 ## Return findings and disposition
 
-Return a proportionate report, in the caller's existing format where suitable:
+Lead with the judgment and outcome. In assessment, state how well the material
+serves its reader and the consequential findings that explain that judgment. In
+improvement, state what changed and how it helps the reader, then identify any
+remaining consequential findings. Do not bury this conclusion under an inventory
+of files or checks. Use the caller's existing report format where suitable.
 
-- **Basis and coverage:** inspected revision and pre-existing changes; candidate
-  diff or before/after artifacts for improvement; named tasks; material inspected,
-  depth, omissions and unavailable sources.
-  Describe the residue sweep performed, its material and results, or state that
-  it was not performed.
+Substantiate the conclusion proportionately:
+
 - **Findings:** source location (file and line or stable section), affected task,
   supporting evidence, consequence, remedy and remedy owner: documentation, code,
   specification or protocol, or release. Name the concrete owning artifact or
@@ -167,6 +226,10 @@ Return a proportionate report, in the caller's existing format where suitable:
   with evidence, retained with rationale, deferred with reason, or returned to an
   owner with the needed decision/action. State changes made, or none in assessment.
   Returning a finding does not mean its owner accepted or resolved it.
+- **Basis and coverage:** inspected revision and pre-existing changes; candidate
+  diff or before/after artifacts for improvement; reader needs; material inspected,
+  depth, omissions and unavailable sources. Describe the residue sweep, its
+  material and results, or state that it was not performed.
 - **Verification and limits:** commands/results, source comparisons, reader-test
   evidence and checks not run or unavailable. State whether the return condition
   is met and how unresolved findings affect it; avoid a blanket “documentation

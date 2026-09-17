@@ -23,7 +23,9 @@ Installation paths, host access and toolchains belong to Babbie's recipe docs.
 ## Standalone documentation assessment and improvement
 
 [Documentation](skills/documentation/SKILL.md) requires no other skill,
-upstream Superpowers installation or project integration. Assessment leaves
+upstream Superpowers installation or project integration. It improves documentation
+by default, judging explanation, organization and prose against the reader’s needs
+and checking consequential claims against technical sources. Assessment leaves
 the assessed material unchanged and returns findings;
 improvement assesses, edits within scope and returns a verified, reviewable diff
 with unresolved findings. New documentation uses improvement mode; maintenance
@@ -66,17 +68,31 @@ The current skill is one `SKILL.md`, including its source attribution and MIT
 notice. See [provenance](PROVENANCE.md#documentation-skill) for origin and reuse.
 
 Start a fresh session in the consuming repository. Confirm the discovered
-`documentation` skill and the path actually loaded, then invoke either mode:
+`documentation` skill and the path actually loaded, then use either harness:
 
-| Mode | Claude Code | Codex |
+| Codex | Claude Code | Behavior |
 |---|---|---|
-| Assessment | `/documentation assessment: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; sources: implementation and tests; return findings here without edits.` | `$documentation assessment: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; sources: implementation and tests; return findings here without edits.` |
-| Improvement | `/documentation improvement: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; allowed changes: these two files; sources: implementation and tests; return verified diff and unresolved findings; leave uncommitted.` | `$documentation improvement: README.md and docs/guide.md; task: newcomer reaches the guide's checked result; allowed changes: these two files; sources: implementation and tests; return verified diff and unresolved findings; leave uncommitted.` |
+| `$documentation [target or request]` | `/documentation [target or request]` | Improve documentation |
+| `$documentation improve [target or request]` | `/documentation improve [target or request]` | Explicit improvement |
+| `$documentation assess [target or request]` | `/documentation assess [target or request]` | Findings without editing assessed material |
 
-These are natural-language assignments, not parsed flags. Replace the paths,
-tasks and boundaries with the actual assignment. Local skill paths and explicit
-invocation follow [Claude Code's skill documentation](https://code.claude.com/docs/en/skills)
-and [Codex's skill documentation](https://learn.chatgpt.com/docs/build-skills).
+Omit the brackets themselves. With no target, the skill uses material already
+selected in context, or otherwise authored documentation in the current repository.
+Describe audience, scope, constraints and desired outcome in ordinary language;
+there is no mandatory assignment form or executable parser. For example:
+
+- `$documentation README.md for newcomers deciding whether to use this project`
+- `/documentation improve docs/guide.md; explain the choices before the commands`
+- `$documentation assess` (uses the contextual selection or repository default)
+- `/documentation README.md in assessment mode; return findings without edits`
+
+Explicit read-only instructions override the improvement default, including
+existing callers that request assessment mode in prose. Improvement authorizes
+documentation changes within scope, not executable behavior changes, normative
+amendments, commits or publication by itself. Reshape passes its selected material,
+constraints and return condition; it uses improvement for authorized repairs and
+`assess` or read-only prose when it needs findings alone.
+
 File placement alone does not demonstrate discovery or successful use; retain
 fresh-session loading and task evidence when qualifying an installation.
 

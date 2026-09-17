@@ -18,6 +18,16 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
+On 2026-09-17 the caller requested repair and delivery of this skill following a
+failed personal assessment. The current DOC-1 record and design on Work's
+`documentation-repair` branch qualify the earlier quality claims; historical
+trial and delivery evidence remains valid within its stated bounds. This repair
+makes editorial judgment central, defaults invocation to improvement, preserves
+read-only and authority boundaries, and updates usage and reshape composition.
+Its endpoint is reviewed source integration and verified placement in both Babbie
+profiles. A Commons retry and the caller's personal quality judgment are excluded;
+shipment establishes availability for a personal trial, not that standard's success.
+
 ## WM-11 repair request and isolation, 2026-09-17
 
 The caller accepted the [WM-11 replacement plan](plans/WM-11.md) and requested

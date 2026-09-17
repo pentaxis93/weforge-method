@@ -41,8 +41,8 @@ def main():
             links += 1
     print(f"Validated {len(names)} skill definitions and {links} local links")
     policy = ROOT / "skills/weforge-superpowers"
-    payload = ("SKILL.md", "references/advance-state.md", "references/runtime.md",
-               "references/runtime_bridge.py")
+    payload = ("SKILL.md", "references/advance-state.md", "references/routing.md",
+               "references/runtime.md", "references/runtime_bridge.py")
     for relative in payload:
         assert (policy / relative).exists(), f"missing declared payload file {relative}"
     bridge = (policy / "references/runtime_bridge.py").read_text()
@@ -78,9 +78,11 @@ def main():
     assert harness_names == ["codex-worker"]
     definition = (harness / "skills/codex-worker/SKILL.md").read_text()
     assert re.search(r"^name: codex-worker$", definition.split("---", 2)[1], re.M)
-    assert 'cd "$worker_worktree"' in definition
-    assert "Under a runtime coordinator" in definition, \
-        "worker guidance must register with a runtime coordinator before dispatch"
+    assert "weforge-run menu --json" in definition
+    assert "weforge-run dispatch --request" in definition
+    assert "resolve_plugin_skill.py" in definition
+    assert "codex exec" not in definition, \
+        "installed worker guidance must not bypass configured dispatch"
     workaround = (harness / "workarounds/plugin-skills-in-exec.md").read_text()
     assert all(field in workaround for field in (
         "Status: active", "Observed Codex version: 0.154.0",
@@ -88,7 +90,10 @@ def main():
         "https://github.com/openai/codex/issues/41842", "Retirement criteria",
     ))
     orchestrate = (ROOT / "skills/orchestrate/SKILL.md").read_text()
-    assert "Use codex-worker" in orchestrate
+    assert "weforge-run menu --json" in orchestrate
+    assert "weforge-run dispatch --request" in orchestrate
+    assert "## Model preferences" not in orchestrate
+    assert "Prefer native subagent" not in orchestrate
     assert not (ROOT / "skills/orchestrate/references/codex-runner.md").exists()
     subprocess.run(["python3", str(harness / "checks/check.py")], check=True)
     print("Validated Codex harness package and resolver behavior")

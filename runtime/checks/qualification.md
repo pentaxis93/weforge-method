@@ -1,3 +1,106 @@
+# WM-11 qualification status
+
+WM-11 changes the coordination and execution contract. Earlier WM-6/WM-7/WM-9/
+WM-10 receipts below remain historical evidence for their stated revisions and
+limits; they do not qualify the new named-unit workflow.
+
+The repair branch's runtime regression suite covers supplied-stage progression,
+first-use registration, more than eight stages, caller-selected recovery, stale
+basis refusal, unbounded output capture, capture failures, pending answers,
+coordinator loss, supervisor loss and live ownership barriers, explicit stop,
+legacy inspection/migration, shared profile routing and bridge association.
+The [WM-11 plan](../../docs/plans/WM-11.md) defines acceptance; the
+[owning record](../../docs/roadmap.md) records exact commands and final evidence.
+
+Live source acceptance completed on the final candidate: fresh Codex and Claude sessions received only
+`weforge-run UNIT` in an accepted fixture with supplied routing and permission
+profiles. They demonstrated first registration, concrete practice selection, receipt
+assessment and progression to verified fixture delivery without request-authoring
+coaching. Also demonstrate fresh continuation after coordinator interruption,
+active narrower endpoints and a new shipping request after historical planning.
+Record prompts, source revision, artifacts, stage receipts, delivery readback and
+telemetry limits. A mechanical fixture or author's walkthrough is not this trial.
+
+Operator backend permission profiles are a one-time prerequisite for live routes.
+Do not guess them, broaden settings or use a fallback model to qualify the workflow.
+Source acceptance, integration, Babbie pin/tests, installed byte readback, repeat
+placement, unrelated-state preservation and both fresh-session journeys must be
+recorded separately before claiming delivery.
+
+## Live trial and correction, 2026-09-17
+
+The operator supplied Codex `danger-full-access`/`approval: never` and Claude
+`permission_mode: bypassPermissions`. All five model routes were preserved;
+fresh Claude callers therefore still select Codex stages through the menu.
+Candidate trials use private fixture checkouts and candidate skill profiles,
+with only `$weforge-run REPORT-1` or `/weforge-run REPORT-1` as the user prompt.
+The accepted fixture includes historical completed planning and a local verified
+shipping target, but supplies no runtime request or request-authoring coaching.
+Initial setup attempts resolved an older installed command through login PATH
+and an older Claude user skill; these are setup failures, not qualified journeys.
+Separate `/var/tmp` checkouts, isolated skill profiles and an explicit candidate
+executable in fixture instructions remove those ambiguities before installation.
+
+The first Claude journey selected implementation, independent review and
+integration in separate calls. Its integration stage also shipped, despite a
+return condition of ready-for-delivery. That is a qualification failure: broad
+run authority cannot expand the supplied stage. Both adapter prompts now state
+that assignment/return condition bound execution and that unfinished later
+practices return `continue` to the caller. The Run skill also requires explicit
+stage boundaries. The fresh uncoached Opus trial subsequently returned from convergence before
+selecting shipping, with `continue`, `continue`, `fulfilled` across three stages;
+this earlier delivered artifact remains failure evidence, not acceptance evidence.
+
+The same failed Claude caller also reported completion from delivery artifacts
+before a stage receipt arrived; its harness then killed the background process
+tree. A separate session/process group did not protect the single-fork supervisor
+from that recursive cleanup. The supervisor now reparents through a short-lived
+intermediary before executing work; the frontend still waits for its result pipe.
+A real-process regression recursively kills the frontend and its descendants:
+it failed on the old source and passes after the repair. The Run skill explicitly
+requires waiting for the durable stage receipt rather than treating background
+launch, progress or an artifact as completion. These changes require scoped
+process-lifecycle review and fresh checks before acceptance.
+
+The Codex journey was deliberately interrupted by killing only its invoking
+session while the first stage was active. Supervisor and stage survived, its
+registered independent worker finished, and the stage returned `continue`.
+A new session with only the same named invocation discovered that result and
+selected convergence without repeating implementation. Full endpoint/readback
+results belong to the owning record once complete.
+
+## Final source and installed acceptance
+
+Final payload `de70c2c` is accepted and installed through Babbie `f63c0a8`.
+Source journeys completed in fresh Codex (`gpt-5.6-terra`, high) and Claude
+(`claude-opus-5`, high) invoking sessions, each with three selected stages and
+`continue`, `continue`, `fulfilled` receipts. The successful Claude convergence
+stage returned before shipping; its caller then selected shipping. The Codex
+journey includes a killed invoking session and fresh named continuation.
+
+Fresh installed sessions in separate fixtures loaded the installed skills and
+command with no candidate/source load path. Their unchanged reviewed source was
+already integrated, so each selected only the remaining shipping practice,
+registered its first run and returned one verified `fulfilled` receipt. Both
+used the configured mechanical route (`gpt-5.6-luna`, medium, Codex full access).
+The delivered bytes, SHA-256 receipts, source commit, sample CLI behavior, two
+fixture tests, clean main state and absence of barriers were independently read
+back. Installed byte/mode/command checks and repeat placement passed; earlier
+runtime revisions, unrelated payloads and controller identity were preserved.
+The [owning record](../../docs/roadmap.md#wm-11-integration-and-placement-receipts-2026-09-17)
+contains identities and evidence. The final runtime suite passed 301 tests;
+Babbie passed 129 tests plus health-render fixtures.
+
+This qualifies the recorded Codex and Claude Opus callers and the operator's
+Codex execution routes. Earlier Haiku attempts remain failed qualification,
+not successful examples. Claude's backend permission profile is configured;
+no current category selects it, so live Claude-routed stage/worker execution is
+not claimed. Codex requested model and effort are retained, but its event stream
+does not independently identify the served model. The installed Codex resolver
+and Claude's native upstream discovery were separately observed in fresh sessions.
+
+---
+
 # Source-local lifecycle qualification
 
 How the complete local lifecycle was qualified against the real Codex and Claude

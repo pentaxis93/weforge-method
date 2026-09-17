@@ -1,6 +1,6 @@
 """Claude Code lifecycle adapter for weforge-run.
 
-The runner owns process supervision, limits, ownership and the four
+The runner owns process supervision, ownership and the four
 dispositions. This adapter only describes how one fresh Claude coordinator is
 launched and what its stream-JSON output exposes:
 
@@ -8,11 +8,12 @@ launched and what its stream-JSON output exposes:
   model, effort and permission setting is one this adapter passes through
   unchanged. A runner-controlled flag, a blanket bypass or an unsupported
   setting is refused here with an explicit reason, before anything is launched.
-- `prepare(invocation)` builds a direct `claude --print` argv (never a shell
-  string) with a fresh explicit session ID, the stdin prompt and the
-  environment.
+- `prepare(invocation)` builds a coordinating `claude --print`;
+  `prepare_worker(...)` shares its launch flags but carries no coordinator
+  ownership instructions.
 - `observe(events, returncode)` reads the captured stream-JSON output for the
-  session identity, the exposed model and harness errors.
+  session identity, the exposed model and harness errors; `worker_response(...)`
+  extracts only the terminal result response.
 
 Every coordinator is a fresh print-mode session with its own session ID: this
 adapter never resumes, continues or forks a conversation. It makes no method or
@@ -89,14 +90,23 @@ MAX_REPORTED = 5
 WORKER_OBSERVATIONS = ("runner-managed local process group",)
 
 RUNTIME_BLOCK = """\
-weforge-run prepared this fresh coordinator for one bounded advance.
+weforge-run prepared this fresh stage agent for one supplied practice.
 
 Prepared invocation: {path}
 
 Read that file before acting. It carries the run and invocation identities, the
-assignment, context, authority, remaining allowance, the owning record, the
+assignment, context, immutable authority, retained route evidence, the owning record, the
 absolute result path and the control socket the result is submitted on. This is
-a fresh session: never resume, continue or fork an earlier conversation."""
+a fresh session: never resume, continue or fork an earlier conversation.
+
+Execute only the supplied assignment and stop at its return_condition. The run's
+immutable authority describes the overall permitted endpoint; it does not assign
+later practices to this stage. Do not proceed from implementation to integration,
+or from integration to shipping, unless this supplied stage explicitly includes
+that work. Return control to the invoking coordinator when the stage is complete:
+submit `continue` if the overall endpoint remains unfinished. Only use `fulfilled`
+when the run endpoint itself is verified within the supplied stage. Never select
+or launch the next stage yourself."""
 
 
 def _check_permissions(permissions: Mapping) -> None:
@@ -170,7 +180,7 @@ def _message(event: Mapping) -> str:
 
 
 class ClaudeAdapter:
-    """Launch and observation of one fresh `claude --print` coordinator."""
+    """Launch and observation of fresh `claude --print` coordinators and workers."""
 
     backend = "claude"
 
@@ -203,31 +213,96 @@ class ClaudeAdapter:
         return Capabilities(backend=self.backend, worker_observations=WORKER_OBSERVATIONS,
                             native_worker_termination=False)
 
+    preflight_worker = preflight
+
     # Launch ------------------------------------------------------------------
+
+    def _argv(self, execution: Mapping) -> list:
+        argv = [self.executable, "--print", "--model", execution["model"],
+                "--effort", execution["effort"], "--session-id", str(uuid.uuid4()),
+                "--output-format", "stream-json", "--verbose"]
+        argv += _permission_arguments(execution["permissions"])
+        return argv
 
     def prepare(self, invocation: PreparedInvocation) -> LaunchSpec:
         data = invocation.data()
         execution = data["execution"]
         self._validate(execution)
-        argv = [self.executable, "--print",
-                "--model", execution["model"],
-                "--effort", execution["effort"],
-                "--session-id", str(uuid.uuid4()),  # a fresh identity for every invocation
-                "--output-format", "stream-json",
-                "--verbose"]
-        argv += _permission_arguments(execution["permissions"])
+        argv = self._argv(execution)
         sections = [RUNTIME_BLOCK.format(path=Path(invocation.invocation_dir) / INVOCATION_FILE),
                     data["entry"]["text"]]  # the supplied entry text, unchanged
         return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
                           cwd=invocation.workspace, env=dict(os.environ))
 
+    def prepare_worker(self, execution: Mapping, workspace: str, brief: str,
+                       context_files, required_skills, output_dir: str) -> LaunchSpec:
+        """Build a fresh delegated worker without coordinator runtime instructions."""
+        self._validate(execution)
+        argv = self._argv(execution)
+        sections = [
+            "You are a delegated worker. Complete the supplied task within its authority and "
+            "report your response to the caller. You work under the caller's ownership: do not "
+            "start, resume or stop weforge-run runs, dispatch further workers or submit runtime "
+            "checkpoints or results.",
+        ]
+        sections += [f"Read this context file before acting: {path}" for path in context_files]
+        sections += [("Before acting, read the following required skill completely from its "
+                      f"absolute SKILL.md path and follow it: {path}")
+                     for path in required_skills]
+        sections += ["Supplied task (preserved unchanged):", brief]
+        return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
+                          cwd=workspace, env=dict(os.environ))
+
+    def worker_response(self, events: bytes, output_dir: str) -> str:
+        """Return the terminal stream-JSON result, never a session identifier or log."""
+        return self._worker_response_lines(events.split(b"\n"))
+
+    def _worker_response_lines(self, lines) -> str:
+        response = None
+        for raw in lines:
+            if not raw.strip():
+                continue
+            try:
+                event = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                continue  # observe() reports malformed event lines
+            if isinstance(event, dict) and event.get("type") == "result":
+                value = event.get("result")
+                if isinstance(value, str) and value.strip():
+                    response = value
+        if response is None:
+            raise AdapterError("Claude stream-JSON has no nonempty terminal result response")
+        return response
+
+    def observe_file(self, path: str, returncode: int | None) -> HarnessObservation:
+        """Observe stream JSON a line at a time from a retained worker log."""
+        try:
+            with open(path, "rb") as handle:
+                return self._observe_lines(handle, returncode)
+        except OSError as exc:
+            raise AdapterError(f"Claude event log {path} is unreadable: {exc}") from None
+
+    def normalize_worker_file(self, path: str, returncode: int | None,
+                              output_dir: str) -> tuple[HarnessObservation, str]:
+        """Normalize a worker file without materializing its complete event stream."""
+        observation = self.observe_file(path, returncode)
+        try:
+            with open(path, "rb") as handle:
+                response = self._worker_response_lines(handle)
+        except OSError as exc:
+            raise AdapterError(f"Claude event log {path} is unreadable: {exc}") from None
+        return observation, response
+
     # Observation -------------------------------------------------------------
 
     def observe(self, events: bytes, returncode: int | None) -> HarnessObservation:
+        return self._observe_lines(events.split(b"\n"), returncode)
+
+    def _observe_lines(self, lines, returncode: int | None) -> HarnessObservation:
         session_id = reported_model = None
         errors: list = []
         parsed = failures = 0
-        for number, raw in enumerate(events.split(b"\n"), start=1):
+        for number, raw in enumerate(lines, start=1):
             line = raw.strip()
             if not line:
                 continue

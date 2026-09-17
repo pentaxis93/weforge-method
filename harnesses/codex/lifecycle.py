@@ -1,6 +1,6 @@
 """Codex lifecycle adapter for weforge-run.
 
-The runner owns process supervision, limits, ownership and the four
+The runner owns process supervision, ownership and the four
 dispositions. This adapter only describes how one fresh Codex coordinator is
 launched and what its event stream exposes:
 
@@ -8,10 +8,11 @@ launched and what its event stream exposes:
   model, effort and permission setting is one this adapter passes through
   unchanged. A runner-controlled flag, a blanket bypass or an unsupported
   setting is refused here with an explicit reason, before anything is launched.
-- `prepare(invocation)` builds a direct `codex exec` argv (never a shell
-  string), the stdin prompt and the environment.
+- `prepare(invocation)` builds a coordinating `codex exec`; `prepare_worker(...)`
+  shares its launch flags but carries no coordinator ownership instructions.
 - `observe(events, returncode)` reads the captured JSONL event stream for the
-  session identity, the exposed model and harness errors.
+  session identity, the exposed model and harness errors; `worker_response(...)`
+  reads only Codex's final-message artifact.
 
 Every coordinator is a fresh `codex exec`: this adapter never resumes, forks or
 continues a conversation. It makes no method or development judgment, and it
@@ -100,14 +101,23 @@ WORKER_OBSERVATIONS = ("runner-managed local process group",)
 SKILL_INSTRUCTION = ("Before acting, read the following required skill completely from its "
                      "absolute SKILL.md path and follow it: {path}")
 RUNTIME_BLOCK = """\
-weforge-run prepared this fresh coordinator for one bounded advance.
+weforge-run prepared this fresh stage agent for one supplied practice.
 
 Prepared invocation: {path}
 
 Read that file before acting. It carries the run and invocation identities, the
-assignment, context, authority, remaining allowance, the owning record, the
+assignment, context, immutable authority, retained route evidence, the owning record, the
 absolute result path and the control socket the result is submitted on. This is
-a fresh session: never resume, continue or fork an earlier conversation."""
+a fresh session: never resume, continue or fork an earlier conversation.
+
+Execute only the supplied assignment and stop at its return_condition. The run's
+immutable authority describes the overall permitted endpoint; it does not assign
+later practices to this stage. Do not proceed from implementation to integration,
+or from integration to shipping, unless this supplied stage explicitly includes
+that work. Return control to the invoking coordinator when the stage is complete:
+submit `continue` if the overall endpoint remains unfinished. Only use `fulfilled`
+when the run endpoint itself is verified within the supplied stage. Never select
+or launch the next stage yourself."""
 
 
 def resolve_installed_skill(plugin: str, skill: str) -> str:
@@ -124,7 +134,7 @@ def resolve_installed_skill(plugin: str, skill: str) -> str:
     return str(module.resolve(plugin, skill))
 
 
-def _check_permissions(permissions: Mapping) -> None:
+def _check_permissions(permissions: Mapping, *, coordinator: bool = True) -> None:
     for key, value in permissions.items():
         if key in RUNNER_CONTROLLED:
             raise AdapterError(f"permission setting {key!r} conflicts with a flag the runner "
@@ -146,7 +156,7 @@ def _check_permissions(permissions: Mapping) -> None:
                 raise AdapterError(f"permission setting {key!r} (--config {config}) applies only "
                                    f"to an explicitly supplied sandbox {mode!r}; it is never "
                                    "configured where Codex would ignore it")
-            if key == "network_access" and value is False:
+            if coordinator and key == "network_access" and value is False:
                 raise AdapterError("permission setting 'network_access' false with sandbox "
                                    "'workspace-write' is an unsupported configuration: executed "
                                    "qualification shows the sandbox refuses the bridge's control "
@@ -205,7 +215,7 @@ def _message(event: Mapping) -> str:
 
 
 class CodexAdapter:
-    """Launch and observation of one fresh `codex exec` coordinator."""
+    """Launch and observation of fresh `codex exec` coordinators and workers."""
 
     backend = "codex"
 
@@ -216,7 +226,7 @@ class CodexAdapter:
 
     # Preflight ---------------------------------------------------------------
 
-    def _validate(self, execution: Mapping) -> None:
+    def _validate(self, execution: Mapping, *, coordinator: bool = True) -> None:
         if execution.get("backend") != self.backend:
             raise AdapterError(f"the Codex adapter cannot execute backend "
                                f"{execution.get('backend')!r}; a backend is never substituted")
@@ -224,7 +234,7 @@ class CodexAdapter:
         if not isinstance(effort, str) or '"' in effort or "\\" in effort:
             raise AdapterError(f"execution.effort {effort!r} cannot be passed to "
                                "model_reasoning_effort as an exact TOML string")
-        _check_permissions(execution.get("permissions") or {})
+        _check_permissions(execution.get("permissions") or {}, coordinator=coordinator)
 
     def _skill_path(self, plugin: str, skill: str) -> str:
         key = (plugin, skill)
@@ -251,21 +261,32 @@ class CodexAdapter:
         return Capabilities(backend=self.backend, worker_observations=WORKER_OBSERVATIONS,
                             native_worker_termination=False)
 
+    def preflight_worker(self, execution: Mapping) -> Capabilities:
+        """Validate a bridge-independent worker launch without coordinator-only rules."""
+        self._validate(execution, coordinator=False)
+        if shutil.which(self.executable) is None:
+            raise AdapterError(f"the Codex CLI {self.executable!r} is not installed or not "
+                               "executable here; an unavailable backend is a visible failure, "
+                               "never replaced by another backend")
+        return Capabilities(backend=self.backend, worker_observations=WORKER_OBSERVATIONS,
+                            native_worker_termination=False)
+
     # Launch ------------------------------------------------------------------
+
+    def _argv(self, execution: Mapping, workspace: str, output_dir: str | Path) -> list:
+        argv = [self.executable, "exec", "--model", execution["model"],
+                "--config", f'model_reasoning_effort="{execution["effort"]}"',
+                "--cd", workspace, "--json", "--output-last-message",
+                str(Path(output_dir) / LAST_MESSAGE)]
+        argv += _permission_arguments(execution["permissions"])
+        argv.append("-")
+        return argv
 
     def prepare(self, invocation: PreparedInvocation) -> LaunchSpec:
         data = invocation.data()
         execution = data["execution"]
         self._validate(execution)
-        permissions = execution["permissions"]
-        argv = [self.executable, "exec",
-                "--model", execution["model"],
-                "--config", f'model_reasoning_effort="{execution["effort"]}"',
-                "--cd", invocation.workspace,
-                "--json",
-                "--output-last-message", str(Path(invocation.invocation_dir) / LAST_MESSAGE)]
-        argv += _permission_arguments(permissions)
-        argv.append("-")  # the prompt is read from stdin, never interpolated into a command
+        argv = self._argv(execution, invocation.workspace, invocation.invocation_dir)
         sections = [SKILL_INSTRUCTION.format(path=self._skill_path(entry["plugin"], entry["skill"]))
                     for entry in execution.get("plugin_skills", ())]
         sections.append(RUNTIME_BLOCK.format(
@@ -274,13 +295,57 @@ class CodexAdapter:
         return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
                           cwd=invocation.workspace, env=dict(os.environ))
 
+    def prepare_worker(self, execution: Mapping, workspace: str, brief: str,
+                       context_files, required_skills, output_dir: str) -> LaunchSpec:
+        """Build a fresh delegated worker without coordinator ownership instructions."""
+        self._validate(execution, coordinator=False)
+        argv = self._argv(execution, workspace, output_dir)
+        sections = [
+            "You are a delegated worker. Complete the supplied task within its authority and "
+            "report your response to the caller. You work under the caller's ownership: do not "
+            "start, resume or stop weforge-run runs, dispatch further workers or submit runtime "
+            "checkpoints or results.",
+        ]
+        sections += [f"Read this context file before acting: {path}" for path in context_files]
+        sections += [SKILL_INSTRUCTION.format(path=path) for path in required_skills]
+        sections += ["Supplied task (preserved unchanged):", brief]
+        return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
+                          cwd=workspace, env=dict(os.environ))
+
+    def worker_response(self, events: bytes, output_dir: str) -> str:
+        """Read Codex's final response artifact; events never substitute for it."""
+        path = Path(output_dir, LAST_MESSAGE)
+        try:
+            response = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise AdapterError(f"Codex final response artifact {path} is unreadable: {exc}") from None
+        if not response.strip():
+            raise AdapterError(f"Codex final response artifact {path} is empty")
+        return response
+
+    def observe_file(self, path: str, returncode: int | None) -> HarnessObservation:
+        """Observe JSONL incrementally from a retained worker log."""
+        try:
+            with open(path, "rb") as handle:
+                return self._observe_lines(handle, returncode)
+        except OSError as exc:
+            raise AdapterError(f"Codex event log {path} is unreadable: {exc}") from None
+
+    def normalize_worker_file(self, path: str, returncode: int | None,
+                              output_dir: str) -> tuple[HarnessObservation, str]:
+        """Return observation and final artifact response without materializing the log."""
+        return self.observe_file(path, returncode), self.worker_response(b"", output_dir)
+
     # Observation -------------------------------------------------------------
 
     def observe(self, events: bytes, returncode: int | None) -> HarnessObservation:
+        return self._observe_lines(events.split(b"\n"), returncode)
+
+    def _observe_lines(self, lines, returncode: int | None) -> HarnessObservation:
         session_id = reported_model = None
         errors: list = []
         parsed = failures = 0
-        for number, raw in enumerate(events.split(b"\n"), start=1):
+        for number, raw in enumerate(lines, start=1):
             line = raw.strip()
             if not line:
                 continue

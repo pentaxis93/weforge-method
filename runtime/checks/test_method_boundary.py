@@ -127,7 +127,7 @@ class BridgeAdapter:
         return Capabilities(backend=execution["backend"])
 
     def prepare(self, invocation):
-        index = invocation.data()["allowance"]["used_invocations"]
+        index = 0
         plan = self.plans[min(index, len(self.plans) - 1)]
         path = Path(invocation.invocation_dir, protocol.INVOCATION_FILE)
         return LaunchSpec(argv=(sys.executable, "-I", "-S", "-c", DRIVER, str(path), str(BRIDGE),
@@ -142,7 +142,19 @@ class BridgeAdapter:
 class BoundaryCase(RunnerCase):
     """A real run whose coordinator drives the installed bridge."""
 
+    def setUp(self):
+        super().setUp()
+        doc = json.loads(self.request_path.read_text())
+        doc["stage"]["entry"]["files"] = ["docs/entry notes.md"]
+        doc["stage"]["context"] = {"spec": "docs/spec.md", "references": ["docs/ref.md"]}
+        self.request_path.write_text(json.dumps(doc))
+
     def drive(self, *argv, plans):
+        argv = list(argv)
+        if "HELP" in argv and state.read_registry(self.checkout):
+            argv[argv.index("HELP")] = self.body().body
+        if argv[0] == "resume" and "--stage" not in argv:
+            argv += ["--stage", self.write_stage(self.inspect()["stage_basis"])]
         adapter = BridgeAdapter(plans)
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
@@ -151,6 +163,8 @@ class BoundaryCase(RunnerCase):
         return code, json.loads(buffer.getvalue())
 
     def advance(self, *plans):
+        if state.read_registry(self.checkout) and self.run_id():
+            return self.drive("resume", *self.identity_args(), plans=plans)
         return self.drive("start", "--request", self.request_path, plans=plans)
 
     def log_path(self, name="bridge"):

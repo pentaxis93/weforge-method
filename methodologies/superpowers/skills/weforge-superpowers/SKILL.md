@@ -43,12 +43,40 @@ invoke the outer coordinator nor expand authority. Practices composed in an
 advance return to its assignment and return condition. Converge retains its
 review/repair lifecycle.
 
-Where the checkout supplies the `weforge-run` runtime for this body, enter
-through its documented [runtime entry](references/runtime.md), including for
-direct practices: one managed invocation owns the advance, composed practices
-reuse that ownership instead of spawning another coordinator, and read-only
-progress takes none. Without runtime participation, explicit `--once` remains
-one manual sequential invocation.
+Explicit `$weforge-run UNIT` or `/weforge-run UNIT` uses the
+[Run skill](../weforge-run/SKILL.md): the invoking session discovers the named unit
+and run, selects a concrete practice, executes one supplied stage, assesses its
+receipt/checkpoint and selects again until endpoint or a real stop condition.
+A new named-unit run defaults to verified shipping unless explicitly narrower.
+An unfinished run preserves its endpoint; completed historical planning does not
+narrow a new run. Bare Run invocation only discovers and reports; stopped runs
+require explicit resume. The [runtime reference](references/runtime.md) specifies
+version-2 stages, ownership and returns. No runner loop selects or repeats work,
+recovers automatically or applies work budgets.
+
+Ordinary direct practices remain available without auto-starting Run merely
+because the executable is installed. Existing active or unresolved runtime
+ownership cannot be bypassed. A managed stage composes practices under its
+invocation; read-only progress takes none. Without runtime participation,
+explicit `--once` remains one manual sequential invocation. Run stages invoke
+the selected practice directly; implementation may use `orchestrate UNIT`.
+
+When this integration delegates work, every selected or composed practice uses
+the shared [configured routing interface](references/routing.md). Read the
+operator's menu, choose the closest entry from its guidance by the assignment's
+principal purpose, record the reason and dispatch the label with the brief,
+context, required skills and supplied restrictions. Stages and ordinary workers
+share category routes and operator-owned backend permission profiles; each
+supplied restriction key must match its profile or fail. Method skills state
+purpose without embedding route labels, model choices or vendor launch commands.
+The controller may work directly when no delegation is needed. Routing never
+widens authority, and a practice already under a managed invocation passes that
+invocation to dispatch instead of creating unowned work. Without a usable menu
+and backend profiles,
+report the precise one-time operator setup prerequisite; never substitute another
+launcher. A delegated worker works under its caller's ownership: it does not
+enter or control the runtime, dispatch further workers or submit runtime
+checkpoints or results.
 
 ## 2. Selected scope
 
@@ -111,8 +139,8 @@ checkpoint consequential progress using the shared
 [advance state contract](references/advance-state.md). Standalone practices keep
 proportionate inline state without fabricating an objective invocation. All
 writers, including direct practices, follow that reference's bounded conflict
-observations and record replacement procedure; inspection stays read-only. In a
-runtime-enabled checkout those writers additionally adopt the runner-issued
+observations and record replacement procedure; inspection stays read-only.
+Writers already executing as a managed stage additionally adopt the runner-issued
 identities and submit the read-back return through the
 [runtime bridge](references/runtime.md#the-bridge).
 Keep the record and necessary supporting plans through upstream cleanup; they

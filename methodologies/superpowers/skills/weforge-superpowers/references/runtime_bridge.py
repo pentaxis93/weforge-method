@@ -129,7 +129,7 @@ def read_invocation(path: str) -> dict:
     if missing:
         raise BridgeError(EXIT_INVALID, f"the prepared invocation {path} is missing required "
                                         f"field(s): {', '.join(missing)}")
-    if document["protocol_version"] != SCHEMA_VERSION:
+    if document["protocol_version"] not in (1, 2):
         raise BridgeError(EXIT_INVALID, f"the prepared invocation {path} uses protocol version "
                                         f"{document['protocol_version']!r}; this bridge speaks "
                                         f"version {SCHEMA_VERSION}")
@@ -604,7 +604,7 @@ def command_submit(args) -> int:
         raise noted(exc, invocation) from None
     checkpoint = validate_block(invocation, record, args.checkpoint)
     result = {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": invocation["protocol_version"],
         "run_id": invocation["run_id"],
         "invocation_id": invocation["invocation_id"],
         "workspace": invocation["workspace"],

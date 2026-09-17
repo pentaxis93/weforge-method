@@ -21,7 +21,7 @@ from typing import Mapping, Sequence
 from harnesses.claude import lifecycle as claude_lifecycle
 from harnesses.codex import lifecycle as codex_lifecycle
 
-from . import control, ownership, protocol, recovery, state, supervisor
+from . import control, ownership, protocol, recovery, state, supervisor, stages
 
 EXIT_OK = 0
 EXIT_INVALID = 2
@@ -69,14 +69,24 @@ def _identity(parser: argparse.ArgumentParser, *, run_required: bool) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog="weforge-run",
-                     description="Local runner for bounded fresh-coordinator advances.")
+                     description="Supervise one caller-selected stage per invocation.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
-    start = commands.add_parser("start", help="start a run from a version 1 request")
+    menu = commands.add_parser("menu", help="read the configured worker routing menu")
+    menu.add_argument("--json", action="store_true", help="machine-readable output (required)")
+    dispatch = commands.add_parser("dispatch", help="dispatch one configured worker task")
+    dispatch.add_argument("--request", required=True, metavar="REQUEST.json")
+    dispatch.add_argument("--invocation", metavar="INVOCATION.json")
+    start = commands.add_parser("start", help="start a version-2 run and supplied first stage")
     start.add_argument("--request", required=True, metavar="REQUEST.json")
-    resume = commands.add_parser("resume", help="continue a run with fresh coordinators")
+    resume = commands.add_parser("resume", help="execute a newly selected stage of an existing run")
     _identity(resume, run_required=True)
     resume.add_argument("--answers", metavar="ANSWERS.json")
     resume.add_argument("--execution", metavar="EXECUTION.json")
+    resume.add_argument("--stage", metavar="STAGE.json")
+    discover = commands.add_parser("discover", help="discover runs by authoritative record")
+    discover.add_argument("--workspace", required=True)
+    discover.add_argument("--record", required=True)
+    discover.add_argument("--json", action="store_true")
     inspect = commands.add_parser("inspect", help="report operational records read-only")
     _identity(inspect, run_required=False)
     inspect.add_argument("--json", action="store_true", help="machine-readable output (required)")
@@ -123,9 +133,52 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
         emit(outcome(None, "invalid-input", str(exc),
                      "Correct the arguments; run weforge-run --help for usage"))
         return EXIT_INVALID
+    if args.command == "discover":
+        return _discover(args, program)
     if args.command == "inspect":
         return _inspect(args, program)
     adapters = ADAPTERS if adapters is None else adapters
+    if args.command == "menu":
+        # Keep existing command imports independent of the routing payload.
+        from . import dispatch as routing_dispatch
+        if not args.json:
+            emit(outcome("menu", "invalid-input", "menu requires --json; no other output format exists",
+                         "Repeat the command with --json"))
+            return EXIT_INVALID
+        try:
+            emit(routing_dispatch.read_menu().document())
+            return EXIT_OK
+        except routing_dispatch.DispatchInput as exc:
+            emit(outcome("menu", "invalid-input", str(exc),
+                         "Correct the operator routing configuration and retry"))
+            return EXIT_INVALID
+    if args.command == "dispatch":
+        from . import dispatch as routing_dispatch
+        invocation = None
+        if args.invocation is not None:
+            try:
+                invocation, _body, _run = _invocation_context(args.invocation)
+            except Failure as exc:
+                emit(routing_dispatch.envelope(
+                    exc.result, str(exc), exc.next_action,
+                    execution=routing_dispatch._empty_execution("managed")))
+                return exc.code
+            except state.CorruptRecord as exc:
+                emit(routing_dispatch.envelope(
+                    "unreadable-state", str(exc),
+                    "Preserve the operational directory for diagnosis; no runner command repairs "
+                    "committed records", execution=routing_dispatch._empty_execution("managed")))
+                return EXIT_UNRESOLVED
+            except state.StateError as exc:
+                emit(routing_dispatch.envelope(
+                    "unreadable-state", str(exc),
+                    "Check and preserve the operational path named in the reason",
+                    execution=routing_dispatch._empty_execution("managed")))
+                return EXIT_UNRESOLVED
+        code, document = routing_dispatch.dispatch_file(
+            args.request, adapters, invocation=invocation, launch=_worker_launch_request)
+        emit(document)
+        return code
     command = " ".join(filter(None, (args.command, getattr(args, "worker_command", None))))
     try:
         try:
@@ -136,6 +189,8 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
             if args.command == "stop":
                 return _stop(args, program)
             return _worker(args, program)
+        except protocol.ProtocolError as exc:
+            raise invalid(str(exc), "Inspect the run and correct the supplied stage or configuration") from None
         except ownership.LockBusy as exc:
             raise Failure(EXIT_OWNERSHIP, "ownership-blocked", str(exc),
                           "Wait for the other participant, then retry") from None
@@ -236,53 +291,16 @@ def _owned(body: state.Body, program: str):
         lock.release()
 
 
-def _recover_or_block(body: state.Body, program: str) -> None:
-    blocked = supervisor.recover(body, program)
-    if not blocked:
-        return
-    reason = ("Unresolved ownership blocks work on body "
-              f"{body.body}: " + "; ".join(item["reason"] for item in blocked))
-    next_action = " ".join(item["required"] for item in blocked)
-    current = state.current_run_id(body)
-    if current:
-        supervisor.write_status(state.Run(body, current), "ownership-blocked", reason=reason,
-                                next_action=next_action)
-    raise Failure(EXIT_OWNERSHIP, "ownership-blocked", reason, next_action, barriers=blocked)
-
-
-def _carried(body: state.Body) -> dict | None:
-    """The prior current run's unresolved attempt, as the new run's carry entry."""
-    current = state.current_run_id(body)
-    if current is None:
-        return None
-    pending = recovery.unresolved_attempt(current, state.read_journal(state.Run(body, current)))
-    if pending is None:
-        return None
-    if pending.receipt is None:
-        raise Failure(EXIT_UNRESOLVED, "unresolved",
-                      f"Attempt {pending.invocation_id} of run {current} has no recorded outcome",
-                      "Inspect the body's barriers and run; a new run starts only once the prior "
-                      "attempt's outcome is recorded", run_id=current)
-    return recovery.carry_entry(pending)
-
-
-def _refuse_spent(run: state.Run, entries, program: str) -> None:
-    pending = recovery.unresolved_attempt(run.run_id, entries)
-    if pending is not None and pending.spent:
-        raise Failure(EXIT_UNRESOLVED, "unresolved",
-                      f"Attempt {pending.invocation_id} of run {run.run_id} has no usable result "
-                      "and the run's single reconciliation is spent; resume never reconciles it "
-                      "again or retries its work",
-                      supervisor.pending_next_action(program, run, pending), run_id=run.run_id,
-                      next_command=supervisor.start_command(program, run))
-
-
 def _launch(command: str, body: state.Body, run: state.Run, adapter, program: str, hooks,
-            lock: ownership.PermanentLock, exit_boundary: bool) -> int:
+            lock: ownership.PermanentLock, exit_boundary: bool, request=None) -> int:
     """Detach the supervisor and emit its result, owning SIGINT for that whole lifetime."""
     def work():
-        return supervisor.Segment(body=body, run=run, adapter=adapter, command=command,
-                                  program=program, hooks=hooks).execute()
+        segment = supervisor.Segment(body=body, run=run, adapter=adapter, command=command,
+                                     program=program, hooks=hooks)
+        if request is not None:
+            segment.request = request
+            segment.model = request.data()["execution"]["model"]
+        return segment.execute()
     hooks = hooks or {}
     with supervisor.InterruptScope(retain=exit_boundary) as interrupts:
         code, doc = supervisor.detach(run, lock, work, command=command, program=program,
@@ -308,84 +326,81 @@ def _launch(command: str, body: state.Body, run: state.Run, adapter, program: st
 # start / resume ------------------------------------------------------------
 
 def _start(args, program: str, adapters: Mapping, hooks, exit_boundary: bool) -> int:
-    data = _read_input(args.request, "--request")
-    try:
-        doc = protocol.validate_request(protocol.loads(data, "request"))
-        checkout = state.discover_checkout(doc["workspace"])
-        request = protocol.resolve_request(doc, checkout)
-    except (protocol.ProtocolError, state.StateError) as exc:
-        raise invalid(str(exc), "Correct the request, then start again") from None
+    obj = protocol.loads(_read_input(args.request, "--request"), "request")
+    if not isinstance(obj, dict) or obj.get("schema_version") != 2:
+        raise invalid(stages.MIGRATION, "Prepare a version-2 run contract and first stage")
+    checkout, body, request = stages.prepare_request(obj)
     ownership.preflight(checkout.git_dir)
-    adapter = _adapter(adapters, doc["execution"])
-    try:
-        body = ownership.register(request)
-    except state.AliasRejected as exc:
-        raise invalid(str(exc), "Use the body ID registered for this record; an alias cannot "
-                      "bypass exclusion") from None
+    adapter = _adapter(adapters, request.data()["execution"])
     with _owned(body, program) as lock:
-        _recover_or_block(body, program)
-        run = state.create_run(body, request, carried=_carried(body))
-        return _launch("start", body, run, adapter, program, hooks, lock, exit_boundary)
+        blocked = stages.cold_recover(body, program)
+        if blocked:
+            raise Failure(EXIT_OWNERSHIP, "ownership-blocked", "Unsettled processes block a new stage",
+                          "Inspect or explicitly stop the recorded processes", barriers=blocked)
+        current = state.current_run_id(body)
+        if current is None and state.list_runs(body):
+            raise invalid("Committed runs exist without a current-run pointer", "Inspect historical runs and reconcile the missing pointer before starting another writer")
+        selected = request.data()["stage"]["basis"]
+        if selected != stages.basis(body, current):
+            raise invalid("Stale first-stage selection", "Discover the record and select again")
+        if current:
+            previous = state.Run(body, current)
+            previous_request = state.read_request(previous)
+            entries = state.read_journal(previous)
+            last = next((e for e in reversed(entries) if e["type"] == "receipt"), None)
+            if previous_request["schema_version"] == 1:
+                if not ownership.stop_requested(previous):
+                    raise invalid(stages.MIGRATION, "Explicitly stop the historical run before migration")
+                if not last or last["disposition"] != "fulfilled":
+                    migration = request.data().get("migration")
+                    if not ownership.stop_requested(previous) or not migration or migration["run_id"] != current:
+                        raise invalid(stages.MIGRATION, "Explicitly stop the old run and supply migration evidence of reconciled effects")
+            elif not last or last["disposition"] != "fulfilled":
+                raise invalid("An unfinished run already owns this record's objective", "Resume that run with a selected stage; preserve its endpoint")
+        run = state.create_run(body, request)
+        if current and request.data().get("migration"):
+            pending_answers = state.read_pending_answers(state.Run(body, current))
+            if pending_answers:
+                state.write_pending_answers(run, pending_answers)
+        return _launch("start", body, run, adapter, program, hooks, lock, exit_boundary, request)
 
 
 def _resume(args, program: str, adapters: Mapping, hooks, exit_boundary: bool) -> int:
     checkout, body, run = _locate(args)
-    current = state.current_run_id(body)
-    if run.run_id != current:
-        raise invalid(f"run {run.run_id} is superseded by the current run {current}",
-                      "Resume the current run, or start a new run")
-    answers_data = _read_input(args.answers, "--answers") if args.answers else None
-    execution = None
-    if args.execution:
-        try:
-            execution = protocol.validate_execution(protocol.loads(
-                _read_input(args.execution, "--execution"), "execution"), "--execution")
-        except protocol.ProtocolError as exc:
-            raise invalid(str(exc), "--execution may change only backend, model, effort, "
-                          "permissions and plugin skills; authority and limits are fixed") from None
-    effective = execution or state.effective_request(run).data()["execution"]
-    ownership.preflight(checkout.git_dir)
-    adapter = _adapter(adapters, effective)
+    original = state.read_request(run)
+    if original["schema_version"] != 2:
+        raise invalid(stages.MIGRATION, "Inspect and stop the version-1 run; do not replay it")
+    if state.current_run_id(body) != run.run_id:
+        raise invalid("The selected run is no longer current", "Discover the record's current run")
+    if not args.stage or args.execution:
+        raise invalid("Version 2 requires --stage STAGE.json; execution overrides are obsolete",
+                      "Read the configured menu and prepare a concrete stage")
+    stage = stages.validate_stage(protocol.loads(_read_input(args.stage, "--stage"), "stage"))
+    if stage["basis"]["run_id"] != run.run_id:
+        raise invalid("Stage basis must name the resumed run", "Inspect this run and select again")
+    request = stages.resolve_stage(original, stage, checkout)
+    adapter = _adapter(adapters, request.data()["execution"])
     with _owned(body, program) as lock:
-        _recover_or_block(body, program)
-        entries = state.read_journal(run)
-        receipts = [entry for entry in entries if entry["type"] == "receipt"]
-        last = receipts[-1] if receipts else None
-        if last and last["disposition"] == "fulfilled":
-            raise invalid(f"run {run.run_id} is fulfilled; the method's verdict is preserved",
-                          "Start a new run for further work")
-        limits = state.read_request(run)["limits"]
-        allowance = state.compute_allowance(limits, entries)
-        if allowance.remaining_invocations < 1 or allowance.remaining_seconds <= 0:
-            command = [program, "start", "--request", str(Path(run.dir, state.REQUEST_FILE))]
-            reason = f"run {run.run_id} has exhausted its finite allowance; resume cannot extend it"
-            supervisor.write_status(run, "exhausted", stopping_reason="allowance exhausted",
-                                    reason=reason,
-                                    next_action="Start a new run with fresh finite allowance")
-            raise Failure(EXIT_STOPPED, "exhausted", reason,
-                          f"Start a new run with fresh finite allowance: {' '.join(command)}",
-                          run_id=run.run_id, next_command=command)
-        _refuse_spent(run, entries, program)
-        awaiting = bool(last and last["disposition"] == "await-decision")
-        answers = ()
-        if answers_data is not None:
-            if not awaiting:
-                raise invalid("no saved questions await answers in this run",
-                              "Resume without --answers")
-            try:
-                answers = protocol.validate_answers(answers_data, last["result"]["questions"])
-            except protocol.ProtocolError as exc:
-                raise invalid(str(exc), "Answer saved questions by their IDs") from None
-        elif awaiting and not state.read_pending_answers(run):
-            ids = ", ".join(question["id"] for question in last["result"]["questions"])
-            raise invalid(f"run {run.run_id} awaits a decision on question(s) {ids}",
-                          f"{_resume_command(program, run)} --answers ANSWERS.json")
-        if execution is not None:
-            state.write_execution(run, execution)
-        if answers:
-            state.write_pending_answers(run, answers)
+        blocked = stages.cold_recover(body, program)
+        if blocked:
+            raise Failure(EXIT_OWNERSHIP, "ownership-blocked", "Unsettled processes block resume",
+                          "Observe settlement or explicitly stop the recorded processes", barriers=blocked)
+        report = stages.inspect_run(run, program)
+        if report["disposition"] == "fulfilled":
+            raise invalid("The run endpoint is fulfilled", "Start a new contract for new work")
+        stages.validate_basis(run, stage["basis"])
+        if args.answers:
+            answers = protocol.validate_answers(_read_input(args.answers, "--answers"), report["questions"])
+            existing = {a["id"]: a for a in state.read_pending_answers(run)}
+            for answer in answers:
+                if answer["id"] in existing and existing[answer["id"]] != answer:
+                    raise invalid("A pending answer cannot be silently replaced", "Reconcile the supplied decision")
+                existing[answer["id"]] = answer
+            state.write_pending_answers(run, list(existing.values()))
+        elif report["questions"] and not report["pending_answers"]:
+            raise invalid("Saved decisions need answers", "Supply --answers ANSWERS.json by saved question ID")
         ownership.clear_stop(run)
-        return _launch("resume", body, run, adapter, program, hooks, lock, exit_boundary)
+        return _launch("resume", body, run, adapter, program, hooks, lock, exit_boundary, request)
 
 
 # stop ----------------------------------------------------------------------
@@ -406,6 +421,23 @@ def _stop(args, program: str) -> int:
         pass
     except control.ControlError:
         reached = "no-response"
+    if reached == "unreachable":
+        lock = ownership.body_lock(body)
+        try:
+            lock.acquire()
+        except ownership.LockBusy:
+            pass  # A live owner handles the durable stop; never signal its child here.
+        else:
+            try:
+                for barrier in ownership.unresolved(body):
+                    if barrier["run_id"] != run.run_id or barrier["identity"] is None:
+                        continue
+                    identity = ownership.Identity.from_json(barrier["identity"])
+                    observation = ownership.terminate_orphan(identity, 5)
+                    if observation.state == "exited":
+                        ownership.settle(body, barrier, "observed-exit", observation.detail)
+            finally:
+                lock.release()
     detail = {"acknowledged": f"the live supervisor is terminating invocation {live}" if live
               else "the live supervisor launches nothing further",
               "unreachable": "no live supervisor was reachable",
@@ -464,6 +496,15 @@ def _answer(command: str, response: dict, result: str, **fields) -> int:
                   error=kind)
 
 
+def _worker_launch_request(invocation, request: dict) -> dict:
+    """Use the one existing worker-launch control exchange for every managed caller."""
+    if invocation.data()["protocol_version"] != 2:
+        raise invalid(stages.MIGRATION, "Inspect or stop the historical invocation")
+    timeout = None
+    return _ask(invocation, {"op": "worker-launch", "invocation_id": invocation.invocation_id,
+                             "request": request, "env": dict(os.environ)}, timeout)
+
+
 def _offline(body: state.Body, program: str, action):
     """Apply a handle change without a live supervisor, under the body lock."""
     with _owned(body, program):
@@ -485,11 +526,8 @@ def _worker(args, program: str) -> int:
             request = protocol.loads(_read_input(args.request, "--request"), "worker request")
         except protocol.ProtocolError as exc:
             raise invalid(str(exc), "Supply a version 1 worker request") from None
-        data = invocation.data()
-        timeout = data["allowance"]["invocation_seconds"] + data["limits"]["grace_seconds"] + 30
         try:
-            response = _ask(invocation, {"op": "worker-launch", "invocation_id": inv_id,
-                                         "request": request, "env": dict(os.environ)}, timeout)
+            response = _worker_launch_request(invocation, request)
         except control.Unreachable:
             raise Failure(EXIT_OWNERSHIP, "ownership-blocked",
                           f"no live supervisor holds invocation {inv_id}; managed workers launch "
@@ -499,7 +537,7 @@ def _worker(args, program: str) -> int:
             raise _no_response(inv_id, "worker launch", exc, "a launched managed worker stays an "
                                "ownership barrier until its group is observed gone") from None
         fields = {key: response.get(key) for key in ("worker", "ending", "returncode", "group",
-                                                     "signals", "overflow", "stdout", "stderr")}
+                                                     "signals", "overflow", "capture_errors", "stdout", "stderr")}
         return _answer("worker launch", response, "worker-exited" if response.get("ending") ==
                        "exited" else "worker-terminated", **fields)
     if args.worker_command == "register":
@@ -580,7 +618,7 @@ def _inspect(args, program: str) -> int:
                      "Check access to the checkout's Git directory and preserve the operational "
                      "directory for diagnosis; no runner command repairs committed records"))
         return EXIT_UNRESOLVED
-    emit(report)
+    emit(_migration_guidance(report, program))
     return EXIT_OK
 
 
@@ -667,19 +705,23 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         raise UnknownRun(f"run {run_id} has no committed operational records for body {body_id}")
     selected = run_id or state.current_run_id(body)
     if selected is None:
+        report["stage_basis"] = stages.basis(body, None)
         if runs:
             report.update(reason="No current-run pointer is committed", next_command=None,
                           next_action="Inspect one of the listed runs with --run RUN")
         else:
             report.update(reason="The body is registered for runtime participation but no run "
                                  "is recorded",
-                          next_action="Start a run with a version 1 request", next_command=start)
+                          next_action="Start a run with a version 2 request", next_command=start)
         return report
     if selected not in runs:
         raise state.CorruptRecord(f"current-run pointer names {selected}, which has no "
                                   "committed request")
     run = state.Run(body, selected)
     request = state.read_request(run)
+    report["stage_basis"] = stages.basis(body, selected)
+    if request["schema_version"] == 2:
+        return dict(stages.inspect_run(run, program), runs=runs, operational_dir=body.dir)
     status = state.read_status(run)
     journal = state.read_journal(run)
     returned = [entry for entry in journal
@@ -740,4 +782,34 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         report["checkpoint"] = status["checkpoint"]
     if status["disposition"] == "await-decision" and receipt is not None:
         report["questions"] = receipt["result"]["questions"]
+    return report
+
+
+def _discover(args, program):
+    try:
+        checkout = state.discover_checkout(os.path.abspath(args.workspace))
+        record = protocol.canonical_record(args.record, checkout)
+        entry = next((e for e in state.read_registry(checkout) if e["record"] == record), None)
+        if entry:
+            emit(_migration_guidance(inspect_body(checkout, entry["body"], None, program), program))
+        else:
+            import hashlib
+            emit({"schema_version": 2, "command": "discover", "workspace": checkout.workspace,
+                  "record": record, "body": None, "run_id": None, "runs": [],
+                  "stage_basis": {"record_sha256": hashlib.sha256(Path(checkout.workspace, record).read_bytes()).hexdigest(),
+                                  "run_id": None, "receipt": None, "checkpoint": None},
+                  "reason": "No run is registered for this authoritative record",
+                  "next_action": "Select the first unfinished practice and start a version-2 request"})
+        return EXIT_OK
+    except (protocol.ProtocolError, state.StateError, OSError) as exc:
+        emit(outcome("discover", "invalid-input", str(exc), "Correct the workspace and record"))
+        return EXIT_INVALID
+
+
+def _migration_guidance(report, program):
+    if report.get("schema_version") == 1 and report.get("run_id"):
+        report = dict(report, migration=stages.MIGRATION,
+                      next_action="Inspect historical effects and ownership; explicitly stop before migrating unfinished work")
+        report["next_command"] = ([program, "start", "--request", "RUN.json"] if report.get("stop_requested") else
+                                  [program, "stop", "--workspace", report["workspace"], "--body", report["body"], "--run", report["run_id"]])
     return report

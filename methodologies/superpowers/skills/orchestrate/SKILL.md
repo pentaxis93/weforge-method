@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use when the caller invokes orchestrate for selected-unit implementation or explicitly requests a bounded objective advance with --once, or requests development with Superpowers and the operator's model preferences.
+description: Use when the caller invokes orchestrate for selected-unit implementation or explicitly requests a bounded objective advance with --once, or requests development with Superpowers and configured worker routing.
 ---
 
 # Orchestrate
@@ -25,12 +25,14 @@ Direct implementation uses the path below. Composed practices inherit the active
 assignment, context and authority, then return to its condition. A handoff names
 the next action; it does not recursively invoke this coordinator.
 
-If the checkout supplies the `weforge-run` runtime for this body, enter through
-its documented
-[runtime coordination](../weforge-superpowers/references/runtime.md) and adopt
-the runner's identities, allowance and bounded recovery. Explicit `--once`
-without runtime participation stays one manual sequential invocation with
-method-generated IDs and a prose return.
+Ordinary direct implementation and explicit `--once` do not auto-start Run
+merely because its executable is installed. Observe the
+[runtime ownership rules](../weforge-superpowers/references/runtime.md): active
+or unresolved owners cannot be bypassed. Under a supplied managed stage, adopt
+its identities, assignment and return condition. A Run implementation stage may
+invoke `orchestrate UNIT`; it must not use generic `--once` to reselect workflow.
+Without runtime participation, `--once` remains one manual sequential invocation
+with method-generated IDs and a prose return.
 
 ## Advance once
 
@@ -75,12 +77,11 @@ method-generated IDs and a prose return.
    `continue` returns to the caller for explicit reinvocation; no automatic loop.
    Under a supplied runtime, submit that read-back return through the
    [runtime bridge](../weforge-superpowers/references/runtime.md#the-bridge) and
-   let the runner apply the disposition and its single bounded recovery. A
-   refused submission is uncertainty to reconcile, never a successful return.
-   The runner relaunches `continue` from the same request. Under a reusable
-   objective request, reselect from the reconciled record each time. A fixed
-   assignment already met is `fulfilled`
-   ([request patterns](../weforge-superpowers/references/runtime.md#request-patterns)).
+   return control to the invoking coordinator. A refused submission is
+   uncertainty to reconcile, never a successful return. The runner executes
+   exactly one supplied stage and never relaunches `continue` or recovery.
+   Under a Run contract, `fulfilled` verifies the run endpoint; completing this
+   stage alone can yield `continue` when useful authorized work remains.
 
 ## Implement a selected unit
 
@@ -113,7 +114,7 @@ does not establish integration or grant delivery authority.
 **REQUIRED SUB-SKILL:** Use superpowers:using-superpowers, including its
 platform adaptation. Let the applicable upstream skills determine the workflow
 from the supplied request and existing work under this policy. This adapter
-supplies mode selection, bounded coordination, model preferences and runners.
+supplies mode selection, bounded coordination and configured delegation.
 
 If Superpowers is unavailable, report the missing dependency and use its
 installation instructions for the actual harness. Do not substitute a local
@@ -150,36 +151,27 @@ route in the existing report for evidence that challenges the latter. Use the
 existing report and decision record; add no standing committee, new approval
 gate or mandatory per-task architecture document.
 
-## Model preferences
+## Delegation, runners and environment
 
-Apply these preferences when an upstream skill or the caller calls for delegation;
-they do not require additional dispatches. Use Superpowers' role selection,
-task sizing, context templates, review and escalation guidance.
+When an upstream practice or the caller requires a delegated worker, use the
+shared [configured routing interface](../weforge-superpowers/references/routing.md).
+Run `weforge-run menu --json`, select the closest entry by the task's principal
+purpose and its returned guidance, record a short classification reason, then
+run `weforge-run dispatch --request REQUEST.json`. If this practice already runs
+under a prepared runtime invocation, pass that invocation with `--invocation` so
+the runner retains worker ownership, stop handling and process observation. Do not
+select a model separately or bypass this interface with a native or vendor
+launcher for ordinary delegation in this integration.
 
-| Work delegated | Preferred model | Effort |
-|---|---|---|
-| Demanding creative work, architecture, broad final review | Astra (`gpt-6-astra`) | high |
-| Ordinary creative implementation, integration, scoped judgment and review | Sol (`gpt-5.6-sol`) | high |
-| Fully specified mechanical transformations with no unresolved creative decisions | Terra (`gpt-5.6-terra`) | medium |
-
-These defaults are overridable by caller or project instructions; they are not
-claims about the controller's identity or benchmark rankings. Creative delegation
-uses Astra or Sol; judgment and review use Astra or Sol. Check the runner's
-current model allowlist before dispatch; report an unavailable preferred model
-rather than silently substituting another.
-
-## Runners and environment
-
-Prefer native subagent tools when they can select the requested model. Follow
-the actual tool schema and upstream platform guidance; tool availability and
-permissions in this session are authoritative. Native dispatch does not require
-an external CLI login.
-
-For a Claude controller needing OpenAI workers, or another harness without a
-suitable native runner, **REQUIRED SUB-SKILL:** Use codex-worker. Supply the
-selected model and effort, worker worktree, role/task brief, fresh output
-directory and every required plugin skill. The controller can do work directly
-where the selected Superpowers skill permits.
+Carry Superpowers' role, task sizing, context, review and escalation guidance in
+the brief. Supply absolute context and required-skill paths plus the execution
+restrictions already supplied for either possible backend. Configured backend
+profiles provide permissions; each supplied restriction key must match or fail,
+without broadening or translation. For an installed Codex plugin skill, use the
+`codex-worker` compatibility resolver to obtain the absolute `SKILL.md` path for
+the dispatch request. The lifecycle adapters own backend-specific process and
+event handling. The controller can work directly where the selected practice
+permits and no delegation is needed.
 
 The environment may already provide an isolated worktree; let Superpowers
 detect it. Consult project instructions for host access and operational limits.

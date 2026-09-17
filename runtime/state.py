@@ -471,10 +471,11 @@ def validate_entry(obj, *, stored: bool = False) -> dict:
     extra = ("seq",) if stored else ()
     if kind == "reservation":
         protocol.require_fields(obj, "reservation", ("type", "invocation_id", "kind",
-                                                     "reserved_seconds", *extra), ("reconciles",))
+                                                     *extra), ("reconciles", "reserved_seconds"))
         if obj["kind"] not in protocol.ATTEMPT_KINDS:
             fail("reservation.kind must be advance or reconcile")
-        protocol.require_seconds(obj["reserved_seconds"], "reservation.reserved_seconds")
+        if "reserved_seconds" in obj:
+            protocol.require_seconds(obj["reserved_seconds"], "reservation.reserved_seconds")
         protocol.require_uuid(obj["invocation_id"], "reservation.invocation_id")
         if obj["kind"] == "reconcile":
             if "reconciles" not in obj:

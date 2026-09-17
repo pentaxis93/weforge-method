@@ -86,7 +86,7 @@ class Child:
     def result(self, step):
         inv = self.inv
         record = Path(inv["workspace"], inv["record"]).read_bytes()
-        doc = {"schema_version": 1, "run_id": inv["run_id"], "invocation_id": inv["invocation_id"],
+        doc = {"schema_version": inv.get("protocol_version", 1), "run_id": inv["run_id"], "invocation_id": inv["invocation_id"],
                "workspace": inv["workspace"], "body": inv["body"],
                "checkpoint": {"id": f"fixture-{inv['invocation_id'][:8]}", "phase": "returned",
                               "record": inv["record"],

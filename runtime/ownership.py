@@ -743,17 +743,8 @@ def required_observation(body: state.Body, doc: Mapping) -> str:
                 "never-released once no live supervisor holds the body")
     group = (f"process group {identity['pgid']} (leader pid {identity['pid']}, start time "
              f"{identity['start_time']}, boot {identity['boot_id']})")
-    remaining = deadline_remaining(doc)
-    if remaining is None:
-        return f"Wait until {group} has no members, or terminate it, then retry"
-    if remaining > 0:
-        return (f"Wait until {group} has no members, then retry; its recorded deadline plus grace "
-                f"passes in about {math.ceil(remaining)} seconds, after which the next start or "
-                "resume terminates it (TERM, then KILL) without invoking a model")
-    return (f"The recorded deadline plus grace of {group} has passed: the next start or resume "
-            "terminates it (TERM, then KILL) without invoking a model while its leader is "
-            "verified; members left after their leader is gone cannot be verified, so wait until "
-            "they exit or terminate them, then retry")
+    return (f"Wait until {group} has no members, or explicitly stop run {doc['run_id']} "
+            "with identity-checked cleanup; elapsed time alone never settles ownership")
 
 
 @dataclass
@@ -785,14 +776,6 @@ def resolve_barriers(body: state.Body) -> Resolution:
             continue
         identity = Identity.from_json(doc["identity"])
         observation = observe_group(identity)
-        remaining = deadline_remaining(doc)
-        if observation.state == "alive" and remaining is not None and remaining <= 0:
-            observation = terminate_orphan(identity, doc["deadline"]["grace_seconds"])
-            if observation.state == "exited" and observation.signals:
-                resolution.settled.append(settle(
-                    body, doc, "deadline-terminated", "Terminated after its recorded deadline "
-                    f"plus grace passed ({', '.join(observation.signals)}): {observation.detail}"))
-                continue
         if observation.state == "exited":
             resolution.settled.append(settle(body, doc, "observed-exit", observation.detail))
         else:

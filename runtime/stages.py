@@ -13,14 +13,38 @@ from . import protocol as p, state, ownership
 MIGRATION = ("Version-1 execution is retired. Inspect and explicitly stop the old run, "
              "reconcile its ownership and uncertain effects, then start a version-2 request; "
              "preserve its historical records.")
+NEW_ROUTE_FIELDS = ("schema_version", "tier", "effort", "reason", "config_sha256")
+LEGACY_ROUTE_FIELDS = ("category", "reason", "config_sha256")
+NEW_EVIDENCE_FIELDS = ("schema_version", "tier", "classification_reason", "harness", "model",
+                       "effort", "permissions", "permissions_evidence", "restrictions",
+                       "tier_assignment", "harness_permissions", "config_path", "config_sha256",
+                       "config_schema_version")
+LEGACY_EVIDENCE_FIELDS = ("category", "classification_reason", "backend", "model", "effort",
+                          "permissions", "permissions_evidence", "restrictions",
+                          "category_assignment", "backend_permissions", "config_path",
+                          "config_sha256", "config_schema_version")
 
 
 def validate_stage(obj):
     p.require_fields(obj, "stage", ("entry", "assignment", "context", "route", "basis"),
                      ("restrictions",))
-    route = p.require_fields(obj["route"], "stage.route", ("category", "reason", "config_sha256"))
-    for key in ("category", "reason"):
-        p.require_text(route[key], f"stage.route.{key}")
+    supplied_route = obj["route"]
+    if not isinstance(supplied_route, dict):
+        p.fail("stage.route must be an object")
+    if "schema_version" in supplied_route:
+        route = p.require_fields(supplied_route, "stage.route", NEW_ROUTE_FIELDS)
+        if type(route["schema_version"]) is not int or route["schema_version"] != 2:
+            p.fail("stage.route.schema_version must be the integer 2")
+        for key in ("tier", "effort", "reason"):
+            p.require_text(route[key], f"stage.route.{key}")
+        if route["tier"] not in ("specified", "established", "open", "foundational"):
+            p.fail("stage.route.tier is not a supported tier")
+        if route["effort"] not in ("low", "medium", "high", "xhigh"):
+            p.fail("stage.route.effort is not a supported effort")
+    else:
+        route = p.require_fields(supplied_route, "stage.route", LEGACY_ROUTE_FIELDS)
+        for key in ("category", "reason"):
+            p.require_text(route[key], f"stage.route.{key}")
     p._pattern(route["config_sha256"], "stage.route.config_sha256", p.SHA256, "a SHA-256 digest")
     basis = p.require_fields(obj["basis"], "stage.basis",
                              ("record_sha256", "run_id", "receipt", "checkpoint"))
@@ -67,17 +91,31 @@ def validate_stored_request(obj):
 def validate_route_evidence(obj):
     """Re-read retained route bytes without consulting mutable operator configuration."""
     from . import dispatch
-    p.require_fields(obj["route"], "retained route", ("category", "classification_reason", "backend", "model", "effort", "permissions", "permissions_evidence", "restrictions", "category_assignment", "backend_permissions", "config_path", "config_sha256", "config_schema_version"))
+    route = obj["route"]
+    if not isinstance(route, dict):
+        p.fail("retained route must be an object")
+    new = "schema_version" in route
+    p.require_fields(route, "retained route", NEW_EVIDENCE_FIELDS if new else LEGACY_EVIDENCE_FIELDS)
+    if new and (type(route["schema_version"]) is not int or route["schema_version"] != 2):
+        p.fail("retained route.schema_version must be the integer 2")
     snapshot = p.require_fields(obj["routing_snapshot"], "routing snapshot", ("raw_utf8", "sha256"))
     raw = p.require_text(snapshot["raw_utf8"], "routing snapshot.raw_utf8").encode("utf-8")
     digest = hashlib.sha256(raw).hexdigest()
-    if digest != snapshot["sha256"] or digest != obj["route"]["config_sha256"]:
+    if digest != snapshot["sha256"] or digest != route["config_sha256"]:
         p.fail("retained routing configuration digest does not match its bytes")
     categories, profiles, version = dispatch._validate_config(p.loads(raw, "routing snapshot"))
-    menu = dispatch.Menu(obj["route"]["config_path"], digest, raw, categories, profiles, version)
-    execution, route = dispatch.resolve_route(menu, obj["stage"]["route"], obj["stage"]["restrictions"])
-    if execution != obj["execution"] or route != obj["route"]:
-        p.fail("retained execution or route does not match selected category and configuration")
+    menu = dispatch.Menu(route["config_path"], digest, raw, categories, profiles, version)
+    selection = obj["stage"]["route"]
+    if new:
+        if "schema_version" not in selection:
+            p.fail("retained route and stage route use mixed selection shapes")
+        execution, expected = dispatch.resolve_route(menu, selection, obj["stage"]["restrictions"])
+    else:
+        if "schema_version" in selection:
+            p.fail("retained route and stage route use mixed selection shapes")
+        execution, expected = dispatch.resolve_historical_route(menu, selection, obj["stage"]["restrictions"])
+    if execution != obj["execution"] or expected != route:
+        p.fail("retained execution or route does not match selected routing configuration")
 
 
 def resolve_stage(contract, stage, checkout):

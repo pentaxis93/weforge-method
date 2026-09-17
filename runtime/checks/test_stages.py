@@ -15,10 +15,12 @@ class StageTests(CheckoutCase):
     def setUp(self):
         super().setUp()
         self.config = self.tmp / 'routing.json'
-        self.config.write_text(json.dumps({'schema_version': 2,
-            'backend_permissions': {'codex': {'sandbox': 'danger-full-access', 'approval': 'never'}},
-            'categories': [{'label': 'implementation', 'guidance': 'Implement a concrete stage',
-                            'backend': 'codex', 'model': 'fixture', 'effort': 'high'}]}))
+        self.config.write_text(json.dumps({'schema_version': 3,
+            'harness_permissions': {'codex': {'sandbox': 'danger-full-access', 'approval': 'never'}},
+            'models': {'specified': {'harness': 'codex', 'model': 'fixture'},
+                       'established': {'harness': 'codex', 'model': 'fixture'},
+                       'open': {'harness': 'codex', 'model': 'fixture'},
+                       'foundational': {'harness': 'codex', 'model': 'fixture'}}}))
         self.env = mock.patch.dict('os.environ', {'WEFORGE_ROUTING_CONFIG': str(self.config)})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -32,8 +34,8 @@ class StageTests(CheckoutCase):
     def stage(self, basis):
         return {'entry': {'text': 'Implement this concrete fixture stage'},
                 'assignment': {'work': 'Advance fixture', 'return_condition': 'Checkpoint fixture'},
-                'context': {}, 'route': {'category': 'implementation', 'reason': 'Concrete implementation',
-                    'config_sha256': dispatch.read_menu().digest}, 'basis': basis}
+                'context': {}, 'route': {'schema_version': 2, 'tier': 'established', 'effort': 'high',
+                    'reason': 'Concrete implementation', 'config_sha256': dispatch.read_menu().digest}, 'basis': basis}
 
     def start(self, plans=None, **changes):
         _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])

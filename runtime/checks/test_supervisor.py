@@ -42,17 +42,17 @@ class RunnerCase(CheckoutCase):
         self.logs.mkdir()
         self.config = self.tmp / "routing.json"
         self.config.write_text(json.dumps({
-            "schema_version": 2,
-            "backend_permissions": {
+            "schema_version": 3,
+            "harness_permissions": {
                 "codex": {"sandbox": "workspace-write", "approval": "never"},
                 "claude": {"permission_mode": "acceptEdits"},
             },
-            "categories": [
-                {"label": "implementation", "guidance": "Execute one fixture stage.",
-                 "backend": "codex", "model": "fixture-codex", "effort": "high"},
-                {"label": "review", "guidance": "Review one fixture stage.",
-                 "backend": "claude", "model": "fixture-claude", "effort": "high"},
-            ],
+            "models": {
+                "specified": {"harness": "codex", "model": "fixture-codex"},
+                "established": {"harness": "codex", "model": "fixture-codex"},
+                "open": {"harness": "claude", "model": "fixture-claude"},
+                "foundational": {"harness": "claude", "model": "fixture-claude"},
+            },
         }))
         self.route_env = mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)})
         self.route_env.start()
@@ -70,7 +70,9 @@ class RunnerCase(CheckoutCase):
             "entry": {"text": "Execute the concrete fixture stage."},
             "assignment": assignment or {"work": "Advance FIX-1", "return_condition": "Fixture recorded"},
             "context": {},
-            "route": {"category": category, "reason": "Fixture stage is concrete",
+            "route": {"schema_version": 2,
+                      "tier": "established" if category == "implementation" else "open",
+                      "effort": "high", "reason": "Fixture stage is concrete",
                       "config_sha256": dispatch.read_menu().digest},
             "basis": basis,
         }

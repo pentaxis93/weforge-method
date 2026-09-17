@@ -188,15 +188,10 @@ class DispatchCase(unittest.TestCase):
         self.counter = 0
 
     def config_doc(self, **changes):
-        category = {
-            "label": "implementation-and-investigation",
-            "guidance": "Solve concrete problems within an established direction.",
-            "backend": "codex",
-            "model": "fixture-codex-model",
-            "effort": "high",
-        }
-        category.update(changes)
-        return {"schema_version": 2, "categories": [category], "backend_permissions": {
+        model = changes.pop("model", "fixture-codex-model")
+        models = {tier: {"harness": "codex", "model": model}
+                  for tier in ("specified", "established", "open", "foundational")}
+        return {"schema_version": 3, "models": models, "harness_permissions": {
             "codex": {"sandbox": "workspace-write", "approval": "never"},
             "claude": {"permission_mode": "plan", "allowed_tools": ["Read"]},
         }}
@@ -217,8 +212,9 @@ class DispatchCase(unittest.TestCase):
     def request_doc(self, **changes):
         self.counter += 1
         doc = {
-            "schema_version": 1,
-            "category": "implementation-and-investigation",
+            "schema_version": 2,
+            "tier": "established",
+            "effort": "high",
             "reason": "The task solves a concrete fixture problem.",
             "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest(),
             "brief": "Act as a fixture worker. Return after the bounded task is complete.",
@@ -260,7 +256,7 @@ class MenuCommandTests(DispatchCase):
         code, second = self.menu()
         self.assertEqual(code, 0, second)
         self.assertNotEqual(first["config_sha256"], second["config_sha256"])
-        self.assertEqual(second["categories"][0]["model"], "fixture-codex-model-2")
+        self.assertEqual(second["models"]["established"]["model"], "fixture-codex-model-2")
 
     def test_default_and_explicit_config_roots_are_strict(self):
         with self.assertRaisesRegex(dispatch.DispatchInput, "absolute"):
@@ -272,11 +268,10 @@ class MenuCommandTests(DispatchCase):
 
     def test_rejects_duplicate_keys_labels_unknown_fields_and_incomplete_routes(self):
         invalid = (
-            b'{"schema_version":1,"schema_version":1,"categories":[]}',
-            json.dumps({"schema_version": 1, "categories": [
-                self.config_doc()["categories"][0], self.config_doc()["categories"][0]]}).encode(),
+            b'{"schema_version":3,"schema_version":3,"models":{}}',
+            json.dumps(dict(self.config_doc(), models={"specified": {}})).encode(),
             json.dumps(dict(self.config_doc(), extra=True)).encode(),
-            json.dumps({"schema_version": 1, "categories": [{"label": "x"}]}).encode(),
+            json.dumps({"schema_version": 3, "models": {"specified": {"harness": "codex", "model": "x"}}}).encode(),
         )
         for raw in invalid:
             with self.subTest(raw=raw[:50]):
@@ -286,9 +281,7 @@ class MenuCommandTests(DispatchCase):
         self.write_config()
 
     def test_schema_one_menu_is_readable_but_cannot_resolve_a_worker_route(self):
-        legacy = self.config_doc()
-        legacy["schema_version"] = 1
-        del legacy["backend_permissions"]
+        legacy = {"schema_version": 1, "categories": [{"label": "legacy", "guidance": "old", "backend": "codex", "model": "old", "effort": "high"}]}
         self.write_config(raw=json.dumps(legacy).encode())
         code, document = self.menu()
         self.assertEqual(code, 0, document)
@@ -299,13 +292,97 @@ class MenuCommandTests(DispatchCase):
         self.assertEqual((code, result["status"]), (2, "invalid-input"), result)
         self.assertIn("schema 1", result["reason"])
 
-    def test_v2_requires_a_profile_for_every_category_backend(self):
+    def test_legacy_request_is_refused_with_the_selected_config_migration_diagnostic(self):
+        request = self.request_doc(schema_version=1, category="legacy")
+        del request["tier"]
+        del request["effort"]
+        path = self.tmp / "legacy-request.json"
+        path.write_text(json.dumps(request))
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)}, clear=False):
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["dispatch", "--request", str(path)], adapters={})
+        result = json.loads(output.getvalue())
+        self.assertEqual(code, 2)
+        self.assertIn(str(self.config), result["reason"])
+        self.assertIn("schema-3", result["reason"])
+
+    def test_v3_requires_a_profile_for_every_assigned_harness(self):
         broken = self.config_doc()
-        del broken["backend_permissions"]["codex"]
+        del broken["harness_permissions"]["codex"]
         self.write_config(raw=json.dumps(broken).encode())
         code, document = self.menu()
         self.assertEqual((code, document["outcome"]), (2, "invalid-input"))
         self.assertIn("missing a profile", document["reason"])
+
+
+class MissionRoutingRegressionTests(unittest.TestCase):
+    """Schema-3 tier/effort selection is independent and cannot be overridden."""
+
+    def config(self, **changes):
+        models = {
+            "specified": {"harness": "codex", "model": "specified-model"},
+            "established": {"harness": "codex", "model": "established-model"},
+            "open": {"harness": "claude", "model": "open-model"},
+            "foundational": {"harness": "claude", "model": "foundational-model"},
+        }
+        doc = {"schema_version": 3, "models": models,
+               "harness_permissions": {
+                   "codex": {"sandbox": "workspace-write", "approval": "never"},
+                   "claude": {"permission_mode": "plan"},
+               }}
+        doc.update(changes)
+        return doc
+
+    def menu(self, doc):
+        raw = protocol.dumps(doc)
+        models, profiles, version = dispatch._validate_config(protocol.loads(raw, "fixture"))
+        return dispatch.Menu("/fixture/routing.json", hashlib.sha256(raw).hexdigest(), raw,
+                             models, profiles, version)
+
+    def selection(self, menu, **changes):
+        doc = {"schema_version": 2, "tier": "established", "effort": "high",
+               "reason": "A bounded concrete task.", "config_sha256": menu.digest}
+        doc.update(changes)
+        return doc
+
+    def test_tier_and_effort_are_independent_axes(self):
+        menu = self.menu(self.config())
+        high = dispatch.resolve_route(menu, self.selection(menu, effort="high"))
+        low = dispatch.resolve_route(menu, self.selection(menu, effort="low"))
+        open_route = dispatch.resolve_route(menu, self.selection(menu, tier="open", effort="low"))
+        self.assertEqual(high[0]["model"], low[0]["model"])
+        self.assertNotEqual(high[0]["effort"], low[0]["effort"])
+        self.assertEqual(low[0]["effort"], open_route[0]["effort"])
+        self.assertNotEqual(low[0]["model"], open_route[0]["model"])
+
+    def test_operator_tier_mapping_changes_assignment_only(self):
+        original = self.menu(self.config())
+        changed = self.config()
+        changed["models"]["established"]["model"] = "replacement-model"
+        replacement = self.menu(changed)
+        first = dispatch.resolve_route(original, self.selection(original))[1]
+        second = dispatch.resolve_route(replacement, self.selection(replacement))[1]
+        self.assertEqual(first["tier"], second["tier"])
+        self.assertEqual(first["effort"], second["effort"])
+        self.assertNotEqual(first["tier_assignment"], second["tier_assignment"])
+
+    def test_schema_three_rejects_invalid_selection_and_config_shapes(self):
+        menu = self.menu(self.config())
+        for selection, pattern in ((self.selection(menu, config_sha256="0" * 64), "changed"),
+                                   (self.selection(menu, tier="missing"), "tier"),
+                                   (dict(self.selection(menu), model="override"), "unknown"),
+                                   (dict(self.selection(menu), harness="codex"), "unknown")):
+            with self.subTest(selection=selection):
+                with self.assertRaisesRegex(dispatch.DispatchInput, pattern):
+                    dispatch.resolve_route(menu, selection)
+        invalid = [self.config(models=dict(self.config()["models"], established={"harness": "codex"})),
+                   self.config(models=dict(self.config()["models"], established={"harness": "codex", "model": "x", "effort": "high"})),
+                   self.config(harness_permissions={"codex": {}, "claude": {"permission_mode": "plan"}})]
+        for doc in invalid:
+            with self.subTest(doc=doc):
+                with self.assertRaises(dispatch.DispatchInput):
+                    self.menu(doc)
 
 
 class RequestValidationTests(DispatchCase):
@@ -317,23 +394,23 @@ class RequestValidationTests(DispatchCase):
 
     def test_shared_resolver_uses_category_profile_and_retains_snapshot_evidence(self):
         menu = dispatch.read_menu({"WEFORGE_ROUTING_CONFIG": str(self.config)})
-        selection = {"category": "implementation-and-investigation",
+        selection = {"schema_version": 2, "tier": "established", "effort": "high",
                      "reason": "The fixture exercises the shared resolver.",
                      "config_sha256": menu.digest}
         execution, route = dispatch.resolve_route(
             menu, selection, {"codex": {"approval": "never"}})
         self.assertEqual(execution["permissions"],
                          {"sandbox": "workspace-write", "approval": "never"})
-        self.assertEqual(route["category_assignment"]["model"], "fixture-codex-model")
-        self.assertEqual(route["backend_permissions"]["codex"], execution["permissions"])
+        self.assertEqual(route["tier_assignment"]["model"], "fixture-codex-model")
+        self.assertEqual(route["harness_permissions"]["codex"], execution["permissions"])
         with self.assertRaisesRegex(dispatch.DispatchInput, "unknown backend"):
             dispatch.resolve_route(menu, selection, {"other": {}})
 
     def test_rejects_unknown_label_obsolete_permissions_and_route_overrides(self):
-        self.assertInvalid({"category": "review"}, "not in")
+        self.assertInvalid({"tier": "review"}, "tier")
         self.assertInvalid({"permissions": {"claude": {}}}, "unknown")
         for key, value in (("model", "override"), ("backend", "claude"),
-                           ("effort", "low"), ("argv", ["sh"]), ("seconds", 5)):
+                           ("harness", "codex"), ("argv", ["sh"]), ("seconds", 5)):
             self.assertInvalid({key: value}, "unknown")
 
     def test_rejects_unknown_request_fields_duplicate_keys_and_existing_output(self):
@@ -492,25 +569,27 @@ class ManagedDispatchTests(RunnerCase):
         self.counter = 0
         self.write_config()
         doc = self.request_doc()
-        doc["stage"]["route"]["category"] = "implementation-and-investigation"
+        doc["stage"]["route"] = {"schema_version": 2, "tier": "established", "effort": "high",
+                                  "reason": "Managed fixture stage.",
+                                  "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest()}
         self.request_path.write_text(json.dumps(doc))
 
     def write_config(self, *, backend="codex", model=None, effort="high"):
         model = model or f"fixture-{backend}-model"
         profiles = {"codex": {"sandbox": "workspace-write", "approval": "never"},
                     "claude": {"permission_mode": "plan", "allowed_tools": ["Read"]}}
-        doc = {"schema_version": 2, "categories": [{
-            "label": "implementation-and-investigation",
-            "guidance": "Solve a bounded fixture task.",
-            "backend": backend, "model": model, "effort": effort,
-        }], "backend_permissions": profiles}
+        doc = {"schema_version": 3, "models": {
+            tier: {"harness": backend, "model": model}
+            for tier in ("specified", "established", "open", "foundational")
+        }, "harness_permissions": profiles}
         self.config.write_text(json.dumps(doc, indent=2))
 
-    def dispatch_request(self, *, backend="codex", restrictions=None):
+    def dispatch_request(self, *, backend="codex", effort="high", restrictions=None):
         self.counter += 1
         doc = {
-            "schema_version": 1,
-            "category": "implementation-and-investigation",
+            "schema_version": 2,
+            "tier": "established",
+            "effort": effort,
             "reason": "The task is a bounded managed fixture.",
             "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest(),
             "brief": "Act as a fixture worker without coordinator return obligations.",
@@ -638,6 +717,11 @@ class ManagedDispatchTests(RunnerCase):
         code, first = self.start([plans[0]])
         self.assertEqual(code, 0, first)
         stage = self.write_stage(first["stage_basis"], category="implementation-and-investigation")
+        stage_doc = json.loads(Path(stage).read_text())
+        stage_doc["route"] = {"schema_version": 2, "tier": "established", "effort": "high",
+                              "reason": "Managed fixture stage.",
+                              "config_sha256": dispatch.read_menu().digest}
+        Path(stage).write_text(json.dumps(stage_doc))
         front = self.frontend([plans[1]], "resume", *self.identity_args(), "--stage", stage)
         self.wait_launches(2)
         entries = self.lines()

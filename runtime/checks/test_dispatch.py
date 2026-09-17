@@ -396,7 +396,7 @@ class RequestValidationTests(DispatchCase):
     def test_stale_digest_requires_a_new_menu_and_classification(self):
         self.assertInvalid({"config_sha256": "0" * 64}, "reread the menu|changed")
 
-    def test_shared_resolver_uses_category_profile_and_retains_snapshot_evidence(self):
+    def test_shared_resolver_uses_tier_profile_and_retains_snapshot_evidence(self):
         menu = dispatch.read_menu({"WEFORGE_ROUTING_CONFIG": str(self.config)})
         selection = {"schema_version": 2, "tier": "established", "effort": "high",
                      "reason": "The fixture exercises the shared resolver.",
@@ -766,7 +766,7 @@ class ManagedDispatchTests(RunnerCase):
                   submit("fulfilled")]]
         code, first = self.start([plans[0]])
         self.assertEqual(code, 0, first)
-        stage = self.write_stage(first["stage_basis"], category="implementation-and-investigation")
+        stage = self.write_stage(first["stage_basis"])
         stage_doc = json.loads(Path(stage).read_text())
         stage_doc["route"] = {"schema_version": 2, "tier": "established", "effort": "high",
                               "reason": "Managed fixture stage.",

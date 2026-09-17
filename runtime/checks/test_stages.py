@@ -3,12 +3,16 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import shutil
+import tempfile
+import unittest
 from unittest import mock
 
 from test_runtime import CheckoutCase, RECORD
 from fixtures.adapter import FixtureAdapter
-from runtime import cli, dispatch, state, stages
+from runtime import cli, dispatch, protocol, state, stages
 from runtime.supervisor import HarnessObservation
 
 
@@ -285,3 +289,159 @@ class StageTests(CheckoutCase):
         self.assertEqual(code,0,result)
         self.assertEqual(result['body'],body.body)
         self.assertEqual(len(state.read_registry(self.checkout)),1)
+
+
+class HistoricalRouteEvidenceTests(unittest.TestCase):
+    LEGACY_MODEL = "legacy-fixture-model-not-in-any-capability-table"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="weforge historical route "))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.current_config = self.tmp / "current-routing.json"
+        self.current_config.write_text(json.dumps({
+            "schema_version": 3,
+            "models": {tier: {"harness": "codex", "model": "current-menu-model"}
+                       for tier in dispatch.TIERS},
+            "harness_permissions": {
+                "codex": {"sandbox": "workspace-write", "approval": "never"},
+            },
+        }))
+
+    def retained_record(self):
+        retained_config = {
+            "schema_version": 2,
+            "categories": [{
+                "label": "legacy-category",
+                "guidance": "A retained historical fixture route.",
+                "backend": "codex",
+                "model": self.LEGACY_MODEL,
+                "effort": "high",
+            }],
+            "backend_permissions": {
+                "codex": {"sandbox": "workspace-write", "approval": "never"},
+            },
+        }
+        raw = protocol.dumps(retained_config)
+        digest = hashlib.sha256(raw).hexdigest()
+        snapshot_path = str(self.tmp / "retained-routing.json")
+        selection = {"category": "legacy-category",
+                     "reason": "The historical fixture retains its original category.",
+                     "config_sha256": digest}
+        permissions = {"sandbox": "workspace-write", "approval": "never"}
+        assignment = dict(retained_config["categories"][0])
+        execution = {"backend": "codex", "model": self.LEGACY_MODEL,
+                     "effort": "high", "permissions": dict(permissions)}
+        route = {
+            "category": "legacy-category",
+            "classification_reason": selection["reason"],
+            "backend": "codex",
+            "model": self.LEGACY_MODEL,
+            "effort": "high",
+            "permissions": dict(permissions),
+            "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+            "restrictions": {},
+            "category_assignment": assignment,
+            "backend_permissions": {"codex": dict(permissions)},
+            "config_path": snapshot_path,
+            "config_sha256": digest,
+            "config_schema_version": 2,
+        }
+        return {
+            "stage": {"route": selection, "restrictions": {}},
+            "execution": execution,
+            "route": route,
+            "routing_snapshot": {"raw_utf8": raw.decode("utf-8"), "sha256": digest},
+        }
+
+    def menu_from_raw(self, raw, source):
+        digest = hashlib.sha256(raw).hexdigest()
+        categories, profiles, version = dispatch._validate_config(
+            protocol.loads(raw, "fixture routing"))
+        return dispatch.Menu(str(source), digest, raw, categories, profiles, version)
+
+    def test_retained_schema_two_category_record_validates_without_current_state(self):
+        from harnesses.claude import lifecycle as claude_lifecycle
+        from harnesses.codex import lifecycle as codex_lifecycle
+
+        record = self.retained_record()
+        self.assertNotIn(self.LEGACY_MODEL, codex_lifecycle.MODEL_EFFORTS)
+        self.assertNotIn(self.LEGACY_MODEL, claude_lifecycle.MODEL_EFFORTS)
+        with mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.current_config)},
+                             clear=False):
+            with mock.patch.object(dispatch, "read_menu",
+                                   side_effect=AssertionError("historical validation read current menu")):
+                with mock.patch.dict(codex_lifecycle.MODEL_EFFORTS, {}, clear=True):
+                    with mock.patch.dict(claude_lifecycle.MODEL_EFFORTS, {}, clear=True):
+                        self.assertIsNone(stages.validate_route_evidence(record))
+
+    def test_retained_config_bytes_tampering_is_rejected_by_digest_diagnostic(self):
+        record = self.retained_record()
+        record["routing_snapshot"]["raw_utf8"] += " "
+        with self.assertRaisesRegex(
+                protocol.ProtocolError,
+                "^retained routing configuration digest does not match its bytes$"):
+            stages.validate_route_evidence(record)
+
+    def test_retained_route_tampering_is_rejected_by_route_evidence_diagnostic(self):
+        record = self.retained_record()
+        record["route"]["model"] = "tampered-historical-model"
+        with self.assertRaisesRegex(
+                protocol.ProtocolError,
+                "^retained execution or route does not match selected routing configuration$"):
+            stages.validate_route_evidence(record)
+
+    def test_retained_permissions_tampering_is_rejected_by_route_evidence_diagnostic(self):
+        record = self.retained_record()
+        record["route"]["permissions"] = dict(record["route"]["permissions"],
+                                                approval="on-request")
+        with self.assertRaisesRegex(
+                protocol.ProtocolError,
+                "^retained execution or route does not match selected routing configuration$"):
+            stages.validate_route_evidence(record)
+
+    def test_retained_execution_tampering_is_rejected_by_execution_evidence_diagnostic(self):
+        record = self.retained_record()
+        record["execution"] = dict(record["execution"], effort="low")
+        with self.assertRaisesRegex(
+                protocol.ProtocolError,
+                "^retained execution or route does not match selected routing configuration$"):
+            stages.validate_route_evidence(record)
+
+    def test_legacy_selection_and_snapshots_are_read_only_not_launchable(self):
+        record = self.retained_record()
+        raw = record["routing_snapshot"]["raw_utf8"].encode("utf-8")
+        retained_menu = self.menu_from_raw(raw, record["route"]["config_path"])
+        selection = record["stage"]["route"]
+
+        self.assertEqual(
+            dispatch.resolve_historical_route(retained_menu, selection),
+            (record["execution"], record["route"]))
+        current_menu = self.menu_from_raw(self.current_config.read_bytes(), self.current_config)
+        with self.assertRaisesRegex(dispatch.DispatchInput,
+                                     r"route selection has unknown field\(s\): category"):
+            dispatch.resolve_route(current_menu, selection)
+
+        for version in (1, 2):
+            with self.subTest(version=version):
+                config = {
+                    "schema_version": version,
+                    "categories": [{
+                        "label": "legacy-category",
+                        "guidance": "A retained historical fixture route.",
+                        "backend": "codex",
+                        "model": self.LEGACY_MODEL,
+                        "effort": "high",
+                    }],
+                }
+                if version == 2:
+                    config["backend_permissions"] = {
+                        "codex": {"sandbox": "workspace-write", "approval": "never"},
+                    }
+                legacy_menu = self.menu_from_raw(
+                    protocol.dumps(config), self.tmp / f"schema-{version}.json")
+                with self.assertRaisesRegex(dispatch.DispatchInput,
+                                             rf"uses schema {version}.*schema-3"):
+                    dispatch.resolve_route(legacy_menu, selection)
+
+        with self.assertRaisesRegex(dispatch.DispatchInput, "schema-1 or schema-2"):
+            dispatch.resolve_historical_route(current_menu, selection)

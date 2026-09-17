@@ -71,6 +71,27 @@ verification was repeated. The method check and document link/whitespace checks
 pass for this documentation change; economic and behavioral trials remain future
 work.
 
+**Reporting addition, 2026-09-17.** Before scope or planning, the caller requested
+simple collection/reporting of the fraction of work in each category. The design
+now includes [category reporting](designs/intelligence-optimization.md#simple-category-reporting):
+automatic compact metadata collection at shared dispatch and a read-only report
+of counts, percentages and execution outcomes by historical category. The initial
+denominator is recorded categorized dispatches, including separately dispatched
+repairs/retries; it measures assignment frequency, not effort or spending.
+Coordinator activity outside dispatch and known collection gaps remain explicit.
+WM-10's existing route/request/result evidence supplies the basis; implementation
+must make compact history discoverable and retain it beyond verbose-log cleanup.
+No reporting executable, telemetry store or model trial was implemented. The
+current main source was inspected at `0ab80f0`; this branch remains on its earlier
+implementation baseline and does not claim fresh delivery verification.
+
+The design amendment was self-reviewed against the requested small scope and the
+existing dispatch evidence. The method check passed (10 skill definitions, 82 local
+links, policy/runtime payloads and Codex resolver checks); link and whitespace
+checks passed. Focused reporting qualification is specified for later implementation.
+The request authorizes this design addition and retains the endpoint before scope
+and planning.
+
 **Next action.** Use `scope` to select useful implementation outcomes from the
 accepted design and reconcile them with integrated WM-10. The brainstorming
 endpoint is fulfilled; no implementation unit has yet been selected.

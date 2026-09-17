@@ -222,6 +222,7 @@ management. The agreed placement is:
 | Prepared implementation workers | Existing implementation practices through WM-10 | Execute ready assignments with local discretion, verification and explicit escalation. |
 | Model assignment and worker execution | Operator routing configuration, dispatcher and harness adapters | Supply the prepared-implementation category and configured routes; support the selected inexpensive provider where needed. |
 | Decisions, briefs and evidence | Project roadmap, subordinate plans and work artifacts | Preserve relevant decisions and context across fresh coordinator, worker and assessment sessions. |
+| Category reporting | Metadata collection at the shared dispatch boundary and a small read-only report alongside its CLI | Show counts and shares of recorded dispatches by category, with execution outcomes and explicit coverage. |
 
 Work preparation and reusable strong assessment are the two substantial new
 capabilities. Whether each is packaged as its own skill, and their exact names,
@@ -275,6 +276,62 @@ concrete model or lifecycle needs; these responsibilities do not themselves
 require a new scheduler or orchestration engine. Installed payload changes follow
 the existing consumer delivery procedure when selected and authorized.
 
+## Simple category reporting
+
+Collect enough information automatically to show how delegated work is distributed
+across configured categories. The initial measure is **share of recorded
+dispatches**: a category's dispatch count divided by all dispatches with a recorded
+category in the selected report population. This measures assignment frequency;
+tasks vary in size, so it does not measure shares of effort, tokens, spending or
+accepted product outcomes.
+
+Reuse WM-10's route, request and result evidence. Retain a compact, discoverable
+metadata entry per dispatch, including its identity, dispatch time, workspace,
+category, configuration identity, resolved backend/model/effort and execution
+outcome. Reuse run/unit association where already supplied. Preserve category
+metadata independently of disposable verbose logs so routine cleanup does not
+silently erase the history. Storage format and discovery are implementation
+choices; a small local file-based approach is sufficient as the starting point.
+Do not copy prompts, source content or credentials into the reporting metadata.
+
+Collection belongs at the shared dispatch boundary and covers both ordinary and
+managed dispatch. It does not require an agent to remember to log its work. The
+report reads retained metadata without invoking a model, changing routes or
+advancing work. A collection failure is visible as a coverage gap, not silently
+reported as a complete history or confused with failure of the worker itself.
+
+The initial report provides:
+
+- The selected workspace or workspaces and time interval, and total recorded
+  dispatches with a known category.
+- A table of category, dispatch count and percentage of that total, with
+  execution outcomes alongside the counts. Completed execution is not substantive
+  acceptance; retain failed, interrupted and incomplete/unknown outcomes.
+- Explicit coverage limits and any known unreadable or uncategorized records.
+  With no categorized records, show an empty report and no defined percentages.
+
+Count each distinct recorded dispatch once, including failed execution or launch
+attempts for which a category record exists. Count each separately dispatched
+retry or repair as additional work. Reading a report repeatedly or recording a
+dispatch's terminal result must not count that dispatch again. Preflight refusals
+without a category record are outside the denominator; disclose that boundary.
+
+Use the category recorded at dispatch time, including retired categories. Preserve
+the configuration identity so route or taxonomy changes remain explainable; do
+not reinterpret historical work using today's menu. Surface configuration changes
+in the selected population, especially if the meaning of a reused label changed.
+
+Coordinator activity and work performed outside the shared dispatcher are outside
+this initial measure. Label the result accordingly rather than presenting it as
+all model activity. Category shares inform operator decisions; increasing the
+share of prepared implementation is not itself proof of economic improvement.
+
+Keep the first capability to collection and a readable count/percentage report.
+It needs no dashboard, external analytics service, database, automatic model
+optimizer or token/cost estimation. Additional measures can follow demonstrated
+need and available telemetry. Reporting records are operational evidence; the
+project roadmap remains the authority for decisions and development state.
+
 ## Qualification and handoff
 
 The architecture requires deliberate trials before claiming economic benefit or
@@ -282,6 +339,12 @@ model suitability. Representative work should exercise prepared implementation,
 an information gap, an invalidated assumption and a passing but poorly designed
 implementation that stronger assessment improves. Include cases where necessary
 complexity is retained and direct stronger implementation is preferable.
+
+For category reporting, a small known set of dispatch records should demonstrate
+correct counts and percentages, inclusion of failures and separately dispatched
+repairs, no duplicate counting, preserved historical categories, filtering and
+honest empty or incomplete coverage. This focused check does not require live
+model calls or a benchmark framework.
 
 Evaluate accepted outcome quality together with total preparation, coordination,
 execution, assessment and repair effort. Observe subscription consumption where

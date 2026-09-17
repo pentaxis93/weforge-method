@@ -15,39 +15,52 @@ file type, importance or assessor status:
 
 | Tier | Remaining latitude |
 |---|---|
-| `specified` | The approach is supplied; carry it out and check the result. |
+| `specified` | The material approach and outcome are supplied; only execution choices that do not alter that approach remain. |
 | `established` | Choose and adapt known approaches to a concrete problem. |
-| `open` | Resolve competing approaches or incomplete framing. |
-| `foundational` | Establish the framing, abstractions or principles that later work will use. |
+| `open` | Resolve competing approaches or incomplete framing for this mission's bounded outcome. |
+| `foundational` | Establish a reusable framing, abstraction or principle that governs choices in multiple later missions. |
+
+Use `foundational` only when the requested deliverable is itself a reusable
+decision framework for distinct later missions. Merely expecting later work to
+use a framing decision is not enough: a mission that must work out one bounded
+future capability is `open`, even though its answer will guide implementation.
+It is `foundational` when it must instead establish the rule or abstraction by
+which separately scoped future capabilities will be decided.
 
 [Preparation](preparation.md) can change the tier without changing the underlying
 work. For example, an implementation mission may be `open` while its approach is unsettled,
 then `specified` after an accepted plan identifies the exact functions and
 failure behavior. Classify the actual brief and supplied context at dispatch
-time. At an ambiguous boundary, choose the closest tier and record what remains
-open in `reason`; do not manufacture confidence or treat the label as a fact
-about the worker.
+time. For a composite brief, split it into assignments when components have
+separable outcomes and acceptance and can usefully complete independently;
+classify each assignment. If the components must remain one mission, select the
+tier of the required component with the most remaining latitude—the component
+that must be resolved before the whole brief can meet its acceptance. Do not
+average tiers or decide by text volume; record that completion-gating boundary
+in `reason`. At an ambiguous boundary, choose the closest tier and record what
+remains open in `reason`; do not manufacture confidence or treat the label as a
+fact about the worker.
 
-Effort is chosen independently for depth and is exactly `low`, `medium`, `high`
-or `xhigh`. It does not change the tier or define review coverage. These examples
-deliberately run in both directions rather than forming a diagonal ranking:
+Effort is chosen independently for reasoning depth within the mission's supplied
+scope and is exactly `low`, `medium`, `high` or `xhigh`:
 
-- `specified` + `high`: the controller has located a defect to specific functions
-  and lines, leaving almost no approach latitude, but the change spans two
-  execution paths and must preserve exact failure semantics.
-- `established` + `high`: an accepted plan settles the approach, while deriving
-  capability evidence and shaping preflight failures still requires real local
-  judgment.
-- `open` + `low`: a short framing mission compares two already identified
-  approaches and records the unresolved tradeoff; its decision latitude is open
-  even though the requested depth is lower.
+| Effort | Needed reasoning depth |
+|---|---|
+| `low` | Follow one direct line of reasoning with few interactions or comparisons. |
+| `medium` | Integrate several ordinary dependencies or make a bounded comparison, then form one coherent synthesis. |
+| `high` | Reconcile multiple interacting constraints or explanations that need cross-checking beyond one bounded synthesis. |
+| `xhigh` | Repeatedly synthesize a large or tightly coupled uncertainty set after tracing consequences across its parts; use when that depth is necessary and the mission cannot usefully be split. |
 
-[Assessment](assessment.md) missions use the same classification rule. In one
-concrete brief, checking supplied evidence against a fixed contract can be `specified`, while
-assessing whether that contract frames the right problem can be `open`; establishing
-the principles for later assessments can instead be `foundational`. These are
-mission examples, not role defaults. Review has no privileged tier, and neither
-tier nor effort claims that one configured model is a better reviewer.
+Move up only when the required result cannot be reached with the reasoning shape
+of the preceding level. The brief, not effort, defines what must be examined or
+verified. A supplied approach can therefore be `specified` + `xhigh` when many
+stated constraints must be reconciled, while a narrow reusable principle can be
+`foundational` + `low`; these combinations do not change either axis.
+
+[Assessment](assessment.md) missions use the same tests. Assessing a source is
+not a route: classify the decisions the mission must make. Review has no
+privileged tier, and neither tier nor effort claims that one configured model is
+a better reviewer.
 
 ## Configuration
 

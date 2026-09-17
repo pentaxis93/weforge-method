@@ -34,7 +34,9 @@ Objective context: accepted [mission routing design](designs/mission-routing.md)
   a Claude caller was explicitly permitted; checkpoints -01 and -02 retain that history.
 Assignment: WM-15; implement plan Tasks 1-4; exclude WM-13 reporting, WM-14 harness support,
   automatic optimization, Radicle integration and delivery. Satisfied.
-Observation: base `94b9cb4`, head `2cbdd42`. Local and Radicle-tracking main remain `e8ba0b6`;
+Observation: base `94b9cb4`; head `1b97a10` before this checkpoint's own commit, of which
+  `2cbdd42` completes the implementation and `a11d0e2` and `1b97a10` are the record and
+  handoff reconciliation. Local and Radicle-tracking main remain `e8ba0b6`;
   neither WM-12 nor WM-15 is integrated and no delivery target was read back. Nine commits:
   `33c80fd` shared tier/effort resolution with historical reads; `fa9f9fc` adapter capability
   tables; `d5d0525` served-effort enforcement on both worker paths; `601c30b`, `93ad577`,

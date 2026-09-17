@@ -50,6 +50,20 @@ reuse that ownership instead of spawning another coordinator, and read-only
 progress takes none. Without runtime participation, explicit `--once` remains
 one manual sequential invocation.
 
+When this integration delegates work, every selected or composed practice uses
+the shared [configured routing interface](references/routing.md). Read the
+operator's menu, choose the closest entry from its guidance by the assignment's
+principal purpose, record the reason and dispatch the label with the brief,
+context, required skills and supplied execution permissions. Method skills state
+purpose without embedding route labels, model choices or vendor launch commands.
+The controller may work directly when no delegation is needed. Routing never
+widens authority, and a practice already under a managed invocation passes that
+invocation to dispatch instead of creating unowned work. Without a usable menu,
+delegation is blocked on operator configuration; never substitute another
+launcher. A delegated worker works under its caller's ownership: it does not
+enter or control the runtime, dispatch further workers or submit runtime
+checkpoints or results.
+
 ## 2. Selected scope
 
 One unit is the implementation boundary: name its consumer, useful completed

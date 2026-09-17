@@ -1,0 +1,701 @@
+"""Focused checks for configured standalone worker dispatch.
+
+The execution checks use real gated Python children and process groups. No
+process layer is mocked.
+"""
+import contextlib
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import socket
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from runtime import cli, control, dispatch, ownership, protocol
+from runtime.checks.test_supervisor import RunnerCase, launched, submit
+from test_ownership import gone, wait_until
+from runtime.supervisor import AdapterError, Capabilities, HarnessObservation, LaunchSpec
+
+
+CHILD = r"""
+import json, subprocess, sys, time
+from pathlib import Path
+
+plan = json.loads(sys.argv[1])
+output = Path(sys.argv[2])
+if plan.get("require_launch") and not (output / "launch.json").is_file():
+    sys.exit(12)
+if plan.get("block_stdout_copy"):
+    (output / "stdout.log").mkdir()
+if plan.get("remove_managed_stdout"):
+    for path in Path(plan["remove_managed_stdout"]).rglob("workers/*/stdout.log"):
+        path.unlink()
+if plan.get("effect"):
+    Path(plan["effect"]).write_text("allowed\n")
+if plan.get("pidfile"):
+    Path(plan["pidfile"]).write_text(str(__import__('os').getpid()))
+if plan.get("grandchild"):
+    code = ("import signal,sys,time\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            "open(sys.argv[1], 'w').write(str(__import__('os').getpid()))\n"
+            "time.sleep(60)\n")
+    subprocess.Popen([sys.executable, "-I", "-S", "-c", code, plan["grandchild"]],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 10
+    while not Path(plan["grandchild"]).exists():
+        if time.monotonic() > deadline:
+            sys.exit(13)
+        time.sleep(.005)
+for line in plan.get("lines", []):
+    sys.stdout.write(line + "\n")
+sys.stdout.flush()
+if plan.get("stdout_bytes"):
+    remaining = plan["stdout_bytes"]
+    chunk = b"x" * 65536
+    while remaining:
+        size = min(remaining, len(chunk))
+        sys.stdout.buffer.write(chunk[:size])
+        sys.stdout.buffer.flush()
+        remaining -= size
+if plan.get("sleep"):
+    time.sleep(plan["sleep"])
+sys.exit(plan.get("exit", 0))
+"""
+
+
+class ProcessAdapter:
+    def __init__(self, plan, *, backend="codex", preflight_error=None):
+        self.plan = dict(plan)
+        self.backend = backend
+        self.preflight_error = preflight_error
+        self.prepared = None
+        self.prepare_calls = 0
+
+    def preflight_worker(self, execution):
+        if self.preflight_error:
+            raise AdapterError(self.preflight_error)
+        return Capabilities(backend=execution["backend"])
+
+    preflight = preflight_worker
+
+    def prepare_worker(self, execution, workspace, brief, context_files, required_skills,
+                       output_dir):
+        self.prepare_calls += 1
+        self.prepared = (dict(execution), workspace, brief, list(context_files),
+                         list(required_skills), output_dir)
+        return LaunchSpec(argv=(sys.executable, "-I", "-S", "-c", CHILD,
+                                json.dumps(self.plan), output_dir),
+                          stdin_bytes=brief.encode(), cwd=workspace, env=dict(os.environ))
+
+    def observe(self, events, returncode):
+        session = model = None
+        errors = []
+        for number, raw in enumerate(events.splitlines(), 1):
+            try:
+                item = json.loads(raw)
+            except (UnicodeDecodeError, ValueError) as exc:
+                errors.append(f"harness event line {number} is not JSON: {exc}")
+                continue
+            if item.get("type") == "init":
+                session, model = item.get("session_id"), item.get("model")
+            if item.get("type") == "error":
+                errors.append(item.get("message", "harness error"))
+        if returncode not in (0, None):
+            errors.append(f"fixture exited with status {returncode}")
+        return HarnessObservation(session_id=session, reported_model=model,
+                                  errors=tuple(errors))
+
+    def worker_response(self, events, output_dir):
+        response = None
+        for raw in events.splitlines():
+            try:
+                item = json.loads(raw)
+            except (UnicodeDecodeError, ValueError):
+                continue
+            if isinstance(item, dict) and item.get("type") == "result":
+                value = item.get("response")
+                if isinstance(value, str) and value.strip():
+                    response = value
+        if response is None:
+            raise AdapterError("fixture has no final response")
+        return response
+
+
+def event(**fields):
+    return json.dumps(fields, separators=(",", ":"))
+
+
+def stat_mode(path):
+    return path.stat().st_mode & 0o777
+
+
+class DispatchCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(os.path.realpath(tempfile.mkdtemp(prefix="weforge dispatch ")))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.workspace = self.tmp / "work space"
+        self.workspace.mkdir()
+        self.context = self.workspace / "context.txt"
+        self.context.write_text("context\n")
+        self.skill = self.workspace / "SKILL.md"
+        self.skill.write_text("---\nname: fixture\n---\n")
+        self.config = self.tmp / "routing.json"
+        self.write_config()
+        self.counter = 0
+
+    def config_doc(self, **changes):
+        category = {
+            "label": "implementation-and-investigation",
+            "guidance": "Solve concrete problems within an established direction.",
+            "backend": "codex",
+            "model": "fixture-codex-model",
+            "effort": "high",
+        }
+        category.update(changes)
+        return {"schema_version": 1, "categories": [category]}
+
+    def write_config(self, raw=None, **changes):
+        data = (json.dumps(self.config_doc(**changes), indent=2).encode()
+                if raw is None else raw)
+        self.config.write_bytes(data)
+        return data
+
+    def menu(self):
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)}, clear=False):
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["menu", "--json"])
+        return code, json.loads(output.getvalue())
+
+    def request_doc(self, **changes):
+        self.counter += 1
+        doc = {
+            "schema_version": 1,
+            "category": "implementation-and-investigation",
+            "reason": "The task solves a concrete fixture problem.",
+            "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest(),
+            "brief": "Act as a fixture worker. Return after the bounded task is complete.",
+            "workspace": str(self.workspace),
+            "permissions": {"codex": {"sandbox": "workspace-write", "approval": "never"}},
+            "context_files": [str(self.context)],
+            "required_skills": [str(self.skill)],
+            "output_dir": str(self.tmp / f"artifacts {self.counter}"),
+            "seconds": 5,
+        }
+        doc.update(changes)
+        return doc
+
+    def dispatch(self, plan, *, request_changes=None, adapter=None):
+        request = self.tmp / f"request {self.counter + 1}.json"
+        request.write_text(json.dumps(self.request_doc(**(request_changes or {}))))
+        adapter = adapter or ProcessAdapter(plan)
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)}, clear=False):
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["dispatch", "--request", str(request)],
+                                adapters={"codex": adapter})
+        return code, json.loads(output.getvalue()), adapter
+
+
+class MenuCommandTests(DispatchCase):
+    def test_menu_reads_exact_bytes_and_changes_without_writing(self):
+        before = set(self.tmp.iterdir())
+        code, first = self.menu()
+        self.assertEqual(code, 0, first)
+        self.assertEqual(first["source"], str(self.config))
+        self.assertEqual(first["config_sha256"], hashlib.sha256(self.config.read_bytes()).hexdigest())
+        self.assertEqual(set(self.tmp.iterdir()), before)
+        self.write_config(model="fixture-codex-model-2")
+        code, second = self.menu()
+        self.assertEqual(code, 0, second)
+        self.assertNotEqual(first["config_sha256"], second["config_sha256"])
+        self.assertEqual(second["categories"][0]["model"], "fixture-codex-model-2")
+
+    def test_default_and_explicit_config_roots_are_strict(self):
+        with self.assertRaisesRegex(dispatch.DispatchInput, "absolute"):
+            dispatch.config_path({"WEFORGE_ROUTING_CONFIG": "relative.json", "HOME": str(self.tmp)})
+        with self.assertRaisesRegex(dispatch.DispatchInput, "XDG_CONFIG_HOME"):
+            dispatch.config_path({"XDG_CONFIG_HOME": "relative", "HOME": str(self.tmp)})
+        self.assertEqual(dispatch.config_path({"HOME": str(self.tmp)}),
+                         str(self.tmp / ".config/weforge/routing.json"))
+
+    def test_rejects_duplicate_keys_labels_unknown_fields_and_incomplete_routes(self):
+        invalid = (
+            b'{"schema_version":1,"schema_version":1,"categories":[]}',
+            json.dumps({"schema_version": 1, "categories": [
+                self.config_doc()["categories"][0], self.config_doc()["categories"][0]]}).encode(),
+            json.dumps(dict(self.config_doc(), extra=True)).encode(),
+            json.dumps({"schema_version": 1, "categories": [{"label": "x"}]}).encode(),
+        )
+        for raw in invalid:
+            with self.subTest(raw=raw[:50]):
+                self.write_config(raw=raw)
+                code, document = self.menu()
+                self.assertEqual((code, document["outcome"]), (2, "invalid-input"))
+        self.write_config()
+
+
+class RequestValidationTests(DispatchCase):
+    def assertInvalid(self, changes, pattern=None):
+        code, document, _ = self.dispatch({}, request_changes=changes)
+        self.assertEqual((code, document["status"]), (2, "invalid-input"), document)
+        if pattern:
+            self.assertRegex(document["reason"], pattern)
+
+    def test_stale_digest_requires_a_new_menu_and_classification(self):
+        self.assertInvalid({"config_sha256": "0" * 64}, "reread the menu|changed")
+
+    def test_rejects_unknown_label_missing_selected_permissions_and_route_overrides(self):
+        self.assertInvalid({"category": "review"}, "not in")
+        self.assertInvalid({"permissions": {"claude": {}}}, "permissions.codex")
+        for key, value in (("model", "override"), ("backend", "claude"),
+                           ("effort", "low"), ("argv", ["sh"])):
+            self.assertInvalid({key: value}, "unknown")
+
+    def test_rejects_unknown_request_fields_duplicate_keys_and_existing_output(self):
+        existing = self.tmp / "existing"
+        existing.mkdir()
+        self.assertInvalid({"output_dir": str(existing)}, "already exists")
+        request = self.tmp / "duplicate.json"
+        request.write_text('{"schema_version":1,"schema_version":1}')
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)}, clear=False):
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["dispatch", "--request", str(request)], adapters={})
+        self.assertEqual((code, json.loads(output.getvalue())["status"]), (2, "invalid-input"))
+
+    def test_adapter_rejects_unsupported_settings_before_artifacts_or_worker(self):
+        target = self.tmp / "unsupported evidence"
+        adapter = ProcessAdapter({}, preflight_error="unsupported fixture setting")
+        code, document, _ = self.dispatch({}, request_changes={"output_dir": str(target)},
+                                          adapter=adapter)
+        self.assertEqual((code, document["status"]), (2, "invalid-input"))
+        self.assertFalse(target.exists())
+
+
+class StandaloneExecutionTests(DispatchCase):
+    def success_plan(self, **changes):
+        plan = {"require_launch": True,
+                "lines": [event(type="init", session_id="fixture-session",
+                                model="fixture-codex-model"),
+                          event(type="result", response="usable worker response")]}
+        plan.update(changes)
+        return plan
+
+    def test_real_worker_performs_allowed_file_operation_and_retains_route_evidence(self):
+        effect = self.workspace / "worker effect.txt"
+        raw = self.config.read_bytes()
+        code, document, adapter = self.dispatch(self.success_plan(effect=str(effect)))
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertEqual(document["response"], "usable worker response")
+        self.assertEqual(document["execution"]["group_state"], "exited")
+        self.assertEqual(document["execution"]["reported_model"], "fixture-codex-model")
+        self.assertEqual(effect.read_text(), "allowed\n")
+        artifacts = document["artifacts"]
+        self.assertEqual(Path(artifacts["config"]).read_bytes(), raw)
+        self.write_config(model="later-model")
+        self.assertEqual(Path(artifacts["config"]).read_bytes(), raw,
+                         "a later menu edit cannot rewrite prior route evidence")
+        route = json.loads(Path(artifacts["route"]).read_text())
+        self.assertEqual(route["permissions"],
+                         {"sandbox": "workspace-write", "approval": "never"})
+        self.assertEqual(route["config_sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(stat_mode(Path(artifacts["output_dir"])), 0o700)
+        self.assertEqual(stat_mode(Path(artifacts["result"])), 0o600)
+        execution, workspace, brief, contexts, skills, _ = adapter.prepared
+        self.assertEqual(execution["model"], "fixture-codex-model")
+        self.assertEqual((contexts, skills), ([str(self.context)], [str(self.skill)]))
+        self.assertEqual(brief, "Act as a fixture worker. Return after the bounded task is complete.")
+
+    def test_empty_permissions_are_recorded_as_ambient_not_a_restriction_guarantee(self):
+        code, document, _ = self.dispatch(
+            self.success_plan(), request_changes={"permissions": {"codex": {}}})
+        self.assertEqual(code, 0, document)
+        self.assertIn("ambient", document["route"]["permissions_evidence"])
+        self.assertIn("not a restricted", document["route"]["permissions_evidence"])
+
+    def test_failing_child_preserves_partial_response_and_settles_group(self):
+        code, document, _ = self.dispatch(self.success_plan(exit=7))
+        self.assertEqual((code, document["status"]), (5, "failed"), document)
+        self.assertEqual(document["response"], "usable worker response")
+        self.assertEqual(document["execution"]["group_state"], "exited")
+        self.assertEqual(document["execution"]["exit_code"], 7)
+
+    def test_empty_response_and_malformed_events_fail_with_retained_evidence(self):
+        cases = (
+            {"lines": [event(type="init", session_id="s", model="fixture-codex-model")]},
+            {"lines": ["not-json", event(type="init", session_id="s",
+                                         model="fixture-codex-model"),
+                       event(type="result", response="partial response")]},
+        )
+        for plan in cases:
+            with self.subTest(plan=plan):
+                code, document, _ = self.dispatch(plan)
+                self.assertEqual((code, document["status"]), (5, "failed"), document)
+                self.assertEqual(document["execution"]["group_state"], "exited")
+                self.assertTrue(Path(document["artifacts"]["route"]).is_file())
+
+    def test_reported_model_mismatch_fails_but_missing_telemetry_is_unknown(self):
+        mismatch = self.success_plan(lines=[
+            event(type="init", session_id="s", model="other-model"),
+            event(type="result", response="partial")])
+        code, document, _ = self.dispatch(mismatch)
+        self.assertEqual((code, document["status"]), (5, "failed"), document)
+        self.assertRegex(document["reason"], "does not match")
+        unknown = self.success_plan(lines=[event(type="init", session_id="s"),
+                                           event(type="result", response="done")])
+        code, document, _ = self.dispatch(unknown)
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertIsNone(document["execution"]["reported_model"])
+
+    def test_timeout_and_overflow_stop_and_settle_the_group(self):
+        code, timed, _ = self.dispatch({"sleep": 30}, request_changes={"seconds": 0.2})
+        self.assertEqual((code, timed["status"], timed["execution"]["ending"]),
+                         (4, "stopped", "timeout"), timed)
+        self.assertEqual(timed["execution"]["group_state"], "exited")
+        code, overflow, _ = self.dispatch({"stdout_bytes": 12 * 1024 * 1024, "sleep": 30})
+        self.assertEqual((code, overflow["status"], overflow["execution"]["ending"]),
+                         (4, "stopped", "output-limit"), overflow)
+        self.assertTrue(overflow["execution"]["overflow"])
+        self.assertEqual(overflow["execution"]["group_state"], "exited")
+
+    def test_surviving_descendant_is_terminated_before_success(self):
+        pidfile = self.tmp / "grandchild.pid"
+        code, document, _ = self.dispatch(self.success_plan(grandchild=str(pidfile)))
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertEqual(document["execution"]["group_state"], "exited")
+        self.assertTrue(document["execution"]["signals"])
+        self.assertIsNone(ownership._stat(int(pidfile.read_text())))
+
+    def test_sigint_and_sigterm_interruptions_cleanup_the_real_group(self):
+        for number in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=number):
+                pidfile = self.tmp / f"leader-{number}.pid"
+                request = self.tmp / f"signal-{number}.json"
+                request.write_text(json.dumps(self.request_doc(seconds=30)))
+                adapter = ProcessAdapter({"pidfile": str(pidfile), "sleep": 30})
+
+                def interrupt():
+                    deadline = time.monotonic() + 10
+                    while not pidfile.exists() and time.monotonic() < deadline:
+                        time.sleep(.005)
+                    os.kill(os.getpid(), number)
+
+                sender = threading.Thread(target=interrupt)
+                sender.start()
+                output = io.StringIO()
+                with mock.patch.dict(os.environ,
+                                     {"WEFORGE_ROUTING_CONFIG": str(self.config)}, clear=False):
+                    with contextlib.redirect_stdout(output):
+                        code = cli.main(["dispatch", "--request", str(request)],
+                                        adapters={"codex": adapter})
+                sender.join(10)
+                document = json.loads(output.getvalue())
+                self.assertEqual((code, document["status"], document["execution"]["ending"]),
+                                 (4, "stopped", "interrupted"), document)
+                self.assertEqual(document["execution"]["interrupt_signal"],
+                                 signal.Signals(number).name)
+                self.assertEqual(document["execution"]["group_state"], "exited")
+
+
+class ManagedDispatchTests(RunnerCase):
+    """Managed routing over a real supervisor, checkout and control socket."""
+
+    def setUp(self):
+        super().setUp()
+        self.config = self.tmp / "routing.json"
+        self.context = self.ws / "dispatch context.txt"
+        self.context.write_text("context\n")
+        self.skill = self.ws / "DISPATCH-SKILL.md"
+        self.skill.write_text("---\nname: fixture\n---\n")
+        self.counter = 0
+        self.write_config()
+
+    def write_config(self, *, backend="codex", model=None, effort="high"):
+        model = model or f"fixture-{backend}-model"
+        doc = {"schema_version": 1, "categories": [{
+            "label": "implementation-and-investigation",
+            "guidance": "Solve a bounded fixture task.",
+            "backend": backend, "model": model, "effort": effort,
+        }]}
+        self.config.write_text(json.dumps(doc, indent=2))
+
+    def dispatch_request(self, *, backend="codex", permissions=None, seconds=5):
+        self.counter += 1
+        return {
+            "schema_version": 1,
+            "category": "implementation-and-investigation",
+            "reason": "The task is a bounded managed fixture.",
+            "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest(),
+            "brief": "Act as a fixture worker without coordinator return obligations.",
+            "workspace": str(self.ws),
+            "permissions": {backend: permissions or {
+                "sandbox": "workspace-write", "approval": "never"}},
+            "context_files": [str(self.context)],
+            "required_skills": [str(self.skill)],
+            "output_dir": str(self.tmp / f"managed artifacts {self.counter}"),
+            "seconds": seconds,
+        }
+
+    def managed_dispatch(self, invocation, adapter, **request_changes):
+        request = self.tmp / f"managed request {self.counter + 1}.json"
+        doc = self.dispatch_request(backend=adapter.backend, **request_changes)
+        request.write_text(json.dumps(doc))
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)},
+                             clear=False):
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["dispatch", "--request", str(request),
+                                 "--invocation", str(invocation)],
+                                adapters={adapter.backend: adapter})
+        return code, json.loads(output.getvalue())
+
+    def active_invocation(self, *, request=None, plans=None, launches=1):
+        gate = self.fifo(f"dispatch-{self.counter}.fifo")
+        if plans is None:
+            plans = [[launched(self.log()), {"do": "fifo", "path": str(gate)},
+                      submit("fulfilled")]]
+        front = self.frontend(plans, "start", "--request", request or self.request_path)
+        self.wait_launches(launches)
+        entries = self.lines()
+        invocation = self.invocation_dir(entries[-1]["invocation_id"]) / protocol.INVOCATION_FILE
+        return front, gate, invocation, entries
+
+    def finish_active(self, front, gate):
+        self.release(gate)
+        code, document = self.finish(front)
+        self.assertEqual(code, 0, document)
+
+    def success_plan(self, model="fixture-codex-model", **changes):
+        plan = {"require_launch": True,
+                "lines": [event(type="init", session_id="managed-session", model=model),
+                          event(type="result", response="managed worker response")]}
+        plan.update(changes)
+        return plan
+
+    def test_bounded_worker_has_registered_handle_response_and_terminal_group_evidence(self):
+        front, gate, invocation, _ = self.active_invocation()
+        effect = self.tmp / "managed effect"
+        adapter = ProcessAdapter(self.success_plan(effect=str(effect)))
+        try:
+            code, document = self.managed_dispatch(invocation, adapter)
+        finally:
+            self.finish_active(front, gate)
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertEqual(document["response"], "managed worker response")
+        execution = document["execution"]
+        self.assertEqual((execution["mode"], execution["group_state"], execution["ending"]),
+                         ("managed", "exited", "exited"))
+        self.assertEqual(execution["run_id"], self.run_id())
+        self.assertEqual(execution["invocation_id"], json.loads(invocation.read_text())[
+            "invocation_id"])
+        barrier = ownership.read_barrier(self.body(), execution["worker_id"])
+        self.assertEqual((barrier["type"], barrier["settlement"]["basis"]),
+                         ("managed-worker", "observed-exit"))
+        self.assertEqual(effect.read_text(), "allowed\n")
+        self.assertTrue(Path(document["artifacts"]["stdout"]).is_relative_to(
+            Path(document["artifacts"]["output_dir"])))
+        prepared = adapter.prepared[0]
+        self.assertEqual(prepared["permissions"],
+                         {"sandbox": "workspace-write", "approval": "never"})
+
+    def test_selected_permissions_reach_both_backend_worker_preparations(self):
+        front, gate, invocation, _ = self.active_invocation()
+        try:
+            cases = (
+                ("codex", {"sandbox": "read-only", "approval": "never"}),
+                ("claude", {"permission_mode": "plan", "allowed_tools": ["Read"]}),
+            )
+            for backend, permissions in cases:
+                with self.subTest(backend=backend):
+                    model = f"fixture-{backend}-model"
+                    self.write_config(backend=backend, model=model)
+                    adapter = ProcessAdapter(self.success_plan(model=model), backend=backend)
+                    code, document = self.managed_dispatch(
+                        invocation, adapter, permissions=permissions)
+                    self.assertEqual((code, document["status"]), (0, "completed"), document)
+                    self.assertEqual(adapter.prepared[0]["permissions"], permissions)
+                    self.assertEqual(document["route"]["permissions"], permissions)
+        finally:
+            self.finish_active(front, gate)
+
+    def test_stop_during_work_terminates_the_registered_group(self):
+        front, gate, invocation, _ = self.active_invocation()
+        pidfile = self.tmp / "managed worker.pid"
+        adapter = ProcessAdapter(self.success_plan(pidfile=str(pidfile), sleep=30))
+        returned = []
+
+        def run_dispatch():
+            returned.append(self.managed_dispatch(invocation, adapter, seconds=30))
+
+        thread = threading.Thread(target=run_dispatch)
+        thread.start()
+        wait_until(pidfile.exists, what="managed dispatch worker pid")
+        response = control.request(Path(self.run_of().dir, protocol.CONTROL_SOCKET), {
+            "schema_version": 1, "op": "stop", "run_id": self.run_id()}, timeout=5)
+        self.assertTrue(response["ok"], response)
+        thread.join(15)
+        self.assertFalse(thread.is_alive())
+        code, document = returned[0]
+        self.assertEqual((code, document["status"]), (4, "stopped"), document)
+        self.assertIn(document["execution"]["ending"], ("stopped", "coordinator-ended"))
+        self.assertEqual(document["execution"]["group_state"], "exited")
+        self.assertTrue(gone(int(pidfile.read_text())))
+        front_code, front_doc = self.finish(front)
+        self.assertEqual(front_code, 4, front_doc)
+
+    def test_worker_deadline_is_bounded_by_remaining_invocation_time(self):
+        request = self.write_request("short-dispatch.json", limits={
+            "invocation_seconds": 2.0, "grace_seconds": 0.2})
+        front, _gate, invocation, _ = self.active_invocation(request=request)
+        adapter = ProcessAdapter({"sleep": 30})
+        started = time.monotonic()
+        code, document = self.managed_dispatch(invocation, adapter, seconds=30)
+        elapsed = time.monotonic() - started
+        self.assertEqual((code, document["status"]), (4, "stopped"), document)
+        self.assertIn(document["execution"]["ending"], ("timeout", "coordinator-ended"))
+        self.assertLess(elapsed, 8)
+        barrier = ownership.read_barrier(self.body(), document["execution"]["worker_id"])
+        coordinator = ownership.read_barrier(self.body(), document["execution"]["invocation_id"])
+        self.assertLessEqual(barrier["deadline"]["monotonic"],
+                             coordinator["deadline"]["monotonic"])
+        front_code, front_doc = self.finish(front)
+        self.assertEqual(front_code, 4, front_doc)
+
+    def test_stale_invocation_is_refused_without_launch_or_fallback(self):
+        gate = self.fifo("stale.fifo")
+        plans = [[launched(self.log(), "first"), submit("continue")],
+                 [launched(self.log(), "second"), {"do": "fifo", "path": str(gate)},
+                  submit("fulfilled")]]
+        front = self.frontend(plans, "start", "--request", self.request_path)
+        self.wait_launches(2)
+        entries = self.lines()
+        stale = self.invocation_dir(entries[0]["invocation_id"]) / protocol.INVOCATION_FILE
+        effect = self.tmp / "must not launch stale"
+        adapter = ProcessAdapter(self.success_plan(effect=str(effect)))
+        before = len(ownership.list_barriers(self.body()))
+        try:
+            code, document = self.managed_dispatch(stale, adapter)
+        finally:
+            self.finish_active(front, gate)
+        self.assertEqual((code, document["status"]), (3, "ownership-blocked"), document)
+        self.assertFalse(effect.exists())
+        self.assertEqual(adapter.prepare_calls, 1)
+        self.assertEqual(len(ownership.list_barriers(self.body())), before)
+
+    def completed_invocation(self):
+        code, document = self.start([[launched(self.log()), submit("fulfilled")]])
+        self.assertEqual(code, 0, document)
+        [entry] = self.lines()
+        return self.invocation_dir(entry["invocation_id"]) / protocol.INVOCATION_FILE
+
+    def test_refused_socket_never_retries_or_falls_back_to_standalone(self):
+        invocation = self.completed_invocation()
+        effect = self.tmp / "must not launch refused"
+        adapter = ProcessAdapter(self.success_plan(effect=str(effect)))
+        code, document = self.managed_dispatch(invocation, adapter)
+        self.assertEqual((code, document["status"]), (3, "ownership-blocked"), document)
+        self.assertFalse(effect.exists())
+        self.assertEqual(adapter.prepare_calls, 1)
+        self.assertIn("never falls back", document["next_action"])
+
+    def unanswered_socket(self, path):
+        directory = os.open(Path(path).parent, os.O_RDONLY | os.O_DIRECTORY)
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            listener.bind(f"/proc/self/fd/{directory}/{Path(path).name}")
+        finally:
+            os.close(directory)
+        listener.listen(1)
+        accepted = []
+
+        def serve():
+            conn, _ = listener.accept()
+            accepted.append(True)
+            conn.close()
+
+        thread = threading.Thread(target=serve)
+        thread.start()
+
+        def cleanup():
+            thread.join(5)
+            listener.close()
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(path)
+        return accepted, cleanup
+
+    def test_lost_response_is_uncertain_and_never_retried_or_run_standalone(self):
+        invocation = self.completed_invocation()
+        effect = self.tmp / "must not launch after lost response"
+        adapter = ProcessAdapter(self.success_plan(effect=str(effect)))
+        socket_path = Path(self.run_of().dir, protocol.CONTROL_SOCKET)
+        accepted, cleanup = self.unanswered_socket(socket_path)
+        try:
+            code, document = self.managed_dispatch(invocation, adapter)
+        finally:
+            cleanup()
+        self.assertEqual((code, document["status"]), (5, "failed"), document)
+        self.assertIn("unknown", document["next_action"])
+        self.assertEqual(len(accepted), 1)
+        self.assertEqual(adapter.prepare_calls, 1)
+        self.assertFalse(effect.exists())
+
+    def test_unreadable_or_uncopyable_managed_log_retains_supervisor_path_and_fails(self):
+        front, gate, invocation, _ = self.active_invocation()
+        try:
+            cases = (
+                (self.success_plan(block_stdout_copy=True), "could not be copied", True),
+                (self.success_plan(remove_managed_stdout=str(self.ws / ".git/weforge")),
+                 "could not be read", False),
+            )
+            for plan, error_text, path_exists in cases:
+                with self.subTest(error=error_text):
+                    code, document = self.managed_dispatch(invocation, ProcessAdapter(plan))
+                    self.assertEqual((code, document["status"]), (5, "failed"), document)
+                    stdout = Path(document["artifacts"]["stdout"])
+                    self.assertEqual(stdout.exists(), path_exists)
+                    self.assertFalse(stdout.is_relative_to(
+                        Path(document["artifacts"]["output_dir"])))
+                    self.assertTrue(any(error_text in error
+                                        for error in document["execution"]["harness_errors"]))
+        finally:
+            self.finish_active(front, gate)
+
+    def test_managed_normalization_rejects_missing_response_bad_events_errors_and_model_mismatch(self):
+        front, gate, invocation, _ = self.active_invocation()
+        plans = (
+            {"lines": [event(type="init", session_id="s", model="fixture-codex-model")]},
+            {"lines": ["not-json", event(type="init", session_id="s",
+                                          model="fixture-codex-model"),
+                       event(type="result", response="partial")]},
+            {"lines": [event(type="init", session_id="s", model="fixture-codex-model"),
+                       event(type="error", message="harness failed"),
+                       event(type="result", response="partial")]},
+            {"lines": [event(type="init", session_id="s", model="wrong-model"),
+                       event(type="result", response="partial")]},
+        )
+        try:
+            for plan in plans:
+                with self.subTest(plan=plan):
+                    code, document = self.managed_dispatch(invocation, ProcessAdapter(plan))
+                    self.assertEqual((code, document["status"]), (5, "failed"), document)
+                    self.assertEqual(document["execution"]["group_state"], "exited")
+        finally:
+            self.finish_active(front, gate)
+
+
+if __name__ == "__main__":
+    unittest.main()

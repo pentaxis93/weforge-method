@@ -71,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog="weforge-run",
                      description="Local runner for bounded fresh-coordinator advances.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    menu = commands.add_parser("menu", help="read the configured worker routing menu")
+    menu.add_argument("--json", action="store_true", help="machine-readable output (required)")
+    dispatch = commands.add_parser("dispatch", help="dispatch one configured worker task")
+    dispatch.add_argument("--request", required=True, metavar="REQUEST.json")
+    dispatch.add_argument("--invocation", metavar="INVOCATION.json")
     start = commands.add_parser("start", help="start a run from a version 1 request")
     start.add_argument("--request", required=True, metavar="REQUEST.json")
     resume = commands.add_parser("resume", help="continue a run with fresh coordinators")
@@ -126,6 +131,47 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
     if args.command == "inspect":
         return _inspect(args, program)
     adapters = ADAPTERS if adapters is None else adapters
+    if args.command == "menu":
+        # Keep existing command imports independent of the routing payload.
+        from . import dispatch as routing_dispatch
+        if not args.json:
+            emit(outcome("menu", "invalid-input", "menu requires --json; no other output format exists",
+                         "Repeat the command with --json"))
+            return EXIT_INVALID
+        try:
+            emit(routing_dispatch.read_menu().document())
+            return EXIT_OK
+        except routing_dispatch.DispatchInput as exc:
+            emit(outcome("menu", "invalid-input", str(exc),
+                         "Correct the operator routing configuration and retry"))
+            return EXIT_INVALID
+    if args.command == "dispatch":
+        from . import dispatch as routing_dispatch
+        invocation = None
+        if args.invocation is not None:
+            try:
+                invocation, _body, _run = _invocation_context(args.invocation)
+            except Failure as exc:
+                emit(routing_dispatch.envelope(
+                    exc.result, str(exc), exc.next_action,
+                    execution=routing_dispatch._empty_execution("managed")))
+                return exc.code
+            except state.CorruptRecord as exc:
+                emit(routing_dispatch.envelope(
+                    "unreadable-state", str(exc),
+                    "Preserve the operational directory for diagnosis; no runner command repairs "
+                    "committed records", execution=routing_dispatch._empty_execution("managed")))
+                return EXIT_UNRESOLVED
+            except state.StateError as exc:
+                emit(routing_dispatch.envelope(
+                    "unreadable-state", str(exc),
+                    "Check and preserve the operational path named in the reason",
+                    execution=routing_dispatch._empty_execution("managed")))
+                return EXIT_UNRESOLVED
+        code, document = routing_dispatch.dispatch_file(
+            args.request, adapters, invocation=invocation, launch=_worker_launch_request)
+        emit(document)
+        return code
     command = " ".join(filter(None, (args.command, getattr(args, "worker_command", None))))
     try:
         try:
@@ -464,6 +510,14 @@ def _answer(command: str, response: dict, result: str, **fields) -> int:
                   error=kind)
 
 
+def _worker_launch_request(invocation, request: dict) -> dict:
+    """Use the one existing worker-launch control exchange for every managed caller."""
+    data = invocation.data()
+    timeout = data["allowance"]["invocation_seconds"] + data["limits"]["grace_seconds"] + 30
+    return _ask(invocation, {"op": "worker-launch", "invocation_id": invocation.invocation_id,
+                             "request": request, "env": dict(os.environ)}, timeout)
+
+
 def _offline(body: state.Body, program: str, action):
     """Apply a handle change without a live supervisor, under the body lock."""
     with _owned(body, program):
@@ -485,11 +539,8 @@ def _worker(args, program: str) -> int:
             request = protocol.loads(_read_input(args.request, "--request"), "worker request")
         except protocol.ProtocolError as exc:
             raise invalid(str(exc), "Supply a version 1 worker request") from None
-        data = invocation.data()
-        timeout = data["allowance"]["invocation_seconds"] + data["limits"]["grace_seconds"] + 30
         try:
-            response = _ask(invocation, {"op": "worker-launch", "invocation_id": inv_id,
-                                         "request": request, "env": dict(os.environ)}, timeout)
+            response = _worker_launch_request(invocation, request)
         except control.Unreachable:
             raise Failure(EXIT_OWNERSHIP, "ownership-blocked",
                           f"no live supervisor holds invocation {inv_id}; managed workers launch "

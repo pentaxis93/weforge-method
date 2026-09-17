@@ -9,10 +9,14 @@ python3 methodologies/superpowers/checks/check.py
 This checks declared skill definitions and local references, including that the
 declared `weforge-run` caller interface links the installed canonical request
 contract and accepted example instead of carrying a second schema. It also checks the
-policy's declared payload — `SKILL.md`, the advance-state reference, the runtime
-reference and `runtime_bridge.py` — that the bridge compiles and stays
+policy's declared payload — `SKILL.md`, the advance-state, configured-routing and
+runtime references, and `runtime_bridge.py` — that the bridge compiles and stays
 independent of the runner package, and that the practices which act under a
-runtime link the runtime reference so it is discoverable from source.
+runtime link the runtime reference so it is discoverable from source. The Codex
+harness check also keeps its plugin-skill resolver while rejecting installed
+worker guidance that bypasses `weforge-run menu`/`dispatch`. Runtime production
+modules, including `runtime/dispatch.py`, are required in the sorted installed
+distribution automatically.
 
 Behavioral coverage of the runtime boundary itself lives with the runner, where
 each case drives the real bridge, a real supervised coordinator and the real

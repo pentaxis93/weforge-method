@@ -49,9 +49,13 @@ condition; do not restart the outer coordinator or expand the assignment.
 
 Use the project-selected Superpowers integration and available harness. Read the
 companion [orchestrate skill](../orchestrate/SKILL.md) for its required Superpowers
-entry point. Reuse its model preferences and runner selection for repairs and
-independent review. The invoking model coordinates; check only the prerequisites
-of the runner actually needed.
+entry point. Reuse its
+[configured routing process](../weforge-superpowers/references/routing.md) for
+delegated repairs and independent review: select from the current menu by each
+assignment's purpose and dispatch through the common interface. Composed upstream
+practices use the same path. The invoking model coordinates and may work directly
+when delegation is unnecessary; supplied authority and permissions remain
+controlling.
 
 Compose `superpowers:requesting-code-review`,
 `superpowers:receiving-code-review`,

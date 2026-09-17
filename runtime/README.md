@@ -17,6 +17,8 @@ own distribution root, never from the caller's directory.
 ## Commands
 
 ```text
+weforge-run menu    --json
+weforge-run dispatch --request REQUEST.json [--invocation INVOCATION.json]
 weforge-run start   --request REQUEST.json
 weforge-run resume  --workspace PATH --body BODY --run RUN [--answers ANSWERS.json]
                     [--execution EXECUTION.json]
@@ -26,6 +28,15 @@ weforge-run worker  launch   --invocation INVOCATION.json --request WORKER.json
 weforge-run worker  register --invocation INVOCATION.json --handle HANDLE.json
 weforge-run worker  settle   --invocation INVOCATION.json --worker ID --evidence FILE
 ```
+
+`menu` reads the operator-owned worker routing configuration without launching
+or writing. `dispatch` selects no model of its own: it validates a request tied
+to that menu's digest and runs the configured route either standalone or through
+the supplied active invocation's existing worker ownership. The installed
+[configured-routing reference](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
+defines configuration precedence, the request/result JSON, required-skill paths,
+recovery and both execution modes. The initial taxonomy shown there is sample
+operator data, not runtime defaults.
 
 `start` is foreground, but its run segment is supervised by a detached process in
 its own session: killing the front-end neither releases ownership nor stops the
@@ -212,11 +223,12 @@ Tested with real processes, on Linux with a local filesystem:
 
 ## Harness adapters
 
-Two adapters implement the same small interface — `preflight(execution)`,
-`prepare(invocation)` and `observe(events, returncode)` — and the CLI holds them
-in a fixed mapping (`codex`, `claude`). There is no discovery and no plugin
-loader. The runner owns supervision, limits and ownership; an adapter only
-describes one launch and reports what the harness exposed.
+Two adapters implement the coordinator interface — `preflight(execution)`,
+`prepare(invocation)` and `observe(events, returncode)` — plus the routed-worker
+interface `prepare_worker(...)` and `worker_response(...)`. The CLI holds them in
+a fixed mapping (`codex`, `claude`); there is no discovery or plugin loader. The
+runner and dispatcher own supervision, limits and ownership, while an adapter
+only describes one launch and reports what the harness exposed.
 
 - [`harnesses/codex/lifecycle.py`](../harnesses/codex/README.md) — a fresh
   `codex exec` with JSONL events and a last-message file.

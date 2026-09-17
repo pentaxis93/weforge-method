@@ -35,9 +35,13 @@ reshape retains its preparation boundary and proportionate state. Observe
 conflicts before writing in either mode.
 
 Reuse the caller's established scope, state and evidence. Read the companion
-[orchestrate skill](../orchestrate/SKILL.md) for Superpowers composition and
-model preferences; do not restart completed design or planning. For substantive
-edits, use Superpowers testing, debugging and review practices. Read
+[orchestrate skill](../orchestrate/SKILL.md) for Superpowers composition and its
+[configured routing process](../weforge-superpowers/references/routing.md); do
+not restart completed design or planning. Delegate composed upstream practices
+through the common menu and dispatch interface, selecting by purpose without a
+separate model choice. Work directly when delegation is unnecessary, and preserve
+the caller's permission authority. For substantive edits, use Superpowers testing,
+debugging and review practices. Read
 [editing guidance and examples](references/editing.md) when deciding where
 information belongs or reconstructing history.
 

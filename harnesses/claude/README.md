@@ -4,17 +4,28 @@ This package owns the Claude Code lifecycle adapter for the
 [`weforge-run`](../../runtime/README.md) runner: how one fresh Claude
 coordinator is launched for a bounded advance, and what its output exposes. The
 runner owns supervision, limits, ownership and the four dispositions; the
-methodology owns role, workflow, review and model choice. The adapter decides
-none of those, and imports nothing from the method.
+methodology owns role, workflow and review, while operator routing configuration
+owns the worker assignment. The adapter decides none of those, and imports
+nothing from the method.
 
-[`lifecycle.py`](lifecycle.py) implements the three adapter entry points:
-`preflight(execution)`, `prepare(invocation)` and `observe(events, returncode)`.
+Delegated workers use `weforge-run menu --json` and `weforge-run dispatch
+--request REQUEST.json`; the
+[configured-routing reference](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
+defines the shared request/result boundary and managed `--invocation` form.
+Alongside the coordinator methods, this adapter exposes `preflight_worker`,
+`prepare_worker` and `worker_response` for that path. Callers classify by the
+menu's guidance and never construct a Claude-specific launch command.
+
+[`lifecycle.py`](lifecycle.py) implements those worker entry points and the
+coordinator entry points `preflight(execution)`, `prepare(invocation)` and
+`observe(events, returncode)`.
 
 ## Launch
 
 Every coordinator is a fresh print-mode session with its own session ID. The
 prompt is supplied on stdin — never interpolated into a command — and the argv
-is an exec list, so paths with spaces need no quoting:
+is an exec list, so paths with spaces need no quoting. This describes adapter
+behavior, not a caller launch path; callers use `weforge-run dispatch`:
 
 ```text
 claude --print --model MODEL --effort LEVEL --session-id UUID

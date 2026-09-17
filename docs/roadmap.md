@@ -20,6 +20,10 @@ pointer changes no existing objective, checkpoint or unit.
 
 ## Current selection: WM-10 — configured subagent routing, 2026-09-17
 
+Current stage: source integrated; authorized delivery prepared, pending independent
+consumer review and operator routing configuration. See the
+[shipping checkpoint](#wm-10-shipping-checkpoint-2026-09-17).
+
 The caller's subsequent `$scope` invocation advances the
 [routing design](designs/model-routing.md) from brainstorming to unit selection.
 It is taken as acceptance of that design for this handoff, resolving
@@ -359,6 +363,55 @@ including operator routing configuration as a recorded prerequisite.
 Next: Claude `/ship` or Codex `$ship` for WM-10 with an authorized Babbie target,
 or `/scope` / `$scope` for a subsequent unit (WM-11 continues on its branch).
 
+### WM-10 shipping checkpoint, 2026-09-17
+
+The caller's standalone `$ship` authorizes WM-10 delivery to the established
+Babbie Claude Code and Codex profiles through the runtime delivery procedure.
+This supersedes the converge endpoint for this delivery; WM-11 and other units
+remain outside it. Stage: **prepared; not delivered**.
+
+Selected source is integrated Method `1617f87b97c4fd4a9aca919b39aea77f945cb737`
+(the `21e564c` implementation plus its integration receipt). Babbie's clean
+`main` remains `2b9ed156fba06cbee08f3e8c86194e44664d5214`. The isolated consumer
+branch `wm10-delivery`, at
+`/var/home/core/src/.orca-worktrees/pentaxis93-babbie-ops/wm10-delivery`, contains
+commit `33d24e3`: the new source gitlink and a changelog entry. Its initialized
+submodule is clean at the exact pin. No installer changes are needed: the
+existing manifest-driven payload includes the dispatcher and routing reference.
+The contribution is committed locally but has not received independent review,
+been published as a patch, or been integrated into Babbie main.
+
+Fresh checks: the integrated Method check passed (10 definitions, 87 local
+links, 5 policy payload files, Codex resolver and 15 distribution files).
+Babbie's `tests/run -q` passed all 129 tests and all health-render fixtures on
+the prepared consumer; `git diff --cached --check` passed before committing.
+The complete integrated runtime suite passed all 347 tests in 87.824 seconds.
+
+Target observation: `ssh babbie-host` succeeded as `core`; the installed
+command resolves to
+`/var/lib/orca/.local/share/weforge-method/74961be17730e1aed8100b66d5a6a8c708c944f5/bin/weforge-run`.
+No placement was attempted. Installed file readback, preservation fingerprints,
+idempotence, fresh-session checks and lifecycle qualification for WM-10 remain
+unperformed. Earlier delivery evidence is unchanged and does not qualify WM-10.
+
+**Q-WM10-ROUTING — pending operator input.** `bin/weforge-run menu --json`
+exited 2 because `/var/lib/orca/.config/weforge/routing.json` does not exist.
+Supply an existing absolute configuration path or category/backend/model/effort
+assignments. The routing policy's recovery rule forbids creating assignments or
+using a substitute launcher when configuration is unavailable. Therefore the
+required independent consumer review cannot run. This is a review prerequisite,
+not missing publication permission; missing routing configuration alone would
+otherwise be an allowed installed-routing qualification limit under delivery
+step 6. The caller was asked for this input while local preparation continued.
+Once supplied, review `2b9ed15..33d24e3`, integrate the accepted consumer, then
+perform placement and verification under the existing authorization.
+
+Conflict observation: no runtime participation directory exists in the active
+Method or new Babbie worktree; no known conflicting worker was supplied or
+observed. Global writer visibility is unavailable. Existing unrelated worktrees
+and Babbie main were preserved. This is standalone shipping state, not a new
+objective invocation. Resume: `$ship WM-10` with Q-WM10-ROUTING resolved.
+
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and
@@ -504,7 +557,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
-| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | integrated into `main` at `21e564c` (patch `76b3bc8`); not delivered | delivery authority and operator routing configuration; managed-mode live coordinator trial remains | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
+| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | integrated into `main` at `21e564c` (patch `76b3bc8`); not delivered | consumer review blocked on operator routing configuration (Q-WM10-ROUTING); delivery authorized; managed-mode live coordinator trial remains | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

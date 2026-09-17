@@ -1,5 +1,11 @@
 # Economical execution with strong design judgment
 
+Routing amendment, 2026-09-17: [mission routing](mission-routing.md) records the
+accepted successor direction, pending written review. Required assessment quality
+does not prescribe the strongest model. Selection uses decision latitude and
+independent effort; historical category-reporting requirements need reconciliation
+during scope. Existing quality criteria remain.
+
 Status: accepted architectural design, 2026-09-17. The caller accepted the
 responsibilities, boundaries and their placement in the WeForge tool system.
 The [roadmap](../roadmap.md#intelligence-optimization-design-2026-09-17) owns its
@@ -365,6 +371,7 @@ selects WM-12 and reconciles shipped WM-10 with concurrent WM-11. The
 [WM-12 plan](../plans/WM-12.md) specifies shared preparation and assessment,
 workflow changes and focused qualification. WM-11's accepted invoking-session
 coordination and one-stage runtime calls supersede earlier automatic-advance
-assumptions. Planning is complete and WM-11's final handoff is obtained at `e8ba0b6`; import
-that baseline before overlapping implementation, then `$orchestrate WM-12`. The
-planning request does not authorize implementation or delivery.
+assumptions. WM-11 was imported by `4ed2b4d`; WM-12 Tasks 1 and 2 are committed
+at `cb07d6d` and `78ec528`. Live trials and final independent review remain.
+Next: review the mission-routing design, then scope the routing revision and
+reconcile WM-12 qualification. The current brainstorm authorizes design work only.

@@ -18,6 +18,48 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
+## Mission routing design checkpoint, 2026-09-17
+
+**Request and endpoint.** Brainstorm from the supplied routing briefing. The caller
+accepted two independent controls, operator-owned model assignments, harness
+terminology and the tier vocabulary `specified`, `established`, `open`,
+`foundational`. Effort remains `low`, `medium`, `high`, `xhigh`. The
+[written synthesis](designs/mission-routing.md) is ready for reader review;
+implementation, installed configuration changes and delivery are outside this request.
+
+**Decisions and rationale.** Tier names describe remaining decision latitude to
+help coordinator classification. One config maps four tiers to harness/model
+pairs; no role defaults or per-cell assignments are introduced. The operator owns
+model/provider choices. Review has no automatic strongest-model preference;
+assessment quality requirements do not establish model superiority. The taxonomy
+and its model-suitability hypothesis remain unqualified and revisable after trials.
+Historical category evidence retains its original meaning.
+
+**Observed implementation state.** Clean source at `78ec528` before this design
+work. Git confirms baseline import `4ed2b4d`, shared preparation/assessment Task 1
+at `cb07d6d`, and finishing/selection Task 2 at `78ec528`. WM-12's earlier baseline-
+import handoff is satisfied. Task 3 live trials and final independent review remain
+outstanding. The supplied briefing reports a review of `4ed2b4d..cb07d6d` by Codex
+`review`, gpt-5.6-terra medium, acceptable to build on; its suggested clarification
+of “Keep the implementer” remains unapplied. That supplied review is not fresh
+verification or coverage of Task 2. No integration or delivery is newly established.
+
+**Inspection and limits.** Read the briefing, routing design/reference, WM-12 plan
+and relevant roadmap sections; inspected dispatch selection fields and Git changes.
+No known conflicting writer handle was supplied or observed; no local runtime
+participation directory was found. Global writer visibility is unavailable.
+Only design and checkpoint documentation changes are made. No model trials,
+provider capability qualification or Babbie changes are part of this brainstorm.
+
+**Next action / Q-ROUTING-WRITTEN-REVIEW.** Review the written synthesis for faithful
+capture of the accepted decisions. Then use scope to select the routing revision
+and reconcile WM-12 trials and WM-13 reporting. Unit identity, exact schema and
+migration mechanics remain selection/planning work; accepted decisions need no
+repeated approval. Design self-review checked consistency, scope and unsupported
+capability claims. The method check passed (10 skills, 110 local links, 7 policy
+payloads and 16 runtime distribution files); document links and whitespace were
+also checked. These checks do not establish classification or model suitability.
+
 ## Intelligence optimization design, 2026-09-17
 
 **Request and endpoint.** Brainstorm an intentional division of work that increases
@@ -130,7 +172,7 @@ before implementation touching those shared contracts.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10 routing; reconcile WM-11 stage/coordination contracts | technical plan complete; WM-11 final handoff obtained; baseline import next | [WM-12 plan](plans/WM-12.md); selection below |
+| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10 routing; reconcile WM-11 stage/coordination contracts | Tasks 1–2 implemented; live trials and final review pending; routing revision design under written review | [WM-12 plan](plans/WM-12.md); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work by historical category, with outcomes and honest coverage | WM-10 evidence; reconcile WM-11 shared stage/worker dispatch coverage | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 

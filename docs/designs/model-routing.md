@@ -7,6 +7,11 @@ with shared stage routing and backend permission profiles and removes work caps;
 this document does not claim those amendments are tested, qualified or delivered.
 The [roadmap](../roadmap.md) owns current state and delivery evidence.
 
+The [mission-routing design](mission-routing.md) records the accepted successor
+direction, pending written review and implementation selection. It replaces task
+categories with decision-latitude tiers and independent effort; this document
+continues to describe the existing routing contract until that revision is implemented.
+
 ## Purpose
 
 Make delegated model choices consistent with the operator's preferences while

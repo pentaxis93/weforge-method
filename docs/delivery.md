@@ -38,11 +38,13 @@ tasks; the roadmap records their current checkpoint.
   [installed qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7)
   limits. WM-8's skill placement receipts did not substitute for that evidence.
 
-Preserve the bridge's existing payload and interface, the sequential path and
-independently installed upstream Superpowers. Do not silently expand permissions
-or claim automatic multi-stage progression the runner does not implement; the
-[WM-6 checkpoint](roadmap.md#wm-6-implementation-checkpoint-2026-09-16) records the
-runtime findings deferred at that point.
+The staged history above predates WM-11. Its accepted repair supersedes the
+version-1 continuation and budget contract with supplied version-2 stages;
+preserve historical records and installed revisions for inspection and explicit
+stop. Preserve independently installed upstream Superpowers and supplied
+permissions. The invoking session selects stages; the runner never selects or
+continues workflow automatically. Current acceptance and delivery evidence belong
+to the [WM-11 checkpoint](roadmap.md#wm-11-source-implementation-checkpoint-2026-09-17).
 
 ## Existing skill-profile procedure
 
@@ -122,8 +124,14 @@ fields and operational limitations.
    it, delivery can still complete, but record routed delegation as blocked on
    operator configuration: a remaining qualification limit, not a qualified
    route and not a failed fresh-session check.
-7. Qualify the installed lifecycle as described in
-   [installed lifecycle qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7).
+7. Qualify the current named-unit lifecycle using the
+   [WM-11 qualification contract](../runtime/checks/qualification.md#wm-11-qualification-status):
+   fresh invoking sessions select supplied stages, inspect durable receipts and
+   reach verified fixture shipping through the installed runtime. Reuse valid
+   source behavior evidence bound to identical installed bytes; record installed
+   discovery, remaining-practice selection and shipping readback separately.
+   The earlier WM-7 procedure is historical evidence for version 1, not a request
+   to restore finite allowances or automatic continuation.
 8. Record source acceptance, consumer pin/integration, installed distribution
    readback and fixture shipping as separate receipts in `docs/roadmap.md`, with
    remaining qualifications. A failed readback, fresh-session check or lifecycle

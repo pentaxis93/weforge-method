@@ -25,8 +25,8 @@ implementation through verification and delivery. The invoking session coordinat
 named-unit runs; the runner executes one supplied stage per call under protocol
 version 2. The plan removes work budgets and automatic continuation/reconciliation
 while retaining ownership, supervision, receipts and checkpoint association.
-It is the accepted amendment for this repair; current version-1 source and earlier
-qualification remain historical baselines until implementation is verified.
+It is the accepted amendment for this repair; version-1 source and earlier
+qualification remain historical baselines for their stated revisions.
 
 WM-11 is isolated on `run-workflow-repair`, initially based on
 `8d46a878b326773b19e296723e7a843a5f4a1421`. The accepted plan was saved in
@@ -39,8 +39,8 @@ observation in the subordinate plan is historical and resolved.
 
 ### WM-11 source implementation checkpoint, 2026-09-17
 
-Stage: **source implemented and independently reviewed; live workflow acceptance
-and delivery pending**. The invoking-session skill chooses concrete practices;
+Stage: **source and fresh-session workflow accepted; integration and delivery
+in progress**. The invoking-session skill chooses concrete practices;
 protocol v2 starts/resumes one supplied stage, validates its record/receipt basis
 and route digest before releasing the supervised process, and returns control.
 Stage/worker execution no longer carries deadlines, output quotas, invocation
@@ -87,13 +87,71 @@ Implementation checks and pre-installation sessions use an isolated identical
 configuration. All current categories still route to Codex; the Claude profile
 is available for an explicit future route change.
 
-**Exact next action.** Complete fresh Codex and Claude named-unit fixture
-journeys with candidate skills and runtime, without request-authoring coaching.
-Then follow [delivery](delivery.md): serialize source integration, separately
+**Next action at this profile checkpoint (completed below).** Complete fresh
+Codex and Claude named-unit fixture journeys with candidate skills and runtime,
+without request-authoring coaching. Then follow [delivery](delivery.md): serialize source integration, separately
 owned Babbie pin/tests and integration, installation, byte/mode readback, repeat
 placement, unrelated-state preservation and fresh installed sessions. Source
 integration, consumer integration, installation and live workflow qualification
 remain unclaimed. The WM-10 checkout and runtime records remain untouched.
+
+### WM-11 live corrections and final candidate, 2026-09-17
+
+The final implementation candidate is `de70c2ccf6ee15b69db7dd00f6a2256d8c5a7f3d`.
+Live trials exposed two defects missed by the earlier mechanical qualification:
+an integration stage used broad run authority to ship beyond its return condition,
+and a prematurely finishing Claude caller caused recursive harness cleanup to kill
+the single-fork supervisor. `92bd1af` makes stage boundaries explicit in both
+adapter prompts; `de70c2c` reparents the supervisor before work and requires the
+caller to await a durable receipt. Independent scoped reviews found no actionable
+issue in either repair. The recursive-cleanup regression failed before the fix;
+the final full suite passed **301 tests** (53.146 seconds), including endpoint
+preservation/new-run separation. The method check passed. See the
+[qualification account](../runtime/checks/qualification.md) and
+[review](reviews/WM-11.md) for the failed-trial evidence and coverage limits.
+
+The Codex named-unit journey has completed implementation/review, convergence
+and shipping as three separately selected stages, with `continue`, `continue`,
+`fulfilled` receipts in run `dbdb9c98-4131-49de-a267-ca1c730e2e7e`. Its invoking
+session was killed during implementation; supervisor and registered review worker
+continued, and a fresh `$weforge-run REPORT-1` selected convergence without
+repeating implementation. Source/delivered SHA-256 is
+`feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02`;
+the delivered CLI independently returned two lines and three words for the sample.
+The fixture is clean on main, with two passing tests. Requested caller model was
+Codex `gpt-5.6-terra`, high; stage routing/profile evidence is retained per invocation.
+Codex does not independently expose a served model identity in this event stream.
+
+The earlier Claude Haiku trials are failed qualification, not successful delivery:
+one exceeded its stage boundary and both ended before the final receipt. Both
+failed fixture runs are explicitly stopped with no remaining ownership barriers.
+The fresh Claude `claude-opus-5`, high, trial against the final skills passed
+with only `/weforge-run REPORT-1`; no runtime request was supplied by the tester.
+Run `5b7bfe8c-ce55-4529-92d2-eac70f26ba82` has three selected stages:
+implementation (`gpt-5.6-terra`, high), convergence with a registered independent
+review worker (`gpt-5.6-terra`, medium), then shipping (`gpt-5.6-luna`, medium).
+Their durable receipts are `continue`, `continue`, `fulfilled`. Convergence
+returned before delivery; the caller assessed the receipt and selected shipping.
+The delivered SHA-256 is
+`90cb1608451b7fc1da98166ebfee39659e5ea5dc02661edba6bf997b87ff9b23`;
+independent readback matched source and returned two lines/three words for the
+sample; both fixture tests passed and main is clean. The Claude event stream
+reports the requested `claude-opus-5`; Codex served-model limits still apply.
+All caller trials use the operator's unchanged Codex stage/worker category routes.
+Raw candidate transcripts and captured evidence are retained in the repair
+worktree's `.wm11/journeys/`; fixture records remain in the task-owned
+`/var/tmp/wm11-qualification-20260917` and `/var/tmp/wm11-final-qualification`.
+The two failed Claude fixtures are retained separately and stopped.
+
+Babbie's owned `wm11-delivery` worktree has reviewed commit `f63c0a8`, pinning
+`de70c2c`. `tests/run` passed **129 tests** and all health-render fixture states
+with the index pin and submodule checkout aligned. An earlier unstaged-pin run
+correctly failed placement checks and is not acceptance evidence. Independent
+consumer review found no compatibility or scope finding. Source acceptance is
+now complete; the exact next action is serialized source and consumer publication/
+integration followed by placement. Installed fixtures are prepared to verify fresh
+discovery, selection of shipping after completed implementation, and delivery of
+unchanged reviewed work.
 
 ## Current selection: WM-10 — configured subagent routing, 2026-09-17
 
@@ -787,7 +845,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
 | WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | shipped to both Babbie profiles; source `1617f87`, consumer `33d24e3` (patch `1d9eee6`) | none; operator routes configured and live standalone/managed checks passed; telemetry limits retained | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
-| WM-11 | A fresh named-unit invocation coordinates supplied stages through verified shipping without work budgets | Completed WM-10 handoff `0ab80f0`, imported at `351ab6d` | source implemented and reviewed; mechanical checks pass; live acceptance and delivery pending | operator backend permission profiles; then both fresh-session journeys and delivery | [Plan](plans/WM-11.md); [checkpoint](#wm-11-source-implementation-checkpoint-2026-09-17); [review](reviews/WM-11.md) |
+| WM-11 | A fresh named-unit invocation coordinates supplied stages through verified shipping without work budgets | Completed WM-10 handoff `0ab80f0`, imported at `351ab6d` | source and fresh-session workflow accepted; integration/delivery in progress | serialized integration, installation and installed readback remain | [Plan](plans/WM-11.md); [checkpoint](#wm-11-source-implementation-checkpoint-2026-09-17); [review](reviews/WM-11.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

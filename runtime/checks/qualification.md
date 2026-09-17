@@ -12,9 +12,9 @@ legacy inspection/migration, shared profile routing and bridge association.
 The [WM-11 plan](../../docs/plans/WM-11.md) defines acceptance; the
 [owning record](../../docs/roadmap.md) records exact commands and final evidence.
 
-Pending live acceptance: fresh Codex and Claude sessions receive only
+Live source acceptance completed on the final candidate: fresh Codex and Claude sessions received only
 `weforge-run UNIT` in an accepted fixture with supplied routing and permission
-profiles. Observe first registration, concrete practice selection, receipt
+profiles. They demonstrated first registration, concrete practice selection, receipt
 assessment and progression to verified fixture delivery without request-authoring
 coaching. Also demonstrate fresh continuation after coordinator interruption,
 active narrower endpoints and a new shipping request after historical planning.
@@ -47,8 +47,9 @@ return condition of ready-for-delivery. That is a qualification failure: broad
 run authority cannot expand the supplied stage. Both adapter prompts now state
 that assignment/return condition bound execution and that unfinished later
 practices return `continue` to the caller. The Run skill also requires explicit
-stage boundaries. A fresh uncoached trial against this correction is required;
-this earlier delivered artifact is not acceptance evidence for the stage contract.
+stage boundaries. The fresh uncoached Opus trial subsequently returned from convergence before
+selecting shipping, with `continue`, `continue`, `fulfilled` across three stages;
+this earlier delivered artifact remains failure evidence, not acceptance evidence.
 
 The same failed Claude caller also reported completion from delivery artifacts
 before a stage receipt arrived; its harness then killed the background process

@@ -502,3 +502,91 @@ records the receipts and limits.
 | Failed reconciliation | `gaps/failed-reconciliation/` | Exit 5; no recursive recovery | passed |
 | Lost delivery receipt | `gaps/lost-receipt/` | Target bytes inspected and effect recorded; nothing copied again | passed |
 | Review and assessment | `review/` | Independent fixture review and lifecycle-trace assessment, with provenance | passed with qualifications; dispositions in `review/DISPOSITIONS.md` |
+
+# WM-15 mission routing qualification
+
+WM-15 replaces the single `category` route with independent `tier` and `effort`.
+These trials qualify classification reproducibility and live resolution only.
+They establish no model suitability, capability ranking or economic benefit, and
+they are not installed, integration or Babbie evidence.
+
+## Environment and fingerprints
+
+Source `dc9fa64` on `intelligence-optimization`, base `94b9cb4`; the change is
+`33c80fd`, `fa9f9fc`, `d5d0525`, `601c30b`, `93ad577`, `dc9fa64`, `eee5c6d`.
+Dispatch used the source launcher `./bin/weforge-run`, not the installed
+placement at `de70c2cc`, which predates schema 3 and cannot parse it. The
+installed operator configuration was left at schema 2 and byte-identical
+(`23e20868...`); migrating it belongs to delivery, with the runtime placement.
+
+- `codex-cli 0.154.0`; `claude 2.1.274 (Claude Code)`.
+- `routing.md` at trial time `8e15b6c5c80aced0ce279c28c49a2c4b1f4ceed878d9641bcda292f73341aca9`.
+- Disposable configs, never installed: working `2cca0da2...`; candidate A
+  `ac9c5f7d...`; candidate B `0c6dc29b...`. A and B are byte-identical apart
+  from the `established` assignment, which is the reassignment variable.
+
+## Live resolution evidence
+
+Nine standalone dispatches, all exit 0, each retaining config bytes, request,
+route, launch, logs, observation and result.
+
+| Mission | Tier | Effort | Resolved | Config |
+|---|---|---|---|---|
+| Adapter capability implementation | `established` | `high` | codex gpt-5.6-terra | `2cca0da2` |
+| Served-effort defect repair | `specified` | `high` | codex gpt-5.6-luna | `2cca0da2` |
+| Methodology guidance | `open` | `high` | codex gpt-5.6-sol | `2cca0da2` |
+| Independent review | `established` | `xhigh` | codex gpt-5.6-terra | `2cca0da2` |
+| Caller trial A / re-trial A | `established` | `high` | codex gpt-5.6-terra | `ac9c5f7d` |
+| Caller trial B / re-trial B | `established` | `high` | claude claude-opus-5 | `0c6dc29b` |
+
+Three independent variations are demonstrated. Holding effort at `high` and
+varying tier resolved three different models. Holding tier at `established` and
+varying effort `high` to `xhigh` resolved the same model at different depth, so
+effort never changes the assignment. Holding the mission, tier and effort fixed
+while changing only the operator config moved execution from codex gpt-5.6-terra
+to claude claude-opus-5, across harnesses, with no methodology edit.
+
+Launch evidence shows exact forwarding, for example `codex exec --model
+gpt-5.6-terra --config model_reasoning_effort="high" ... --sandbox
+danger-full-access --config approval_policy="never"`. Retained route evidence
+carries the fourteen specified fields at `schema_version` 2 with
+`config_schema_version` 3.
+
+## Caller classification trials
+
+Two fresh coordinators on different harnesses classified the same real briefs
+against the same reference, with no answer key and no expected tier supplied.
+
+First trial, five missions, reference at `601c30b`: agreement on four of five.
+The split was a mission to work out an unbuilt reporting capability, where the
+Codex caller chose `foundational` and the Claude caller `open`. Both independently
+reported it as their least confident call and gave the same cause: `open` and
+`foundational` both keyed on framing, and "later work will use it" did not
+discriminate. Both invented different unstated tie-breakers. `93ad577` repaired
+this with a positive `foundational` criterion.
+
+Second trial, four fresh boundary missions, reference at `93ad577`: **tier agreed
+4 of 4**, including the previously split case and a new `foundational` case, and
+both callers quoted the same new sentences as deciding them. **Effort disagreed
+on 3 of 4.** The diagnosis was consistent: the effort table names reasoning
+shapes while briefs state external facts, with no stated conversion. `dc9fa64`
+repaired that; the repair is not itself re-trialled.
+
+## Limitations
+
+- Served effort was `None` in all nine dispatches, so served-effort enforcement
+  is covered by tests only and has never been confirmed against a live harness
+  that exposes the value. Absent telemetry is unknown, never confirmation.
+- Codex exposes no served model; those `None` values confirm nothing. The Claude
+  runs exposed `claude-opus-5`, matching the request exactly.
+- The Claude adapter's qualified capability table covers only `claude-opus-5` at
+  `high`. Every other Claude model or effort fails preflight until qualified.
+  The trials therefore could not vary Claude effort.
+- One first-trial mission was contaminated: the reference used that same mission
+  as a worked example, and both callers reported being primed. Its agreement is
+  not independent evidence. `93ad577` generalized the examples.
+- Trials measured classification agreement between two callers on a small set of
+  briefs. They establish neither that the agreed labels are correct nor that
+  agreement holds across coordinators generally.
+- No installed placement, delivery target readback or Babbie `tests/run` was
+  performed, and none is claimed.

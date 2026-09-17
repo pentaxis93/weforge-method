@@ -101,7 +101,7 @@ class ProcessAdapter:
                           stdin_bytes=brief.encode(), cwd=workspace, env=dict(os.environ))
 
     def observe(self, events, returncode):
-        session = model = None
+        session = model = effort = None
         errors = []
         for number, raw in enumerate(events.splitlines(), 1):
             try:
@@ -110,12 +110,14 @@ class ProcessAdapter:
                 errors.append(f"harness event line {number} is not JSON: {exc}")
                 continue
             if item.get("type") == "init":
-                session, model = item.get("session_id"), item.get("model")
+                session, model, effort = (item.get("session_id"), item.get("model"),
+                                          item.get("effort"))
             if item.get("type") == "error":
                 errors.append(item.get("message", "harness error"))
         if returncode not in (0, None):
             errors.append(f"fixture exited with status {returncode}")
         return HarnessObservation(session_id=session, reported_model=model,
+                                  reported_effort=effort,
                                   errors=tuple(errors))
 
     def worker_response(self, events, output_dir):
@@ -141,7 +143,7 @@ class ProcessAdapter:
             return self._observe_lines(handle, returncode)
 
     def _observe_lines(self, lines, returncode):
-        session = model = None
+        session = model = effort = None
         errors = []
         for number, raw in enumerate(lines, 1):
             try:
@@ -150,12 +152,14 @@ class ProcessAdapter:
                 errors.append(f"harness event line {number} is not JSON: {exc}")
                 continue
             if item.get("type") == "init":
-                session, model = item.get("session_id"), item.get("model")
+                session, model, effort = (item.get("session_id"), item.get("model"),
+                                          item.get("effort"))
             if item.get("type") == "error":
                 errors.append(item.get("message", "harness error"))
         if returncode not in (0, None):
             errors.append(f"fixture exited with status {returncode}")
         return HarnessObservation(session_id=session, reported_model=model,
+                                  reported_effort=effort,
                                   errors=tuple(errors))
 
     def normalize_worker_file(self, path, returncode, output_dir):
@@ -517,6 +521,43 @@ class StandaloneExecutionTests(DispatchCase):
         self.assertEqual((code, document["status"]), (0, "completed"), document)
         self.assertIsNone(document["execution"]["reported_model"])
 
+    def test_matching_reported_effort_succeeds_and_is_retained(self):
+        plan = self.success_plan(lines=[
+            event(type="init", session_id="s", model="fixture-codex-model", effort="high"),
+            event(type="result", response="done")])
+        code, document, _ = self.dispatch(plan)
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertEqual(document["execution"]["reported_effort"], "high")
+        self.assertIn("served model and effort", " ".join(document["execution"]["observation_limits"]))
+
+    def test_mismatched_reported_effort_fails_with_retained_evidence(self):
+        plan = self.success_plan(lines=[
+            event(type="init", session_id="s", model="fixture-codex-model", effort="low"),
+            event(type="result", response="partial")])
+        code, document, _ = self.dispatch(plan)
+        self.assertEqual((code, document["status"]), (5, "failed"), document)
+        self.assertIn("reported effort", document["reason"])
+        self.assertEqual(document["execution"]["reported_effort"], "low")
+        self.assertTrue(Path(document["artifacts"]["observation"]).is_file())
+        self.assertTrue(Path(document["artifacts"]["result"]).is_file())
+
+    def test_absent_reported_effort_remains_unknown_without_failure(self):
+        plan = self.success_plan(lines=[
+            event(type="init", session_id="s", model="fixture-codex-model"),
+            event(type="result", response="done")])
+        code, document, _ = self.dispatch(plan)
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertIsNone(document["execution"]["reported_effort"])
+
+    def test_model_and_effort_mismatches_are_reported_together(self):
+        plan = self.success_plan(lines=[
+            event(type="init", session_id="s", model="other-model", effort="low"),
+            event(type="result", response="partial")])
+        code, document, _ = self.dispatch(plan)
+        self.assertEqual((code, document["status"]), (5, "failed"), document)
+        self.assertIn("reported model", document["reason"])
+        self.assertIn("reported effort", document["reason"])
+
     def test_obsolete_dispatch_seconds_is_rejected_before_worker_launch(self):
         self.assert_dispatch_invalid({"seconds": 0.2}, "unknown")
 
@@ -634,9 +675,12 @@ class ManagedDispatchTests(RunnerCase):
         code, document = self.finish(front)
         self.assertEqual(code, 0, document)
 
-    def success_plan(self, model="fixture-codex-model", **changes):
+    def success_plan(self, model="fixture-codex-model", effort=None, **changes):
+        init = {"type": "init", "session_id": "managed-session", "model": model}
+        if effort is not None:
+            init["effort"] = effort
         plan = {"require_launch": True,
-                "lines": [event(type="init", session_id="managed-session", model=model),
+                "lines": [event(**init),
                           event(type="result", response="managed worker response")]}
         plan.update(changes)
         return plan
@@ -836,6 +880,51 @@ class ManagedDispatchTests(RunnerCase):
                     self.assertEqual(document["execution"]["group_state"], "exited")
         finally:
             self.finish_active(front, gate)
+
+    def test_managed_matching_reported_effort_succeeds_and_is_retained(self):
+        front, gate, invocation, _ = self.active_invocation()
+        plan = self.success_plan(effort="high")
+        try:
+            code, document = self.managed_dispatch(invocation, ProcessAdapter(plan))
+        finally:
+            self.finish_active(front, gate)
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertEqual(document["execution"]["reported_effort"], "high")
+        self.assertIn("served model and effort", " ".join(document["execution"]["observation_limits"]))
+
+    def test_managed_mismatched_reported_effort_fails_with_retained_evidence(self):
+        front, gate, invocation, _ = self.active_invocation()
+        plan = self.success_plan(effort="low")
+        try:
+            code, document = self.managed_dispatch(invocation, ProcessAdapter(plan))
+        finally:
+            self.finish_active(front, gate)
+        self.assertEqual((code, document["status"]), (5, "failed"), document)
+        self.assertIn("reported effort", document["reason"])
+        self.assertEqual(document["execution"]["reported_effort"], "low")
+        self.assertTrue(Path(document["artifacts"]["observation"]).is_file())
+        self.assertTrue(Path(document["artifacts"]["result"]).is_file())
+
+    def test_managed_absent_reported_effort_remains_unknown_without_failure(self):
+        front, gate, invocation, _ = self.active_invocation()
+        plan = self.success_plan()
+        try:
+            code, document = self.managed_dispatch(invocation, ProcessAdapter(plan))
+        finally:
+            self.finish_active(front, gate)
+        self.assertEqual((code, document["status"]), (0, "completed"), document)
+        self.assertIsNone(document["execution"]["reported_effort"])
+
+    def test_managed_model_and_effort_mismatches_are_reported_together(self):
+        front, gate, invocation, _ = self.active_invocation()
+        plan = self.success_plan(model="other-model", effort="low")
+        try:
+            code, document = self.managed_dispatch(invocation, ProcessAdapter(plan))
+        finally:
+            self.finish_active(front, gate)
+        self.assertEqual((code, document["status"]), (5, "failed"), document)
+        self.assertIn("reported model", document["reason"])
+        self.assertIn("reported effort", document["reason"])
 
 
 if __name__ == "__main__":

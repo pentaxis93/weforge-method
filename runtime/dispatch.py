@@ -541,11 +541,18 @@ def _normalize_worker_file(adapter, path: str, returncode: int | None, output_di
     errors = leading_errors + list(observation.errors)
     if response is None:
         errors.append("worker response is unavailable after incremental log normalization")
-    mismatch = None
+    mismatches = []
     if (observation.reported_model is not None
             and observation.reported_model != execution["model"]):
-        mismatch = (f"worker reported model {observation.reported_model!r}, which does not match "
-                    f"the configured model {execution['model']!r}")
+        mismatches.append(
+            f"worker reported model {observation.reported_model!r}, which does not match "
+            f"the configured model {execution['model']!r}")
+    if (observation.reported_effort is not None
+            and observation.reported_effort != execution["effort"]):
+        mismatches.append(
+            f"worker reported effort {observation.reported_effort!r}, which does not match "
+            f"the configured effort {execution['effort']!r}")
+    mismatch = "; ".join(mismatches) or None
     return observation, response, errors, mismatch
 
 
@@ -642,8 +649,9 @@ def standalone(menu: Menu, request: Mapping, adapter, execution: Mapping,
         "overflow": process["overflow"], "overflow_stream": process["overflow_stream"],
         "stdout_bytes": process["stdout_bytes"], "stderr_bytes": process["stderr_bytes"],
         "session_id": observation.session_id, "reported_model": observation.reported_model,
+        "reported_effort": observation.reported_effort,
         "observation_limits": [
-            "served model is known only when the harness exposes it",
+            "served model and effort are known only when the harness exposes them",
             "SIGKILL or power loss cannot run standalone in-process cleanup",
         ],
         "harness_errors": errors, "interrupt_signal": interrupt_signal,
@@ -776,8 +784,9 @@ def managed(menu: Menu, request: Mapping, adapter, execution: Mapping, route: Ma
         log_errors)
     execution_result.update(
         session_id=observation.session_id, reported_model=observation.reported_model,
+        reported_effort=observation.reported_effort,
         observation_limits=[
-            "served model is known only when the harness exposes it",
+            "served model and effort are known only when the harness exposes them",
             "managed worker logs and terminal group state are reported by the owning supervisor",
         ], harness_errors=errors, interrupt_signal=None)
     process = {"group": execution_result["group_state"],

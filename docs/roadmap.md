@@ -20,10 +20,11 @@ pointer changes no existing objective, checkpoint or unit.
 
 ## Current selection: WM-10 — configured subagent routing, 2026-09-17
 
-Current stage: **shipped to both Babbie profiles**, with installed routing
-awaiting operator configuration. The caller authorized a bootstrap review
-exception; the [delivery receipt](#wm-10-bootstrap-delivery-continuation-2026-09-17)
-records source, consumer, placement and qualification separately.
+Current stage: **shipped to both Babbie profiles; operator routing configured**.
+The [routing qualification](#wm-10-operator-routing-configuration-2026-09-17)
+records the supplied assignments and live standalone/managed checks. The earlier
+[delivery receipt](#wm-10-bootstrap-delivery-continuation-2026-09-17) retains
+the bootstrap exception and separate source, consumer and placement evidence.
 
 The caller's subsequent `$scope` invocation advances the
 [routing design](designs/model-routing.md) from brainstorming to unit selection.
@@ -498,6 +499,68 @@ record. No known conflicting writer was observed; the Method worktree still has
 no runtime participation. Receipt-only updates do not require a new consumer pin.
 Next: `$progress`.
 
+### WM-10 operator routing configuration, 2026-09-17
+
+The caller supplied all five model/effort assignments after delivery and asked to
+configure routing before handing off to WM-11. The operator-owned file is
+`/var/lib/orca/.config/weforge/routing.json`, atomically created with mode `0600`;
+the dispatcher now reads it through its default discovery path. No environment
+path override is set. The file is profile state, not a package default or a
+consumer pin change. Its exact-byte SHA-256 is
+`c9072da9f1c6ef504e3d2bb72604f2c31d91858741c086edfbb60d77c82a9f18`.
+The unchanged installed Method source remains `1617f87`, Babbie `33d24e3`.
+
+| Category | Backend | Model | Effort | Live mode |
+|---|---|---|---|---|
+| mechanical-execution | codex | gpt-5.6-luna | medium | managed |
+| implementation-and-investigation | codex | gpt-5.6-terra | high | standalone |
+| conceptual-design | codex | gpt-6-astra | high | standalone |
+| review | codex | gpt-5.6-terra | medium | standalone |
+| communication | codex | gpt-6-astra | low | standalone |
+
+`weforge-run menu --json` exits 0 and returns the five assignments exactly.
+All five live worker envelopes report `completed`, exit 0, nonempty responses,
+empty harness errors and exited groups. Each retained configuration snapshot
+matches the same digest; requested model/effort and backend match the table.
+Workers used `workspace-write`, approval `never`, `network_access: false`.
+Four standalone probes initially ran outside Git repositories and were refused
+by Codex before any model session; their groups exited. The disposable inputs
+were initialized as Git repositories, and explicit new attempts used separate
+artifact directories with unchanged routes and permissions. No model fallback
+or configuration substitution occurred.
+
+The real managed coordinator requested `gpt-5.6-terra`/high with
+`danger-full-access` and approval `never`, read the installed menu, chose
+mechanical execution for a prescribed file operation, and passed its invocation
+to installed `dispatch`. Worker `58fcbb5c-0536-4863-98d7-4d5fc5c32877` is associated
+with run `56a05bda-8b55-4c96-b069-d178953cf147`, invocation
+`79f95703-f1ca-4827-80cc-fd8e68cecbad`. Parent readback independently confirmed
+`marker.txt` is exactly `ROUTING-OK` plus newline and the envelope contains the
+matching identities, managed mode, worker response and terminal group state.
+The coordinator returned `fulfilled` in one invocation; cold installed `inspect`
+confirmed `returned`/`fulfilled`, no barriers and no unresolved attempt. Its
+accepted checkpoint hash matches the final fixture record. All worker and
+coordinator processes have terminal runtime evidence.
+
+The model event stream exposes no served-model value for these Codex workers;
+requested settings and launch evidence are verified, independently served model
+identity remains unavailable. These are execution/association smoke checks, not
+model-quality qualification: the implementation probe's suggestion to truncate
+fractional input was not accepted as a substantive solution. The menu has no
+Claude-worker assignment, so no new Claude-worker route is claimed. Earlier
+Claude caller discovery and bridge evidence remain as dated above. The former
+missing-configuration prerequisite and first-real-managed-use gap are resolved
+for the tested Codex route; this does not assert exhaustive task coverage.
+
+Local envelopes, snapshots, requests and fixture records are under
+`/tmp/wm10-routing-20260917`; the maintained table and receipt here preserve the
+operator decisions and result independently of that temporary directory.
+WM-10 orchestration, integration, delivery and this configuration handoff are
+finished. This session releases integration/delivery ownership; no WM-10 worker
+or delivery action remains active. WM-11 may import the committed main handoff
+while preserving its accepted plan and worktree. No WM-11 files were changed.
+Next: `$progress`.
+
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and
@@ -643,7 +706,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
-| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | shipped to both Babbie profiles; source `1617f87`, consumer `33d24e3` (patch `1d9eee6`) | none for delivery; installed routing awaits operator configuration and live qualification | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
+| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | shipped to both Babbie profiles; source `1617f87`, consumer `33d24e3` (patch `1d9eee6`) | none; operator routes configured and live standalone/managed checks passed; telemetry limits retained | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

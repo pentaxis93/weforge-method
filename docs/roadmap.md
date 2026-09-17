@@ -18,6 +18,48 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
+## Intelligence optimization design, 2026-09-17
+
+**Request and endpoint.** Brainstorm an intentional division of work that increases
+well-designed, verified output within a fixed subscription budget. The caller
+accepted economical coordination within established approaches; delegated discovery
+and context preparation; prepared implementation with ordinary local discretion;
+and explicit stronger assessment of correctness, elegance, consistency,
+maintainability and justified complexity. Existing workflow structure and accidental
+usage patterns do not constrain the redesign. This request ends at architectural
+design review; it does not select an implementation unit or authorize delivery.
+
+**Artifact and state.** The [architectural draft](designs/intelligence-optimization.md)
+captures those decisions, their rationale, assessment boundaries and feedback.
+The written draft awaits review. Model assignments, additional provider support,
+concrete workflow changes and trial details remain subsequent selection/planning
+work. No quantitative savings or model suitability has been demonstrated.
+
+**Basis and verification.** Design work started on clean `intelligence-optimization`
+at `74961be`. It closely inspected the selected policy, planning/orchestration
+contracts and the routing design in the separate `routing-layer` checkout, observed
+there at `2a55438`; it surveyed the unified design, owning record and distribution
+boundaries. WM-10 is concurrent work: its inspected record reports planning ready,
+while the caller reports implementation underway. Neither its completion nor a
+new delivery state is inferred. No runtime participation directory existed in this
+worktree and no conflicting writer handle was supplied or observed. Global writer
+visibility is unavailable. No WM-10 files, executable behavior, Babbie files or
+installed payloads were changed by this brainstorm.
+
+Author self-review checked the draft for ambiguous responsibilities, contradictions,
+placeholders and conversation-dependent residue. The method check passed (10 skill
+definitions, 82 local links, policy and runtime payloads, Codex resolver checks).
+This is documentation verification, not independent design review, a fresh-reader
+trial or behavioral/economic qualification. Existing delivery receipts are retained
+without fresh target verification.
+
+**Saved question Q-INTELLIGENCE-DESIGN.** Does the written architectural draft
+faithfully express the accepted design, or need revision? The discussion accepts
+the responsibilities; it does not establish review of their written expression.
+Further refinement is permitted. Unit selection and implementation depend on that
+review. Next action: review the linked draft; after acceptance, use `scope` to
+select useful outcomes and reconcile with WM-10's actual state.
+
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and

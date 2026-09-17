@@ -18,32 +18,103 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
-## Current design discussion: subagent routing, 2026-09-17
+## Current selection: WM-10 — configured subagent routing, 2026-09-17
 
-The caller requested brainstorming only. The agreed direction is captured in
-[the routing design](designs/model-routing.md), subordinate to the unified design.
-It defines an operator-configurable enumeration and model assignments, a shared
-dispatcher hiding backend mechanics, independent review and communication routes,
-and support for ordinary sessions and managed runs. Initial-session model policy
-remains external. Keep the implementation minimal and reuse existing machinery.
+The caller's subsequent `$scope` invocation advances the
+[routing design](designs/model-routing.md) from brainstorming to unit selection.
+It is taken as acceptance of that design for this handoff, resolving
+**Q-ROUTING-DESIGN**; no design requirements or model assignments were added by
+that inference. This standalone assignment ends with selection and a planning
+handoff. It does not authorize implementation, integration or delivery.
 
-The five initial categories and these boundaries were accepted in conversation;
-the consolidated written design is ready for review. No routing implementation,
-unit selection, integration or delivery is claimed or authorized by this request.
-Exact model assignments are operator configuration, not settled by this design.
+**Consumer and outcome.** Codex and Claude callers, in ordinary sessions or
+WeForge Run coordinators, can delegate a bounded task by choosing a category
+from one operator-owned menu. The shared dispatcher resolves the configured
+backend, exact model and effort, executes an agent worker and returns its
+response, execution status and the evidence explaining its route. Operators can
+revise the menu and assignments without editing methodology skills.
 
-Basis: clean `routing-layer` checkout at `74961be` before documentation changes;
-existing orchestrate model preferences, recorded WM-7 routing deviation, runtime
-worker interface and Codex/Claude adapter sources inspected. No runtime
-participation directory exists for this worktree and no conflicting writer was
-observed; global writer visibility is unavailable. Historical delivery evidence
-below remains unchanged and does not qualify the proposed routing behavior.
+**Boundary and rationale.** Keep configuration, classification guidance, shared
+dispatch, both CLI worker adapters, standalone execution, managed-worker
+integration and the necessary methodology updates in WM-10. A configuration
+parser or one backend alone cannot demonstrate the accepted outcome. Reuse
+existing launch, permission, observation and worker-lifecycle machinery; adapt
+the coordinator adapters without giving workers coordinator ownership or
+checkpoint-return obligations. Include distribution declarations and caller
+instructions needed to use the feature away from the source checkout. Later
+integration and established Babbie placement are stages of this unit, not claims
+made by this scope invocation. Any necessary consumer change links back here.
 
-Next action: review the written routing design. Saved question **Q-ROUTING-DESIGN**:
-does the consolidated specification accurately capture the agreed design? The
-caller is the decision participant. Written acceptance permits a subsequent scope
-handoff when requested; implementation remains outside this brainstorming request.
-No independent implementation work is pending within this assignment.
+**Requirements.** Preserve the routing design's five initial categories, editable
+selection guidance, explicit backend/model/effort assignments, single global
+configuration and one selected category with a brief reason per dispatch. Skills
+state task purpose without embedded model choices or fixed category labels;
+replace orchestrate's existing preference table and direct-launch guidance as
+needed to direct delegation through the shared interface. Dispatch carries the
+brief, workspace, execution constraints and required context/skills. Retain the
+configuration evidence used for each route, distinguishing requested settings
+from exposed served-model observations. Managed workers remain subject to the
+existing ownership, stop and limits. Standalone use needs no objective run or
+body record. Invalid inputs, unsupported constraints and launch failures are
+explicit; no silent model substitution or independent retry policy is added.
+
+**Concrete acceptance demonstration.** From each supported caller harness,
+obtain the configured menu and delegate bounded work by label through the same
+interface. Exercise both Codex and Claude workers and both standalone and managed
+contexts with focused coverage, not a compulsory full cross-product trial matrix.
+
+1. A worker performs an allowed file operation or tool task and returns a usable
+   response with category, reason, resolved settings and execution status; the
+   caller does not construct vendor launch commands or independently pick a model.
+2. Change an assignment and add a category in configuration only. The menu and
+   subsequent routing change; the earlier dispatch remains explainable after the
+   edit. Representative skill-authoring, wording and independent-review briefs
+   exercise classification guidance without asserting perfect classification.
+3. Standalone dispatch completes without runtime participation. A managed dispatch
+   is registered under its existing invocation and obeys stop and finite limits;
+   workers do not become coordinators. Supplied execution constraints survive
+   both backend paths, or fail explicitly when unsupported.
+4. Invalid configuration, unknown labels, unavailable models and failed launches
+   yield visible errors without substitution. Verify passed settings and record
+   telemetry limits, including unavailable served-model information.
+5. The declared distribution contains the required dispatcher/adapters and
+   instructions. Run the method check and relevant existing runtime tests, adding
+   focused routing checks and small live trials for the new behavior. Babbie
+   changes, if needed for placement, also require its `tests/run`. Actual installed
+   readback and live qualification belong to authorized delivery and must be
+   recorded separately from source acceptance.
+
+**Dependencies and planning.** WM-6/WM-7 supply the integrated runtime, adapters
+and managed-worker lifecycle; existing skills supply the caller integration.
+Those source prerequisites are present. WM-9's historical Claude discovery limit
+is not a source-planning blocker or evidence that routing works. Exact operator
+model assignments remain unset; planning can use explicitly identified fixture
+routes, while live trials need supplied usable assignments. Plan-work settles
+configuration syntax/discovery, command and result shapes, configuration read
+consistency, the smallest adapter extraction and standalone process cleanup.
+Consider a simple CLI interface over existing mechanics before adding machinery.
+No separate foundation unit or detailed future-unit plans are needed.
+
+**Exclusions.** Initial-session model selection, additional providers/SDKs,
+project override hierarchies, automatic taxonomy changes, model benchmarks,
+universal prevention of alternate launch tools, a new supervisor/service,
+scheduler or dashboard. Unrelated runtime repairs and historical qualification
+gaps remain outside this unit unless a demonstrated dependency requires a scope
+revision under plan-work's planning-feedback rule.
+
+**Observation and return.** Scope started from clean `routing-layer` at `6faf255`,
+whose only commit beyond local and Radicle-tracking `main` (`74961be`) records
+the routing design. Source inspection confirms orchestrate still embeds model
+preferences and both lifecycle adapters inject coordinator runtime instructions;
+the shared dispatcher is not implemented. The manifests describe the existing
+runtime/skills, not a routing payload. No runtime participation directory exists
+in this worktree's Git directory; no known conflicting handle was supplied or
+observed, and global writer visibility is unavailable. Existing delivery receipts
+are retained without fresh target readback and do not qualify WM-10.
+
+Stage: **selected; needs planning**. No blocking design question remains for
+planning. Return condition: fulfilled once this selection is saved and read back.
+Next action: Codex `$plan-work WM-10` or Claude `/plan-work WM-10`.
 
 ## Current objective: the unified WeForge Method design
 
@@ -190,6 +261,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
+| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | selected; needs planning | none for planning; live assignments remain operator configuration | [Selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

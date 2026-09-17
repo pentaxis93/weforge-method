@@ -1,10 +1,10 @@
 # Subagent model routing
 
-Status: design from the 2026-09-17 brainstorming, ready for written review.
-This extends the [unified design](weforge-method.md); the
-[roadmap](../roadmap.md) owns progress and the next action. No implementation
-unit has been selected. The request ends at design, without implementation or
-delivery.
+Status: design carried into WM-10 selection by the subsequent `$scope` request
+on 2026-09-17. This extends the [unified design](weforge-method.md); the
+[roadmap](../roadmap.md#current-selection-wm-10--configured-subagent-routing-2026-09-17)
+owns selection, acceptance conditions and the planning handoff. The current
+request ends at scope, without implementation or delivery.
 
 ## Purpose
 

@@ -28,6 +28,29 @@ Its endpoint is reviewed source integration and verified placement in both Babbi
 profiles. A Commons retry and the caller's personal quality judgment are excluded;
 shipment establishes availability for a personal trial, not that standard's success.
 
+**Repair delivered, 2026-09-17.** Method `7f14e7a00c422180ed493b35e721d8f76af8fd2d`
+was independently accepted and integrated through patch `fb0059d`; Babbie
+`9194104298ffca74940336b52c9e1986238ec023` pins it through accepted/merged patch
+`da392cc`. The skill validator, Method packaging/reference checks, 301 source and
+integrated runtime tests, and Babbie's 129 settled candidate/integrated tests plus
+health fixtures passed. `host method` placed 72 files with exact bytes and modes
+in the distribution and both profiles; repeat placement reported `changed: false`.
+Preservation fingerprints match for unrelated skills, plugins, earlier revisions
+and controller identity/unit. Fresh Codex and Claude sessions discovered all eleven
+skills, loaded the revised documentation/reshape contracts and policy, and ran
+installed help/menu/inspect successfully. Both used supported explicit filesystem
+loading for upstream brainstorming; Claude's initial resolution-only receipt was
+corrected with an actual read in that fresh session. Unchanged WM-11 runtime
+qualification is reused by blob/mode comparison, with its original limits.
+
+Work's `docs/superpowers/evidence/DOC-1-repair.md` records source acceptance,
+consumer integration, installation and discovery separately, including corrected
+test/setup and discovery receipts. The installed documentation files are
+`/var/lib/orca/.codex/skills/documentation/SKILL.md` and
+`/var/lib/orca/.claude/skills/documentation/SKILL.md`. Bare invocation improves;
+`improve` is explicit, and `assess` or read-only prose returns findings without
+editing assessed material. This receipt-only update requires no repin or reinstall.
+
 ## WM-11 repair request and isolation, 2026-09-17
 
 The caller accepted the [WM-11 replacement plan](plans/WM-11.md) and requested

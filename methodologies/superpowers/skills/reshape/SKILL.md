@@ -38,8 +38,10 @@ Reuse the caller's established scope, state and evidence. Read the companion
 [orchestrate skill](../orchestrate/SKILL.md) for Superpowers composition and its
 [configured routing process](../weforge-superpowers/references/routing.md); do
 not restart completed design or planning. Delegate composed upstream practices
-through the common menu and dispatch interface, selecting by purpose without a
-separate model choice. Work directly when delegation is unnecessary, and preserve
+through the common menu and dispatch interface, selecting each prepared
+assignment's remaining decision latitude and effort independently without a
+separate model choice. Reshape, repair and review roles imply no tier. Work
+directly when delegation is unnecessary, and preserve
 the caller's permission authority. For substantive edits, use Superpowers testing,
 debugging and review practices. Read
 [editing guidance and examples](references/editing.md) when deciding where

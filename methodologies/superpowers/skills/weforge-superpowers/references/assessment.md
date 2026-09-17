@@ -31,7 +31,7 @@ abstractions prompt examination of their cause; they do not prove a defect alone
 
 Give the assessor required outcomes and supplied constraints separately from
 current choices and their rationale, the actual source or diff with base/head,
-check evidence, relevant consumers and existing coverage. An economical agent may
+check evidence, relevant consumers and existing coverage. Another worker may
 prepare this map, changed assumptions and candidate alternatives. The assessor
 inspects critical source itself; a prepared summary, test result or worker
 self-report is not its only view of reality.
@@ -48,11 +48,16 @@ Also commission judgment when a consequential assumption fails. These are
 obligations scaled to the work, not three launches per change: combine applicable
 boundaries for small established work and add assessment when evidence changes.
 The coordinator records which boundaries apply and why, and commissions them;
-their occurrence must not depend on an economical agent noticing a defect.
+their occurrence must not depend on a particular worker noticing a defect.
 
-Select the dispatch route by the assessment's principal purpose from the operator
-menu. Acceptance of a result requires an assessor independent of its authorship
-and repairs; [converge's coverage rules](../../converge/SKILL.md#review-the-settled-contribution)
+Classify each assessment mission from its own prepared brief: remaining decision
+latitude selects the tier and required depth selects effort independently. Checking
+a supplied contract and examining whether the framing itself is sound are
+different missions and can have different tiers. Assessment or reviewer status
+never supplies a privileged tier, model or effort, and no stronger-model review
+benefit is assumed. Acceptance of a result requires an assessor independent of
+its authorship and repairs;
+[converge's coverage rules](../../converge/SKILL.md#review-the-settled-contribution)
 govern reuse and renewal. Approach assessment during planning or implementation
 may inform that review but does not replace it for later changes.
 
@@ -66,6 +71,6 @@ Return findings in the ordinary dispatch response or review record, each with:
 - Whether it blocks acceptance, and limits of what was inspected.
 
 State retained complexity and its justification explicitly. A finding can become
-a prepared repair assignment; if the better structure remains uncertain, a
-stronger agent can develop its critical part directly. Changes to accepted
+a prepared repair assignment; if the better structure remains uncertain, retain
+that judgment in a directly commissioned mission. Changes to accepted
 outcomes or binding constraints return to the decision participant.

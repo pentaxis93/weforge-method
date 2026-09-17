@@ -1,21 +1,23 @@
 # Work preparation
 
-Shared practice for turning a settled outcome into assignments that an economical
-worker can execute with ordinary judgment. [Plan-work](../../plan-work/SKILL.md)
-and [orchestrate](../../orchestrate/SKILL.md) compose it; it is not a command,
+Shared practice for turning a settled outcome into assignments a delegated
+worker can execute with the judgment the remaining choices require.
+[Plan-work](../../plan-work/SKILL.md) and
+[orchestrate](../../orchestrate/SKILL.md) compose it; it is not a command,
 stage or mandatory per-task launch. Preparation reduces uncertainty; it does not
 settle consequential design or prewrite the implementation.
 
 ## Decide whether to prepare
 
-Prepare when discovery and context assembly cost less than having a stronger
-agent carry them, and the remaining work is mainly ordinary local choices.
+Prepare when discovery and context assembly usefully settle decisions before
+dispatch, and the remaining work is mainly ordinary local choices.
 
 - **Already ready:** a small established change whose brief and source references
   already meet the conditions below. Reuse them and dispatch directly.
-- **Stronger direct implementation:** novel or tightly coupled work where
-  preparation would cost more than implementation, or where the approach is still
-  being discovered. Record the reason; independent acceptance still applies.
+- **Direct implementation with unresolved judgment:** novel or tightly coupled
+  work where preparation would cost more than implementation, or where the
+  approach is still being discovered. Record the reason; independent acceptance
+  still applies.
 - **Unsettled consequential choice:** obtain judgment through
   [assessment](assessment.md) or planning first. Preparation exposes the question;
   it never invents an answer to produce a complete-looking brief.
@@ -56,8 +58,9 @@ whose consequential choices were never assessed.
 Delegate high-volume reading as questions to answer: where a behavior lives, its
 consumers, conventions, checks and conflicting patterns. Discovery returns
 observations with source locations, labeled inferences and unresolved contracts.
-It does not settle conflicts silently or edit source. A stronger agent can consume
-the resulting map and inspect only the critical evidence its decision needs.
+It does not settle conflicts silently or edit source. Whoever consumes the
+resulting map must inspect the critical evidence its decision needs; discovery
+does not prescribe that mission's tier, effort or model.
 
 ## Results and failures
 
@@ -70,10 +73,15 @@ coordinator responds by the kind of result:
 | Missing or stale context | Targeted discovery; refresh affected references and brief. Keep the implementer. |
 | Failed consequential assumption or recurring structural repairs | Pause dependent work, commission [assessment](assessment.md), revise affected plans and briefs, invalidate affected evidence; continue independent work. |
 | Changed outcome or binding constraint | Save the specific decision for the decision participant; stop dependent work. |
-| Route unavailable, launch failure or served-model mismatch | Inspect retained evidence and possible effects under [routing recovery](routing.md#recovery); do not claim substantive progress or silently pick another model. |
+| Route unavailable, launch failure or served model/effort mismatch | Inspect retained evidence and possible effects under [routing recovery](routing.md#standalone-managed-and-recovery); do not claim substantive progress or silently pick another model or effort. |
 
 Distinguish missing context, a flawed approach and insufficient worker capability.
 Avoid blind retry and wholesale takeover of settled work.
+
+Preparation changes routing evidence when it changes what remains to decide.
+Classify the resulting brief afresh by remaining decision latitude and choose
+effort separately. Do not carry an implementer, discoverer or preparer default
+tier into the new mission; retain the rationale when a boundary remains ambiguous.
 
 Record durable decisions, rationale and conditions for reconsideration in the
 owning record or plan so later assignments and fresh contexts reuse them without

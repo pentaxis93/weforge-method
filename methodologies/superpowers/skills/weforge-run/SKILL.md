@@ -57,19 +57,23 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
    when actionable. Make implementation choices within accepted authority;
    refer unsettled intent, constraints, endpoint or authority to the appropriate
    decision participant, regardless of whether that participant is an agent.
-3. Read `weforge-run menu --json`, select the closest category by the stage's
-   principal purpose and record a short reason plus the configuration digest.
-   Stages and workers share this menu and backend permission profiles. Your own
+3. Read `weforge-run menu --json`, classify the prepared stage by remaining
+   decision latitude, and choose its reasoning effort independently. Record why
+   the selected tier matches what remains open, why the effort matches the needed
+   depth, and the configuration digest. At an ambiguous boundary, preserve that
+   rationale rather than claiming certainty. Stages and workers share this
+   schema-3 menu and its nonempty harness permission profiles. Your own
    model was chosen when the caller launched this session; routing cannot change
    it. Commission [assessment](../weforge-superpowers/references/assessment.md)
-   through a stage or worker route rather than substituting your own judgment
-   where stronger judgment is required. Missing
+   through a stage or worker route when independent judgment is required, but
+   classify that concrete assessment mission like any other; the assessor role
+   implies no tier or model. Missing
    routes/profiles are a precise one-time operator setup prerequisite; do not
    guess settings, modify installed configuration or ask a per-run questionnaire.
 4. Prepare a concrete stage with `entry`, `assignment` (including its return
    condition), `context`, `route` and the latest `stage_basis` as `basis`.
    Carry supplied backend-keyed `restrictions` when applicable; every supplied
-   key must match its configured profile or fail. Invoke the selected practice
+   key and value must match its configured profile exactly or fail. Invoke the selected practice
    directly in `entry.text` and include its readable skill/context files. An
    implementation stage may invoke `orchestrate UNIT` for worker coordination.
    State the stage boundary in its return condition and exclusions, including

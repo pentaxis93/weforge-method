@@ -13,8 +13,9 @@ and return meaning. Its Markdown block is not a wire schema. Managed stages adop
 runner identities and use `runtime_bridge.py` beside this file to submit a
 read-back checkpoint. Prepared invocations use `protocol_version: 2` and results
 use `schema_version: 2`; the socket control envelope still uses version 1.
-Dispatch and answer envelopes also retain their separately versioned version-1
-schemas. Do not change those numbers merely because the run protocol is version 2.
+New dispatch result envelopes use their separately versioned schema 2, while
+answer envelopes retain schema 1. Do not change those numbers merely because the
+run protocol is version 2.
 
 ## Discover runtime participation
 
@@ -64,7 +65,7 @@ of the original assignment. Unit and authority are immutable within the run.
 The strict start object has exactly `schema_version`, `workspace`, `record`,
 `unit`, `authority` and `stage`. The caller obtains `stage.basis` from discovery
 and `stage.route.config_sha256` from `menu --json`. The following illustrates a
-planning stage within a shipping run; replace fixture paths, label and digests
+planning stage within a shipping run; replace fixture paths and digests
 with observed values before use:
 
 ```json
@@ -92,8 +93,10 @@ with observed values before use:
     },
     "context": {"spec": "docs/spec.md"},
     "route": {
-      "category": "conceptual-design",
-      "reason": "The stage settles technical choices within accepted requirements.",
+      "schema_version": 2,
+      "tier": "established",
+      "effort": "high",
+      "reason": "Accepted requirements and known planning methods bound the approach; the remaining technical choices need substantial depth.",
       "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     "basis": {
@@ -114,11 +117,15 @@ with observed values before use:
 `authority` requires `request` and `endpoint`, with optional `constraints`,
 `decisions` and `references`. Carry accepted decisions and supplied restrictions.
 
-`route` has exactly `category`, `reason`, `config_sha256`; it uses the shared
-[routing interface](routing.md) and operator backend permission profiles. Each
-supplied restriction key must equal its profile value or resolution fails; there
-is no override or guessed translation. No execution override, allowance, deadline,
-work-limit or recovery-counter field belongs in this request.
+For a fresh stage, `route` has exactly `schema_version: 2`, `tier`, `effort`,
+`reason`, `config_sha256`; it uses the shared [routing interface](routing.md),
+schema-3 menu and operator harness permission profiles. Tier records remaining
+decision latitude and effort records depth independently. Each supplied
+restriction key and value must equal its profile entry or resolution fails;
+there is no override, relaxation or guessed translation. An unversioned legacy
+category route is validation-only retained evidence and cannot launch a new
+stage. No execution override, allowance, deadline, work-limit or recovery-counter
+field belongs in this request.
 
 `basis` has exactly `record_sha256`, `run_id`, `receipt`, `checkpoint`. Copy the
 complete current `stage_basis`, including nulls; `receipt` is a journal sequence
@@ -330,6 +337,14 @@ migration guidance. Preserve old records and installed revisions. Reconcile
 previous ownership and uncertain effects before version-2 continuation; a
 migration refusal must be resolved without rewriting historical evidence.
 
+Historical protocol-2 category runs remain discoverable, inspectable, stoppable
+and eligible for cold recovery when their schema-2 routing snapshot and evidence
+still validate. Resume them only with a newly classified schema-2 nested
+tier/effort route and a current schema-3 menu digest. Preserve their original
+category bytes and meaning; never map a category retroactively to a tier. The
+routing reference's compatibility table distinguishes
+config, dispatch-request and run representations and the operator action for each.
+
 For a new v2 start over an unfinished v1 run, add optional top-level `migration`:
 `{"run_id": "OLD-RUN-UUID", "summary": "Observed reconciliation of prior effects", "evidence": ["docs/reconciliation.md"]}`.
 The old current run must be explicitly stopped and its ownership settled.
@@ -344,10 +359,11 @@ explicit stop, but a new objective needs no migration attestation.
 ## Harness support and its limits
 
 Both adapters execute selected stages across the local lifecycle. Configured
-model, effort and backend permission profiles are passed exactly: no substitution, no fallback model, no
+model, requested effort and harness permission profiles are passed exactly: no substitution, no fallback model, no
 implicit broadening, and each stage agent is a fresh session.
 
-**Historical harness observations (not WM-11 qualification).**
+**Historical harness observations, 2026-09-16 through 2026-09-17 (not current
+model suitability qualification).**
 
 **Codex returns need a sandbox that permits the control connection.** Two
 supplied Codex settings have completed the bridge return:
@@ -366,20 +382,20 @@ lost supervisor or a checkpoint problem, and no result reaches the runner. That
 classification is covered by a bridge test, not by a runner trial under plain
 `workspace-write`. Any different setting requires an operator profile within supplied authority.
 
-**Reported-model verification differs by backend.** Claude's stream-JSON `init`
-event exposes the session model, so a mismatch between the served and the
-requested model stops continuation for caller resolution. `codex exec` exposes no
-model anywhere in its event stream, so that guard is inoperative for Codex: a
-Codex run cannot detect that the harness served a different model than requested.
-No substitute signal exists — do not infer one from tool output or prose. Record
-the requested Codex model as supplied but unverified, and keep that an explicit
-unavailable observation in the checkpoint's execution observations.
+**Served-setting verification follows exposed telemetry.** Both adapters retain
+model and effort when their event streams expose them. Any exposed mismatch with
+the requested model or effort makes the execution fail after retaining its
+observation. Missing telemetry is unknown, not confirmation, and does not itself
+fail execution. In the 2026-09-16 Codex 0.154.0 probe, `codex exec` exposed no
+served model; preserve that as a dated observation rather than a permanent
+backend guarantee. Claude's retained probe exposed its session model. Do not
+infer either setting from tool output or prose when the harness event omits it.
 
 **Ambient harness configuration is a supplied execution setting, not a default.**
 A probed Claude session still loaded ambient MCP servers and ran ambient hooks
 even though the supplied tool settings were narrow: `--tools` restricts built-in
 tools only. Narrowing that surface is possible — `restricted`, `strict_mcp_config`
-and `setting_sources` are explicit permission settings an operator backend profile can carry — but
+and `setting_sources` are explicit permission settings an operator harness profile can carry — but
 the method never adds one on the caller's behalf, because that would silently
 change a supplied configuration, and never removes one, because that would
 broaden access. Therefore:

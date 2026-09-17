@@ -98,10 +98,11 @@ Implement or resume one selected unit using the applicable upstream execution
 skill. Pass required outcomes and supplied constraints separately from current
 design choices into worker and review briefs.
 
-Coordinate economically. Apply [work preparation](../weforge-superpowers/references/preparation.md)
-to reuse or prepare ready assignments, or record why direct stronger implementation
-is simpler. Dispatch prepared implementation with its local discretion and
-escalation conditions, then inspect the returned source and evidence. Record which
+Coordinate proportionately. Apply [work preparation](../weforge-superpowers/references/preparation.md)
+to reuse or prepare ready assignments, or record why direct implementation with
+the unresolved judgment retained is simpler. Dispatch prepared implementation
+with its local discretion and escalation conditions, then inspect the returned
+source and evidence. Record which
 [assessment](../weforge-superpowers/references/assessment.md) boundaries apply
 and why, commission them at those points and when a consequential assumption
 fails, and route specific findings as repairs. Respond to gaps, failed assumptions
@@ -167,8 +168,9 @@ gate or mandatory per-task architecture document.
 
 When an upstream practice or the caller requires a delegated worker, use the
 shared [configured routing interface](../weforge-superpowers/references/routing.md).
-Run `weforge-run menu --json`, select the closest entry by the task's principal
-purpose and its returned guidance, record a short classification reason, then
+Run `weforge-run menu --json`, classify the prepared task by its remaining
+decision latitude, choose effort independently, record the boundary and depth
+rationale, then
 run `weforge-run dispatch --request REQUEST.json`. If this practice already runs
 under a prepared runtime invocation, pass that invocation with `--invocation` so
 the runner retains worker ownership, stop handling and process observation. Do not
@@ -177,9 +179,9 @@ launcher for ordinary delegation in this integration.
 
 Carry Superpowers' role, task sizing, context, review and escalation guidance in
 the brief. Supply absolute context and required-skill paths plus the execution
-restrictions already supplied for either possible backend. Configured backend
-profiles provide permissions; each supplied restriction key must match or fail,
-without broadening or translation. For an installed Codex plugin skill, use the
+restrictions already supplied for either possible backend. Configured harness
+profiles provide permissions; each supplied restriction key and value must match
+exactly or fail, without broadening or translation. For an installed Codex plugin skill, use the
 `codex-worker` compatibility resolver to obtain the absolute `SKILL.md` path for
 the dispatch request. The lifecycle adapters own backend-specific process and
 event handling. The controller can work directly where the selected practice

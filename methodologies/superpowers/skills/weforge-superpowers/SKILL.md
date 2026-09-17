@@ -63,16 +63,21 @@ the selected practice directly; implementation may use `orchestrate UNIT`.
 
 When this integration delegates work, every selected or composed practice uses
 the shared [configured routing interface](references/routing.md). Read the
-operator's menu, choose the closest entry from its guidance by the assignment's
-principal purpose, record the reason and dispatch the label with the brief,
-context, required skills and supplied restrictions. Stages and ordinary workers
-share category routes and operator-owned backend permission profiles; each
-supplied restriction key must match its profile or fail. Method skills state
-purpose without embedding route labels, model choices or vendor launch commands.
+operator's schema-3 menu, classify the actual prepared mission by remaining
+decision latitude, choose `low`, `medium`, `high` or `xhigh` effort separately,
+and record the boundary and depth rationale. Dispatch the tier and effort with
+the brief, context, required skills, digest and supplied restrictions. Stages and
+ordinary workers share tier assignments and nonempty operator-owned harness
+permission profiles; each supplied restriction key and value must match its
+profile exactly or fail. Preparation can change a mission's tier by settling its
+approach. Ambiguous boundaries retain their rationale rather than a forced label.
+Method skills state purpose without embedding tiers, model choices or vendor
+launch commands; roles such as planner, implementer or assessor have no default
+route.
 The controller may work directly when no delegation is needed. Routing never
 widens authority, and a practice already under a managed invocation passes that
 invocation to dispatch instead of creating unowned work. Without a usable menu
-and backend profiles,
+and harness profiles,
 report the precise one-time operator setup prerequisite; never substitute another
 launcher. A delegated worker works under its caller's ownership: it does not
 enter or control the runtime, dispatch further workers or submit runtime

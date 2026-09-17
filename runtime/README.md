@@ -27,9 +27,11 @@ keep their immutable endpoint. Direct practices remain available independently.
   TASK.json [--invocation INVOCATION.json]` executes a routed ordinary worker.
 
 The [routing reference](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
-defines configuration version 2, category assignments, backend permission profiles,
-configuration digest validation and retained route evidence. Missing configuration
-is a one-time operator setup prerequisite. No model or permission fallback exists.
+defines schema-3 tier-to-harness/model assignments and nonempty harness permission
+profiles, schema-2 worker/stage selections, independent effort, configuration
+digest validation, retained route evidence and explicit legacy handling. Missing
+or legacy configuration is an operator setup/migration prerequisite for a fresh
+launch. No model, effort or permission fallback exists.
 
 ## Guarantees and limits
 
@@ -56,9 +58,20 @@ the new run and acknowledged through its checkpoint. Historical request and rece
 bytes remain unchanged. A fulfilled old run still needs explicit stop but no migration attestation for a
 new objective.
 
+Protocol-2 runs that retain the earlier unversioned category route remain
+discoverable, inspectable and stoppable, and their schema-2 config snapshots can
+still validate without consulting current config. Resume supplies a new nested
+`{schema_version: 2, tier, effort, reason, config_sha256}` route against a
+schema-3 menu. Historical category bytes are never mapped onto tiers. Config
+schemas 1 and 2 remain menu-readable for migration but cannot launch fresh work;
+worker request schema 1 is likewise refused. Operators explicitly assign all
+four tiers and preserve intended permission values exactly when preparing
+schema-3 configuration; placement never performs that migration implicitly.
+
 This is local Linux process ownership, not global writer control. Unregistered
-external writers and escaped native handles remain observation limits. Codex does
-not expose a served-model identity; reported Claude model mismatches are failures.
+external writers and escaped native handles remain observation limits. Adapters
+retain any harness-exposed served model and effort. An exposed mismatch fails;
+missing telemetry remains unknown rather than confirming the requested setting.
 
 ## Checks
 

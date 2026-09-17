@@ -46,6 +46,46 @@ neither a case catalog nor a run quota justifies expansion. Record selection,
 omissions and limits: individual samples remain samples, not broad reliability
 evidence.
 
+## WM-15 mission-routing cases
+
+Use a disposable schema-3 config with exactly `schema_version`, `models` and
+nonempty `harness_permissions`; operator-selected model identifiers and profile
+values are trial inputs, not methodology defaults. Read the schema-3 menu, retain
+its exact bytes/digest, then use schema-2 worker requests and nested stage routes
+with `tier`, `effort`, `reason` and `config_sha256`. Do not edit installed config
+or infer tier assignments from an older category menu.
+
+Give fresh callers neutral briefs and ask them to explain remaining decision
+latitude and requested depth independently. Include:
+
+- a `specified` + `high` implementation whose defect, functions and lines are
+  supplied but whose two execution paths must preserve exact failure semantics;
+- an `established` + `high` mission whose accepted plan settles the approach but
+  leaves capability evidence and precise preflight failure shaping;
+- an open-framing mission with lower effort, so the observed choices do not form
+  an implicit diagonal ranking;
+- assessment against a supplied contract and assessment of the framing itself as
+  distinct missions, with no reviewer tier or model supplied in the prompt; and
+- an ambiguous tier boundary where the caller must retain the uncertainty in its
+  rationale instead of asserting a confident label.
+
+Across ordinary dispatch, managed dispatch and a supplied stage, inspect the
+schema-2 route evidence: tier, classification reason, harness/model, effort,
+permissions and restrictions, selected assignment/profile snapshots, config
+path/digest/version, and any exposed served model/effort. Missing telemetry stays
+unknown; an exposed mismatch must remain a retained failure. Change one tier's
+harness/model assignment only in a disposable config, reread the menu and show
+the new assignment reaches evidence without changing methodology. This is route
+resolution evidence, not a model-suitability or performance claim.
+
+Exercise migration separately: schema-1/2 configs remain menu-readable but
+refuse fresh launch; request schema 1 refuses dispatch; a historical protocol-2
+category run with its schema-2 snapshot remains inspectable/stoppable and resumes
+only through a fresh nested tier/effort route; protocol-1 execution stays retired.
+Compare retained bytes before and after. Never rewrite or reinterpret an old
+category, and verify every supplied restriction value remains identical—no
+profile relaxation or cross-harness translation is allowed.
+
 ## Reproduce the WM-5 cases
 
 Create small disposable Git repositories. In each, have `AGENTS.md` and

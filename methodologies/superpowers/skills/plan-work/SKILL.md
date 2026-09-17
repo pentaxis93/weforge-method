@@ -49,7 +49,9 @@ favorable judgment. Record in the plan which assessment boundaries apply and why
 Use [work preparation](../weforge-superpowers/references/preparation.md) for
 delegated discovery and to detail assignments whose dependencies already exist;
 leave later assignments to be prepared against current source during
-implementation.
+implementation. When delegation is used, classify the actual prepared mission's
+remaining decision latitude and reasoning effort independently; planning or
+implementation roles do not supply a route default.
 
 Validate planning claims by inspecting source and running existing checks. A minimal
 throwaway experiment is justified only to settle a specific unresolved technical

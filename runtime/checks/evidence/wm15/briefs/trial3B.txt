@@ -1,0 +1,57 @@
+ROLE
+You are a fresh coordinator classifying missions against a routing vocabulary. Classify only.
+Change no file, create no commit, run no test suite, dispatch no worker.
+
+READ FIRST
+1. /var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/routing.md
+   - read "The two selection axes" closely, including the effort table and the paragraph after it.
+2. Run exactly:
+   cd /var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization
+   WEFORGE_ROUTING_CONFIG=/tmp/claude-1000/-var-home-core-src--orca-worktrees-weforge-method-intelligence-optimization/d3045846-6f28-41d0-af45-9dd878c8411c/scratchpad/trial/candidate-B.json ./bin/weforge-run menu --json
+
+TASK
+For each mission give (a) tier: `specified`|`established`|`open`|`foundational`;
+(b) effort: `low`|`medium`|`high`|`xhigh`; (c) a rationale treating tier and effort as separate
+judgments. There is no answer key. Several sit near boundaries. If the reference does not
+decide a case, say so and name the rule you had to supply yourself.
+
+MISSIONS
+
+P1. "An accepted plan names the exact functions and lines to change, the failure mechanism to
+    reuse, and forbids any new status or artifact. Apply it. The change spans two execution
+    paths and must preserve exact failure and evidence semantics; a shallow pass would not
+    reveal a mistake."
+
+P2. "Nobody has decided how this subsystem should present partial failures to its callers.
+    Compare the two approaches we already have sketches for, pick one, and write down the
+    tradeoff you accepted. We do not need an implementation or a general policy."
+
+P3. "Here is a diff and six acceptance conditions agreed before the work started. For each
+    condition, decide whether the diff satisfies it and cite the deciding file and line.
+    Report any condition you cannot decide from the diff alone."
+
+P4. "Read those same six acceptance conditions against what the system actually does now, and
+    judge whether they test the right things at all - whether they would let a materially wrong
+    implementation pass. Recommend replacements if they are inadequate."
+
+P5. "Apply the attached list of 34 renames across the codebase. Every old and new name is
+    given. Three collide with existing identifiers in two modules; resolve those collisions
+    consistently with the naming convention stated in the same document, and make sure the
+    build and tests pass."
+
+P6. "Several teams keep asking, in different forms, when an agent's output disagrees with an
+    earlier approved document, which wins and who may change the other. Produce the rule that
+    settles this for every future case."
+
+P7. "Our error messages are inconsistent across three modules. Make them consistent. Nobody has
+    said what consistent means here, and the three modules have different callers with
+    different needs."
+
+OUTPUT
+One section per mission P1-P7 with `tier:`, `effort:`, `rationale:`. Then "Reproducibility
+check" answering:
+  - For each mission: did the reference DECIDE tier, or did you supply a rule? Quote the
+    sentence you relied on.
+  - For each mission: did the effort table plus the conversion paragraph decide effort between
+    adjacent values, or did you invent a scale? Be specific about P5 and P6.
+  - The menu digest you read and the harness/model assigned to `established`.

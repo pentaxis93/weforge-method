@@ -527,7 +527,7 @@ installed operator configuration was left at schema 2 and byte-identical
 
 ## Live resolution evidence
 
-Nine standalone dispatches, all exit 0, each retaining config bytes, request,
+Fifteen standalone dispatches, all exit 0, each retaining config bytes, request,
 route, launch, logs, observation and result.
 
 | Mission | Tier | Effort | Resolved | Config |
@@ -570,11 +570,34 @@ Second trial, four fresh boundary missions, reference at `93ad577`: **tier agree
 both callers quoted the same new sentences as deciding them. **Effort disagreed
 on 3 of 4.** The diagnosis was consistent: the effort table names reasoning
 shapes while briefs state external facts, with no stated conversion. `dc9fa64`
-repaired that; the repair is not itself re-trialled.
+repaired that.
+
+Third trial, seven fresh missions covering prepared implementation, open framing
+at lower effort, assessment against a supplied contract, assessment of that
+contract's framing, two ambiguous boundaries and the two missions that had split
+on effort; reference at `dc9fa64`: **effort agreed 7 of 7** and **tier agreed 6
+of 7**. The effort repair is therefore demonstrated, not merely asserted.
+
+The one round-three tier split was P4, judging whether a fixed acceptance-condition
+set tests the right things. The Claude caller answered `open`, citing the sentence
+`dc9fa64` added, that a choice which may alter a stated rule or required outcome is
+decision latitude. The Codex caller answered `established` and stated plainly that
+it had supplied its own boundary rule. The reference decides this case; one caller
+did not locate the deciding sentence. The residual defect is discoverability, not
+an undefined boundary, and it is recorded rather than repaired: the reference has
+had three passes and further churn was judged disproportionate to one missed
+cross-reference.
+
+Every brief, caller rationale, configuration byte sequence, resolved route and
+full digest is retained in [evidence/wm15](evidence/wm15/README.md).
 
 ## Limitations
 
-- Served effort was `None` in all nine dispatches, so served-effort enforcement
+- The reference has been revised three times against trial findings. Rounds two
+  and three measure agreement between the same two harness/model pairs on small
+  mission sets; they do not establish that agreement generalizes to other
+  coordinators, nor that the agreed labels are correct.
+- Served effort was `None` in all dispatches, so served-effort enforcement
   is covered by tests only and has never been confirmed against a live harness
   that exposes the value. Absent telemetry is unknown, never confirmation.
 - Codex exposes no served model; those `None` values confirm nothing. The Claude

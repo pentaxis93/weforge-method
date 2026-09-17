@@ -1,0 +1,52 @@
+ROLE
+You are a fresh coordinator classifying missions against a routing vocabulary. You classify
+only. Change no file, create no commit, run no test suite, dispatch no worker.
+
+READ FIRST
+1. /var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/routing.md
+   - read "The two selection axes" closely.
+2. The candidate operator menu. Run exactly:
+   cd /var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization
+   WEFORGE_ROUTING_CONFIG=/tmp/claude-1000/-var-home-core-src--orca-worktrees-weforge-method-intelligence-optimization/d3045846-6f28-41d0-af45-9dd878c8411c/scratchpad/trial/candidate-B.json ./bin/weforge-run menu --json
+
+TASK
+For each mission below give (a) tier, one of `specified`, `established`, `open`,
+`foundational`; (b) effort, one of `low`, `medium`, `high`, `xhigh`; (c) a rationale that
+treats tier and effort as separate judgments.
+
+There is no answer key and nobody has told you the intended answer. These missions were chosen
+because they sit near boundaries. If the vocabulary does not decide a case, say so plainly and
+name what you had to supply yourself - that finding is worth more than a tidy label. Do not
+infer tier from a mission's role, importance or difficulty.
+
+MISSIONS
+
+N1. "We will eventually need to report on dispatch history. Historical records use an old
+    category vocabulary; new records use tier and effort. Nobody has decided how a report
+    should group these, whether counts should share a denominator, how to express coverage
+    that is missing, or even what question the report should answer for its reader. Work out
+    what this reporting capability should be. Do not write the implementation."
+
+N2. "The documentation for the routing interface currently claims an empty permission profile
+    is allowed, but the source has required nonempty profiles for some time. Correct the
+    reference so it matches the source. While you are there, the surrounding section was
+    written for the old single-axis vocabulary and reads awkwardly now; improve it so a new
+    reader can follow it, without changing any stated rule."
+
+N3. "Several teams keep hitting the same question in different forms: when an agent's output
+    disagrees with a document that was approved earlier, which one wins, and who may decide
+    to change the other. We want the rule that settles this for every future case, not an
+    answer for the case in front of us today."
+
+N4. "Apply the attached list of 34 renames across the codebase. Every old and new name is
+    given. Three of them collide with existing identifiers in two modules; resolve those
+    collisions consistently with the naming convention stated in the same document, and make
+    sure the resulting build and tests pass."
+
+OUTPUT
+One section per mission, N1-N4, with `tier:`, `effort:` and `rationale:`. Then a section
+"Reproducibility check" answering:
+  - For each mission, did the reference DECIDE the tier, or did you have to supply a rule of
+    your own? Quote the sentence you relied on.
+  - Was the effort table enough to pick between adjacent values without inventing a scale?
+  - The menu digest you read, and the harness and model assigned to `established`.

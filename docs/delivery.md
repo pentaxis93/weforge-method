@@ -116,7 +116,12 @@ fields and operational limitations.
    resolver path, and run the installed command (for example `inspect`) with no
    source checkout on the load path. Record requested models as supplied and
    served models only where the harness exposes them. Already running sessions
-   are not evidence.
+   are not evidence. From a revision containing configured routing, also run
+   `weforge-run menu --json` in each: the operator-owned routing configuration
+   is a delivery prerequisite that placement neither creates nor edits. Without
+   it, delivery can still complete, but record routed delegation as blocked on
+   operator configuration: a remaining qualification limit, not a qualified
+   route and not a failed fresh-session check.
 7. Qualify the installed lifecycle as described in
    [installed lifecycle qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7).
 8. Record source acceptance, consumer pin/integration, installed distribution

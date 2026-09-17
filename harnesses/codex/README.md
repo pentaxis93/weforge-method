@@ -1,14 +1,17 @@
 # Codex harness adapter
 
 This package owns Codex worker launching and Codex-specific compatibility
-behavior for WeForge Method. Methodology integrations request a worker through
-the [`codex-worker`](skills/codex-worker/SKILL.md) capability; they continue to
-own role selection, model choice, workflow and review policy.
+behavior for WeForge Method. Methodology integrations read `weforge-run menu
+--json` and use `weforge-run dispatch --request REQUEST.json`; the
+[configured-routing reference](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
+defines that shared boundary. The [`codex-worker`](skills/codex-worker/SKILL.md)
+capability retains the installed-plugin path resolver used to build a routed
+worker's effective brief. Methodology still owns role, workflow and review.
 
-Install the manifest's skills in both Claude and Codex profiles. A controller in
-either harness may need the adapter when its native subagent API cannot select
-the requested OpenAI model. Native subagents remain preferred and do not use the
-external-worker workaround.
+Install the manifest's skills in both Claude and Codex profiles. Ordinary
+delegation goes through the shared menu/dispatch interface; callers do not choose
+between a native subagent and a vendor command or supply an independent model
+override.
 
 Active compatibility behavior and its retirement test are recorded in
 [`workarounds/plugin-skills-in-exec.md`](workarounds/plugin-skills-in-exec.md).
@@ -19,14 +22,16 @@ Run the package's [checks](checks/README.md) before delivery.
 [`lifecycle.py`](lifecycle.py) is this package's adapter for the
 [`weforge-run`](../../runtime/README.md) runner: how one fresh Codex coordinator
 is launched for a bounded advance, and what its event stream exposes. It
-implements `preflight(execution)`, `prepare(invocation)` and
-`observe(events, returncode)`. The runner owns supervision, limits, ownership
-and the four dispositions; the adapter decides nothing about method or
-development, and imports nothing from the method.
+implements `preflight(execution)`, `prepare(invocation)`,
+`preflight_worker(execution)`, `prepare_worker(...)`,
+`worker_response(events, output_dir)` and `observe(events, returncode)`. The
+runner/dispatcher owns supervision, limits and ownership; the adapter decides
+nothing about method or development, and imports nothing from the method.
 
 Every coordinator is a fresh `codex exec`. The prompt is supplied on stdin —
 never interpolated into a command — and the argv is an exec list, so paths with
-spaces need no quoting:
+spaces need no quoting. This describes adapter behavior, not a caller launch
+path; callers use `weforge-run dispatch`:
 
 ```text
 codex exec --model MODEL --config model_reasoning_effort="LEVEL" --cd WORKSPACE

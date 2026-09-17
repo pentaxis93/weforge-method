@@ -28,6 +28,28 @@ plan; the five cases did not all use isolated actors. Private reports and scratc
 fixtures are not installation dependencies. Current checks and remaining limits
 are recorded below and in the owning work record.
 
+## Configured worker routing (WM-10 deterministic source), 2026-09-17
+
+The deterministic Task 3 guidance and distribution checks cover the configured
+routing interface without using operator credentials or launching a model. The
+method check validated ten skills, 87 local links, five installed policy payload
+files, the Codex resolver behavior and all 15 declared runtime distribution
+files. The complete runtime suite passed 347 tests in 76.823 seconds.
+
+The declared distribution was copied with relative paths preserved to a fresh
+directory outside the checkout. With `PYTHONPATH` removed and a temporary
+`XDG_CONFIG_HOME`, its installed `bin/weforge-run menu --json` read a one-entry
+fixture configuration and returned the exact source path and digest. Its
+`dispatch --request` then selected an intentionally unknown fixture label,
+exited 2 and returned the structured `invalid-input` envelope with no artifacts;
+there was no backend launch or fallback to source-checkout imports.
+
+This evidence establishes only deterministic source, packaging, links and local
+fixture behavior. It does not establish live Codex or Claude worker execution,
+operator route quality, installed profile discovery, consumer placement,
+integration or delivery. The controller-owned live trials and final contribution
+review remain separate evidence.
+
 ## Revised workflow, 2026-09-15
 
 A fresh native context requested as Sol/high read the complete new integration and upstream

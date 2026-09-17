@@ -7,9 +7,10 @@ upstream nor changes its files.
 
 The declared installation set is [skills.json](skills.json). Consumers place
 each declared directory under `skills/` recursively in both harnesses from a
-pinned revision. Installed dependencies, including the shared advance
-reference, the runtime reference and its bridge, live inside declared skill
-directories; repository-only `references/` is not an installed dependency. The
+pinned revision. Installed dependencies, including the shared advance reference,
+the configured routing reference, the runtime reference and its bridge, live
+inside declared skill directories; repository-only `references/` is not an
+installed dependency. The
 declaration contains ten method skills, including standalone `documentation`.
 Babbie Ops uses its `vendor/weforge-method` Git submodule and `host method`,
 which places these skills with the runtime distribution (`host skills` places
@@ -160,12 +161,16 @@ with its prerequisite, without writing files or starting work. `/reshape` /
 `$reshape` remains independently available and is included in converge. See the
 [policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
 
-The invoking model coordinates. Native workers are preferred where available.
-Astra/high is the default for demanding creative work and broad review,
-Sol/high for ordinary implementation and scoped judgment, Terra/medium for
-fully specified mechanical transformations. Caller or project instructions can
-override these defaults. Check the runner's allowlist; never silently substitute
-an unavailable model. Host access and runtime limitations belong to the consumer.
+The invoking model coordinates and may work directly when delegation is not
+needed. For delegated work, read the operator's menu and select by the task's
+principal purpose, then dispatch the label through the shared interface; do not
+choose a native/vendor launcher or supply a separate model. The installed
+[configured-routing reference](skills/weforge-superpowers/references/routing.md)
+documents configuration, examples, request/result JSON, required skills,
+standalone and managed usage, and recovery. Its initial taxonomy is editable
+sample operator data, not method defaults. Supplied permissions and authority
+remain controlling, and no unavailable route is silently substituted. Host
+access and runtime limitations belong to the consumer.
 
 ## State and proportionality
 

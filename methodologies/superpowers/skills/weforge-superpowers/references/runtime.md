@@ -34,7 +34,8 @@ exist for this body, the checkout has no runtime participation for it and the
 explicit sequential path below applies unchanged.
 
 A live or unresolved runtime owner cannot be bypassed by working sequentially in
-an enabled checkout. Resolve ownership first.
+an enabled checkout. Resolve ownership first. A delegated worker is not such a
+bypass: it works under its caller's ownership and does not enter the runtime.
 
 ## Entry
 

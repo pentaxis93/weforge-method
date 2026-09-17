@@ -27,6 +27,36 @@ Source acceptance, integration, Babbie pin/tests, installed byte readback, repea
 placement, unrelated-state preservation and both fresh-session journeys must be
 recorded separately before claiming delivery.
 
+## Live trial and correction, 2026-09-17
+
+The operator supplied Codex `danger-full-access`/`approval: never` and Claude
+`permission_mode: bypassPermissions`. All five model routes were preserved;
+fresh Claude callers therefore still select Codex stages through the menu.
+Candidate trials use private fixture checkouts and candidate skill profiles,
+with only `$weforge-run REPORT-1` or `/weforge-run REPORT-1` as the user prompt.
+The accepted fixture includes historical completed planning and a local verified
+shipping target, but supplies no runtime request or request-authoring coaching.
+Initial setup attempts resolved an older installed command through login PATH
+and an older Claude user skill; these are setup failures, not qualified journeys.
+Separate `/var/tmp` checkouts, isolated skill profiles and an explicit candidate
+executable in fixture instructions remove those ambiguities before installation.
+
+The first Claude journey selected implementation, independent review and
+integration in separate calls. Its integration stage also shipped, despite a
+return condition of ready-for-delivery. That is a qualification failure: broad
+run authority cannot expand the supplied stage. Both adapter prompts now state
+that assignment/return condition bound execution and that unfinished later
+practices return `continue` to the caller. The Run skill also requires explicit
+stage boundaries. A fresh uncoached trial against this correction is required;
+this earlier delivered artifact is not acceptance evidence for the stage contract.
+
+The Codex journey was deliberately interrupted by killing only its invoking
+session while the first stage was active. Supervisor and stage survived, its
+registered independent worker finished, and the stage returned `continue`.
+A new session with only the same named invocation discovered that result and
+selected convergence without repeating implementation. Full endpoint/readback
+results belong to the owning record once complete.
+
 ---
 
 # Source-local lifecycle qualification

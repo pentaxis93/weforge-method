@@ -68,6 +68,9 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
    key must match its configured profile or fail. Invoke the selected practice
    directly in `entry.text` and include its readable skill/context files. An
    implementation stage may invoke `orchestrate UNIT` for worker coordination.
+   State the stage boundary in its return condition and exclusions, including
+   later practices that remain for the caller to select. Broad run authority
+   does not assign those later practices to this stage.
    Do not wrap stages in generic `orchestrate --once` that reselects the workflow.
 5. Write strict JSON in a task-owned private directory (`mktemp -d`). For first
    start use `{schema_version: 2, workspace, record, unit, authority, stage}`;

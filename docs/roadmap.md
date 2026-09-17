@@ -76,24 +76,24 @@ Codex resolver checks, 16 runtime distribution entries); whitespace checks passe
 Mechanical coverage and independent review do not substitute for fresh-session
 workflow acceptance.
 
-**Remaining prerequisite and exact next action.** WM-10's five operator model/
-effort assignments are configured and preserved. The new shared backend permission
-profiles have not been supplied. Historical worker settings (`workspace-write`,
-`never`, network disabled) differ from the historical managed coordinator's full
-access, so selecting one shared profile would invent an operator decision. The
-invoking session requested the exact intended profile(s); decision
-**Q-WM11-PROFILES** is pending.
-No installed configuration, WM-10 checkout/runtime, Babbie pin, shared integration
-ref or installation target was changed by this repair.
+**Permission decision resolved, 2026-09-17.** The operator supplied
+Codex full access (`sandbox: danger-full-access`, `approval: never`) and Claude
+`permission_mode: bypassPermissions`, matching their interactive settings.
+Q-WM11-PROFILES is resolved. The operator-owned configuration was atomically
+upgraded to schema 2 with those two backend profiles, preserving all five WM-10
+category/model/effort assignments and mode 0600. Its SHA-256 is
+`23e20868a5984dece84a9a44da6bd07ade77373b7682f79e5affab9975d35232`.
+Implementation checks and pre-installation sessions use an isolated identical
+configuration. All current categories still route to Codex; the Claude profile
+is available for an explicit future route change.
 
-After the operator supplies profiles, validate an isolated v2 configuration with
-those settings and perform the mandatory fresh Codex and Claude named-unit fixture
-journeys without request-authoring coaching. Resolve resulting defects before
-claiming acceptance. Then follow [delivery](delivery.md): serialize source
-integration, separately owned Babbie pin/tests and integration, installation,
-byte/mode readback, repeat placement, unrelated-state preservation and both fresh
-installed sessions. Source integration, consumer integration, installation and
-live workflow qualification remain unclaimed.
+**Exact next action.** Complete fresh Codex and Claude named-unit fixture
+journeys with candidate skills and runtime, without request-authoring coaching.
+Then follow [delivery](delivery.md): serialize source integration, separately
+owned Babbie pin/tests and integration, installation, byte/mode readback, repeat
+placement, unrelated-state preservation and fresh installed sessions. Source
+integration, consumer integration, installation and live workflow qualification
+remain unclaimed. The WM-10 checkout and runtime records remain untouched.
 
 ## Current selection: WM-10 — configured subagent routing, 2026-09-17
 

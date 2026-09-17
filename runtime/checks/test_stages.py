@@ -64,6 +64,26 @@ class StageTests(CheckoutCase):
         self.assertEqual(len([e for e in state.read_journal(run) if e['type']=='reservation']), 10)
         self.assertFalse(any(e['type']=='charge' or 'reserved_seconds' in e for e in state.read_journal(run)))
 
+    def test_active_narrow_endpoint_survives_resume_and_completed_history_does_not_narrow_new_run(self):
+        authority = {'request': 'Plan fixture only', 'endpoint': 'Reviewed implementation plan'}
+        code, result = self.start(authority=authority)
+        self.assertEqual(code, 0, result)
+        body = state.lookup_body(self.checkout, result['body'])
+        planning = state.Run(body, result['run_id'])
+        original = state.read_request(planning)
+        code, result = self.resume(result, [[{'do': 'submit', 'disposition': 'fulfilled'}]])
+        self.assertEqual(code, 0, result)
+        invocation = state.read_invocation(planning, result['receipt']['invocation_id'])
+        self.assertEqual(invocation.data()['authority']['endpoint'], authority['endpoint'])
+        self.assertEqual(state.read_request(planning), original)
+        code, shipping = self.start()
+        self.assertEqual(code, 0, shipping)
+        self.assertEqual(shipping['body'], result['body'])
+        self.assertNotEqual(shipping['run_id'], result['run_id'])
+        new_run = state.Run(body, shipping['run_id'])
+        self.assertEqual(state.read_request(new_run)['authority']['endpoint'], 'Verified fixture shipping')
+        self.assertEqual(state.read_request(planning), original)
+
     def test_failure_returns_without_internal_recovery(self):
         code, result = self.start([[{'do':'exit', 'code':1}]])
         self.assertEqual(code, 5, result)

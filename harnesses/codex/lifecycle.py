@@ -108,7 +108,16 @@ Prepared invocation: {path}
 Read that file before acting. It carries the run and invocation identities, the
 assignment, context, immutable authority, retained route evidence, the owning record, the
 absolute result path and the control socket the result is submitted on. This is
-a fresh session: never resume, continue or fork an earlier conversation."""
+a fresh session: never resume, continue or fork an earlier conversation.
+
+Execute only the supplied assignment and stop at its return_condition. The run's
+immutable authority describes the overall permitted endpoint; it does not assign
+later practices to this stage. Do not proceed from implementation to integration,
+or from integration to shipping, unless this supplied stage explicitly includes
+that work. Return control to the invoking coordinator when the stage is complete:
+submit `continue` if the overall endpoint remains unfinished. Only use `fulfilled`
+when the run endpoint itself is verified within the supplied stage. Never select
+or launch the next stage yourself."""
 
 
 def resolve_installed_skill(plugin: str, skill: str) -> str:

@@ -18,6 +18,305 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
+### Current advance
+Invocation: wm15-20260917T193011Z-db7d
+Checkpoint: wm15-20260917T193011Z-db7d-04
+Predecessor: wm15-20260917T193011Z-db7d-03
+Phase: returned
+Workspace/body: /var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization / weforge-method
+Objective context: accepted [mission routing design](designs/mission-routing.md) and
+  [intelligence-optimization design](designs/intelligence-optimization.md); selected unit
+  [WM-15](#selected-unit-wm-15--mission-routing) with its [plan](plans/WM-15.md). Supplied
+  `/orchestrate WM-15` is selected-unit implementation, so this invocation's endpoint is
+  implemented-with-checks-and-substantive-review; it grants no integration or delivery
+  authority. The objective endpoint, verified shipping, is unchanged and remains later.
+  The caller's initial Codex-only/`gpt-5.6-sol`-ceiling note was withdrawn mid-invocation and
+  a Claude caller was explicitly permitted; checkpoints -01 and -02 retain that history.
+Assignment: WM-15; implement plan Tasks 1-4; exclude WM-13 reporting, WM-14 harness support,
+  automatic optimization, Radicle integration and delivery. Satisfied.
+Observation: base `94b9cb4`, head `2cbdd42`. Local and Radicle-tracking main remain `e8ba0b6`;
+  neither WM-12 nor WM-15 is integrated and no delivery target was read back. Nine commits:
+  `33c80fd` shared tier/effort resolution with historical reads; `fa9f9fc` adapter capability
+  tables; `d5d0525` served-effort enforcement on both worker paths; `601c30b`, `93ad577`,
+  `dc9fa64` methodology guidance and its two trial-driven repairs; `eee5c6d` legacy
+  retained-evidence regressions; `6baadf1`, `6ddc656`, `2cbdd42` retained trial evidence.
+  Controller-verified independently at each head, not taken from worker reports: the runtime
+  suite went 301 to 330 tests, passing; `methodologies/superpowers/checks/check.py` unchanged
+  at 10 skill definitions, 110 local links, seven policy payloads, Codex resolver checks and
+  16 runtime distribution files; `git diff --check` clean. Pre-existing uncommitted edits to
+  both designs are retained untouched; the WM-15 plan is now reconciled and committed.
+Execution observations: this invocation only; no runtime run was started. Fifteen standalone
+  dispatches settled, all exit 0 with no harness errors. Live two-axis evidence: holding
+  effort at `high` and varying tier resolved gpt-5.6-luna, gpt-5.6-terra and gpt-5.6-sol;
+  holding tier at `established` and varying effort `high` to `xhigh` resolved the same model
+  at different depth; holding mission, tier and effort fixed while changing only the operator
+  config moved execution from codex gpt-5.6-terra to claude claude-opus-5 with no methodology
+  edit. Codex exposed no served model, which is unknown and not confirmation; Claude exposed
+  `claude-opus-5` matching exactly; served effort was never exposed by either harness. No
+  conflicting coordinator or worker handle was supplied or observed; no `weforge` participation
+  directory exists in this worktree's Git directory; global writer visibility is unavailable,
+  which establishes no exclusion.
+Decisions: none outstanding. Q-WM15-CLAUDE-CALLER was resolved by the caller. Operator tier
+  assignments were supplied as an all-Codex ladder and used in a disposable config. The caller
+  also authorized migrating the installed operator configuration to schema 3; the controller
+  performed it, observed that the installed runner is a delivered placement at `de70c2cc`
+  which cannot parse schema 3, restored the installed file byte-identically (digest
+  `23e20868...` reconfirmed) and reported that the authorizing premise was wrong. Installed
+  runner and installed configuration remain a matched schema-2 pair; migrating them together
+  is delivery work. Controller architectural decisions: the served-effort asymmetry Task 2
+  surfaced was authorized as a required completion rather than deferred; the effort-translation
+  mechanism the plan permitted was not built because no supported model needed a different
+  spelling; the third round-three tier boundary was recorded rather than repaired after three
+  documentation passes.
+Continuation: fulfilled for this invocation's implementation endpoint. Next action
+  `/converge WM-15` (Codex `$converge WM-15`) for review-to-integration. Implementation
+  establishes neither integration nor delivery, and no Babbie change was made or tested.
+  WM-12's remaining live trials and final review follow, using the settled routing interface.
+Evidence: plans/WM-15.md; ../runtime/checks/qualification.md;
+  ../runtime/checks/evidence/wm15/README.md; commits 94b9cb4..2cbdd42
+Checkpoint complete: wm15-20260917T193011Z-db7d-04
+
+## WM-15 implementation checkpoint, 2026-09-17
+
+**Request and endpoint.** `/orchestrate WM-15` selected-unit implementation, using
+[the plan](plans/WM-15.md). The endpoint is implemented with passing checks and
+substantive independent review. Integration, delivery, installed configuration
+changes and Babbie work are outside it and are not claimed. The objective endpoint,
+verified shipping, is unchanged and remains later.
+
+**Result.** Base `94b9cb4`, head `2cbdd42`, nine commits. `33c80fd` replaces the
+single `category` route with independent `tier` and `effort` across one shared
+resolver for ordinary workers, managed workers and supplied stages, and separates
+historical evidence reading from fresh-launch eligibility. `fa9f9fc` adds
+evidence-backed per-model effort capability tables to both adapters, refusing
+unqualified pairs before spawn. `d5d0525` extends served-effort enforcement to both
+worker dispatch paths, closing an asymmetry with the stage path. `601c30b`,
+`93ad577` and `dc9fa64` teach the interface and repair what trials found.
+`eee5c6d` adds the legacy retained-evidence regressions. `6baadf1`, `6ddc656` and
+`2cbdd42` retain the trial evidence.
+
+**Verification.** The runtime suite went 301 to 330 tests, passing on an independent
+controller run at each head. The method check is unchanged: 10 skill definitions,
+110 local links, seven policy payloads, Codex resolver checks, 16 runtime
+distribution files. `git diff --check` is clean. No new distribution file was needed.
+
+**Live demonstration.** Fifteen standalone dispatches settled at exit 0. Holding
+effort at `high` and varying tier resolved three different models; holding tier at
+`established` and varying effort `high` to `xhigh` resolved the same model at
+different depth, so effort never changes the assignment; holding mission, tier and
+effort fixed while changing only the operator configuration moved execution from
+codex `gpt-5.6-terra` to claude `claude-opus-5`, across harnesses, with no
+methodology edit. Retained route evidence carries the fourteen specified fields.
+
+**Trials and review.** Three fresh two-caller rounds, Codex and Claude, classified
+real briefs with no answer key. Round one agreed 4 of 5 and exposed a collapsed
+`open`/`foundational` discriminator; round two agreed on tier 4 of 4 but on effort
+only 1 of 4; round three, after repair, agreed on effort 7 of 7 and on tier 6 of 7.
+Both documentation repairs were driven by trial disagreement rather than author
+judgment. Four independent assessment passes ran; the first two returned
+do-not-accept with blockers that were repaired, and the final pass judged all four
+acceptance conditions met and the unit acceptable as implemented work. Evidence and
+digests: [qualification](../runtime/checks/qualification.md) and
+[evidence/wm15](../runtime/checks/evidence/wm15/README.md).
+
+**Limits and residuals.** Served effort was never exposed by either harness, so that
+enforcement rests on tests, not live observation. Codex exposes no served model;
+those nulls confirm nothing. The Claude capability table qualifies only
+`claude-opus-5` at `high`. One round-three tier boundary still split, where the
+reference decides the case but a caller did not locate the deciding sentence;
+recorded rather than repaired after three documentation passes. Raw worker
+transcripts, about 7.0 MB, are deliberately not retained. Trial agreement between
+two harness/model pairs on small mission sets does not establish that agreement
+generalizes, nor that the agreed labels are correct.
+
+**Installed state.** The installed operator configuration remains schema 2 and
+byte-identical, matched to the installed runtime placement `de70c2cc`, which cannot
+parse schema 3. A migration attempted during this invocation under caller
+authorization was reverted when that premise proved wrong. Migrating configuration
+and runtime together is delivery work.
+
+**Next action.** `/converge WM-15` (Codex `$converge WM-15`). WM-12's remaining live
+trials and final review follow, using the settled routing interface.
+
+## WM-15 planning checkpoint, 2026-09-17
+
+**Request and return condition.** Standalone `$plan-work WM-15`: prepare an
+implementation-ready plan and reconcile related handoffs. Planning is fulfilled;
+implementation, installed configuration changes, integration and delivery remain
+incomplete. The [WM-15 plan](plans/WM-15.md) carries the accepted selection,
+constraints, authority, migration decisions and acceptance mapping.
+
+**Source and ownership.** HEAD remains `94b9cb4`; WM-11 import `4ed2b4d` and
+WM-12 Tasks 1–2 are present. Local and Radicle-tracking main are `e8ba0b6`.
+Pre-existing scope edits in this record, both designs and WM-12 plan were retained.
+No known conflicting writer handle was supplied or observed; no worktree Git
+`weforge` participation directory was found. Global writer visibility is unavailable.
+No active objective invocation was created. Historical integration/delivery receipts
+are retained without new target readback.
+
+**Decisions.** Use config schema 3 with four `models` tier assignments and
+`harness_permissions`; worker requests use schema 2 with independent `tier` and
+`effort`. Version the nested stage route, preserving runtime protocol 2 and its
+ownership/receipt machinery. Keep the internal execution `backend` key as an
+explicit adapter boundary. Legacy category snapshots remain valid historical
+records; fresh category launches are refused. A protocol-2 run can continue with
+an explicitly selected mission stage while preserving endpoint, restrictions,
+identity and prior evidence. No automatic config or evidence conversion is planned.
+Adapter-local capability validation must reject unqualified model/effort pairs;
+implementation will establish support from actual CLI/source or authoritative
+capability evidence. No model support or ranking is asserted by this plan.
+
+**Reconciliation and review.** WM-12 Task 3 now names the settled request shapes
+and independent selection axes, preserving all six acceptance conditions and its
+prepared/direct comparison. WM-13 and WM-14 stay deferred. Author self-review
+covered requirements, interfaces, failure paths, historical recovery, simpler
+alternatives and acceptance mapping. No consequential intent decision remains.
+Operator model assignments and capability qualification gate dependent live trials.
+Close source reading covered dispatch/stage resolution, protocol validators,
+adapter settings and existing fixture tests; delivery/distribution and affected
+skill call sites were surveyed. Prose review removed stale active planning handoffs;
+historical checkpoints retain their dated evidence. No independent reader review,
+model trial, Babbie check or installed readback was performed.
+
+**Verification.** Existing method check passed: 10 skill definitions, 110 local
+links, seven policy payloads, Codex resolver checks and 16 runtime distribution
+files. Existing runtime suite passed: 301 tests in 52.555 seconds. These baseline
+checks establish neither the planned behavior nor model suitability. Planning
+changed documentation only; no planned implementation or new tests were executed.
+Changed local links and whitespace were checked before the final handoff.
+
+**Next action (satisfied 2026-09-17).** That `/orchestrate WM-15` invocation
+implemented Tasks 1–4; see the
+[implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17). The
+current next action is `/converge WM-15` (Codex `$converge WM-15`).
+
+## Mission routing scope checkpoint, 2026-09-17
+
+**Request and return condition.** The caller's subsequent `$scope` selects the
+next useful implementation from the accepted mission-routing direction. This is
+standalone selection, ending at a planning handoff. Accepted intelligence-design
+outcomes and constraints carry forward. Implementation, operator configuration
+changes, integration and delivery are outside this invocation.
+
+**Reconciliation.** Clean starting HEAD `94b9cb4` contains the accepted routing
+design, WM-11 import `4ed2b4d` and WM-12 Tasks 1–2 (`cb07d6d`, `78ec528`). Local
+and Radicle-tracking main both resolve to `e8ba0b6`; WM-12 is not integrated there.
+WM-11's recorded delivery remains historical evidence, not fresh target readback.
+Source inspection confirms `runtime/dispatch.py` selects a category with fixed
+model/effort, `runtime/stages.py` validates that same selection and retained route,
+and both harness adapters consume the resolved execution settings. Thus the new
+two-axis contract requires a coherent dispatch/stage/adapter/methodology change,
+not vocabulary edits alone. Existing ownership, restrictions and evidence must
+survive the migration. No conflicting writer handle was supplied or observed;
+the worktree Git directory has no `weforge` participation directory. Global writer
+visibility is unavailable; this checkpoint claims no runtime exclusion.
+
+**Written synthesis review.** Q-ROUTING-WRITTEN-REVIEW is satisfied as a scope
+self-review of fidelity to the recorded accepted decisions: four semantic tiers,
+independent effort, operator-owned model assignments, harness terminology and no
+automatic strongest-model preference for review. No design intent needs reopening.
+This is not independent review, fresh-reader testing or capability qualification.
+
+### Selected unit WM-15 — mission routing
+
+**Consumer and useful result.** A Codex or Claude coordinator can choose the
+remaining decision latitude and reasoning effort of an actual assignment
+independently, then execute it as an ordinary worker or a managed stage using
+operator-selected harness/model assignments and preserved execution restrictions.
+The operator can reassign a tier without editing methodology or changing effort
+for every mission. This is independently useful before WM-12's remaining trials.
+
+**Boundary and dependencies.** Build on WM-10/WM-11's shared execution boundary
+and retain WM-12's preparation/assessment practices. Keep operator configuration,
+selection/menu and request contracts, stage and worker resolution, adapter effort
+validation, evidence, migration guidance, affected skills and distribution together.
+Separate schema-only or guidance-only changes cannot demonstrate the result.
+Exact field names, versioning and compatibility mechanics are planning choices;
+no second dispatcher or generic migration framework is required. Reuse existing
+permission profiles, lifecycle and tests. Babbie's established delivery procedure
+remains the eventual target; any necessary consumer change belongs with delivery
+of this result, with its own tests and separately recorded authority/evidence.
+
+**Requirements.** Use `specified`, `established`, `open`, `foundational` for
+remaining decision latitude and independently selected `low`, `medium`, `high`,
+`xhigh` for effort. One operator-owned configuration maps the four tiers to
+harness/model pairs, retaining permission configuration. Do not introduce role
+defaults, role adjustment rules or sixteen-cell assignments. Brief and rationale
+classify the mission; preparation may change its remaining latitude. Assessment
+quality and independence do not imply a privileged tier or a model ranking.
+
+Share resolution across standalone workers, managed workers and supplied stages.
+Adapters translate supported effort spellings and explicitly reject unsupported
+selections without fallback. Preserve supplied restrictions, permission matching,
+ownership, stop/recovery and immutable execution evidence. Retain requested tier,
+effort, resolved harness/model and configuration identity; distinguish requested
+from exposed served settings. Keep old category evidence interpretable without
+silently mapping it into tiers. Existing configuration must receive explicit
+migration handling; planning must identify what remains readable/executable and
+how prior run evidence stays inspectable before changing schemas.
+
+**Concrete demonstration and acceptance.** On a small useful fixture assignment,
+a fresh coordinator reads the configured choices and dispatches a prepared mission
+with supplied approach and independently high effort. A second mission uses open
+framing with lower effort. Demonstrate the selection reaching the adapter and
+retained evidence, then reassign a tier in a disposable operator config and show
+that resolution changes without methodology edits. These are classification
+examples, not required model mappings or universal suitability claims.
+
+1. Focused deterministic checks show both axes are independent, operator
+   reassignment works, stale config/invalid selections fail explicitly, and
+   unsupported harness/model effort is not silently substituted.
+2. Ordinary and managed worker dispatch and managed stages resolve consistently;
+   existing restriction, ownership, stop and recovery behavior remains covered.
+   Migration checks preserve historical evidence and establish explicit handling
+   of old config/request/run representations without permission broadening.
+3. Fresh caller trials in Codex and Claude inspect actual classification rationale
+   and execution evidence for prepared implementation and distinct assessment
+   missions, including ambiguous tier boundaries. Use proportionate assignments
+   and existing fixtures, not a full tier/model/effort matrix. Record requested
+   and observed settings and limitations. Assess suitability rather than presume
+   stronger models improve review; model choices require operator configuration.
+4. Method checks, affected links/distribution checks and relevant existing runtime
+   tests pass; substantive independent review covers the coherent change and
+   interactions. Any Babbie change requires its `tests/run`. Source verification
+   alone establishes neither installed delivery nor economic benefit.
+
+**Exclusions.** WM-13 reporting implementation, WM-14 additional harness/provider
+support, automatic optimization/model substitution, benchmarks or dashboards,
+subscription savings promises, new outer coordination, unrelated runner repairs,
+and changes to installed configuration during selection/planning.
+
+**Other units and ordering.** WM-12 retains Tasks 1–2 and all six acceptance
+conditions. Its role-category guidance must be amended with WM-15; revise Task 3
+requests against the settled routing interface before live qualification. Preserve
+the preparation/direct comparison, substantive assessment and independent final
+review. WM-15 evidence can cover overlapping routing checks but cannot substitute
+for WM-12's end-to-end methodology demonstration. No need to redo valid work.
+
+WM-13 remains independently useful and deferred. Its future collection/report
+must distinguish historical categories from new tier/effort records, preserve
+counts/percentages and outcomes with an explicit recorded-dispatch denominator,
+and expose missing coverage. Never retroactively classify legacy records. Exact
+report grouping and schema handling belong in its selection/planning, not WM-15.
+WM-14 remains deferred pending a concrete provider/access choice; no new support
+or suitability claim follows from harness terminology.
+
+**Planning handoff (satisfied by the WM-15 plan).** The subsequent
+`$plan-work WM-15` settled minimal schema/migration mechanics, affected call sites
+and focused qualification, and amended WM-12 trials. That implementation is complete; the current next
+action is `/converge WM-15` (Codex `$converge WM-15`). Operator trial assignments
+were supplied and capability qualification was established during implementation.
+
+**Verification and return.** Close reading covered the routing design, relevant
+intelligence-design sections, WM-12 plan and shared dispatch contracts; delivery
+history and adapter interfaces were surveyed. Self-review reconciled the selection,
+unit table and design/plan handoffs, preserving historical evidence and its limits.
+Only planning documents changed. The method check passed (10 skill definitions,
+110 local links, seven policy payloads, Codex resolver checks and 16 runtime
+distribution files). Changed local link targets and whitespace checks passed.
+No live trial, independent review, installed readback or Babbie test is claimed by this
+selection checkpoint. Selection is fulfilled; WM-15 implementation completed later that day.
+
 ## Mission routing design checkpoint, 2026-09-17
 
 **Request and endpoint.** Brainstorm from the supplied routing briefing. The caller
@@ -51,10 +350,10 @@ participation directory was found. Global writer visibility is unavailable.
 Only design and checkpoint documentation changes are made. No model trials,
 provider capability qualification or Babbie changes are part of this brainstorm.
 
-**Next action / Q-ROUTING-WRITTEN-REVIEW.** Review the written synthesis for faithful
-capture of the accepted decisions. Then use scope to select the routing revision
-and reconcile WM-12 trials and WM-13 reporting. Unit identity, exact schema and
-migration mechanics remain selection/planning work; accepted decisions need no
+**Historical handoff / Q-ROUTING-WRITTEN-REVIEW.** The subsequent scope invocation
+above checked the synthesis against the recorded accepted decisions and selected
+WM-15. No new caller approval or independent reader review is inferred. Exact
+schema and migration mechanics remain planning work; accepted decisions need no
 repeated approval. Design self-review checked consistency, scope and unsupported
 capability claims. The method check passed (10 skills, 110 local links, 7 policy
 payloads and 16 runtime distribution files); document links and whitespace were
@@ -172,12 +471,13 @@ before implementation touching those shared contracts.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10 routing; reconcile WM-11 stage/coordination contracts | Tasks 1–2 implemented; live trials and final review pending; routing revision design under written review | [WM-12 plan](plans/WM-12.md); selection below |
-| WM-13 | An operator can read counts and percentages of recorded dispatched work by historical category, with outcomes and honest coverage | WM-10 evidence; reconcile WM-11 shared stage/worker dispatch coverage | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
+| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10 routing; reconcile WM-11 stage/coordination contracts | Tasks 1–2 implemented; Task 3 requests amended; execute after WM-15; live trials and final review pending | [WM-12 plan](plans/WM-12.md); selection below |
+| WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
+| WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | implemented and independently accepted at `2cbdd42`, 330 runtime tests; not integrated, not delivered; installed config/runtime stay a matched schema-2 pair until delivery migrates both | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
 
-WM-12 comes first because preparation and stronger assessment establish the
-intended work discipline using existing backends. Provider expansion alone cannot
+The original selection put WM-12 first because preparation and stronger assessment
+establish the intended work discipline using existing backends. Provider expansion alone cannot
 demonstrate that outcome. Reporting is independently useful and can be selected
 separately; it is not a prerequisite to method qualification. Collection and its
 readable report belong together in WM-13. Stage routing added by WM-11 must be

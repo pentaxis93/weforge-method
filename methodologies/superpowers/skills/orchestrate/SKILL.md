@@ -96,7 +96,16 @@ Honor a planning-only or earlier endpoint before implementation, applying
 
 Implement or resume one selected unit using the applicable upstream execution
 skill. Pass required outcomes and supplied constraints separately from current
-design choices into worker and review briefs. Validate changed behavior and
+design choices into worker and review briefs.
+
+Coordinate economically. Apply [work preparation](../weforge-superpowers/references/preparation.md)
+to reuse or prepare ready assignments, or record why direct stronger implementation
+is simpler. Dispatch prepared implementation with its local discretion and
+escalation conditions, then inspect the returned source and evidence. Record which
+[assessment](../weforge-superpowers/references/assessment.md) boundaries apply
+and why, commission them at those points and when a consequential assumption
+fails, and route specific findings as repairs. Respond to gaps, failed assumptions
+and changed intent as preparation's failure table directs. Validate changed behavior and
 concrete risks using the policy's proportionality rules. Preserve the authoritative
 record and linked plans when upstream removes a disposable task workspace.
 A worker's completion report is input to the controller's verification of the
@@ -128,8 +137,11 @@ implementation evidence. Apply [plan-work's planning-feedback rule](../plan-work
 before added work is assigned or implemented. Before commissioning implementation
 or verification, challenge unnecessary machinery in the plan, worker proposal or
 review finding, even within scope. Explicitly consider a materially simpler
-sufficient approach; use existing briefs and findings to record consequential
-choices, without a new stage or artifact. Keep the assignment and
+sufficient approach. The controller need not supply that judgment itself: it
+commissions [assessment](../weforge-superpowers/references/assessment.md) where
+consequential judgment is required and remains responsible for acting on the
+findings within authority. Use existing briefs and findings to record
+consequential choices, without a new stage or artifact. Keep the assignment and
 return condition bounded. Recurring repairs, duplicated platform protections and
 awkward dependencies prompt examination of their cause before more compensating
 work. Successful implementation and review reports do not end that responsibility.

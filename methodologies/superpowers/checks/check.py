@@ -41,7 +41,8 @@ def main():
             links += 1
     print(f"Validated {len(names)} skill definitions and {links} local links")
     policy = ROOT / "skills/weforge-superpowers"
-    payload = ("SKILL.md", "references/advance-state.md", "references/routing.md",
+    payload = ("SKILL.md", "references/advance-state.md", "references/assessment.md",
+               "references/preparation.md", "references/routing.md",
                "references/runtime.md", "references/runtime_bridge.py")
     for relative in payload:
         assert (policy / relative).exists(), f"missing declared payload file {relative}"

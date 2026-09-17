@@ -98,6 +98,9 @@ duplicated code and mandatory code blocks. A plan is not ready if it adds
 unnecessary complexity, even within the selected scope. Before commissioning
 implementation or verification, consider a materially simpler sufficient approach
 and justify retained machinery against required outcomes and concrete risks.
+Shared [work preparation](references/preparation.md) and
+[solution assessment](references/assessment.md) supply readiness, failure
+responses, assessment criteria and boundaries to every composing practice.
 Validation targets changed behavior and concrete risks, reusing existing coverage;
 new harnesses and release matrices need justification against this outcome.
 Suitable inspection or focused manual checks can verify reversible changes;

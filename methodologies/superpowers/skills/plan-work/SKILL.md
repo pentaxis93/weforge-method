@@ -43,11 +43,20 @@ Consider a materially simpler sufficient approach before settling the plan.
 Remove unnecessary abstractions, machinery and verification even when they fit
 the selected scope; retain complexity only for a concrete requirement or risk.
 
+Commission [assessment](../weforge-superpowers/references/assessment.md) of a
+consequential approach before settling it; do not rely on the planner's own
+favorable judgment. Record in the plan which assessment boundaries apply and why.
+Use [work preparation](../weforge-superpowers/references/preparation.md) for
+delegated discovery and to detail assignments whose dependencies already exist;
+leave later assignments to be prepared against current source during
+implementation.
+
 Validate planning claims by inspecting source and running existing checks. A minimal
 throwaway experiment is justified only to settle a specific unresolved technical
 question the plan cannot otherwise answer. Drafting or running the planned
 implementation or its new tests, including in a scratch copy, is implementation
-and waits for the implementation stage within the supplied endpoint.
+and waits for the implementation stage within the supplied endpoint. Preparation
+during planning gathers context and exposes decisions under the same boundary.
 
 Select checks from changed behavior and concrete risks. Reuse
 coverage; add regression tests where they establish behavior. A missing-module import

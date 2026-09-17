@@ -147,8 +147,29 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
             return EXIT_INVALID
     if args.command == "dispatch":
         from . import dispatch as routing_dispatch
+        invocation = None
+        if args.invocation is not None:
+            try:
+                invocation, _body, _run = _invocation_context(args.invocation)
+            except Failure as exc:
+                emit(routing_dispatch.envelope(
+                    exc.result, str(exc), exc.next_action,
+                    execution=routing_dispatch._empty_execution("managed")))
+                return exc.code
+            except state.CorruptRecord as exc:
+                emit(routing_dispatch.envelope(
+                    "unreadable-state", str(exc),
+                    "Preserve the operational directory for diagnosis; no runner command repairs "
+                    "committed records", execution=routing_dispatch._empty_execution("managed")))
+                return EXIT_UNRESOLVED
+            except state.StateError as exc:
+                emit(routing_dispatch.envelope(
+                    "unreadable-state", str(exc),
+                    "Check and preserve the operational path named in the reason",
+                    execution=routing_dispatch._empty_execution("managed")))
+                return EXIT_UNRESOLVED
         code, document = routing_dispatch.dispatch_file(
-            args.request, adapters, invocation=args.invocation)
+            args.request, adapters, invocation=invocation, launch=_worker_launch_request)
         emit(document)
         return code
     command = " ".join(filter(None, (args.command, getattr(args, "worker_command", None))))
@@ -489,6 +510,14 @@ def _answer(command: str, response: dict, result: str, **fields) -> int:
                   error=kind)
 
 
+def _worker_launch_request(invocation, request: dict) -> dict:
+    """Use the one existing worker-launch control exchange for every managed caller."""
+    data = invocation.data()
+    timeout = data["allowance"]["invocation_seconds"] + data["limits"]["grace_seconds"] + 30
+    return _ask(invocation, {"op": "worker-launch", "invocation_id": invocation.invocation_id,
+                             "request": request, "env": dict(os.environ)}, timeout)
+
+
 def _offline(body: state.Body, program: str, action):
     """Apply a handle change without a live supervisor, under the body lock."""
     with _owned(body, program):
@@ -510,11 +539,8 @@ def _worker(args, program: str) -> int:
             request = protocol.loads(_read_input(args.request, "--request"), "worker request")
         except protocol.ProtocolError as exc:
             raise invalid(str(exc), "Supply a version 1 worker request") from None
-        data = invocation.data()
-        timeout = data["allowance"]["invocation_seconds"] + data["limits"]["grace_seconds"] + 30
         try:
-            response = _ask(invocation, {"op": "worker-launch", "invocation_id": inv_id,
-                                         "request": request, "env": dict(os.environ)}, timeout)
+            response = _worker_launch_request(invocation, request)
         except control.Unreachable:
             raise Failure(EXIT_OWNERSHIP, "ownership-blocked",
                           f"no live supervisor holds invocation {inv_id}; managed workers launch "

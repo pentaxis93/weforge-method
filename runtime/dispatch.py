@@ -1,9 +1,8 @@
-"""Strict configured routing and one standalone delegated worker execution.
+"""Strict configured routing and one delegated worker execution.
 
 This module owns no objective run.  It snapshots one operator configuration,
-resolves one route, and uses the runner's gated process-group primitive for a
-single standalone child.  Managed dispatch is layered on this normalization in
-the follow-up implementation.
+resolves one route, and either uses the runner's gated process-group primitive
+for a standalone child or the active invocation's existing worker ownership.
 """
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ import threading
 import time
 from typing import Mapping
 
-from . import ownership, protocol, state, supervisor
+from . import control, ownership, protocol, state, supervisor
 
 MAX_INPUT = 16 * 1024 * 1024
 CONFIG_SNAPSHOT = "routing-config.json"
@@ -327,6 +326,12 @@ def _result_reason(ending: str, process: Mapping, errors: list, mismatch: str | 
             "Inspect retained artifacts and resolve the surviving or unobservable process group"
     if ending == "timeout":
         return 4, "stopped", "worker deadline expired", "Inspect the retained artifacts before retrying"
+    if ending == "stopped":
+        return 4, "stopped", "the managed invocation was stopped during worker execution", \
+            "Inspect the retained artifacts and invocation before deciding whether to resume"
+    if ending == "coordinator-ended":
+        return 4, "stopped", "the managed coordinator ended during worker execution", \
+            "Inspect the retained invocation and worker artifacts before retrying"
     if ending == "output-limit":
         return 4, "stopped", "worker output exceeded the per-stream limit", \
             "Inspect the bounded logs and reduce worker output before retrying"
@@ -345,6 +350,55 @@ def _result_reason(ending: str, process: Mapping, errors: list, mismatch: str | 
         return 5, "failed", errors[0], "Inspect the harness events and retained artifacts"
     return 0, "completed", "worker execution completed and returned a response", \
         "Evaluate the worker response against the task's return condition"
+
+
+def _normalize_worker(adapter, events: bytes, returncode: int | None, output_dir: str,
+                      execution: Mapping, initial_errors=()):
+    """Apply one adapter observation/response contract to either execution mode."""
+    leading_errors = list(initial_errors)
+    observation = supervisor.HarnessObservation(errors=("worker observation unavailable",))
+    try:
+        observation = adapter.observe(events, returncode)
+        if not isinstance(observation, supervisor.HarnessObservation):
+            raise supervisor.AdapterError("adapter.observe did not return HarnessObservation")
+    except Exception as exc:
+        leading_errors.append(f"worker observation failed: {exc}")
+    errors = leading_errors + list(observation.errors)
+    response = None
+    try:
+        response = adapter.worker_response(events, output_dir)
+        if not isinstance(response, str) or not response.strip():
+            raise supervisor.AdapterError("adapter returned an empty worker response")
+    except Exception as exc:
+        errors.append(f"worker response is unavailable: {exc}")
+    mismatch = None
+    if (observation.reported_model is not None
+            and observation.reported_model != execution["model"]):
+        mismatch = (f"worker reported model {observation.reported_model!r}, which does not match "
+                    f"the configured model {execution['model']!r}")
+    return observation, response, errors, mismatch
+
+
+def _write_evidence(artifacts: Mapping, route: Mapping, execution_result: Mapping,
+                    result: dict) -> tuple[int | None, dict]:
+    """Write the common observation and final envelope; return an override on failure."""
+    observation_doc = {"schema_version": 1, "route": dict(route),
+                       "execution": dict(execution_result)}
+    try:
+        state.write_immutable(artifacts["observation"], protocol.dumps(observation_doc))
+    except (OSError, state.StateError) as exc:
+        result = envelope("failed", f"worker evidence could not be completed: {exc}",
+                          "Preserve the artifact directory for diagnosis",
+                          response=result["response"], route=dict(route),
+                          execution=dict(execution_result), artifacts=dict(artifacts))
+    try:
+        state.replace_atomic(artifacts["result"], protocol.dumps(result))
+    except (OSError, state.StateError) as exc:
+        return 5, envelope("failed", f"final result could not be written atomically: {exc}",
+                           "Preserve the incomplete artifact directory for diagnosis",
+                           response=result["response"], route=dict(route),
+                           execution=dict(execution_result), artifacts=dict(artifacts))
+    return None, result
 
 
 def standalone(menu: Menu, request: Mapping, adapter, execution: Mapping,
@@ -416,30 +470,10 @@ def standalone(menu: Menu, request: Mapping, adapter, execution: Mapping,
         events = Path(artifacts["stdout"]).read_bytes()
     except OSError as exc:
         exception = exception or f"worker events could not be read: {exc}"
-    observation = supervisor.HarnessObservation(errors=("worker observation unavailable",))
-    try:
-        observation = adapter.observe(events, process["returncode"])
-        if not isinstance(observation, supervisor.HarnessObservation):
-            raise supervisor.AdapterError("adapter.observe did not return HarnessObservation")
-    except Exception as exc:
-        exception = exception or f"worker observation failed: {exc}"
-    response, response_error = None, None
-    try:
-        response = adapter.worker_response(events, request["output_dir"])
-        if not isinstance(response, str) or not response.strip():
-            raise supervisor.AdapterError("adapter returned an empty worker response")
-    except Exception as exc:
-        response_error = f"worker response is unavailable: {exc}"
-    errors = list(observation.errors)
-    if exception:
-        errors.insert(0, exception)
-    if response_error:
-        errors.append(response_error)
-    mismatch = None
-    if (observation.reported_model is not None
-            and observation.reported_model != execution["model"]):
-        mismatch = (f"worker reported model {observation.reported_model!r}, which does not match "
-                    f"the configured model {execution['model']!r}")
+    initial_errors = [exception] if exception else []
+    observation, response, errors, mismatch = _normalize_worker(
+        adapter, events, process["returncode"], request["output_dir"], execution,
+        initial_errors)
     code, status, reason, next_action = _result_reason(ending, process, errors, mismatch)
     execution_result = {
         "mode": "standalone", "exit_code": process["returncode"], "ending": ending,
@@ -455,33 +489,155 @@ def standalone(menu: Menu, request: Mapping, adapter, execution: Mapping,
         "harness_errors": errors, "interrupt_signal": interrupt_signal,
         "run_id": None, "invocation_id": None, "worker_id": None,
     }
-    observation_doc = {"schema_version": 1, "route": dict(route),
-                       "execution": execution_result}
-    try:
-        state.write_immutable(artifacts["observation"], protocol.dumps(observation_doc))
-    except (OSError, state.StateError) as exc:
-        code, status = 5, "failed"
-        reason = f"worker evidence could not be completed: {exc}"
-        next_action = "Preserve the artifact directory for diagnosis"
     result = envelope(status, reason, next_action, response=response, route=dict(route),
                       execution=execution_result, artifacts=artifacts)
-    try:
-        state.replace_atomic(artifacts["result"], protocol.dumps(result))
-    except (OSError, state.StateError) as exc:
-        return 5, envelope("failed", f"final result could not be written atomically: {exc}",
-                           "Preserve the incomplete artifact directory for diagnosis",
-                           response=response, route=dict(route), execution=execution_result,
-                           artifacts=artifacts)
+    override, result = _write_evidence(artifacts, route, execution_result, result)
+    if override is not None:
+        return override, result
+    if result["status"] == "failed":
+        code = 5
     return code, result
 
 
-def dispatch_file(path: str, adapters: Mapping, invocation: str | None = None,
+def _managed_execution(invocation) -> dict:
+    result = _empty_execution("managed")
+    result.update(run_id=invocation.run_id, invocation_id=invocation.invocation_id)
+    return result
+
+
+def _managed_failure(code: int, status: str, reason: str, next_action: str, *, route: Mapping,
+                     artifacts: Mapping, execution_result: Mapping) -> tuple[int, dict]:
+    result = envelope(status, reason, next_action, route=dict(route),
+                      execution=dict(execution_result), artifacts=dict(artifacts))
+    override, result = _write_evidence(artifacts, route, execution_result, result)
+    return (override if override is not None else code), result
+
+
+def _copy_managed_log(source, target: str, stream: str) -> tuple[bytes, str | None, str]:
+    """Read a bounded supervisor log and retain its source path when copying fails."""
+    if not isinstance(source, str) or not source:
+        return b"", f"managed {stream} log path is missing from the worker response", target
+    try:
+        data = Path(source).read_bytes()
+    except OSError as exc:
+        return b"", f"managed {stream} log {source} could not be read: {exc}", source
+    try:
+        state.write_immutable(target, data)
+    except (OSError, state.StateError, FileExistsError) as exc:
+        return data, f"managed {stream} log {source} could not be copied to {target}: {exc}", source
+    return data, None, target
+
+
+def managed(menu: Menu, request: Mapping, adapter, execution: Mapping, route: Mapping,
+            invocation, launch) -> tuple[int, dict]:
+    """Prepare and normalize one worker launched by an active runner invocation."""
+    execution_result = _managed_execution(invocation)
+    try:
+        preflight = getattr(adapter, "preflight_worker", None) or adapter.preflight
+        preflight(dict(execution))
+        spec = supervisor.check_spec(adapter.prepare_worker(
+            dict(execution), request["workspace"], request["brief"],
+            list(request["context_files"]), list(request["required_skills"]),
+            request["output_dir"]))
+        stdin = spec.stdin_bytes.decode("utf-8")
+    except (supervisor.AdapterError, UnicodeError, OSError, ValueError) as exc:
+        return 2, envelope("invalid-input", f"worker preflight failed: {exc}",
+                           "Correct the route or execution settings; no worker was launched",
+                           route=route, execution=execution_result)
+
+    artifact_paths = _artifacts(request["output_dir"])
+    try:
+        artifacts = _create_artifacts(menu, request, route)
+    except (OSError, state.StateError, FileExistsError) as exc:
+        return 2, envelope("invalid-input", f"artifact directory could not be created: {exc}",
+                           "Supply a new writable absolute output_dir", route=route,
+                           execution=execution_result,
+                           artifacts=(artifact_paths if os.path.lexists(request["output_dir"])
+                                      else {}))
+
+    worker_request = {"schema_version": 1, "argv": list(spec.argv),
+                      "cwd": request["workspace"], "stdin": stdin,
+                      "env": dict(spec.env), "seconds": request["seconds"]}
+    try:
+        state.write_immutable(artifacts["launch"], protocol.dumps({
+            "schema_version": 1, "mode": "managed", "run_id": invocation.run_id,
+            "invocation_id": invocation.invocation_id, "seconds": request["seconds"],
+        }))
+    except (OSError, state.StateError) as exc:
+        return _managed_failure(
+            5, "failed", f"managed launch evidence could not be written: {exc}",
+            "Preserve the artifact directory for diagnosis; no worker was launched",
+            route=route, artifacts=artifacts, execution_result=execution_result)
+
+    try:
+        response = launch(invocation, worker_request)
+    except control.Unreachable as exc:
+        return _managed_failure(
+            3, "ownership-blocked",
+            f"no live supervisor holds invocation {invocation.invocation_id}: {exc}",
+            "Inspect the invocation and run ownership; managed dispatch never falls back to "
+            "standalone execution", route=route, artifacts=artifacts,
+            execution_result=execution_result)
+    except control.ControlError as exc:
+        return _managed_failure(
+            5, "failed",
+            f"the supervisor of invocation {invocation.invocation_id} did not answer the worker "
+            f"launch: {exc}",
+            "The launch state is unknown; inspect the invocation, barriers and retained "
+            "artifacts before retrying", route=route, artifacts=artifacts,
+            execution_result=execution_result)
+
+    if not response.get("ok"):
+        kind = response.get("error")
+        code = 2 if kind in ("invalid", "association") else (5 if kind == "internal" else 3)
+        status = "invalid-input" if code == 2 else ("failed" if code == 5
+                                                    else "ownership-blocked")
+        return _managed_failure(
+            code, status, str(response.get("reason")),
+            "Correct the request or inspect the run's ownership; managed dispatch does not "
+            "retry or fall back", route=route, artifacts=artifacts,
+            execution_result=execution_result)
+
+    execution_result.update(
+        worker_id=response.get("worker"), ending=response.get("ending"),
+        exit_code=response.get("returncode"), group_state=response.get("group"),
+        group_detail="terminal process-group state reported by the owning supervisor",
+        signals=response.get("signals") or [], overflow=bool(response.get("overflow")))
+    events, stdout_error, stdout_path = _copy_managed_log(
+        response.get("stdout"), artifacts["stdout"], "stdout")
+    stderr, stderr_error, stderr_path = _copy_managed_log(
+        response.get("stderr"), artifacts["stderr"], "stderr")
+    artifacts["stdout"], artifacts["stderr"] = stdout_path, stderr_path
+    execution_result.update(stdout_bytes=len(events), stderr_bytes=len(stderr),
+                            overflow_stream=None)
+    log_errors = [error for error in (stdout_error, stderr_error) if error]
+    observation, worker_response, errors, mismatch = _normalize_worker(
+        adapter, events, execution_result["exit_code"], request["output_dir"], execution,
+        log_errors)
+    execution_result.update(
+        session_id=observation.session_id, reported_model=observation.reported_model,
+        observation_limits=[
+            "served model is known only when the harness exposes it",
+            "managed worker logs and terminal group state are reported by the owning supervisor",
+        ], harness_errors=errors, interrupt_signal=None)
+    process = {"group": execution_result["group_state"],
+               "detail": execution_result["group_detail"],
+               "returncode": execution_result["exit_code"]}
+    code, status, reason, next_action = _result_reason(
+        execution_result["ending"], process, errors, mismatch)
+    result = envelope(status, reason, next_action, response=worker_response, route=dict(route),
+                      execution=execution_result, artifacts=artifacts)
+    override, result = _write_evidence(artifacts, route, execution_result, result)
+    if override is not None:
+        return override, result
+    if result["status"] == "failed":
+        code = 5
+    return code, result
+
+
+def dispatch_file(path: str, adapters: Mapping, invocation=None, launch=None,
                   environ: Mapping[str, str] | None = None) -> tuple[int, dict]:
     mode = "managed" if invocation is not None else "standalone"
-    if invocation is not None:
-        return 2, envelope("invalid-input", "managed dispatch is not available in this source step",
-                           "Use standalone dispatch; managed dispatch is added by the follow-up task",
-                           execution=_empty_execution(mode))
     try:
         request = read_request(path)
         menu = read_menu(environ)
@@ -490,7 +646,16 @@ def dispatch_file(path: str, adapters: Mapping, invocation: str | None = None,
         if adapter is None:
             _fail(f"no {execution['backend']} adapter is installed")
     except (DispatchInput, protocol.ProtocolError) as exc:
+        empty = _empty_execution(mode)
+        if invocation is not None:
+            empty.update(run_id=invocation.run_id, invocation_id=invocation.invocation_id)
         return 2, envelope("invalid-input", str(exc),
                            "Correct the request/configuration; reread the menu before classifying",
-                           execution=_empty_execution(mode))
+                           execution=empty)
+    if invocation is not None:
+        if launch is None:
+            return 5, envelope("failed", "managed dispatch has no worker-launch client",
+                               "Preserve the request and invocation for diagnosis",
+                               route=route, execution=_managed_execution(invocation))
+        return managed(menu, request, adapter, execution, route, invocation, launch)
     return standalone(menu, request, adapter, execution, route)

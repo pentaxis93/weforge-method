@@ -154,6 +154,190 @@ consumer stage, not a verified planning claim.
 Return condition: fulfilled by the saved, read-back plan and this checkpoint.
 Next action: Codex `$orchestrate WM-10` or Claude `/orchestrate WM-10`.
 
+### WM-10 implementation checkpoint, 2026-09-17
+
+Stage: **implemented on `routing-layer`; not integrated or delivered.**
+Claude `/orchestrate WM-10` composed upstream subagent-driven development under
+the project policy, per this invocation's caller note restricting delegation to
+Codex Sol or cheaper: every implementer was Codex `gpt-5.6-sol`/high via
+external `codex exec` (native subagent dispatch cannot select Codex models);
+every task/re-review and the final whole-branch review used native Sonnet, the
+most capable model this session's cost note permits (Astra/Opus excluded per
+caller note and standing operator preference).
+
+**Contributions (implemented on `routing-layer`, not yet integrated).**
+
+| Commit | Content |
+|---|---|
+| `d7e330a` | `runtime/dispatch.py`, `weforge-run menu`/`dispatch` CLI, both lifecycle adapters' `prepare_worker`/`worker_response` (Claude's `preflight_worker` aliases `preflight`); worker prompts that keep delegated workers out of runtime control and further delegation; standalone execution via `supervisor.Gated`; `runtime/checks/test_dispatch.py` (new), `test_adapters.py` extended. |
+| `7095aac` | Managed dispatch through the existing, unchanged `worker-launch` control request; client pattern extracted as `_worker_launch_request`, shared by `weforge-run worker launch` and managed `dispatch`. No new control op, wire field, or ownership/barrier semantics. |
+| `0487b89` | New `methodologies/superpowers/skills/weforge-superpowers/references/routing.md`; retired orchestrate's hard-coded model-preference table and native-first/direct-launch guidance in favor of read-menu/dispatch-by-purpose; converge/reshape/codex-worker updated to the same interface; missing-configuration, model-alias, command-timeout and killed-dispatcher guidance; delivery's routing-configuration prerequisite; `runtime/dispatch.py` declared in `runtime/distribution.json`; method check extended with regression guards against reintroducing the old table or raw `codex exec` advice. |
+
+**Behavior.** The five accepted sample categories
+(`mechanical-execution`, `implementation-and-investigation`,
+`conceptual-design`, `review`, `communication`) live only in
+`references/routing.md` as editable operator data with clearly-fixture model
+names; no method skill embeds a label or model. `menu --json` validates one
+JSON config (`WEFORGE_ROUTING_CONFIG` if absolute, else
+`${XDG_CONFIG_HOME:-$HOME/.config}/weforge/routing.json`, never merged or
+workspace-searched) and returns it with its exact-byte SHA-256; `dispatch`
+re-reads and re-hashes the same file and refuses a stale digest before launch,
+with no automatic retry. Worker prompts (built by the adapters'
+`prepare_worker`) never carry `RUNTIME_BLOCK`, invocation-ownership or
+checkpoint/bridge-return instructions; Codex's worker-only acceptance of
+`workspace-write` with explicit `network_access: false` is a narrow, tested
+addition that leaves the coordinator-only rejection of that combination
+unchanged. Standalone execution reuses `supervisor.Gated`/`check_spec`/
+ownership's identity-checked cleanup for one child; managed execution converts
+the adapter's `LaunchSpec` into the existing `worker-launch` request and never
+registers the dispatcher as a coordinator or submits a second result. An
+invalid, stale, stopped or inaccessible invocation never falls back to
+standalone. The result envelope is one shape for both modes
+(`schema_version`, `status`, `reason`, `next_action`, `response`, `route`,
+`execution`, artifact paths); a reported-model mismatch or missing response
+fails even at process exit 0.
+
+**Review coverage.** Per-task native-Sonnet reviews: Task 1 spec ✅ with one
+Important (verbatim-duplicated `ClaudeAdapter.preflight`/`preflight_worker`),
+fixed and re-reviewed clean (native Haiku scoped re-review) in one fix round.
+Tasks 2 and 3 (deterministic portion): spec ✅, 0 Critical/Important, only
+deferred Minors (duplicated exit-code mapping between `dispatch.managed()`
+and `cli._answer()`; near-identical standalone/managed failure-path blocks,
+declined per the plan's anti-premature-abstraction guidance; managed results
+inherently cannot populate `group_members`/`overflow_stream`, since the
+unchanged `worker-launch` response doesn't expose them; cosmetic wording).
+Final native-Sonnet whole-branch review over `8d46a87..d65603c`: **ready to
+merge with fixes** — 1 Critical (this checkpoint was missing; the only record
+of the controller's live-CLI trial evidence lived in the git-ignored
+`.superpowers/sdd/WM-10/` scratch tree and would not have survived
+integration), 0 Important, 6 Minors all triaged as still fine to defer. This
+checkpoint is that fix.
+
+**Environment note.** Every implementer completed and fully tested its work,
+but `codex exec`'s own sandbox refused to write this linked worktree's real
+Git administrative directory (`.git/worktrees/routing-layer`, which lives
+outside the worktree tree) even with `sandbox_workspace_write.writable_roots`
+set to it, across three separate attempts; the controller's own shell can
+write that path freely. The controller inspected each fully-tested, unmodified
+diff before staging and committing it verbatim in every case; no diff content
+originated from the controller. `sandbox_workspace_write.network_access=true`
+was required in the same sandbox for `AF_UNIX` control-socket binds (an
+existing, unrelated runtime dependency) and resolved a false 70-failure/29-
+error signal in the first implementer's initial full-suite run.
+
+**Executed evidence.** Fresh on `d65603c`: method check
+(`Validated 1 Codex harness skill, 8 local links... 10 skill definitions and
+87 local links... 5 policy payload files... Codex harness package... 15
+declared runtime distribution files`) and the complete runtime suite, 347
+tests OK. A copied declared distribution (every `runtime/distribution.json`
+path, no source `PYTHONPATH`) ran `menu --json` and a validation-only
+`dispatch` (unknown category, exit 2, no artifact directory created)
+successfully outside the source tree. `git diff --check` clean; routing.md's
+five JSON examples all parse.
+
+The controller then personally ran a live trial against the real installed
+`codex` and `claude` CLIs (an explicit `WEFORGE_ROUTING_CONFIG` path was used
+throughout; the operator's actual `~/.config/weforge/` was never created or
+touched): a completed standalone dispatch through the Codex backend
+(`mechanical-execution`/`gpt-5.6-terra`, real `done.txt` written); a Claude
+dispatch configured with the alias `"haiku"` that completed the task but
+correctly failed dispatch (`status: "failed"`) because Claude's exposed
+resolved model, `claude-haiku-4-5-20251001`, didn't byte-match the
+configured alias — demonstrating the reported-model-mismatch requirement
+live, not only in a unit test; a config edit (changed both Claude entries to
+the exact resolved model string, added a sixth `wording-polish` category)
+after which the menu and digest changed while the earlier Codex dispatch's
+evidence remained on disk and inspectable; a stale-digest refusal (exit 2,
+no launch) against the pre-edit digest; a clean completed Claude dispatch
+with the exact model string; and an unavailable-model dispatch
+(`gpt-9.9-nonexistent-fixture`) that failed explicitly with the harness's own
+verbatim `400 invalid_request_error`, exit 5, and no silent substitution.
+The distilled account above is the maintained evidence; the session's
+untracked scratch narrative is not an installation or review dependency.
+
+**Ruling — managed-mode live trial scope.** Managed dispatch (`--invocation`)
+was not additionally exercised as a fresh live caller-harness run in this
+pass. Task 2's task review already verified managed dispatch end-to-end
+against a real detached supervisor, a real Unix control socket and real
+worker processes (bounded success with registered handle and terminal group
+evidence, stop during work, remaining-deadline bounding, stale invocation,
+refused socket, lost response, unreadable/uncopyable logs). Standing up a
+full `weforge-run start` objective run to re-demonstrate the same managed
+worker-launch mechanics from a caller's vantage point would not exercise a
+code path Task 2's tests don't already cover, and the plan calls for focused
+coverage rather than a compulsory full trial matrix. Cost if wrong: an
+undiscovered defect specific to the managed CLI wiring itself, as opposed to
+the underlying worker-launch mechanics, would surface on first real
+coordinator use rather than here. This residual risk carries forward
+unresolved; it is not a delivery blocker for source integration.
+
+**Unmet acceptance.** Babbie consumer changes (if any placement outcome
+requires them), installed distribution readback, idempotence, fresh
+Codex/Claude discovery from an installed profile, and installed live routing
+remain separate delivery-stage receipts per the plan; none was in scope for
+this implementation checkpoint.
+
+Orchestration's commit identities and review above refer to the pre-converge
+series `fd47071`, `b4ed34f`, `2a55438`, `d65603c`; the review evidence in this
+checkpoint applies to that content as mapped in the converge checkpoint below.
+
+### WM-10 converge checkpoint, 2026-09-17
+
+Stage: **prepared and accepted for integration; integration pending.** Claude
+`/converge WM-10` was invoked directly, setting this contribution's endpoint to
+verified integration (merge, local Radicle publication, merge readback and
+cleanup of safely integrated owned work); it grants no delivery authority.
+
+Preparation started from `routing-layer` at `ea32034` with target `main` at
+`74961be` (local and Radicle-tracking). The design, selection and plan commits
+`6faf255`, `2dfeaae`, `8d46a87` were kept unchanged because unowned WM-11 branch
+`run-workflow-repair` is based on `8d46a87`. The recovery ref
+`recovery/wm10-before-converge` preserves `ea32034`. Reshape folded the Task 1
+review fix into its commit with identical per-commit trees (`fd47071`+`b4ed34f`→
+`d952c62`, `2a55438`→`87794a8`, `d65603c`→`faab7e6`, `ea32034`→`92d4567`, all
+trees equal; final tree `828fa18`); repairs below were then folded into their
+owning commits, giving `d7e330a`, `7095aac`, `0487b89` and this record commit.
+
+Independent review: a native Opus reviewer (permitted by standing operator cost
+preference; Astra/Fable excluded) assessed `8d46a87..92d4567` against the
+selection, plan and design, tracing managed `dispatch --invocation` end to end
+through the unchanged `worker-launch` request. Verdict **ready with fixes**: no
+Critical; four Important findings, each verified in source and repaired —
+(1) delegation had no defined state without operator configuration: routing
+recovery, policy and delivery step 6 now block delegation explicitly with no
+substitute launcher; (2) the live-trial model-alias pitfall was undocumented:
+routing.md requires exact reported model strings and warns that a mismatch fails
+after side effects; (3) caller command timeouts could kill foreground dispatch:
+routing.md now requires a longer tool timeout or background execution reading
+`result.json`, with killed-dispatcher recovery; (4) worker prompts did not keep
+workers out of runtime control and further delegation: both adapters' worker
+preambles (with test assertions), the policy and `runtime.md` now say so. The
+exit-3 meaning was corrected to cover all supervisor launch refusals. A scoped
+re-review of the repair delta and its interactions returned **ready**; its three
+wording Minors (preamble "submit runtime checkpoints or results", `runtime.md`
+worker pointer, delivery limit wording) were applied as suggested. Declined with
+rationale: reducing retained artifacts/log copies (the plan retains them for
+route explainability after configuration edits) and the illustrative
+`group_detail` value. Still deferred: the earlier Minors listed above, and the
+`ownership-blocked` status label on non-ownership exit-3 refusals (distinguished
+by `reason`). Simplicity judgment: reuse of the launcher, `worker-launch` and
+process-group cleanup is the materially simplest sufficient approach.
+
+Checks on the repaired series: method check (10 skill definitions, 87 local
+links, 5 policy payload files, Codex resolver, 15 distribution files) and the
+full runtime suite (347 tests OK) passed before the minor wording repairs;
+`test_adapters`/`test_dispatch` (91 tests), the method check and
+`git diff --check` passed after them and at the first changed commit boundary.
+The fresh full integration run is recorded with integration.
+
+Residual risk carried forward: managed dispatch has not been trialed from a real
+coordinator; the first such use should cover command timeouts and worker
+behavior inside an enabled checkout. Operator routing configuration is still
+absent on this host, so installed delegation remains blocked until supplied.
+
+Next: publish a Radicle patch for `74961be..` this series, integrate into `main`
+and record the integration receipt.
+
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and
@@ -299,7 +483,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
-| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | planning ready; implementation not started | none for implementation planning; live trials need operator assignments | [Plan](plans/WM-10.md); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
+| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | implemented and accepted on `routing-layer` (`d7e330a..`), converge review ready; integration pending, not delivered | none for source integration; managed-mode fresh live caller trial and Babbie/installed delivery receipts remain | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

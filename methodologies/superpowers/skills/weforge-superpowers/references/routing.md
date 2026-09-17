@@ -113,6 +113,32 @@ operator data, never dispatcher branches or skill labels.
 }
 ```
 
+## Session, stage and worker selection
+
+Two selections are separate. The caller chooses the invoking session's backend,
+model and effort when launching it, using that harness's existing controls;
+dispatch cannot change a running session's model. An economical coordinating
+session is the intended default for routine coordination. Every stage and worker
+the session commissions is then selected from this menu by principal purpose:
+a Run implementation stage may coordinate workers through `orchestrate`, and both
+stages and workers share the same categories and profiles, with no second routing
+channel.
+
+The [preparation](preparation.md) and [assessment](assessment.md) practices need
+distinguishable guidance for:
+
+- discovery and preparation of context and assignments;
+- prepared implementation within settled decisions using ordinary judgment, which
+  is not transcription of prewritten code;
+- economical stage coordination; and
+- strong assessment of consequential approaches and coherent results.
+
+Operators express these by refining guidance or adding categories in their
+configuration; labels are not fixed and existing routes are not silently
+repurposed. When no current entry suits a required role, report that exact
+configuration need before the dependent work instead of choosing the nearest
+unsuitable route.
+
 These entries describe capabilities, not a ranking or one difficulty scale.
 Choose the closest entry from the task's main demand and record a short reason.
 For mixed work, select the principal demand rather than splitting work solely to

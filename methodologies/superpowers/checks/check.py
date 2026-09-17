@@ -73,7 +73,15 @@ def main():
     for name in ("weforge-superpowers/SKILL.md", "orchestrate/SKILL.md", "progress/SKILL.md"):
         assert "references/runtime.md" in (ROOT / "skills" / name).read_text(), \
             f"{name} must link the runtime reference for source discovery"
-    print(f"Validated {len(payload)} policy payload files and their runtime references")
+    composers = {"plan-work": ("preparation.md", "assessment.md"),
+                 "orchestrate": ("preparation.md", "assessment.md"),
+                 "reshape": ("assessment.md",), "converge": ("assessment.md",)}
+    for name, references in composers.items():
+        text = (ROOT / "skills" / name / "SKILL.md").read_text()
+        for reference in references:
+            assert f"weforge-superpowers/references/{reference}" in text, \
+                f"{name} must link the shared {reference} practice"
+    print(f"Validated {len(payload)} policy payload files and their shared references")
     harness = METHOD_ROOT / "harnesses/codex"
     harness_names = json.loads((harness / "skills.json").read_text())
     assert harness_names == ["codex-worker"]

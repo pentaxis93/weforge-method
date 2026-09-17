@@ -73,6 +73,31 @@ what is not integrated. Even when the objective eventually permits integration,
 that invocation does not repair or merge the discovered branch. It records the
 exact next authorized action and returns.
 
+## Prepared implementation with assessment
+
+TALLY-6 adds a `--json` output option with settled field names and error behavior.
+An economical coordinator launched by the caller reads the plan. The plan records
+one applicable assessment boundary before acceptance, because the output contract
+is already settled and the change follows the existing formatter pattern. A
+discovery worker maps the formatter, its tests and the CLI parser against the
+current head. The coordinator dispatches a ready brief with that guide, the
+contract and its rationale, leaving helper structure to the implementer, and
+names one invalidating discovery: a consumer parsing the plain output.
+
+The worker returns passing tests and a new formatter registry used by one format.
+The coordinator commissions assessment from the menu's assessment route rather
+than accepting the passing result. The assessor inspects the diff and finds the
+registry unjustified; the finding names the simpler function, preserved output
+and tests. A worker applies that repair, and the record keeps the finding, repair
+commit and checks. A fresh context resumes from the record without repeating the
+contract discussion, and converge obtains independent review of the repaired
+whole.
+
+Had the worker reported that a consumer parses plain output, the coordinator would
+pause the dependent work and commission judgment on the compatibility constraint
+rather than retrying. A one-line help correction would skip preparation and
+combine its assessment with converge's review.
+
 ## Saved decisions
 
 TALLY-3 needs an output-format choice that the accepted spec cannot settle. Save

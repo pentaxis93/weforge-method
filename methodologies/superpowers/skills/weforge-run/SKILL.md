@@ -59,7 +59,11 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
    decision participant, regardless of whether that participant is an agent.
 3. Read `weforge-run menu --json`, select the closest category by the stage's
    principal purpose and record a short reason plus the configuration digest.
-   Stages and workers share this menu and backend permission profiles. Missing
+   Stages and workers share this menu and backend permission profiles. Your own
+   model was chosen when the caller launched this session; routing cannot change
+   it. Commission [assessment](../weforge-superpowers/references/assessment.md)
+   through a stage or worker route rather than substituting your own judgment
+   where stronger judgment is required. Missing
    routes/profiles are a precise one-time operator setup prerequisite; do not
    guess settings, modify installed configuration or ask a per-run questionnaire.
 4. Prepare a concrete stage with `entry`, `assignment` (including its return

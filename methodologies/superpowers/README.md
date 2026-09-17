@@ -172,6 +172,14 @@ sample operator data, not method defaults. Supplied permissions and authority
 remain controlling, and no unavailable route is silently substituted. Host
 access and runtime limitations belong to the consumer.
 
+The caller chooses the coordinating session's model at launch; the menu selects
+only the stages and workers it commissions. Shared
+[work preparation](skills/weforge-superpowers/references/preparation.md) lets an
+economical coordinator dispatch ready assignments with ordinary local discretion,
+and shared [solution assessment](skills/weforge-superpowers/references/assessment.md)
+supplies the criteria and boundaries at which stronger judgment is commissioned.
+Plan-work, orchestrate, reshape and converge use both without new commands.
+
 ## State and proportionality
 
 Each coordinated body of work has one authoritative Git-tracked record, named

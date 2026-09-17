@@ -73,8 +73,11 @@ through its consumers and operational paths. Look beyond files already touched:
 repair an in-scope omission in another maintained file when the selected work
 needs that repair to be complete.
 
-Determine whether the result is correct, complete, clear, well-factored and as
-simple as its purpose permits. Add, remove, rewrite or restructure source and
+Judge the result with the shared [assessment criteria](../weforge-superpowers/references/assessment.md),
+including completeness against its purpose. Reshape acts on that judgment as a
+finishing practice: its repairs are authorship and still need independent
+acceptance. An assessment commissioned during implementation does not start this
+lifecycle. Add, remove, rewrite or restructure source and
 documentation when that improves the selected work. Resolve routine in-scope
 improvements, checks, documentation and authorized commits before handoff. A
 planning-only assignment ends with its plan, before those implementation effects.
@@ -82,10 +85,10 @@ Save the specific decision for changed intent or expanded scope; complete
 independent authorized preparation while dependent work remains unsettled.
 
 Inspect responsibility boundaries, state ownership, dependencies and failure
-recovery. A timer repeatedly repairing permissions, cleanup compensating for
-incorrect ownership, polling around native lifecycle support, duplicated
-protections, extra identities or stores, and operations that cannot change
-independently can reveal a mistaken constraint. Trace each consequential
+recovery across the whole selected work. For example, a timer repeatedly repairing
+permissions, cleanup compensating for incorrect ownership, polling around native
+lifecycle support, duplicated protections, extra identities or stores, and
+operations that cannot change independently can reveal a mistaken constraint. Trace each consequential
 mechanism to the invariant it preserves and the source of that requirement.
 Retain mechanisms justified by an actual constraint; improve or remove those
 that exist only to compensate for a weaker design. Passing tests and conformance

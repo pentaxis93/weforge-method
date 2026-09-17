@@ -92,9 +92,308 @@ checks passed. Focused reporting qualification is specified for later implementa
 The request authorizes this design addition and retains the endpoint before scope
 and planning.
 
-**Next action.** Use `scope` to select useful implementation outcomes from the
-accepted design and reconcile them with integrated WM-10. The brainstorming
-endpoint is fulfilled; no implementation unit has yet been selected.
+**Handoff.** The subsequent scope checkpoint below selects WM-12 from this
+accepted design and reconciles WM-10 and concurrent WM-11. The brainstorming
+endpoint is fulfilled; the planning checkpoint below now owns the current next action.
+
+## Intelligence optimization scope, 2026-09-17
+
+**Request and endpoint.** The caller's `$scope` advances the accepted
+[intelligence optimization design](designs/intelligence-optimization.md) to
+unit selection. This standalone assignment ends with a saved selection and
+planning handoff; it does not authorize implementation, integration or delivery.
+Accepted design decisions and the reporting amendment remain in force.
+
+**Reconciled baseline.** This worktree started clean at `66c9ecc`, based on
+`74961be`. Local and Radicle-tracking main are `0ab80f0`. Main's WM-10 record
+reports source integration, delivery of Method `1617f87` through Babbie `33d24e3`
+to both profiles, and subsequent operator routing qualification. Source inspection
+confirms shared standalone/managed dispatch, configurable categories, retained
+configuration/route/request/result evidence and Codex/Claude worker adapters.
+Its live probes establish execution, not model suitability or economic benefit.
+No fresh installed-target readback was performed here; those dated receipts
+retain their limits. The branch still lacks main's WM-10 implementation; planning
+must reconcile against the current source before choosing concrete edits.
+
+WM-11 is already owned by `run-workflow-repair`, inspected at `de70c2c`.
+Its accepted `docs/plans/WM-11.md` replaces automatic bounded advances with
+invoking-session coordination and one supplied stage per runtime call, using
+shared category routing for stages and workers. Its record reports source
+implemented and independently reviewed, with live acceptance and delivery pending.
+That accepted amendment governs overlapping execution assumptions: this work
+must not restore automatic continuation, execution quotas or an internal outer
+coordinator. WM-11 remains separate work; this invocation neither imports its
+changes nor claims it integrated or delivered. Reconcile its committed handoff
+before implementation touching those shared contracts.
+
+### Outcome decomposition
+
+| ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
+|---|---|---|---|---|
+| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10 routing; reconcile WM-11 stage/coordination contracts | technical plan complete; WM-11 final handoff obtained; baseline import next | [WM-12 plan](plans/WM-12.md); selection below |
+| WM-13 | An operator can read counts and percentages of recorded dispatched work by historical category, with outcomes and honest coverage | WM-10 evidence; reconcile WM-11 shared stage/worker dispatch coverage | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
+| WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
+
+WM-12 comes first because preparation and stronger assessment establish the
+intended work discipline using existing backends. Provider expansion alone cannot
+demonstrate that outcome. Reporting is independently useful and can be selected
+separately; it is not a prerequisite to method qualification. Collection and its
+readable report belong together in WM-13. Stage routing added by WM-11 must be
+considered when defining its report population; any activity outside collection
+must remain explicit. WM-14 retains GLM-5.3-Flash as a candidate, not an approved
+model, supported backend or demonstrated saving. These IDs add to WM-1–WM-11;
+they neither renumber nor change earlier units.
+
+### Selected unit WM-12 — prepared execution with strong assessment
+
+**Consumer and result.** A Codex or Claude coordinator can take a selected,
+accepted outcome through prepared implementation and independent acceptance
+assessment, preserving decisions across fresh contexts. An economical coordinator
+organizes the work; configured stronger judgment settles consequential approaches
+and evaluates the emerging whole. Both callers use the same methodology and
+configured execution boundary.
+
+**Boundary.** Keep reusable preparation, shared substantive assessment, their
+planning/orchestration/reshape/review integration, launch guidance, durable briefs
+and focused behavioral qualification together. Separate preparation or assessment
+text without a usable end-to-end path would be unused groundwork. Reuse current
+practices and source references; new skill names, packaging and representation
+remain planning choices. Include distribution declarations for any new payload.
+The established Babbie procedure remains the eventual delivery target; source
+qualification, integration and installed qualification are separate stages.
+
+**Requirements.** Carry the accepted design's readiness conditions: clear outcome
+and acceptance, settled consequential interfaces and failure behavior, rationale,
+source/context guide, local discretion and escalation conditions. Reuse decisions
+and refresh stale context. Preparation may be skipped when already sufficient or
+when stronger direct implementation is simpler. Commission strong assessment
+before consequential commitment, after a representative path where applicable,
+and before acceptance of the whole; scale or combine boundaries proportionately.
+Assess correctness, simplicity, consistency, maintainability and justified
+complexity. Keep acceptance review independent of authorship and repairs.
+
+Missing context prompts targeted discovery; failed assumptions prompt stronger
+judgment and revision of dependent work. Changes to accepted outcomes or binding
+constraints return to the decision participant. Preserve authority, execution
+restrictions, current runtime ownership and checkpoint contracts. Share assessment
+criteria across planning, orchestration, reshape and converge without making every
+assessment a finishing operation or every task require a separate approval.
+
+Explain initial invoking-session model selection and configured stage/worker
+selection separately, consistent with WM-11. Use existing Codex/Claude support
+and operator-owned routes; do not bake model names or fixed taxonomy into skills.
+The current five-route menu and its smoke checks do not establish prepared-worker
+readiness or strong-assessment suitability. Planning must specify the required
+roles and usable trial assignments, with operator configuration settled before
+live qualification. It need not choose or purchase an additional provider.
+
+**Concrete demonstration and acceptance.** On a small useful change with settled
+intent, a fresh coordinator prepares current-source context, dispatches ready
+implementation, obtains stronger assessment of actual source and evidence,
+executes warranted repairs, and leaves a result an independent assessor accepts.
+A second fresh context resumes from the maintained record without repeating
+settled design. Demonstrate the path in both caller harnesses using proportionate
+coverage, not a compulsory cross-product of all models and roles.
+
+1. A prepared worker makes ordinary local decisions and verifies useful behavior;
+   its brief does not prewrite the implementation or restrict repository access
+   beyond supplied permissions. A small already-ready change avoids needless
+   preparation; a novel case can use direct stronger implementation.
+2. Focused cases distinguish an information gap from an invalidated consequential
+   assumption. The coordinator repairs context or obtains judgment accordingly,
+   preserves independent authorized work, and does not blindly retry or take over.
+3. Strong assessment catches a passing but unnecessarily complicated solution and
+   produces a concrete improvement; a justified-complexity case preserves its
+   required machinery. Inspect actual decisions, source and repairs, not phrase
+   matches or favorable worker self-reports. Record applicable assessment boundaries
+   and independence of final acceptance.
+4. Fresh continuation carries rationale, remaining discretion, changed assumptions
+   and valid evidence without whole-conversation copying. Check both caller
+   entry paths and the current WM-11 ownership/authority interfaces; do not infer
+   runtime guarantees from methodology text.
+5. Record requested and exposed served settings, preparation, coordination,
+   implementation, assessment and repair effort on a small comparable alternative.
+   Report available consumption and elapsed evidence with its limits. Missing
+   subscription telemetry stays unknown; no percentage-saving threshold, universal
+   model ranking or economic benefit is presumed. WM-13 is not required for this
+   focused comparison.
+6. Run the method check, affected links/distribution checks and relevant existing
+   runtime tests if execution code changes. Obtain substantive independent review
+   of the coherent change and interactions. Babbie changes require its `tests/run`;
+   installed discovery/readback follow only at separately authorized delivery.
+
+**Exclusions.** WM-13 reporting, WM-14 provider support, automatic model selection,
+a dashboard or benchmark framework, unrelated runner repairs, a new scheduler,
+mandatory documents or launches per assignment, and speculative restructuring.
+Do not change installed routes or profiles during selection or planning. WM-11's
+separate accepted repair is a dependency to reconcile, not work to duplicate.
+
+**Planning handoff.** `$plan-work WM-12` (Claude `/plan-work WM-12`) should resolve
+current-main/WM-11 source integration, minimal shared preparation and assessment
+packaging, affected call sites and launch guidance, explicit assessment boundaries,
+trial roles and focused evidence. Apply plan-work's planning-feedback rule if
+source evidence changes the useful boundary; preserve these IDs and accepted
+outcomes. No detailed plans for WM-13 or WM-14 are commissioned here.
+
+**Observation and return.** No runtime participation directory exists in this
+worktree's Git directory. No conflicting writer handle for these selected files
+was supplied or observed; global writer visibility is unavailable. Concurrent
+WM-11 source and shared delivery targets are untouched. This selection is an
+inline standalone checkpoint, not a runtime invocation. Close reading covered the
+accepted design, scope/policy contracts, main's WM-10 receipts and dispatch boundary,
+and WM-11's accepted coordination change; older evidence and delivery material
+were surveyed. Provider feasibility, live model trials and installed state were
+not reassessed. Author self-review reconciled the selected scope and design
+handoff and swept those changed passages for stale status and unclear authority;
+it is not independent review or a fresh-reader trial.
+
+**Verification.** The method check passed: 10 definitions, 82 local links,
+four policy payloads, Codex harness/resolver checks and 14 runtime distribution
+files. `git diff --check` and all three newly introduced link/anchor targets
+passed. A broader document scan found three pre-existing references to missing
+`#wm-6-implementation-checkpoint-2026-09-16`; these historical navigation defects
+remain deferred to roadmap maintenance and do not block this selection's links.
+No runtime or Babbie tests were needed for these two planning-document changes.
+
+**Scope return:** selection fulfilled; the subsequent planning checkpoint below
+owns the current handoff. Implementation has not started.
+
+## WM-12 planning checkpoint, 2026-09-17
+
+**Request and endpoint.** `$plan-work WM-12` authorizes a standalone technical
+plan and durable handoff. The [plan](plans/WM-12.md) preserves the selected outcome,
+six acceptance conditions and exclusions; no implementation, integration, routing
+configuration change or delivery is performed by this assignment.
+
+**Source reconciliation.** This branch remains `66c9ecc`, with the pre-existing
+uncommitted selection and design edits preserved. Local and Radicle-tracking main
+remain `0ab80f0`. Close inspection covered the accepted design/selection, current
+main routing/planning contracts, and WM-11 candidate `de70c2c`'s orchestration,
+routing, dispatch request validation, finishing and caller contracts. Packaging,
+existing scenarios and delivery procedure were also inspected. WM-11's current
+working record reports final source review and a completed Codex fixture journey;
+Claude acceptance, source integration and delivery remain pending. Its dirty
+roadmap/delivery files and trial artifacts are concurrent work, left untouched.
+No fresh installed-target readback or WM-11 acceptance run was performed here.
+
+**Decisions.** Use two shared references inside the existing recursively installed
+policy skill for preparation and assessment; no additional catalog entries, brief
+schema, runtime engine or dispatch fields are needed. Plan-work and orchestrate
+compose preparation and boundary assessment; reshape and converge share criteria
+while retaining repair versus independent acceptance responsibilities. Existing
+brief/context paths carry decisions and current-source guides. The plan specifies
+initial-session versus stage/worker selection, failure behavior, task ordering and
+focused cross-harness qualification including a bounded comparable alternative.
+These are revisable mechanisms within accepted intent. Reporting and provider
+support remain WM-13 and WM-14; no selected boundary changed.
+
+**State and prerequisites.** Technical planning is complete; implementation is
+incomplete and overlapping edits remain gated on WM-11's completed committed
+handoff and reconciliation with settled main. Live trials additionally need suitable
+operator-approved economical implementation and stronger assessment routes; existing
+smoke results are insufficient. The plan specifies the required roles and trials
+without changing operator configuration. There is no unresolved design decision.
+
+**Conflict observations and verification.** No runtime participation directory
+exists for this worktree and no conflicting writer handle for these planning files
+was supplied or observed; global writer visibility is unavailable. This is inline
+standalone state, not an invented objective run. The roadmap is replaced from a
+checked read snapshot and read back. Author self-review checked all acceptance
+conditions, shared interfaces, retained complexity and handoff clarity; it is not
+independent review or a fresh-reader trial. Existing method checks passed (10
+skill definitions, 82 local links, four policy payload files, Codex resolver checks
+and 14 runtime distribution files). Changed planning links/anchors and whitespace
+checks passed. The previously recorded historical missing roadmap anchor is outside
+these edits. Runtime and Babbie suites, model trials and economic qualification
+were not run for this planning-only change.
+
+**Planning return:** the plan is complete. The reconciliation checkpoint below
+owns the current prerequisite status and next action; implementation has not started.
+
+## WM-11 handoff reconciliation for WM-12, 2026-09-17
+
+**Request and boundary.** The caller requested reconciliation of WM-11's completed
+handoff. Inspect and update WM-12's prerequisite evidence; do not implement WM-12
+or take over WM-11's publication, consumer integration or delivery.
+
+**Observed state.** Local Method main and the repair branch are
+`54e1f7974516f1e8e3962c1d123b7112cba9289e`. Its committed record reports successful
+Codex and Claude candidate journeys with durable implementation, convergence and
+shipping receipts. Compared with the planned `de70c2c` candidate, `54e1f79` changes
+only roadmap, delivery, WM-11 plan and qualification documentation. The skills,
+dispatch, protocol and harness contracts used by the WM-12 plan are unchanged.
+Source-level acceptance is complete according to that committed evidence; fresh
+candidate/model acceptance was not repeated by this reconciliation.
+
+A fresh `git ls-remote rad refs/heads/main` still returned `0ab80f0`; local main
+advancement therefore does not yet establish canonical publication. Babbie main
+is `33d24e3`, still pinning Method `1617f87`; the separate consumer candidate
+`f63c0a8` remains on `wm11-delivery`. The installed command resolves to
+`/var/lib/orca/.local/share/weforge-method/1617f87b97c4fd4a9aca919b39aea77f945cb737/bin/weforge-run`.
+Thus the completed delivery handoff is not yet supported by observed state.
+The WM-11 record still describes integration/delivery in progress, and no new
+completion/ownership-release checkpoint was found. Do not infer that a candidate
+fixture's shipping receipt proves installation of Method into both profiles.
+
+**Disposition.** Preserve the WM-12 plan unchanged in substance. Its WM-11 source
+assumptions are confirmed, but the completed-handoff prerequisite remains open.
+This branch stays at `66c9ecc` with its planning changes preserved; no merge or
+import of concurrent WM-11 work was performed. Main and repair tracked files were
+clean at observation; repair-local `.wm11/` artifacts remain untouched. This
+worktree has no runtime participation directory. No conflicting planning-file
+writer handle was supplied or observed; global writer visibility is unavailable.
+
+**Verification.** The method check on observed main `54e1f79` passed: 10 skill
+definitions, 86 local links, five policy payload files, Codex resolver checks and
+16 runtime distribution entries. The relevant source diff from `de70c2c` is empty.
+Planning link and whitespace checks passed. No runtime suite, Babbie suite,
+installation or fresh model trial was run; those existing receipts retain their
+recorded scope. The authoritative record was replaced from a checked snapshot
+and read back. This reconciles available evidence, not an unobserved delivery.
+
+**Reconciliation return:** the observation above preceded final delivery.
+The final handoff checkpoint below supersedes that pending status.
+
+## WM-11 final handoff obtained for WM-12, 2026-09-17
+
+The caller requested obtaining the final publication/delivery handoff before
+importing its baseline. That handoff is now committed at
+`e8ba0b6e65f5762777e9cee15a549d707f3aec93`, observed on local main, rad/main and
+fresh `git ls-remote rad refs/heads/main`. Its owning record's
+“WM-11 integration and placement receipts” checkpoint marks WM-11 shipped and
+qualified, with no remaining work for that unit. The repair checkout has no tracked
+changes; its retained `.wm11/` evidence is untouched. No separate explicit
+ownership-release declaration was found; the final completion checkpoint and
+settled trial receipts are the available handoff evidence. No conflicting handle
+for this branch's planning files was supplied or observed; no global exclusion
+claim is made.
+
+Source was integrated through patch `c093fcb` at `54e1f79`; later `e8ba0b6` adds
+final receipts. Babbie main and its canonical reference are `f63c0a8` (patch
+`6e9f75a`), pinning `de70c2c`. The installed command resolves to that revision.
+Retained readback records verify 35 distribution files and 18 skill files per
+harness, exact bytes/modes and repeat placement `changed: false`. The final record
+retains the integrated 301 runtime tests, 129 consumer tests, preservation checks
+and unchanged controller evidence. These suites and installation were not rerun
+by this handoff inspection.
+
+Fresh read-only discovery of installed runs `4c8dbec6-bb03-48ea-84fe-b374739f20db`
+(Codex caller) and `cd70a375-260f-4765-91e7-3de660bb63e1` (Claude caller) returned
+`fulfilled`, with no unsettled attempts or barriers. Both delivered fixture files
+were directly compared with `src/report.py` and match SHA-256
+`feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02`.
+Qualification remains limited to the recorded callers and current Codex execution
+routes; served Codex identity and live Claude-routed execution remain unproven.
+
+The diff `de70c2c..e8ba0b6` changes only four documentation/evidence files; WM-12's
+planned skills, dispatch and runtime interfaces are unchanged. The final handoff
+prerequisite is satisfied. This branch remains `66c9ecc`; no baseline import or
+WM-12 implementation occurred. The plan, selection and design handoffs are updated,
+with link/whitespace checks and atomic roadmap readback verified.
+
+**Next action:** import settled baseline `e8ba0b6` into this worktree while preserving
+its design, selection and WM-12 plan, then `$orchestrate WM-12`. Operator route
+suitability remains a separate prerequisite before live WM-12 qualification.
 
 ## Current objective: the unified WeForge Method design
 

@@ -29,10 +29,14 @@ maintainability and justified complexity. Existing workflow structure and accide
 usage patterns do not constrain the redesign. This request ends at architectural
 design review; it does not select an implementation unit or authorize delivery.
 
-**Artifact and state.** The [architectural draft](designs/intelligence-optimization.md)
-captures those decisions, their rationale, assessment boundaries and feedback.
-The written draft awaits review. Model assignments, additional provider support,
-concrete workflow changes and trial details remain subsequent selection/planning
+**Artifact and state.** The accepted [architectural design](designs/intelligence-optimization.md)
+captures those decisions, their rationale, assessment boundaries, feedback and
+component placement. The caller's subsequent “Agreed” accepts the mapping into
+WeForge's methodology, routing and execution layers. Work preparation and reusable
+strong assessment are shared methodology capabilities; economical coordination
+belongs in orchestrate; routing and harness adapters execute configured workers;
+the existing runner retains operational responsibilities. Exact skill packaging,
+model assignments, provider support and trial details remain selection/planning
 work. No quantitative savings or model suitability has been demonstrated.
 
 **Basis and verification.** Design work started on clean `intelligence-optimization`
@@ -53,12 +57,23 @@ This is documentation verification, not independent design review, a fresh-reade
 trial or behavioral/economic qualification. Existing delivery receipts are retained
 without fresh target verification.
 
-**Saved question Q-INTELLIGENCE-DESIGN.** Does the written architectural draft
-faithfully express the accepted design, or need revision? The discussion accepts
-the responsibilities; it does not establish review of their written expression.
-Further refinement is permitted. Unit selection and implementation depend on that
-review. Next action: review the linked draft; after acceptance, use `scope` to
-select useful outcomes and reconcile with WM-10's actual state.
+**Acceptance and reconciliation, 2026-09-17.** Q-INTELLIGENCE-DESIGN is resolved
+by the caller's acceptance of the design's component and workflow placement after
+the written draft and explanatory mapping. No repeated design approval is needed.
+The design now includes that mapping, shared assessment reused by reshape and
+converge, launch-time coordinator selection and the runtime/methodology boundary.
+Source reinspection found WM-10's dispatcher and method integration on its working
+branch. At this checkpoint local and Radicle-tracking `main` both point to
+`1617f87`; its owning record reports WM-10 integrated at `21e564c` through patch
+`76b3bc8`, not delivered. This branch retains its older implementation baseline;
+reconcile it with current main when selecting implementation. No live delivery
+verification was repeated. The method check and document link/whitespace checks
+pass for this documentation change; economic and behavioral trials remain future
+work.
+
+**Next action.** Use `scope` to select useful implementation outcomes from the
+accepted design and reconcile them with integrated WM-10. The brainstorming
+endpoint is fulfilled; no implementation unit has yet been selected.
 
 ## Current objective: the unified WeForge Method design
 

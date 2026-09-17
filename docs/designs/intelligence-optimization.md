@@ -1,7 +1,7 @@
 # Economical execution with strong design judgment
 
-Status: architectural draft, 2026-09-17. The responsibilities and boundaries
-below were accepted during brainstorming; this written expression awaits review.
+Status: accepted architectural design, 2026-09-17. The caller accepted the
+responsibilities, boundaries and their placement in the WeForge tool system.
 The [roadmap](../roadmap.md#intelligence-optimization-design-2026-09-17) owns its
 state and next action. No implementation unit or model assignment is selected.
 
@@ -17,7 +17,7 @@ Current usage patterns are accidental and do not determine this architecture.
 Existing workflow stages, skills and call relationships may be retained, adapted
 or redesigned. Evaluate them against these responsibilities after the design is
 accepted. The [unified design](weforge-method.md) describes the existing intended
-system; this draft proposes its evolution without changing installed behavior.
+system; this design specifies its evolution without changing installed behavior.
 
 The optimization target includes preparation, coordination, assessment, repairs
 and integration. A high percentage of code written by inexpensive models does
@@ -186,7 +186,7 @@ abstractions or unrelated refactoring.
 
 ## Relationship to routing and existing workflow
 
-WM-10's proposed routing boundary provides configurable categories and assignments,
+WM-10's routing boundary provides configurable categories and assignments,
 task briefs, explicit execution constraints and route evidence. Prepared
 implementation can use that boundary; discovery, assessment and communication
 retain their own principal demands. Methodology owns preparation and substantive
@@ -201,12 +201,79 @@ portable capability claims or a subscription purchase decision.
 Initial-session selection and support for an additional provider require explicit
 consideration during decomposition; WM-10's initial Codex/Claude dispatch alone
 does not establish either. Reconcile against WM-10's actual state at that time.
-Do not broaden concurrent WM-10 implementation through this design draft.
+This design does not retroactively expand WM-10's accepted implementation scope.
 
 Assess existing scope, planning, orchestration, preparation and review practices
 against these responsibilities. Retain sufficient mechanisms and redesign where
 needed. This specification neither requires a new orchestration engine nor
 requires the current stage structure to survive.
+
+### Component placement
+
+The methodology layer owns work preparation, substantive judgment and progression.
+WM-10 supplies configured worker dispatch beneath it; the runner supplies execution
+management. The agreed placement is:
+
+| Component | Home in WeForge Method | Responsibility |
+|---|---|---|
+| Economical coordinator | `orchestrate` | Bound routine coordination, delegate preparation and execution, commission consequential judgment, and carry decisions forward. |
+| Work preparation | Reusable practice under `methodologies/superpowers/skills/`, composed by `plan-work` and `orchestrate` | Commission discovery, assemble assignments and context, expose unsettled decisions, and consider whether preparation is economical. |
+| Strong solution assessment | Shared practice used by planning, orchestration, reshape and review | Assess correctness, elegance, consistency, maintainability and complexity; return actionable decisions and improvements. |
+| Prepared implementation workers | Existing implementation practices through WM-10 | Execute ready assignments with local discretion, verification and explicit escalation. |
+| Model assignment and worker execution | Operator routing configuration, dispatcher and harness adapters | Supply the prepared-implementation category and configured routes; support the selected inexpensive provider where needed. |
+| Decisions, briefs and evidence | Project roadmap, subordinate plans and work artifacts | Preserve relevant decisions and context across fresh coordinator, worker and assessment sessions. |
+
+Work preparation and reusable strong assessment are the two substantial new
+capabilities. Whether each is packaged as its own skill, and their exact names,
+remain implementation choices. Extract common assessment responsibilities from
+existing practices rather than maintain competing quality criteria.
+
+The existing `orchestrate` already assigns architectural feedback to the
+controller. `reshape` assesses correctness, clarity, architecture and coherence;
+`converge` requires independent review of the settled contribution. Evolve these
+responsibilities so that assessment occurs at explicit boundaries and can be
+commissioned from a stronger agent without requiring the economical coordinator
+to supply that judgment itself.
+
+`reshape` retains source improvement, maintained explanation and commit
+preparation, using the shared assessment capability. Assessment during
+implementation does not trigger all of finishing. Independent acceptance review
+remains distinct from authoring or repairing work; reuse evidence only where its
+coverage remains valid.
+
+### Workflow placement
+
+1. Brainstorming establishes intent and broad design, with inexpensive discovery
+   supporting stronger judgment where useful.
+2. `scope` selects a useful outcome and coherent acceptance demonstration. Worker
+   task size does not dictate product-unit boundaries.
+3. `plan-work` establishes the approach and applicable assessment points, using
+   strong judgment for consequential contracts. Prepare detailed assignments as
+   their dependencies become available.
+4. `orchestrate` manages discovery, preparation and execution, repairs information
+   gaps, and commissions stronger assessment at explicit boundaries or when
+   assumptions fail.
+5. Assessment feeds decisions back into implementation, preparation and planning.
+   It can validate an approach, produce repair assignments or revise the structure.
+6. `converge` prepares, independently reviews and integrates the coherent result,
+   reusing valid evidence. `ship` verifies delivery through the established
+   procedure.
+
+This retains a recognizable outer journey while substantially redesigning the
+division of intelligence within it. Names and exact call relationships remain
+revisable when implementation evidence supports a better expression.
+
+### Execution boundaries
+
+Coordinator selection occurs at launch. The existing run request specifies its
+backend, model and effort; WM-10 selects dispatched workers. Economical
+coordination therefore needs an explicit launch policy as well as worker routes.
+
+`runtime/` retains execution ownership, limits, stop, recovery and receipts.
+Methodology owns assessment of the solution. Extend execution infrastructure for
+concrete model or lifecycle needs; these responsibilities do not themselves
+require a new scheduler or orchestration engine. Installed payload changes follow
+the existing consumer delivery procedure when selected and authorized.
 
 ## Qualification and handoff
 
@@ -226,9 +293,9 @@ as the desired operating model.
 Trial selection, model assignments, measurement details and acceptable tradeoffs
 remain work for unit selection and planning. No quantitative savings target,
 automatic optimizer, broad benchmark framework or compulsory assessment matrix
-is selected by this draft.
+is selected by this design.
 
-After written review, scope selects useful implementation outcomes and reconciles
+Next, scope selects useful implementation outcomes and reconciles
 them with WM-10. Planning then resolves concrete workflow changes, context
 representation, assessment placement, execution support and focused qualification
 for the selected unit. The current endpoint is the reviewed architectural design.

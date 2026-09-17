@@ -27,6 +27,12 @@ future capability is `open`, even though its answer will guide implementation.
 It is `foundational` when it must instead establish the rule or abstraction by
 which separately scoped future capabilities will be decided.
 
+Open-ended quality latitude in wording, structure or explanation is an execution
+choice, not decision latitude, when every stated rule and outcome remains fixed:
+a supplied factual correction with that editorial instruction is therefore
+`specified`. It becomes tier latitude only when a choice may set or alter a
+rule, approach or required outcome.
+
 [Preparation](preparation.md) can change the tier without changing the underlying
 work. For example, an implementation mission may be `open` while its approach is unsettled,
 then `specified` after an accepted plan identifies the exact functions and
@@ -50,6 +56,20 @@ scope and is exactly `low`, `medium`, `high` or `xhigh`:
 | `medium` | Integrate several ordinary dependencies or make a bounded comparison, then form one coherent synthesis. |
 | `high` | Reconcile multiple interacting constraints or explanations that need cross-checking beyond one bounded synthesis. |
 | `xhigh` | Repeatedly synthesize a large or tightly coupled uncertainty set after tracing consequences across its parts; use when that depth is necessary and the mission cannot usefully be split. |
+
+Translate the brief's external facts into that shape by identifying its distinct
+conclusions or constraints, then asking whether an answer can change another;
+do not use counts of files, occurrences or named questions. Repeating one
+settled line of reasoning does not create an interaction; count only an
+exception or collision that needs its own reconciliation. A bounded synthesis
+has a fixed, explicitly enumerated set of one-way or independent dependencies
+that one comparison and consistency pass can
+settle without reopening an earlier conclusion. A second question is a
+dependency when its answer only feeds the first; when either answer can revise
+the other, they are interacting constraints. Thus 34 mechanical renames plus
+three mutually constrained collisions is `high` because of the collisions, not
+the repetition; a rule that must resolve two mutually revisable questions is
+also `high`.
 
 Move up only when the required result cannot be reached with the reasoning shape
 of the preceding level. The brief, not effort, defines what must be examined or
@@ -106,6 +126,14 @@ settings. The selected profile is passed unchanged to the corresponding adapter.
 Unsupported values fail before launch, and no migration or dispatch path relaxes
 them. Keep installed operator configuration outside routine method work unless
 the supplied authority explicitly includes changing it.
+
+For Codex, `{"sandbox": "workspace-write", "network_access": false}` is valid
+for an ordinary or managed worker but invalid for a supplied stage. Worker
+launches do not use the coordinator bridge; a stage must return through that
+bridge, and executed qualification found that this sandbox setting refuses its
+control-socket connection, so no stage result can return. Supply
+`network_access: true` with `workspace-write`, or a `danger-full-access` profile
+without `network_access`, for a Codex stage.
 
 The adapters validate the exact selected model/effort pair before executable
 lookup or process launch. An unknown or unqualified pair fails preflight; there

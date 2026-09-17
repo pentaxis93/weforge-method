@@ -84,6 +84,11 @@ and checkpoint IDs associate artifacts, not authenticated real-world identities.
 
 ## Architecture of the complete system
 
+The [subagent routing design](model-routing.md) specifies the proposed next
+extension: an operator-configured task taxonomy and shared dispatcher, separate
+from methodology and harness mechanics. Its written review and implementation
+state are tracked in the roadmap; the extension is not yet implemented.
+
 WeForge Method is the adaptation layer between development methodologies and
 agent environments. Its components have distinct responsibilities in one system:
 

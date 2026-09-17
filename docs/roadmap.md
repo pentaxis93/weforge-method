@@ -18,6 +18,33 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
+## Current design discussion: subagent routing, 2026-09-17
+
+The caller requested brainstorming only. The agreed direction is captured in
+[the routing design](designs/model-routing.md), subordinate to the unified design.
+It defines an operator-configurable enumeration and model assignments, a shared
+dispatcher hiding backend mechanics, independent review and communication routes,
+and support for ordinary sessions and managed runs. Initial-session model policy
+remains external. Keep the implementation minimal and reuse existing machinery.
+
+The five initial categories and these boundaries were accepted in conversation;
+the consolidated written design is ready for review. No routing implementation,
+unit selection, integration or delivery is claimed or authorized by this request.
+Exact model assignments are operator configuration, not settled by this design.
+
+Basis: clean `routing-layer` checkout at `74961be` before documentation changes;
+existing orchestrate model preferences, recorded WM-7 routing deviation, runtime
+worker interface and Codex/Claude adapter sources inspected. No runtime
+participation directory exists for this worktree and no conflicting writer was
+observed; global writer visibility is unavailable. Historical delivery evidence
+below remains unchanged and does not qualify the proposed routing behavior.
+
+Next action: review the written routing design. Saved question **Q-ROUTING-DESIGN**:
+does the consolidated specification accurately capture the agreed design? The
+caller is the decision participant. Written acceptance permits a subsequent scope
+handoff when requested; implementation remains outside this brainstorming request.
+No independent implementation work is pending within this assignment.
+
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and

@@ -20,9 +20,10 @@ pointer changes no existing objective, checkpoint or unit.
 
 ## Current selection: WM-10 — configured subagent routing, 2026-09-17
 
-Current stage: source integrated; authorized delivery prepared, pending independent
-consumer review and operator routing configuration. See the
-[shipping checkpoint](#wm-10-shipping-checkpoint-2026-09-17).
+Current stage: **shipped to both Babbie profiles**, with installed routing
+awaiting operator configuration. The caller authorized a bootstrap review
+exception; the [delivery receipt](#wm-10-bootstrap-delivery-continuation-2026-09-17)
+records source, consumer, placement and qualification separately.
 
 The caller's subsequent `$scope` invocation advances the
 [routing design](designs/model-routing.md) from brainstorming to unit selection.
@@ -412,6 +413,91 @@ observed. Global writer visibility is unavailable. Existing unrelated worktrees
 and Babbie main were preserved. This is standalone shipping state, not a new
 objective invocation. Resume: `$ship WM-10` with Q-WM10-ROUTING resolved.
 
+### WM-10 bootstrap delivery continuation, 2026-09-17
+
+The caller identified the circular prerequisite and authorized waiving configured
+routing to bootstrap delivery. **Q-WM10-ROUTING is resolved for this release's
+review:** use a native independent reviewer without inventing operator model
+assignments. This exception is confined to bootstrap release verification;
+installed routed delegation remains unqualified until operator configuration
+exists. The consumer pin remains `33d24e3`, Method source `1617f87`, and the
+established Babbie target and no-restart procedure are unchanged.
+
+Delivery resumed from the clean prepared contribution and installed `74961be`.
+Native independent reviewer `/root/consumer_review` accepted Babbie
+`2b9ed15..33d24e3` with no findings. Patch/revision
+`1d9eee6316bd0fe409574dd45f3ca33eb4323fe9` publishes that exact range and records
+acceptance. Babbie main fast-forwarded to `33d24e3`; fresh integrated `tests/run`
+passed 129 tests and all health fixtures. Local Radicle main readback confirms
+the patch merged.
+
+`host method --json` placed Method `1617f87` with `changed: true`; repeat placement
+returned `changed: false`. Readback matched all 34 distribution files and 36
+profile-file comparisons (bytes and modes) across 11 skills in both profiles.
+The installed command resolves to that revision's `bin/weforge-run`. All 1,024
+fingerprinted unrelated/upstream and earlier-revision entries are unchanged.
+Controller image `d991ad71ebe6e1aeb33fc55eb19d0fe92dd45a44b7243c7f708c07bdcb176242`,
+start time `2026-09-11 15:07:11.106042771 +0000 UTC`, and installed unit SHA-256
+`060bfa2dd0c7e84790ee71b336ed32df0ab88406ae655cec69f2f2deebd60a23` are unchanged.
+No rebuild, activation or restart occurred.
+
+**Final delivery result: shipped to both Babbie profiles.** Fresh sessions in
+separate disposable projects selecting the integration used only installed
+commands and skill paths. Both actual startup catalogues contained all 11
+skills; each loaded the installed policy before upstream verification guidance,
+resolved the expected installed command, executed `inspect` and `menu`, passed
+bridge preflight, and submitted an accepted `fulfilled` checkpoint. Cold
+installed `inspect` read back `returned`/`fulfilled`, no barriers and no unresolved
+attempt for both runs. Observations recorded exit 0, exited process groups,
+no remaining members and no workers.
+
+| Caller | Requested settings | Exposed model/session | Run / invocation |
+|---|---|---|---|
+| Codex | `gpt-5.6-terra`, high; `danger-full-access`, approval `never` | served model unavailable; session `01a0af22-2c00-7961-8434-b9aeb69302fe` | `83e8736c-0564-4667-8112-c6d77a897232` / `a42c6324-033f-45ca-a036-c18ec76f0948` |
+| Claude | `claude-haiku-4-5-20251001`, high; `acceptEdits`, allowed Bash/Read/Write/Edit/Skill; ambient settings retained | `claude-haiku-4-5-20251001`; session `9117729e-92dc-4228-90c7-c2976718cac2` | `03c55a52-98c2-4273-99f4-a5d495191c21` / `dacc0a2a-40c6-4d93-a034-19e7177f2836` |
+
+Native independent reviewer `/root/consumer_review` assessed the actual event
+traces, startup catalogues, final observations and accepted record hashes:
+**passed with reporting corrections and routing limits**. Both coordinators
+initially submitted malformed checkpoint blocks; the bridge refused them, each
+repaired its local record and succeeded within the same invocation, without a
+relaunch. Claude's self-report mislabeled filesystem listing as catalogue evidence
+and counted 13; its actual `system/init.skills` proves the required 11. Its
+hand-written timestamp is not evidence. Codex's actual rollout developer message
+confirms the 11 installed skills but omits upstream verification; its executed
+explicit installed-file fallback loaded that skill. Claude read its installed
+upstream plugin file. No source checkout was loaded by either trial.
+
+Lifecycle coverage is proportionate to changed behavior. Independent comparison
+confirmed supervisor, control, ownership, state, recovery and protocol are
+byte-unchanged from qualified `49843e5`; before WM-10, `74961be` changed only
+qualification prose in those runtime/harness paths. WM-10 adds routing CLI paths,
+extracts equivalent coordinator argv builders and the existing worker-launch
+exchange helper, with separate worker validation. These two fresh installed
+round trips cover changed coordinator loading and argv interactions; the
+[WM-7 lifecycle journey](../runtime/checks/qualification.md#installed-evidence-index)
+retains its original revision, evidence and limits for unchanged cold resume,
+harness replacement, exhaustion, stop, failed reconciliation and lost receipts.
+It was not rerun or relabeled as a WM-10 journey. The 347 passing runtime tests
+cover dispatch mechanics; they do not establish real-model installed routing.
+
+Both fresh `menu` calls exited 2 for absent
+`/var/lib/orca/.config/weforge/routing.json`; the file remains absent. Installed
+routed delegation, including managed real-coordinator dispatch, remains
+unqualified until operator configuration is supplied. This is the permitted
+step-6 qualification limit, not a delivery blocker. The bootstrap waiver does
+not create a default route or change the installed policy.
+
+Final distribution/skill readback still matches. The immediate post-placement
+fingerprint matched all 1,024 entries exactly; after fresh sessions the only
+change was removal of Claude's ephemeral plugin marker
+`superpowers/6.3.0/.in_use/515838`. All unrelated/upstream payload bytes, modes
+and earlier revisions remain unchanged. Local receipts and operational artifacts
+are under `/tmp/wm10-shipping-20260917`; this maintained account is the durable
+record. No known conflicting writer was observed; the Method worktree still has
+no runtime participation. Receipt-only updates do not require a new consumer pin.
+Next: `$progress`.
+
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and
@@ -557,7 +643,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
-| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | integrated into `main` at `21e564c` (patch `76b3bc8`); not delivered | consumer review blocked on operator routing configuration (Q-WM10-ROUTING); delivery authorized; managed-mode live coordinator trial remains | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
+| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | shipped to both Babbie profiles; source `1617f87`, consumer `33d24e3` (patch `1d9eee6`) | none for delivery; installed routing awaits operator configuration and live qualification | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

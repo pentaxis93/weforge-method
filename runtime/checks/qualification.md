@@ -69,6 +69,36 @@ A new session with only the same named invocation discovered that result and
 selected convergence without repeating implementation. Full endpoint/readback
 results belong to the owning record once complete.
 
+## Final source and installed acceptance
+
+Final payload `de70c2c` is accepted and installed through Babbie `f63c0a8`.
+Source journeys completed in fresh Codex (`gpt-5.6-terra`, high) and Claude
+(`claude-opus-5`, high) invoking sessions, each with three selected stages and
+`continue`, `continue`, `fulfilled` receipts. The successful Claude convergence
+stage returned before shipping; its caller then selected shipping. The Codex
+journey includes a killed invoking session and fresh named continuation.
+
+Fresh installed sessions in separate fixtures loaded the installed skills and
+command with no candidate/source load path. Their unchanged reviewed source was
+already integrated, so each selected only the remaining shipping practice,
+registered its first run and returned one verified `fulfilled` receipt. Both
+used the configured mechanical route (`gpt-5.6-luna`, medium, Codex full access).
+The delivered bytes, SHA-256 receipts, source commit, sample CLI behavior, two
+fixture tests, clean main state and absence of barriers were independently read
+back. Installed byte/mode/command checks and repeat placement passed; earlier
+runtime revisions, unrelated payloads and controller identity were preserved.
+The [owning record](../../docs/roadmap.md#wm-11-integration-and-placement-receipts-2026-09-17)
+contains identities and evidence. The final runtime suite passed 301 tests;
+Babbie passed 129 tests plus health-render fixtures.
+
+This qualifies the recorded Codex and Claude Opus callers and the operator's
+Codex execution routes. Earlier Haiku attempts remain failed qualification,
+not successful examples. Claude's backend permission profile is configured;
+no current category selects it, so live Claude-routed stage/worker execution is
+not claimed. Codex requested model and effort are retained, but its event stream
+does not independently identify the served model. The installed Codex resolver
+and Claude's native upstream discovery were separately observed in fresh sessions.
+
 ---
 
 # Source-local lifecycle qualification

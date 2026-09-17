@@ -1,7 +1,8 @@
 # Mission routing by decision latitude and reasoning effort
 
-Design decisions accepted in brainstorming, 2026-09-17. Written synthesis pending
-reader review. This revises the category design in [model routing](model-routing.md);
+Design decisions accepted in brainstorming, 2026-09-17. Scope self-review checked
+the written synthesis against those recorded decisions; no independent reader
+review or model qualification is claimed. This revises the category design in [model routing](model-routing.md);
 the existing executable and installed routing contract remains unchanged.
 The [roadmap](../roadmap.md) owns implementation selection and progress.
 
@@ -113,8 +114,12 @@ Passing structural checks cannot establish economic benefit or model suitability
 
 ## Handoff
 
-After written design review, use scope to select a coherent routing revision and
-reconcile WM-12's remaining qualification and WM-13's future reporting with it.
+The [WM-15 selection](../roadmap.md#selected-unit-wm-15--mission-routing) selects
+the coherent routing revision and reconciles WM-12 qualification and WM-13 reporting.
+The [WM-15 plan](../plans/WM-15.md) settled interfaces and migration, and its
+implementation is complete and independently accepted; see the
+[implementation checkpoint](../roadmap.md#wm-15-implementation-checkpoint-2026-09-17).
+Next: `/converge WM-15` (Codex `$converge WM-15`).
 WM-12 Tasks 1 and 2 are present at `cb07d6d` and `78ec528`; its live trials and
 final independent review remain outstanding. This brainstorm does not implement
 the routing revision, change installed operator configuration or authorize delivery.

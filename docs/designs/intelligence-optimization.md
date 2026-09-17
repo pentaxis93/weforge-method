@@ -373,5 +373,8 @@ workflow changes and focused qualification. WM-11's accepted invoking-session
 coordination and one-stage runtime calls supersede earlier automatic-advance
 assumptions. WM-11 was imported by `4ed2b4d`; WM-12 Tasks 1 and 2 are committed
 at `cb07d6d` and `78ec528`. Live trials and final independent review remain.
-Next: review the mission-routing design, then scope the routing revision and
-reconcile WM-12 qualification. The current brainstorm authorizes design work only.
+The subsequent [WM-15 selection](../roadmap.md#selected-unit-wm-15--mission-routing)
+owns the routing revision and reconciliation of WM-12 qualification. That unit is
+planned and implemented; next: `/converge WM-15` (Codex `$converge WM-15`). The
+original brainstorm endpoint remains design-only; the subsequent scope request
+authorized selection, and implementation authority came from its own request.

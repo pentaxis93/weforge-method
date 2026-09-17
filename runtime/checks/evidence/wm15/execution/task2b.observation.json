@@ -1,0 +1,62 @@
+{
+  "execution": {
+    "ending": "exited",
+    "exit_code": 0,
+    "group_detail": "no process with the recorded identity or process group remains",
+    "group_members": [],
+    "group_state": "exited",
+    "harness_errors": [],
+    "interrupt_signal": null,
+    "invocation_id": null,
+    "mode": "standalone",
+    "observation_limits": [
+      "served model is known only when the harness exposes it",
+      "SIGKILL or power loss cannot run standalone in-process cleanup"
+    ],
+    "overflow": false,
+    "overflow_stream": null,
+    "reported_model": null,
+    "run_id": null,
+    "session_id": "01a0b0fd-b61a-7671-93b6-b5ec868ffbac",
+    "signals": [],
+    "stderr_bytes": 0,
+    "stdout_bytes": 404924,
+    "worker_id": null
+  },
+  "route": {
+    "classification_reason": "The controller located the defect to specific functions and lines and fixed the required behavior, the failure mechanism to reuse and the guard shape to mirror, so almost no decision latitude remains; effort is set high independently because the change spans two execution paths and must preserve exact failure and evidence semantics.",
+    "config_path": "/tmp/claude-1000/-var-home-core-src--orca-worktrees-weforge-method-intelligence-optimization/d3045846-6f28-41d0-af45-9dd878c8411c/scratchpad/wm15-routing.json",
+    "config_schema_version": 3,
+    "config_sha256": "2cca0da2335196cda54f48001e7da56d7c0f2692d96acb8929a1db0650c24909",
+    "effort": "high",
+    "harness": "codex",
+    "harness_permissions": {
+      "claude": {
+        "permission_mode": "bypassPermissions"
+      },
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "model": "gpt-5.6-luna",
+    "permissions": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    },
+    "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+    "restrictions": {
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "schema_version": 2,
+    "tier": "specified",
+    "tier_assignment": {
+      "harness": "codex",
+      "model": "gpt-5.6-luna"
+    }
+  },
+  "schema_version": 1
+}

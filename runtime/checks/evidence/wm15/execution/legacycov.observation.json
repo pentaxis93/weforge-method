@@ -1,0 +1,63 @@
+{
+  "execution": {
+    "ending": "exited",
+    "exit_code": 0,
+    "group_detail": "no process with the recorded identity or process group remains",
+    "group_members": [],
+    "group_state": "exited",
+    "harness_errors": [],
+    "interrupt_signal": null,
+    "invocation_id": null,
+    "mode": "standalone",
+    "observation_limits": [
+      "served model and effort are known only when the harness exposes them",
+      "SIGKILL or power loss cannot run standalone in-process cleanup"
+    ],
+    "overflow": false,
+    "overflow_stream": null,
+    "reported_effort": null,
+    "reported_model": null,
+    "run_id": null,
+    "session_id": "01a0b12b-875e-7071-a8c5-818e5c7de178",
+    "signals": [],
+    "stderr_bytes": 209,
+    "stdout_bytes": 522396,
+    "worker_id": null
+  },
+  "route": {
+    "classification_reason": "Independent review located the gap precisely and the controller verified it, so the required coverage, the functions involved and each case to prove are all supplied and no approach latitude remains. Effort is xhigh independently because constructing a valid retained legacy record and four distinct tamper variants is a tightly coupled problem: the snapshot bytes, digest, route, execution and selection must agree exactly for the positive case and disagree in exactly one way for each negative case, and the set cannot usefully be split.",
+    "config_path": "/tmp/claude-1000/-var-home-core-src--orca-worktrees-weforge-method-intelligence-optimization/d3045846-6f28-41d0-af45-9dd878c8411c/scratchpad/wm15-routing.json",
+    "config_schema_version": 3,
+    "config_sha256": "2cca0da2335196cda54f48001e7da56d7c0f2692d96acb8929a1db0650c24909",
+    "effort": "xhigh",
+    "harness": "codex",
+    "harness_permissions": {
+      "claude": {
+        "permission_mode": "bypassPermissions"
+      },
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "model": "gpt-5.6-luna",
+    "permissions": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    },
+    "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+    "restrictions": {
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "schema_version": 2,
+    "tier": "specified",
+    "tier_assignment": {
+      "harness": "codex",
+      "model": "gpt-5.6-luna"
+    }
+  },
+  "schema_version": 1
+}

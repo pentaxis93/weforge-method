@@ -1,0 +1,63 @@
+{
+  "execution": {
+    "ending": "exited",
+    "exit_code": 0,
+    "group_detail": "no process with the recorded identity or process group remains",
+    "group_members": [],
+    "group_state": "exited",
+    "harness_errors": [],
+    "interrupt_signal": null,
+    "invocation_id": null,
+    "mode": "standalone",
+    "observation_limits": [
+      "served model and effort are known only when the harness exposes them",
+      "SIGKILL or power loss cannot run standalone in-process cleanup"
+    ],
+    "overflow": false,
+    "overflow_stream": null,
+    "reported_effort": null,
+    "reported_model": null,
+    "run_id": null,
+    "session_id": "01a0b124-52f9-7b42-be7c-72be882fdda3",
+    "signals": [],
+    "stderr_bytes": 0,
+    "stdout_bytes": 1699129,
+    "worker_id": null
+  },
+  "route": {
+    "classification_reason": "Independent assessment applies known review approaches to a concrete, bounded artifact against a supplied contract, so the approach is established rather than open; classifying it higher merely because the review matters would be the role-based tiering the interface forbids. Effort is xhigh independently because the change couples a resolver, a legacy-evidence boundary, two adapters, ownership and lifecycle paths, and a methodology reference, and the interactions must be traced across all of them.",
+    "config_path": "/tmp/claude-1000/-var-home-core-src--orca-worktrees-weforge-method-intelligence-optimization/d3045846-6f28-41d0-af45-9dd878c8411c/scratchpad/wm15-routing.json",
+    "config_schema_version": 3,
+    "config_sha256": "2cca0da2335196cda54f48001e7da56d7c0f2692d96acb8929a1db0650c24909",
+    "effort": "xhigh",
+    "harness": "codex",
+    "harness_permissions": {
+      "claude": {
+        "permission_mode": "bypassPermissions"
+      },
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "model": "gpt-5.6-terra",
+    "permissions": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    },
+    "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+    "restrictions": {
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "schema_version": 2,
+    "tier": "established",
+    "tier_assignment": {
+      "harness": "codex",
+      "model": "gpt-5.6-terra"
+    }
+  },
+  "schema_version": 1
+}

@@ -1,0 +1,58 @@
+{
+  "execution": {
+    "ending": "exited",
+    "exit_code": 0,
+    "group_detail": "no process with the recorded identity or process group remains",
+    "group_members": [],
+    "group_state": "exited",
+    "harness_errors": [],
+    "interrupt_signal": null,
+    "invocation_id": null,
+    "mode": "standalone",
+    "observation_limits": [
+      "served model and effort are known only when the harness exposes them",
+      "SIGKILL or power loss cannot run standalone in-process cleanup"
+    ],
+    "overflow": false,
+    "overflow_stream": null,
+    "reported_effort": null,
+    "reported_model": null,
+    "run_id": null,
+    "session_id": "01a0b123-a76e-7023-acf9-c0caae409fa9",
+    "signals": [],
+    "stderr_bytes": 0,
+    "stdout_bytes": 30813,
+    "worker_id": null
+  },
+  "route": {
+    "classification_reason": "Applying a defined classification vocabulary to concrete briefs is a known approach adapted to a concrete problem; effort is independently high because the cases are deliberately near boundaries and the reproducibility critique needs careful reading.",
+    "config_path": "/tmp/claude-1000/-var-home-core-src--orca-worktrees-weforge-method-intelligence-optimization/d3045846-6f28-41d0-af45-9dd878c8411c/scratchpad/trial/candidate-A.json",
+    "config_schema_version": 3,
+    "config_sha256": "ac9c5f7d3c897f838d66c365189987ee3318f70717355b723895b6b13faacdc8",
+    "effort": "high",
+    "harness": "codex",
+    "harness_permissions": {
+      "claude": {
+        "permission_mode": "bypassPermissions"
+      },
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "model": "gpt-5.6-terra",
+    "permissions": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    },
+    "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+    "restrictions": {},
+    "schema_version": 2,
+    "tier": "established",
+    "tier_assignment": {
+      "harness": "codex",
+      "model": "gpt-5.6-terra"
+    }
+  },
+  "schema_version": 1
+}

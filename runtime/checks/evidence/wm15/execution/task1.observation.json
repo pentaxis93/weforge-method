@@ -1,0 +1,64 @@
+{
+  "execution": {
+    "ending": "exited",
+    "exit_code": 0,
+    "group_detail": "no process with the recorded identity or process group remains",
+    "group_members": [],
+    "group_state": "exited",
+    "harness_errors": [],
+    "interrupt_signal": null,
+    "invocation_id": null,
+    "mode": "standalone",
+    "observation_limits": [
+      "served model is known only when the harness exposes it",
+      "SIGKILL or power loss cannot run standalone in-process cleanup"
+    ],
+    "overflow": false,
+    "overflow_stream": null,
+    "reported_model": null,
+    "run_id": null,
+    "session_id": "01a0b0da-fced-7b02-bbef-b7306f7cd04c",
+    "signals": [],
+    "stderr_bytes": 0,
+    "stdout_bytes": 492896,
+    "worker_id": null
+  },
+  "route": {
+    "backend": "codex",
+    "backend_permissions": {
+      "claude": {
+        "permission_mode": "bypassPermissions"
+      },
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "category": "implementation-and-investigation",
+    "category_assignment": {
+      "backend": "codex",
+      "effort": "high",
+      "guidance": "Solving concrete problems within an established direction.",
+      "label": "implementation-and-investigation",
+      "model": "gpt-5.6-terra"
+    },
+    "classification_reason": "Task 1 solves a concrete, bounded resolver and validator problem inside an already accepted design and plan; the direction is established and the remaining work is implementation and investigation of existing source, not new abstraction.",
+    "config_path": "/var/lib/orca/.config/weforge/routing.json",
+    "config_schema_version": 2,
+    "config_sha256": "23e20868a5984dece84a9a44da6bd07ade77373b7682f79e5affab9975d35232",
+    "effort": "high",
+    "model": "gpt-5.6-terra",
+    "permissions": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    },
+    "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+    "restrictions": {
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    }
+  },
+  "schema_version": 1
+}

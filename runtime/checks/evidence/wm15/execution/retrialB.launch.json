@@ -1,0 +1,12 @@
+{
+  "grace_seconds": 5,
+  "identity": {
+    "boot_id": "73f549f8-56fe-45c9-a8a1-0af3c5ea0a8f",
+    "pgid": 1854004,
+    "pid": 1854004,
+    "sid": 1854004,
+    "start_time": 59287183
+  },
+  "mode": "standalone",
+  "schema_version": 1
+}

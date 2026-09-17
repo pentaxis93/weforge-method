@@ -588,11 +588,21 @@ an undefined boundary, and it is recorded rather than repaired: the reference ha
 had three passes and further churn was judged disproportionate to one missed
 cross-reference.
 
-Every brief, caller rationale, configuration byte sequence, resolved route and
-full digest is retained in [evidence/wm15](evidence/wm15/README.md).
+Every brief, caller rationale, configuration byte sequence, resolved route,
+launch record, observation record and full digest is retained in
+[evidence/wm15](evidence/wm15/README.md), whose listed digests are verifiable
+with `sha256sum -c`.
 
 ## Limitations
 
+- The raw worker stdout transcripts, about 7.0 MB across the fifteen dispatches,
+  are NOT retained. They are worker reasoning streams rather than routing
+  evidence, and keeping them in a methodology repository would be
+  disproportionate. Resolved routes, launch identities, served observations,
+  exit codes and terminal process-group states are retained. An assessment that
+  requires the transcripts cannot be completed from the retained set; that is a
+  deliberate bound, and it is why a reader can confirm what each run resolved
+  and returned but not reread how a worker reasoned.
 - The reference has been revised three times against trial findings. Rounds two
   and three measure agreement between the same two harness/model pairs on small
   mission sets; they do not establish that agreement generalizes to other

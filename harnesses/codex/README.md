@@ -57,13 +57,26 @@ return path below). An omitted key is accepted, because ambient Codex
 configuration may enable network access; without it, the coordinator's bridge
 `preflight` exits 2 (unsupported configuration) and no result reaches the runner.
 
+New missions may request exactly `low`, `medium`, `high` or `xhigh`. Before an
+executable lookup or any process spawn, the adapter requires a qualified
+model/effort pair in its small static table. The table was derived on 2026-09-17
+from `/var/lib/orca/.codex/models_cache.json`, observed with `codex-cli 0.154.0`:
+`gpt-6-astra`, `gpt-reserve`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` and
+`gpt-5.5` each listed all four mission efforts. The cache is evidence only; it
+is undocumented and user-local, so launch eligibility never reads it. An unknown
+model or unsupported pair names the requested model and effort and tells the
+operator to qualify that exact pair and update the adapter-local table. There is
+no fallback, substitution, downgrade or approximation.
+
 The supplied model, effort and permission settings are passed through exactly.
-The adapter never resumes, forks or continues a conversation, never adds a
-fallback model and never broadens a sandbox or approval setting. A conflict with
-a flag the runner controls, a blanket bypass request and any unsupported setting
-are refused in preflight, with a reason, before anything is launched. A missing
-CLI, an authentication failure, a permission denial and an unavailable model are
-reported as they happened.
+There is no effort spelling translation: qualified Codex pairs use the four
+mission spellings literally, including `xhigh`. The adapter never resumes, forks
+or continues a conversation, never adds a fallback model and never broadens a
+sandbox or approval setting. A conflict with a flag the runner controls, a
+blanket bypass request and any unsupported setting are refused in preflight,
+with a reason, before anything is launched. A missing CLI, an authentication
+failure, a permission denial and an unavailable model are reported as they
+happened.
 
 While the workaround above is active, required plugin skills are resolved with
 this package's [`resolve_plugin_skill.py`](skills/codex-worker/resolve_plugin_skill.py)
@@ -74,8 +87,10 @@ resolver failure fails preflight. Resolved paths are memoized for a supervisor's
 lifetime, so a plugin upgraded mid-run is picked up by the next run.
 
 `observe` parses the captured JSONL events for the session identity
-(`thread.started.thread_id`) and harness errors. Nothing is inferred when the
-harness exposes nothing.
+(`thread.started.thread_id`), exposed model/effort fields and harness errors.
+Nothing is inferred when the harness exposes nothing. An exposed served model or
+effort that differs from the requested setting is a retained execution failure;
+missing telemetry is unknown, not confirmation.
 
 ### Probe (codex-cli 0.154.0, 2026-09-16)
 

@@ -465,6 +465,9 @@ class StandaloneExecutionTests(DispatchCase):
         self.assertEqual(stat_mode(Path(artifacts["result"])), 0o600)
         execution, workspace, brief, contexts, skills, _ = adapter.prepared
         self.assertEqual(execution["model"], "fixture-codex-model")
+        self.assertEqual(execution["effort"], "high")
+        self.assertEqual(document["route"]["effort"], "high")
+        self.assertEqual(route["restrictions"], document["route"]["restrictions"])
         self.assertEqual((contexts, skills), ([str(self.context)], [str(self.skill)]))
         self.assertEqual(brief, "Act as a fixture worker. Return after the bounded task is complete.")
 
@@ -663,6 +666,9 @@ class ManagedDispatchTests(RunnerCase):
         prepared = adapter.prepared[0]
         self.assertEqual(prepared["permissions"],
                          {"sandbox": "workspace-write", "approval": "never"})
+        self.assertEqual(prepared["effort"], "high")
+        self.assertEqual(document["route"]["effort"], "high")
+        self.assertEqual(document["route"]["restrictions"], {})
 
     def test_selected_permissions_reach_both_backend_worker_preparations(self):
         front, gate, invocation, _ = self.active_invocation()

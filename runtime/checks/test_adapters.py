@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,9 +71,15 @@ class AdapterCase(unittest.TestCase):
         self.binary = self.tmp / "installed cli"
         self.binary.write_text("#!/bin/sh\nexit 0\n")
         self.binary.chmod(0o755)
+        lifecycle = (codex_lifecycle if self.backend == "codex" else claude_lifecycle)
+        self.capabilities = mock.patch.object(
+            lifecycle, "MODEL_EFFORTS",
+            {f"fixture-{self.backend}-model": ("low", "medium", "high", "xhigh")})
+        self.capabilities.start()
+        self.addCleanup(self.capabilities.stop)
 
     def execution(self, **changes):
-        doc = {"backend": "codex", "model": "gpt-5.6-sol", "effort": "high",
+        doc = {"backend": "codex", "model": "fixture-codex-model", "effort": "high",
                "permissions": {"sandbox": "workspace-write", "approval": "never"}}
         doc.update(changes)
         return doc
@@ -110,6 +117,32 @@ class CodexPreflightTests(AdapterCase):
         self.assertEqual(capabilities.backend, "codex")
         self.assertFalse(capabilities.native_worker_termination)
         self.assertTrue(capabilities.worker_observations)
+
+    def test_accepts_each_fixture_qualified_mission_effort(self):
+        for effort in ("low", "medium", "high", "xhigh"):
+            with self.subTest(effort=effort):
+                self.assertEqual(self.adapter().preflight(self.execution(effort=effort)).backend,
+                                 "codex")
+
+    def test_rejects_unknown_model_before_it_checks_for_an_executable(self):
+        with mock.patch.object(codex_lifecycle.shutil, "which", side_effect=AssertionError(
+                "preflight must not reach executable lookup")):
+            with self.assertRaisesRegex(AdapterError,
+                                        r"fixture-unknown.*high.*model-specific evidence"):
+                self.adapter().preflight(self.execution(model="fixture-unknown"))
+
+    def test_rejects_unqualified_effort_for_a_known_fixture_model(self):
+        with mock.patch.object(codex_lifecycle, "MODEL_EFFORTS",
+                               {"fixture-codex-model": ("high",)}):
+            with self.assertRaisesRegex(AdapterError,
+                                        r"fixture-codex-model.*low.*qualified efforts: high"):
+                self.adapter().preflight(self.execution(effort="low"))
+
+    def test_rejects_non_mission_effort_vocabulary(self):
+        for effort in ("max", "ultra", "extreme"):
+            with self.subTest(effort=effort), self.assertRaisesRegex(
+                    AdapterError, r"must be exactly one of low, medium, high, xhigh"):
+                self.adapter().preflight(self.execution(effort=effort))
 
     def test_rejects_a_missing_executable_without_substituting_a_backend(self):
         adapter = codex_lifecycle.CodexAdapter(executable=str(self.tmp / "not installed"))
@@ -232,7 +265,7 @@ class CodexPrepareTests(AdapterCase):
 
     def test_preserves_the_exact_model_effort_and_permission_settings(self):
         _, spec = self.spec()
-        self.assertEqual(value_after(spec.argv, "--model"), "gpt-5.6-sol")
+        self.assertEqual(value_after(spec.argv, "--model"), "fixture-codex-model")
         self.assertEqual(values_after(spec.argv, "--config"),
                          ['model_reasoning_effort="high"', 'approval_policy="never"'])
         self.assertEqual(value_after(spec.argv, "--sandbox"), "workspace-write")
@@ -313,7 +346,7 @@ class CodexPrepareTests(AdapterCase):
                                                 "network_access": False})
         spec = supervisor.check_spec(self.adapter.prepare_worker(
             execution, str(self.ws), ENTRY_TEXT, [str(context)], [str(skill)], str(output)))
-        self.assertEqual(value_after(spec.argv, "--model"), "gpt-5.6-sol")
+        self.assertEqual(value_after(spec.argv, "--model"), "fixture-codex-model")
         self.assertEqual(values_after(spec.argv, "--config"),
                          ['model_reasoning_effort="high"', 'approval_policy="never"',
                           "sandbox_workspace_write.network_access=false"])
@@ -374,6 +407,13 @@ class CodexObserveTests(unittest.TestCase):
         silent = self.adapter.observe(self.events({"type": "thread.started", "thread_id": "t"}), 0)
         self.assertIsNone(silent.reported_model)
 
+    def test_reports_exposed_effort_without_inferring_missing_telemetry(self):
+        exposed = self.adapter.observe(self.events(
+            {"type": "thread.started", "thread_id": "t", "effort": "xhigh"}), 0)
+        self.assertEqual(exposed.reported_effort, "xhigh")
+        silent = self.adapter.observe(self.events({"type": "thread.started", "thread_id": "t"}), 0)
+        self.assertIsNone(silent.reported_effort)
+
     def test_records_missing_runtime_telemetry_as_an_explicit_absence(self):
         empty = self.adapter.observe(b"", None)
         self.assertIsNone(empty.session_id)
@@ -423,8 +463,10 @@ class CodexObserveTests(unittest.TestCase):
 # Claude --------------------------------------------------------------------
 
 class ClaudeCase(AdapterCase):
+    backend = "claude"
+
     def execution(self, **changes):
-        doc = {"backend": "claude", "model": "claude-opus-5", "effort": "high",
+        doc = {"backend": "claude", "model": "fixture-claude-model", "effort": "high",
                "permissions": {"permission_mode": "acceptEdits"}}
         doc.update(changes)
         return doc
@@ -443,6 +485,32 @@ class ClaudePreflightTests(ClaudeCase):
         self.assertEqual(capabilities.backend, "claude")
         self.assertFalse(capabilities.native_worker_termination)
         self.assertTrue(capabilities.worker_observations)
+
+    def test_accepts_each_fixture_qualified_mission_effort(self):
+        for effort in ("low", "medium", "high", "xhigh"):
+            with self.subTest(effort=effort):
+                self.assertEqual(self.adapter().preflight(self.execution(effort=effort)).backend,
+                                 "claude")
+
+    def test_rejects_unknown_model_before_it_checks_for_an_executable(self):
+        with mock.patch.object(claude_lifecycle.shutil, "which", side_effect=AssertionError(
+                "preflight must not reach executable lookup")):
+            with self.assertRaisesRegex(AdapterError,
+                                        r"fixture-unknown.*high.*model-specific evidence"):
+                self.adapter().preflight(self.execution(model="fixture-unknown"))
+
+    def test_rejects_unqualified_effort_for_a_known_fixture_model(self):
+        with mock.patch.object(claude_lifecycle, "MODEL_EFFORTS",
+                               {"fixture-claude-model": ("high",)}):
+            with self.assertRaisesRegex(AdapterError,
+                                        r"fixture-claude-model.*low.*qualified efforts: high"):
+                self.adapter().preflight(self.execution(effort="low"))
+
+    def test_rejects_non_mission_effort_vocabulary(self):
+        for effort in ("max", "ultra", "extreme"):
+            with self.subTest(effort=effort), self.assertRaisesRegex(
+                    AdapterError, r"must be exactly one of low, medium, high, xhigh"):
+                self.adapter().preflight(self.execution(effort=effort))
 
     def test_rejects_a_missing_executable_without_substituting_a_backend(self):
         adapter = claude_lifecycle.ClaudeAdapter(executable=str(self.tmp / "not installed"))
@@ -492,10 +560,10 @@ class ClaudePreflightTests(ClaudeCase):
         with self.assertRaisesRegex(AdapterError, "plugin_skills"):
             claude_lifecycle.ClaudeAdapter().prepare(self.invocation(execution))
 
-    def test_rejects_an_effort_outside_the_documented_levels(self):
+    def test_rejects_an_effort_outside_the_mission_levels(self):
         with self.assertRaisesRegex(AdapterError, "effort"):
             self.adapter().preflight(self.execution(effort="extreme"))
-        for effort in ("low", "medium", "high", "xhigh", "max"):
+        for effort in ("low", "medium", "high", "xhigh"):
             with self.subTest(effort=effort):
                 self.adapter().preflight(self.execution(effort=effort))
 
@@ -532,7 +600,7 @@ class ClaudePrepareTests(ClaudeCase):
 
     def test_preserves_the_exact_model_effort_and_permission_settings(self):
         _, spec = self.spec()
-        self.assertEqual(value_after(spec.argv, "--model"), "claude-opus-5")
+        self.assertEqual(value_after(spec.argv, "--model"), "fixture-claude-model")
         self.assertEqual(value_after(spec.argv, "--effort"), "high")
         self.assertEqual(value_after(spec.argv, "--permission-mode"), "acceptEdits")
         self.assertNotIn("--dangerously-skip-permissions", spec.argv)
@@ -596,7 +664,7 @@ class ClaudePrepareTests(ClaudeCase):
         spec = supervisor.check_spec(self.adapter.prepare_worker(
             self.execution(), str(self.ws), ENTRY_TEXT, [str(context)], [str(skill)],
             str(self.tmp / "worker")))
-        self.assertEqual(value_after(spec.argv, "--model"), "claude-opus-5")
+        self.assertEqual(value_after(spec.argv, "--model"), "fixture-claude-model")
         self.assertEqual(value_after(spec.argv, "--effort"), "high")
         self.assertEqual(value_after(spec.argv, "--permission-mode"), "acceptEdits")
         prompt = spec.stdin_bytes.decode()
@@ -641,6 +709,14 @@ class ClaudeObserveTests(unittest.TestCase):
         observation = self.adapter.observe(self.events(
             {"type": "system", "subtype": "init", "session_id": "3f2b"}), 0)
         self.assertIsNone(observation.reported_model)
+
+    def test_reports_exposed_effort_without_inferring_missing_telemetry(self):
+        exposed = self.adapter.observe(self.events(
+            {"type": "system", "subtype": "init", "session_id": "3f2b", "effort": "xhigh"}), 0)
+        self.assertEqual(exposed.reported_effort, "xhigh")
+        silent = self.adapter.observe(self.events(
+            {"type": "system", "subtype": "init", "session_id": "3f2b"}), 0)
+        self.assertIsNone(silent.reported_effort)
 
     def test_records_missing_runtime_telemetry_as_an_explicit_absence(self):
         empty = self.adapter.observe(b"", None)

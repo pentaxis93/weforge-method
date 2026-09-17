@@ -9,6 +9,7 @@ from unittest import mock
 from test_runtime import CheckoutCase, RECORD
 from fixtures.adapter import FixtureAdapter
 from runtime import cli, dispatch, state, stages
+from runtime.supervisor import HarnessObservation
 
 
 class StageTests(CheckoutCase):
@@ -25,10 +26,14 @@ class StageTests(CheckoutCase):
         self.env.start()
         self.addCleanup(self.env.stop)
 
-    def call(self, argv, plans=None, hooks=None):
+    def call(self, argv, plans=None, hooks=None, reported_effort=None):
         out = io.StringIO()
+        adapter = FixtureAdapter(plans or [[{'do':'submit', 'disposition':'continue'}]])
+        if reported_effort is not None:
+            adapter.observe = lambda events, returncode: HarnessObservation(
+                session_id=f"fixture-{returncode}", reported_effort=reported_effort)
         with contextlib.redirect_stdout(out):
-            code = cli.main(argv, adapters={'codex': FixtureAdapter(plans or [[{'do':'submit', 'disposition':'continue'}]])}, hooks=hooks)
+            code = cli.main(argv, adapters={'codex': adapter}, hooks=hooks)
         return code, json.loads(out.getvalue())
 
     def stage(self, basis):
@@ -37,14 +42,15 @@ class StageTests(CheckoutCase):
                 'context': {}, 'route': {'schema_version': 2, 'tier': 'established', 'effort': 'high',
                     'reason': 'Concrete implementation', 'config_sha256': dispatch.read_menu().digest}, 'basis': basis}
 
-    def start(self, plans=None, **changes):
+    def start(self, plans=None, reported_effort=None, **changes):
         _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
         doc = {'schema_version': 2, 'workspace': str(self.ws), 'record': RECORD, 'unit': 'FIX-1',
                'authority': {'request': 'Ship fixture', 'endpoint': 'Verified fixture shipping'},
                'stage': self.stage(discovery['stage_basis'])}
         doc.update(changes)
         path = self.tmp / 'run.json'; path.write_text(json.dumps(doc))
-        return self.call(['start', '--request', str(path)], plans)
+        return self.call(['start', '--request', str(path)], plans,
+                         reported_effort=reported_effort)
 
     def resume(self, result, plans=None, stage=None):
         path = self.tmp / 'stage.json'; path.write_text(json.dumps(stage or self.stage(result['stage_basis'])))
@@ -94,6 +100,17 @@ class StageTests(CheckoutCase):
             code, result = self.resume(result, [[{'do':'exit', 'code':1}]])
             self.assertEqual(code, 5, result)
             self.assertEqual(result['launches'], 1)
+
+    def test_exposed_effort_mismatch_fails_and_retains_requested_and_served_values(self):
+        code, result = self.start(
+            [[{'do': 'submit', 'disposition': 'fulfilled'}]], reported_effort='low')
+        self.assertEqual(code, 5, result)
+        self.assertIn('served effort differs', result['reason'])
+        run = state.Run(state.lookup_body(self.checkout, result['body']), result['run_id'])
+        invocation = state.read_invocation(run, result['receipt']['invocation_id'])
+        observation = json.loads(Path(invocation.invocation_dir, 'observation.json').read_text())
+        self.assertEqual(invocation.data()['route']['effort'], 'high')
+        self.assertEqual(observation['harness']['reported_effort'], 'low')
 
     def test_stale_selection_is_refused(self):
         code, result = self.start(); self.assertEqual(code, 0, result)

@@ -83,6 +83,7 @@ class LaunchSpec:
 class HarnessObservation:
     session_id: str | None = None
     reported_model: str | None = None
+    reported_effort: str | None = None
     errors: tuple = ()
     supported_worker_observations: tuple = ()
 
@@ -612,6 +613,7 @@ class Segment:
         self.v2 = True
         self.grace_seconds = 5
         self.model = self.request.data()["execution"]["model"]
+        self.effort = self.request.data()["execution"]["effort"]
         self.serial = threading.Lock()
         self.wake = threading.Event()
         self.stop_event = threading.Event()
@@ -800,9 +802,10 @@ class Segment:
         if accepted is not None and ownership.unresolved(self.body):
             accepted = None
             failure = "Unsettled worker ownership prevents a usable stage return; settle the recorded handles and select a recovery stage"
-        if harness.errors or harness.reported_model not in (None, self.model):
+        mismatches = self._served_mismatches(harness)
+        if harness.errors or mismatches:
             accepted = None
-            failure = "; ".join(harness.errors) if harness.errors else "The served model differs from the requested model"
+            failure = "; ".join(harness.errors) if harness.errors else "; ".join(mismatches)
         self._hook("before_receipt", invocation)
         if accepted is not None:
             receipt = state.record_returned(self.run, invocation, accepted)
@@ -829,6 +832,7 @@ class Segment:
             "overflow": result["overflow"], "rejected_submissions": attempt.rejected,
             "workers": worker_results,
             "harness": {"session_id": harness.session_id, "reported_model": harness.reported_model,
+                        "reported_effort": harness.reported_effort,
                         "errors": list(harness.errors),
                         "supported_worker_observations": list(harness.supported_worker_observations)}}))
         with self.serial:
@@ -849,6 +853,14 @@ class Segment:
             return observation
         except Exception as exc:
             return HarnessObservation(errors=(f"adapter observation failed: {exc}",))
+
+    def _served_mismatches(self, harness: HarnessObservation) -> tuple[str, ...]:
+        mismatches = []
+        if harness.reported_model not in (None, self.model):
+            mismatches.append("The served model differs from the requested model")
+        if harness.reported_effort not in (None, self.effort):
+            mismatches.append("The served effort differs from the requested effort")
+        return tuple(mismatches)
 
     def _associate(self, attempt: Attempt, ending: str, result: dict):
         """Re-validate the submitted result after the whole group is gone."""
@@ -878,9 +890,9 @@ class Segment:
             return self._ownership_blocked(blocked)
         if ending == "stopped" or self._stop_requested():
             return self._stopped("Stop requested", "No further stage is launched")
-        mismatch = harness.reported_model not in (None, self.model)
-        if accepted is None or harness.errors or mismatch:
-            reason = failure or ("The served model differs from the requested model" if mismatch
+        mismatches = self._served_mismatches(harness)
+        if accepted is None or harness.errors or mismatches:
+            reason = failure or ("; ".join(mismatches) if mismatches
                                  else "; ".join(harness.errors))
             write_status(self.run, "failed", reason=reason,
                          next_action="Inspect evidence and select a recovery stage; no automatic launch")

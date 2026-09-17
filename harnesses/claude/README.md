@@ -35,16 +35,29 @@ claude --print --model MODEL --effort LEVEL --session-id UUID
        [--add-dir DIR...] [--allowed-tools ...] [--disallowed-tools ...] [--tools ...]
 ```
 
+New missions may request exactly `low`, `medium`, `high` or `xhigh`. Before an
+executable lookup or any process spawn, the adapter requires a qualified
+model/effort pair in its small static table. The retained bounded probe below
+qualifies only `claude-opus-5` with `high` (2026-09-16, Claude Code 2.1.273).
+On 2026-09-17, `claude --version` reported Claude Code 2.1.274 and `claude
+--help` listed `low`, `medium`, `high`, `xhigh`, `max` for `--effort`; that is
+CLI-wide spelling evidence, not model-specific evidence, so it does not qualify
+additional pairs. An unknown model or unsupported pair names the requested model
+and effort and tells the operator to qualify that exact pair and update the
+adapter-local table. There is no fallback, substitution, downgrade or
+approximation.
+
 The supplied model, effort and permission settings are passed through exactly.
-The adapter never adds `--resume`, `--continue`, `--fork-session`, a fallback
-model or a permission bypass. A conflict with a flag the runner controls
-(`--model`, `--effort`, `--session-id`, `--print`, `--output-format`,
-`--verbose`, any resume form), a blanket bypass request
-(`dangerously_skip_permissions`), an effort outside this CLI's documented levels
-and any unsupported setting are refused in preflight, with a reason, before
-anything is launched. A missing CLI, an authentication failure, a permission
-denial and an unavailable model are reported as they happened; none of them is
-ever worked around by widening access or substituting a backend.
+There is no effort spelling translation: the qualified pair uses the mission
+spelling literally. The adapter never adds `--resume`, `--continue`,
+`--fork-session`, a fallback model or a permission bypass. A conflict with a
+flag the runner controls (`--model`, `--effort`, `--session-id`, `--print`,
+`--output-format`, `--verbose`, any resume form), a blanket bypass request
+(`dangerously_skip_permissions`) and any unsupported setting are refused in
+preflight, with a reason, before anything is launched. A missing CLI, an
+authentication failure, a permission denial and an unavailable model are
+reported as they happened; none of them is ever worked around by widening access
+or substituting a backend.
 
 Supplied `permissions` keys: `permission_mode`, `permission_prompts`,
 `setting_sources`, `restricted`, `strict_mcp_config`, `add_dir`,
@@ -53,11 +66,12 @@ Supplied `permissions` keys: `permission_mode`, `permission_prompts`,
 ## Observation
 
 `observe` parses the captured stream-JSON output. The `system`/`init` event
-supplies the session identity and the exposed model; the `result` event supplies
-a terminal status, and its `permission_denials` are recorded as errors. Nothing
-is inferred when the harness exposes nothing: an absent session identity or
-model is reported as absent, never fabricated. A reported model that differs
-from the requested one stops continuation for the caller to resolve.
+supplies the session identity and any exposed model or effort; the `result`
+event supplies a terminal status, and its `permission_denials` are recorded as
+errors. Nothing is inferred when the harness exposes nothing: absent session,
+model or effort telemetry is unknown, never fabricated. An exposed model or
+effort that differs from the requested setting stops continuation for the caller
+to resolve, with the observation retained.
 
 ## Probe (claude 2.1.273, 2026-09-16)
 

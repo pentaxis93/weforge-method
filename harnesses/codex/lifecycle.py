@@ -46,6 +46,19 @@ LAST_MESSAGE = "last-message.md"
 # reference only, and every value is passed through exactly as supplied.
 SANDBOX_MODES = ("read-only", "workspace-write", "danger-full-access")
 APPROVAL_POLICIES = ("untrusted", "on-failure", "on-request", "granular", "never")
+MISSION_EFFORTS = ("low", "medium", "high", "xhigh")
+
+# Qualified from /var/lib/orca/.codex/models_cache.json on 2026-09-17 with
+# codex-cli 0.154.0.  The cache is evidence for this static table, never a
+# launch-time dependency: it is undocumented, user-local and may be stale.
+MODEL_EFFORTS = {
+    "gpt-6-astra": MISSION_EFFORTS,
+    "gpt-reserve": MISSION_EFFORTS,
+    "gpt-5.6-sol": MISSION_EFFORTS,
+    "gpt-5.6-terra": MISSION_EFFORTS,
+    "gpt-5.6-luna": MISSION_EFFORTS,
+    "gpt-5.5": MISSION_EFFORTS,
+}
 
 SCALAR = {"sandbox": ("--sandbox", SANDBOX_MODES),
           "approval": ("--config approval_policy", APPROVAL_POLICIES)}
@@ -202,6 +215,27 @@ def _permission_arguments(permissions: Mapping) -> list:
     return argv
 
 
+def _check_effort_support(execution: Mapping) -> None:
+    """Refuse unqualified mission effort before executable lookup or launch."""
+    effort = execution.get("effort")
+    if effort not in MISSION_EFFORTS:
+        raise AdapterError(f"execution.effort {effort!r} must be exactly one of "
+                           f"{', '.join(MISSION_EFFORTS)} for a new mission; it is never "
+                           "substituted or approximated")
+    model = execution.get("model")
+    supported = MODEL_EFFORTS.get(model)
+    if supported is None:
+        raise AdapterError(f"execution.model {model!r} with requested effort {effort!r} has no "
+                           "qualified model-specific evidence in this Codex adapter; qualify "
+                           "that exact model/effort pair and update its adapter-local table "
+                           "before launch. No model or effort is substituted")
+    if effort not in supported:
+        raise AdapterError(f"execution.model {model!r} does not have qualified support for "
+                           f"requested effort {effort!r}; qualified efforts: {', '.join(supported)}. "
+                           "Qualify this exact model/effort pair before launch; it is never "
+                           "substituted or approximated")
+
+
 def _message(event: Mapping) -> str:
     for field in ("message", "error", "reason", "detail"):
         value = event.get(field)
@@ -230,10 +264,7 @@ class CodexAdapter:
         if execution.get("backend") != self.backend:
             raise AdapterError(f"the Codex adapter cannot execute backend "
                                f"{execution.get('backend')!r}; a backend is never substituted")
-        effort = execution.get("effort")
-        if not isinstance(effort, str) or '"' in effort or "\\" in effort:
-            raise AdapterError(f"execution.effort {effort!r} cannot be passed to "
-                               "model_reasoning_effort as an exact TOML string")
+        _check_effort_support(execution)
         _check_permissions(execution.get("permissions") or {}, coordinator=coordinator)
 
     def _skill_path(self, plugin: str, skill: str) -> str:
@@ -342,7 +373,7 @@ class CodexAdapter:
         return self._observe_lines(events.split(b"\n"), returncode)
 
     def _observe_lines(self, lines, returncode: int | None) -> HarnessObservation:
-        session_id = reported_model = None
+        session_id = reported_model = reported_effort = None
         errors: list = []
         parsed = failures = 0
         for number, raw in enumerate(lines, start=1):
@@ -368,6 +399,9 @@ class CodexAdapter:
                 model = event.get("model")
                 if reported_model is None and isinstance(model, str) and model:
                     reported_model = model
+                effort = event.get("effort")
+                if reported_effort is None and isinstance(effort, str) and effort:
+                    reported_effort = effort
             if kind in ERROR_EVENTS:
                 errors.append(f"harness {kind} event: {_message(event)}")
         if failures > MAX_REPORTED:
@@ -380,6 +414,7 @@ class CodexAdapter:
         if returncode not in (0, None):
             errors.append(f"the Codex CLI exited with status {returncode}")
         return HarnessObservation(session_id=session_id, reported_model=reported_model,
+                                  reported_effort=reported_effort,
                                   errors=tuple(errors),
                                   supported_worker_observations=WORKER_OBSERVATIONS)
 

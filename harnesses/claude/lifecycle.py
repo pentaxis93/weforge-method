@@ -36,9 +36,14 @@ from typing import Mapping
 from runtime.protocol import INVOCATION_FILE, PreparedInvocation
 from runtime.supervisor import AdapterError, Capabilities, HarnessObservation, LaunchSpec
 
-# Documented choices (claude 2.1.273); local help is the initial reference only,
+# Documented choices (claude 2.1.274); local help is the initial reference only,
 # and every value is passed through exactly as supplied.
-EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+MISSION_EFFORTS = ("low", "medium", "high", "xhigh")
+# Model-specific evidence is deliberately narrower than `claude --help`: the
+# retained bounded probe in this package's README observed claude-opus-5 with
+# high on 2026-09-16 (Claude Code 2.1.273).  `claude --help` inspected on
+# 2026-09-17 (Claude Code 2.1.274) lists spellings, not per-model support.
+MODEL_EFFORTS = {"claude-opus-5": ("high",)}
 PERMISSION_MODES = ("acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan")
 PERMISSION_PROMPTS = ("host", "none")
 SETTING_SOURCES = ("user", "project", "local")
@@ -167,6 +172,27 @@ def _permission_arguments(permissions: Mapping) -> list:
     return argv
 
 
+def _check_effort_support(execution: Mapping) -> None:
+    """Refuse unqualified mission effort before executable lookup or launch."""
+    effort = execution.get("effort")
+    if effort not in MISSION_EFFORTS:
+        raise AdapterError(f"execution.effort {effort!r} must be exactly one of "
+                           f"{', '.join(MISSION_EFFORTS)} for a new mission; it is never "
+                           "substituted or approximated")
+    model = execution.get("model")
+    supported = MODEL_EFFORTS.get(model)
+    if supported is None:
+        raise AdapterError(f"execution.model {model!r} with requested effort {effort!r} has no "
+                           "qualified model-specific evidence in this Claude adapter; qualify "
+                           "that exact model/effort pair and update its adapter-local table "
+                           "before launch. No model or effort is substituted")
+    if effort not in supported:
+        raise AdapterError(f"execution.model {model!r} does not have qualified support for "
+                           f"requested effort {effort!r}; qualified efforts: {', '.join(supported)}. "
+                           "Qualify this exact model/effort pair before launch; it is never "
+                           "substituted or approximated")
+
+
 def _message(event: Mapping) -> str:
     for field in ("result", "message", "error", "reason"):
         value = event.get(field)
@@ -193,11 +219,7 @@ class ClaudeAdapter:
         if execution.get("backend") != self.backend:
             raise AdapterError(f"the Claude adapter cannot execute backend "
                                f"{execution.get('backend')!r}; a backend is never substituted")
-        effort = execution.get("effort")
-        if effort not in EFFORT_LEVELS:
-            raise AdapterError(f"execution.effort {effort!r} is not one of this CLI's documented "
-                               f"levels ({', '.join(EFFORT_LEVELS)}); an effort is never "
-                               "substituted for a supported one")
+        _check_effort_support(execution)
         if execution.get("plugin_skills"):
             # Refused on both paths, so a supplied setting is never silently dropped.
             raise AdapterError("execution.plugin_skills is not supported by the Claude adapter; "
@@ -299,7 +321,7 @@ class ClaudeAdapter:
         return self._observe_lines(events.split(b"\n"), returncode)
 
     def _observe_lines(self, lines, returncode: int | None) -> HarnessObservation:
-        session_id = reported_model = None
+        session_id = reported_model = reported_effort = None
         errors: list = []
         parsed = failures = 0
         for number, raw in enumerate(lines, start=1):
@@ -324,6 +346,9 @@ class ClaudeAdapter:
                 model = event.get("model")
                 if reported_model is None and isinstance(model, str) and model:
                     reported_model = model
+                effort = event.get("effort")
+                if reported_effort is None and isinstance(effort, str) and effort:
+                    reported_effort = effort
             if kind == "result":
                 value = event.get("session_id")
                 if session_id is None and isinstance(value, str) and value:
@@ -351,6 +376,7 @@ class ClaudeAdapter:
         if returncode not in (0, None):
             errors.append(f"the Claude CLI exited with status {returncode}")
         return HarnessObservation(session_id=session_id, reported_model=reported_model,
+                                  reported_effort=reported_effort,
                                   errors=tuple(errors),
                                   supported_worker_observations=WORKER_OBSERVATIONS)
 

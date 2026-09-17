@@ -28,11 +28,17 @@ adapter = FixtureAdapter(config["plans"])
 hooks = {}
 pause = config.get("pause")
 if pause:
+    prepared = 0
+
     def before_launch(invocation):
-        if invocation.data()["allowance"]["used_invocations"] == pause["index"]:
+        # The public v2 invocation has no allowance ordinal.  Count launches in
+        # this fixture process solely to place the test gate.
+        global prepared
+        if prepared == pause["index"]:
             Path(pause["marker"]).write_text("paused\n")
             with open(pause["fifo"], "rb") as handle:
                 handle.read()
+        prepared += 1
     hooks["before_launch"] = before_launch
 
 

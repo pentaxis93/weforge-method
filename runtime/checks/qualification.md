@@ -1,3 +1,34 @@
+# WM-11 qualification status
+
+WM-11 changes the coordination and execution contract. Earlier WM-6/WM-7/WM-9/
+WM-10 receipts below remain historical evidence for their stated revisions and
+limits; they do not qualify the new named-unit workflow.
+
+The repair branch's runtime regression suite covers supplied-stage progression,
+first-use registration, more than eight stages, caller-selected recovery, stale
+basis refusal, unbounded output capture, capture failures, pending answers,
+coordinator loss, supervisor loss and live ownership barriers, explicit stop,
+legacy inspection/migration, shared profile routing and bridge association.
+The [WM-11 plan](../../docs/plans/WM-11.md) defines acceptance; the
+[owning record](../../docs/roadmap.md) records exact commands and final evidence.
+
+Pending live acceptance: fresh Codex and Claude sessions receive only
+`weforge-run UNIT` in an accepted fixture with supplied routing and permission
+profiles. Observe first registration, concrete practice selection, receipt
+assessment and progression to verified fixture delivery without request-authoring
+coaching. Also demonstrate fresh continuation after coordinator interruption,
+active narrower endpoints and a new shipping request after historical planning.
+Record prompts, source revision, artifacts, stage receipts, delivery readback and
+telemetry limits. A mechanical fixture or author's walkthrough is not this trial.
+
+Operator backend permission profiles are a one-time prerequisite for live routes.
+Do not guess them, broaden settings or use a fallback model to qualify the workflow.
+Source acceptance, integration, Babbie pin/tests, installed byte readback, repeat
+placement, unrelated-state preservation and both fresh-session journeys must be
+recorded separately before claiming delivery.
+
+---
+
 # Source-local lifecycle qualification
 
 How the complete local lifecycle was qualified against the real Codex and Claude

@@ -1,6 +1,6 @@
 """Claude Code lifecycle adapter for weforge-run.
 
-The runner owns process supervision, limits, ownership and the four
+The runner owns process supervision, ownership and the four
 dispositions. This adapter only describes how one fresh Claude coordinator is
 launched and what its stream-JSON output exposes:
 
@@ -90,12 +90,12 @@ MAX_REPORTED = 5
 WORKER_OBSERVATIONS = ("runner-managed local process group",)
 
 RUNTIME_BLOCK = """\
-weforge-run prepared this fresh coordinator for one bounded advance.
+weforge-run prepared this fresh stage agent for one supplied practice.
 
 Prepared invocation: {path}
 
 Read that file before acting. It carries the run and invocation identities, the
-assignment, context, authority, remaining allowance, the owning record, the
+assignment, context, immutable authority, retained route evidence, the owning record, the
 absolute result path and the control socket the result is submitted on. This is
 a fresh session: never resume, continue or fork an earlier conversation."""
 
@@ -246,8 +246,11 @@ class ClaudeAdapter:
 
     def worker_response(self, events: bytes, output_dir: str) -> str:
         """Return the terminal stream-JSON result, never a session identifier or log."""
+        return self._worker_response_lines(events.split(b"\n"))
+
+    def _worker_response_lines(self, lines) -> str:
         response = None
-        for raw in events.split(b"\n"):
+        for raw in lines:
             if not raw.strip():
                 continue
             try:
@@ -262,13 +265,35 @@ class ClaudeAdapter:
             raise AdapterError("Claude stream-JSON has no nonempty terminal result response")
         return response
 
+    def observe_file(self, path: str, returncode: int | None) -> HarnessObservation:
+        """Observe stream JSON a line at a time from a retained worker log."""
+        try:
+            with open(path, "rb") as handle:
+                return self._observe_lines(handle, returncode)
+        except OSError as exc:
+            raise AdapterError(f"Claude event log {path} is unreadable: {exc}") from None
+
+    def normalize_worker_file(self, path: str, returncode: int | None,
+                              output_dir: str) -> tuple[HarnessObservation, str]:
+        """Normalize a worker file without materializing its complete event stream."""
+        observation = self.observe_file(path, returncode)
+        try:
+            with open(path, "rb") as handle:
+                response = self._worker_response_lines(handle)
+        except OSError as exc:
+            raise AdapterError(f"Claude event log {path} is unreadable: {exc}") from None
+        return observation, response
+
     # Observation -------------------------------------------------------------
 
     def observe(self, events: bytes, returncode: int | None) -> HarnessObservation:
+        return self._observe_lines(events.split(b"\n"), returncode)
+
+    def _observe_lines(self, lines, returncode: int | None) -> HarnessObservation:
         session_id = reported_model = None
         errors: list = []
         parsed = failures = 0
-        for number, raw in enumerate(events.split(b"\n"), start=1):
+        for number, raw in enumerate(lines, start=1):
             line = raw.strip()
             if not line:
                 continue

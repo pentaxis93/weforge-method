@@ -8,14 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import math
 import os
 from pathlib import Path
 import signal
 import stat
 import sys
 import threading
-import time
 from typing import Mapping
 
 from . import control, ownership, protocol, state, supervisor
@@ -28,11 +26,12 @@ LAUNCH_FILE = "launch.json"
 OBSERVATION_FILE = "observation.json"
 RESULT_FILE = "result.json"
 
-CONFIG_FIELDS = ("schema_version", "categories")
+CONFIG_V1_FIELDS = ("schema_version", "categories")
+CONFIG_V2_FIELDS = ("schema_version", "categories", "backend_permissions")
 CATEGORY_FIELDS = ("label", "guidance", "backend", "model", "effort")
-REQUEST_FIELDS = ("schema_version", "category", "reason", "config_sha256", "brief",
-                  "workspace", "permissions", "output_dir")
-REQUEST_OPTIONAL = ("context_files", "required_skills", "seconds")
+SELECTION_FIELDS = ("category", "reason", "config_sha256")
+REQUEST_FIELDS = ("schema_version", *SELECTION_FIELDS, "brief", "workspace", "output_dir")
+REQUEST_OPTIONAL = ("context_files", "required_skills", "restrictions")
 
 
 class DispatchInput(protocol.ProtocolError):
@@ -45,11 +44,17 @@ class Menu:
     digest: str
     raw: bytes
     categories: tuple
+    backend_permissions: dict | None
+    schema_version: int
 
     def document(self) -> dict:
-        return {"schema_version": 1, "command": "menu", "source": self.source,
+        document = {"schema_version": self.schema_version, "command": "menu", "source": self.source,
                 "config_sha256": self.digest,
                 "categories": [dict(category) for category in self.categories]}
+        if self.backend_permissions is not None:
+            document["backend_permissions"] = {
+                backend: dict(settings) for backend, settings in self.backend_permissions.items()}
+        return document
 
 
 def _fail(message: str):
@@ -94,9 +99,14 @@ def _nonempty(value, where: str) -> str:
 
 
 def _validate_config(obj) -> tuple:
+    if not isinstance(obj, dict):
+        _fail("routing configuration must be a JSON object")
+    version = obj.get("schema_version")
+    if isinstance(version, bool) or version not in (1, 2):
+        _fail("routing configuration.schema_version must be exactly 1 or 2")
     try:
-        protocol.require_fields(obj, "routing configuration", CONFIG_FIELDS)
-        protocol.require_version(obj["schema_version"], "routing configuration.schema_version")
+        protocol.require_fields(obj, "routing configuration",
+                                CONFIG_V2_FIELDS if version == 2 else CONFIG_V1_FIELDS)
     except protocol.ProtocolError as exc:
         raise DispatchInput(str(exc)) from None
     categories = obj["categories"]
@@ -116,7 +126,29 @@ def _validate_config(obj) -> tuple:
             _fail(f"routing configuration has duplicate label {category['label']!r}")
         labels.add(category["label"])
         result.append(category)
-    return tuple(result)
+    profiles = None
+    if version == 2:
+        supplied = obj["backend_permissions"]
+        if not isinstance(supplied, dict):
+            _fail("routing configuration.backend_permissions must be an object keyed by backend")
+        unknown = sorted(set(supplied) - set(protocol.BACKENDS))
+        if unknown:
+            _fail("routing configuration.backend_permissions has unknown backend(s): "
+                  + ", ".join(unknown))
+        profiles = {}
+        for backend, settings in supplied.items():
+            if not isinstance(settings, dict):
+                _fail(f"routing configuration.backend_permissions.{backend} must be an object")
+            if not settings:
+                _fail(f"routing configuration.backend_permissions.{backend} must be a nonempty "
+                      "permission profile")
+            profiles[backend] = dict(settings)
+        for category in result:
+            backend = category["backend"]
+            if backend not in profiles:
+                _fail("routing configuration.backend_permissions is missing a profile for "
+                      f"category backend {backend!r}; configure it once before dispatch")
+    return tuple(result), profiles, version
 
 
 def read_menu(environ: Mapping[str, str] | None = None) -> Menu:
@@ -126,9 +158,9 @@ def read_menu(environ: Mapping[str, str] | None = None) -> Menu:
         parsed = protocol.loads(raw, "routing configuration")
     except protocol.ProtocolError as exc:
         raise DispatchInput(str(exc)) from None
-    categories = _validate_config(parsed)
+    categories, profiles, version = _validate_config(parsed)
     return Menu(source=source, digest=hashlib.sha256(raw).hexdigest(), raw=raw,
-                categories=categories)
+                categories=categories, backend_permissions=profiles, schema_version=version)
 
 
 def _absolute_directory(value, where: str, *, existing: bool) -> str:
@@ -176,15 +208,6 @@ def validate_request(obj) -> dict:
     brief = _nonempty(obj["brief"], "dispatch request.brief")
     workspace = _absolute_directory(obj["workspace"], "dispatch request.workspace",
                                     existing=True)
-    permissions = obj["permissions"]
-    if not isinstance(permissions, dict):
-        _fail("dispatch request.permissions must be an object keyed by backend")
-    unknown = sorted(set(permissions) - set(protocol.BACKENDS))
-    if unknown:
-        _fail(f"dispatch request.permissions has unknown backend(s): {', '.join(unknown)}")
-    for backend, settings in permissions.items():
-        if not isinstance(settings, dict):
-            _fail(f"dispatch request.permissions.{backend} must be an object")
     output_dir = _absolute_directory(obj["output_dir"], "dispatch request.output_dir",
                                      existing=False)
     if os.path.lexists(output_dir):
@@ -192,15 +215,13 @@ def validate_request(obj) -> dict:
     context_files = _file_list(obj.get("context_files", []), "dispatch request.context_files")
     required_skills = _file_list(obj.get("required_skills", []),
                                  "dispatch request.required_skills")
-    seconds = obj.get("seconds", protocol.DEFAULT_LIMITS["invocation_seconds"])
-    if (isinstance(seconds, bool) or not isinstance(seconds, (int, float))
-            or not math.isfinite(seconds) or seconds <= 0):
-        _fail("dispatch request.seconds must be a positive finite number")
+    restrictions = obj.get("restrictions")
+    if restrictions is not None and not isinstance(restrictions, dict):
+        _fail("dispatch request.restrictions must be an object keyed by backend")
     return {"schema_version": 1, "category": category, "reason": reason,
             "config_sha256": digest, "brief": brief, "workspace": workspace,
-            "permissions": {key: dict(value) for key, value in permissions.items()},
             "context_files": context_files, "required_skills": required_skills,
-            "output_dir": output_dir, "seconds": seconds}
+            "restrictions": restrictions, "output_dir": output_dir}
 
 
 def read_request(path: str) -> dict:
@@ -237,27 +258,82 @@ def _platform_preflight() -> None:
         _fail(f"standalone process observation is unavailable: {exc}")
 
 
-def _route(menu: Menu, request: Mapping) -> tuple[dict, dict]:
-    if request["config_sha256"] != menu.digest:
+def _selection(selection: Mapping) -> dict:
+    if not isinstance(selection, Mapping):
+        _fail("route selection must be an object")
+    try:
+        protocol.require_fields(selection, "route selection", SELECTION_FIELDS)
+    except protocol.ProtocolError as exc:
+        raise DispatchInput(str(exc)) from None
+    category = _nonempty(selection["category"], "route selection.category")
+    reason = _nonempty(selection["reason"], "route selection.reason")
+    digest = selection["config_sha256"]
+    if not isinstance(digest, str) or not protocol.SHA256.fullmatch(digest):
+        _fail("route selection.config_sha256 must be a lowercase SHA-256 digest")
+    return {"category": category, "reason": reason, "config_sha256": digest}
+
+
+def _restrictions(menu: Menu, restrictions) -> dict:
+    if restrictions is None:
+        return {}
+    if not isinstance(restrictions, Mapping):
+        _fail("route restrictions must be an object keyed by backend")
+    if menu.backend_permissions is None:
+        _fail("routing configuration schema 1 has no backend permission profiles; configure "
+              "schema version 2 before resolving a route")
+    checked = {}
+    for backend, supplied in restrictions.items():
+        if not isinstance(backend, str):
+            _fail("route restrictions backend keys must be text")
+        if backend not in protocol.BACKENDS:
+            _fail(f"route restrictions has unknown backend {backend!r}")
+        profile = menu.backend_permissions.get(backend)
+        if profile is None:
+            _fail(f"route restrictions.{backend} has no configured backend permission profile")
+        if not isinstance(supplied, Mapping):
+            _fail(f"route restrictions.{backend} must be an object")
+        for key, value in supplied.items():
+            if key not in profile:
+                _fail(f"route restrictions.{backend}.{key} is unsupported by the configured "
+                      "backend permission profile")
+            if value != profile[key]:
+                _fail(f"route restrictions.{backend}.{key} does not match the configured "
+                      "backend permission profile")
+        checked[backend] = dict(supplied)
+    return checked
+
+
+def resolve_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[dict, dict]:
+    """Resolve one classified category against immutable operator-owned profiles."""
+    selected = _selection(selection)
+    if selected["config_sha256"] != menu.digest:
         _fail("routing configuration changed after classification; reread the menu and classify "
               "the task again")
     category = next((entry for entry in menu.categories
-                     if entry["label"] == request["category"]), None)
+                     if entry["label"] == selected["category"]), None)
     if category is None:
-        _fail(f"dispatch request.category {request['category']!r} is not in the configured menu")
+        _fail(f"route selection.category {selected['category']!r} is not in the configured menu")
     backend = category["backend"]
-    if backend not in request["permissions"]:
-        _fail(f"dispatch request.permissions.{backend} is required for the selected route")
-    settings = request["permissions"][backend]
+    if menu.backend_permissions is None:
+        _fail("routing configuration schema 1 is readable for migration but cannot resolve routes; "
+              "configure schema version 2 backend_permissions")
+    if backend not in menu.backend_permissions:
+        _fail(f"routing configuration is missing the backend permission profile for {backend!r}")
+    requested = _restrictions(menu, restrictions)
+    if requested and backend not in requested:
+        _fail(f"supplied execution restrictions have no {backend} representation; cross-backend translation is unsupported")
+    settings = dict(menu.backend_permissions[backend])
     execution = {"backend": backend, "model": category["model"],
                  "effort": category["effort"], "permissions": settings}
-    note = ("explicitly empty; ambient harness settings apply and this is not a restricted "
-            "execution guarantee" if not settings else
-            "supplied unchanged to the selected backend adapter")
-    route = {"category": category["label"], "classification_reason": request["reason"],
+    route = {"category": category["label"], "classification_reason": selected["reason"],
              "backend": backend, "model": category["model"], "effort": category["effort"],
-             "permissions": settings, "permissions_evidence": note,
-             "config_path": menu.source, "config_sha256": menu.digest}
+             "permissions": settings, "permissions_evidence": "operator-configured backend "
+             "permission profile supplied unchanged to the selected backend adapter",
+             "restrictions": requested, "category_assignment": dict(category),
+             "backend_permissions": {name: dict(profile)
+                                     for name, profile in menu.backend_permissions.items()},
+             "config_path": menu.source, "config_sha256": menu.digest,
+             "config_schema_version": menu.schema_version}
     return execution, route
 
 
@@ -304,19 +380,13 @@ class _Signals:
             signal.signal(number, handler)
 
 
-def _wait(gated: supervisor.Gated, deadline: float, wake: threading.Event,
-          signals: _Signals) -> str:
+def _wait(gated: supervisor.Gated, wake: threading.Event, signals: _Signals) -> str:
     while True:
         if signals.received is not None:
             return "interrupted"
-        if gated.overflow.is_set():
-            return "output-limit"
         if gated.exited.is_set():
             return "exited"
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return "timeout"
-        wake.wait(min(remaining, supervisor.TICK))
+        wake.wait(supervisor.TICK)
         wake.clear()
 
 
@@ -324,17 +394,12 @@ def _result_reason(ending: str, process: Mapping, errors: list, mismatch: str | 
     if process["group"] != "exited":
         return 5, "failed", f"worker process group did not settle: {process['detail']}", \
             "Inspect retained artifacts and resolve the surviving or unobservable process group"
-    if ending == "timeout":
-        return 4, "stopped", "worker deadline expired", "Inspect the retained artifacts before retrying"
     if ending == "stopped":
         return 4, "stopped", "the managed invocation was stopped during worker execution", \
             "Inspect the retained artifacts and invocation before deciding whether to resume"
     if ending == "coordinator-ended":
         return 4, "stopped", "the managed coordinator ended during worker execution", \
             "Inspect the retained invocation and worker artifacts before retrying"
-    if ending == "output-limit":
-        return 4, "stopped", "worker output exceeded the per-stream limit", \
-            "Inspect the bounded logs and reduce worker output before retrying"
     if ending == "interrupted":
         return 4, "stopped", "standalone dispatch was interrupted", \
             "Inspect the retained artifacts; SIGKILL or power loss cannot run in-process cleanup"
@@ -352,25 +417,24 @@ def _result_reason(ending: str, process: Mapping, errors: list, mismatch: str | 
         "Evaluate the worker response against the task's return condition"
 
 
-def _normalize_worker(adapter, events: bytes, returncode: int | None, output_dir: str,
-                      execution: Mapping, initial_errors=()):
-    """Apply one adapter observation/response contract to either execution mode."""
+def _normalize_worker_file(adapter, path: str, returncode: int | None, output_dir: str,
+                           execution: Mapping, initial_errors=()):
+    """Apply one incremental adapter observation/response contract to either mode."""
     leading_errors = list(initial_errors)
     observation = supervisor.HarnessObservation(errors=("worker observation unavailable",))
-    try:
-        observation = adapter.observe(events, returncode)
-        if not isinstance(observation, supervisor.HarnessObservation):
-            raise supervisor.AdapterError("adapter.observe did not return HarnessObservation")
-    except Exception as exc:
-        leading_errors.append(f"worker observation failed: {exc}")
-    errors = leading_errors + list(observation.errors)
     response = None
     try:
-        response = adapter.worker_response(events, output_dir)
+        observation, response = adapter.normalize_worker_file(path, returncode, output_dir)
+        if not isinstance(observation, supervisor.HarnessObservation):
+            raise supervisor.AdapterError("adapter.normalize_worker_file did not return "
+                                         "HarnessObservation")
         if not isinstance(response, str) or not response.strip():
             raise supervisor.AdapterError("adapter returned an empty worker response")
     except Exception as exc:
-        errors.append(f"worker response is unavailable: {exc}")
+        leading_errors.append(f"worker log normalization failed: {exc}")
+    errors = leading_errors + list(observation.errors)
+    if response is None:
+        errors.append("worker response is unavailable after incremental log normalization")
     mismatch = None
     if (observation.reported_model is not None
             and observation.reported_model != execution["model"]):
@@ -433,22 +497,17 @@ def standalone(menu: Menu, request: Mapping, adapter, execution: Mapping,
                "overflow": False, "overflow_stream": None}
     exception = None
     interrupt_signal = None
-    deadline = time.monotonic() + request["seconds"]
     with _Signals(wake) as signals:
         try:
-            gated = supervisor.Gated(spec, request["output_dir"],
-                                     protocol.DEFAULT_LIMITS["output_stream_bytes"], wake)
+            gated = supervisor.Gated(spec, request["output_dir"], wake)
             identity = gated.identify()
             state.write_immutable(artifacts["launch"], protocol.dumps({
                 "schema_version": 1, "mode": "standalone", "identity": identity.to_json(),
-                "deadline_monotonic": deadline,
-                "seconds": request["seconds"],
                 "grace_seconds": protocol.DEFAULT_LIMITS["grace_seconds"],
-                "output_stream_bytes": protocol.DEFAULT_LIMITS["output_stream_bytes"],
             }))
             if signals.received is None:
                 gated.release()
-                ending = _wait(gated, deadline, wake, signals)
+                ending = _wait(gated, wake, signals)
             else:
                 ending = "interrupted"
         except BaseException as exc:  # cleanup also covers interrupts and adapter/runtime defects
@@ -465,14 +524,9 @@ def standalone(menu: Menu, request: Mapping, adapter, execution: Mapping,
                     process = dict(process, group="unknown",
                                    detail=f"process cleanup failed: {exc}")
 
-    events = b""
-    try:
-        events = Path(artifacts["stdout"]).read_bytes()
-    except OSError as exc:
-        exception = exception or f"worker events could not be read: {exc}"
     initial_errors = [exception] if exception else []
-    observation, response, errors, mismatch = _normalize_worker(
-        adapter, events, process["returncode"], request["output_dir"], execution,
+    observation, response, errors, mismatch = _normalize_worker_file(
+        adapter, artifacts["stdout"], process["returncode"], request["output_dir"], execution,
         initial_errors)
     code, status, reason, next_action = _result_reason(ending, process, errors, mismatch)
     execution_result = {
@@ -513,19 +567,19 @@ def _managed_failure(code: int, status: str, reason: str, next_action: str, *, r
     return (override if override is not None else code), result
 
 
-def _copy_managed_log(source, target: str, stream: str) -> tuple[bytes, str | None, str]:
-    """Read a bounded supervisor log and retain its source path when copying fails."""
+def _retain_managed_log(source, target: str, stream: str) -> tuple[str | None, str]:
+    """Retain the supervisor path without loading unbounded output into dispatch."""
     if not isinstance(source, str) or not source:
-        return b"", f"managed {stream} log path is missing from the worker response", target
+        return f"managed {stream} log path is missing from the worker response", target
     try:
-        data = Path(source).read_bytes()
+        source_path = Path(source)
+        if not source_path.is_file():
+            raise OSError("not a regular file")
     except OSError as exc:
-        return b"", f"managed {stream} log {source} could not be read: {exc}", source
-    try:
-        state.write_immutable(target, data)
-    except (OSError, state.StateError, FileExistsError) as exc:
-        return data, f"managed {stream} log {source} could not be copied to {target}: {exc}", source
-    return data, None, target
+        return f"managed {stream} log {source} could not be read: {exc}", source
+    # The owning supervisor's immutable log is already durable evidence.  Keeping
+    # its path avoids copying an unbounded stream into memory or a second file.
+    return None, str(source_path)
 
 
 def managed(menu: Menu, request: Mapping, adapter, execution: Mapping, route: Mapping,
@@ -556,12 +610,11 @@ def managed(menu: Menu, request: Mapping, adapter, execution: Mapping, route: Ma
                                       else {}))
 
     worker_request = {"schema_version": 1, "argv": list(spec.argv),
-                      "cwd": request["workspace"], "stdin": stdin,
-                      "env": dict(spec.env), "seconds": request["seconds"]}
+                      "cwd": request["workspace"], "stdin": stdin, "env": dict(spec.env)}
     try:
         state.write_immutable(artifacts["launch"], protocol.dumps({
             "schema_version": 1, "mode": "managed", "run_id": invocation.run_id,
-            "invocation_id": invocation.invocation_id, "seconds": request["seconds"],
+            "invocation_id": invocation.invocation_id,
         }))
     except (OSError, state.StateError) as exc:
         return _managed_failure(
@@ -603,16 +656,17 @@ def managed(menu: Menu, request: Mapping, adapter, execution: Mapping, route: Ma
         exit_code=response.get("returncode"), group_state=response.get("group"),
         group_detail="terminal process-group state reported by the owning supervisor",
         signals=response.get("signals") or [], overflow=bool(response.get("overflow")))
-    events, stdout_error, stdout_path = _copy_managed_log(
-        response.get("stdout"), artifacts["stdout"], "stdout")
-    stderr, stderr_error, stderr_path = _copy_managed_log(
-        response.get("stderr"), artifacts["stderr"], "stderr")
+    stdout_error, stdout_path = _retain_managed_log(response.get("stdout"), artifacts["stdout"],
+                                                     "stdout")
+    stderr_error, stderr_path = _retain_managed_log(response.get("stderr"), artifacts["stderr"],
+                                                     "stderr")
     artifacts["stdout"], artifacts["stderr"] = stdout_path, stderr_path
-    execution_result.update(stdout_bytes=len(events), stderr_bytes=len(stderr),
+    execution_result.update(stdout_bytes=response.get("stdout_bytes", 0),
+                            stderr_bytes=response.get("stderr_bytes", 0),
                             overflow_stream=None)
-    log_errors = [error for error in (stdout_error, stderr_error) if error]
-    observation, worker_response, errors, mismatch = _normalize_worker(
-        adapter, events, execution_result["exit_code"], request["output_dir"], execution,
+    log_errors = [error for error in (stdout_error, stderr_error) if error] + list(response.get("capture_errors", []))
+    observation, worker_response, errors, mismatch = _normalize_worker_file(
+        adapter, artifacts["stdout"], execution_result["exit_code"], request["output_dir"], execution,
         log_errors)
     execution_result.update(
         session_id=observation.session_id, reported_model=observation.reported_model,
@@ -641,7 +695,17 @@ def dispatch_file(path: str, adapters: Mapping, invocation=None, launch=None,
     try:
         request = read_request(path)
         menu = read_menu(environ)
-        execution, route = _route(menu, request)
+        selection = {name: request[name] for name in SELECTION_FIELDS}
+        if invocation is not None:
+            inherited = invocation.data().get("stage", {}).get("restrictions", {})
+            combined = {k: dict(v) for k, v in inherited.items()}
+            for backend, settings in (request["restrictions"] or {}).items():
+                for key, value in settings.items():
+                    if key in combined.get(backend, {}) and combined[backend][key] != value:
+                        _fail("worker restrictions conflict with the owning stage's restrictions")
+                combined.setdefault(backend, {}).update(settings)
+            request["restrictions"] = combined
+        execution, route = resolve_route(menu, selection, request["restrictions"])
         adapter = adapters.get(execution["backend"])
         if adapter is None:
             _fail(f"no {execution['backend']} adapter is installed")

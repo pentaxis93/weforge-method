@@ -407,6 +407,18 @@ class CodexObserveTests(unittest.TestCase):
         self.assertIsInstance(observation, supervisor.HarnessObservation)
         self.assertTrue(observation.errors)
 
+    def test_observe_file_and_normalize_worker_file_stream_the_retained_log(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            events = root / "stdout.log"
+            events.write_bytes(self.events({"type": "thread.started", "thread_id": "t",
+                                            "model": "gpt-5.6-sol"}))
+            (root / codex_lifecycle.LAST_MESSAGE).write_text("worker response\n")
+            observation = self.adapter.observe_file(str(events), 0)
+            normalized, response = self.adapter.normalize_worker_file(str(events), 0, str(root))
+            self.assertEqual((observation.session_id, normalized.reported_model, response),
+                             ("t", "gpt-5.6-sol", "worker response\n"))
+
 
 # Claude --------------------------------------------------------------------
 
@@ -660,6 +672,18 @@ class ClaudeObserveTests(unittest.TestCase):
         self.assertTrue(any("Invalid model name" in error for error in observation.errors))
         self.assertTrue(any("status 1" in error for error in observation.errors))
 
+    def test_observe_file_and_normalize_worker_file_stream_the_retained_log(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            events = Path(temporary) / "stdout.log"
+            events.write_bytes(self.events(
+                {"type": "system", "subtype": "init", "session_id": "s",
+                 "model": "claude-opus-5"},
+                {"type": "result", "subtype": "success", "result": "worker response"}))
+            observation = self.adapter.observe_file(str(events), 0)
+            normalized, response = self.adapter.normalize_worker_file(str(events), 0, temporary)
+            self.assertEqual((observation.session_id, normalized.reported_model, response),
+                             ("s", "claude-opus-5", "worker response"))
+
 
 # The fixed mapping ---------------------------------------------------------
 
@@ -671,8 +695,8 @@ class AdapterMappingTests(unittest.TestCase):
         for backend, adapter in cli.ADAPTERS.items():
             with self.subTest(backend=backend):
                 self.assertEqual(adapter.backend, backend)
-                for name in ("preflight", "prepare", "observe", "prepare_worker",
-                             "worker_response"):
+                for name in ("preflight", "prepare", "observe", "observe_file",
+                             "normalize_worker_file", "prepare_worker", "worker_response"):
                     self.assertTrue(callable(getattr(adapter, name)))
 
     def test_no_adapter_imports_the_method_or_the_runner_recovery_rules(self):

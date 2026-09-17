@@ -1,11 +1,11 @@
 # Subagent model routing
 
-Status: design carried into WM-10 selection by the subsequent `$scope` request
-on 2026-09-17. This extends the [unified design](weforge-method.md); the
-[roadmap](../roadmap.md#current-selection-wm-10--configured-subagent-routing-2026-09-17)
-owns selection, acceptance conditions and current stage. The subsequent
-`$plan-work WM-10` request produced the [implementation plan](../plans/WM-10.md);
-implementation and delivery remain incomplete.
+Status: current routing contract, amended by accepted [WM-11](../plans/WM-11.md)
+on 2026-09-17. [WM-10](../plans/WM-10.md) retains historical implementation and
+qualification evidence for its routing foundation. WM-11 extends that foundation
+with shared stage routing and backend permission profiles and removes work caps;
+this document does not claim those amendments are tested, qualified or delivered.
+The [roadmap](../roadmap.md) owns current state and delivery evidence.
 
 ## Purpose
 
@@ -17,12 +17,13 @@ and add mechanisms only for the required behavior.
 
 The invoking session is supplied externally, whether started by a human, another
 agent or a runner. Its model selection is outside this layer. Routing governs
-the subagents that session dispatches.
+both the concrete stage agents and ordinary workers that session dispatches.
 
 ## Configuration and classification
 
-One operator-owned configuration file applies across projects. It defines both
-the task taxonomy and routing assignments; there is no project override hierarchy.
+One operator-owned configuration file applies across projects. Version 2 defines
+`categories` and a `backend_permissions` object keyed by backend, alongside
+`schema_version: 2`. There is no project override hierarchy.
 Each category has a stable label, selection guidance, an explicit backend, an
 exact model and its effort setting where applicable. The operator can change
 category definitions and assignments without editing methodology skills.
@@ -41,7 +42,7 @@ These are capabilities, not a ranking of models or a single difficulty scale.
 Review has its own assignment even when the reviewed work required a powerful
 authoring model. Communication can use a model chosen for natural writing rather
 than conceptual invention. Exact model assignments remain operator choices;
-the current orchestrate preference table is not an approved routing configuration.
+neither historical preference tables nor documentation fixtures supply live routes.
 
 The caller reads the configured menu and selects exactly one category per task.
 Methodology progression supplies useful context: a review stage identifies the
@@ -66,7 +67,8 @@ and necessary context, including required skills when applicable. The caller
 does not supply an independent model choice alongside the label.
 
 The dispatcher reads the operator configuration, validates the selected category,
-resolves backend/model/effort and invokes the appropriate harness adapter. It
+resolves backend/model/effort from that category and permissions from its backend
+profile, then invokes the appropriate harness adapter. It
 returns a consistent result with the worker response, execution status and
 routing information. The caller remains responsible for judging the substantive
 result and deciding subsequent workflow steps.
@@ -85,21 +87,40 @@ are not required for the first version.
 ## Execution and failure behavior
 
 Dispatch works from ordinary sessions and WeForge Run coordinators. Managed
-dispatch uses the existing worker lifecycle: run limits and stop apply to its
-workers. Standalone dispatch does not require an outer coordinator, body record
+dispatch uses the existing worker lifecycle: ownership, supervision and stop apply
+to its workers, without inherited execution caps. Standalone dispatch does not require an outer coordinator, body record
 or objective invocation. Reuse common launch and result handling rather than
 building a second supervisor as part of routing.
 
-Existing Codex and Claude lifecycle adapters prepare coordinating sessions, so
-they are reuse candidates, not already-complete worker adapters. Planning must
-identify the smallest extraction needed to share mechanics without giving
-workers coordinator ownership or return requirements.
+Reuse the existing Codex and Claude stage/worker adapters without giving workers
+coordinator ownership or checkpoint/bridge-return obligations. Stage entry invokes
+the selected practice directly; implementation may use `orchestrate UNIT`. The
+invoking session chooses and assesses stages; routing adds no supervisor.
 
 Invalid configuration or an unknown label is an input error, not a semantic
 "none fits" choice. Authentication, unavailable models, unsupported settings and
 execution failures are returned explicitly. Routing introduces no automatic
 model substitution or independent retry policy. The selected backend must honor
-the supplied execution constraints; routing does not grant additional authority.
+the configured profile and supplied restrictions; routing grants no authority.
+`restrictions` is optional and backend-keyed. Every supplied key must exist and
+match that backend's profile, including supplied restrictions for an unselected
+backend; unknown keys, missing profiles and unequal values fail. Do not broaden
+permissions, substitute routes or guess cross-backend translation. Omitted keys
+leave configured values in force. Missing routes/profiles require precise
+one-time operator setup, never a per-run permission questionnaire.
+
+Stages and workers share menu discovery, category selection, digest validation
+and retained configuration snapshots. Version-1 configuration is inspectable for
+migration but cannot resolve a route. Worker request/result envelopes remain
+version 1; worker requests use optional `restrictions` in place of `permissions`
+and reject obsolete `seconds`/work-limit fields. Run starts and invocation/results
+use version 2, while wire control transport remains 1. The current
+[routing reference](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
+owns exact examples and command fields.
+
+Remove worker deadlines, inherited caps, terminating output quotas and numerical
+retry limits. Keep technical lock/termination-cleanup bounds. Stream logs to files,
+parse observations incrementally and report capture failures explicitly.
 
 Each dispatch records its category and brief classification reason, the resolved
 backend/model/effort and enough of the configuration used to explain the choice
@@ -125,12 +146,15 @@ Use focused checks and small live trials appropriate to the selected unit:
 - Codex and Claude workers perform a bounded task and return a response through
   the same interface. Check passed settings and preserve telemetry limits.
 - Standalone dispatch works without runtime participation; managed dispatch
-  respects the existing run's worker ownership, stop and limits.
+  respects the existing run's worker ownership, supervision and stop.
 - Invalid configuration, unknown labels and failed launches are visible and
   cause no silent model substitution. A changed configuration does not erase
   the evidence explaining a completed dispatch.
 
-## Implementation handoff
+## Historical implementation handoff
+
+The WM-10 handoff below records its original planning basis; WM-11 supersedes
+incompatible configuration and work-limit mechanisms as described above.
 
 After written review, scope selects the smallest useful implementation unit
 covering classification, configured dispatch and both execution contexts.

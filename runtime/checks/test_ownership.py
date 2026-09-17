@@ -593,25 +593,17 @@ class OrphanTerminationTests(ProcessCase):
                                   invocation_id=str(uuid.uuid4())),
             state="launched", identity=identity.to_json(), deadline=deadline))
 
-    def test_resolution_terminates_only_groups_past_their_deadline_and_grace(self):
+    def test_resolution_never_terminates_groups_based_on_elapsed_deadline(self):
         early, early_member = self.orphan_group(ignore_term=True)
         waiting = self.barrier(early, {"monotonic": time.monotonic() + 60, "grace_seconds": 0.2})
         late, late_member = self.orphan_group(ignore_term=True)
         expired = self.barrier(late, {"monotonic": time.monotonic() - 1, "grace_seconds": 0.2})
         resolution = ownership.resolve_barriers(self.body)
-        [blocked] = resolution.blocked
-        self.assertEqual(blocked["barrier"]["id"], waiting["id"])
-        self.assertIn("deadline", blocked["required"])
-        self.assertFalse(gone(early.pid) or gone(early_member))
-        [settled] = resolution.settled
-        self.assertEqual(settled["id"], expired["id"])
-        self.assertEqual(settled["settlement"]["basis"], "deadline-terminated")
-        self.assertIn("SIGKILL", settled["settlement"]["detail"])
-        wait_until(lambda: gone(late_member), what="member exit")
-        self.assertTrue(gone(late.pid))
-        passed = ownership.write_barrier(self.body, dict(
-            waiting, deadline={"monotonic": time.monotonic() - 1, "grace_seconds": 0.2}))
-        self.assertIn("has passed", ownership.required_observation(self.body, passed))
+        self.assertEqual({e["barrier"]["id"] for e in resolution.blocked}, {waiting["id"], expired["id"]})
+        self.assertEqual(resolution.settled, [])
+        self.assertFalse(any(gone(pid) for pid in (early.pid, early_member, late.pid, late_member)))
+        self.assertIn("explicitly stop", ownership.required_observation(self.body, expired))
+
 
 
 class NativeWorkerTests(ProcessCase):

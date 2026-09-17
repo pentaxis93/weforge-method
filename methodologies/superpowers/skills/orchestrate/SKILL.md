@@ -25,12 +25,14 @@ Direct implementation uses the path below. Composed practices inherit the active
 assignment, context and authority, then return to its condition. A handoff names
 the next action; it does not recursively invoke this coordinator.
 
-If the checkout supplies the `weforge-run` runtime for this body, enter through
-its documented
-[runtime coordination](../weforge-superpowers/references/runtime.md) and adopt
-the runner's identities, allowance and bounded recovery. Explicit `--once`
-without runtime participation stays one manual sequential invocation with
-method-generated IDs and a prose return.
+Ordinary direct implementation and explicit `--once` do not auto-start Run
+merely because its executable is installed. Observe the
+[runtime ownership rules](../weforge-superpowers/references/runtime.md): active
+or unresolved owners cannot be bypassed. Under a supplied managed stage, adopt
+its identities, assignment and return condition. A Run implementation stage may
+invoke `orchestrate UNIT`; it must not use generic `--once` to reselect workflow.
+Without runtime participation, `--once` remains one manual sequential invocation
+with method-generated IDs and a prose return.
 
 ## Advance once
 
@@ -75,12 +77,11 @@ method-generated IDs and a prose return.
    `continue` returns to the caller for explicit reinvocation; no automatic loop.
    Under a supplied runtime, submit that read-back return through the
    [runtime bridge](../weforge-superpowers/references/runtime.md#the-bridge) and
-   let the runner apply the disposition and its single bounded recovery. A
-   refused submission is uncertainty to reconcile, never a successful return.
-   The runner relaunches `continue` from the same request. Under a reusable
-   objective request, reselect from the reconciled record each time. A fixed
-   assignment already met is `fulfilled`
-   ([request patterns](../weforge-superpowers/references/runtime.md#request-patterns)).
+   return control to the invoking coordinator. A refused submission is
+   uncertainty to reconcile, never a successful return. The runner executes
+   exactly one supplied stage and never relaunches `continue` or recovery.
+   Under a Run contract, `fulfilled` verifies the run endpoint; completing this
+   stage alone can yield `continue` when useful authorized work remains.
 
 ## Implement a selected unit
 
@@ -158,14 +159,15 @@ Run `weforge-run menu --json`, select the closest entry by the task's principal
 purpose and its returned guidance, record a short classification reason, then
 run `weforge-run dispatch --request REQUEST.json`. If this practice already runs
 under a prepared runtime invocation, pass that invocation with `--invocation` so
-the runner retains worker ownership, stop handling and remaining limits. Do not
+the runner retains worker ownership, stop handling and process observation. Do not
 select a model separately or bypass this interface with a native or vendor
 launcher for ordinary delegation in this integration.
 
 Carry Superpowers' role, task sizing, context, review and escalation guidance in
 the brief. Supply absolute context and required-skill paths plus the execution
-permissions already authorized for either possible backend; routing does not
-broaden or translate them. For an installed Codex plugin skill, use the
+restrictions already supplied for either possible backend. Configured backend
+profiles provide permissions; each supplied restriction key must match or fail,
+without broadening or translation. For an installed Codex plugin skill, use the
 `codex-worker` compatibility resolver to obtain the absolute `SKILL.md` path for
 the dispatch request. The lifecycle adapters own backend-specific process and
 event handling. The controller can work directly where the selected practice

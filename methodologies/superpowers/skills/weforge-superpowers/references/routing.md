@@ -1,9 +1,11 @@
-# Configured worker routing
+# Configured stage and worker routing
 
-`weforge-run` exposes one method-independent boundary for delegated workers:
+`weforge-run` exposes one method-independent routing boundary for concrete
+stages and delegated workers:
 callers read an operator-owned menu, select one entry by the task's principal
-purpose and dispatch that label with a brief and execution constraints. The
-dispatcher resolves the backend, model and effort. Skills do not embed those
+purpose and dispatch that label with a brief and execution constraints. Shared
+resolution supplies the backend, model and effort from the category
+and permissions from its operator-owned backend profile. Skills do not embed those
 assignments, and dispatch does not grant authority or accept a separate route
 override.
 
@@ -21,11 +23,13 @@ selected parent directory with access limited to the operator, save the JSON at
 the selected path and run `weforge-run menu --json` to validate it before
 building a dispatch request.
 
-The exact version 1 shape is:
+The exact configuration version 2 shape is:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "backend_permissions": {"codex": {"sandbox": "workspace-write", "approval": "never", "network_access": true},
+                          "claude": {"permission_mode": "manual"}},
   "categories": [
     {
       "label": "nonempty-operator-label",
@@ -37,6 +41,16 @@ The exact version 1 shape is:
   ]
 }
 ```
+
+`backend_permissions` is an object keyed by supported backend, with one
+permission object for every backend used by categories. These profiles are
+operator choices, not package defaults. The selected profile passes unchanged
+to its adapter; unsupported settings fail before launch. `{}` explicitly permits
+ambient harness settings and is not a restricted execution guarantee. Version-1
+configuration is readable for migration but cannot resolve routes. Missing
+configuration or profiles is a precise one-time operator setup prerequisite;
+report its path and missing fields, without guessed settings or a per-run
+questionnaire. Do not modify installed configuration as part of a routine run.
 
 `categories` is a nonempty ordered array. Every entry has exactly the five
 shown fields, each a nonempty string; `label` values are unique and `backend`
@@ -56,7 +70,9 @@ operator data, never dispatcher branches or skill labels.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "backend_permissions": {"codex": {"sandbox": "workspace-write", "approval": "never", "network_access": true},
+                          "claude": {"permission_mode": "manual"}},
   "categories": [
     {
       "label": "mechanical-execution",
@@ -117,8 +133,9 @@ and emits this exact document shape:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "command": "menu",
+  "backend_permissions": {"codex": {"sandbox": "workspace-write", "approval": "never", "network_access": true}},
   "source": "/absolute/config/root/weforge/routing.json",
   "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "categories": [
@@ -147,11 +164,12 @@ Create a strict JSON request and invoke:
 weforge-run dispatch --request /absolute/path/request.json
 ```
 
-Dispatch runs in the foreground until the worker settles. Give the calling
-tool a command timeout longer than `seconds` plus a short margin, or run the
-command in the background and read the envelope from `result.json`; a harness
-that kills dispatch mid-run discards a standalone worker's work and leaves a
-managed worker running without a written result.
+Dispatch runs in the foreground until the worker settles. Use a calling tool
+that can yield and observe the ongoing process without imposing a work deadline.
+There is no `seconds` field, inherited execution cap, terminating output quota
+or retry-count policy. Technical lock and termination-cleanup bounds remain.
+If the calling process is lost, inspect retained artifacts and ownership before
+another attempt; do not infer that the worker did nothing.
 
 This complete standalone example shows the exact version 1 fields. All shown
 paths are illustrative absolute paths and must satisfy the rules below.
@@ -164,7 +182,7 @@ paths are illustrative absolute paths and must satisfy the rules below.
   "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "brief": "Fix the selected defect, run the focused checks, and report the result without expanding authority.",
   "workspace": "/absolute/path/to/workspace",
-  "permissions": {
+  "restrictions": {
     "codex": {
       "sandbox": "workspace-write",
       "approval": "never"
@@ -176,16 +194,15 @@ paths are illustrative absolute paths and must satisfy the rules below.
   "required_skills": [
     "/absolute/path/to/installed/skill/SKILL.md"
   ],
-  "output_dir": "/absolute/path/to/new-dispatch-artifacts",
-  "seconds": 300
+  "output_dir": "/absolute/path/to/new-dispatch-artifacts"
 }
 ```
 
 The required fields are `schema_version` (exactly `1`), `category`, `reason`,
-`config_sha256`, `brief`, `workspace`, `permissions` and `output_dir`.
-`context_files` and `required_skills` default to empty arrays; `seconds` defaults
-to the runtime's invocation limit. Unknown fields are rejected, including
-`model`, `backend`, `effort` and raw argument overrides.
+`config_sha256`, `brief`, `workspace` and `output_dir`.
+`context_files` and `required_skills` default to empty arrays; `restrictions` is
+optional. Unknown fields are rejected, including `seconds`, `limits`, old
+`permissions`, `model`, `backend`, `effort` and raw argument overrides.
 
 `workspace` must be an existing absolute directory. Each context or skill entry
 must be an existing readable absolute regular-file path. Required skills name
@@ -195,18 +212,27 @@ can turn a `(plugin-id, skill)` pair into that absolute path before the request
 is written. The brief stays unchanged and should state role, task, return
 condition and supplied authority.
 
-`permissions` is keyed by backend. The selected backend's object must be
-present and is passed unchanged to its adapter. It may be explicitly empty,
-which means ambient harness settings apply; an empty object is not a restricted
-execution guarantee. Prose restrictions supplement the execution settings and
-cannot widen or replace them. `output_dir` must be an absolute path that does
-not yet exist, so retained evidence is never overwritten.
+`restrictions` is keyed by backend. For every supplied backend, each supplied
+permission key must exist in its configured profile and its value must match
+exactly. Missing profiles, unknown keys and different values fail explicitly,
+including restrictions for a backend other than the selected route. This is
+validation, not an override, a permission ordering or a translation between
+backends. Omitted keys leave configured profile values in force. Prose constraints
+remain binding and never widen permissions. `output_dir` must be an absolute
+path that does not exist, so retained evidence is never overwritten.
+
+Run stages use the same resolver with `route: {category, reason, config_sha256}`
+and optional backend-keyed `restrictions`. The invoking session's model remains
+externally chosen; stages and ordinary workers share category assignments,
+configuration digest validation and retained route/profile snapshots. A resolved
+route cannot substitute backend/model/effort or broaden supplied restrictions.
 
 ## Result envelope
 
 Dispatch emits one JSON envelope on stdout. This completed standalone example
-shows the exact common keys and the execution/artifact fields written by the
-current implementation; values and observations vary by backend and run. It is
+shows the common execution and artifact fields; route evidence also retains
+category assignment, all backend profiles, restrictions and config schema
+version. Values and observations vary by backend and run. It is
 a schema illustration using fixture values, not a claim that a live worker ran.
 
 ```json
@@ -226,7 +252,11 @@ a schema illustration using fixture values, not a claim that a live worker ran.
       "sandbox": "workspace-write",
       "approval": "never"
     },
-    "permissions_evidence": "supplied unchanged to the selected backend adapter",
+    "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+    "restrictions": {},
+    "category_assignment": {"label": "implementation-and-investigation", "guidance": "Solving concrete problems within an established direction.", "backend": "codex", "model": "fixture-implementation-model-not-installed", "effort": "high"},
+    "backend_permissions": {"codex": {"sandbox": "workspace-write", "approval": "never"}},
+    "config_schema_version": 2,
     "config_path": "/absolute/config/root/weforge/routing.json",
     "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
@@ -272,15 +302,14 @@ a schema illustration using fixture values, not a claim that a live worker ran.
 response; they do not accept its substance. A failure can retain a partial
 `response`. The route records the resolved assignment and exact configuration
 digest. Artifacts contain the exact configuration bytes, validated request,
-route, launch evidence, bounded logs, observation and atomically written final
+route, launch evidence, streamed logs, observation and atomically written final
 result. Codex currently exposes no served-model value; `null` is unknown, not a
 confirmation. Managed results use `mode: managed` and retain the runner's
 `run_id`, `invocation_id` and `worker_id` when available.
 
 Exit meanings are: 0 completed execution; 2 invalid input or preflight; 3
 managed launch refusal by the supervisor, including ownership, an already
-requested stop, an expired invocation deadline or a refused spawn; 4 stop,
-deadline or output limit during execution; 5 execution failure or unresolved
+requested stop or a refused spawn; 4 stop or interruption during execution; 5 execution failure or unresolved
 state.
 
 ## Standalone and managed use
@@ -304,15 +333,17 @@ weforge-run dispatch --request /absolute/path/request.json \
   --invocation /absolute/path/to/invocation.json
 ```
 
-Managed dispatch uses the active runner's existing worker ownership, remaining
-limits, stop handling, logs and process-group observation. An invalid, stale,
+Managed dispatch uses the active runner's existing worker ownership, stop
+handling, logs and process-group observation. Logs stream to files; observations
+are parsed incrementally without terminating quotas. Capture failures are
+explicit. An invalid, stale,
 stopped or unreachable invocation never falls back to standalone execution and
 is never retried automatically.
 
 ## Recovery
 
 - **No usable configuration:** when `menu --json` cannot read or validate the
-  file, delegation is blocked until the operator supplies it. Report that
+  file, stage/worker launch is blocked until the operator supplies it and backend profiles once. Report that
   prerequisite with the selected path and error; work directly only where the
   practice permits. Do not create a configuration or fall back to another
   launcher.
@@ -322,8 +353,9 @@ is never retried automatically.
 - **Unknown label:** exit 2 means the label is absent from the validated menu.
   Reread the menu and select the closest current entry; do not add an override
   to the request.
-- **Missing or invalid permissions:** exit 2 occurs before launch. Supply the
-  selected backend's settings within the caller's authority. Do not translate
+- **Missing profiles or mismatched restrictions:** exit 2 occurs before launch.
+  Report the exact profile/key prerequisite for operator configuration within
+  supplied authority. Do not translate
   settings from another backend or treat `{}` as a sandbox guarantee.
 - **Preflight, authentication, unavailable model or launch failure:** correct
   the reported backend/configuration problem. There is no model substitution or
@@ -336,6 +368,13 @@ is never retried automatically.
 - **Dispatcher killed before its envelope:** a missing `result.json` means the
   outcome is unknown. Inspect the artifact directory, local processes and, for
   managed dispatch, the invocation's worker barriers before any new attempt.
-- **Stop, deadline, output limit or unsettled group:** inspect retained bounded
+- **Stop, capture failure or unsettled group:** inspect retained
   logs and process evidence. Adjust only settings and authority the caller is
   allowed to change; do not infer success from a response or parent exit.
+
+
+Stage execution retains the exact configuration bytes with their digest in the
+prepared invocation. Initial run restrictions carry forward even if a later stage
+omits them; managed workers inherit the owning stage's restrictions. When supplied
+restrictions have no representation for a newly selected backend, resolution fails
+explicitly instead of ignoring them or translating permissions across backends.

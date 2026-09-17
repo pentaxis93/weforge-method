@@ -12,6 +12,7 @@
   "runtime/ownership.py",
   "runtime/protocol.py",
   "runtime/recovery.py",
+  "runtime/stages.py",
   "runtime/state.py",
   "runtime/supervisor.py"
 ]

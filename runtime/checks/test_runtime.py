@@ -160,7 +160,9 @@ class RequestValidationTests(CheckoutCase):
         self.assertEqual(doc["limits"]["total_seconds"], 3600)
 
     def test_rejects_unknown_versions(self):
-        for version in (2, 0, "1", True, 1.0, None):
+        # Public v2 contracts are validated by stages.prepare_request; this
+        # legacy validator continues to guard only malformed v1 artifacts.
+        for version in (0, "1", True, 1.0, None):
             with self.subTest(version=version), self.assertRaisesRegex(protocol.ProtocolError, "schema_version"):
                 protocol.validate_request(self.request_doc(schema_version=version))
         doc = self.request_doc()
@@ -237,7 +239,6 @@ class RequestValidationTests(CheckoutCase):
             {"model": "--dangerously-bypass-approvals-and-sandbox"},
             {"model": "gpt 5"},
             {"effort": ""},
-            {"permissions": {}},
             {"permissions": {"sandbox": {"nested": True}}},
             {"permissions": {"sandbox": "--yolo"}},
             {"permissions": {"sandbox": 3}},
@@ -973,8 +974,8 @@ class InspectRecordsTests(StateCase):
         self.assertEqual((doc["run_id"], doc["execution_status"], doc["record"]),
                          (self.run.run_id, "prepared", RECORD))
         self.assertEqual(doc["operational_dir"], self.body.dir)
-        self.assertEqual(doc["next_command"], [PROGRAM, "resume", "--workspace", str(self.ws),
-                                               "--body", "HELP", "--run", self.run.run_id])
+        self.assertEqual(doc["next_command"][:2], [PROGRAM, "stop"])
+        self.assertIn("retired", doc["migration"])
         self.assertEqual(doc["allowance"]["remaining_invocations"], 8)
         self.assertIsNone(doc["checkpoint"])
 
@@ -985,40 +986,32 @@ class InspectRecordsTests(StateCase):
         self.assertEqual(doc["checkpoint"], accepted.checkpoint)
         self.assertEqual((doc["execution_status"], doc["disposition"], doc["stopping_reason"]),
                          ("returned", "await-decision", "await-decision"))
-        self.assertEqual((doc["reason"], doc["next_action"]), (status["reason"], status["next_action"]))
+        self.assertEqual(doc["reason"], status["reason"])
+        self.assertIn("explicitly stop", doc["next_action"])
         self.assertEqual(doc["questions"], [QUESTION])
-        self.assertEqual(doc["next_command"][-2:], ["--answers", "ANSWERS.json"])
+        self.assertEqual(doc["next_command"][:2], [PROGRAM, "stop"])
         self.assertEqual(doc["allowance"]["used_seconds"], 40)
         self.assertEqual([(attempt["kind"], attempt["outcome"], attempt["disposition"])
                           for attempt in doc["attempts"]], [("advance", "returned", "await-decision")])
 
-    def test_exact_next_command_for_every_stopping_status(self):
-        resume = [PROGRAM, "resume", "--workspace", str(self.ws), "--body", "HELP",
-                  "--run", self.run.run_id]
-        for disposition, expected in (("continue", resume), ("blocked", resume),
-                                      ("fulfilled", None),
-                                      ("await-decision", [*resume, "--answers", "ANSWERS.json"])):
+    def test_legacy_statuses_keep_inspection_but_offer_migration_stop(self):
+        for disposition in ("continue", "blocked", "fulfilled", "await-decision"):
             with self.subTest(disposition=disposition):
                 accepted, _ = self.returned(disposition)
                 code, doc = self.inspect()
                 self.assertEqual((code, doc["execution_status"], doc["disposition"]),
                                  (0, "returned", disposition))
-                self.assertEqual(doc["next_command"], expected)
-        cases = [
-            (self.status("stopped", stopping_reason="stop requested"), resume),
-            (self.status("exhausted", stopping_reason="count exhausted"),
-             [PROGRAM, "start", "--request", str(Path(self.run.dir) / "request.json")]),
-            (self.status("failed", stopping_reason="no associated result"), resume),
-            (self.status("ownership-blocked", stopping_reason="unresolved handle"), None),
-        ]
-        for status, expected in cases:
+                self.assertEqual(doc["next_command"][:2], [PROGRAM, "stop"])
+                self.assertIn("retired", doc["migration"])
+        for status in (self.status("stopped", stopping_reason="stop requested"),
+                       self.status("failed", stopping_reason="no associated result")):
             with self.subTest(status=status["execution_status"], disposition=status["disposition"]):
                 state.write_status(self.run, status)
                 code, doc = self.inspect()
                 self.assertEqual(code, 0)
                 self.assertEqual(doc["execution_status"], status["execution_status"])
                 self.assertEqual(doc["stopping_reason"], status["stopping_reason"])
-                self.assertEqual(doc["next_command"], expected)
+                self.assertIn("retired", doc["migration"])
                 self.assertEqual(doc["checkpoint"], accepted.checkpoint)
 
     def test_a_running_status_older_than_the_last_receipt_is_reported_as_stale(self):
@@ -1035,7 +1028,7 @@ class InspectRecordsTests(StateCase):
         self.assertEqual((doc["disposition"], doc["checkpoint"]),
                          ("await-decision", accepted.checkpoint))
         self.assertEqual(doc["questions"], [QUESTION])
-        self.assertEqual(doc["next_command"][-2:], ["--answers", "ANSWERS.json"])
+        self.assertEqual(doc["next_command"][:2], [PROGRAM, "stop"])
         self.assertIn("no invocation of this run is running", doc["reason"])
 
     def test_a_running_status_naming_the_last_receipt_is_live_not_stale(self):
@@ -1046,7 +1039,7 @@ class InspectRecordsTests(StateCase):
         self.assertFalse(doc["status_stale"], doc)
         self.assertEqual((doc["execution_status"], doc["recorded_execution_status"]),
                          ("running", None))
-        self.assertIsNone(doc["next_command"])
+        self.assertEqual(doc["next_command"][:2], [PROGRAM, "stop"])
 
     def test_selects_named_run_and_lists_all(self):
         second = state.create_run(self.body, self.req)

@@ -1,154 +1,155 @@
 # Runtime coordination
 
-Some checkouts supply `weforge-run`, a method-independent runner that launches a
-fresh coordinator per bounded advance, enforces exclusion among participating
-executions of one body, keeps finite limits, honours an explicit stop and allows
-one bounded recovery after an unsuccessful attempt. This reference is the
-documented entry the [policy](../SKILL.md) requires when such a protocol exists.
+WeForge Run coordinates a named unit in the invoking session. The runner executes
+one caller-selected concrete stage per `start` or `resume` call in a fresh agent
+process. It owns identities, supervision, ownership, receipts and logs; the
+invoking coordinator chooses practices and interprets results. There is no
+internal continuation or recovery loop and no work budget. The accepted
+WM-11 amendment supersedes the version-1 repeated-entry and allowance model;
+historical qualification does not qualify version 2.
 
-The runner owns operational facts only — identities, allowances, ownership,
-receipts and logs. It never parses the work record and never decides what the
-work means. The [advance state contract](advance-state.md) still owns the record,
-its checkpoints and the meaning of a return. Its Markdown block is not a wire
-schema; in runtime mode the same block additionally carries the runner's
-identities, and `runtime_bridge.py` beside this file converts a read-back
-checkpoint into the runner's version 1 result.
+The [advance state contract](advance-state.md) owns the work record, checkpoints
+and return meaning. Its Markdown block is not a wire schema. Managed stages adopt
+runner identities and use `runtime_bridge.py` beside this file to submit a
+read-back checkpoint. Prepared invocations use `protocol_version: 2` and results
+use `schema_version: 2`; the socket control envelope still uses version 1.
+Dispatch and answer envelopes also retain their separately versioned version-1
+schemas. Do not change those numbers merely because the run protocol is version 2.
 
-Exit status and prose never establish that the work succeeded. A returned
-disposition does.
+## Discover runtime participation
 
-## Is this checkout runtime-enabled?
-
-Operational records live outside the work record, under the checkout's own Git
-directory. Discover them; never remember a temporary path:
+Read project instructions and the owning record, then discover by that record:
 
 ```sh
-git rev-parse --absolute-git-dir            # <git-dir>
-ls "$(git rev-parse --absolute-git-dir)/weforge/runs"   # bodies with runtime participation
-weforge-run inspect --workspace "$PWD" --body BODY --json
+weforge-run discover --workspace "$workspace" --record "$record" --json
 ```
 
-`inspect` is strictly read-only: it opens committed files and creates no
-directory, lock, socket, bytecode or repair state. If no operational records
-exist for this body, the checkout has no runtime participation for it and the
-explicit sequential path below applies unchanged.
+Discovery and `inspect` read committed operational files without taking ownership,
+creating registration or probing live processes. Operational records live under
+this checkout's Git directory; do not remember a temporary path or invent a body
+identifier. First use returns null body/run and `stage_basis` with the record's
+SHA-256 and null `run_id`, `receipt`, `checkpoint`. A registered run returns its
+contract, latest receipt/checkpoint and current basis. Use
+`weforge-run inspect --workspace PATH --body BODY --run RUN --json` to inspect an
+explicitly selected historical run. Missing record or ambiguous selection requires correction, not substitution.
 
-A live or unresolved runtime owner cannot be bypassed by working sequentially in
-an enabled checkout. Resolve ownership first. A delegated worker is not such a
-bypass: it works under its caller's ownership and does not enter the runtime.
+Installing the executable alone does not start a Run loop for ordinary direct
+practices. They retain their scope and sequential path. Existing live or
+unresolved runtime ownership cannot be bypassed by direct writes; resolve it or
+compose under the active invocation. Read-only progress takes no ownership.
+Delegated workers operate under their caller, without runtime control or bridge
+returns of their own.
 
 ## Entry
 
 | Situation | Entry |
 |---|---|
-| A new bounded advance | `weforge-run start --request REQUEST.json` |
-| Continue after `continue` | `weforge-run resume --workspace PATH --body BODY --run RUN` |
-| Supply saved answers | `weforge-run resume … --answers ANSWERS.json` |
-| Report state, take no ownership | `weforge-run inspect … --json` |
-| End a run explicitly | `weforge-run stop --workspace PATH --body BODY --run RUN` |
+| Discover by record, take no ownership | `weforge-run discover --workspace PATH --record RECORD --json` |
+| Establish a unit contract and execute its first stage | `weforge-run start --request RUN.json` |
+| Execute a newly selected stage in that contract | `weforge-run resume --workspace PATH --body BODY --run RUN --stage STAGE.json` |
+| Supply saved answers with that stage | `weforge-run resume … --stage STAGE.json --answers ANSWERS.json` |
+| Report a specific run | `weforge-run inspect … --json` |
+| Stop explicitly | `weforge-run stop --workspace PATH --body BODY --run RUN` |
 
-`resume` always starts a fresh coordinator; it is never a harness conversation
-resume, and it retains consumed allowance, recovery state and objective context.
-A stopped run needs an explicit `resume` to clear its stop. An exhausted run
-cannot resume on exhausted allowance: inspection gives the exact new-start
-command, and a new `start` gives new finite allowance without clearing ownership
-barriers or reconciling work on its own.
+The [Run skill](../../weforge-run/SKILL.md) owns the named-unit coordination loop.
+A new named-unit request defaults to verified shipping unless explicitly narrower;
+continuing an unfinished run preserves its endpoint. Completed historical planning
+does not narrow a new run. Bare invocation discovers and reports. A stopped run
+requires explicit resume; a normal named invocation must not silently clear it.
+One `resume` runs one newly supplied stage, never a conversation resume or replay
+of the original assignment. Unit and authority are immutable within the run.
 
 ### Request patterns
 
-While a returned disposition is `continue` and allowance remains, the runner
-launches a fresh coordinator from the *same* request bytes. It never narrows the
-assignment from a result, and it interprets only the disposition. There is no
-next-assignment field, no record parser in the runner and no `next_action`
-channel. Two patterns are supported.
-
-**Reusable objective request.** `entry.text` loads the installed policy and
-invokes `orchestrate --once`; `entry.files` names readable installed context.
-`assignment.work` means: advance the accepted objective by one useful unfinished
-step within the supplied scope. `return_condition` means: one such bounded
-advance is checkpointed, or an earlier decision, blocker or the endpoint is
-reached. These request-level bounds, with `authority`, stay fixed for the whole
-run. Each fresh invocation first reconciles the latest owning record. It then
-chooses the concrete advance: selected unit, practice and local return condition.
-It records that choice in its checkpoint. The choice narrows work within the
-request, never its authority. Such an invocation returns one of the
-[advance state dispositions](advance-state.md#questions-and-return):
-
-- `continue` only when its advance changed durable state toward authorized
-  unfinished objective work and a further useful advance is available now;
-- `blocked` or `await-decision` when nothing authorized can advance until an
-  external event or decision, never `continue`, which would relaunch the same
-  stalled request until the invocation limit;
-- `fulfilled` only when evidence verifies `authority.endpoint`.
-
-For example (fields as `protocol.validate_request` accepts them; paths are
-illustrative and must be readable at `start`):
+The strict start object has exactly `schema_version`, `workspace`, `record`,
+`unit`, `authority` and `stage`. The caller obtains `stage.basis` from discovery
+and `stage.route.config_sha256` from `menu --json`. The following illustrates a
+planning stage within a shipping run; replace fixture paths, label and digests
+with observed values before use:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "workspace": "/srv/checkouts/tally",
-  "body": "TALLY",
-  "record": "public/docs/work.md",
-  "entry": {
-    "text": "Load the weforge-superpowers policy and run orchestrate --once for body TALLY. Reconcile the owning record first, advance the objective by one useful unfinished step, and return through the runtime bridge.",
-    "files": ["/opt/weforge/skills/weforge-superpowers/SKILL.md",
-              "/opt/weforge/skills/orchestrate/SKILL.md"]
-  },
-  "assignment": {
-    "work": "Advance the accepted TALLY objective by one useful unfinished step within the supplied scope.",
-    "return_condition": "One such bounded advance is checkpointed, or an earlier saved decision, blocker or the endpoint is reached.",
-    "exclusions": ["Publication and delivery"]
-  },
-  "context": {"spec": "public/docs/spec.md"},
+  "record": "docs/roadmap.md",
+  "unit": "TALLY-1",
   "authority": {
-    "request": "Implement the selected TALLY units through verified local integration.",
-    "endpoint": "Every selected TALLY unit implemented, reviewed and integrated locally with passing checks; nothing published.",
-    "constraints": ["No publication or delivery"]
+    "request": "weforge-run TALLY-1",
+    "endpoint": "TALLY-1 shipped and verified at the established project target",
+    "constraints": []
   },
-  "execution": {"backend": "codex", "model": "gpt-5.6-sol", "effort": "high",
-                "permissions": {"sandbox": "danger-full-access", "approval": "never"}},
-  "limits": {"max_invocations": 4}
+  "stage": {
+    "entry": {
+      "text": "Load weforge-superpowers and invoke plan-work TALLY-1 directly. Settle the accepted unit plan and return through the runtime bridge.",
+      "files": ["/opt/weforge/skills/weforge-superpowers/SKILL.md",
+                "/opt/weforge/skills/plan-work/SKILL.md"]
+    },
+    "assignment": {
+      "unit": "TALLY-1",
+      "work": "Prepare the actionable implementation plan for accepted TALLY-1.",
+      "return_condition": "The plan and evidence are checkpointed, or a decision or blocker prevents completion.",
+      "exclusions": ["Implementation during this stage"]
+    },
+    "context": {"spec": "docs/spec.md"},
+    "route": {
+      "category": "conceptual-design",
+      "reason": "The stage settles technical choices within accepted requirements.",
+      "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "basis": {
+      "record_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "run_id": null,
+      "receipt": null,
+      "checkpoint": null
+    }
+  }
 }
 ```
 
-**Fixed direct assignment.** `work` names one concrete stage, such as planning
-TALLY-1 or a direct practice, and `return_condition` names that stage's end.
-Its endpoint is that assignment, so it returns `fulfilled` when the condition is
-met. That includes a fresh invocation that finds it already met, rather than a
-repeated `continue`. A planning-only or direct entry keeps its narrower endpoint.
-The next stage needs a new request. WM-6 qualification observed why: three
-successive advances of one fixed request each reported the condition already
-met. The run spent its allowance without new work. The runner itself still
-repeats request bytes, so that repetition stays bounded by `max_invocations`.
+`stage` requires `entry`, `assignment`, `context`, `route`, `basis`; optional
+`restrictions` is keyed by backend. `assignment` requires `work` and
+`return_condition`, with optional `unit` (must match the run) and `exclusions`.
+`entry` requires `text` and optionally `files`. `context` allows `spec`,
+`references` and `text`; file references must resolve to readable files.
+`authority` requires `request` and `endpoint`, with optional `constraints`,
+`decisions` and `references`. Carry accepted decisions and supplied restrictions.
 
-Under either pattern, a `reconcile` attempt (`attempt_kind: reconcile`) follows
-the runner's recovery template below. No entry text overrides it or repeats the
-failed assignment. Saved questions and blockers stop the run normally. Where the
-body has no runtime records, the explicit sequential path below applies.
+`route` has exactly `category`, `reason`, `config_sha256`; it uses the shared
+[routing interface](routing.md) and operator backend permission profiles. Each
+supplied restriction key must equal its profile value or resolution fails; there
+is no override or guessed translation. No execution override, allowance, deadline,
+work-limit or recovery-counter field belongs in this request.
 
-### Direct practices in an enabled checkout
+`basis` has exactly `record_sha256`, `run_id`, `receipt`, `checkpoint`. Copy the
+complete current `stage_basis`, including nulls; `receipt` is a journal sequence
+number, not a path. For resume it names the same run. First start atomically
+creates or reuses body registration. Basis validation under ownership, before
+process-gate release, rejects stale selections. Rediscover and reassess instead
+of replaying stale JSON. A later new run after fulfillment uses the discovered
+historical basis, not fabricated first-use nulls.
 
-A direct practice uses the same start surface with one invocation and the
-requested practice as the `entry` text. It does not invent a separate mechanism.
+On resume, `STAGE.json` contains just the stage object. Select scope, planning,
+implementation, converge, ship or recovery from reconciled evidence and invoke
+that practice directly; implementation may use `orchestrate UNIT`. Do not use
+generic `orchestrate --once` to select the workflow again inside the stage.
 
-- An existing interactive coordinator that does **not** hold the active
-  invocation hands off to that managed entry before it writes. It never takes a
-  lock with a short-lived helper and then continues unlocked.
-- A managed coordinator verifies its live invocation over the control socket and
-  then composes practices under that one ownership. Composed practices reuse the
-  active ownership and never spawn a recursive coordinator.
-- Read-only progress takes no ownership and needs no invocation.
+A stage that completes planning within a shipping run returns `continue`, when
+useful authorized work remains. `fulfilled` verifies `authority.endpoint`, not
+merely `assignment.return_condition`. A genuinely planning-only run fulfills at
+its narrower endpoint. `blocked` and `await-decision` preserve the prerequisite
+or saved question. Every disposition returns to the invoking coordinator; none
+causes the runner to launch another stage.
 
-### The explicit sequential path
+### Direct practices and the sequential path
 
-Where a body has no runtime participation, `orchestrate --once` remains one
-manual invocation exactly as the [advance state contract](advance-state.md)
-describes: method-generated invocation IDs, a prose return and WM-5's bounded
-observation limits. First use in a checkout with no runtime records needs no
-prior process inventory and no runner records. Runtime mode changes only two
-things: the runner issues the identities, and the return is submitted through the
-bridge instead of being reported as prose.
+A managed stage verifies its live invocation over the control socket and composes
+practices under that ownership. Composed practices never spawn another Run loop.
+An ordinary direct practice does not auto-start a run merely because the runtime
+is installed. Without active runtime ownership, explicit `orchestrate --once`
+remains one manual invocation with method-generated IDs and a prose return.
+Honor the shared conflict observations before writing; unresolved runtime owners
+remain barriers. The presence of historical operational records alone is not a
+requirement to start a new Run for every direct practice.
 
 ## The current-advance block in runtime mode
 
@@ -180,8 +181,8 @@ may appear only once: a repeated label is refused rather than resolved last-wins
 ## The bridge
 
 The coordinator's prompt names an absolute `invocation.json`. It carries the run
-and invocation identities, the assignment, context, authority, remaining
-allowance, the owning record, the absolute result path, the control socket and
+and invocation identities, the selected stage, route evidence, assignment, context, authority,
+the owning record, the absolute result path, the control socket and
 any pending answers. Read it before acting.
 
 After the returned checkpoint is written **and read back**, submit the result:
@@ -195,9 +196,10 @@ python3 <this directory>/runtime_bridge.py submit \
 ```
 
 The bridge verifies the invocation is still the live one, reads the record back,
-validates the block, hashes the exact record bytes and submits one version 1
-result over the control socket, which the supervisor stores atomically. The
-coordinator needs no write access to Git metadata.
+validates the block and hashes the exact record bytes. It submits a result whose
+version matches the prepared invocation (version 2 for new runs), inside a
+version-1 control envelope. The supervisor stores the result atomically; the
+stage agent needs no write access to Git metadata.
 
 - `verify` confirms this invocation is live without returning anything.
 - `preflight` probes that the configured harness permissions actually read the
@@ -208,10 +210,17 @@ coordinator needs no write access to Git metadata.
 
 ### Saved questions
 
+For `resume … --stage STAGE.json --answers ANSWERS.json`, the answer file has
+exactly `schema_version: 1` and an `answers` nonempty array. Each answer requires
+`id`, `answer`, `source`, with optional `rationale`; all are nonempty strings.
+IDs must be unique and match saved questions. Partial answers are allowed;
+unanswered dependent work stays pending. The same prepared stage carries pending
+answers until a valid checkpoint acknowledges them as described below.
+
 `--questions QUESTIONS.json` carries the questions an `await-decision` return
 saves. The file holds a list of question objects, or an object with a
-`questions` list. Version 1 accepts exactly these fields, and the bridge refuses
-any other locally — naming the offending field — before `submit` verifies the
+`questions` list. The question schema accepts exactly these fields, and the
+bridge refuses any other locally — naming the offending field — before `submit` verifies the
 invocation, reads the record or exchanges a result with the supervisor. The
 coordinator has already written its checkpoint; the bridge never writes the
 record:
@@ -284,32 +293,61 @@ re-validates the result after the process group ends. A record changed after the
 return, a nonzero coordinator exit or a surviving process group all make an
 otherwise well-formed result unusable, and recovery follows.
 
-## Recovery, stop and limits
+The run's immutable objective is its unit plus `authority.request`, endpoint,
+constraints and carried decisions. Stage assignments and return conditions change
+within that contract. The runner preserves these authority bytes and unit identity;
+it does not semantically judge whether free-text stage work is authorized. That
+judgment belongs to the invoking coordinator and the selected practice. Put durable
+scope exclusions in authority constraints; stage exclusions apply to that practice.
+Supplied initial execution restrictions remain binding across stages even when a
+later stage omits them, and managed workers inherit their stage's restrictions.
+A route to a different backend needs an explicit representation of those restrictions;
+there is no guessed cross-backend translation.
 
-Read `unresolved_attempt` and `next_command` from `inspect --json` rather than
-`execution_status` alone. `attempts[].reconciles` marks a spent reconciliation;
-`status_stale` with `recorded_execution_status` describes a status the cold path
-has not repaired yet, not a live invocation.
+## Caller-selected recovery
 
-A failed advance receives at most one reconciliation, never recursively. Its
-assignment is the runner's fixed template: inspect the previous invocation, its
-logs, checkpoint and effect evidence, then repair or record the observed state
-through the method and return — without retrying the original assignment and
-without new development or publication. When an external effect has no observable
-receipt or readback, return `blocked` naming the observation needed; never assume
-it failed and repeat it. Stop and exhausted limits outrank recovery.
+A failed stage or missing/malformed result returns evidence to the invoking
+coordinator. No internal recovery agent starts. Inspect the prior invocation,
+logs, checkpoint, target receipts and process barriers, then select a concrete
+recovery assignment with its own return condition. Inspect uncertain publication
+targets before repetition. Repeated attempts without a useful changed action or
+new evidence become a blocker, without a numerical retry policy.
 
-Live or unresolved workers block a handoff until bounded observation resolves
-them. A native handle the harness started outside the recorded process group
-cannot be queried or terminated by the runner: it needs handle-specific terminal
-evidence. Parent exit, elapsed time, a clean checkout or a bare "done" never
-settle it.
+Coordinator disappearance leaves its active stage supervised. A fresh named
+invocation discovers that stage's receipt and continues; no replacement
+coordinator starts automatically. After supervisor loss, live or uncertain
+processes remain barriers until observed settled or explicitly stopped. Cold
+recovery may record observed settlement; it never selects or executes recovery
+work. Elapsed time alone permits neither termination nor another writer.
+
+Live or unresolved workers block handoff. A registered native handle outside the
+recorded process group needs handle-specific terminal evidence. Parent exit,
+clean Git or a bare "done" never settles it. Retain pending questions and answers
+across failure until a valid associated checkpoint acknowledges the answers.
+
+Inspect and explicitly stop version-1 runs, but refuse version-1 execution with
+migration guidance. Preserve old records and installed revisions. Reconcile
+previous ownership and uncertain effects before version-2 continuation; a
+migration refusal must be resolved without rewriting historical evidence.
+
+For a new v2 start over an unfinished v1 run, add optional top-level `migration`:
+`{"run_id": "OLD-RUN-UUID", "summary": "Observed reconciliation of prior effects", "evidence": ["docs/reconciliation.md"]}`.
+The old current run must be explicitly stopped and its ownership settled.
+Evidence files must be readable; the immutable new request retains their paths and
+SHA-256 digests. The coordinator judges what the evidence establishes; the runner
+does not infer external success from a summary or digest. Pending supplied answers
+are carried into the new run until its returned checkpoint acknowledges them.
+Historical request and receipt bytes are preserved. A fulfilled v1 run still needs
+explicit stop, but a new objective needs no migration attestation.
+
 
 ## Harness support and its limits
 
-Both backends coordinate the whole local lifecycle. Supplied model, effort and
-permission settings are passed exactly: no substitution, no fallback model, no
-implicit broadening, and an outer coordinator is always a fresh session.
+Both adapters execute selected stages across the local lifecycle. Configured
+model, effort and backend permission profiles are passed exactly: no substitution, no fallback model, no
+implicit broadening, and each stage agent is a fresh session.
+
+**Historical harness observations (not WM-11 qualification).**
 
 **Codex returns need a sandbox that permits the control connection.** Two
 supplied Codex settings have completed the bridge return:
@@ -326,7 +364,7 @@ ambient Codex configuration may enable network access; without it, the
 coordinator's bridge `preflight` exits 2, an unsupported configuration, never a
 lost supervisor or a checkpoint problem, and no result reaches the runner. That
 classification is covered by a bridge test, not by a runner trial under plain
-`workspace-write`. The caller supplies any different setting.
+`workspace-write`. Any different setting requires an operator profile within supplied authority.
 
 **Reported-model verification differs by backend.** Claude's stream-JSON `init`
 event exposes the session model, so a mismatch between the served and the
@@ -341,7 +379,7 @@ unavailable observation in the checkpoint's execution observations.
 A probed Claude session still loaded ambient MCP servers and ran ambient hooks
 even though the supplied tool settings were narrow: `--tools` restricts built-in
 tools only. Narrowing that surface is possible — `restricted`, `strict_mcp_config`
-and `setting_sources` are explicit permission settings a request can carry — but
+and `setting_sources` are explicit permission settings an operator backend profile can carry — but
 the method never adds one on the caller's behalf, because that would silently
 change a supplied configuration, and never removes one, because that would
 broaden access. Therefore:
@@ -363,7 +401,12 @@ access or substituting a backend.
 Enforcement covers participating executions of one body in one checkout; it is
 not a claim of global control. Processes that leave their recorded group and
 external writers that never registered are outside it. There is no kill-proof
-watchdog: after the supervisor is killed, a released coordinator runs until it
-exits or its deadline passes. Only Linux with a readable `/proc` and a local
+watchdog: after the supervisor is killed, a released stage can remain live until it exits or is explicitly stopped.
+Its unresolved ownership blocks another writer. Only Linux with a readable `/proc` and a local
 filesystem is supported; elsewhere preflight fails without launching and the
-explicit sequential path stays available. There is no token or cost budget.
+explicit sequential path stays available subject to unresolved ownership. There
+are no execution deadlines, total-duration limits, invocation quotas,
+terminating output quotas or retry-count limits. Bounded lock acquisition and
+termination cleanup remain technical controls. Logs stream to files and event
+observations are parsed incrementally; capture failures must be reported rather
+than silently losing evidence. There is no token or cost budget.

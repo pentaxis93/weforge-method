@@ -54,7 +54,7 @@ def _open_dir(path: Path) -> int:
     return os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
 
 
-def request(path: str | Path, message: dict, timeout: float = CONNECTION_TIMEOUT) -> dict:
+def request(path: str | Path, message: dict, timeout: float | None = CONNECTION_TIMEOUT) -> dict:
     """Send one control request; Unreachable when no supervisor listens."""
     path = Path(path)
     try:
@@ -64,7 +64,7 @@ def request(path: str | Path, message: dict, timeout: float = CONNECTION_TIMEOUT
             raise Unreachable(f"control socket directory {path.parent} is absent") from None
         raise ControlError(f"control socket directory {path.parent} is inaccessible: {exc}") from None
     conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
-    conn.settimeout(timeout)
+    conn.settimeout(CONNECTION_TIMEOUT if timeout is None else timeout)
     try:
         try:
             conn.connect(f"/proc/self/fd/{directory}/{path.name}")
@@ -76,6 +76,8 @@ def request(path: str | Path, message: dict, timeout: float = CONNECTION_TIMEOUT
             os.close(directory)
         conn.sendall(protocol.dumps(message))
         conn.shutdown(socket.SHUT_WR)
+        if timeout is None:
+            conn.settimeout(None)
         data = _read_all(conn)
     except TimeoutError:
         raise ControlError(f"no control response from {path} within {timeout} seconds") from None

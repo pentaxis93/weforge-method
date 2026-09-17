@@ -1,6 +1,6 @@
 """Codex lifecycle adapter for weforge-run.
 
-The runner owns process supervision, limits, ownership and the four
+The runner owns process supervision, ownership and the four
 dispositions. This adapter only describes how one fresh Codex coordinator is
 launched and what its event stream exposes:
 
@@ -101,12 +101,12 @@ WORKER_OBSERVATIONS = ("runner-managed local process group",)
 SKILL_INSTRUCTION = ("Before acting, read the following required skill completely from its "
                      "absolute SKILL.md path and follow it: {path}")
 RUNTIME_BLOCK = """\
-weforge-run prepared this fresh coordinator for one bounded advance.
+weforge-run prepared this fresh stage agent for one supplied practice.
 
 Prepared invocation: {path}
 
 Read that file before acting. It carries the run and invocation identities, the
-assignment, context, authority, remaining allowance, the owning record, the
+assignment, context, immutable authority, retained route evidence, the owning record, the
 absolute result path and the control socket the result is submitted on. This is
 a fresh session: never resume, continue or fork an earlier conversation."""
 
@@ -314,13 +314,29 @@ class CodexAdapter:
             raise AdapterError(f"Codex final response artifact {path} is empty")
         return response
 
+    def observe_file(self, path: str, returncode: int | None) -> HarnessObservation:
+        """Observe JSONL incrementally from a retained worker log."""
+        try:
+            with open(path, "rb") as handle:
+                return self._observe_lines(handle, returncode)
+        except OSError as exc:
+            raise AdapterError(f"Codex event log {path} is unreadable: {exc}") from None
+
+    def normalize_worker_file(self, path: str, returncode: int | None,
+                              output_dir: str) -> tuple[HarnessObservation, str]:
+        """Return observation and final artifact response without materializing the log."""
+        return self.observe_file(path, returncode), self.worker_response(b"", output_dir)
+
     # Observation -------------------------------------------------------------
 
     def observe(self, events: bytes, returncode: int | None) -> HarnessObservation:
+        return self._observe_lines(events.split(b"\n"), returncode)
+
+    def _observe_lines(self, lines, returncode: int | None) -> HarnessObservation:
         session_id = reported_model = None
         errors: list = []
         parsed = failures = 0
-        for number, raw in enumerate(events.split(b"\n"), start=1):
+        for number, raw in enumerate(lines, start=1):
             line = raw.strip()
             if not line:
                 continue

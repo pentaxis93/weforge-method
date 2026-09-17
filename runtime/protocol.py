@@ -330,6 +330,9 @@ def validate_request(obj: Any) -> dict:
 
     No filesystem access: paths are checked syntactically only; see resolve_request.
     """
+    if isinstance(obj, dict) and obj.get("schema_version") == 2:
+        from .stages import validate_stored_request
+        return validate_stored_request(obj)
     _fields(obj, "request", REQUEST_REQUIRED, ("limits",))
     _version(obj["schema_version"], "request.schema_version")
     return {
@@ -541,8 +544,11 @@ def _operational_path(value, operational: str, where: str) -> str:
 
 
 def _invocation(doc, where) -> PreparedInvocation:
-    _fields(doc, where, INVOCATION_FIELDS)
-    _version(doc["protocol_version"], f"{where}.protocol_version")
+    v2 = doc.get("protocol_version") == 2
+    fields = tuple(k for k in INVOCATION_FIELDS if k not in ("limits", "allowance")) + ("stage", "route", "routing_snapshot") if v2 else INVOCATION_FIELDS
+    _fields(doc, where, fields)
+    if not v2:
+        _version(doc["protocol_version"], f"{where}.protocol_version")
     run_id = _uuid(doc["run_id"], f"{where}.run_id")
     invocation_id = _uuid(doc["invocation_id"], f"{where}.invocation_id")
     kind = doc["attempt_kind"]
@@ -567,9 +573,14 @@ def _invocation(doc, where) -> PreparedInvocation:
     _context(doc["context"], f"{where}.context")
     _authority(doc["authority"], f"{where}.authority")
     _execution(doc["execution"], f"{where}.execution")
-    if _limits(doc["limits"], f"{where}.limits") != doc["limits"]:
-        fail(f"{where}.limits must record every effective limit")
-    _allowance(doc["allowance"], f"{where}.allowance")
+    if not v2:
+        if _limits(doc["limits"], f"{where}.limits") != doc["limits"]:
+            fail(f"{where}.limits must record every effective limit")
+        _allowance(doc["allowance"], f"{where}.allowance")
+    else:
+        from .stages import validate_stage, validate_route_evidence
+        validate_stage(doc["stage"])
+        validate_route_evidence(doc)
     prior = _fields(doc["prior"], f"{where}.prior", ("receipt", "invocation", "checkpoint"))
     for key in ("receipt", "invocation"):
         if prior[key] is not None:
@@ -696,12 +707,14 @@ def validate_result(data: bytes, invocation: PreparedInvocation) -> AcceptedResu
     """
     obj = loads(data, "result")
     _fields(obj, "result", RESULT_FIELDS)
-    _version(obj["schema_version"], "result.schema_version")
+    version = invocation.data()["protocol_version"]
+    if type(obj["schema_version"]) is not int or obj["schema_version"] != version:
+        fail(f"result.schema_version must be {version}")
     disposition = obj["disposition"]
     if not isinstance(disposition, str) or disposition not in DISPOSITIONS:
         fail(f"result.disposition must be exactly one of {', '.join(DISPOSITIONS)}")
     doc = {
-        "schema_version": PROTOCOL_VERSION,
+        "schema_version": version,
         "run_id": _uuid(obj["run_id"], "result.run_id"),
         "invocation_id": _uuid(obj["invocation_id"], "result.invocation_id"),
         "workspace": _absolute_path(obj["workspace"], "result.workspace"),

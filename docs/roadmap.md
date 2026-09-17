@@ -28,26 +28,76 @@ while retaining ownership, supervision, receipts and checkpoint association.
 It is the accepted amendment for this repair; current version-1 source and earlier
 qualification remain historical baselines until implementation is verified.
 
-WM-11 is isolated on `run-workflow-repair` at base
-`8d46a878b326773b19e296723e7a843a5f4a1421`. WM-10 keeps its stable identity and
-exclusive ownership of `routing-layer`. Read-only inspection found uncommitted
-routing work there, so its planning checkpoint below is a base snapshot, not a
-claim about the active orchestration's present stage. No explicit committed
-handoff has been supplied. Importing/adapting routing depends on that handoff
-and confirmation its orchestration has finished; a commit alone is insufficient.
+WM-11 is isolated on `run-workflow-repair`, initially based on
+`8d46a878b326773b19e296723e7a843a5f4a1421`. The accepted plan was saved in
+`67e8602`. The caller supplied completed handoff
+`0ab80f009e3e009dbc61e346f4ad505b3dc960d3`, published on main and rad/main,
+and explicitly confirmed all WM-10 orchestration, workers, integration, delivery
+and routing qualification finished and shared ownership released. Merge `351ab6d`
+imports that handoff while preserving WM-11. The earlier pending-handoff
+observation in the subordinate plan is historical and resolved.
 
-Current WM-11 stage: committed WM-10 handoff imported; implementation beginning.
-The caller supplied `0ab80f009e3e009dbc61e346f4ad505b3dc960d3` and confirmed
-WM-10 orchestration, workers, integration, delivery and qualification finished,
-releasing shared integration/delivery ownership. The earlier pending observation
-above is historical; the handoff evidence below supersedes it.
-No WM-11 implementation, runtime checks, review, integration or delivery is claimed.
-Next action: obtain and inspect WM-10's committed handoff, reconcile its evidence,
-and import committed routing before implementing WM-11. Live qualification also
-requires operator-supplied routes and backend permission profiles once; use isolated
-fixture configuration for implementation checks. Serialize shared refs and targets.
+### WM-11 source implementation checkpoint, 2026-09-17
+
+Stage: **source implemented and independently reviewed; live workflow acceptance
+and delivery pending**. The invoking-session skill chooses concrete practices;
+protocol v2 starts/resumes one supplied stage, validates its record/receipt basis
+and route digest before releasing the supervised process, and returns control.
+Stage/worker execution no longer carries deadlines, output quotas, invocation
+allowances or automatic recovery. Ownership, group cleanup, checkpoint readback,
+pending decisions and durable receipts remain. Shared routing retains exact
+configuration bytes and backend profiles; supplied initial restrictions survive
+stage changes and apply to managed workers. Old runs remain inspectable and
+stoppable, with explicit migration evidence for unfinished work.
+
+The [independent review](reviews/WM-11.md) assessed changed contracts, source,
+ownership interactions and verification; no new actionable findings remained.
+Its earlier migration concern was fixed, and the immutable-objective question was
+resolved explicitly: the runner preserves unit and authority bytes; the coordinator
+judges whether stage prose stays within that authority. This is not machine proof
+of semantic authorization.
+
+Verification in the isolated repair worktree with task-owned fixture configuration:
+`python3 -m unittest discover -s runtime/checks -p 'test_*.py'` passed **299 tests**
+(49.298 seconds in the final broad run). Existing
+schema/record/bridge/process checks are retained; obsolete automatic-continuation,
+allowance and deadline-takeover assertions were replaced with v2 behavior. Focused
+stage/ownership checks passed, and the final expanded stage suite passed **15 tests**, including ten stages in
+one run, repeated caller-selected recovery, capture beyond 10 MiB and capture
+failure, stale selection at gate release, answer retention, migration preserving
+old request bytes, coordinator loss and supervisor loss with a live ownership
+barrier. An additional surviving-native-worker regression confirmed that unsettled
+ownership prevents usable fulfillment; it then settled the handle, inspected the
+failed receipt and verified a recovery stage receives pending answers. Scoped
+independent review found the correction sound and its requested transition
+coverage was added and passed. Routing checks passed **26 tests** and bridge checks **35 tests**.
+The method check passed (10 definitions, 86 links, 5 policy payload files,
+Codex resolver checks, 16 runtime distribution entries); whitespace checks passed.
+Mechanical coverage and independent review do not substitute for fresh-session
+workflow acceptance.
+
+**Remaining prerequisite and exact next action.** WM-10's five operator model/
+effort assignments are configured and preserved. The new shared backend permission
+profiles have not been supplied. Historical worker settings (`workspace-write`,
+`never`, network disabled) differ from the historical managed coordinator's full
+access, so selecting one shared profile would invent an operator decision. The
+invoking session requested the exact intended profile(s); decision
+**Q-WM11-PROFILES** is pending.
+No installed configuration, WM-10 checkout/runtime, Babbie pin, shared integration
+ref or installation target was changed by this repair.
+
+After the operator supplies profiles, validate an isolated v2 configuration with
+those settings and perform the mandatory fresh Codex and Claude named-unit fixture
+journeys without request-authoring coaching. Resolve resulting defects before
+claiming acceptance. Then follow [delivery](delivery.md): serialize source
+integration, separately owned Babbie pin/tests and integration, installation,
+byte/mode readback, repeat placement, unrelated-state preservation and both fresh
+installed sessions. Source integration, consumer integration, installation and
+live workflow qualification remain unclaimed.
 
 ## Current selection: WM-10 — configured subagent routing, 2026-09-17
+
+This heading preserves the historical selection anchor; WM-11 is the active repair above.
 
 Current stage: **shipped to both Babbie profiles; operator routing configured**.
 The [routing qualification](#wm-10-operator-routing-configuration-2026-09-17)
@@ -593,8 +643,9 @@ Next: `$progress`.
 ## Current objective: the unified WeForge Method design
 
 Develop WeForge Method to carry an accepted objective through development and
-verified shipping with fresh bounded coordinating invocations, durable working
-memory and a small WeForge-owned runner. Codex and Claude Code are equal
+verified shipping with an invoking-session coordinator, fresh supplied stages,
+durable working memory and a small WeForge-owned process supervisor. WM-11
+supersedes the earlier internal-coordinator and finite-work-allowance model. Codex and Claude Code are equal
 first-class targets to the extent feasible; both require full lifecycle
 qualification, with capability differences documented explicitly.
 
@@ -736,7 +787,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
 | WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | shipped to both Babbie profiles; source `1617f87`, consumer `33d24e3` (patch `1d9eee6`) | none; operator routes configured and live standalone/managed checks passed; telemetry limits retained | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
-| WM-11 | A fresh named-unit invocation coordinates supplied stages through verified shipping without work budgets | Explicit committed WM-10 routing handoff | isolated; accepted replacement plan retained | WM-10 handoff and orchestration completion; live routes/profiles for live qualification | [Plan](plans/WM-11.md); [checkpoint](#wm-11-repair-request-and-isolation-2026-09-17) |
+| WM-11 | A fresh named-unit invocation coordinates supplied stages through verified shipping without work budgets | Completed WM-10 handoff `0ab80f0`, imported at `351ab6d` | source implemented and reviewed; mechanical checks pass; live acceptance and delivery pending | operator backend permission profiles; then both fresh-session journeys and delivery | [Plan](plans/WM-11.md); [checkpoint](#wm-11-source-implementation-checkpoint-2026-09-17); [review](reviews/WM-11.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

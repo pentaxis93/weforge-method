@@ -8,6 +8,12 @@ integration and delivery state. Each future unit still needs selected-unit
 planning and qualification. This is not an implementation plan or authorization
 to launch unattended work.
 
+The accepted [WM-11 amendment](../plans/WM-11.md), 2026-09-17, replaces
+runner-controlled repeated orchestration, automatic recovery and finite work
+allowances with caller-selected stages under protocol v2. This current contract
+is not evidence of WM-11 implementation, qualification or delivery. Earlier unit
+plans and receipts retain their historical meaning.
+
 This design describes the intended whole: methodology integration, development
 practices, durable orchestration, harness support and consumer delivery. It
 incorporates the capabilities established through WM-1 to WM-4 and reshapes their
@@ -84,10 +90,11 @@ and checkpoint IDs associate artifacts, not authenticated real-world identities.
 
 ## Architecture of the complete system
 
-The [subagent routing design](model-routing.md) specifies the proposed next
-extension: an operator-configured task taxonomy and shared dispatcher, separate
-from methodology and harness mechanics. Its written review and implementation
-state are tracked in the roadmap; the extension is not yet implemented.
+The [routing design](model-routing.md) specifies an operator-configured task
+taxonomy and shared route resolution for stages and ordinary workers, separate
+from methodology and harness mechanics. WM-10 supplied its routing foundation;
+WM-11 adds backend permission profiles and caller-selected stages. The roadmap
+owns their distinct implementation and qualification evidence.
 
 WeForge Method is the adaptation layer between development methodologies and
 agent environments. Its components have distinct responsibilities in one system:
@@ -95,10 +102,10 @@ agent environments. Its components have distinct responsibilities in one system:
 | Component | Responsibility and relationship |
 |---|---|
 | Method integration | Composes independently installed methodology practices with project-selected scope, judgment, authority and durable-state policy. Superpowers is the first integration. |
-| Method orchestration | Establishes the accepted objective with the caller, then coordinates bounded advances using the integration's practices and evidence. |
+| Method orchestration | The invoking session discovers the named unit, selects concrete stages, assesses receipts and coordinates through the endpoint using the integration's practices and evidence. |
 | Development practices | Supply design, decomposition, planning, implementation, preparation, review, integration, delivery and inspection capabilities. Orchestration composes them according to need. |
 | Durable memory | Preserves intent, rationale, work state and evidence across practices, invocations and harnesses through one discoverable project record and subordinate detail. |
-| Runner | Executes the method's bounded continuation entry point in fresh processes, enforcing ownership and operational limits. |
+| Runner | Executes exactly one supplied concrete stage per call in a fresh process, enforcing ownership, supervision, stop and receipt association. |
 | Harness adapters | Supply equivalent lifecycle capabilities through Codex and Claude Code, containing platform-specific launch, output and compatibility behavior. |
 | Consumer integration | Installs a pinned, accepted distribution and verifies it in the actual environment. Babbie is the established consumer and owns host mechanics. |
 
@@ -141,7 +148,9 @@ Project-selected policy composes upstream practices economically and is discover
 in both harnesses' project instructions. Direct entry to a practice reuses the
 same intent, selected scope, authority and durable state. It does not require
 restarting brainstorming or automatically authorize the entire objective run.
-The exact user-facing commands remain a planning decision.
+Named `$weforge-run UNIT` or `/weforge-run UNIT` coordinates the unit; bare Run
+discovers and reports. Ordinary direct practices do not auto-start Run merely
+because its executable is installed, and cannot bypass active runtime ownership.
 
 ### Relationship to WM-1 through WM-4
 
@@ -176,43 +185,40 @@ Existing accepted designs and decisions satisfy this phase and need not be
 rediscovered.
 
 The accepted handoff makes the spec, constraints, decisions, established
-authority and requested endpoint discoverable. The default endpoint of an
-authorized objective run is verified shipping to the established project target,
-unless the caller requests an earlier endpoint. A recorded endpoint carries
-forward to later invocations of that objective until a supplied request changes
-it; a fresh invocation does not reset it. If the target cannot be resolved
-from the request and project records, save a decision for the caller before
-dependent delivery work; the system must not invent one. This runtime default
-does not turn a brainstorming request into authority to implement or deploy.
+authority and requested endpoint discoverable. A new named-unit Run defaults to
+verified shipping to the established target unless explicitly narrower. An
+unfinished run preserves its endpoint; completed historical planning does not
+narrow a new run. If the target or authority is unresolved, save the specific
+decision before dependent work. A stopped run needs explicit resume; bare Run
+only discovers and reports. These semantics do not turn brainstorming into an
+implementation request.
 
-After that handoff, every invocation enters the same method-owned bounded
-orchestration procedure. Its next action depends on current evidence:
+The invoking session owns this coordination loop:
 
 ```mermaid
 flowchart TD
-    H[Interactive brainstorming] --> S[Accepted spec and request scope]
-    S --> R[Runner launches fresh advance]
-    R --> M[Method reconciles, selects and coordinates]
-    M --> E[Evidence, checkpoint and result]
-    E --> D{Disposition and run limits}
-    D -->|Continue| R
-    D -->|Decision, blocker or limit| P[Stop with durable state]
-    D -->|Endpoint verified| F[Complete]
+    H[Accepted unit and request] --> C[Caller discovers record and run]
+    C --> S[Caller selects concrete unfinished practice and route]
+    S --> R[Runner executes one supplied stage]
+    R --> E[Receipt and read-back checkpoint]
+    E --> A[Caller assesses evidence]
+    A -->|Useful authorized work remains| C
+    A -->|Decision, blocker or explicit stop| P[Return durable state]
+    A -->|Run endpoint verified| F[Complete]
 ```
 
-A unit is an independently useful outcome with its own acceptance boundary. An
-invocation is one bounded advance toward an outcome; several invocations may
-complete one unit. Planning, implementation, review, integration, delivery and
-recovery are possible advances, not compulsory separate sessions. A small change
-may combine several practices in one invocation. An oversized unit may need
-further decomposition before implementation.
+A unit is an independently useful outcome with its own acceptance boundary.
+One stage is a concrete scoped assignment with a return condition; several
+stages may complete one unit. Scope, planning, implementation, convergence,
+shipping and recovery are possible stages. Invoke the selected practice directly;
+implementation may use `orchestrate UNIT` for legitimate worker coordination.
+Do not add a generic `orchestrate --once` wrapper that reselects workflow.
 
-Fresh coordinating contexts are normal. Participating executions follow a
-single-coordinator protocol for the coordinated body of work, with parallel
-workers where justified by the method. Runner enforcement is bounded as described
-below; a skill alone does not enforce process exclusion.
-A worker's review/fix conversation may follow its practice's lifecycle; that does
-not turn the outer coordinator into a persistent conversation.
+Stages use fresh routed agents; the invoking session's model is externally
+chosen. Workers may collaborate under their stage's ownership where justified
+by the method. They do not control Run, dispatch further workers or submit
+runtime checkpoints/results. Participation in the runtime protocol enforces
+ownership within its boundary; skill prose alone does not enforce exclusion.
 
 ## Four contracts and their owners
 
@@ -262,46 +268,51 @@ change accepted intent or exceed supplied authority.
 
 ### 3. Prepared invocation to execution: runner-owned boundary
 
-The generic runner accepts prepared execution, independent of the method that
-prepared it. The minimum semantic contract identifies:
+The generic runner accepts a protocol-v2 start request with exactly
+`schema_version: 2`, `workspace`, `record`, `unit`, `authority`, `stage`.
+Workspace, unit, record and authority establish the immutable run contract.
+First start atomically creates or reuses body registration without caller-invented
+identifiers. Read-only `discover` by authoritative record returns `stage_basis`.
 
-- The run, invocation, workspace and coordinated body of work.
-- The bounded assignment and method entry point to execute.
-- Relevant context references, including the accepted spec and authoritative
-  state discovery location, without embedding the entire project history.
-- Established authority and constraints, plus harness/model selection.
-- Operational limits, result destination and the required return protocol.
+A stage requires `entry`, `assignment` (work and return condition), `context`,
+`route: {category, reason, config_sha256}` and
+`basis: {record_sha256, run_id, receipt, checkpoint}`. Optional `restrictions`
+is backend-keyed. First-use basis has a real record digest and null run, receipt
+and checkpoint. Resume uses `resume … --stage STAGE.json` with a newly selected
+stage and current basis. Validate the basis under ownership before process-gate
+release and reject stale selections. Menu digests also reject changed routes.
 
-These are semantic requirements, not approved field names or a serialized schema.
-The executable validates the invocation envelope and launches a fresh coordinator.
-It does not interpret the task graph, choose development practices or assess
-design acceptance.
+Stages and ordinary workers share category resolution, operator-owned backend
+permission profiles and retained route/configuration evidence. Each supplied
+restriction key must match its backend profile or fail; no guessed translation,
+substitution or permission broadening. Missing profiles are a precise one-time
+setup prerequisite. Run invocation/result protocol is 2; control transport remains
+1. The installed [runtime reference](../../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md#request-patterns)
+owns the runnable request example and detailed schema.
 
-For this integration, the repeated entry point is method-owned "advance once."
-The method prepares the substantive development work inside that invocation.
-An advance that implements a unit needs its actionable plan; planning or recovery
-advances do not need a fictitious implementation plan to be executable. Worker
-briefs are prepared by method orchestration and are distinct from the outer
-runner's invocation envelope.
+The executable never interprets the task graph or chooses practices. A planning
+or recovery stage needs no fictitious implementation plan. Workers' bounded
+briefs are separate from the stage invocation envelope. No work-limit fields
+belong in stage or worker requests.
 
 ### 4. Execution result to work state: method-owned interpretation
 
 Process status and captured output report what execution did. Method orchestration
 interprets evidence under its verification and review policy and updates the
-authoritative work state. A normal invocation performs this interpretation before
-returning its result; a fresh recovery invocation handles uncertain prior results.
-No extra interpretation session is mandatory after every successful invocation.
+authoritative work state. A stage records its result and evidence; the invoking coordinator assesses
+that receipt/checkpoint before selecting another stage. Recovery is a concrete
+caller-selected assignment when prior effects are uncertain.
 
 The returned result identifies its invocation, the recorded checkpoint and
 relevant evidence, and a disposition: continue, await a decision, blocked,
 or objective fulfilled. The runner checks result structure and association, then
-applies its mechanical continuation rules. It does not independently adjudicate
+returns control to the invoking coordinator without launching more work. It does not independently adjudicate
 whether the code satisfies the spec. Exit code zero and a completion phrase are
 insufficient evidence of objective fulfillment.
 
 ## Structured bounded orchestration
 
-Each advance performs these responsibilities as appropriate:
+The invoking coordinator performs these responsibilities across stage calls:
 
 1. Reconcile authoritative state with actual source, process, review, integration
    and delivery evidence.
@@ -385,7 +396,7 @@ and maintained links, without reconstructing chat or treating obsolete handoffs
 as current instructions.
 
 Runner-owned operational records hold invocation identity, exclusive ownership,
-process status, limits, logs and receipts. They refer to method state; they do not
+process status, stage requests, retained routes, logs and receipts. They refer to method state; they do not
 maintain a competing task graph or semantic completion status. Cold discovery
 must locate both owners' records without relying on remembered temporary paths.
 
@@ -401,58 +412,60 @@ transferring live process ownership or resuming execution on another machine is
 outside the initial guarantee. Saving a checkpoint does not require an automatic
 Git commit after every action.
 
-## Small runner, limits and recovery
+## Small runner, supervision and recovery
 
-The runner owns fresh CLI processes, coordinator exclusion, operational limits,
-output capture, result receipts and continuation. It supports one active objective
-per run and coordinates the same-checkout lifecycle. Exclusion covers executions
-participating in the same work-ownership protocol across both backends. Enforce it
-through an actual runtime mechanism and account for workers launched or registered
-through that mechanism before handing off. Adapters expose the handles and lifecycle
-observations they can support. Parent exit alone is insufficient for a known live
-worker; an unobservable registered worker may require recovery before handoff.
+The runner owns stage CLI processes, exclusion, supervision, output capture,
+identity-checked stop and durable receipts. One call executes one supplied stage.
+`continue`, failure and missing/malformed results all return control to the
+invoking coordinator; none launches automatic continuation or recovery. A stage
+return condition is distinct from the run endpoint: `fulfilled` verifies the
+latter. `await-decision` and `blocked` retain their questions and prerequisites.
 
-This guarantee does not cover arbitrary external editors or processes outside the
-protocol. Direct practice entry joins the protocol when runtime exclusion is used;
-without that mechanism, explicitly invoked advances use sequential caller
-coordination and inspect concrete signs of conflicting work. They do not claim
-enforced exclusion, prove that every other writer is absent or require an absent
-runtime's records before first use. A known conflicting execution or an observed
-concurrent record change prevents the affected write and requires reconciliation.
-Missing global process visibility alone does not prevent ordinary continuation.
+There are no execution deadlines, total-duration limits, invocation quotas,
+terminating output quotas or retry-count limits. Retain bounded technical
+operations such as lock acquisition and termination cleanup, with elapsed time
+as evidence rather than authority to kill work. Stream logs to files and parse
+observations incrementally without loading whole logs; report capture failures.
 
-Every run has a finite allowance. Operational controls bound invocation execution
-and total continuation and permit explicit operator stop. Numeric defaults and
-backend-specific resource accounting require planning and qualification. Limits
-must not depend solely on an agent agreeing to stop, and no unverified cross-backend
-token or cost measurement is assumed.
+Exclusion covers participating executions of the same body in one checkout,
+including launched/registered workers. It does not cover arbitrary external
+editors or processes outside the protocol. Ordinary direct practices do not
+auto-start Run merely because it is installed; they cannot bypass live or
+unresolved runtime ownership. With no active ownership, sequential practices use
+the shared conflict observations without inventing a runtime participation rule.
 
-| Observed outcome | Runner action |
-|---|---|
-| Valid method result | Apply its disposition within remaining limits. |
-| Process failure or missing/malformed result | Preserve uncertainty; permit one fresh reconciliation invocation within remaining limits. |
-| Reconciliation also produces no usable result | Stop and report the unresolved condition. |
-| Operator stop or exhausted limit | Stop execution as supported, launch no further work and retain available evidence. |
+If the invoking coordinator disappears, the active stage stays supervised. A
+fresh named invocation discovers its result and continues. No replacement
+coordinator starts automatically. After supervisor loss, live or uncertain
+processes remain barriers until observed settled or explicitly stopped. Parent
+exit, elapsed time or clean Git alone permits neither termination nor a new
+writer. A registered handle outside the process group needs its own terminal
+evidence. Saving a checkpoint cannot promise retention of uncheckpointed effects.
 
-The recovery assignment inspects the interrupted attempt and establishes a safe
-continuation. It must not blindly repeat the failed assignment. For example,
-publication followed by a lost receipt requires checking the target before any
-repeat publication. Reconciliation consumes the ordinary run allowance. Explicit
-stop and exhausted limits never trigger an extra recovery invocation. Repeated
-failure must not create an unbounded retry loop.
+The caller chooses recovery from observations. For example, publication with a
+lost receipt requires target inspection before repetition. Repetition without a
+useful changed action or new evidence becomes a blocker, without numerical retry
+policy. Implementation choices inside accepted authority belong to the
+coordinator; unsettled intent, constraints, endpoint or authority go to the
+appropriate decision participant. Preserve saved questions and supplied answers
+until acknowledged by an associated checkpoint, regardless of participant type.
 
-A forced interruption may lose uncheckpointed progress; recovery accounts for
-that uncertainty rather than promising a final checkpoint from a killed process.
+The immutable objective contract consists of unit identity and the supplied
+request, endpoint, constraints and decisions. The coordinator assesses stage work
+against it; the runner preserves the contract and validates associations, not the
+semantic authority of arbitrary prose. Initial execution restrictions survive
+stage changes and apply to managed workers.
 
-Questions are saved in method memory with context and the work depending on the
-answer. The runner exposes the question to its caller and ends the invocation.
-A response supplied through the continuation interface is associated with that
-question and updates the relevant decision. A fresh session resumes with the
-recorded scope; no human identity check or mandatory human-only channel is involved.
-The existing invocation/result surface carries this exchange; it needs no new
-identity, delegation or approval service. There is no persistent interactive
-runner console. Inspection must show the latest checkpoint,
-execution status, stopping reason and exact next action without starting work.
+Version-1 runs remain inspectable and explicitly stoppable; execution is refused
+with migration guidance. Preserve historical records and installed revisions.
+A new version-2 start requires the old run explicitly stopped and ownership
+settled. For unfinished old work, retain supplied migration summary and evidence
+path/digest references in the new request; carry pending answers for checkpoint
+acknowledgement. Evidence meaning remains the coordinator's responsibility.
+
+Reconcile prior ownership and uncertain effects before version-2 continuation.
+Inspection reports committed state and its observation limits without starting
+work. No elapsed observation supplies missing ownership or migration authority.
 
 ## Packaging and equal harness support
 
@@ -480,7 +493,7 @@ the selected work must update it for runtime installation and qualification.
 Do not restart the controller casually or treat skill-file placement alone as
 runtime delivery evidence.
 
-The staged upgrade is **finish and integrate WM-6 → implement and deliver WM-8's
+The historical staged upgrade was **finish and integrate WM-6 → implement and deliver WM-8's
 revised skills → proceed with WM-7**. WM-8 supplies the scope, planning, completion,
 checkpoint and review improvements above through the existing skill-profile
 delivery path. It preserves the current runner/bridge interfaces and sequential
@@ -492,7 +505,7 @@ through verified delivery. The intermediate release neither completes WM-7 nor
 requires postponing useful skills until WM-7's runtime work is done.
 
 The initial design excludes a scheduler, task database, workflow language,
-dashboard, persistent outer model conversation, generalized plugin framework,
+dashboard, runner-owned persistent coordinator conversation, generalized plugin framework,
 second methodology implementation and cross-machine live migration. Clean ownership
 provides method independence without building hypothetical adapters. No specific
 language, command names, new package layout or numeric defaults are mandated here.
@@ -502,8 +515,11 @@ language, command names, new package layout or numeric defaults are mandated her
 Mechanical correctness and method judgment need separate evidence.
 
 Mechanical checks must exercise fresh invocation, coordinator exclusion,
-operational limits, stopping and owned-worker handling, valid and invalid receipts,
-checkpoint interruption and the one-attempt reconciliation rule. Include the case
+stopping and owned-worker handling, valid and invalid receipts, stale stage
+selection, checkpoint interruption and caller-selected recovery. Prove one stage
+per call with no internal relaunch on `continue` or failure. Exercise more than
+eight stages, elapsed time beyond former deadlines, multiple evidence-justified
+recoveries and output beyond the former quota. Include the case
 where an external effect completed but its receipt was lost. Use deterministic
 process/state tests, followed by actual qualification with both CLI backends.
 Test exclusion between participating executions and registered-worker recovery;
@@ -535,7 +551,15 @@ Also cover first use with no runner records or process catalog: an otherwise
 actionable sequential advance proceeds without inventing identity or exclusion
 evidence, while a known conflicting writer prevents the affected write.
 
-The end-to-end demonstration carries a multi-unit objective through verified
+WM-11 additionally requires actual fresh Codex and Claude entry given only
+`weforge-run UNIT`, an accepted fixture and configured routes/profiles, through
+first registration to verified fixture shipping without JSON-authoring coaching.
+Exercise active narrower endpoints, historical planning versus new shipping,
+stop/resume, coordinator and supervisor loss, pending answers, surviving workers,
+changed profiles, exact settings and old-run migration boundaries. Mechanical
+checks do not establish this fresh-session qualification.
+
+The complete-system demonstration carries a multi-unit objective through verified
 delivery, replacing coordinating sessions and models and exercising a handoff
 between Codex and Claude Code using durable state in the same checkout. Exercise
 each backend as coordinator, including planning, execution, verification and
@@ -558,5 +582,5 @@ existing implementation and valid evidence, updates the existing roadmap with
 remaining useful units and dependencies and selects the next unit. It must cover
 judgment, execution mechanics, both harnesses and consumer delivery as one system.
 Only the selected unit proceeds to detailed planning. Wire schemas, atomic-write
-mechanics, package paths, language, command names and concrete limits are resolved
+mechanics, package paths, language and technical control details are resolved
 when needed for that unit, within these ownership and behavior requirements.

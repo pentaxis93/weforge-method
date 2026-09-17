@@ -128,13 +128,12 @@ class Gated:
 
     Nothing the LaunchSpec names runs until release(); closing the gate without
     releasing it (abandon(), or this process dying) makes the child exit 125.
-    Output is captured incrementally into bounded files in `directory`.
+    Output is captured incrementally into files in `directory`.
     """
 
-    def __init__(self, spec: LaunchSpec, directory: str | Path, output_limit: int,
-                 wake: threading.Event):
+    def __init__(self, spec: LaunchSpec, directory: str | Path, wake: threading.Event):
         self.directory = Path(directory)
-        self.limit = output_limit
+        self.capture_errors = []
         self.wake = wake
         self.exited = threading.Event()
         self.overflow = threading.Event()
@@ -180,16 +179,13 @@ class Gated:
         self.wake.set()
 
     def _capture(self, name: str, chunk: bytes) -> None:
-        allowed = max(0, self.limit - self.captured[name])
-        view = memoryview(chunk[:allowed])
+        view = memoryview(chunk)
         while view:
-            view = view[os.write(self._files[name], view):]
-        self.captured[name] += min(allowed, len(chunk))
-        if len(chunk) > allowed:
-            if not self.overflow.is_set():
-                self.overflow_stream = name
-            self.overflow.set()
-            self.wake.set()
+            written = os.write(self._files[name], view)
+            if written <= 0:
+                raise OSError("log capture made no write progress")
+            self.captured[name] += written
+            view = view[written:]
 
     def _pump_output(self) -> None:
         selector = selectors.DefaultSelector()
@@ -211,12 +207,18 @@ class Gated:
                         chunk = os.read(key.fd, 65536)
                     except BlockingIOError:
                         continue
-                    except OSError:
+                    except OSError as exc:
+                        self.capture_errors.append(f"{key.data} capture read failed: {exc}")
                         chunk = b""
                     if not chunk:
                         selector.unregister(key.fd)
                         continue
-                    self._capture(key.data, chunk)
+                    try:
+                        if not self.capture_errors:
+                            self._capture(key.data, chunk)
+                    except OSError as exc:
+                        self.capture_errors.append(f"{key.data} capture failed: {exc}")
+                        self.wake.set()
         finally:
             selector.close()
 
@@ -295,7 +297,7 @@ class Gated:
                 "members": observation.members, "signals": observation.signals,
                 "returncode": returncode, "stdout_bytes": self.captured["stdout"],
                 "stderr_bytes": self.captured["stderr"], "overflow": self.overflow.is_set(),
-                "overflow_stream": self.overflow_stream}
+                "overflow_stream": self.overflow_stream, "capture_errors": self.capture_errors}
             return self._finished
 
 
@@ -313,7 +315,7 @@ def _env(value, where) -> dict:
 def validate_worker_request(obj, workspace: str) -> dict:
     """WORKER.json: an argv list, never a shell string, supervised as its own group."""
     protocol.require_fields(obj, "worker request", ("schema_version", "argv"),
-                            ("cwd", "stdin", "seconds", "env"))
+                            ("cwd", "stdin", "env"))
     protocol.require_version(obj["schema_version"], "worker request.schema_version")
     argv = obj["argv"]
     if not isinstance(argv, list) or not argv or not all(
@@ -326,18 +328,15 @@ def validate_worker_request(obj, workspace: str) -> dict:
     if not isinstance(stdin, str):
         fail("worker request.stdin must be text")
     doc = {"argv": argv, "cwd": cwd, "stdin": stdin, "env": _env(obj.get("env", {}), "worker request.env")}
-    if "seconds" in obj:
-        doc["seconds"] = protocol.require_seconds(obj["seconds"], "worker request.seconds")
     return doc
 
 
 class ManagedWorker:
     """A worker launched through the runner in its own supervised group."""
 
-    def __init__(self, segment: "Segment", barrier: dict, gated: Gated, deadline: float,
-                 wake: threading.Event):
+    def __init__(self, segment: "Segment", barrier: dict, gated: Gated, wake: threading.Event):
         self.segment, self.barrier, self.gated = segment, barrier, gated
-        self.deadline, self.wake = deadline, wake
+        self.wake = wake
         self.closing = threading.Event()
         self._lock = threading.Lock()
         self.result: dict | None = None
@@ -350,19 +349,16 @@ class ManagedWorker:
                 return "exited"
             if self.segment.stop_event.is_set():
                 return "stopped"
-            if self.gated.overflow.is_set():
-                return "output-limit"
-            remaining = self.deadline - time.monotonic()
-            if remaining <= 0:
-                return "timeout"
-            self.wake.wait(min(remaining, TICK))
+            if self.gated.capture_errors:
+                return "capture-failed"
+            self.wake.wait(TICK)
             self.wake.clear()
 
     def finish(self, terminate: bool) -> dict:
         with self._lock:
             if self.result is None:
                 result = self.gated.finish(terminate=terminate,
-                                           grace=self.segment.limits["grace_seconds"])
+                                           grace=self.segment.grace_seconds)
                 if result["group"] == "exited":
                     self.barrier = ownership.settle(self.segment.body, self.barrier,
                                                     "observed-exit", result["detail"])
@@ -424,6 +420,8 @@ def _detached_outcome(run: state.Run, command: str, program: str) -> dict:
 
 
 def returned_next_action(program: str, run: state.Run, disposition: str, result: Mapping) -> str:
+    if state.read_request(run)["schema_version"] == 2:
+        return result["next_action"] if disposition != "continue" else "Assess the receipt and select the next concrete stage; resume with --stage STAGE.json"
     """The next action after a returned disposition."""
     if disposition == "await-decision":
         return ("Answer the saved questions by ID in ANSWERS.json, then run "
@@ -593,12 +591,9 @@ class Refused(Exception):
 class Attempt:
     invocation: protocol.PreparedInvocation
     barrier: dict
-    reserved: float
     process: Gated | None = None
-    deadline: float = 0.0
     accepting: bool = False
     spawn_error: str | None = None
-    declined: str | None = None
     rejected: list = field(default_factory=list)
     workers: dict = field(default_factory=dict)
 
@@ -612,7 +607,10 @@ class Segment:
         self.command, self.program = command, program
         self.hooks = dict(hooks or {})
         self.request = state.effective_request(run)
-        self.limits = self.request.data()["limits"]
+        if self.request.data()["schema_version"] != 2:
+            raise ProtocolError("Version-1 execution is retired; inspect or stop historical runs")
+        self.v2 = True
+        self.grace_seconds = 5
         self.model = self.request.data()["execution"]["model"]
         self.serial = threading.Lock()
         self.wake = threading.Event()
@@ -637,23 +635,13 @@ class Segment:
                 code = EXIT_UNRESOLVED
             else:
                 try:
-                    code = self._loop()
+                    code = self._execute_stage()
                 except Exception as exc:
                     code = self._emergency(exc)
         finally:
             self.server.close()
-            self._charge_remainder()
         status = state.read_status(self.run)
         return code, self._outcome(status)
-
-    def _charge_remainder(self) -> None:
-        elapsed = time.monotonic() - self.mark
-        if elapsed > 0:
-            try:
-                state.append_journal(self.run, {"type": "charge", "invocation_id": None,
-                                                "seconds": elapsed, "basis": "measured"})
-            except Exception:
-                traceback.print_exc()
 
     def _emergency(self, exc: Exception) -> int:
         traceback.print_exc()
@@ -661,7 +649,7 @@ class Segment:
         if attempt is not None and attempt.process is not None:
             with self.serial:
                 attempt.accepting = False
-            result = attempt.process.finish(terminate=True, grace=self.limits["grace_seconds"])
+            result = attempt.process.finish(terminate=True, grace=self.grace_seconds)
             for worker in list(attempt.workers.values()):
                 worker.close()
             if result["group"] == "exited":
@@ -686,32 +674,9 @@ class Segment:
     def _resume_command(self) -> str:
         return resume_command(self.program, self.run)
 
-    def _allowance(self, entries) -> protocol.Allowance:
-        """Remaining allowance counting this segment's elapsed, not yet charged time."""
-        elapsed = {"type": "charge", "invocation_id": None, "basis": "measured",
-                   "seconds": max(time.monotonic() - self.mark, 0.0)}
-        return state.compute_allowance(self.limits, [*entries, elapsed])
-
-    def _pending(self) -> recovery.Unresolved | None:
-        return recovery.unresolved_attempt(self.run.run_id, state.read_journal(self.run))
-
     def _outcome(self, status: dict) -> dict:
-        entries = state.read_journal(self.run)
-        pending = recovery.unresolved_attempt(self.run.run_id, entries)
-        questions = []
-        if status["disposition"] == "await-decision":
-            questions = entries[status["receipt"] - 1]["result"]["questions"]
-        return {"schema_version": 1, "command": self.command, "outcome": status["execution_status"],
-                "run_id": self.run.run_id, "execution_status": status["execution_status"],
-                "disposition": status["disposition"], "checkpoint": status["checkpoint"],
-                "stopping_reason": status["stopping_reason"], "reason": status["reason"],
-                "next_action": status["next_action"],
-                "next_command": state.next_command(self.program, self.run, status,
-                                                   spent=bool(pending and pending.spent)),
-                "launches": self.launches,
-                "allowance": state.compute_allowance(self.limits, entries).to_json(),
-                "questions": questions, "barriers": self.blocked,
-                "unresolved_attempt": pending.to_json() if pending else None}
+        from .stages import inspect_run
+        return dict(inspect_run(self.run, self.program), command=self.command, launches=self.launches)
 
     # Terminal statuses -------------------------------------------------------
 
@@ -726,22 +691,8 @@ class Segment:
 
     def _stopped(self, stopping_reason: str, reason: str) -> int:
         write_status(self.run, "stopped", stopping_reason=stopping_reason, reason=reason,
-                     next_action=stopped_next_action(self.program, self.run, self._pending()))
+                     next_action="Inspect the stage evidence; explicit resume with --stage STAGE.json is required")
         return EXIT_STOPPED
-
-    def _exhausted(self, stopping_reason: str) -> int:
-        write_status(self.run, "exhausted", stopping_reason=stopping_reason,
-                     reason=f"The run's finite allowance is exhausted: {stopping_reason}; no "
-                            "further invocation or reconciliation is launched",
-                     next_action=exhausted_next_action(self.program, self.run, self._pending()))
-        return EXIT_STOPPED
-
-    def _unresolved(self, pending: recovery.Unresolved) -> int:
-        """Stop without a launch: the run's unresolved attempt cannot be reconciled here."""
-        entries = state.read_journal(self.run)
-        write_status(self.run, "failed", reason=unresolved_reason(self.run, entries, pending),
-                     next_action=pending_next_action(self.program, self.run, pending))
-        return EXIT_UNRESOLVED
 
     def _running(self, reason: str) -> None:
         """Record that a live supervisor holds this run, up to its last receipt.
@@ -762,113 +713,17 @@ class Segment:
                      reason=f"The method returned {accepted.disposition}: {result['reason']}")
         return EXIT_OK
 
-    # The continuation loop ---------------------------------------------------
-
-    def _loop(self) -> int:
-        while True:
-            blocked = ownership.resolve_barriers(self.body).blocked
-            if blocked:
-                return self._ownership_blocked(blocked)
-            if self._stop_requested():
-                return self._stopped("Stop requested", "A stop was requested; no further "
-                                     "invocation is launched")
-            entries = state.read_journal(self.run)
-            allowance = self._allowance(entries)
-            if allowance.remaining_invocations < 1:
-                return self._exhausted(f"the invocation count limit "
-                                       f"({self.limits['max_invocations']}) is exhausted")
-            if allowance.remaining_seconds <= 0:
-                return self._exhausted("the total execution time limit is exhausted")
-            pending = recovery.unresolved_attempt(self.run.run_id, entries)
-            if pending is not None and (pending.spent or pending.receipt is None):
-                return self._unresolved(pending)
-            code = self._attempt(entries, allowance, pending)
-            if code is not None:
-                return code
-
-    @staticmethod
-    def _last_checkpoint(entries) -> dict | None:
-        returned = [entry for entry in entries
-                    if entry["type"] == "receipt" and entry["outcome"] == "returned"]
-        return returned[-1]["checkpoint"] if returned else None
-
-    def _prior(self, entries, pending: recovery.Unresolved | None) -> tuple[dict, dict | None]:
-        """Prepared-invocation fields for the next attempt and its `reconciles` target."""
-        if pending is None:
-            returned = [entry for entry in entries
-                        if entry["type"] == "receipt" and entry["outcome"] == "returned"]
-            if not returned:
-                return {"kind": "advance"}, None
-            prior = returned[-1]
-            return {"kind": "advance",
-                    "prior_receipt": str(state.journal_path(self.run, prior["seq"])),
-                    "prior_invocation": str(protocol.invocation_dir(
-                        self.body.dir, self.run.run_id, prior["invocation_id"])),
-                    "prior_checkpoint": prior["checkpoint"]}, None
-        target = state.Run(self.body, pending.run_id)
-        checkpoint = self._last_checkpoint(entries)
-        carried = None
-        if pending.carried:
-            carried = state.read_request(target)["assignment"]
-            if checkpoint is None:
-                checkpoint = self._last_checkpoint(state.read_journal(target))
-        return {"kind": "reconcile",
-                "prior_receipt": str(state.journal_path(target, pending.receipt)),
-                "prior_invocation": str(protocol.invocation_dir(self.body.dir, pending.run_id,
-                                                                pending.invocation_id)),
-                "prior_checkpoint": checkpoint,
-                "assignment": recovery.reconcile_assignment(self.request.data()["assignment"],
-                                                            carried)}, {
-            "run_id": pending.run_id, "invocation_id": pending.invocation_id}
-
-    def _attempt(self, entries, allowance, pending: recovery.Unresolved | None) -> int | None:
-        fields, reconciles = self._prior(entries, pending)
-        invocation = protocol.prepare_invocation(
-            self.request, run_id=self.run.run_id, operational_dir=self.body.dir,
-            allowance=allowance, answers=state.read_pending_answers(self.run), **fields)
-        try:
-            spec = check_spec(self.adapter.prepare(invocation))
-        except Exception as exc:
-            write_status(self.run, "failed", reason=f"The adapter could not prepare the next "
-                         f"invocation: {exc}; nothing was reserved or launched",
-                         next_action="Correct the execution settings or adapter, then resume")
-            return EXIT_UNRESOLVED
-        self._hook("before_launch", invocation)
-        attempt = self._launch(invocation, spec, reconciles)
-        if attempt == "stopped":
-            return self._stopped("Stop requested", "A stop was recorded before the next launch; "
-                                 "no gate was released")
-        if attempt == "exhausted":
-            return self._exhausted("the total execution time limit is exhausted")
-        ending = self._supervise(attempt)
-        return self._settle(attempt, ending)
+    def _execute_stage(self) -> int:
+        from .stages import execute_stage
+        return execute_stage(self)
 
     def _launch(self, invocation, spec, reconciles=None) -> Attempt | str:
-        """Reserve, then spawn gated, record identity and release.
-
-        Returns "stopped" after a stop and "exhausted" when setup has consumed the
-        remaining total allowance, both before anything is reserved. For a
-        reconciliation the reservation names the attempt it reconciles: it is the
-        durable recovery-used flag, committed before any gate is released.
-
-        The allowance is re-assessed here, under launch serialization, from the
-        committed journal plus this segment's elapsed uncharged time. Its end is a fixed
-        monotonic instant, so time spent reserving, spawning and recording identity is
-        taken from the invocation's window rather than added to it; a launch whose
-        window has closed before release is declined with its gate unreleased.
-        """
+        """Reserve one stage, record its identity and validate selection before release."""
         with self.serial, ownership.control_lock(self.run).acquire(CONTROL_WAIT):
             if self._stop_requested():
                 return "stopped"
-            recorded = state.compute_allowance(self.limits, state.read_journal(self.run))
-            budget_end = self.mark + recorded.remaining_seconds
-            window = min(self.limits["invocation_seconds"], budget_end - time.monotonic())
-            if window <= 0:
-                return "exhausted"
             reservation = {"type": "reservation", "invocation_id": invocation.invocation_id,
-                           "kind": invocation.kind, "reserved_seconds": window}
-            if reconciles is not None:
-                reservation["reconciles"] = reconciles
+                           "kind": invocation.kind}
             state.append_journal(self.run, reservation)
             state.write_invocation(self.run, invocation)
             barrier = ownership.write_barrier(self.body, ownership.new_barrier(
@@ -876,10 +731,10 @@ class Segment:
             self._running(f"Invocation {invocation.invocation_id} is running under a live "
                           "supervisor")
             self._hook("after_reserve", invocation)
-            attempt = Attempt(invocation, barrier, window)
+            attempt = Attempt(invocation, barrier)
+            self.active = attempt
             try:
-                attempt.process = Gated(spec, invocation.invocation_dir,
-                                        self.limits["output_stream_bytes"], self.wake)
+                attempt.process = Gated(spec, invocation.invocation_dir, self.wake)
             except (OSError, subprocess.SubprocessError, ValueError) as exc:
                 attempt.spawn_error = f"the coordinator could not be spawned: {exc}"
                 return attempt
@@ -889,15 +744,17 @@ class Segment:
             except ownership.ObservationError as exc:
                 attempt.spawn_error = f"the gated coordinator could not be identified: {exc}"
                 return attempt
-            attempt.deadline = min(time.monotonic() + window, budget_end)
             attempt.barrier = ownership.write_barrier(self.body, dict(
                 barrier, state="launched", identity=identity.to_json(),
-                deadline=ownership.process_deadline(attempt.deadline, self.limits["grace_seconds"])))
+                deadline=None))
             self._hook("before_release", identity)
-            if attempt.deadline - time.monotonic() <= 0:
-                attempt.declined = ("the total execution time limit was exhausted before the gate "
-                                    "was released; the coordinator never executed")
-                return attempt
+            if self.v2:
+                from .stages import validate_basis
+                validate_basis(self.run, invocation.data()["stage"]["basis"], exclude=invocation.invocation_id)
+                from . import dispatch
+                menu = dispatch.read_menu()
+                if menu.digest != invocation.data()["route"]["config_sha256"]:
+                    raise ProtocolError("Routing configuration changed before gate release; select again")
             attempt.process.release()
             attempt.accepting = True
             self.active = attempt
@@ -908,20 +765,15 @@ class Segment:
     def _supervise(self, attempt: Attempt) -> str:
         if attempt.spawn_error:
             return "spawn-failed"
-        if attempt.declined:
-            return "exhausted"
         process = attempt.process
         while True:
             if process.exited.is_set():
                 return "exited"
             if self.stop_event.is_set() or self._stop_requested():
                 return "stopped"
-            if process.overflow.is_set():
-                return "output-limit"
-            remaining = attempt.deadline - time.monotonic()
-            if remaining <= 0:
-                return "timeout"
-            self.wake.wait(min(remaining, TICK))
+            if process.capture_errors:
+                return "capture-failed"
+            self.wake.wait(TICK)
             self.wake.clear()
 
     def _settle(self, attempt: Attempt, ending: str) -> int | None:
@@ -929,7 +781,7 @@ class Segment:
             attempt.accepting = False
             workers = list(attempt.workers.values())
         invocation = attempt.invocation
-        grace = self.limits["grace_seconds"]
+        grace = self.grace_seconds
         if attempt.process is not None:
             result = attempt.process.finish(terminate=ending != "exited", grace=grace)
         else:
@@ -945,31 +797,35 @@ class Segment:
             attempt.barrier = ownership.settle(self.body, attempt.barrier, basis, result["detail"])
         harness = self._observe(attempt, result)
         accepted, failure = self._associate(attempt, ending, result)
+        if accepted is not None and ownership.unresolved(self.body):
+            accepted = None
+            failure = "Unsettled worker ownership prevents a usable stage return; settle the recorded handles and select a recovery stage"
+        if harness.errors or harness.reported_model not in (None, self.model):
+            accepted = None
+            failure = "; ".join(harness.errors) if harness.errors else "The served model differs from the requested model"
         self._hook("before_receipt", invocation)
         if accepted is not None:
             receipt = state.record_returned(self.run, invocation, accepted)
             if invocation.data()["answers"]:
                 state.clear_pending_answers(self.run, invocation.invocation_id)
         else:
-            used = recovery.recovery_used(state.read_journal(self.run))
             receipt = state.record_failed(self.run, invocation, failure,
-                                          failed_receipt_next_action(invocation.kind, used))
+                                          "Inspect evidence and select a concrete recovery stage")
         self._hook("after_receipt", invocation)
         self._running(f"Invocation {invocation.invocation_id} settled; the supervisor is "
-                      "recording its outcome and deciding the next step")
+                      "recording its outcome for the invoking coordinator")
         now = time.monotonic()
-        state.append_journal(self.run, {"type": "charge", "invocation_id": invocation.invocation_id,
-                                        "seconds": max(now - self.mark, 0), "basis": "measured"})
+        elapsed = max(now - self.mark, 0)
         self.mark = now
         state.write_immutable(Path(invocation.invocation_dir, OBSERVATION_FILE), protocol.dumps({
             "schema_version": 1, "invocation_id": invocation.invocation_id, "ending": ending,
             "receipt": receipt, "failure": failure,
             "released_monotonic": attempt.process.released_monotonic if attempt.process else None,
-            "reserved_seconds": attempt.reserved, "identity": attempt.barrier["identity"],
+            "elapsed_seconds": elapsed, "identity": attempt.barrier["identity"],
             "group": result["group"], "group_detail": result["detail"],
             "members": result["members"], "signals": result["signals"],
             "returncode": result["returncode"], "stdout_bytes": result["stdout_bytes"],
-            "stderr_bytes": result["stderr_bytes"], "output_limit": self.limits["output_stream_bytes"],
+            "stderr_bytes": result["stderr_bytes"], "capture_errors": result.get("capture_errors", []),
             "overflow": result["overflow"], "rejected_submissions": attempt.rejected,
             "workers": worker_results,
             "harness": {"session_id": harness.session_id, "reported_model": harness.reported_model,
@@ -983,8 +839,11 @@ class Segment:
         if attempt.process is None:
             return HarnessObservation(errors=("no process was spawned",))
         try:
-            events = Path(attempt.invocation.invocation_dir, STDOUT_FILE).read_bytes()
-            observation = self.adapter.observe(events, result["returncode"])
+            path = Path(attempt.invocation.invocation_dir, STDOUT_FILE)
+            if hasattr(self.adapter, "observe_file"):
+                observation = self.adapter.observe_file(path, result["returncode"])
+            else:
+                observation = self.adapter.observe(path.read_bytes(), result["returncode"])
             if not isinstance(observation, HarnessObservation):
                 raise AdapterError("observe did not return a HarnessObservation")
             return observation
@@ -993,17 +852,12 @@ class Segment:
 
     def _associate(self, attempt: Attempt, ending: str, result: dict):
         """Re-validate the submitted result after the whole group is gone."""
+        if result.get("capture_errors"):
+            return None, "; ".join(result["capture_errors"])
         if attempt.spawn_error:
             return None, attempt.spawn_error
-        if attempt.declined:
-            return None, attempt.declined
         if ending == "stopped":
             return None, "the invocation was terminated by an explicit stop"
-        if ending == "timeout":
-            return None, f"the invocation time limit of {attempt.reserved} seconds was reached"
-        if ending == "output-limit":
-            return None, (f"the {result['overflow_stream']} output limit of "
-                          f"{self.limits['output_stream_bytes']} bytes was exceeded")
         if result["group"] != "exited":
             return None, (f"the process group did not end ({result['group']}: {result['detail']}); "
                           "a result is usable only once the whole recorded group is gone")
@@ -1018,38 +872,19 @@ class Segment:
         except ProtocolError as exc:
             return None, f"the submitted result is not usable once the process group ended: {exc}"
 
-    def _decide(self, attempt, ending, accepted, failure, result, harness) -> int | None:
+    def _decide(self, attempt, ending, accepted, failure, result, harness) -> int:
         blocked = ownership.resolve_barriers(self.body).blocked
         if blocked:
             return self._ownership_blocked(blocked)
-        invocation_id = attempt.invocation.invocation_id
-        if ending == "exhausted":
-            return self._exhausted("the total execution time limit is exhausted")
-        if ending == "stopped":
-            return self._stopped("Stop requested", f"Invocation {invocation_id} was terminated "
-                                 "by an explicit stop; no further invocation is launched")
-        if ending == "timeout":
-            entries = state.read_journal(self.run)
-            if state.compute_allowance(self.limits, entries).remaining_seconds <= 0:
-                return self._exhausted("the total execution time limit is exhausted")
-            return self._stopped(f"The invocation time limit of {attempt.reserved} seconds was "
-                                 "reached", f"Invocation {invocation_id} was terminated at its "
-                                 "deadline; no further invocation is launched")
-        if ending == "output-limit":
-            return self._stopped(f"The {result['overflow_stream']} output limit of "
-                                 f"{self.limits['output_stream_bytes']} bytes was exceeded",
-                                 f"Invocation {invocation_id} was terminated as an operational "
-                                 "limit; captured bytes are retained")
-        if accepted is None:
-            if attempt.invocation.kind == "reconcile":
-                return self._unresolved(self._pending())
-            return None  # the loop applies stop and limits, then the single reconciliation
-        if harness.reported_model not in (None, self.model):
-            return self._stopped(f"The harness reported model {harness.reported_model}, not the "
-                                 f"requested {self.model}", "A reported model mismatch stops "
-                                 "continuation for caller resolution")
-        if accepted.disposition == "continue":
-            return None
+        if ending == "stopped" or self._stop_requested():
+            return self._stopped("Stop requested", "No further stage is launched")
+        mismatch = harness.reported_model not in (None, self.model)
+        if accepted is None or harness.errors or mismatch:
+            reason = failure or ("The served model differs from the requested model" if mismatch
+                                 else "; ".join(harness.errors))
+            write_status(self.run, "failed", reason=reason,
+                         next_action="Inspect evidence and select a recovery stage; no automatic launch")
+            return EXIT_UNRESOLVED
         return self._returned(accepted)
 
     # Control socket ----------------------------------------------------------
@@ -1095,7 +930,7 @@ class Segment:
             return self._ok("verify", active=True, run_id=inv.run_id, invocation_id=inv.invocation_id,
                             workspace=inv.workspace, body=inv.body, record=inv.record,
                             result_path=inv.result_path,
-                            remaining_seconds=max(0.0, attempt.deadline - time.monotonic()))
+                            **{})
 
     def _submit(self, message) -> dict:
         protocol.require_fields(message, "submit", ("schema_version", "op", "invocation_id", "result"))
@@ -1173,9 +1008,6 @@ class Segment:
                 if self._stop_requested():
                     raise Refused("rejected", "a stop was requested; no managed worker may be "
                                   "launched")
-                if attempt.deadline - time.monotonic() <= 0:
-                    raise Refused("rejected", "the coordinator's invocation deadline has passed; "
-                                  "no managed worker is launched under an expired invocation")
                 barrier = ownership.write_barrier(self.body, ownership.new_barrier(
                     "managed-worker", run_id=self.run.run_id, invocation_id=invocation_id,
                     description=f"managed worker {request['argv'][0]}"))
@@ -1184,30 +1016,27 @@ class Segment:
                 spec = LaunchSpec(argv=tuple(request["argv"]), stdin_bytes=request["stdin"].encode(),
                                   cwd=request["cwd"], env=env)
                 try:
-                    gated = Gated(spec, directory, self.limits["output_stream_bytes"], wake)
+                    gated = Gated(spec, directory, wake)
                 except (OSError, subprocess.SubprocessError, ValueError) as exc:
                     ownership.settle(self.body, barrier, "spawn-failed", str(exc))
                     raise Refused("rejected", f"the managed worker could not be spawned: {exc}")
                 try:
                     identity = gated.identify()
                 except ownership.ObservationError as exc:
-                    gated.finish(terminate=False, grace=self.limits["grace_seconds"])
+                    gated.finish(terminate=False, grace=self.grace_seconds)
                     ownership.settle(self.body, barrier, "never-released", str(exc))
                     raise Refused("rejected", f"the managed worker could not be identified: {exc}")
-                now = time.monotonic()
-                remaining = attempt.deadline - now
-                deadline = now + min(request.get("seconds", remaining), remaining)
                 barrier = ownership.write_barrier(self.body, dict(
                     barrier, state="launched", identity=identity.to_json(),
-                    deadline=ownership.process_deadline(deadline, self.limits["grace_seconds"])))
+                    deadline=None))
                 gated.release()
-            worker = ManagedWorker(self, barrier, gated, deadline, wake)
+            worker = ManagedWorker(self, barrier, gated, wake)
             attempt.workers[barrier["id"]] = worker
         ending = worker.wait()
         result = worker.finish(terminate=ending != "exited")
         return self._ok("worker-launch", worker=barrier["id"], ending=ending,
                         returncode=result["returncode"], group=result["group"],
-                        signals=result["signals"], overflow=result["overflow"],
+                        signals=result["signals"], overflow=result["overflow"], capture_errors=result.get("capture_errors", []),
                         stdout=str(directory / STDOUT_FILE), stderr=str(directory / STDERR_FILE))
 
 

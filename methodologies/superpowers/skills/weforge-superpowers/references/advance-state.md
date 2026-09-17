@@ -14,9 +14,13 @@ objective until a supplied request changes it. A fresh invocation ID identifies
 another advance under that same context. A later `orchestrate --once` without an
 endpoint continues the recorded objective run.
 
-Verified shipping is the default for an authorized objective run only when
-neither the supplied request nor the owning record provides an endpoint for that
-objective. Changing an endpoint, earlier or later, requires a supplied request
+For a new named-unit Run, verified shipping is the default unless its request
+supplies a narrower endpoint. An unfinished run preserves its immutable endpoint;
+a completed historical planning assignment does not narrow a new Run. Bare Run
+invocation discovers and reports, and a stopped run requires explicit resume.
+For manual objective advances, reuse the active objective's recorded endpoint;
+absent one, verified shipping is the default. Changing an endpoint, earlier or
+later, requires a supplied request
 that says so; record the change and its source. Applicable restrictions still
 govern. An endpoint expressed in prose, such as implementation with passing
 checks and no integration or publication, needs no special field label. If its
@@ -52,9 +56,10 @@ other writers are absent. Clean Git, elapsed time and parent exit do not prove
 exclusion. Every prerequisite must be a supplied input, bounded observation or
 actual enforcing mechanism; identify the concrete action that depends on it.
 
-If an environment supplies a runtime coordination protocol, use its documented
-entry, including for direct practices; in this integration that entry is
-[runtime coordination](runtime.md). These instructions implement no lock,
+Ordinary direct practices do not auto-start Run merely because the executable
+is installed. Follow [runtime coordination](runtime.md) when composing under an
+active invocation, and never bypass live or unresolved runtime ownership. These
+instructions implement no lock,
 process termination, automatic continuation or resource accounting. Do not invent
 operational records for a future runner or bypass an existing mechanism.
 
@@ -67,7 +72,11 @@ condition within the request's authority. A reusable objective assignment, one
 that asks for the next useful unfinished step, is narrowed afresh by each
 invocation. Reconcile the latest owning record first. Then record the selected
 unit, practice and local return condition in the checkpoint. That narrows the
-work, never the authority. A reconciliation-only assignment ends
+work, never the authority. In version-2 Run, the invoking coordinator makes this
+selection before launch, supplies a concrete stage and the current discovery
+`stage_basis`, and the runner validates that basis under ownership. The stage
+executes the selected practice directly; no generic wrapper reselects workflow.
+Stage requests carry no work budget. A reconciliation-only assignment ends
 after observing and recording actual state; completing discovered work requires
 another invocation. Return at the condition or an earlier decision or blocker.
 
@@ -235,8 +244,11 @@ path, checkpoint ID, evidence references and exactly one disposition:
 - `continue`: this invocation's local advance is complete, it changed durable
   state toward authorized unfinished objective work, and a further useful
   advance is available now. Without a runtime, return to the caller for
-  explicit reinvocation. Do not automatically loop. A fixed direct assignment
-  that is already complete is `fulfilled`, not a repeated `continue`. When no
+  explicit reinvocation. Do not automatically loop. For a standalone fixed direct
+  assignment, completion is `fulfilled`. Under
+  Run, a completed stage within an unfinished wider endpoint returns `continue`
+  only when a further useful authorized action exists. The invoking coordinator
+  assesses it and supplies a newly selected stage; the runner never loops. When no
   authorized unfinished work can advance until an external event or decision
   (for example integration awaiting external review, or a prerequisite outside
   the invocation's reach), return `blocked` or `await-decision`, never
@@ -244,9 +256,11 @@ path, checkpoint ID, evidence references and exactly one disposition:
 - `await-decision`: a saved question prevents the next dependent advance.
 - `blocked`: an environmental, observed-conflict or verification prerequisite
   prevents progress; identify it and the exact recovery action.
-- `fulfilled`: evidence verifies the recorded requested endpoint. For a fixed
-  direct or planning-only assignment, that endpoint is the assignment's own
-  narrower one. An earlier implementation endpoint can be fulfilled without
+- `fulfilled`: evidence verifies the recorded requested endpoint. For a standalone
+  fixed direct or planning-only request, that endpoint is
+  the request's own narrower one. For a managed stage it is the immutable Run
+  endpoint, which may be later than the stage return condition. An earlier
+  implementation endpoint can be fulfilled without
   implying shipment.
 
 If an observed conflict prevents even the checkpoint write, report that failure,

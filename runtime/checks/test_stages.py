@@ -1,0 +1,248 @@
+"""Public version-2 supplied-stage and migration regressions."""
+import contextlib
+import hashlib
+import io
+import json
+from pathlib import Path
+from unittest import mock
+
+from test_runtime import CheckoutCase, RECORD
+from fixtures.adapter import FixtureAdapter
+from runtime import cli, dispatch, state, stages
+
+
+class StageTests(CheckoutCase):
+    def setUp(self):
+        super().setUp()
+        self.config = self.tmp / 'routing.json'
+        self.config.write_text(json.dumps({'schema_version': 2,
+            'backend_permissions': {'codex': {'sandbox': 'danger-full-access', 'approval': 'never'}},
+            'categories': [{'label': 'implementation', 'guidance': 'Implement a concrete stage',
+                            'backend': 'codex', 'model': 'fixture', 'effort': 'high'}]}))
+        self.env = mock.patch.dict('os.environ', {'WEFORGE_ROUTING_CONFIG': str(self.config)})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def call(self, argv, plans=None, hooks=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(argv, adapters={'codex': FixtureAdapter(plans or [[{'do':'submit', 'disposition':'continue'}]])}, hooks=hooks)
+        return code, json.loads(out.getvalue())
+
+    def stage(self, basis):
+        return {'entry': {'text': 'Implement this concrete fixture stage'},
+                'assignment': {'work': 'Advance fixture', 'return_condition': 'Checkpoint fixture'},
+                'context': {}, 'route': {'category': 'implementation', 'reason': 'Concrete implementation',
+                    'config_sha256': dispatch.read_menu().digest}, 'basis': basis}
+
+    def start(self, plans=None, **changes):
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        doc = {'schema_version': 2, 'workspace': str(self.ws), 'record': RECORD, 'unit': 'FIX-1',
+               'authority': {'request': 'Ship fixture', 'endpoint': 'Verified fixture shipping'},
+               'stage': self.stage(discovery['stage_basis'])}
+        doc.update(changes)
+        path = self.tmp / 'run.json'; path.write_text(json.dumps(doc))
+        return self.call(['start', '--request', str(path)], plans)
+
+    def resume(self, result, plans=None, stage=None):
+        path = self.tmp / 'stage.json'; path.write_text(json.dumps(stage or self.stage(result['stage_basis'])))
+        return self.call(['resume', '--workspace', str(self.ws), '--body', result['body'],
+                         '--run', result['run_id'], '--stage', str(path)], plans)
+
+    def test_one_stage_per_call_and_more_than_eight_stages(self):
+        code, result = self.start()
+        self.assertEqual(code, 0, result)
+        run_id = result['run_id']
+        for _ in range(9):
+            self.assertEqual(result['launches'], 1)
+            self.assertEqual(result['disposition'], 'continue')
+            code, result = self.resume(result)
+            self.assertEqual(code, 0, result)
+            self.assertEqual(result['run_id'], run_id)
+            self.assertNotIn('allowance', result)
+        run = state.Run(state.lookup_body(self.checkout, result['body']), run_id)
+        self.assertEqual(len([e for e in state.read_journal(run) if e['type']=='reservation']), 10)
+        self.assertFalse(any(e['type']=='charge' or 'reserved_seconds' in e for e in state.read_journal(run)))
+
+    def test_failure_returns_without_internal_recovery(self):
+        code, result = self.start([[{'do':'exit', 'code':1}]])
+        self.assertEqual(code, 5, result)
+        self.assertEqual(result['launches'], 1)
+        for _ in range(3):
+            code, result = self.resume(result, [[{'do':'exit', 'code':1}]])
+            self.assertEqual(code, 5, result)
+            self.assertEqual(result['launches'], 1)
+
+    def test_stale_selection_is_refused(self):
+        code, result = self.start(); self.assertEqual(code, 0, result)
+        stage = self.stage(result['stage_basis'])
+        (self.ws / RECORD).write_text('changed after selection\n')
+        code, rejected = self.resume(result, stage=stage)
+        self.assertEqual(code, 2, rejected)
+        self.assertIn('Stale', rejected['reason'])
+
+    def test_fulfilled_run_needs_new_contract(self):
+        code, result = self.start([[{'do':'submit', 'disposition':'fulfilled'}]])
+        self.assertEqual(code, 0, result)
+        code, rejected = self.resume(result)
+        self.assertEqual(code, 2, rejected)
+        code, fresh = self.start()
+        self.assertEqual(code, 0, fresh)
+        self.assertNotEqual(fresh['run_id'], result['run_id'])
+
+    def test_v1_start_refused_with_migration(self):
+        path = self.tmp / 'old.json'; path.write_text(json.dumps(self.request_doc()))
+        code, result = self.call(['start', '--request', str(path)])
+        self.assertEqual(code, 2)
+        self.assertIn('Version-1 execution is retired', result['reason'])
+
+    def test_limits_rejected(self):
+        code, result = self.start(limits={'max_invocations':8})
+        self.assertEqual(code, 2, result)
+        self.assertIn('limits', result['reason'])
+
+    def test_explicit_stop_between_stages_and_resume(self):
+        code, result = self.start(); self.assertEqual(code, 0, result)
+        code, stopped = self.call(['stop','--workspace',str(self.ws),'--body',result['body'],'--run',result['run_id']])
+        self.assertEqual(code, 0, stopped)
+        body = state.lookup_body(self.checkout, result['body'])
+        self.assertTrue(stages.inspect_run(state.Run(body,result['run_id']))['stop_requested'])
+        code, resumed = self.resume(result)
+        self.assertEqual(code, 0, resumed)
+        self.assertFalse(resumed['stop_requested'])
+
+    def test_stale_selection_at_gate_launches_no_effect(self):
+        def change_record(_identity):
+            (self.ws / RECORD).write_text('changed while stage was prepared')
+        _, discovery = self.call(['discover','--workspace',str(self.ws),'--record',RECORD,'--json'])
+        request = {'schema_version':2, 'workspace':str(self.ws),'record':RECORD,'unit':'FIX-1',
+                   'authority':{'request':'Ship fixture','endpoint':'Verified shipping'},
+                   'stage':self.stage(discovery['stage_basis'])}
+        path=self.tmp/'race.json'; path.write_text(json.dumps(request))
+        effect=self.tmp/'effect'
+        code,result=self.call(['start','--request',str(path)],
+                              [[{'do':'effect','path':str(effect)}]], hooks={'before_release':change_record})
+        self.assertEqual(code,5,result)
+        self.assertFalse(effect.exists())
+        self.assertEqual(result['launches'],0)
+
+    def test_unbounded_output_and_no_deadline_barrier(self):
+        log = self.tmp/'barrier.jsonl'
+        code,result=self.start([[{'do':'check-barrier','path':str(log)},
+            {'do':'stdout','bytes':11*1024*1024}, {'do':'submit','disposition':'continue'}]])
+        self.assertEqual(code,0,result)
+        self.assertIsNone(json.loads(log.read_text())['barrier_deadline'])
+        run=state.Run(state.lookup_body(self.checkout,result['body']),result['run_id'])
+        inv=state.read_invocation(run,result['receipt']['invocation_id'])
+        self.assertGreater(Path(inv.invocation_dir,'stdout.log').stat().st_size,10*1024*1024)
+        self.assertNotIn('limits',inv.data()); self.assertNotIn('allowance',inv.data())
+
+    def test_capture_failure_is_recorded_not_success(self):
+        from runtime import supervisor
+        with mock.patch.object(supervisor.Gated, '_capture', side_effect=OSError('fixture disk failure')):
+            code, result = self.start([[{'do':'stdout','bytes':128}, {'do':'submit','disposition':'fulfilled'}]])
+        self.assertEqual(code,5,result)
+        self.assertIsNone(result['disposition'])
+        self.assertIn('capture',result['reason'])
+
+    def test_pending_answer_survives_failed_stage(self):
+        question={'id':'Q1','text':'Choose fixture color','blocked_work':'color fixture'}
+        code,result=self.start([[{'do':'submit','disposition':'await-decision','questions':[question]}]])
+        self.assertEqual(code,0,result)
+        answer={'id':'Q1','answer':'blue','source':'caller'}
+        answers=self.tmp/'answers.json'; answers.write_text(json.dumps({'schema_version':1,'answers':[answer]}))
+        stage=self.tmp/'answer-stage.json'; stage.write_text(json.dumps(self.stage(result['stage_basis'])))
+        argv=['resume','--workspace',str(self.ws),'--body',result['body'],'--run',result['run_id'],
+              '--stage',str(stage),'--answers',str(answers)]
+        code,failed=self.call(argv,[[{'do':'exit','code':1}]])
+        self.assertEqual(code,5,failed)
+        self.assertEqual(failed['pending_answers'],[answer])
+        self.assertEqual(failed['questions'],[question])
+        code,resumed=self.resume(failed)
+        self.assertEqual(code,0,resumed)
+        run=state.Run(state.lookup_body(self.checkout,result['body']),result['run_id'])
+        inv=state.read_invocation(run,resumed['receipt']['invocation_id'])
+        self.assertEqual(inv.data()['answers'],[answer])
+        self.assertEqual(resumed['pending_answers'],[])
+
+    def test_v1_inspection_stop_and_explicit_migration_preserve_request(self):
+        from runtime import ownership
+        request=self.request()
+        body=ownership.register(request)
+        run=state.create_run(body,request)
+        original=Path(run.dir,state.REQUEST_FILE).read_bytes()
+        code,report=self.call(['inspect','--workspace',str(self.ws),'--body',body.body,'--json'])
+        self.assertEqual(code,0,report)
+        self.assertIn('migration',report)
+        code,rejected=self.call(['resume','--workspace',str(self.ws),'--body',body.body,'--run',run.run_id])
+        self.assertEqual(code,2,rejected)
+        code,stopped=self.call(['stop','--workspace',str(self.ws),'--body',body.body,'--run',run.run_id])
+        self.assertEqual(code,0,stopped)
+        code,new=self.start(migration={'run_id':run.run_id,'summary':'No stage launched; no effects to reconcile',
+                                      'evidence':[str(self.ws/RECORD)]})
+        self.assertEqual(code,0,new)
+        self.assertNotEqual(new['run_id'],run.run_id)
+        self.assertEqual(Path(run.dir,state.REQUEST_FILE).read_bytes(),original)
+
+    def test_run_restrictions_survive_stage_omission(self):
+        _,discovery=self.call(['discover','--workspace',str(self.ws),'--record',RECORD,'--json'])
+        stage=self.stage(discovery['stage_basis'])
+        stage['restrictions']={'codex':{'approval':'never'}}
+        code,result=self.start(stage=stage); self.assertEqual(code,0,result)
+        code,result=self.resume(result); self.assertEqual(code,0,result)
+        run=state.Run(state.lookup_body(self.checkout,result['body']),result['run_id'])
+        inv=state.read_invocation(run,result['receipt']['invocation_id'])
+        self.assertEqual(inv.data()['stage']['restrictions'],{'codex':{'approval':'never'}})
+
+    def test_unsettled_native_worker_prevents_usable_fulfillment(self):
+        question={'id':'Q1','text':'Choose fixture color','blocked_work':'color fixture'}
+        code,first=self.start([[{'do':'submit','disposition':'await-decision','questions':[question]}]])
+        self.assertEqual(code,0,first)
+        answer={'id':'Q1','answer':'blue','source':'caller'}
+        answers=self.tmp/'native-answers.json'; answers.write_text(json.dumps({'schema_version':1,'answers':[answer]}))
+        stage=self.tmp/'native-stage.json'; stage.write_text(json.dumps(self.stage(first['stage_basis'])))
+        argv=['resume','--workspace',str(self.ws),'--body',first['body'],'--run',first['run_id'],
+              '--stage',str(stage),'--answers',str(answers)]
+        code,result=self.call(argv,[[{'do':'native','harness':'codex','handle':'fixture-live-worker',
+                                     'log':str(self.tmp/'native.jsonl')},
+                                    {'do':'submit','disposition':'fulfilled'}]])
+        self.assertEqual(code,3,result)
+        self.assertIsNone(result['disposition'])
+        self.assertEqual(result['receipt']['outcome'],'failed')
+        self.assertEqual(result['pending_answers'],[answer])
+        self.assertEqual(len(result['barriers']),1)
+        barrier=result['barriers'][0]
+        run=state.Run(state.lookup_body(self.checkout,result['body']),result['run_id'])
+        inv=state.read_invocation(run,result['receipt']['invocation_id'])
+        evidence=self.tmp/'native-terminal.json'
+        evidence.write_text(json.dumps({'schema_version':1,'worker':barrier['id'],
+            'harness':'codex','handle':'fixture-live-worker','terminal_status':'completed',
+            'observed_by':'fixture harness','observation':'Exact fixture handle completed'}))
+        code,settled=self.call(['worker','settle','--invocation',str(Path(inv.invocation_dir,'invocation.json')),
+                               '--worker',barrier['id'],'--evidence',str(evidence)])
+        self.assertEqual(code,0,settled)
+        code,report=self.call(['inspect','--workspace',str(self.ws),'--body',result['body'],'--json'])
+        self.assertEqual(report['execution_status'],'failed',report)
+        self.assertEqual(report['barriers'],[])
+        self.assertEqual(report['unsettled_attempts'],[])
+        self.assertEqual(report['pending_answers'],[answer])
+        code,recovered=self.resume(report)
+        self.assertEqual(code,0,recovered)
+        recovery_inv=state.read_invocation(run,recovered['receipt']['invocation_id'])
+        self.assertEqual(recovery_inv.data()['answers'],[answer])
+        self.assertEqual(recovered['pending_answers'],[])
+
+    def test_discovery_after_registration_without_a_run_still_supplies_basis(self):
+        _, discovery = self.call(['discover','--workspace',str(self.ws),'--record',RECORD,'--json'])
+        doc={'schema_version':2,'workspace':str(self.ws),'record':RECORD,'unit':'FIX-1',
+             'authority':{'request':'Ship fixture','endpoint':'Verified shipping'},
+             'stage':self.stage(discovery['stage_basis'])}
+        _, body, _ = stages.prepare_request(doc)
+        self.assertIsNone(state.current_run_id(body))
+        code, report = self.call(['discover','--workspace',str(self.ws),'--record',RECORD,'--json'])
+        self.assertEqual(code,0,report)
+        self.assertEqual(report['stage_basis'],discovery['stage_basis'])
+        code,result=self.start()
+        self.assertEqual(code,0,result)
+        self.assertEqual(result['body'],body.body)
+        self.assertEqual(len(state.read_registry(self.checkout)),1)

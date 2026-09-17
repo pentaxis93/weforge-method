@@ -1,5 +1,16 @@
 # WM-9: WeForge Run caller interface
 
+> Historical plan and evidence, annotated for WM-11 (2026-09-17).
+> The [accepted WM-11 amendment](WM-11.md) supersedes incompatible behavior
+> below: the invoking session now coordinates a named unit through its endpoint,
+> and protocol v2 executes one supplied concrete stage per call. New named runs
+> default to shipping; active endpoints persist; stopped runs need explicit
+> resume; bare invocation only discovers. Repeated generic coordinator entries,
+> automatic recovery and finite work allowances are superseded, not instructions
+> for current execution. Earlier checks, completion claims and limitations remain
+> evidence for their recorded revisions, not WM-11 implementation or qualification.
+
+
 Status: integrated; source `f53d8a6` is pinned by Babbie `62f924e` and installed
 in both live Orca profiles without restart. Exact readback and fresh Codex
 discovery pass; fresh Claude discovery is pending after an HTTP 429 session limit.

@@ -1,0 +1,496 @@
+"""Strict configured routing and one standalone delegated worker execution.
+
+This module owns no objective run.  It snapshots one operator configuration,
+resolves one route, and uses the runner's gated process-group primitive for a
+single standalone child.  Managed dispatch is layered on this normalization in
+the follow-up implementation.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import math
+import os
+from pathlib import Path
+import signal
+import stat
+import sys
+import threading
+import time
+from typing import Mapping
+
+from . import ownership, protocol, state, supervisor
+
+MAX_INPUT = 16 * 1024 * 1024
+CONFIG_SNAPSHOT = "routing-config.json"
+REQUEST_SNAPSHOT = "request.json"
+ROUTE_FILE = "route.json"
+LAUNCH_FILE = "launch.json"
+OBSERVATION_FILE = "observation.json"
+RESULT_FILE = "result.json"
+
+CONFIG_FIELDS = ("schema_version", "categories")
+CATEGORY_FIELDS = ("label", "guidance", "backend", "model", "effort")
+REQUEST_FIELDS = ("schema_version", "category", "reason", "config_sha256", "brief",
+                  "workspace", "permissions", "output_dir")
+REQUEST_OPTIONAL = ("context_files", "required_skills", "seconds")
+
+
+class DispatchInput(protocol.ProtocolError):
+    """Configuration or request input that must fail before launch."""
+
+
+@dataclass(frozen=True)
+class Menu:
+    source: str
+    digest: str
+    raw: bytes
+    categories: tuple
+
+    def document(self) -> dict:
+        return {"schema_version": 1, "command": "menu", "source": self.source,
+                "config_sha256": self.digest,
+                "categories": [dict(category) for category in self.categories]}
+
+
+def _fail(message: str):
+    raise DispatchInput(message)
+
+
+def _read(path: str, what: str) -> bytes:
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_INPUT + 1)
+    except OSError as exc:
+        _fail(f"{what} {path} cannot be read: {exc}")
+    if len(data) > MAX_INPUT:
+        _fail(f"{what} {path} exceeds {MAX_INPUT} bytes")
+    return data
+
+
+def config_path(environ: Mapping[str, str] | None = None) -> str:
+    env = os.environ if environ is None else environ
+    explicit = env.get("WEFORGE_ROUTING_CONFIG")
+    if explicit:
+        if not os.path.isabs(explicit):
+            _fail("WEFORGE_ROUTING_CONFIG must be an absolute path")
+        return explicit
+    root = env.get("XDG_CONFIG_HOME")
+    if root:
+        if not os.path.isabs(root):
+            _fail("XDG_CONFIG_HOME must be an absolute path when selecting routing configuration")
+    else:
+        home = env.get("HOME")
+        if not home or not os.path.isabs(home):
+            _fail("HOME must be an absolute path when XDG_CONFIG_HOME is not set")
+        root = str(Path(home, ".config"))
+    return str(Path(root, "weforge", "routing.json"))
+
+
+def _nonempty(value, where: str) -> str:
+    try:
+        return protocol.require_text(value, where)
+    except protocol.ProtocolError as exc:
+        raise DispatchInput(str(exc)) from None
+
+
+def _validate_config(obj) -> tuple:
+    try:
+        protocol.require_fields(obj, "routing configuration", CONFIG_FIELDS)
+        protocol.require_version(obj["schema_version"], "routing configuration.schema_version")
+    except protocol.ProtocolError as exc:
+        raise DispatchInput(str(exc)) from None
+    categories = obj["categories"]
+    if not isinstance(categories, list) or not categories:
+        _fail("routing configuration.categories must be a nonempty list")
+    result, labels = [], set()
+    for index, entry in enumerate(categories):
+        where = f"routing configuration.categories[{index}]"
+        try:
+            protocol.require_fields(entry, where, CATEGORY_FIELDS)
+        except protocol.ProtocolError as exc:
+            raise DispatchInput(str(exc)) from None
+        category = {key: _nonempty(entry[key], f"{where}.{key}") for key in CATEGORY_FIELDS}
+        if category["backend"] not in protocol.BACKENDS:
+            _fail(f"{where}.backend must be exactly one of {', '.join(protocol.BACKENDS)}")
+        if category["label"] in labels:
+            _fail(f"routing configuration has duplicate label {category['label']!r}")
+        labels.add(category["label"])
+        result.append(category)
+    return tuple(result)
+
+
+def read_menu(environ: Mapping[str, str] | None = None) -> Menu:
+    source = config_path(environ)
+    raw = _read(source, "routing configuration")
+    try:
+        parsed = protocol.loads(raw, "routing configuration")
+    except protocol.ProtocolError as exc:
+        raise DispatchInput(str(exc)) from None
+    categories = _validate_config(parsed)
+    return Menu(source=source, digest=hashlib.sha256(raw).hexdigest(), raw=raw,
+                categories=categories)
+
+
+def _absolute_directory(value, where: str, *, existing: bool) -> str:
+    if not isinstance(value, str) or not value or not os.path.isabs(value):
+        _fail(f"{where} must be an absolute path")
+    if protocol.CONTROL.search(value):
+        _fail(f"{where} must not contain control characters")
+    if existing and not os.path.isdir(value):
+        _fail(f"{where} must be an existing directory")
+    return value
+
+
+def _readable_file(value, where: str) -> str:
+    if not isinstance(value, str) or not value or not os.path.isabs(value):
+        _fail(f"{where} must be an absolute file path")
+    try:
+        fd = os.open(value, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError as exc:
+        _fail(f"{where} {value} is not readable: {exc}")
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            _fail(f"{where} {value} must be a regular file")
+    finally:
+        os.close(fd)
+    return value
+
+
+def _file_list(value, where: str) -> list:
+    if not isinstance(value, list):
+        _fail(f"{where} must be a list")
+    return [_readable_file(item, f"{where}[{index}]") for index, item in enumerate(value)]
+
+
+def validate_request(obj) -> dict:
+    try:
+        protocol.require_fields(obj, "dispatch request", REQUEST_FIELDS, REQUEST_OPTIONAL)
+        protocol.require_version(obj["schema_version"], "dispatch request.schema_version")
+    except protocol.ProtocolError as exc:
+        raise DispatchInput(str(exc)) from None
+    category = _nonempty(obj["category"], "dispatch request.category")
+    reason = _nonempty(obj["reason"], "dispatch request.reason")
+    digest = obj["config_sha256"]
+    if not isinstance(digest, str) or not protocol.SHA256.fullmatch(digest):
+        _fail("dispatch request.config_sha256 must be a lowercase SHA-256 digest")
+    brief = _nonempty(obj["brief"], "dispatch request.brief")
+    workspace = _absolute_directory(obj["workspace"], "dispatch request.workspace",
+                                    existing=True)
+    permissions = obj["permissions"]
+    if not isinstance(permissions, dict):
+        _fail("dispatch request.permissions must be an object keyed by backend")
+    unknown = sorted(set(permissions) - set(protocol.BACKENDS))
+    if unknown:
+        _fail(f"dispatch request.permissions has unknown backend(s): {', '.join(unknown)}")
+    for backend, settings in permissions.items():
+        if not isinstance(settings, dict):
+            _fail(f"dispatch request.permissions.{backend} must be an object")
+    output_dir = _absolute_directory(obj["output_dir"], "dispatch request.output_dir",
+                                     existing=False)
+    if os.path.lexists(output_dir):
+        _fail(f"dispatch request.output_dir already exists: {output_dir}")
+    context_files = _file_list(obj.get("context_files", []), "dispatch request.context_files")
+    required_skills = _file_list(obj.get("required_skills", []),
+                                 "dispatch request.required_skills")
+    seconds = obj.get("seconds", protocol.DEFAULT_LIMITS["invocation_seconds"])
+    if (isinstance(seconds, bool) or not isinstance(seconds, (int, float))
+            or not math.isfinite(seconds) or seconds <= 0):
+        _fail("dispatch request.seconds must be a positive finite number")
+    return {"schema_version": 1, "category": category, "reason": reason,
+            "config_sha256": digest, "brief": brief, "workspace": workspace,
+            "permissions": {key: dict(value) for key, value in permissions.items()},
+            "context_files": context_files, "required_skills": required_skills,
+            "output_dir": output_dir, "seconds": seconds}
+
+
+def read_request(path: str) -> dict:
+    data = _read(path, "dispatch request")
+    try:
+        return validate_request(protocol.loads(data, "dispatch request"))
+    except protocol.ProtocolError as exc:
+        raise DispatchInput(str(exc)) from None
+
+
+def _empty_execution(mode: str) -> dict:
+    return {"mode": mode, "exit_code": None, "ending": None, "group_state": None,
+            "group_detail": None, "group_members": [], "signals": [], "overflow": False,
+            "overflow_stream": None, "stdout_bytes": 0, "stderr_bytes": 0,
+            "session_id": None, "reported_model": None, "observation_limits": [],
+            "run_id": None, "invocation_id": None, "worker_id": None}
+
+
+def envelope(status: str, reason: str, next_action: str, *, response=None, route=None,
+             execution=None, artifacts=None) -> dict:
+    return {"schema_version": 1, "status": status, "reason": reason,
+            "next_action": next_action, "response": response, "route": route,
+            "execution": execution or _empty_execution("standalone"),
+            "artifacts": artifacts or {}}
+
+
+def _platform_preflight() -> None:
+    if sys.platform != "linux":
+        _fail("standalone dispatch requires Linux process observation through /proc")
+    try:
+        ownership.boot_id()
+        ownership.identify(os.getpid())
+    except (OSError, ownership.ObservationError) as exc:
+        _fail(f"standalone process observation is unavailable: {exc}")
+
+
+def _route(menu: Menu, request: Mapping) -> tuple[dict, dict]:
+    if request["config_sha256"] != menu.digest:
+        _fail("routing configuration changed after classification; reread the menu and classify "
+              "the task again")
+    category = next((entry for entry in menu.categories
+                     if entry["label"] == request["category"]), None)
+    if category is None:
+        _fail(f"dispatch request.category {request['category']!r} is not in the configured menu")
+    backend = category["backend"]
+    if backend not in request["permissions"]:
+        _fail(f"dispatch request.permissions.{backend} is required for the selected route")
+    settings = request["permissions"][backend]
+    execution = {"backend": backend, "model": category["model"],
+                 "effort": category["effort"], "permissions": settings}
+    note = ("explicitly empty; ambient harness settings apply and this is not a restricted "
+            "execution guarantee" if not settings else
+            "supplied unchanged to the selected backend adapter")
+    route = {"category": category["label"], "classification_reason": request["reason"],
+             "backend": backend, "model": category["model"], "effort": category["effort"],
+             "permissions": settings, "permissions_evidence": note,
+             "config_path": menu.source, "config_sha256": menu.digest}
+    return execution, route
+
+
+def _artifacts(directory: str) -> dict:
+    root = Path(directory)
+    return {"output_dir": directory, "config": str(root / CONFIG_SNAPSHOT),
+            "request": str(root / REQUEST_SNAPSHOT), "route": str(root / ROUTE_FILE),
+            "launch": str(root / LAUNCH_FILE), "stdout": str(root / supervisor.STDOUT_FILE),
+            "stderr": str(root / supervisor.STDERR_FILE),
+            "observation": str(root / OBSERVATION_FILE), "result": str(root / RESULT_FILE)}
+
+
+def _create_artifacts(menu: Menu, request: Mapping, route: Mapping) -> dict:
+    directory = Path(request["output_dir"])
+    directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+    os.chmod(directory, 0o700)
+    paths = _artifacts(str(directory))
+    state.write_immutable(paths["config"], menu.raw)
+    state.write_immutable(paths["request"], protocol.dumps(dict(request)))
+    state.write_immutable(paths["route"], protocol.dumps(dict(route)))
+    return paths
+
+
+class _Signals:
+    def __init__(self, wake: threading.Event):
+        self.wake = wake
+        self.received: str | None = None
+        self.previous = {}
+
+    def __enter__(self):
+        if threading.current_thread() is threading.main_thread():
+            for number in (signal.SIGINT, signal.SIGTERM):
+                self.previous[number] = signal.getsignal(number)
+                signal.signal(number, self._handle)
+        return self
+
+    def _handle(self, number, _frame):
+        if self.received is None:
+            self.received = signal.Signals(number).name
+        self.wake.set()
+
+    def __exit__(self, *_exc):
+        for number, handler in self.previous.items():
+            signal.signal(number, handler)
+
+
+def _wait(gated: supervisor.Gated, deadline: float, wake: threading.Event,
+          signals: _Signals) -> str:
+    while True:
+        if signals.received is not None:
+            return "interrupted"
+        if gated.overflow.is_set():
+            return "output-limit"
+        if gated.exited.is_set():
+            return "exited"
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return "timeout"
+        wake.wait(min(remaining, supervisor.TICK))
+        wake.clear()
+
+
+def _result_reason(ending: str, process: Mapping, errors: list, mismatch: str | None) -> tuple:
+    if process["group"] != "exited":
+        return 5, "failed", f"worker process group did not settle: {process['detail']}", \
+            "Inspect retained artifacts and resolve the surviving or unobservable process group"
+    if ending == "timeout":
+        return 4, "stopped", "worker deadline expired", "Inspect the retained artifacts before retrying"
+    if ending == "output-limit":
+        return 4, "stopped", "worker output exceeded the per-stream limit", \
+            "Inspect the bounded logs and reduce worker output before retrying"
+    if ending == "interrupted":
+        return 4, "stopped", "standalone dispatch was interrupted", \
+            "Inspect the retained artifacts; SIGKILL or power loss cannot run in-process cleanup"
+    if ending != "exited":
+        return 5, "failed", f"worker execution ended during {ending}", \
+            "Inspect retained artifacts and correct the launch failure"
+    if process["returncode"] != 0:
+        return 5, "failed", f"worker exited with status {process['returncode']}", \
+            "Inspect the worker logs and correct the execution failure"
+    if mismatch:
+        return 5, "failed", mismatch, "Correct the configured route or provider model selection"
+    if errors:
+        return 5, "failed", errors[0], "Inspect the harness events and retained artifacts"
+    return 0, "completed", "worker execution completed and returned a response", \
+        "Evaluate the worker response against the task's return condition"
+
+
+def standalone(menu: Menu, request: Mapping, adapter, execution: Mapping,
+               route: Mapping) -> tuple[int, dict]:
+    """Prepare, run and normalize one standalone worker."""
+    try:
+        preflight = getattr(adapter, "preflight_worker", None) or adapter.preflight
+        preflight(dict(execution))
+        spec = supervisor.check_spec(adapter.prepare_worker(
+            dict(execution), request["workspace"], request["brief"],
+            list(request["context_files"]), list(request["required_skills"]),
+            request["output_dir"]))
+        _platform_preflight()
+    except (supervisor.AdapterError, DispatchInput, OSError, ValueError) as exc:
+        return 2, envelope("invalid-input", f"worker preflight failed: {exc}",
+                           "Correct the route, execution settings or local platform; no worker "
+                           "was launched", route=route)
+    artifact_paths = _artifacts(request["output_dir"])
+    try:
+        artifacts = _create_artifacts(menu, request, route)
+    except (OSError, state.StateError, FileExistsError) as exc:
+        return 2, envelope("invalid-input", f"artifact directory could not be created: {exc}",
+                           "Supply a new writable absolute output_dir", route=route,
+                           artifacts=(artifact_paths if os.path.lexists(request["output_dir"])
+                                      else {}))
+
+    wake = threading.Event()
+    gated = None
+    ending = "spawn-failed"
+    process = {"group": "exited", "detail": "no process was spawned", "members": [],
+               "signals": [], "returncode": None, "stdout_bytes": 0, "stderr_bytes": 0,
+               "overflow": False, "overflow_stream": None}
+    exception = None
+    interrupt_signal = None
+    deadline = time.monotonic() + request["seconds"]
+    with _Signals(wake) as signals:
+        try:
+            gated = supervisor.Gated(spec, request["output_dir"],
+                                     protocol.DEFAULT_LIMITS["output_stream_bytes"], wake)
+            identity = gated.identify()
+            state.write_immutable(artifacts["launch"], protocol.dumps({
+                "schema_version": 1, "mode": "standalone", "identity": identity.to_json(),
+                "deadline_monotonic": deadline,
+                "seconds": request["seconds"],
+                "grace_seconds": protocol.DEFAULT_LIMITS["grace_seconds"],
+                "output_stream_bytes": protocol.DEFAULT_LIMITS["output_stream_bytes"],
+            }))
+            if signals.received is None:
+                gated.release()
+                ending = _wait(gated, deadline, wake, signals)
+            else:
+                ending = "interrupted"
+        except BaseException as exc:  # cleanup also covers interrupts and adapter/runtime defects
+            exception = f"{type(exc).__name__}: {exc}"
+            ending = "exception"
+        finally:
+            interrupt_signal = signals.received
+            if gated is not None:
+                try:
+                    process = gated.finish(terminate=ending != "exited",
+                                           grace=protocol.DEFAULT_LIMITS["grace_seconds"])
+                except BaseException as exc:
+                    exception = exception or f"cleanup {type(exc).__name__}: {exc}"
+                    process = dict(process, group="unknown",
+                                   detail=f"process cleanup failed: {exc}")
+
+    events = b""
+    try:
+        events = Path(artifacts["stdout"]).read_bytes()
+    except OSError as exc:
+        exception = exception or f"worker events could not be read: {exc}"
+    observation = supervisor.HarnessObservation(errors=("worker observation unavailable",))
+    try:
+        observation = adapter.observe(events, process["returncode"])
+        if not isinstance(observation, supervisor.HarnessObservation):
+            raise supervisor.AdapterError("adapter.observe did not return HarnessObservation")
+    except Exception as exc:
+        exception = exception or f"worker observation failed: {exc}"
+    response, response_error = None, None
+    try:
+        response = adapter.worker_response(events, request["output_dir"])
+        if not isinstance(response, str) or not response.strip():
+            raise supervisor.AdapterError("adapter returned an empty worker response")
+    except Exception as exc:
+        response_error = f"worker response is unavailable: {exc}"
+    errors = list(observation.errors)
+    if exception:
+        errors.insert(0, exception)
+    if response_error:
+        errors.append(response_error)
+    mismatch = None
+    if (observation.reported_model is not None
+            and observation.reported_model != execution["model"]):
+        mismatch = (f"worker reported model {observation.reported_model!r}, which does not match "
+                    f"the configured model {execution['model']!r}")
+    code, status, reason, next_action = _result_reason(ending, process, errors, mismatch)
+    execution_result = {
+        "mode": "standalone", "exit_code": process["returncode"], "ending": ending,
+        "group_state": process["group"], "group_detail": process["detail"],
+        "group_members": process["members"], "signals": process["signals"],
+        "overflow": process["overflow"], "overflow_stream": process["overflow_stream"],
+        "stdout_bytes": process["stdout_bytes"], "stderr_bytes": process["stderr_bytes"],
+        "session_id": observation.session_id, "reported_model": observation.reported_model,
+        "observation_limits": [
+            "served model is known only when the harness exposes it",
+            "SIGKILL or power loss cannot run standalone in-process cleanup",
+        ],
+        "harness_errors": errors, "interrupt_signal": interrupt_signal,
+        "run_id": None, "invocation_id": None, "worker_id": None,
+    }
+    observation_doc = {"schema_version": 1, "route": dict(route),
+                       "execution": execution_result}
+    try:
+        state.write_immutable(artifacts["observation"], protocol.dumps(observation_doc))
+    except (OSError, state.StateError) as exc:
+        code, status = 5, "failed"
+        reason = f"worker evidence could not be completed: {exc}"
+        next_action = "Preserve the artifact directory for diagnosis"
+    result = envelope(status, reason, next_action, response=response, route=dict(route),
+                      execution=execution_result, artifacts=artifacts)
+    try:
+        state.replace_atomic(artifacts["result"], protocol.dumps(result))
+    except (OSError, state.StateError) as exc:
+        return 5, envelope("failed", f"final result could not be written atomically: {exc}",
+                           "Preserve the incomplete artifact directory for diagnosis",
+                           response=response, route=dict(route), execution=execution_result,
+                           artifacts=artifacts)
+    return code, result
+
+
+def dispatch_file(path: str, adapters: Mapping, invocation: str | None = None,
+                  environ: Mapping[str, str] | None = None) -> tuple[int, dict]:
+    mode = "managed" if invocation is not None else "standalone"
+    if invocation is not None:
+        return 2, envelope("invalid-input", "managed dispatch is not available in this source step",
+                           "Use standalone dispatch; managed dispatch is added by the follow-up task",
+                           execution=_empty_execution(mode))
+    try:
+        request = read_request(path)
+        menu = read_menu(environ)
+        execution, route = _route(menu, request)
+        adapter = adapters.get(execution["backend"])
+        if adapter is None:
+            _fail(f"no {execution['backend']} adapter is installed")
+    except (DispatchInput, protocol.ProtocolError) as exc:
+        return 2, envelope("invalid-input", str(exc),
+                           "Correct the request/configuration; reread the menu before classifying",
+                           execution=_empty_execution(mode))
+    return standalone(menu, request, adapter, execution, route)

@@ -8,10 +8,11 @@ launched and what its event stream exposes:
   model, effort and permission setting is one this adapter passes through
   unchanged. A runner-controlled flag, a blanket bypass or an unsupported
   setting is refused here with an explicit reason, before anything is launched.
-- `prepare(invocation)` builds a direct `codex exec` argv (never a shell
-  string), the stdin prompt and the environment.
+- `prepare(invocation)` builds a coordinating `codex exec`; `prepare_worker(...)`
+  shares its launch flags but carries no coordinator ownership instructions.
 - `observe(events, returncode)` reads the captured JSONL event stream for the
-  session identity, the exposed model and harness errors.
+  session identity, the exposed model and harness errors; `worker_response(...)`
+  reads only Codex's final-message artifact.
 
 Every coordinator is a fresh `codex exec`: this adapter never resumes, forks or
 continues a conversation. It makes no method or development judgment, and it
@@ -124,7 +125,7 @@ def resolve_installed_skill(plugin: str, skill: str) -> str:
     return str(module.resolve(plugin, skill))
 
 
-def _check_permissions(permissions: Mapping) -> None:
+def _check_permissions(permissions: Mapping, *, coordinator: bool = True) -> None:
     for key, value in permissions.items():
         if key in RUNNER_CONTROLLED:
             raise AdapterError(f"permission setting {key!r} conflicts with a flag the runner "
@@ -146,7 +147,7 @@ def _check_permissions(permissions: Mapping) -> None:
                 raise AdapterError(f"permission setting {key!r} (--config {config}) applies only "
                                    f"to an explicitly supplied sandbox {mode!r}; it is never "
                                    "configured where Codex would ignore it")
-            if key == "network_access" and value is False:
+            if coordinator and key == "network_access" and value is False:
                 raise AdapterError("permission setting 'network_access' false with sandbox "
                                    "'workspace-write' is an unsupported configuration: executed "
                                    "qualification shows the sandbox refuses the bridge's control "
@@ -205,7 +206,7 @@ def _message(event: Mapping) -> str:
 
 
 class CodexAdapter:
-    """Launch and observation of one fresh `codex exec` coordinator."""
+    """Launch and observation of fresh `codex exec` coordinators and workers."""
 
     backend = "codex"
 
@@ -216,7 +217,7 @@ class CodexAdapter:
 
     # Preflight ---------------------------------------------------------------
 
-    def _validate(self, execution: Mapping) -> None:
+    def _validate(self, execution: Mapping, *, coordinator: bool = True) -> None:
         if execution.get("backend") != self.backend:
             raise AdapterError(f"the Codex adapter cannot execute backend "
                                f"{execution.get('backend')!r}; a backend is never substituted")
@@ -224,7 +225,7 @@ class CodexAdapter:
         if not isinstance(effort, str) or '"' in effort or "\\" in effort:
             raise AdapterError(f"execution.effort {effort!r} cannot be passed to "
                                "model_reasoning_effort as an exact TOML string")
-        _check_permissions(execution.get("permissions") or {})
+        _check_permissions(execution.get("permissions") or {}, coordinator=coordinator)
 
     def _skill_path(self, plugin: str, skill: str) -> str:
         key = (plugin, skill)
@@ -251,21 +252,32 @@ class CodexAdapter:
         return Capabilities(backend=self.backend, worker_observations=WORKER_OBSERVATIONS,
                             native_worker_termination=False)
 
+    def preflight_worker(self, execution: Mapping) -> Capabilities:
+        """Validate a bridge-independent worker launch without coordinator-only rules."""
+        self._validate(execution, coordinator=False)
+        if shutil.which(self.executable) is None:
+            raise AdapterError(f"the Codex CLI {self.executable!r} is not installed or not "
+                               "executable here; an unavailable backend is a visible failure, "
+                               "never replaced by another backend")
+        return Capabilities(backend=self.backend, worker_observations=WORKER_OBSERVATIONS,
+                            native_worker_termination=False)
+
     # Launch ------------------------------------------------------------------
+
+    def _argv(self, execution: Mapping, workspace: str, output_dir: str | Path) -> list:
+        argv = [self.executable, "exec", "--model", execution["model"],
+                "--config", f'model_reasoning_effort="{execution["effort"]}"',
+                "--cd", workspace, "--json", "--output-last-message",
+                str(Path(output_dir) / LAST_MESSAGE)]
+        argv += _permission_arguments(execution["permissions"])
+        argv.append("-")
+        return argv
 
     def prepare(self, invocation: PreparedInvocation) -> LaunchSpec:
         data = invocation.data()
         execution = data["execution"]
         self._validate(execution)
-        permissions = execution["permissions"]
-        argv = [self.executable, "exec",
-                "--model", execution["model"],
-                "--config", f'model_reasoning_effort="{execution["effort"]}"',
-                "--cd", invocation.workspace,
-                "--json",
-                "--output-last-message", str(Path(invocation.invocation_dir) / LAST_MESSAGE)]
-        argv += _permission_arguments(permissions)
-        argv.append("-")  # the prompt is read from stdin, never interpolated into a command
+        argv = self._argv(execution, invocation.workspace, invocation.invocation_dir)
         sections = [SKILL_INSTRUCTION.format(path=self._skill_path(entry["plugin"], entry["skill"]))
                     for entry in execution.get("plugin_skills", ())]
         sections.append(RUNTIME_BLOCK.format(
@@ -273,6 +285,34 @@ class CodexAdapter:
         sections.append(data["entry"]["text"])  # the supplied entry text, unchanged
         return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
                           cwd=invocation.workspace, env=dict(os.environ))
+
+    def prepare_worker(self, execution: Mapping, workspace: str, brief: str,
+                       context_files, required_skills, output_dir: str) -> LaunchSpec:
+        """Build a fresh delegated worker without coordinator ownership instructions."""
+        self._validate(execution, coordinator=False)
+        argv = self._argv(execution, workspace, output_dir)
+        sections = [
+            "You are a delegated worker. Complete the supplied task within its authority and "
+            "report your response to the caller. You work under the caller's ownership: do not "
+            "start, resume or stop weforge-run runs, dispatch further workers or submit runtime "
+            "checkpoints or results.",
+        ]
+        sections += [f"Read this context file before acting: {path}" for path in context_files]
+        sections += [SKILL_INSTRUCTION.format(path=path) for path in required_skills]
+        sections += ["Supplied task (preserved unchanged):", brief]
+        return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
+                          cwd=workspace, env=dict(os.environ))
+
+    def worker_response(self, events: bytes, output_dir: str) -> str:
+        """Read Codex's final response artifact; events never substitute for it."""
+        path = Path(output_dir, LAST_MESSAGE)
+        try:
+            response = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise AdapterError(f"Codex final response artifact {path} is unreadable: {exc}") from None
+        if not response.strip():
+            raise AdapterError(f"Codex final response artifact {path} is empty")
+        return response
 
     # Observation -------------------------------------------------------------
 

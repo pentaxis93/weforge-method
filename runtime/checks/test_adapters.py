@@ -304,6 +304,54 @@ class CodexPrepareTests(AdapterCase):
         _, spec = self.spec()
         self.assertEqual(spec.env.get("PATH"), os.environ.get("PATH"))
 
+    def test_worker_keeps_route_settings_and_excludes_coordinator_instructions(self):
+        output = self.tmp / "worker evidence"
+        context = self.ws / "docs/entry notes.md"
+        skill = self.ws / "docs/SKILL.md"
+        skill.write_text("---\nname: fixture\n---\n")
+        execution = self.execution(permissions={"sandbox": "workspace-write", "approval": "never",
+                                                "network_access": False})
+        spec = supervisor.check_spec(self.adapter.prepare_worker(
+            execution, str(self.ws), ENTRY_TEXT, [str(context)], [str(skill)], str(output)))
+        self.assertEqual(value_after(spec.argv, "--model"), "gpt-5.6-sol")
+        self.assertEqual(values_after(spec.argv, "--config"),
+                         ['model_reasoning_effort="high"', 'approval_policy="never"',
+                          "sandbox_workspace_write.network_access=false"])
+        self.assertEqual(value_after(spec.argv, "--output-last-message"),
+                         str(output / codex_lifecycle.LAST_MESSAGE))
+        prompt = spec.stdin_bytes.decode()
+        self.assertIn(ENTRY_TEXT, prompt)
+        self.assertIn(str(context), prompt)
+        self.assertIn(str(skill), prompt)
+        self.assertIn("delegated worker", prompt)
+        self.assertIn("dispatch further workers", prompt)
+        self.assertNotIn("Prepared invocation", prompt)
+        self.assertNotIn("control socket", prompt)
+
+    def test_worker_network_false_is_separate_from_coordinator_refusal(self):
+        execution = self.execution(permissions={"sandbox": "workspace-write", "approval": "never",
+                                                "network_access": False})
+        with self.assertRaisesRegex(AdapterError, "bridge"):
+            self.adapter.prepare(self.invocation(execution))
+        worker_adapter = codex_lifecycle.CodexAdapter(executable=str(self.binary))
+        self.assertEqual(worker_adapter.preflight_worker(execution).backend, "codex")
+        spec = self.adapter.prepare_worker(execution, str(self.ws), ENTRY_TEXT, [], [],
+                                           str(self.tmp / "worker"))
+        self.assertIn("sandbox_workspace_write.network_access=false", spec.argv)
+
+    def test_worker_response_comes_only_from_the_last_message_artifact(self):
+        with self.assertRaisesRegex(AdapterError, "unreadable"):
+            self.adapter.worker_response(b'{"message":"not a response"}\n',
+                                         str(self.tmp / "missing worker"))
+        output = self.tmp / "worker"
+        output.mkdir()
+        (output / codex_lifecycle.LAST_MESSAGE).write_text("usable response\n")
+        self.assertEqual(self.adapter.worker_response(b'{"type":"turn.completed"}\n', str(output)),
+                         "usable response\n")
+        (output / codex_lifecycle.LAST_MESSAGE).write_text("")
+        with self.assertRaisesRegex(AdapterError, "empty"):
+            self.adapter.worker_response(b'{"message":"not a response"}\n', str(output))
+
 
 class CodexObserveTests(unittest.TestCase):
     def setUp(self):
@@ -373,6 +421,10 @@ class ClaudeCase(AdapterCase):
 class ClaudePreflightTests(ClaudeCase):
     def adapter(self, **changes):
         return claude_lifecycle.ClaudeAdapter(executable=str(self.binary), **changes)
+
+    def test_worker_preflight_is_the_same_backend_check(self):
+        self.assertIs(claude_lifecycle.ClaudeAdapter.preflight_worker,
+                      claude_lifecycle.ClaudeAdapter.preflight)
 
     def test_accepts_supplied_permission_settings_and_reports_capabilities(self):
         capabilities = self.adapter().preflight(self.execution())
@@ -525,6 +577,38 @@ class ClaudePrepareTests(ClaudeCase):
         _, spec = self.spec()
         self.assertEqual(spec.env.get("PATH"), os.environ.get("PATH"))
 
+    def test_worker_keeps_route_settings_skills_and_excludes_coordinator_instructions(self):
+        context = self.ws / "docs/entry notes.md"
+        skill = self.ws / "docs/SKILL.md"
+        skill.write_text("---\nname: fixture\n---\n")
+        spec = supervisor.check_spec(self.adapter.prepare_worker(
+            self.execution(), str(self.ws), ENTRY_TEXT, [str(context)], [str(skill)],
+            str(self.tmp / "worker")))
+        self.assertEqual(value_after(spec.argv, "--model"), "claude-opus-5")
+        self.assertEqual(value_after(spec.argv, "--effort"), "high")
+        self.assertEqual(value_after(spec.argv, "--permission-mode"), "acceptEdits")
+        prompt = spec.stdin_bytes.decode()
+        self.assertIn(ENTRY_TEXT, prompt)
+        self.assertIn(str(context), prompt)
+        self.assertIn(str(skill), prompt)
+        self.assertIn("delegated worker", prompt)
+        self.assertIn("dispatch further workers", prompt)
+        self.assertNotIn("Prepared invocation", prompt)
+
+    def test_worker_rejects_unsupported_settings_before_launch(self):
+        with self.assertRaisesRegex(AdapterError, "turbo"):
+            self.adapter.prepare_worker(
+                self.execution(permissions={"turbo": True}), str(self.ws), ENTRY_TEXT, [], [],
+                str(self.tmp / "worker"))
+
+    def test_worker_response_is_the_terminal_stream_result(self):
+        events = (b'{"type":"system","subtype":"init","session_id":"s"}\n'
+                  b'{"type":"result","subtype":"success","result":"usable response"}\n')
+        self.assertEqual(self.adapter.worker_response(events, str(self.tmp)), "usable response")
+        with self.assertRaisesRegex(AdapterError, "terminal result"):
+            self.adapter.worker_response(b'{"type":"assistant","message":"not final"}\n',
+                                         str(self.tmp))
+
 
 class ClaudeObserveTests(unittest.TestCase):
     def setUp(self):
@@ -587,7 +671,8 @@ class AdapterMappingTests(unittest.TestCase):
         for backend, adapter in cli.ADAPTERS.items():
             with self.subTest(backend=backend):
                 self.assertEqual(adapter.backend, backend)
-                for name in ("preflight", "prepare", "observe"):
+                for name in ("preflight", "prepare", "observe", "prepare_worker",
+                             "worker_response"):
                     self.assertTrue(callable(getattr(adapter, name)))
 
     def test_no_adapter_imports_the_method_or_the_runner_recovery_rules(self):

@@ -71,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(prog="weforge-run",
                      description="Local runner for bounded fresh-coordinator advances.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    menu = commands.add_parser("menu", help="read the configured worker routing menu")
+    menu.add_argument("--json", action="store_true", help="machine-readable output (required)")
+    dispatch = commands.add_parser("dispatch", help="dispatch one configured worker task")
+    dispatch.add_argument("--request", required=True, metavar="REQUEST.json")
+    dispatch.add_argument("--invocation", metavar="INVOCATION.json")
     start = commands.add_parser("start", help="start a run from a version 1 request")
     start.add_argument("--request", required=True, metavar="REQUEST.json")
     resume = commands.add_parser("resume", help="continue a run with fresh coordinators")
@@ -126,6 +131,26 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
     if args.command == "inspect":
         return _inspect(args, program)
     adapters = ADAPTERS if adapters is None else adapters
+    if args.command == "menu":
+        # Keep existing command imports independent of the routing payload.
+        from . import dispatch as routing_dispatch
+        if not args.json:
+            emit(outcome("menu", "invalid-input", "menu requires --json; no other output format exists",
+                         "Repeat the command with --json"))
+            return EXIT_INVALID
+        try:
+            emit(routing_dispatch.read_menu().document())
+            return EXIT_OK
+        except routing_dispatch.DispatchInput as exc:
+            emit(outcome("menu", "invalid-input", str(exc),
+                         "Correct the operator routing configuration and retry"))
+            return EXIT_INVALID
+    if args.command == "dispatch":
+        from . import dispatch as routing_dispatch
+        code, document = routing_dispatch.dispatch_file(
+            args.request, adapters, invocation=args.invocation)
+        emit(document)
+        return code
     command = " ".join(filter(None, (args.command, getattr(args, "worker_command", None))))
     try:
         try:

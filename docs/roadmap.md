@@ -18,6 +18,31 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
+## WM-11 repair request and isolation, 2026-09-17
+
+The caller accepted the [WM-11 replacement plan](plans/WM-11.md) and requested
+implementation through verification and delivery. The invoking session coordinates
+named-unit runs; the runner executes one supplied stage per call under protocol
+version 2. The plan removes work budgets and automatic continuation/reconciliation
+while retaining ownership, supervision, receipts and checkpoint association.
+It is the accepted amendment for this repair; current version-1 source and earlier
+qualification remain historical baselines until implementation is verified.
+
+WM-11 is isolated on `run-workflow-repair` at base
+`8d46a878b326773b19e296723e7a843a5f4a1421`. WM-10 keeps its stable identity and
+exclusive ownership of `routing-layer`. Read-only inspection found uncommitted
+routing work there, so its planning checkpoint below is a base snapshot, not a
+claim about the active orchestration's present stage. No explicit committed
+handoff has been supplied. Importing/adapting routing depends on that handoff
+and confirmation its orchestration has finished; a commit alone is insufficient.
+
+Current WM-11 stage: isolated, accepted plan retained, awaiting dependency handoff.
+No WM-11 implementation, runtime checks, review, integration or delivery is claimed.
+Next action: obtain and inspect WM-10's committed handoff, reconcile its evidence,
+and import committed routing before implementing WM-11. Live qualification also
+requires operator-supplied routes and backend permission profiles once; use isolated
+fixture configuration for implementation checks. Serialize shared refs and targets.
+
 ## Current selection: WM-10 — configured subagent routing, 2026-09-17
 
 The caller's subsequent `$scope` invocation advances the
@@ -300,6 +325,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
 | WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | planning ready; implementation not started | none for implementation planning; live trials need operator assignments | [Plan](plans/WM-10.md); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
+| WM-11 | A fresh named-unit invocation coordinates supplied stages through verified shipping without work budgets | Explicit committed WM-10 routing handoff | isolated; accepted replacement plan retained | WM-10 handoff and orchestration completion; live routes/profiles for live qualification | [Plan](plans/WM-11.md); [checkpoint](#wm-11-repair-request-and-isolation-2026-09-17) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

@@ -83,7 +83,11 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
      --stage "$stage_file"
    ```
 
-6. Capture the command result and inspect its receipt, read-back checkpoint,
+6. Wait for the selected stage's durable receipt before assessing completion.
+   A background tool launch, progress log, commit or delivery artifact is not a
+   returned stage. Keep the coordinating turn active while that stage is running;
+   do not report completion from partial evidence or cancel its background task.
+   Capture the command result and inspect its receipt, read-back checkpoint,
    route and evidence before selecting again. A stale basis or changed menu
    requires fresh discovery/classification, not replay. `continue` returns
    control here; it never launches another stage inside the runner. `fulfilled`

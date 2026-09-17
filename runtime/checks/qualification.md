@@ -50,6 +50,17 @@ practices return `continue` to the caller. The Run skill also requires explicit
 stage boundaries. A fresh uncoached trial against this correction is required;
 this earlier delivered artifact is not acceptance evidence for the stage contract.
 
+The same failed Claude caller also reported completion from delivery artifacts
+before a stage receipt arrived; its harness then killed the background process
+tree. A separate session/process group did not protect the single-fork supervisor
+from that recursive cleanup. The supervisor now reparents through a short-lived
+intermediary before executing work; the frontend still waits for its result pipe.
+A real-process regression recursively kills the frontend and its descendants:
+it failed on the old source and passes after the repair. The Run skill explicitly
+requires waiting for the durable stage receipt rather than treating background
+launch, progress or an artifact as completion. These changes require scoped
+process-lifecycle review and fresh checks before acceptance.
+
 The Codex journey was deliberately interrupted by killing only its invoking
 session while the first stage was active. Supervisor and stage survived, its
 registered independent worker finished, and the stage returned `continue`.

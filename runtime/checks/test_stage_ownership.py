@@ -35,6 +35,36 @@ class StageOwnershipTests(RunnerCase):
         self.assertEqual(code, 0, result)
         self.assertEqual(len(self.lines()), 2)
 
+    def test_harness_recursive_cleanup_leaves_supervisor_outside_caller_tree(self):
+        gate = self.fifo()
+        front = self.frontend([[launched(self.log()), {'do': 'fifo', 'path': str(gate)}, submit('continue')]],
+                              'start', '--request', self.request_path)
+        self.wait_launches()
+        # Harness background cleanup can signal all descendants, even those in
+        # another session/process group. The supervisor must not be among them.
+        parents = {}
+        for status in Path('/proc').glob('[0-9]*/status'):
+            try:
+                parent = next(line for line in status.read_text().splitlines() if line.startswith('PPid:'))
+                parents[int(status.parent.name)] = int(parent.split()[1])
+            except (OSError, StopIteration, ValueError):
+                continue
+        descendants = {front.pid}
+        while True:
+            expanded = descendants | {pid for pid, parent in parents.items() if parent in descendants}
+            if expanded == descendants:
+                break
+            descendants = expanded
+        for pid in sorted(descendants, reverse=True):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        front.communicate(timeout=10)
+        self.release(gate)
+        wait_until(lambda: self.inspect()['receipt'] is not None, what='receipt after harness tree cleanup')
+        self.assertEqual(self.inspect()['receipt']['disposition'], 'continue')
+
     def test_lost_supervisor_keeps_live_stage_as_barrier_until_explicit_stop(self):
         gate = self.fifo()
         def lose_supervisor(_invocation):

@@ -1115,8 +1115,9 @@ def detach(run: state.Run, lock: ownership.PermanentLock,
            hooks: Mapping[str, Callable] | None = None) -> tuple[int, dict | None]:
     """Run `work` in a detached supervisor that inherits `lock`; wait for its outcome.
 
-    The supervisor starts its own session, so terminal signals and the death of
-    this front-end leave it (and the body lock) in place until its segment ends.
+    The supervisor is reparented through a short-lived intermediary and starts
+    its own session, so terminal signals, recursive caller-tree cleanup and the
+    death of this front-end leave it and its body lock in place until return.
     Returns (exit code, outcome) or (EXIT_UNRESOLVED, None) if it ended silently.
 
     Ctrl-C detaches this front-end instead of waiting: the supervisor ignores
@@ -1147,7 +1148,18 @@ def detach(run: state.Run, lock: ownership.PermanentLock,
             raise
         if pid == 0:
             os.close(read)
-            _supervisor_process(run, write, work, mask)
+            # A separate session alone remains in the harness's descendant tree.
+            # Reparent before work so recursive background-task cleanup cannot
+            # kill the supervisor when the invoking session ends.
+            intermediary = os.getpid()
+            try:
+                if os.fork() != 0:
+                    os._exit(0)
+                while os.getppid() == intermediary:
+                    time.sleep(.001)
+                _supervisor_process(run, write, work, mask)
+            except BaseException:
+                os._exit(EXIT_UNRESOLVED)
         try:
             os.close(write)
             lock.detach()
@@ -1155,11 +1167,11 @@ def detach(run: state.Run, lock: ownership.PermanentLock,
                 hooks["after_fork"](run)
         finally:
             signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+        os.waitpid(pid, 0)  # only the short-lived intermediary, never the stage
         with os.fdopen(read, "rb") as stream:
             data = scope.wait(stream.read)
         if data is INTERRUPTED:
             return EXIT_UNRESOLVED, _detached_outcome(run, command, program)
-        os.waitpid(pid, 0)
     if not data:
         return EXIT_UNRESOLVED, None
     try:

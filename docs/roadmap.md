@@ -283,7 +283,7 @@ checkpoint applies to that content as mapped in the converge checkpoint below.
 
 ### WM-10 converge checkpoint, 2026-09-17
 
-Stage: **prepared and accepted for integration; integration pending.** Claude
+Stage: **integrated into `main` at `21e564c`; not delivered.** Claude
 `/converge WM-10` was invoked directly, setting this contribution's endpoint to
 verified integration (merge, local Radicle publication, merge readback and
 cleanup of safely integrated owned work); it grants no delivery authority.
@@ -335,8 +335,29 @@ coordinator; the first such use should cover command timeouts and worker
 behavior inside an enabled checkout. Operator routing configuration is still
 absent on this host, so installed delegation remains blocked until supplied.
 
-Next: publish a Radicle patch for `74961be..` this series, integrate into `main`
-and record the integration receipt.
+**Integration receipt.** Radicle patch `76b3bc8` (revision `76b3bc8`, range
+`74961be..21e564c`) was opened with the reviewed series and accepted on that exact
+revision with the review evidence and mapping above. Target `main` was unchanged
+at `74961be` and was fast-forwarded in its clean checkout to `21e564c`, preserving
+the reviewed commits. Fresh checks on the integrated target: method check (10
+skill definitions, 87 local links, 5 policy payload files, Codex resolver, 15
+distribution files), runtime suite 347 tests OK in 81.160 s, and
+`git diff --check 74961be 21e564c`. Pushing `main` to local Radicle storage
+updated the canonical reference to `21e564c` and read back the patch as merged.
+This receipt was then added as a record-only revision of the same patch.
+
+Cleanup: `routing-layer` and its worktree are the active session's and are
+preserved; `recovery/wm10-before-converge` is retained as the pre-rewrite
+reference. Unowned `run-workflow-repair` (WM-11), `intelligence-optimization` and
+earlier recovery branches were not touched. For WM-11, `main` at `21e564c` is the
+committed WM-10 routing handoff and this orchestration and integration are
+finished; WM-11's own record reconciles that on its branch.
+
+No Babbie pin, installed profile or delivery target changed. Delivery requires
+supplied authority through the [runtime delivery procedure](delivery.md#runtime-delivery-procedure),
+including operator routing configuration as a recorded prerequisite.
+Next: Claude `/ship` or Codex `$ship` for WM-10 with an authorized Babbie target,
+or `/scope` / `$scope` for a subsequent unit (WM-11 continues on its branch).
 
 ## Current objective: the unified WeForge Method design
 
@@ -483,7 +504,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
 | WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
-| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | implemented and accepted on `routing-layer` (`d7e330a..`), converge review ready; integration pending, not delivered | none for source integration; managed-mode fresh live caller trial and Babbie/installed delivery receipts remain | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
+| WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | integrated into `main` at `21e564c` (patch `76b3bc8`); not delivered | delivery authority and operator routing configuration; managed-mode live coordinator trial remains | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
 
 WM-6 keeps the runner, both lifecycle adapters and necessary method-boundary
 changes together. Its outcome includes invocation/result association, checkpoint

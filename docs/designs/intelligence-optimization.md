@@ -1,7 +1,7 @@
 # Economical execution with strong design judgment
 
 Routing amendment, 2026-09-17: [mission routing](mission-routing.md) records the
-accepted successor direction, implemented by WM-15 and being integrated now.
+accepted successor direction, integrated and shipped with WM-15.
 Required assessment quality does not prescribe the strongest model. Selection
 uses decision latitude and independent effort; the historical category-reporting
 requirements below were reconciled in scope and stay with deferred WM-13, which
@@ -390,7 +390,11 @@ coordination and one-stage runtime calls supersede earlier automatic-advance
 assumptions. WM-11 was imported by `4ed2b4d`; WM-12 Tasks 1 and 2 are committed
 at `cb07d6d` and `78ec528`. Live trials and final independent review remain.
 The subsequent [WM-15 selection](../roadmap.md#selected-unit-wm-15--mission-routing)
-owns the routing revision and reconciliation of WM-12 qualification. That unit is
-planned and implemented; next: `/converge WM-15` (Codex `$converge WM-15`). The
+owns the routing revision and reconciliation of WM-12 qualification. WM-15 is
+integrated and shipped, including WM-12 Tasks 1–2. The
+[WM-12 scope refresh](../roadmap.md#wm-12-scope-refresh-2026-09-18) selects its
+remaining methodology qualification and final acceptance. The refreshed
+[WM-12 plan](../plans/WM-12.md#task-3--qualify-decisions-and-the-coherent-result)
+is ready; next: `$orchestrate WM-12` (Claude `/orchestrate WM-12`). The
 original brainstorm endpoint remains design-only; the subsequent scope request
 authorized selection, and implementation authority came from its own request.

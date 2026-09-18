@@ -137,8 +137,12 @@ uncommitted work were classified as compliance lapses against adequate text
    (Codex `gpt-5.6-terra`, established/high, session `01a0b40f-988e`) found the
    method repairs coherent with plan-work, converge, reshape, Run, preparation
    and routing, with no worker recursion and no per-change launch. It blocked
-   on comparison timing and evidence durability. Those were repaired, and each
-   repair was re-reviewed (`final-review-*.txt`).
+   on comparison timing and evidence durability. `final-review-2.txt` reviewed
+   the first evidence repair (`a7d23e3..1eeb277`) and `final-review-3.txt` the
+   second (`1eeb277..64c54f9`); each raised a narrower blocker that the next commit
+   repaired. This file cannot retain a review of its own final state. The owning
+   record's WM-12 checkpoint (`docs/roadmap.md`) records the final acceptance and
+   its reviewer.
 
 ## Limits
 

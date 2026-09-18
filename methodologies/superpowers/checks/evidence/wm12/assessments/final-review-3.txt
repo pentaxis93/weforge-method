@@ -1,0 +1,19 @@
+Not accepted — 1 blocking finding.
+
+1. Condition 6 still overclaims retained review evidence.
+
+- Evidence: [README.md:136-141](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/README.md:136) says both repairs were re-reviewed. The latest retained review, [final-review-2.txt:11-17](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/assessments/final-review-2.txt:11), explicitly reviews `a7d23e3..1eeb277`, remains blocking, and predates `64c54f9`. No committed evidence file records an independent review of `1eeb277..64c54f9`.
+- Improvement: retain this second-repair review after acceptance, or narrow the README claim to the reviews actually retained.
+- Verification: reconstruct condition 6 using only `evidence/wm12/`; the current repair range is absent.
+- Blocking: yes, because the literal “each repair was re-reviewed” claim is not substantiated by the allowed committed evidence.
+- Limits: the direct checks and historical review claims are supported; this finding concerns only the claimed review coverage of the latest repair.
+
+Other checks:
+
+- `git diff --check a7d23e3..64c54f9` passes.
+- `git diff --check b9d1799..64c54f9` passes.
+- `.gitattributes` exempts only `*.patch` under the evidence directory, and all four such files are verbatim format-patch fixtures; sessions and assessments remain checked normally.
+- `python3 methodologies/superpowers/checks/check.py` passes.
+- Whitespace-ignored comparison of existing session and assessment files shows no substantive changes.
+
+Verdict: not accepted with the blocking condition-6 evidence-coverage finding.

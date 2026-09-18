@@ -388,13 +388,15 @@ selects WM-12 and reconciles shipped WM-10 with concurrent WM-11. The
 workflow changes and focused qualification. WM-11's accepted invoking-session
 coordination and one-stage runtime calls supersede earlier automatic-advance
 assumptions. WM-11 was imported by `4ed2b4d`; WM-12 Tasks 1 and 2 are committed
-at `cb07d6d` and `78ec528`. Live trials and final independent review remain.
+at `cb07d6d` and `78ec528`.
 The subsequent [WM-15 selection](../roadmap.md#selected-unit-wm-15--mission-routing)
 owns the routing revision and reconciliation of WM-12 qualification. WM-15 is
 integrated and shipped, including WM-12 Tasks 1–2. The
-[WM-12 scope refresh](../roadmap.md#wm-12-scope-refresh-2026-09-18) selects its
-remaining methodology qualification and final acceptance. The refreshed
-[WM-12 plan](../plans/WM-12.md#task-3--qualify-decisions-and-the-coherent-result)
-is ready; next: `$orchestrate WM-12` (Claude `/orchestrate WM-12`). The
+[WM-12 scope refresh](../roadmap.md#wm-12-scope-refresh-2026-09-18) selected its
+remaining methodology qualification and final acceptance as
+[Task 3](../plans/WM-12.md#task-3--qualify-decisions-and-the-coherent-result),
+whose live trials, method repairs and limits are in the
+[WM-12 evidence](../../methodologies/superpowers/checks/evidence/wm12/README.md).
+The roadmap owns WM-12's current integration and delivery state. The
 original brainstorm endpoint remains design-only; the subsequent scope request
 authorized selection, and implementation authority came from its own request.

@@ -117,7 +117,7 @@ Checkpoint complete: wm15-20260917T193011Z-db7d-04
 
 ## WM-15 converge checkpoint, 2026-09-18
 
-Stage: **reviewed and prepared; integration pending in this same invocation.**
+Stage: **integrated into `main` at `8e8f86c` through patch `f54ebaf`; not delivered.**
 Bare `/converge WM-15` was invoked directly, which sets this contribution's
 endpoint to verified integration: merge, local Radicle publication, merge
 readback and cleanup of safely integrated owned work. It grants no delivery
@@ -224,6 +224,49 @@ served model, and that two-caller agreement on small mission sets establishes
 neither correctness nor generality. Integration is not delivery: the installed
 runtime placement `de70c2cc` and its matched schema-2 configuration are
 unchanged, and migrating them together remains delivery work.
+
+**Integration receipt.** Radicle patch `f54ebaf`, revision `f54ebaf`, range
+`4513e2e..8e8f86c`, target `refs/heads/main`, opened with the reviewed series and
+accepted on that exact read-back revision with the provenance, coverage
+classification, verdict, checks and limits above. No history was rewritten, so
+there is no equivalence mapping to record: every SHA in the range is the one that
+was reviewed. Target `main` was rechecked immediately before integration and was
+still `4513e2e` locally, at `rad/main` and on a fresh `git ls-remote`; it was
+fast-forwarded to `8e8f86c` in its own clean checkout, preserving every reviewed
+commit. Fresh checks on the integrated target, not carried over from the branch:
+method check (10 skill definitions, 110 local links, seven policy payload files,
+Codex harness package and resolver, 16 declared runtime distribution files),
+runtime suite 330 tests OK in 52.126 s, `git diff --check 4513e2e 8e8f86c`, and a
+clean working tree with no untracked files. Pushing `main` to local Radicle
+storage updated the canonical reference to `8e8f86c` and read the patch back as
+merged; ancestry confirms the patch head is contained in `rad/main`. Replication
+was left to Radicle and no seed availability was treated as a completion gate.
+
+**Cleanup.** `recovery/wm15-before-converge`, created by this invocation at
+`ad66cc0` before the target merge, was deleted after confirming it is an ancestor
+of `main`: no history was rewritten, so it preserved nothing unique.
+`intelligence-optimization` and its worktree are the active session's and are
+preserved. `run-workflow-repair` and its worktree, and the earlier `recovery/*`
+branches, are not this session's and were not touched, even though this merge
+makes `run-workflow-repair` an ancestor of `main`.
+
+**Installed state, corrected.** The installed command now resolves to
+`/var/lib/orca/.local/share/weforge-method/7f14e7a00c422180ed493b35e721d8f76af8fd2d/bin/weforge-run`,
+not the `de70c2cc` recorded earlier: the DOC-1 documentation repair delivery
+advanced it. The substance is unchanged, because `7f14e7a` still predates WM-15
+and its dispatcher is still category-based, so it cannot parse a schema-3
+configuration. The installed operator configuration remains byte-identical at
+SHA-256 `23e20868a5984dece84a9a44da6bd07ade77373b7682f79e5affab9975d35232`, mode
+0600, and was never read or written by this invocation; every dispatch used a
+disposable schema-3 configuration under a scratch `XDG_CONFIG_HOME`. Installed
+runtime and installed configuration therefore remain a matched pre-WM-15 pair,
+and migrating them together is delivery work.
+
+**Next action.** `/ship` (Codex `$ship`) for an authorized Babbie delivery target,
+or `/scope` (`$scope`) for a subsequent unit. Converge grants no deployment
+authority, and this integration establishes neither delivery nor installed
+qualification. WM-12's Task 3 live trials and final independent review remain the
+outstanding methodology work, now able to use the settled routing interface.
 
 
 ## WM-15 implementation checkpoint, 2026-09-17
@@ -626,7 +669,7 @@ before implementation touching those shared contracts.
 | WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10 routing; reconcile WM-11 stage/coordination contracts | Tasks 1–2 implemented; Task 3 requests amended; execute after WM-15; live trials and final review pending | [WM-12 plan](plans/WM-12.md); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
-| WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | implemented and independently accepted at `2cbdd42`, 330 runtime tests; not integrated, not delivered; installed config/runtime stay a matched schema-2 pair until delivery migrates both | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
+| WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated into `main` at `8e8f86c` through patch `f54ebaf`, 330 runtime tests on the integrated target; not delivered; installed runtime and config stay a matched pre-WM-15 pair until delivery migrates both | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
 
 The original selection put WM-12 first because preparation and stronger assessment
 establish the intended work discipline using existing backends. Provider expansion alone cannot

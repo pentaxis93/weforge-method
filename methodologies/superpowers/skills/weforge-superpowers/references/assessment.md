@@ -49,6 +49,10 @@ obligations scaled to the work, not three launches per change: combine applicabl
 boundaries for small established work and add assessment when evidence changes.
 The coordinator records which boundaries apply and why, and commissions them;
 their occurrence must not depend on a particular worker noticing a defect.
+Commissioning means another actor makes the judgment through the configured
+[routing interface](routing.md). The coordinator's own inspection does not
+discharge a boundary, even when it did not author or repair the result; it
+prepares the brief and acts on the findings.
 
 Classify each assessment mission from its own prepared brief: remaining decision
 latitude selects the tier and required depth selects effort independently. Checking

@@ -74,7 +74,8 @@ approach. Ambiguous boundaries retain their rationale rather than a forced label
 Method skills state purpose without embedding tiers, model choices or vendor
 launch commands; roles such as planner, implementer or assessor have no default
 route.
-The controller may work directly when no delegation is needed. Routing never
+The controller may work directly when no delegation is needed, but not in place
+of a commissioned [assessment](references/assessment.md) boundary. Routing never
 widens authority, and a practice already under a managed invocation passes that
 invocation to dispatch instead of creating unowned work. Without a usable menu
 and harness profiles,

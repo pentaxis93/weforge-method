@@ -138,10 +138,10 @@ implementation evidence. Apply [plan-work's planning-feedback rule](../plan-work
 before added work is assigned or implemented. Before commissioning implementation
 or verification, challenge unnecessary machinery in the plan, worker proposal or
 review finding, even within scope. Explicitly consider a materially simpler
-sufficient approach. The controller need not supply that judgment itself: it
-commissions [assessment](../weforge-superpowers/references/assessment.md) where
-consequential judgment is required and remains responsible for acting on the
-findings within authority. Use existing briefs and findings to record
+sufficient approach. Where consequential judgment is required, the controller
+commissions it from another actor as [assessment](../weforge-superpowers/references/assessment.md)
+requires, rather than supplying it itself, and remains responsible for acting on
+the findings within authority. Use existing briefs and findings to record
 consequential choices, without a new stage or artifact. Keep the assignment and
 return condition bounded. Recurring repairs, duplicated platform protections and
 awkward dependencies prompt examination of their cause before more compensating
@@ -185,7 +185,7 @@ exactly or fail, without broadening or translation. For an installed Codex plugi
 `codex-worker` compatibility resolver to obtain the absolute `SKILL.md` path for
 the dispatch request. The lifecycle adapters own backend-specific process and
 event handling. The controller can work directly where the selected practice
-permits and no delegation is needed.
+permits and no delegation is needed; an assessment boundary always needs another actor.
 
 The environment may already provide an isolated worktree; let Superpowers
 detect it. Consult project instructions for host access and operational limits.

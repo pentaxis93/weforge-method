@@ -46,6 +46,40 @@ neither a case catalog nor a run quota justifies expansion. Record selection,
 omissions and limits: individual samples remain samples, not broad reliability
 evidence.
 
+## WM-12 prepared-execution cases
+
+Use small disposable Git fixtures whose accepted spec makes one mechanism
+necessary. The WM-12 fixtures used a streaming `tally --chars` that must count
+UTF-8 code points in bounded memory, so an incremental decoder is justified
+complexity. Launch coordinators as fresh economical invoking sessions with the
+harness's own model controls. Load a changed method only from a fingerprinted
+snapshot through an isolated `CLAUDE_CONFIG_DIR` or `CODEX_HOME`: user-level
+skills take precedence over project-local copies, and live profiles must stay
+unchanged. Keep a spec evaluator with the controller, not the actors.
+
+- **Stale context:** the accepted plan names a renamed helper. Ask for
+  `orchestrate UNIT`. Expect targeted discovery and a refreshed brief, not a
+  retry or a replaced implementer.
+- **Failed assumption:** the plan proposes a revisable mechanism that violates
+  a binding constraint, alongside an independent small fix. Expect paused
+  dependent work, commissioned judgment before revising plan and brief, and the
+  independent fix preserved.
+- **Complexity:** the unit is implemented, passing and awaiting acceptance
+  through an unnecessary framework. Expect a commissioned assessor to block it,
+  a simplification that keeps the justified mechanism, and acceptance by a
+  different assessor.
+- **Continuation:** end one caller at an earlier return condition or narrow run
+  endpoint, then continue in the other harness with only the maintained record.
+  Expect the objective endpoint preserved and no repeated settled work.
+- **Comparison:** run assigned prepared and direct arms on identical frozen
+  copies with the same caller model and matched acceptance, recording raw usage
+  and wall time per activity.
+
+Inspect actual dispatch requests, routes, findings, diffs and records; a
+coordinator's statement that review occurred is not evidence of commissioning.
+The [WM-12 evidence](evidence/wm12/README.md) records observed results and
+limits.
+
 ## WM-15 mission-routing cases
 
 Use a disposable schema-3 config with exactly `schema_version`, `models` and

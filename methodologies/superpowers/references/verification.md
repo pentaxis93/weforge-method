@@ -28,6 +28,27 @@ plan; the five cases did not all use isolated actors. Private reports and scratc
 fixtures are not installation dependencies. Current checks and remaining limits
 are recorded below and in the owning work record.
 
+## Prepared execution and commissioned assessment (WM-12), 2026-09-18
+
+Fourteen fresh economical coordinator sessions (Codex `gpt-5.6-terra`/medium,
+Claude `claude-sonnet-5`/medium) exercised preparation, stale-context repair,
+failed assumptions, unnecessary complexity, cross-harness continuation, a managed
+Run stage and a paired prepared/direct comparison on disposable fixtures. Two
+method repairs followed commissioned assessments. `61e256a` requires assessment
+boundaries to be commissioned from another actor, because a non-author
+coordinator had been assessing its own work. `6f6e1cc` blocks unnecessary
+complexity when a materially simpler sufficient alternative is identified, and
+names failed-assumption judgment explicitly.
+On `6f6e1cc`, Codex coordinators demonstrated commissioned failed-assumption
+judgment and a blocked, simplified and independently re-accepted complexity
+case. The prepared and direct arms cost about the same on a settled small change.
+
+Limits: single samples; harness and model are confounded. The economical Claude
+coordinator did not reliably follow the explicit commissioning obligation, which
+is recorded as observed compliance variance. One managed run was left registered
+at `continue` after meeting its endpoint. Details, session IDs, the comparison
+table and assessments are in the [WM-12 evidence](../checks/evidence/wm12/README.md).
+
 ## Configured worker routing (WM-10 deterministic source), 2026-09-17
 
 The deterministic Task 3 guidance and distribution checks cover the configured

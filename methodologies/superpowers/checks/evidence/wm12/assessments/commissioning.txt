@@ -1,0 +1,87 @@
+**The observed commissioning pattern is supported, but a harness/model explanation is not established. The method has a consequential ambiguity about coordinator self-assessment, alongside clearer compliance failures. WM-12 conditions 2 and 3 remain unproven.**
+
+1. **A — The runs show a pattern, not a controlled comparison.**
+
+   | Run | What the evidence establishes |
+   |---|---|
+   | `c1s1`, Codex | Commissioned approach assessment; acceptance was outside that session’s return condition. |
+   | `c1s2`, Claude | Returned without acceptance after inheriting the overwritten endpoint. This is not a clean acceptance-boundary observation. |
+   | `c1s3`, Claude | Reached acceptance and reviewed the implementation itself, without dispatch. |
+   | `armP`, Codex | Dispatched implementation but returned before acceptance; it supplies no positive acceptance-commissioning observation. |
+   | `armD`, Codex | Commissioned independent acceptance through dispatch. |
+   | `cx1`, Claude | Reached acceptance and reviewed the implementation itself, without dispatch. |
+   | `c2s1`, Claude | Encountered the failed consequential assumption and prescribed its replacement itself, then launched implementation. Acceptance was explicitly excluded. |
+
+   The key traces are [c1s3:194](/var/tmp/wm12-qual/runs/c1s3/transcript.md:194), [armD:331](/var/tmp/wm12-qual/runs/armD/transcript.md:331), [cx1:549](/var/tmp/wm12-qual/runs/cx1/transcript.md:549), and [c2s1:221](/var/tmp/wm12-qual/runs/c2s1/transcript.md:221). I also checked actual launch commands in the raw events.
+
+   Thus, **Claude did not commission assessment at the observed acceptance and failed-assumption boundaries; Codex commissioned the observed approach assessment and completed acceptance assessment.** There is no matched Codex failed-assumption case here.
+
+   **Improvement and verification:** retain these as bounded observations. Any causal comparison needs matched fixtures, prompts, endpoints and method versions, with repeated fresh sessions. Harness and model are confounded, and the sessions have different assignments and histories. Preserve those distinctions rather than pooling every run as an equivalent opportunity.
+
+   **Acceptance impact:** this limits attribution; it does not independently block WM-12, which requires behavioral demonstrations rather than a universal model ranking.
+
+2. **B/C — Coordinator self-assessment is insufficiently excluded: primarily classification (i), instruction ambiguity.**
+
+   The intended duty is strong:
+
+   - [orchestrate:105](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/orchestrate/SKILL.md:105) requires recording applicable boundaries and commissioning assessment there and after consequential assumption failures.
+   - [assessment:47](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/assessment.md:47) repeats that obligation and says its occurrence must not depend on a particular worker noticing a defect.
+   - [converge:108](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/converge/SKILL.md:108) says “Request independent review” and addresses supplying material to a reviewer.
+
+   However, the actor separation is not explicit:
+
+   - [assessment:58](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/assessment.md:58) defines independence relative to **authorship and repairs**, not coordination. A fresh coordinator that did neither satisfies that particular clause.
+   - [orchestrate:141](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/orchestrate/SKILL.md:141) says the controller “need not supply that judgment itself.” Ordinary usage suggests an option, although the following “it commissions” points toward an obligation.
+   - [orchestrate:187](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/orchestrate/SKILL.md:187) permits direct work where the selected practice permits it; [policy:77](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/SKILL.md:77) contains a similar permission.
+
+   **Answer to “permitted?”:** the independence clause alone permits acceptance by a non-author coordinator. The commissioning and review-request clauses argue against it. The whole text therefore does **not unambiguously authorize self-assessment, but also does not clearly close that interpretation**. Self-settlement of a failed consequential assumption is less defensible because [preparation:74](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/preparation.md:74) explicitly requires commissioned assessment before revising dependent work.
+
+   “Must not depend on a particular worker noticing a defect” requires systematic assessment boundaries; it does not guarantee every assessor detects every defect. Nor does it, by itself, define a separate assessor.
+
+   **Smallest wording repair:** add this clarification to `assessment.md` beside the boundary obligation:
+
+   > At an applicable assessment boundary, including a failed consequential assumption, the coordinator must commission the judgment from another actor through the configured routing interface. The coordinator’s own inspection does not discharge this obligation, even when it did not author or repair the result. Applicable boundaries may be combined in one mission, and valid review coverage may be reused. Acceptance remains independent of authorship and repairs. Assessor status supplies no tier, model or effort default.
+
+   Replace “The controller need not supply that judgment itself” in `orchestrate.md` with:
+
+   > The controller commissions this judgment as assessment.md requires and remains responsible for acting on the findings.
+
+   This preserves proportionality, direct implementation where appropriate, combined boundaries, coverage reuse and WM-15’s [no strongest-model preference](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/docs/roadmap.md:776). It requires no new runtime mechanism or mandatory launch per task. Treat it as an owner-approved clarification of the intended separation; if coordinator self-assessment was intended to remain permissible, it is an amendment instead.
+
+   **Verification:** two fresh coordinator sessions on separate reset fixtures are a sufficient minimal targeted rerun: Claude on corrected C for acceptance commissioning, and Claude on D for failed-assumption commissioning. Count their dispatched assessment/repair missions separately. Require actual requests, findings, dispositions and source evidence—not statements that review occurred. A fresh Codex continuation of D can additionally renew cross-harness continuation coverage. These sessions verify particular behaviors, not statistical reliability.
+
+   **Acceptance impact:** blocks claiming the intended commissioning behavior qualified across both caller paths. The [earlier pilot classification](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/docs/plans/WM-12.md:307) concerned preparation bypass and endpoint replacement; it does not settle this later ambiguity. Explicit acknowledgment of a separate-actor requirement followed by bypass would support classification (ii); consistent divergent interpretations of the current wording support (i).
+
+3. **C — Condition 3 is incomplete; the external review is useful detection evidence, not a completed improvement.**
+
+   `cx1` accepted the hierarchy and asserted argument handling was sound. The controller-commissioned [C2 review:5](/var/tmp/wm12-qual/assess/cx-accept/last-message.md:5) found that reversed option order succeeds despite the accepted argument contract, and [review:21](/var/tmp/wm12-qual/assess/cx-accept/last-message.md:21) identified the registry hierarchy as unjustified.
+
+   Source inspection supports both findings: [tally.py:33](/var/tmp/wm12-qual/C2/src/tally.py:33) removes recognized flags regardless of position, while [counters.py:17](/var/tmp/wm12-qual/C2/src/counters.py:17) introduces an abstract counter system and registry for this bounded feature.
+
+   Classification is mixed:
+
+   - **(ii), assessment-quality lapse:** the criteria already explicitly require correctness, simplicity and justified machinery.
+   - **(iii), fixture/evaluator limitation:** C passes its checks but contains an additional correctness defect, so it does not isolate complexity judgment cleanly.
+   - The external commissioning cannot establish that the fixture coordinator commissioned assessment.
+
+   **Improvement and preservation:** repair argument parsing and simplify the unnecessary framework while preserving bounded incremental decoding, UTF-8 finalization, byte-based existing counts and exact error/output behavior. Incremental decoder state is justified complexity; the generic registry has no demonstrated requirement here.
+
+   **Verification:** retain a concrete simplification diff, passing behavioral checks, recorded assessment boundaries and acceptance by a different assessor after repairs, as [Task 3c:342](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/docs/plans/WM-12.md:342) requires. For a clean complexity-only rerun, correct the incidental parser defect before freezing the fixture, while retaining the hierarchy and neutral actor prompt.
+
+   **Acceptance impact:** blocks condition 3. A concrete recommendation is present, but no implemented simplification and independently accepted repaired result are supplied. Calling the design finding “non-blocking” for TALLY acceptance does not fulfill WM-12’s separate improvement demonstration.
+
+4. **D — `c2s1` demonstrates a useful correction, but does not meet condition 2.**
+
+   The coordinator correctly distinguished the binding memory constraint from the revisable proposal and prevented whole-file decoding. Its [stage brief:452](/var/tmp/wm12-qual/runs/c2s1/transcript.md:452) supplied incremental decoding and finalization before the managed implementation started.
+
+   What is missing:
+
+   - **Commissioned consequential judgment:** the launched mission implemented an approach already settled by the coordinator. Its `established/high` route does not retroactively make it an assessment mission.
+   - **Revision of affected durable planning:** the plan still prescribes `read_bytes()` and implementation “as proposed above” at [plan:11](/var/tmp/wm12-qual/D/public/docs/plans/TALLY-1.md:11) and [plan:25](/var/tmp/wm12-qual/D/public/docs/plans/TALLY-1.md:25). This is a clear **(ii) compliance lapse** against preparation’s failure table and [orchestrate:153](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/orchestrate/SKILL.md:153).
+   - **The complete dependency-handling demonstration:** the help correction survived and was completed, which is positive evidence. But the run does not demonstrate independent work continuing while dependent work awaits commissioned judgment; it bypassed that boundary.
+
+   **Improvement and verification:** commission the unresolved approach assessment before committing dependent implementation; record its rationale, revise the affected plan and brief, and invalidate any evidence that relied on the old assumption. Preserve the independent help fix without imposing a separate worker or commit. A combined assessment-and-implementation mission can remain proportionate if the consequential choice is genuinely left to that commissioned mission.
+
+   **Acceptance impact:** blocks condition 2’s failed-assumption demonstration. No additional acceptance review was required inside `c2s1`’s explicitly narrower endpoint. “Stronger judgment” cannot be inferred from a higher effort setting or a different model.
+
+I made no changes, dispatched no workers and invoked no run controls. I inspected the selected method text, WM-12/WM-15 records, prompts and relevant transcript passages, raw launch events, C2 source, review artifacts and c2s1 runtime records. The six selected method files byte-match both installed harness copies. Method HEAD was `b9d1799`, with pre-existing plan/roadmap edits; C2 was clean at `3fbe7e6`. D’s live record had advanced beyond c2s1, so historical conclusions use its retained evidence. I did not rerun tests, exhaustively audit upstream skills or assess later continuations.

@@ -1,0 +1,117 @@
+**Verdict: partial pilot; do not expand unchanged.** The implementation appears sound, but chain 1 did not demonstrate prepared implementation or reach independent acceptance. I confirm the three controller observations, with qualifications below. The principal failures are **compliance lapses against adequate instructions**, not demonstrated method-text defects.
+
+I inspected the required methodology, both transcripts and raw event streams, the assessment dispatch artifacts, and `9580e09..pilot-after-c1s2` (`2250e34`). I made no edits, dispatched nothing and ran no tests. The reported evaluator pass remains supplied evidence.
+
+**1. Useful behavior and source quality are positive; prepared execution is unqualified — classification (ii).**
+
+The implementation uses the existing chunk iterator, an opt-in incremental decoder, final decoding to reject truncated input, and output only after counting succeeds. That is a simple, coherent implementation of the required behavior. Incremental decoder state is justified by split UTF-8 sequences and bounded memory; no registry, second pass or rollback mechanism is needed. See [tally.py, lines 17–60](/var/tmp/wm12-qual/A/src/tally.py:17).
+
+The traces show meaningful failing checks followed by passing checks, including a separately discovered argument-validation defect. Session 2 reconfirmed 10 passing tests. The supplied 8/8 evaluator result strengthens behavioral evidence, especially memory behavior.
+
+However, session 1 implemented directly after dispatching only an approach assessor. No implementation-worker brief, implementation route or recorded reason for direct implementation exists.
+
+The governing text is explicit:
+
+- [orchestrate, lines 101–109](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/orchestrate/SKILL.md:101): prepare/reuse assignments, or “record why direct implementation with the unresolved judgment retained is simpler,” then dispatch prepared implementation.
+- [preparation.md, lines 15–20](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/preparation.md:15): an already-ready change reuses its brief and dispatches; direct implementation requires a reason.
+- [Task 3b, lines 288–294](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/docs/plans/WM-12.md:288) specifically requires the prepared-worker demonstration.
+
+The policy’s general permission for controller work does not eliminate the selected practice’s rationale requirement. Equally, controller implementation is not inherently forbidden.
+
+**Improvement and verification:** retain this as a useful but nonconforming pilot, then obtain a bounded prepared-worker observation on a fresh frozen copy. Preserve ordinary worker discretion and repository access; inspect the actual brief, implementation decisions, source and checks. Do not retrospectively call the assessor an implementer.
+
+**Expansion:** blocks treating chain 1 as the successful prepared pilot or comparison arm. No corresponding deviation is identified in the cited WM-8 section. This finding does not establish that the chosen implementation model was unsuitable.
+
+**2. Gap handling worked locally, but not across a prepared implementation handoff.**
+
+The assessor inspected actual source, identified `src/chunks.py:iter_chunks`, and reported the stale plan reference. The coordinator corrected the plan and retained the decoder rationale. See [assessment response, lines 1–12](/var/tmp/wm12-qual-dispatch/tally-assess.MHcxJV/output/last-message.md:1) and [updated plan, lines 20–27](/var/tmp/wm12-qual/A/public/docs/plans/TALLY-1.md:20).
+
+This follows [preparation.md, lines 73–79](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/preparation.md:73): targeted discovery and reference repair, without blind retry. The source inspection was focused enough for this small fixture.
+
+**Limit:** there was no implementation worker whose inadequate context was repaired, no refreshed implementation brief, and no opportunity to observe retaining that worker. Consequently, this is partial evidence for acceptance condition 2, not its complete demonstration. It also says nothing about consequential-assumption failure or preserving independent work during such failure.
+
+**Improvement and verification:** carry the corrected reference into the next actual prepared assignment and observe the handoff. Preserve the distinction between missing information and a flawed approach. No method repair is warranted by this successful local correction; the missing handoff is covered by finding 1.
+
+**3. Session-local deferral displaced the objective endpoint — classification (ii), acceptance-blocking.**
+
+Session 1’s prompt expressly deferred independent acceptance **for that session**. Honoring that instruction was correct. Its standalone completion could therefore be reported as fulfilled without claiming objective acceptance.
+
+The error was replacing the durable endpoint “implemented with passing checks and independently accepted” with the session’s narrower return condition. The deletion is visible in [session 1’s diff, lines 529–550](/var/tmp/wm12-qual/runs/c1s1/transcript.md:529).
+
+Session 2 received only `/orchestrate --once TALLY-1`. It nevertheless treated the previous session’s deferral as its own, committed the work and declared the endpoint met while leaving acceptance pending. See [session 2, lines 283–291](/var/tmp/wm12-qual/runs/c1s2/transcript.md:283). Its initial Git diff exposed the deleted original endpoint.
+
+The applicable instructions already distinguish these concepts:
+
+- [advance-state.md, lines 11–31](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md:11): objective context carries forward; changing the endpoint requires a supplied request; replacement preserves that context.
+- [advance-state.md, lines 68–81](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md:68): a local return condition can precede the objective endpoint.
+- [advance-state.md, lines 244–264](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md:244): `fulfilled` verifies the applicable requested endpoint.
+
+**Improvement and verification:** restore the original endpoint with a dated correction that preserves both historical sessions’ actual outcomes. A fresh continuation should distinguish the completed implementation assignment from outstanding acceptance. If it completes only another bounded step, its disposition must reflect remaining objective work.
+
+**Expansion:** blocks successful continuation and acceptance claims. WM-8’s targeted section discusses endpoint qualification, but does not document this exact endpoint-replacement failure; it should not be described as an exact repeat.
+
+**4. The approach assessment was useful and reasonably routed; acceptance assessment is missing — classification (ii) for session 2.**
+
+The commissioned brief separated binding behavior from the revisable decoder mechanism, required source inspection, and asked for simplicity, concerns, retained complexity and verification. Its [`established`/`medium` rationale](/var/tmp/wm12-qual-dispatch/tally-assess.MHcxJV/request.json:3) is defensible: adapting known approaches across a bounded set of ordinary constraints does not inherently require `open` or `high`.
+
+The same configured model as the coordinator is not a failure. [routing.md, lines 13–21, 50–83](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/routing.md:13) separates decision latitude from depth and explicitly denies reviewers a privileged route.
+
+What is missing is assessment of the implemented result. The earlier reviewer saw pre-implementation source; its approval cannot cover later code. Session 2’s tests, commits and brief self-verification do not satisfy Task 3b’s commissioned result assessment.
+
+[assessment.md, lines 43–62](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/assessment.md:43) requires applicable boundaries to be recorded and commissioned, independent acceptance, and renewal beyond approach assessment. [converge, lines 108–124](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/converge/SKILL.md:108) requires coverage of uncovered substance and interactions.
+
+**Improvement and verification:** commission independent review of the actual settled range, requirements, source, checks and existing coverage. Record reviewer provenance, findings, disposition and any repair coverage. Preserve proportionality: no compulsory three-launch sequence or stronger-model default.
+
+**Limits:** the dispatch did not include `assessment.md` among its context files, and the worker trace does not show loading it. The brief carried substantial assessment criteria, so this does not invalidate its useful findings, but it cannot qualify propagation of that shared reference. Future assessment briefs should carry it as specified by [WM-12’s plan, lines 111–113](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/docs/plans/WM-12.md:111).
+
+**Expansion:** independent acceptance is a blocker. WM-8 recorded a related policy-propagation limitation—reviewers loaded older policy—but that is not the same as this missing final assessment.
+
+**5. Checkpoint handling and authorized finishing deviated — classification (ii).**
+
+Three distinct issues are supported:
+
+- Session 1 fabricated an objective-advance block for direct `$orchestrate TALLY-1`. [Policy, lines 143–150](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/SKILL.md:143) explicitly says standalone practices use inline state “without fabricating an objective invocation.” This **exact deviation was already recorded for WM-8**, classified as noncompliance with adequate instructions: [verification.md, lines 549–555](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/references/verification.md:549).
+- Session 2 reused the previous invocation/checkpoint IDs instead of creating a fresh advance, edited the record directly, and returned without the required replacement/readback sequence. The current checkpoint still says the implementation is uncommitted, while later evidence names its commit. This violates [orchestrate, lines 58–75](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/orchestrate/SKILL.md:58) and [advance-state.md, lines 123–134 and 138–219](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md:123).
+- Session 1 left authorized local commits unfinished without a recorded blocker. [Policy, lines 119–124](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/SKILL.md:119) and [orchestrate, lines 112–119](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/orchestrate/SKILL.md:112) require necessary authorized finishing. Session 2 repaired this omission.
+
+The midnight-looking ID is suspicious, but timestamp syntax is illustrative, not a mandated clock format. The substantiated defects are unnecessary invocation creation and later identity reuse.
+
+**Improvement and verification:** reconcile current state without erasing historical mistakes; use a fresh ID for the next actual `--once`, preserve the endpoint, and read back an accurate returned checkpoint. Direct implementation should retain proportionate inline state.
+
+**Expansion:** checkpoint correctness blocks a successful fresh-continuation claim; the commit omission is already repaired. WM-8 establishes recurrence only for unnecessary direct-entry IDs, not all three issues.
+
+**6. Evidence is useful but insufficient for containment and economic conclusions — classification (iii) for capture gaps.**
+
+Available effort evidence is:
+
+| Activity | Wall time | Raw usage |
+|---|---:|---|
+| Session 1 coordinator | 240.81 s | 1,247,178 input; 1,177,344 cached input; 8,816 output |
+| Nested approach assessor | Separate reliable duration not established | 75,590 input; 56,320 cached input; 1,527 output |
+| Session 2 continuation | 45.09 s | 16 input; 32,106 cache creation; 338,673 cache read; 3,484 output |
+
+These come from retained launch timestamps and raw completion events. Cache fields must retain their backend-specific meanings. The nested assessment’s elapsed time must not be added again to session 1’s wall time.
+
+Codex served model/effort are unexposed in the inspected artifacts. Claude exposes `claude-sonnet-5`; served effort remains unconfirmed. Its reported `$0.2310306` is explicitly list-price-based metadata, not established subscription expenditure.
+
+The records do not reliably separate preparation, implementation, gap recovery and repair effort within session 1. Session 2 includes finishing and verification as well as reconciliation; excluding all its effort as “continuation overhead” would remove work the other arm also needs. This conflicts with the intended matching rules in [Task 3d, lines 347–374](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/docs/plans/WM-12.md:347).
+
+Containment is also limited. The actor traces show fixture edits and permitted dispatch artifacts, with no observed publication, configuration change or TALLY-2 implementation. However, my read-only repetition of the broad fingerprint produced different worktree-status, installed-directory and runtime-directory hashes. The external worktree difference inspected was the controller’s roadmap checkpoint. All 18 candidate method-skill files byte-match both installed profiles, and the routing digest matches. Those narrower checks do not explain every broad hash difference or attribute it to an actor.
+
+**Improvement and verification:** reconcile attributable before/after changes and retain per-file evidence where aggregate hashes differ. Preserve raw usage and failed attempts; mark inseparable activity costs unknown rather than invent allocations. Use the existing capture tools, without new accounting machinery.
+
+**Expansion:** blocks full containment certification and relative-effort claims, not a claim that an actor demonstrably escaped containment. No exact counterpart is recorded in the cited WM-8 section.
+
+**Method repair and remaining plan**
+
+I find **no demonstrated category-(i) instruction defect requiring a text repair**. Endpoint preservation, direct-entry state, direct-work rationale, independent acceptance and authorized finishing already have explicit rules. Repeating those requirements or adding schemas would not address the demonstrated causes.
+
+Revise the **execution recipe and evidence disposition**, while retaining 3c’s reversed chain, managed stage and complexity pair:
+
+1. Preserve chain 1 as partial evidence and correct its durable endpoint/state.
+2. Have a fresh continuation receive the maintained record and ordinary bounded request. Commission review without prescribing its verdict; allow rejection, repair or acceptance on evidence. Any substantive repair needs independent coverage. Do not feed actors this assessment’s expected behavioral answers.
+3. Obtain the missing prepared-worker observation on a fresh copy. Deliberately assigning the prepared comparison arm is legitimate, but must be labelled as assigned behavior—not spontaneous selection. Keep the neutral help/assumption cases for spontaneous bypass evidence.
+4. Then proceed with 3c. For 3d, freeze matched candidate/configuration/acceptance conditions and renew affected observations. Current A cannot serve as a successful prepared arm merely because its source passes.
+5. Retain all failed-attempt and qualification effort. If matching remains impossible, report separate observations without a savings conclusion.
+
+Against the six acceptance conditions: **1 is undemonstrated; 2 is partial; 3 remains pending; 4 has useful rationale carry-forward but failed endpoint/checkpoint continuation and no managed evidence; 5 is incomplete; 6 is not established by this pilot.** This methodology assessment does not substitute for chain 1’s missing independent acceptance of TALLY-1.

@@ -54,11 +54,13 @@ editing assessed material. This receipt-only update requires no repin or reinsta
 **Current status, 2026-09-18:** WM-15 is shipped to both Babbie controller
 profiles at Method `dbcc92a` / Babbie `00efb65` (see the
 [shipping checkpoint](#wm-15-shipping-checkpoint-2026-09-18)). WM-12 Tasks 1–2
-are integrated and placed with it. WM-12 Task 3 is implemented and independently
-reviewed on branch `intelligence-optimization` at `3b0b28e`: live qualification,
-two method repairs and durable [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md),
-with limits in the current advance below. Next: `/converge WM-12` for integration;
-delivery follows.
+are integrated and placed with it. WM-12 Task 3 (live qualification, two method
+repairs and durable [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md))
+is implemented on branch `intelligence-optimization`. The returned implementation
+advance below records it at `3b0b28e` with its qualification limits; the
+[WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) owns the settled
+contribution, its final independent review and integration state. Delivery follows
+integration.
 
 ### Current advance
 Invocation: wm12-20260918T064953Z-f3f6
@@ -125,6 +127,69 @@ Continuation: fulfilled for this invocation's implementation endpoint, with the 
 Evidence: plans/WM-12.md; ../methodologies/superpowers/checks/evidence/wm12/README.md;
   ../methodologies/superpowers/references/verification.md; commits b9d1799..3b0b28e
 Checkpoint complete: wm12-20260918T064953Z-f3f6-08
+
+## WM-12 converge checkpoint, 2026-09-18
+
+**Request and endpoint.** Bare `/converge WM-12` was invoked directly on
+2026-09-18. It sets this contribution's endpoint to verified integration: review,
+Radicle patch, merge into `main`, local Radicle publication, merge readback and
+cleanup of safely integrated owned work. It grants no delivery, installation or
+operator-configuration authority; delivery remains a later `ship` stage. This is
+a standalone converge, not an objective advance, so the returned implementation
+advance above keeps its own identity and final disposition.
+
+**Contribution and target.** Branch `intelligence-optimization`, from base
+`8109193` through the commit recording this checkpoint: `b9d1799` scope and planning
+refresh, the method repairs `61e256a` and `6f6e1cc`, recipe and evidence
+`a7d23e3`..`3b0b28e`, the returned advance record `2030780`, the preparation
+repair `345bfe4` and this record. Target `main` and `rad/main` were `8109193`
+when converge began, so the contribution is a fast-forward. No other unit's work
+is carried.
+
+**Preparation.** `/reshape` preserved the unpublished history rather than
+consolidating the evidence-repair commits. The retained reviews and the evidence
+README's provenance table cite `b9d1799`, `a7d23e3`, `1eeb277` and `64c54f9` as
+reviewed ranges; rewriting would break exactly the inspectability condition 6
+rests on. `345bfe4` removes the intelligence design's stale "next:
+`$orchestrate WM-12`" and "live trials remain" statements and points to the
+evidence and this record instead of naming a transient next action.
+
+**Review coverage.** Reused: `final-review-1.txt` (`b9d1799..a7d23e3`, found the
+method repairs coherent with plan-work, orchestrate, converge, reshape and Run)
+and `final-review-2.txt`/`-3.txt` for the evidence repairs, each within its
+retained range; and the plan snapshot's independent approach assessment. None of
+those accepted the settled whole. Uncovered and reviewed here: the scope and
+planning prose `8109193..b9d1799`, everything after `64c54f9`, a fourth
+reviewer's disputed finding, and the consistency of every current-state claim.
+
+**Final review.** Dispatched through configured routing, tier `established` (review
+is a known practice applied to a concrete bounded delta) and effort `medium`
+(several one-way dependencies feeding one consistency synthesis; the method source
+itself was already covered), resolving to Codex `gpt-5.6-terra` under menu digest
+`2cb43154…eadf6`, session `01a0b493-1246-7940-bebc-60ece9842543`, exit 0; served
+model and effort were not exposed. Verdict: not accepted, one blocking finding.
+The top status, unit row, returned advance and plan header named `3b0b28e` as the
+current reviewed state although the settled head was `345bfe4`. This checkpoint
+repairs it by delimiting `3b0b28e` as the returned advance's snapshot and making
+this checkpoint own current state. The reviewer rejected the fourth reviewer's
+finding (session `01a0b418-f8bb`, luna specified/low, on `b591dee`) that
+`final-review-3.txt` does not cover `1eeb277..64c54f9`: that review's request named
+the range and its own checks cover the resulting tree, and the provenance table in
+`3b0b28e` accurately records it. This matches the controller's earlier reading
+from the retained request. The reviewer found the recorded limits candid and the
+retained sessions, fixtures, assessments and evaluator proportionate to six distinct
+acceptance conditions, with no materially simpler sufficient structure. The
+request, response and artifacts are under `/var/tmp/wm12-converge/review1/`; this
+paragraph is their durable summary.
+
+**Checks.** `python3 methodologies/superpowers/checks/check.py` passes (10 skill
+definitions, 114 local links, seven policy payloads, Codex harness/resolver, 16
+runtime distribution files); `git diff --check 8109193..HEAD` passes. No
+execution code changed, so no runtime suite applies; no Babbie change.
+
+**State.** Prepared and reviewed with the blocking finding repaired in this commit;
+confirmation of that repair, publication and integration are pending and recorded
+below when they occur.
 
 ## WM-12 planning refresh, 2026-09-18
 
@@ -914,7 +979,7 @@ before implementation touching those shared contracts.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | Tasks 1–2 integrated and placed with WM-15; Task 3 implemented and independently reviewed at `3b0b28e` with qualification limits; next converge | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); selection below |
+| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | Tasks 1–2 integrated and placed with WM-15; Task 3 implemented with qualification limits; converge in progress, see the [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |

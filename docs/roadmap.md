@@ -56,11 +56,12 @@ profiles at Method `dbcc92a` / Babbie `00efb65` (see the
 [shipping checkpoint](#wm-15-shipping-checkpoint-2026-09-18)). WM-12 Tasks 1–2
 are integrated and placed with it. WM-12 Task 3 (live qualification, two method
 repairs and durable [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md))
-is implemented on branch `intelligence-optimization`. The returned implementation
-advance below records it at `3b0b28e` with its qualification limits; the
+is independently accepted and integrated into `main` at `8bcc932` through patch
+`4ef4bf4`; it is not yet delivered. The returned implementation advance below
+records it at `3b0b28e` with its qualification limits; the
 [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) owns the settled
-contribution, its final independent review and integration state. Delivery follows
-integration.
+contribution, its final independent review and integration receipt. Next:
+`/ship WM-12` (Codex `$ship WM-12`) to the established Babbie target, when authorized.
 
 ### Current advance
 Invocation: wm12-20260918T064953Z-f3f6
@@ -187,9 +188,52 @@ definitions, 114 local links, seven policy payloads, Codex harness/resolver, 16
 runtime distribution files); `git diff --check 8109193..HEAD` passes. No
 execution code changed, so no runtime suite applies; no Babbie change.
 
-**State.** Prepared and reviewed with the blocking finding repaired in this commit;
-confirmation of that repair, publication and integration are pending and recorded
-below when they occur.
+**Confirmation.** `8bcc932` records this checkpoint and repairs the blocking
+finding. A confirmation review of `345bfe4..8bcc932`, tier `specified` (finding and
+repair supplied) and effort `medium` (several records and the prior review's
+artifacts cross-checked in one pass), resolved to Codex `gpt-5.6-luna`, session
+`01a0b498-24d0-7332-9fc8-1f7d0d286acb`, exit 0: **accept**. It found no current-state
+record presenting `3b0b28e` as the head, the returned advance adequately delimited,
+the checkpoint's provenance and coverage supported by the review artifacts and
+evidence, and no unsupported acceptance, integration or delivery claim. Artifacts
+are under `/var/tmp/wm12-converge/review2/`.
+
+**Integration receipt.** Radicle patch `4ef4bf4`
+(`4ef4bf463613df122ff3f07ad35aa52dc61eba96`), revision `4ef4bf4`, range
+`8109193..8bcc932`, target `refs/heads/main`. Opened with the reviewed series;
+read back head `8bcc932` and base `8109193`, then accepted on that exact revision
+with the provenance, coverage, verdicts, checks and limits above. No history was
+rewritten, so there is no equivalence mapping. Target `main` was rechecked
+immediately before integration: `8109193` locally, at `rad/main` and on
+`git ls-remote`. It was fast-forwarded to `8bcc932` in its own clean checkout
+(`/var/home/core/src/weforge-method`), preserving every reviewed commit. Fresh
+checks on the integrated target: method check (10 skill definitions, 114 local
+links, seven policy payloads, Codex harness/resolver, 16 runtime distribution
+files), runtime suite 330 tests OK in 52.035 s, `git diff --check 8109193 8bcc932`,
+and a clean tree with no untracked files. Pushing `main` to local Radicle storage
+updated the canonical reference to `8bcc932` and read the patch back as merged;
+ancestry confirms `8bcc932` is contained in `rad/main`. Replication was left to
+Radicle; seed availability was not a completion gate. This receipt is recorded in
+a following record-only commit on `main`.
+
+**Cleanup.** This converge created no recovery branch or worktree, so nothing
+was removed. `intelligence-optimization` and its worktree are the active
+session's and are preserved. `run-workflow-repair`, its worktree and the older
+`recovery/*` branches are not this session's and were not touched.
+
+**Limits.** Integration is not delivery: installed profiles still hold `dbcc92a`,
+and the two method repairs reach Babbie only through `ship`. The qualification
+limits in the [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md)
+and the returned advance stand unchanged, including the Claude-caller commissioning
+compliance variance, which is input to the planned methodology upgrade. Both
+converge reviewers are agent assessments recorded under the local signing
+identity, not human review; served model and effort were not exposed.
+
+**Next action.** `/ship WM-12` (Codex `$ship WM-12`) to deliver `8bcc932` or a later
+integrated revision to both Babbie profiles through the
+[runtime delivery procedure](delivery.md#runtime-delivery-procedure), when that
+authority is supplied; otherwise `/scope` for a subsequent unit. Converge grants
+no deployment authority.
 
 ## WM-12 planning refresh, 2026-09-18
 
@@ -979,7 +1023,7 @@ before implementation touching those shared contracts.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | Tasks 1–2 integrated and placed with WM-15; Task 3 implemented with qualification limits; converge in progress, see the [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); selection below |
+| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | Tasks 1–2 integrated and placed with WM-15; Task 3 accepted and integrated at `8bcc932` through patch `4ef4bf4` with qualification limits; not delivered; next ship, see the [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |

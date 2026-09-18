@@ -23,7 +23,12 @@ Judge, in context:
 
 Classify complexity as demanded by outcomes, justified by a concrete risk, or
 introduced by a revisable mechanism. Retain the first two with their stated
-justification; fewer lines are not automatically clearer. Compensating machinery,
+justification; fewer lines are not automatically clearer. When assessment
+identifies a materially simpler approach that preserves required outcomes and
+addresses concrete risks, unnecessary complexity from a revisable mechanism blocks
+acceptance until simplified or its retention is justified through assessment. The
+finding names the concrete structural cost and the sufficient alternative;
+stylistic preference alone does not block. Compensating machinery,
 recurring repairs, growing prerequisites and abstractions built to support earlier
 abstractions prompt examination of their cause; they do not prove a defect alone.
 
@@ -34,7 +39,8 @@ current choices and their rationale, the actual source or diff with base/head,
 check evidence, relevant consumers and existing coverage. Another worker may
 prepare this map, changed assumptions and candidate alternatives. The assessor
 inspects critical source itself; a prepared summary, test result or worker
-self-report is not its only view of reality.
+self-report is not its only view of reality. Pass this reference through the
+dispatch request's `context_files`.
 
 ## Boundaries
 
@@ -51,8 +57,9 @@ The coordinator records which boundaries apply and why, and commissions them;
 their occurrence must not depend on a particular worker noticing a defect.
 Commissioning means another actor makes the judgment through the configured
 [routing interface](routing.md). The coordinator's own inspection does not
-discharge a boundary, even when it did not author or repair the result; it
-prepares the brief and acts on the findings.
+discharge these obligations, including judgment after a consequential assumption
+fails, even when it did not author or repair the result; it prepares the brief
+and acts on the findings.
 
 Classify each assessment mission from its own prepared brief: remaining decision
 latitude selects the tier and required depth selects effort independently. Checking

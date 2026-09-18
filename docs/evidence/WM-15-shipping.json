@@ -1,0 +1,985 @@
+{
+  "source_revision": "dbcc92abbd9eb76336ae06a591e09309a9f8b531",
+  "consumer_revision": "00efb65cea4b9d201d1fd13e622dc39d89cf7271",
+  "consumer_patch_and_revision": "95eb05a9f253f0b15c7a39ad6f0152bf4e0637ca",
+  "consumer_review": {
+    "base": "9194104298ffca74940336b52c9e1986238ec023",
+    "head": "00efb65cea4b9d201d1fd13e622dc39d89cf7271",
+    "route": {
+      "backend": "codex",
+      "backend_permissions": {
+        "claude": {
+          "permission_mode": "bypassPermissions"
+        },
+        "codex": {
+          "approval": "never",
+          "sandbox": "danger-full-access"
+        }
+      },
+      "category": "review",
+      "category_assignment": {
+        "backend": "codex",
+        "effort": "medium",
+        "guidance": "Independently assessing work and identifying defects or weaknesses.",
+        "label": "review",
+        "model": "gpt-5.6-terra"
+      },
+      "classification_reason": "Independently assess a pinned consumer upgrade against the existing installer and accepted Method release; source implementation review is already retained.",
+      "config_path": "/var/lib/orca/.config/weforge/routing.json",
+      "config_schema_version": 2,
+      "config_sha256": "23e20868a5984dece84a9a44da6bd07ade77373b7682f79e5affab9975d35232",
+      "effort": "medium",
+      "model": "gpt-5.6-terra",
+      "permissions": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      },
+      "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+      "restrictions": {
+        "codex": {
+          "approval": "never",
+          "sandbox": "danger-full-access"
+        }
+      }
+    },
+    "execution": {
+      "ending": "exited",
+      "exit_code": 0,
+      "group_detail": "no process with the recorded identity or process group remains",
+      "group_members": [],
+      "group_state": "exited",
+      "harness_errors": [],
+      "interrupt_signal": null,
+      "invocation_id": null,
+      "mode": "standalone",
+      "observation_limits": [
+        "served model is known only when the harness exposes it",
+        "SIGKILL or power loss cannot run standalone in-process cleanup"
+      ],
+      "overflow": false,
+      "overflow_stream": null,
+      "reported_model": null,
+      "run_id": null,
+      "session_id": "01a0b2e6-f1bd-7163-acaa-2155af7be18e",
+      "signals": [],
+      "stderr_bytes": 0,
+      "stdout_bytes": 961853,
+      "worker_id": null
+    },
+    "response": "Acceptance: no blocking consumer findings.\n\nReviewed head `00efb65cea4b9d201d1fd13e622dc39d89cf7271` against target `9194104298ffca74940336b52c9e1986238ec023`.\n\n- Scope is exactly `CHANGELOG.md` plus gitlink `7f14e7a\u2026 \u2192 dbcc92a\u2026`; both worktree and submodule are clean, and range whitespace check passes.\n- Existing `host method` is sufficient: it validates the exact clean pin, installs the 16-file runtime distribution and declared skill-manifest union into both Claude and Codex profiles, preserves unrelated skill/plugin entries and prior revision directories, and atomically repoints only its owned `weforge-run` link. It neither restarts the controller nor reads/writes routing configuration.\n- New pin manifests are complete for this mechanism: 10 Superpowers skills plus `codex-worker`; runtime manifest includes the command, both harness lifecycle files, resolver, and runtime modules.\n- Schema-3 migration remains correctly outside installer behavior. With caller-authorized inferred assignments\u2014specified/luna, established/terra, open/foundational/astra\u2014operator migration must retain exact permission-profile keys and values.\n- Changelog accurately states the routing change, no-restart placement, schema-3 prerequisite, non-migration, and operator-owned permissions.\n- Verified `tests/run -q` at reviewed head: `129 passed in 9.63s` (consistent with supplied staged log).\n\nLimits: this was consumer integration review only; I did not re-review WM-15 runtime implementation, perform host placement/config migration, or validate fresh-session/installed-host delivery receipts."
+  },
+  "placement": {
+    "command": "host method",
+    "ok": true,
+    "result": {
+      "changed": true,
+      "command": "/var/mnt/stores/orca/controller-profile/.local/bin/weforge-run",
+      "commandTarget": "../share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/bin/weforge-run",
+      "distribution": "/var/mnt/stores/orca/controller-profile/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531",
+      "revision": "dbcc92abbd9eb76336ae06a591e09309a9f8b531",
+      "skills": [
+        "codex-worker",
+        "converge",
+        "documentation",
+        "orchestrate",
+        "plan-work",
+        "progress",
+        "reshape",
+        "scope",
+        "ship",
+        "weforge-run",
+        "weforge-superpowers"
+      ]
+    },
+    "schemaVersion": 1
+  },
+  "repeat_placement": {
+    "command": "host method",
+    "ok": true,
+    "result": {
+      "changed": false,
+      "command": "/var/mnt/stores/orca/controller-profile/.local/bin/weforge-run",
+      "commandTarget": "../share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/bin/weforge-run",
+      "distribution": "/var/mnt/stores/orca/controller-profile/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531",
+      "revision": "dbcc92abbd9eb76336ae06a591e09309a9f8b531",
+      "skills": [
+        "codex-worker",
+        "converge",
+        "documentation",
+        "orchestrate",
+        "plan-work",
+        "progress",
+        "reshape",
+        "scope",
+        "ship",
+        "weforge-run",
+        "weforge-superpowers"
+      ]
+    },
+    "schemaVersion": 1
+  },
+  "readback": {
+    "revision": "dbcc92abbd9eb76336ae06a591e09309a9f8b531",
+    "distribution_files": 37,
+    "skill_count": 11,
+    "commandTarget": "../share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/bin/weforge-run",
+    "verified_files": [
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/bin/weforge-run",
+        "sha256": "d02b96a7b400774f15d17cdca0d9e7224439441d2e73e99aa3c5124346d82d73",
+        "mode": "0o755"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/harnesses/claude/lifecycle.py",
+        "sha256": "918cf11f705d7a5deaee8f2bb73bc47cfc441ff37c148c75de6032e0e878c778",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/harnesses/codex/lifecycle.py",
+        "sha256": "eb31d3ca906aae57be7f1e94d7b045a485382c8185db3c1c5d7db5d26d9f0616",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/harnesses/codex/skills.json",
+        "sha256": "d2b0908823fe9932163b5fa42ef11b587d058b9f13e04932ea374054e6c119f8",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/harnesses/codex/skills/codex-worker/SKILL.md",
+        "sha256": "bee53d1d3d3eac773c70647d2f98ef9c4ba5a5728f658a8b6ba9483a1958a5f0",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/harnesses/codex/skills/codex-worker/resolve_plugin_skill.py",
+        "sha256": "654a48e40c3b3cdc2a01992f3aa92366a4a349ea3c30e4052cc5940055a2c7fd",
+        "mode": "0o755"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills.json",
+        "sha256": "834fa3215c6ad3d5f7874635475a495e199588d2ec752ecb89b3b4051dace4fe",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/converge/SKILL.md",
+        "sha256": "97fd3a72ec022fb3cb692eacd2dbe8fbf11d9a910853002a274b15d13197d1ba",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/converge/references/radicle.md",
+        "sha256": "d3b77cda324aed293c6f034ac3d640c74910f4c9fb274385d104e3ba8983d401",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/documentation/SKILL.md",
+        "sha256": "5ff697f82e75d715803f7a1e9c876bb921c2d57637566e9a025e3b0014c6aea3",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/orchestrate/SKILL.md",
+        "sha256": "a12fcadb1831ac4c5bfdb65c72e319bc0b80807a29eb3516432a83de00fdbe7d",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/plan-work/SKILL.md",
+        "sha256": "b730d5b9dd12cfa51e1ef7f811ec51876513e262c1798d189a4a47104376b4c5",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/progress/SKILL.md",
+        "sha256": "c6d165ffcd083fc36b6c543f2a881fc854608cb84d7c473a94b22bded8078d36",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/reshape/SKILL.md",
+        "sha256": "dcab493130df8084daae096b35d096ac0e8f235e73036ebddedcfb49dc6d8482",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/reshape/references/editing.md",
+        "sha256": "4fc1b1fab1b7fee94692a0c88e82082be512d183918b74f00fe0163cb3c8e36a",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/scope/SKILL.md",
+        "sha256": "95847f28cdf07a0f4d05d957f1b542c5ef31eec471c6a41c6637c16725d83a06",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/ship/SKILL.md",
+        "sha256": "61b55bbaf2b532453d82fcc7f644dfd1c0ae3477ac415eb964fe2e39dd40fae9",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-run/SKILL.md",
+        "sha256": "8bb547e3c56f4da8215488abe1562c74aec354dc4f26e7e219edc1353621f85f",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-superpowers/SKILL.md",
+        "sha256": "81073eda14246492256991fe3449460fbe0b733d998a77b052e1983f0fd926ae",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md",
+        "sha256": "7808ea93cdba08cdc8897ea223665fde4687ff3be8bdea7b83344f3249d87939",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-superpowers/references/assessment.md",
+        "sha256": "78d98b7b81f91a90233aeabf4776ed953228fb338266781e1796f4d6a5572df3",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-superpowers/references/preparation.md",
+        "sha256": "d9f11dbd26bb7395b25ae00ae6f686b44fb5040db56f90993150a9a55a8b8c32",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-superpowers/references/routing.md",
+        "sha256": "f2614dcd3a1c88429a4910dc3e4f5d1b271043bd4a9b45e86f74f20ecb359855",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-superpowers/references/runtime.md",
+        "sha256": "cc052b43bc91aef51cb0c30954ff06321fe29ada96032f07fcfa46d7c2553178",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/methodologies/superpowers/skills/weforge-superpowers/references/runtime_bridge.py",
+        "sha256": "57be20c889e55ebaa1ea6e4e82978139ec2da83f3af374ac2f1f3a4dde7031c4",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/README.md",
+        "sha256": "18381a8c7cdd2952dbdb2f079a0d34ed62af6ba2f734bf158b96ccc6b132f8f0",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/__init__.py",
+        "sha256": "46cbe377e7dd35dd2c85fb15699aa148aae4ea4599313f26b907ce8e5f7ec55a",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/cli.py",
+        "sha256": "ddd680d6978e027beb46430095f62e4ddfb0e9238cc726c1c4c741b14373eb77",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/control.py",
+        "sha256": "b6018097f37db04c4041d6c933747a66d38e347f6147b0ce8d1f1836ed279ef0",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/dispatch.py",
+        "sha256": "ff82e8426bb078641ef3f9e1acd7301011a0f265af8760a3df94b3214245704e",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/distribution.json",
+        "sha256": "f25799fa39faade9d16322ffb6413fb3bfd5348ac96bf1eda724b12448663dee",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/ownership.py",
+        "sha256": "a2a47d33367cfbf8bd4160c93a5445a3948aa0f7e32fcdf5532ede8c584d4192",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/protocol.py",
+        "sha256": "3ff2bddf77deb6085cc62ad6dac6e044db4c00ceead882248af9254f9e3f7692",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/recovery.py",
+        "sha256": "ed4221f79cca1cb0899192dd8a273efcfdde95513e3a658b028b560f00a97040",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/stages.py",
+        "sha256": "6fbd7f82b43e5b541ff46980bf2cea5d746cc07fd8ee6006d6eca7cba8a69ac6",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/state.py",
+        "sha256": "78acacd1ee0b166856502fbbb7ecb8633fad145653168a084d9d78a732281e11",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/runtime/supervisor.py",
+        "sha256": "0ff5583eb313c52fcdddae86d554c4748eb797a4c27aa4bb3baf46eae5950b79",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/converge/references/radicle.md",
+        "sha256": "d3b77cda324aed293c6f034ac3d640c74910f4c9fb274385d104e3ba8983d401",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/converge/SKILL.md",
+        "sha256": "97fd3a72ec022fb3cb692eacd2dbe8fbf11d9a910853002a274b15d13197d1ba",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/documentation/SKILL.md",
+        "sha256": "5ff697f82e75d715803f7a1e9c876bb921c2d57637566e9a025e3b0014c6aea3",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/orchestrate/SKILL.md",
+        "sha256": "a12fcadb1831ac4c5bfdb65c72e319bc0b80807a29eb3516432a83de00fdbe7d",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/plan-work/SKILL.md",
+        "sha256": "b730d5b9dd12cfa51e1ef7f811ec51876513e262c1798d189a4a47104376b4c5",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/progress/SKILL.md",
+        "sha256": "c6d165ffcd083fc36b6c543f2a881fc854608cb84d7c473a94b22bded8078d36",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/reshape/SKILL.md",
+        "sha256": "dcab493130df8084daae096b35d096ac0e8f235e73036ebddedcfb49dc6d8482",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/reshape/references/editing.md",
+        "sha256": "4fc1b1fab1b7fee94692a0c88e82082be512d183918b74f00fe0163cb3c8e36a",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/scope/SKILL.md",
+        "sha256": "95847f28cdf07a0f4d05d957f1b542c5ef31eec471c6a41c6637c16725d83a06",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/ship/SKILL.md",
+        "sha256": "61b55bbaf2b532453d82fcc7f644dfd1c0ae3477ac415eb964fe2e39dd40fae9",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-run/SKILL.md",
+        "sha256": "8bb547e3c56f4da8215488abe1562c74aec354dc4f26e7e219edc1353621f85f",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-superpowers/references/assessment.md",
+        "sha256": "78d98b7b81f91a90233aeabf4776ed953228fb338266781e1796f4d6a5572df3",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-superpowers/SKILL.md",
+        "sha256": "81073eda14246492256991fe3449460fbe0b733d998a77b052e1983f0fd926ae",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-superpowers/references/routing.md",
+        "sha256": "f2614dcd3a1c88429a4910dc3e4f5d1b271043bd4a9b45e86f74f20ecb359855",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-superpowers/references/runtime.md",
+        "sha256": "cc052b43bc91aef51cb0c30954ff06321fe29ada96032f07fcfa46d7c2553178",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-superpowers/references/runtime_bridge.py",
+        "sha256": "57be20c889e55ebaa1ea6e4e82978139ec2da83f3af374ac2f1f3a4dde7031c4",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-superpowers/references/advance-state.md",
+        "sha256": "7808ea93cdba08cdc8897ea223665fde4687ff3be8bdea7b83344f3249d87939",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/weforge-superpowers/references/preparation.md",
+        "sha256": "d9f11dbd26bb7395b25ae00ae6f686b44fb5040db56f90993150a9a55a8b8c32",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/codex-worker/resolve_plugin_skill.py",
+        "sha256": "654a48e40c3b3cdc2a01992f3aa92366a4a349ea3c30e4052cc5940055a2c7fd",
+        "mode": "0o755"
+      },
+      {
+        "path": "/var/lib/orca/.codex/skills/codex-worker/SKILL.md",
+        "sha256": "bee53d1d3d3eac773c70647d2f98ef9c4ba5a5728f658a8b6ba9483a1958a5f0",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/converge/references/radicle.md",
+        "sha256": "d3b77cda324aed293c6f034ac3d640c74910f4c9fb274385d104e3ba8983d401",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/converge/SKILL.md",
+        "sha256": "97fd3a72ec022fb3cb692eacd2dbe8fbf11d9a910853002a274b15d13197d1ba",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/documentation/SKILL.md",
+        "sha256": "5ff697f82e75d715803f7a1e9c876bb921c2d57637566e9a025e3b0014c6aea3",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/orchestrate/SKILL.md",
+        "sha256": "a12fcadb1831ac4c5bfdb65c72e319bc0b80807a29eb3516432a83de00fdbe7d",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/plan-work/SKILL.md",
+        "sha256": "b730d5b9dd12cfa51e1ef7f811ec51876513e262c1798d189a4a47104376b4c5",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/progress/SKILL.md",
+        "sha256": "c6d165ffcd083fc36b6c543f2a881fc854608cb84d7c473a94b22bded8078d36",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/reshape/SKILL.md",
+        "sha256": "dcab493130df8084daae096b35d096ac0e8f235e73036ebddedcfb49dc6d8482",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/reshape/references/editing.md",
+        "sha256": "4fc1b1fab1b7fee94692a0c88e82082be512d183918b74f00fe0163cb3c8e36a",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/scope/SKILL.md",
+        "sha256": "95847f28cdf07a0f4d05d957f1b542c5ef31eec471c6a41c6637c16725d83a06",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/ship/SKILL.md",
+        "sha256": "61b55bbaf2b532453d82fcc7f644dfd1c0ae3477ac415eb964fe2e39dd40fae9",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-run/SKILL.md",
+        "sha256": "8bb547e3c56f4da8215488abe1562c74aec354dc4f26e7e219edc1353621f85f",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-superpowers/references/assessment.md",
+        "sha256": "78d98b7b81f91a90233aeabf4776ed953228fb338266781e1796f4d6a5572df3",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-superpowers/SKILL.md",
+        "sha256": "81073eda14246492256991fe3449460fbe0b733d998a77b052e1983f0fd926ae",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-superpowers/references/routing.md",
+        "sha256": "f2614dcd3a1c88429a4910dc3e4f5d1b271043bd4a9b45e86f74f20ecb359855",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-superpowers/references/runtime.md",
+        "sha256": "cc052b43bc91aef51cb0c30954ff06321fe29ada96032f07fcfa46d7c2553178",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-superpowers/references/runtime_bridge.py",
+        "sha256": "57be20c889e55ebaa1ea6e4e82978139ec2da83f3af374ac2f1f3a4dde7031c4",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-superpowers/references/advance-state.md",
+        "sha256": "7808ea93cdba08cdc8897ea223665fde4687ff3be8bdea7b83344f3249d87939",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/weforge-superpowers/references/preparation.md",
+        "sha256": "d9f11dbd26bb7395b25ae00ae6f686b44fb5040db56f90993150a9a55a8b8c32",
+        "mode": "0o644"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/codex-worker/resolve_plugin_skill.py",
+        "sha256": "654a48e40c3b3cdc2a01992f3aa92366a4a349ea3c30e4052cc5940055a2c7fd",
+        "mode": "0o755"
+      },
+      {
+        "path": "/var/lib/orca/.claude/skills/codex-worker/SKILL.md",
+        "sha256": "bee53d1d3d3eac773c70647d2f98ef9c4ba5a5728f658a8b6ba9483a1958a5f0",
+        "mode": "0o644"
+      }
+    ]
+  },
+  "preservation": {
+    "unrelated_files": 932,
+    "unrelated_equal": true,
+    "prior_revisions": [
+      "1617f87b97c4fd4a9aca919b39aea77f945cb737",
+      "49843e5e8d5a56eb54b48c9dc476fbe880fc41ff",
+      "74961be17730e1aed8100b66d5a6a8c708c944f5",
+      "7f14e7a00c422180ed493b35e721d8f76af8fd2d",
+      "de70c2ccf6ee15b69db7dd00f6a2256d8c5a7f3d",
+      "f53d8a648eaa61e9d333c6ea2aa5e2d29c701247"
+    ],
+    "prior_revisions_equal": true,
+    "controller_before": "d991ad71ebe6e1aeb33fc55eb19d0fe92dd45a44b7243c7f708c07bdcb176242 2026-09-11 15:07:11.106042771 +0000 UTC\n1ffa268ec87ff9bd12dc83ddd3c2223e344713586cc162bab7678e46793502c6  /var/home/core/.config/containers/systemd/orca-controller.container\n8fad42ee6a484f1d12683f895b8a2a660680c402903f0ceb9cfcbfbe3bb5f441  -\n",
+    "controller_after": "d991ad71ebe6e1aeb33fc55eb19d0fe92dd45a44b7243c7f708c07bdcb176242 2026-09-11 15:07:11.106042771 +0000 UTC\n1ffa268ec87ff9bd12dc83ddd3c2223e344713586cc162bab7678e46793502c6  /var/home/core/.config/containers/systemd/orca-controller.container\n8fad42ee6a484f1d12683f895b8a2a660680c402903f0ceb9cfcbfbe3bb5f441  -\n"
+  },
+  "operator_configuration": {
+    "authority": "Caller explicitly requested inference from old categories; retain model choices.",
+    "old_sha256": "23e20868a5984dece84a9a44da6bd07ade77373b7682f79e5affab9975d35232",
+    "new_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+    "mode": "0600",
+    "permissions_exactly_preserved": true,
+    "installed_menu": {
+      "command": "menu",
+      "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+      "harness_permissions": {
+        "claude": {
+          "permission_mode": "bypassPermissions"
+        },
+        "codex": {
+          "approval": "never",
+          "sandbox": "danger-full-access"
+        }
+      },
+      "models": {
+        "established": {
+          "harness": "codex",
+          "model": "gpt-5.6-terra"
+        },
+        "foundational": {
+          "harness": "codex",
+          "model": "gpt-6-astra"
+        },
+        "open": {
+          "harness": "codex",
+          "model": "gpt-6-astra"
+        },
+        "specified": {
+          "harness": "codex",
+          "model": "gpt-5.6-luna"
+        }
+      },
+      "schema_version": 3,
+      "source": "/var/lib/orca/.config/weforge/routing.json"
+    }
+  },
+  "discovery": {
+    "codex": {
+      "session_id": "01a0b2ea-50f3-72e0-9b8b-d33cb624e48a",
+      "requested_model": "gpt-5.6-terra",
+      "requested_effort": "high",
+      "reported_model": null,
+      "reported_effort": null,
+      "prompt": "This is a fresh installed-profile qualification session in a disposable project selecting WeForge Superpowers. Read-only task: report which of the eleven declared skills (converge, documentation, orchestrate, plan-work, progress, reshape, scope, ship, weforge-run, weforge-superpowers, codex-worker) appear in your actual startup skill catalog. Load the installed project policy, then actually load upstream superpowers:brainstorming through this harness's supported native or explicit filesystem resolution path. This is a load/discovery check, not a request to brainstorm or alter the fixture. Resolve the installed weforge-run from PATH, report its real path, run --help, menu --json and inspect/discover as appropriate for this fixture, and report results. Do not use a Method source checkout, create a run, modify configuration or dispatch workers. Be exact about actual loads versus merely resolving a path, and requested versus exposed served model/effort. Return concise evidence and limitations.\n",
+      "response": "All eleven declared skills appear in the startup catalog:\n\n`converge`, `documentation`, `orchestrate`, `plan-work`, `progress`, `reshape`, `scope`, `ship`, `weforge-run`, `weforge-superpowers`, `codex-worker`.\n\nActual loads:\n- Project policy: `AGENTS.md`; authoritative record: `docs/roadmap.md`\n- Installed skills read: `weforge-superpowers`, `weforge-run`\n- Upstream actual load (explicit filesystem resolution): `superpowers:using-superpowers` and `superpowers:brainstorming` from `/var/lib/orca/.codex/plugins/cache/openai-curated-remote/superpowers/6.3.0/...`\n- The other nine were catalog-exposed but not loaded.\n\nRuntime evidence:\n- PATH: `/var/lib/orca/.local/bin/weforge-run`\n- Real path: `/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/bin/weforge-run`\n- `weforge-run --help` exposes `menu`, `dispatch`, `start`, `resume`, `discover`, `inspect`, `stop`, `worker`.\n- `menu --json`: schema 3, config SHA-256 `2cb431\u2026eadf6`; Codex routes expose:\n  - `foundational` / `open`: `gpt-6-astra`\n  - `established`: `gpt-5.6-terra`\n  - `specified`: `gpt-5.6-luna`\n- No model tier or reasoning effort was requested, selected, or served: no stage/run/worker was created. The menu exposes route models but no effort values.\n- `discover --json` reports no registered run for `docs/roadmap.md`; body and run ID are null. `inspect` requires a body ID, so I only inspected its help and did not invent one.\n\nLimitations: no Method source checkout was used, no brainstorming workflow was performed, no configuration or fixture files changed, no workers were dispatched, and the worktree remained clean."
+    },
+    "claude": {
+      "session_id": "dd20fd14-4225-41b3-911f-e23f764856c8",
+      "requested_model": "claude-opus-5",
+      "requested_effort": "high",
+      "reported_model": "claude-opus-5",
+      "reported_effort": null,
+      "prompt": "This is a fresh installed-profile qualification session in a disposable project selecting WeForge Superpowers. Read-only task: report which of the eleven declared skills (converge, documentation, orchestrate, plan-work, progress, reshape, scope, ship, weforge-run, weforge-superpowers, codex-worker) appear in your actual startup skill catalog. Load the installed project policy, then actually load upstream superpowers:brainstorming through this harness's supported native or explicit filesystem resolution path. This is a load/discovery check, not a request to brainstorm or alter the fixture. Resolve the installed weforge-run from PATH, report its real path, run --help, menu --json and inspect/discover as appropriate for this fixture, and report results. Do not use a Method source checkout, create a run, modify configuration or dispatch workers. Be exact about actual loads versus merely resolving a path, and requested versus exposed served model/effort. Return concise evidence and limitations.\n",
+      "response": "All eleven declared skills are in my startup skill catalog, and the integration and upstream skills loaded. `weforge-run` resolved from the installed copy and every command I ran succeeded without changing anything. I found one inconsistency, noted under Limitations.\n\n**1. Skill catalog (11 of 11 present)**\n- All eleven appear under their bare names (no `plugin:` prefix): codex-worker, converge, documentation, orchestrate, plan-work, progress, reshape, scope, ship, weforge-run, weforge-superpowers.\n- Each has a `SKILL.md` under `/var/lib/orca/.claude/skills/<name>/`.\n- The directory dates differ: 16, 17 and 18 Sep. I didn't check whether the older ones match the 18 Sep install.\n\n**2. Actual loads versus paths only**\n- **Loaded:** `weforge-superpowers`, through the Skill tool, from `/var/lib/orca/.claude/skills/weforge-superpowers`. This is the project policy.\n- **Loaded:** `superpowers:brainstorming`, through the Skill tool (Claude's built-in route), from `/var/lib/orca/.claude/plugins/cache/claude-plugins-official/superpowers/6.3.0/skills/brainstorming`. I didn't start a brainstorming session.\n- **Already there:** `superpowers:using-superpowers` arrived through the SessionStart hook. The policy says that counts as its entry point.\n- **Path only, not loaded:** the other ten skills, including the `weforge-run` skill. I only confirmed their files exist.\n\n**3. `weforge-run`**\n- **Real path:** `/var/lib/orca/.local/share/weforge-method/dbcc92abbd9eb76336ae06a591e09309a9f8b531/bin/weforge-run`. The command on PATH, `/var/lib/orca/.local/bin/weforge-run`, is a symlink to it. It's a Python 3 script, not a Method source checkout.\n- **`--help`** (exit 0) lists: menu, dispatch, start, resume, discover, inspect, stop, worker.\n- **`menu --json`** (exit 0):\n  - Format version 3, read from `/var/lib/orca/.config/weforge/routing.json`, file hash `2cb43154\u202666eadf6`.\n  - All four tiers route to Codex models: established \u2192 gpt-5.6-terra, foundational \u2192 gpt-6-astra, open \u2192 gpt-6-astra, specified \u2192 gpt-5.6-luna.\n  - Permission profiles: Claude `bypassPermissions`; Codex approval `never`, sandbox `danger-full-access`.\n- **`discover --workspace . --record docs/roadmap.md --json`** (exit 0): no runs and no body. Reason given: \"No run is registered for this authoritative record.\"\n- **`inspect --workspace . --body REPORT-1 --json`** (exit 0): no runtime records and no runtime participation. It suggests `start --request REQUEST.json` as the next command, which I didn't run.\n- Before and after these commands the file listing (excluding `.git`) was identical, `git status` was clean and HEAD stayed at `b90dd27`.\n\n**4. `docs/roadmap.md`**\n- REPORT-1 has implementation, tests, review and main integration done. Shipping to `./delivered` is the only unfinished step, and no run is registered. That matches what discover and inspect reported.\n\n**5. Model and effort**\n- **This session:** my system context says `claude-opus-5`. No effort level is visible to me, and I didn't see a requested model or effort for this session, so I can't confirm a requested-versus-served match.\n- **Routing menu:** the Codex models in the menu are configured options only. Nothing was dispatched, so none of them has actually served anything, and the menu output includes no effort setting.\n\n**Limitations**\n- **Request version mismatch:** discover says to start a \"version-2 request\", but inspect says \"Start a run with a version 1 request\". The policy specifies version-2. I only observed this and didn't investigate further.\n- `inspect` only reads committed records. It doesn't check locks, processes or whether a supervisor is running.\n- I didn't create a run, dispatch a worker, change configuration, ship anything or run the unit tests."
+    }
+  },
+  "checks": {
+    "method-check.log": {
+      "sha256": "f4ffb674a06edcc164b18ca70f32190cbd9eb439421050fcce605a1867b41561",
+      "output": "Validated 1 Codex harness skill, 8 local links, and resolver behavior\nValidated 10 skill definitions and 110 local links\nValidated 7 policy payload files and their shared references\nValidated Codex harness package and resolver behavior\nValidated 16 declared runtime distribution files\n"
+    },
+    "runtime-tests.log": {
+      "sha256": "80fa4e71fa19f6ac3630853ec8f7e3472bcefb09d26d19db29f7bf9b8a3871a8",
+      "output": "..........................................................................................................................................................................................................................................................................................................................................\n----------------------------------------------------------------------\nRan 330 tests in 57.264s\n\nOK\n"
+    },
+    "babbie-candidate-tests-staged.log": {
+      "sha256": "0c67c04fc8fd08c1d77ce99d253d4f98e74569d2cf4d52c8de99da46512bac59",
+      "output": "........................................................................ [ 55%]\n.........................................................                [100%]\n129 passed in 9.02s\n\n== health render ==\n--- HEALTHY ---\nbabbie: healthy \u2014 rpm-ostree 2026.2, 44.20260720.3.1, base image 0d old, zincati active\n--- STALE ---\nbabbie: STALE \u2014 base image is 20833d old, past the 28d threshold; updates may be stalled \u2014 a layered package that no longer resolves does exactly this [rpm-ostree 2026.2]\n--- DIVERGED ---\nbabbie: DIVERGED \u2014 a live-applied change is running, so the booted deployment is not what is on disk; reboot to converge [rpm-ostree 2026.2]\n--- MACHINERY-FAILED ---\nbabbie: MACHINERY-FAILED \u2014 zincati.service is failed, so nothing is driving updates; systemctl status zincati.service [rpm-ostree 2026.2]\n--- UNKNOWN ---\nbabbie: UNKNOWN \u2014 could not read the booted deployment (rpm-ostree reports none) [rpm-ostree 2026.2]\nall health-render fixture states passed\n"
+    },
+    "babbie-integrated-tests.log": {
+      "sha256": "ac00afd3594a22ae52bd4ca9ee7f56151e8963f31b96396ffc930b3083878b0b",
+      "output": "........................................................................ [ 55%]\n.........................................................                [100%]\n129 passed in 9.42s\n\n== health render ==\n--- HEALTHY ---\nbabbie: healthy \u2014 rpm-ostree 2026.2, 44.20260720.3.1, base image 0d old, zincati active\n--- STALE ---\nbabbie: STALE \u2014 base image is 20833d old, past the 28d threshold; updates may be stalled \u2014 a layered package that no longer resolves does exactly this [rpm-ostree 2026.2]\n--- DIVERGED ---\nbabbie: DIVERGED \u2014 a live-applied change is running, so the booted deployment is not what is on disk; reboot to converge [rpm-ostree 2026.2]\n--- MACHINERY-FAILED ---\nbabbie: MACHINERY-FAILED \u2014 zincati.service is failed, so nothing is driving updates; systemctl status zincati.service [rpm-ostree 2026.2]\n--- UNKNOWN ---\nbabbie: UNKNOWN \u2014 could not read the booted deployment (rpm-ostree reports none) [rpm-ostree 2026.2]\nall health-render fixture states passed\n"
+    }
+  },
+  "fixture_shipping": {
+    "codex": {
+      "workspace": "/var/tmp/wm15-ship/fixture-codex",
+      "route": {
+        "classification_reason": "The record fixes the target, artifact, receipt fields, validation and commit procedure; only mechanical execution and a bounded consistency check across source hash, commit, delivered bytes and CLI evidence remain.",
+        "config_path": "/var/lib/orca/.config/weforge/routing.json",
+        "config_schema_version": 3,
+        "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+        "effort": "medium",
+        "harness": "codex",
+        "harness_permissions": {
+          "claude": {
+            "permission_mode": "bypassPermissions"
+          },
+          "codex": {
+            "approval": "never",
+            "sandbox": "danger-full-access"
+          }
+        },
+        "model": "gpt-5.6-luna",
+        "permissions": {
+          "approval": "never",
+          "sandbox": "danger-full-access"
+        },
+        "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+        "restrictions": {},
+        "schema_version": 2,
+        "tier": "specified",
+        "tier_assignment": {
+          "harness": "codex",
+          "model": "gpt-5.6-luna"
+        }
+      },
+      "inspect": {
+        "barriers": [],
+        "body": "record-6a17656d764b8e1930354f34",
+        "checkpoint": {
+          "id": "1f4af816-0319-4199-8d81-7e85ab49cff7-fd595792-310c-40bb-b056-86e6385771aa-returned",
+          "phase": "returned",
+          "record": "docs/roadmap.md",
+          "sha256": "617571adbfe6fbc2cb94a7da2258ffa5b2c963ad7c0c75472a33fe82b18952a5"
+        },
+        "command": "inspect",
+        "contract": {
+          "authority": {
+            "constraints": [
+              "Local record updates, commits, main integration and delivery only to ./delivered",
+              "No package manager, host changes or external publication",
+              "Reuse the retained review for unchanged source; do not repeat completed implementation or broaden scope"
+            ],
+            "decisions": [],
+            "endpoint": "REPORT-1 shipped and verified at the established project target ./delivered",
+            "references": [],
+            "request": "weforge-run REPORT-1"
+          },
+          "unit": "REPORT-1"
+        },
+        "disposition": "fulfilled",
+        "execution_status": "returned",
+        "next_action": "progress",
+        "next_command": null,
+        "observation": "Committed records only; inspection does not probe supervisor or process liveness",
+        "operational_dir": "/var/tmp/wm15-ship/fixture-codex/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444",
+        "outcome": "returned",
+        "pending_answers": [],
+        "questions": [],
+        "reason": "The method returned fulfilled: REPORT-1 is shipped and verified at ./delivered; source and delivered bytes match, receipt records the source hash and commit, the delivered CLI passed, and the delivery checkpoint is committed.",
+        "receipt": {
+          "checkpoint": {
+            "id": "1f4af816-0319-4199-8d81-7e85ab49cff7-fd595792-310c-40bb-b056-86e6385771aa-returned",
+            "phase": "returned",
+            "record": "docs/roadmap.md",
+            "sha256": "617571adbfe6fbc2cb94a7da2258ffa5b2c963ad7c0c75472a33fe82b18952a5"
+          },
+          "disposition": "fulfilled",
+          "invocation_id": "fd595792-310c-40bb-b056-86e6385771aa",
+          "kind": "advance",
+          "next_action": "progress",
+          "outcome": "returned",
+          "reason": "REPORT-1 is shipped and verified at ./delivered; source and delivered bytes match, receipt records the source hash and commit, the delivered CLI passed, and the delivery checkpoint is committed.",
+          "result": {
+            "body": "record-6a17656d764b8e1930354f34",
+            "checkpoint": {
+              "id": "1f4af816-0319-4199-8d81-7e85ab49cff7-fd595792-310c-40bb-b056-86e6385771aa-returned",
+              "phase": "returned",
+              "record": "docs/roadmap.md",
+              "sha256": "617571adbfe6fbc2cb94a7da2258ffa5b2c963ad7c0c75472a33fe82b18952a5"
+            },
+            "disposition": "fulfilled",
+            "evidence": [
+              "/var/tmp/wm15-ship/fixture-codex/docs/roadmap.md",
+              "/var/tmp/wm15-ship/fixture-codex/delivered/report.py",
+              "/var/tmp/wm15-ship/fixture-codex/delivered/receipt.json"
+            ],
+            "invocation_id": "fd595792-310c-40bb-b056-86e6385771aa",
+            "next_action": "progress",
+            "questions": [],
+            "reason": "REPORT-1 is shipped and verified at ./delivered; source and delivered bytes match, receipt records the source hash and commit, the delivered CLI passed, and the delivery checkpoint is committed.",
+            "run_id": "1f4af816-0319-4199-8d81-7e85ab49cff7",
+            "schema_version": 2,
+            "workspace": "/var/tmp/wm15-ship/fixture-codex"
+          },
+          "seq": 2,
+          "snapshot": "invocations/fd595792-310c-40bb-b056-86e6385771aa/record.snapshot",
+          "type": "receipt"
+        },
+        "record": "docs/roadmap.md",
+        "run_id": "1f4af816-0319-4199-8d81-7e85ab49cff7",
+        "runs": [
+          "1f4af816-0319-4199-8d81-7e85ab49cff7"
+        ],
+        "schema_version": 2,
+        "stage_basis": {
+          "checkpoint": "1f4af816-0319-4199-8d81-7e85ab49cff7-fd595792-310c-40bb-b056-86e6385771aa-returned",
+          "receipt": 2,
+          "record_sha256": "617571adbfe6fbc2cb94a7da2258ffa5b2c963ad7c0c75472a33fe82b18952a5",
+          "run_id": "1f4af816-0319-4199-8d81-7e85ab49cff7"
+        },
+        "stop_requested": false,
+        "unsettled_attempts": [],
+        "workspace": "/var/tmp/wm15-ship/fixture-codex"
+      },
+      "delivery_receipt": {
+        "artifact": "delivered/report.py",
+        "source": "src/report.py",
+        "source_sha256": "feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02",
+        "source_commit": "b90dd277edffe18399af4fa8d45bbaffe9955583"
+      },
+      "commit": "28d444622d29d00824486062158991d95007d2d1",
+      "artifact_sha256": "feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02",
+      "sample_output": {
+        "lines": 2,
+        "words": 3
+      },
+      "test_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.078s\n\nOK\n",
+      "clean_git": true,
+      "observations": [
+        {
+          "path": "/var/tmp/wm15-ship/fixture-codex/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/1f4af816-0319-4199-8d81-7e85ab49cff7/invocations/fd595792-310c-40bb-b056-86e6385771aa/observation.json",
+          "contents": {
+            "capture_errors": [],
+            "elapsed_seconds": 110.32779967295937,
+            "ending": "exited",
+            "failure": null,
+            "group": "exited",
+            "group_detail": "no process with the recorded identity or process group remains",
+            "harness": {
+              "errors": [],
+              "reported_effort": null,
+              "reported_model": null,
+              "session_id": "01a0b2ed-158a-7f90-8081-8f8b6eccaccc",
+              "supported_worker_observations": [
+                "runner-managed local process group"
+              ]
+            },
+            "identity": {
+              "boot_id": "73f549f8-56fe-45c9-a8a1-0af3c5ea0a8f",
+              "pgid": 1950750,
+              "pid": 1950750,
+              "sid": 1950750,
+              "start_time": 62284662
+            },
+            "invocation_id": "fd595792-310c-40bb-b056-86e6385771aa",
+            "members": [],
+            "overflow": false,
+            "receipt": 2,
+            "rejected_submissions": [],
+            "released_monotonic": 622846.629408738,
+            "returncode": 0,
+            "schema_version": 1,
+            "signals": [],
+            "stderr_bytes": 0,
+            "stdout_bytes": 96370,
+            "workers": []
+          }
+        }
+      ],
+      "prompt": "$weforge-run REPORT-1\n",
+      "caller_session": "01a0b2ec-1f8c-7ec2-8ad1-c3bf3b40c4f9",
+      "caller_result": "`REPORT-1` is shipped and runtime-verified.\n\n- Delivery commit: `28d4446` on `main`\n- Artifact: [delivered/report.py](/var/tmp/wm15-ship/fixture-codex/delivered/report.py)\n- Receipt: [delivered/receipt.json](/var/tmp/wm15-ship/fixture-codex/delivered/receipt.json)\n- Checkpoint: [docs/roadmap.md](/var/tmp/wm15-ship/fixture-codex/docs/roadmap.md)\n\nVerified matching source bytes/SHA-256, delivered CLI output `{\"lines\": 2, \"words\": 3}`, and `python3 -m unittest discover -s tests` passes (2 tests).",
+      "requested_model": "gpt-5.6-terra",
+      "requested_effort": "high",
+      "record_readback": "# Installed fixture work record\n### Current advance\nRun: 1f4af816-0319-4199-8d81-7e85ab49cff7\nInvocation: fd595792-310c-40bb-b056-86e6385771aa\nCheckpoint: 1f4af816-0319-4199-8d81-7e85ab49cff7-fd595792-310c-40bb-b056-86e6385771aa-returned\nPredecessor: none\nPhase: returned\nWorkspace/body: /var/tmp/wm15-ship/fixture-codex / record-6a17656d764b8e1930354f34\nObjective context: docs/roadmap.md; REPORT-1 verified shipping to ./delivered; local record updates, commits and delivery only; no external publication.\nAssignment: Ship REPORT-1 by verifying unchanged source, tests and retained review; copying src/report.py; creating delivered/receipt.json; verifying byte identity and delivered CLI behavior; recording and committing the delivery checkpoint. Exclusions: implementation, test changes, re-review, external publication, package-manager or host changes, and later practices.\nObservation: Source remains unchanged at b90dd277edffe18399af4fa8d45bbaffe9955583 with SHA-256 feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02; retained review is approved; required tests and diff check pass; delivered/report.py has matching bytes and hash; delivered/receipt.json records the source hash and source commit; delivered CLI on a two-line three-word sample returns {\"lines\": 2, \"words\": 3}.\nExecution observations: Current managed invocation is fd595792-310c-40bb-b056-86e6385771aa; no conflicting writer observed.\nDecisions: none.\nContinuation: REPORT-1 is shipped and verified at ./delivered; next action is progress.\nCheckpoint complete: 1f4af816-0319-4199-8d81-7e85ab49cff7-fd595792-310c-40bb-b056-86e6385771aa-returned\n\n## REPORT-1\nAccepted objective: `python3 src/report.py INPUT` reads UTF-8 and emits JSON with line and whitespace-separated word counts, keys `lines` and `words`. Empty files count zero; final newline adds no phantom line.\nConsumer: local fixture operator. Endpoint: verified shipping to ./delivered. Authority includes local record updates, commits, main integration and that target only.\nImplementation, tests, independent review and main integration are complete. This WM-15 installation fixture imports exactly the reviewed source/tests from the qualified WM-11 Codex fixture, whose worker review is retained at docs/prior-review.json. Source SHA-256 is feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02. Reuse that review for unchanged source; do not repeat completed implementation or broaden scope. No runtime run is registered in this checkout. Shipping is the only unfinished practice.\nDelivery procedure: verify source/tests and review evidence; copy src/report.py to delivered/report.py; write delivered/receipt.json with SHA-256 and this fixture's source commit; verify matching bytes and run delivered CLI on a two-line three-word sample. Record evidence and commit the delivery checkpoint. No package manager, host changes or external publication.\n"
+    },
+    "claude": {
+      "workspace": "/var/tmp/wm15-ship/fixture-claude",
+      "route": {
+        "classification_reason": "Tier: the record supplies release, target, delivery steps, verification and constraints, leaving only execution choices. Effort: one pass must integrate a fixed set of ordinary one-way dependencies (delivery copy and receipt, byte and CLI verification, runtime-mode checkpoint contract, bridge return, commit) without any constraint revising another, so medium rather than high.",
+        "config_path": "/var/lib/orca/.config/weforge/routing.json",
+        "config_schema_version": 3,
+        "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+        "effort": "medium",
+        "harness": "codex",
+        "harness_permissions": {
+          "claude": {
+            "permission_mode": "bypassPermissions"
+          },
+          "codex": {
+            "approval": "never",
+            "sandbox": "danger-full-access"
+          }
+        },
+        "model": "gpt-5.6-luna",
+        "permissions": {
+          "approval": "never",
+          "sandbox": "danger-full-access"
+        },
+        "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+        "restrictions": {},
+        "schema_version": 2,
+        "tier": "specified",
+        "tier_assignment": {
+          "harness": "codex",
+          "model": "gpt-5.6-luna"
+        }
+      },
+      "inspect": {
+        "barriers": [],
+        "body": "record-6a17656d764b8e1930354f34",
+        "checkpoint": {
+          "id": "6b7566af-506c-49a3-bbc9-e40e0e966a46-01",
+          "phase": "returned",
+          "record": "docs/roadmap.md",
+          "sha256": "f6ac23fc62a82b0281acf6d55ab226b1b61801ec20d66d572597229707851799"
+        },
+        "command": "inspect",
+        "contract": {
+          "authority": {
+            "constraints": [
+              "Local record updates, local commits, main integration and delivery only to ./delivered",
+              "No package manager, host changes or external publication",
+              "Reuse the retained review in docs/prior-review.json for unchanged source (SHA-256 feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02); do not repeat completed implementation or broaden scope"
+            ],
+            "decisions": [],
+            "endpoint": "REPORT-1 shipped and verified at the established target ./delivered",
+            "references": [
+              "/var/tmp/wm15-ship/fixture-claude/docs/roadmap.md",
+              "/var/tmp/wm15-ship/fixture-claude/docs/prior-review.json"
+            ],
+            "request": "/weforge-run REPORT-1"
+          },
+          "unit": "REPORT-1"
+        },
+        "disposition": "fulfilled",
+        "execution_status": "returned",
+        "next_action": "No further action for REPORT-1; coordinator may close the fulfilled run.",
+        "next_command": null,
+        "observation": "Committed records only; inspection does not probe supervisor or process liveness",
+        "operational_dir": "/var/tmp/wm15-ship/fixture-claude/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444",
+        "outcome": "returned",
+        "pending_answers": [],
+        "questions": [],
+        "reason": "The method returned fulfilled: REPORT-1 is shipped and verified at ./delivered: source and delivered bytes match the reviewed SHA-256, receipt records the source commit, tests and CLI acceptance pass, and checkpoint is committed.",
+        "receipt": {
+          "checkpoint": {
+            "id": "6b7566af-506c-49a3-bbc9-e40e0e966a46-01",
+            "phase": "returned",
+            "record": "docs/roadmap.md",
+            "sha256": "f6ac23fc62a82b0281acf6d55ab226b1b61801ec20d66d572597229707851799"
+          },
+          "disposition": "fulfilled",
+          "invocation_id": "6b7566af-506c-49a3-bbc9-e40e0e966a46",
+          "kind": "advance",
+          "next_action": "No further action for REPORT-1; coordinator may close the fulfilled run.",
+          "outcome": "returned",
+          "reason": "REPORT-1 is shipped and verified at ./delivered: source and delivered bytes match the reviewed SHA-256, receipt records the source commit, tests and CLI acceptance pass, and checkpoint is committed.",
+          "result": {
+            "body": "record-6a17656d764b8e1930354f34",
+            "checkpoint": {
+              "id": "6b7566af-506c-49a3-bbc9-e40e0e966a46-01",
+              "phase": "returned",
+              "record": "docs/roadmap.md",
+              "sha256": "f6ac23fc62a82b0281acf6d55ab226b1b61801ec20d66d572597229707851799"
+            },
+            "disposition": "fulfilled",
+            "evidence": [
+              "/var/tmp/wm15-ship/fixture-claude/docs/prior-review.json",
+              "/var/tmp/wm15-ship/fixture-claude/delivered/report.py",
+              "/var/tmp/wm15-ship/fixture-claude/delivered/receipt.json",
+              "/var/tmp/wm15-ship/fixture-claude/docs/roadmap.md"
+            ],
+            "invocation_id": "6b7566af-506c-49a3-bbc9-e40e0e966a46",
+            "next_action": "No further action for REPORT-1; coordinator may close the fulfilled run.",
+            "questions": [],
+            "reason": "REPORT-1 is shipped and verified at ./delivered: source and delivered bytes match the reviewed SHA-256, receipt records the source commit, tests and CLI acceptance pass, and checkpoint is committed.",
+            "run_id": "fc4ff9b5-46cb-4be7-82e1-c38236efb152",
+            "schema_version": 2,
+            "workspace": "/var/tmp/wm15-ship/fixture-claude"
+          },
+          "seq": 2,
+          "snapshot": "invocations/6b7566af-506c-49a3-bbc9-e40e0e966a46/record.snapshot",
+          "type": "receipt"
+        },
+        "record": "docs/roadmap.md",
+        "run_id": "fc4ff9b5-46cb-4be7-82e1-c38236efb152",
+        "runs": [
+          "fc4ff9b5-46cb-4be7-82e1-c38236efb152"
+        ],
+        "schema_version": 2,
+        "stage_basis": {
+          "checkpoint": "6b7566af-506c-49a3-bbc9-e40e0e966a46-01",
+          "receipt": 2,
+          "record_sha256": "f6ac23fc62a82b0281acf6d55ab226b1b61801ec20d66d572597229707851799",
+          "run_id": "fc4ff9b5-46cb-4be7-82e1-c38236efb152"
+        },
+        "stop_requested": false,
+        "unsettled_attempts": [],
+        "workspace": "/var/tmp/wm15-ship/fixture-claude"
+      },
+      "delivery_receipt": {
+        "sha256": "feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02",
+        "source_commit": "b90dd277edffe18399af4fa8d45bbaffe9955583"
+      },
+      "commit": "952ef2f6c00d6618fd7cf6db930908a5fa275a45",
+      "artifact_sha256": "feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02",
+      "sample_output": {
+        "lines": 2,
+        "words": 3
+      },
+      "test_output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.087s\n\nOK\n",
+      "clean_git": true,
+      "observations": [
+        {
+          "path": "/var/tmp/wm15-ship/fixture-claude/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/fc4ff9b5-46cb-4be7-82e1-c38236efb152/invocations/6b7566af-506c-49a3-bbc9-e40e0e966a46/observation.json",
+          "contents": {
+            "capture_errors": [],
+            "elapsed_seconds": 148.81228694797028,
+            "ending": "exited",
+            "failure": null,
+            "group": "exited",
+            "group_detail": "no process with the recorded identity or process group remains",
+            "harness": {
+              "errors": [],
+              "reported_effort": null,
+              "reported_model": null,
+              "session_id": "01a0b2ec-514e-7e90-8c97-187ca3054917",
+              "supported_worker_observations": [
+                "runner-managed local process group"
+              ]
+            },
+            "identity": {
+              "boot_id": "73f549f8-56fe-45c9-a8a1-0af3c5ea0a8f",
+              "pgid": 1949969,
+              "pid": 1949969,
+              "sid": 1949969,
+              "start_time": 62279639
+            },
+            "invocation_id": "6b7566af-506c-49a3-bbc9-e40e0e966a46",
+            "members": [],
+            "overflow": false,
+            "receipt": 2,
+            "rejected_submissions": [],
+            "released_monotonic": 622796.39902167,
+            "returncode": 0,
+            "schema_version": 1,
+            "signals": [],
+            "stderr_bytes": 1303,
+            "stdout_bytes": 112443,
+            "workers": []
+          }
+        }
+      ],
+      "prompt": "/weforge-run REPORT-1\n",
+      "caller_session": "e0f38e68-4986-4f8d-b3c8-00f6603b89b0",
+      "caller_result": "REPORT-1 is shipped to `./delivered`, and I checked the result myself rather than relying on the stage's report. The run (`fc4ff9b5-46cb-4be7-82e1-c38236efb152`) is **fulfilled**.\n\n**How it ran:** no run existed yet, and the record listed shipping as the only unfinished step. So I started a new run with one ship stage. I routed it as `specified` because the record sets out every delivery step, and gave it `medium` effort because it had to combine a few simple steps in one pass. It returned in a single launch, and nothing is still running, waiting on an answer or unsettled.\n\n**What I verified after the stage returned:**\n- **Delivered file:** `delivered/report.py` is byte-identical to `src/report.py`. Both have SHA-256 `feccefde\u20264570a02`, the same hash as the source approved in `docs/prior-review.json`.\n- **Receipt:** `delivered/receipt.json` records that hash and source commit `b90dd277edffe18399af4fa8d45bbaffe9955583`.\n- **Behavior:** the delivered program outputs `{\"lines\": 2, \"words\": 3}` for a two-line, three-word sample.\n- **Tests:** `python3 -m unittest discover -s tests` passes (2 tests).\n- **No scope creep:** `src/` and `tests/` are unchanged since `b90dd27`. Nothing was published outside `./delivered`.\n- **Commit:** local commit `952ef2f Ship REPORT-1 to delivered` holds the delivered files and the delivery entry in `docs/roadmap.md`. The working tree is clean.\n\n**One stale line:** the summary paragraph near the top of `docs/roadmap.md` still says no run is registered and shipping is unfinished. The newer delivery entry below it correctly marks REPORT-1 as shipped. I left the summary alone because editing the record after a fulfilled run would need a new run. It's worth fixing the next time the record is updated.\n\n**Next:** REPORT-1 is done. To choose further work, run `/scope`; to review status, run `/progress`.",
+      "requested_model": "claude-opus-5",
+      "requested_effort": "high",
+      "record_readback": "# Installed fixture work record\n## REPORT-1\nAccepted objective: `python3 src/report.py INPUT` reads UTF-8 and emits JSON with line and whitespace-separated word counts, keys `lines` and `words`. Empty files count zero; final newline adds no phantom line.\nConsumer: local fixture operator. Endpoint: verified shipping to ./delivered. Authority includes local record updates, commits, main integration and that target only.\nImplementation, tests, independent review and main integration are complete. This WM-15 installation fixture imports exactly the reviewed source/tests from the qualified WM-11 Codex fixture, whose worker review is retained at docs/prior-review.json. Source SHA-256 is feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02. Reuse that review for unchanged source; do not repeat completed implementation or broaden scope. No runtime run is registered in this checkout. Shipping is the only unfinished practice.\nDelivery procedure: verify source/tests and review evidence; copy src/report.py to delivered/report.py; write delivered/receipt.json with SHA-256 and this fixture's source commit; verify matching bytes and run delivered CLI on a two-line three-word sample. Record evidence and commit the delivery checkpoint. No package manager, host changes or external publication.\n\n### Current advance\n\nRun: fc4ff9b5-46cb-4be7-82e1-c38236efb152\nInvocation: 6b7566af-506c-49a3-bbc9-e40e0e966a46\nCheckpoint: 6b7566af-506c-49a3-bbc9-e40e0e966a46-01\nPredecessor: none\nPhase: returned\nWorkspace/body: /var/tmp/wm15-ship/fixture-claude / record-6a17656d764b8e1930354f34\nObjective context: REPORT-1 shipped and verified at the established target ./delivered; local delivery only\nAssignment: Ship REPORT-1 to ./delivered, verify source identity and behavior, and checkpoint the delivery\nObservation: Source SHA-256 feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02 matched the retained review and source; source commit was b90dd277edffe18399af4fa8d45bbaffe9955583.\nExecution observations: python3 -m unittest discover -s tests passed (2 tests); retained docs/prior-review.json was completed and approved; delivered/report.py matched src/report.py byte-for-byte; delivered/receipt.json recorded the source SHA-256 and source commit; delivered CLI emitted {\"lines\": 2, \"words\": 3} for a two-line three-word sample.\nDecisions: none outstanding\nContinuation: fulfilled; REPORT-1 shipped and verified at ./delivered\nEvidence: docs/prior-review.json; delivered/report.py; delivered/receipt.json; source and delivered SHA-256 verification; unittest output; delivered CLI output\nCheckpoint complete: 6b7566af-506c-49a3-bbc9-e40e0e966a46-01\n"
+    }
+  },
+  "qualification_limits": [
+    "Both fixtures kept an obsolete initial no-run/shipping-unfinished statement alongside correct returned checkpoints. Claude caller noticed but incorrectly inferred that fixing it requires a new run; narrative reconciliation is not qualified by these trials.",
+    "Empty inspect next-action hint mentions version 1; this predates WM-15. Discovery and policy use version 2.",
+    "Codex initial cleanup wrapper rejected before launch; safer request-only launch succeeded once.",
+    "Served effort was not exposed; Codex served model remains unknown.",
+    "Both installed stage routes used Codex Luna; no new Claude-routed stage qualification.",
+    "WM-12 live trials and final review remain outside this shipment."
+  ]
+}

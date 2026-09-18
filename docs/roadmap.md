@@ -51,6 +51,13 @@ test/setup and discovery receipts. The installed documentation files are
 `improve` is explicit, and `assess` or read-only prose returns findings without
 editing assessed material. This receipt-only update requires no repin or reinstall.
 
+**Current release status, 2026-09-18:** WM-15 is shipped to both Babbie controller
+profiles at Method `dbcc92a` / Babbie `00efb65`, with operator-authorized schema-3
+routing. See the [shipping checkpoint](#wm-15-shipping-checkpoint-2026-09-18)
+and its qualification limits. WM-12’s remaining trials/review are still pending.
+Next: `$progress`. The returned implementation advance below is historical;
+subsequent direct converge and ship checkpoints own their respective outcomes.
+
 ### Current advance
 Invocation: wm15-20260917T193011Z-db7d
 Checkpoint: wm15-20260917T193011Z-db7d-04
@@ -115,9 +122,117 @@ Evidence: plans/WM-15.md; ../runtime/checks/qualification.md;
   ../runtime/checks/evidence/wm15/README.md; commits 94b9cb4..2cbdd42
 Checkpoint complete: wm15-20260917T193011Z-db7d-04
 
+## WM-15 shipping checkpoint, 2026-09-18
+
+The caller invoked `$ship WM-15`, authorizing the established Babbie consumer
+integration and delivery to both controller profiles. Source `dbcc92a` is clean,
+integrated on local and Radicle main, and contains accepted WM-15 plus the
+previously recorded partial WM-12 work. This standalone shipment does not
+complete WM-12. At entry Babbie main was `9194104`, pin `7f14e7a`; installed
+routing was schema 2 at digest `23e20868a5984dece84a9a44da6bd07ade77373b7682f79e5affab9975d35232`.
+No known conflicting writer or active runtime handle was supplied or observed;
+global writer visibility is unavailable. The prior advance returned.
+
+**Shipped and verified; standalone request fulfilled.** Integrated source checks
+passed: method package/reference validation and 330 runtime tests. Babbie
+`00efb65cea4b9d201d1fd13e622dc39d89cf7271` pins `dbcc92a`, accepted and merged
+through patch/revision `95eb05a9f253f0b15c7a39ad6f0152bf4e0637ca`. Independent
+consumer reviewer: Codex gpt-5.6-terra/medium requested, session
+`01a0b2e6-f1bd-7163-acaa-2155af7be18e`; no served-model telemetry, no blocking
+findings. Candidate and integrated Babbie checks each passed 129 tests and
+health fixtures. An earlier candidate check correctly rejected the unstaged
+gitlink mismatch (18 failures); staging the intended pin resolved that setup
+error before review or integration.
+
+`host method` placed 37 distribution files and eleven declared skills in both
+profiles from `dbcc92a`; exact bytes/modes and command target were read back.
+Repeat placement returned `changed: false`. All 932 unrelated skill/plugin
+files, six earlier distribution directories, controller image/start time and
+unit bytes matched before/after fingerprints. No rebuild, activation or restart.
+Installed schema-3 menu digest is
+`2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6`;
+configuration mode 0600 and both permission profiles are preserved. Local
+receipts are under `/var/tmp/wm15-ship`; the maintained
+[delivery evidence](evidence/WM-15-shipping.json) retains the consumer review,
+placement, file hashes/modes, preservation results, menu, check outputs,
+fresh-session responses, stage routes and durable shipping receipts. Raw event
+streams remain local; they are not needed to interpret the retained receipts.
+
+WM15-SHIP-Q1 resolved by the caller: “Please do infer from the old categories.
+The names changed, the model choices didn’t.” This explicitly authorizes the
+operator configuration migration: specified inherits mechanical execution
+(Codex gpt-5.6-luna), established inherits implementation/investigation (Codex
+gpt-5.6-terra), and open/foundational inherit conceptual design (Codex gpt-6-astra).
+Both existing permission profiles retain their exact key/value pairs. The old
+configuration is preserved privately. The candidate was validated against the
+integrated source before the atomic switch, then read back through the installed
+command. No model choice or permission value was changed by inference.
+
+**Fresh installed discovery.** Codex session
+`01a0b2ea-50f3-72e0-9b8b-d33cb624e48a` (gpt-5.6-terra/high requested) and
+Claude session `dd20fd14-4225-41b3-911f-e23f764856c8` (claude-opus-5/high
+requested; model exposed) each discovered all eleven skills, loaded the installed
+policy before upstream brainstorming, resolved the exact installed command and
+ran help, schema-3 menu and discovery successfully. Codex actually read the
+upstream files through the supported explicit filesystem path; Claude used native
+Skill loading. Codex used inspect help because no body was registered; Claude
+also read the empty inspection result. No Method source checkout was on their
+load path. Served effort was not exposed; Codex served model is unknown.
+
+**Fresh installed lifecycle.** Two new accepted fixtures reused byte-identical
+reviewed WM-11 report source/tests. Each fresh caller received only the named
+Run invocation, selected shipping as the remaining practice and supplied one
+`specified`/`medium` stage, resolving to Codex gpt-5.6-luna under the installed
+schema-3 menu. No stage-authoring or routing coaching was supplied.
+
+- Codex caller `01a0b2ec-1f8c-7ec2-8ad1-c3bf3b40c4f9`, run
+  `1f4af816-0319-4199-8d81-7e85ab49cff7`, invocation
+  `fd595792-310c-40bb-b056-86e6385771aa`, delivery commit `28d4446`.
+- Claude caller `e0f38e68-4986-4f8d-b3c8-00f6603b89b0`, run
+  `fc4ff9b5-46cb-4be7-82e1-c38236efb152`, invocation
+  `6b7566af-506c-49a3-bbc9-e40e0e966a46`, delivery commit `952ef2f`.
+
+Both returned `fulfilled` through the bridge and their callers waited for and
+assessed durable receipts. Independent readback confirmed no barriers/pending
+answers, clean Git, source commit `b90dd277edffe18399af4fa8d45bbaffe9955583`,
+source and delivered SHA-256
+`feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02`, two passing
+tests and delivered CLI output `{"lines": 2, "words": 3}`. Reuse of WM-11
+lifecycle regression coverage and WM-15 routing/capability/source trial evidence
+is bound to the installed bytes through distribution readback; these new trials
+separately establish installed discovery, remaining-practice selection and
+shipping through schema-3 routes.
+
+**Qualification limits.** These bounded trials do not claim perfect methodology
+compliance. Both fixture records retain a stale initial “shipping unfinished/no
+run” sentence alongside their correct returned checkpoints; Claude reported it but
+incorrectly inferred that correcting it would require a new run. Their target
+and durable receipt checks pass, but complete narrative reconciliation is not
+qualified by these trials. The empty `inspect` next-action hint still says
+“version 1 request” (present at the prior release too); discovery and the installed
+policy correctly use version 2. These are recorded follow-up defects, not failed
+target readbacks or authority to expand this release into unrelated runtime
+repairs. Codex’s initial shell wrapper containing temporary-directory deletion
+was rejected before launch; the caller removed that cleanup and the single stage
+then ran successfully. Initial readback scripting assumed the receipt hash key
+was `sha256`; Codex used the equally valid `source_sha256`, and direct inspection
+and corrected readback verified its actual receipt without changing the target.
+WM-15’s retained tier-boundary and served-effort telemetry limits remain. Both
+installed stage routes were Codex; this is no new Claude-stage qualification or
+proof of WM-12’s unfinished end-to-end methodology outcome.
+
+**Cleanup:** the consumer worktree is clean and integrated. Git refused ordinary
+worktree removal because it contains a submodule; its initialized checkout and
+branch were retained after restoring the deinitialized submodule. No forced
+cleanup was used. The active Method worktree and unrelated worktrees are preserved.
+
+**Next action:** `$progress`. No shipment blocker remains.
+
 ## WM-15 converge checkpoint, 2026-09-18
 
-Stage: **integrated into `main` at `8e8f86c` through patch `f54ebaf`; not delivered.**
+Historical stage at converge return: **integrated into `main` at `8e8f86c`
+through patch `f54ebaf`; not yet delivered.** The shipping checkpoint above owns
+current delivery state.
 Bare `/converge WM-15` was invoked directly, which sets this contribution's
 endpoint to verified integration: merge, local Radicle publication, merge
 readback and cleanup of safely integrated owned work. It grants no delivery
@@ -669,7 +784,7 @@ before implementation touching those shared contracts.
 | WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10 routing; reconcile WM-11 stage/coordination contracts | Tasks 1–2 implemented; Task 3 requests amended; execute after WM-15; live trials and final review pending | [WM-12 plan](plans/WM-12.md); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
-| WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated into `main` at `8e8f86c` through patch `f54ebaf`, 330 runtime tests on the integrated target; not delivered; installed runtime and config stay a matched pre-WM-15 pair until delivery migrates both | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
+| WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
 
 The original selection put WM-12 first because preparation and stronger assessment
 establish the intended work discipline using existing backends. Provider expansion alone cannot

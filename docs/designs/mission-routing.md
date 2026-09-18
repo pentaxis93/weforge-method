@@ -2,9 +2,12 @@
 
 Design decisions accepted in brainstorming, 2026-09-17. Scope self-review checked
 the written synthesis against those recorded decisions; no independent reader
-review or model qualification is claimed. This revises the category design in [model routing](model-routing.md);
-the existing executable and installed routing contract remains unchanged.
-The [roadmap](../roadmap.md) owns implementation selection and progress.
+review or model qualification is claimed. This supersedes the category design in
+[model routing](model-routing.md), which is retained as historical evidence.
+WM-15 implemented these decisions in source; the installed placement still runs
+the superseded schema-2 contract until delivery migrates configuration and
+runtime together. The [roadmap](../roadmap.md) owns implementation selection,
+progress and delivery state.
 
 ## Purpose
 

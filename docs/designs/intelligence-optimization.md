@@ -1,10 +1,12 @@
 # Economical execution with strong design judgment
 
 Routing amendment, 2026-09-17: [mission routing](mission-routing.md) records the
-accepted successor direction, pending written review. Required assessment quality
-does not prescribe the strongest model. Selection uses decision latitude and
-independent effort; historical category-reporting requirements need reconciliation
-during scope. Existing quality criteria remain.
+accepted successor direction, implemented by WM-15 and being integrated now.
+Required assessment quality does not prescribe the strongest model. Selection
+uses decision latitude and independent effort; the historical category-reporting
+requirements below were reconciled in scope and stay with deferred WM-13, which
+must never reclassify legacy category records as tiers. Existing quality criteria
+remain.
 
 Status: accepted architectural design, 2026-09-17. The caller accepted the
 responsibilities, boundaries and their placement in the WeForge tool system.

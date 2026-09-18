@@ -1,16 +1,21 @@
 # Subagent model routing
 
-Status: current routing contract, amended by accepted [WM-11](../plans/WM-11.md)
-on 2026-09-17. [WM-10](../plans/WM-10.md) retains historical implementation and
-qualification evidence for its routing foundation. WM-11 extends that foundation
-with shared stage routing and backend permission profiles and removes work caps;
-this document does not claim those amendments are tested, qualified or delivered.
-The [roadmap](../roadmap.md) owns current state and delivery evidence.
+Status: **superseded design, retained as historical evidence.** This document
+records the category routing contract designed by [WM-10](../plans/WM-10.md) and
+amended by accepted [WM-11](../plans/WM-11.md) on 2026-09-17. WM-15 replaced it
+with decision-latitude tiers and independently selected effort, following the
+[mission-routing design](mission-routing.md). Every present-tense statement below
+describes that superseded contract, not current behavior: a fresh dispatch or
+stage that selects a category is now refused.
 
-The [mission-routing design](mission-routing.md) records the accepted successor
-direction, pending written review and implementation selection. It replaces task
-categories with decision-latitude tiers and independent effort; this document
-continues to describe the existing routing contract until that revision is implemented.
+For the current contract read
+[configured routing](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md).
+This document still matters for two reasons. The installed placement remains on
+the schema-2 configuration described here until delivery migrates it with the
+runtime, and the runtime still validates retained schema-2 category evidence from
+runs made under this contract, which is why that evidence must stay readable on
+its own terms. The [roadmap](../roadmap.md) owns current state and delivery
+evidence.
 
 ## Purpose
 

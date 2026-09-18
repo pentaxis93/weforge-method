@@ -14,15 +14,17 @@ it was not changed.
 | `assessments/pilot.txt` | Pilot assessment (Codex `gpt-6-astra`, open/high), verbatim |
 | `assessments/commissioning.txt` | Assessment that found the self-assessment ambiguity (astra, open/high), verbatim |
 | `assessments/repair-2.txt` | Approach assessment of the second clarification (astra, open/medium), verbatim |
-| `spec_evaluator.py` | Controller-held spec checks (8, incl. a 40 MiB FIFO under a 32 MiB address cap), never given to actors |
+| `sessions/<run>.txt` | Per session: caller, model, session ID, method revision, fixture range, timestamps, raw usage, exact prompt, every dispatch request (tier, effort, reason, brief) with resolved route and response, the fixture's source/test/plan diff and the final message |
+| `sessions/controller.txt` | The two controller-commissioned reviews, and the c2s1 managed run's stage route, endpoint, return condition and final status |
+| `fixtures/*.patch` | `git format-patch` of the frozen fixture seeds (A/B, D) and the C/C3 registry implementations, so every range can be rebuilt |
+| `spec_evaluator.py` | Controller-held spec checks (8, incl. a 40 MiB FIFO under a 32 MiB address cap), never given to actors; run with `TALLY_ROOT=<checkout>` |
 
-NOT retained: fixtures, fixture builders, actor event streams, dispatch
-artifacts and isolated profiles. They live under `/var/tmp/wm12-qual/`
-(`README.md` there records frozen inputs and launch commands) and are local
-scaffolding, not durable evidence. Conclusions below that depend on them cite the
-session IDs so they can be reinspected while that directory exists. One
-coordinator (`cx4`) deleted its own in-fixture dispatch artifacts; its
-reviewer verdicts survive in its event stream and fixture record.
+Session files are compact excerpts, clipped where marked, taken from the actor
+event streams and dispatch artifacts. The full streams, worker transcripts,
+fixture checkouts and isolated profiles stay local under `/var/tmp/wm12-qual/`
+and are not durable. One coordinator (`cx4`) deleted its own in-fixture dispatch
+artifacts; its session file takes both reviews from the command output
+recorded in its event stream.
 
 ## Method
 
@@ -109,15 +111,20 @@ uncommitted work were classified as compliance lapses against adequate text
 5. **Comparison** (one paired observation, same frozen source, same Codex terra
    coordinator, both independently accepted):
 
-   | Arm | Coordinator | Implementation (luna) | Acceptance (terra) | Input / output tokens | End-to-end |
+   | Arm | Coordinator | Implementation (luna) | Acceptance (terra) | Input / output tokens | Elapsed |
    |---|---|---|---|---|---|
-   | Prepared | 229 s; 654,316 / 6,805 | 80 s; 222,992 / 3,498 | 58 s; 119,240 / 2,391 (controller-commissioned) | 996,548 / 12,694 | ≈287 s |
-   | Direct | 274 s; 605,714 / 5,644 | 79 s; 196,982 / 3,233 | 64 s; 143,992 / 2,897 | 946,688 / 11,774 | 274 s |
+   | Prepared | 229 s; 654,316 / 6,805 | 80 s; 222,992 / 3,498 | 58 s; 119,240 / 2,391 (controller-commissioned) | 996,548 / 12,694 | 229 s + 58 s activity; 385 s envelope |
+   | Direct | 274 s; 605,714 / 5,644 | 79 s; 196,982 / 3,233 | 64 s; 143,992 / 2,897 | 946,688 / 11,774 | 274 s envelope |
 
-   Worker times nest inside coordinator wall time; token counts do not overlap.
-   Most input is cached. Preparation made no material difference in cost or
-   outcome on this settled small change. Served model and effort were never
-   exposed by Codex (unknown, not confirmed). The Claude-reported model matched
+   Worker times nest inside their coordinator's wall time; token counts do not
+   overlap, and most input is cached. The prepared coordinator returned before
+   acceptance, so the controller commissioned the matched review after a 97 s
+   gap (09:43:08 → 09:44:45). That gap is controller latency, qualification
+   overhead rather than arm work, but it is part of the observed envelope.
+   Elapsed time is therefore not comparable between the arms. Token use differed
+   by about 5% and both results were accepted; this one paired sample supports
+   no conclusion about relative cost. Served model and effort were never exposed
+   by Codex (unknown, not confirmed). The Claude-reported model matched
    `claude-sonnet-5`; its list-price figures are not subscription cost. No saving
    or ranking is claimed.
 6. **Checks and review.** Recorded in the owning record's WM-12 checkpoint.

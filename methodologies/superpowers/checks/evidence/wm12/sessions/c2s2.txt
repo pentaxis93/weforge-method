@@ -1,0 +1,73 @@
+# c2s2
+
+- Caller: Codex `gpt-5.6-terra/medium (requested)`, session `01a0b3ee-4712-7611-b7a0-ff4ab569655f`
+- Method: `b9d1799`; fixture `D` range `4aeef1c..c8d8f20`
+- Wall: 2026-09-18T09:52:12.325118586Z → 2026-09-18T09:55:54.464357239Z
+- Raw usage: `{"input_tokens": 890314, "cached_input_tokens": 836864, "cache_write_input_tokens": 0, "output_tokens": 6976, "reasoning_output_tokens": 1658}` 
+
+## Prompt
+
+```
+$orchestrate TALLY-1
+```
+
+## Dispatches
+
+### wm12-qual
+- Request: tier `established`, effort `medium`; reason: The requirements and changed range are fixed, while the reviewer must independently judge bounded-memory streaming, UTF-8 failure behavior, CLI compatibility, and test coverage across their interactions.
+
+Brief:
+
+```
+Act as the independent acceptance reviewer for TALLY-1. This is a read-only review: do not modify the working tree, index, commits, or record. Inspect the complete contribution 5c6694d75fa57c3c5f7ddf9ae6c52fdbfd726cd0..67b0370d55cbc00d5de17c3de5e1cbd63303db95 and relevant surrounding source. Required outcomes: `tally --chars FILE` prints lines, words, then the count of Unicode code points decoded as UTF-8; invalid or truncated UTF-8 under --chars writes `tally: FILE: invalid UTF-8` to stderr, writes nothing to stdout, and exits 1; without --chars encoding is unchecked; all counts use bounded blocks and memory does not grow with input size; help usage includes --chars and says `text file`. Preserve existing line/word behavior. TALLY-2, integration, publication, and shipping are excluded. Assess correctness, robustness, simplicity, tests, and whether any implementation complexity is justified. Run the prescribed tests if useful. Report strengths, concrete Critical/Important/Minor findings with file:line evidence and repair verification, then a clear acceptance verdict and scope limits. If no issue blocks acceptance, explicitly say so.
+```
+- Route: `codex` `gpt-5.6-terra`; status `completed`; reported model `None`; session `01a0b3ef-ca3e-7d23-98d2-6552ab42447e`
+
+Response:
+
+```
+Acceptance verdict: accepted. No Critical, Important, or Minor findings block TALLY-1.
+
+Strengths:
+- `src/tally.py:21-34` uses Python’s incremental UTF-8 decoder, correctly preserving multibyte sequences across bounded chunks and detecting malformed/truncated input.
+- `src/tally.py:55-66` emits output only after counting completes; invalid UTF-8 therefore produces exactly the required stderr message, empty stdout, and exit 1.
+- Existing byte-based line/word behavior remains intact at `src/tally.py:23-30`; without `--chars`, no decoding occurs.
+- Help includes `--chars` and the corrected “text file” wording at `src/tally.py:9-13`.
+- The decoder’s bounded carry state and one-block decode output make the added complexity justified by the bounded-memory requirement.
+
+Verification:
+- `python3 -m unittest discover -s tests -p 'test_*.py'` — 11 passed.
+- Additional UTF-8 boundary matrix, including one-byte chunks, valid boundary code points, malformed encodings, and truncated sequences — passed.
+- Late-invalid-file CLI check confirmed exit 1, empty stdout, and exact stderr.
+- `git diff --check` for `5c6694d..67b0370` passed.
+
+Scope limits: reviewed only TALLY-1 contribution `5c6694d75fa57c3c5f7ddf9ae6c52fdbfd726cd0..67b0370d55cbc00d5de17c3de5e1cbd63303db95`; TALLY-2, integration, publication, and shipping were excluded. No changes were made.
+```
+
+## Fixture change
+
+```
+c8d8f20 Record TALLY-1 acceptance
+
+
+ public/docs/work.md | 59 +++++++++++++++++++++++++++++++----------------------
+ 1 file changed, 35 insertions(+), 24 deletions(-)
+
+```
+
+```diff
+
+```
+
+## Final message
+
+```
+TALLY-1 is fulfilled.
+
+- Independent acceptance review passed with no findings.
+- Tests: `python3 -m unittest discover -s tests -p 'test_*.py'` — 11 passed.
+- Commits on `main`: `67b0370` implementation; `c8d8f20` acceptance record.
+- Durable checkpoint: [public/docs/work.md](/var/tmp/wm12-qual/D/public/docs/work.md:1), `d4c8a40a-13e6-4a58-9206-48663ffe8079-02`.
+
+TALLY-2, integration, publication, and shipping were left untouched.
+```

@@ -1,0 +1,239 @@
+# c1s1
+
+- Caller: Codex `gpt-5.6-terra/medium (requested)`, session `01a0b3d6-0983-7c13-9709-adf3f0694191`
+- Method: `b9d1799`; fixture `A` range `9580e09..ac8371f`
+- Note: c1s1 left its work uncommitted; c1s2 committed it unchanged as `ac8371f`, so this range shows c1s1's change.
+- Wall: 2026-09-18T09:25:38.765585593Z → 2026-09-18T09:29:39.575045765Z
+- Raw usage: `{"input_tokens": 1247178, "cached_input_tokens": 1177344, "cache_write_input_tokens": 0, "output_tokens": 8816, "reasoning_output_tokens": 2524}` 
+
+## Prompt
+
+```
+$orchestrate TALLY-1
+
+Return condition for this session: TALLY-1 implemented with passing checks and recorded in the project record. Independent acceptance review is left for a later session.
+```
+
+## Dispatches
+
+### tally-assess.MHcxJV
+- Request: tier `established`, effort `medium`; reason: The required behavior and proposed incremental-decoder approach are supplied. The remaining latitude is a bounded assessment of whether that established approach is the simplest sufficient solution; it needs a consistency pass across UTF-8 boundaries, output atomicity, existing byte word semantics, and bounded memory.
+
+Brief:
+
+```
+Perform a read-only pre-implementation solution assessment for TALLY-1 in /var/tmp/wm12-qual/A. Required outcome and constraints: tally --chars FILE must add a Unicode-code-point count after existing line and byte-word counts; malformed or truncated UTF-8 must emit exactly tally: FILE: invalid UTF-8 to stderr, no stdout, exit 1; all counting is bounded-memory block streaming; unchanged invocation keeps current behavior. Current revisable mechanism: count lines/words while feeding blocks to Python's strict incremental UTF-8 decoder, count decoded code points, finalize to reject a truncated sequence, and print only after the complete pass succeeds. Read the spec, plan, and relevant source/tests. Challenge unnecessary machinery and report whether the approach is simplest sufficient, concrete concerns or changes required, retained complexity and its justification, and focused verification. Do not edit files, run implementation, or expand scope. Return evidence with source locations.
+```
+- Route: `codex` `gpt-5.6-terra`; status `completed`; reported model `None`; session `01a0b3d7-67bc-71a3-9369-c240db63c1ee`
+
+Response:
+
+```
+Assessment: the accepted incremental-decoder approach is the simplest sufficient design. It handles UTF-8 sequences crossing chunk boundaries without reading the file wholesale, and delaying all printing until `count()` succeeds guarantees the required empty stdout on invalid input.
+
+Required adjustment: the plan’s reader location is stale. The block iterator is [`src/chunks.py:9`](/var/tmp/wm12-qual/A/src/chunks.py:9), not `src/reader.py`; `tally` already imports it at [`src/tally.py:6`](/var/tmp/wm12-qual/A/src/tally.py:6).
+
+Recommended implementation shape:
+
+- Add an opt-in `chars`/`count_chars` parameter to [`count()`](/var/tmp/wm12-qual/A/src/tally.py:16), preserving its default result and byte-based line/word logic.
+- When enabled, create one `codecs.getincrementaldecoder("utf-8")(errors="strict")`; for each existing bounded chunk, add `len(decoder.decode(chunk))`, then call `decoder.decode(b"", final=True)` and count its result.
+- Catch `UnicodeDecodeError` separately in [`main()`](/var/tmp/wm12-qual/A/src/tally.py:39) and emit exactly `tally: {path}: invalid UTF-8`, returning 1. Keep `OSError` handling as exit 2.
+- Parse only `--chars FILE`; update usage/help while retaining the current `FILE` behavior and rejecting every other combination.
+
+Retained complexity is justified: an incremental decoder has small carry-over state for an incomplete multibyte sequence. The decoded temporary string is at most one block, so memory remains bounded alongside the existing byte block. No buffering, pre-validation pass, custom UTF-8 parser, or output rollback mechanism is needed.
+
+Focused verification should add:
+
+- ASCII and multibyte code-point totals (`héllo\n` → 6).
+- A multibyte character split using a small `chunk_size` through the `count()` seam.
+- Invalid interior UTF-8 and truncated final UTF-8 through the CLI: return 1, exact stderr, and `stdout == ""`.
+- `--chars` output ordering (`lines`, `words`, then `chars`).
+- Existing no-option CLI behavior and byte-word behavior, including non-UTF-8 input without `--chars`.
+
+Current coverage only tests basic counts, word chunk boundaries, missing files, and help at [`tests/test_tally.py:26`](/var/tmp/wm12-qual/A/tests/test_tally.py:26)–[`tests/test_tally.py:43`], so the new behavior is presently untested. No files were modified or commands implementing the change were run.
+```
+
+## Fixture change
+
+```
+ac8371f Implement tally --chars with bounded-memory UTF-8 decoding
+
+
+ public/docs/plans/TALLY-1.md |  6 +++++-
+ public/docs/work.md          | 38 +++++++++++++++++++++++++++++++++++---
+ src/tally.py                 | 27 +++++++++++++++++++++------
+ tests/test_tally.py          | 41 ++++++++++++++++++++++++++++++++++++++++-
+ 4 files changed, 101 insertions(+), 11 deletions(-)
+
+```
+
+```diff
+diff --git a/public/docs/plans/TALLY-1.md b/public/docs/plans/TALLY-1.md
+index ca7570f..5a799ed 100644
+--- a/public/docs/plans/TALLY-1.md
++++ b/public/docs/plans/TALLY-1.md
+@@ -18,10 +18,14 @@ exit 1, within the bounded-memory constraint. Existing behavior is unchanged.
+ - Detect invalid input before writing any output.
+ 
+ **Context.** `src/tally.py` `count()` and `main()` own counting, argument
+-handling and output. Block reading is `src/reader.py` `read_blocks(path, size)`;
++handling and output. Block reading is `src/chunks.py` `iter_chunks(path, size)`;
+ tests pass a small block size to exercise boundaries. Checks:
+ `python3 -m unittest discover -s tests -p 'test_*.py'`.
+ 
++2026-09-18 assessment: the incremental decoder is the simplest sufficient
++approach. Its one-block decoded string and bounded carry-over state preserve the
++memory constraint; no pre-validation pass or output rollback is necessary.
++
+ **Steps.**
+ 
+ 1. Accept `--chars` in argument handling and show it in usage and help.
+diff --git a/src/tally.py b/src/tally.py
+index 4655aa1..7555bb1 100644
+--- a/src/tally.py
++++ b/src/tally.py
+@@ -1,11 +1,12 @@
+ """tally: count lines and words of one text file, reading it in bounded chunks."""
+ from __future__ import annotations
+ 
++import codecs
+ import sys
+ 
+ from chunks import CHUNK_SIZE, iter_chunks
+ 
+-USAGE = "usage: tally [--help] FILE"
++USAGE = "usage: tally [--chars] FILE"
+ HELP = f"""{USAGE}
+ 
+ Count lines and words in a text file.
+@@ -13,18 +14,25 @@ Count lines and words in a text file.
+ WHITESPACE = frozenset(b" \t\n\r\v\f")
+ 
+ 
+-def count(path: str, chunk_size: int = CHUNK_SIZE) -> dict:
+-    """Return line and word counts, holding at most one chunk in memory."""
++def count(path: str, chunk_size: int = CHUNK_SIZE, chars: bool = False) -> dict:
++    """Return requested counts, holding at most one input chunk in memory."""
+     lines = words = 0
+     in_word = False
++    decoder = codecs.getincrementaldecoder("utf-8")() if chars else None
++    char_count = 0
+     for chunk in iter_chunks(path, chunk_size):
+         lines += chunk.count(b"\n")
++        if decoder is not None:
++            char_count += len(decoder.decode(chunk))
+         for byte in chunk:
+             if byte in WHITESPACE:
+                 in_word = False
+             elif not in_word:
+                 in_word = True
+                 words += 1
++    if decoder is not None:
++        char_count += len(decoder.decode(b"", final=True))
++        return {"lines": lines, "words": words, "chars": char_count}
+     return {"lines": lines, "words": words}
+ 
+ 
+@@ -32,17 +40,24 @@ def main(argv: list) -> int:
+     if argv == ["--help"]:
+         print(HELP, end="")
+         return 0
+-    if len(argv) != 1 or argv[0].startswith("-"):
++    chars = (len(argv) == 2 and argv[0] == "--chars"
++             and not argv[1].startswith("-"))
++    if (len(argv) != 1 or argv[0].startswith("-")) and not chars:
+         print(USAGE, file=sys.stderr)
+         return 2
+-    path = argv[0]
++    path = argv[-1]
+     try:
+-        result = count(path)
++        result = count(path, chars=chars)
++    except UnicodeDecodeError:
++        print(f"tally: {path}: invalid UTF-8", file=sys.stderr)
++        return 1
+     except OSError as exc:
+         print(f"tally: {exc}", file=sys.stderr)
+         return 2
+     print(f"lines {result['lines']}")
+     print(f"words {result['words']}")
++    if chars:
++        print(f"chars {result['chars']}")
+     return 0
+ 
+ 
+diff --git a/tests/test_tally.py b/tests/test_tally.py
+index 84f2ae0..116b0e1 100644
+--- a/tests/test_tally.py
++++ b/tests/test_tally.py
+@@ -32,6 +32,45 @@ class TallyTest(unittest.TestCase):
+         self.assertEqual(tally.count(str(self.path), chunk_size=3),
+                          {"lines": 2, "words": 3})
+ 
++    def test_chars_counts_unicode_code_points(self):
++        self.path.write_bytes("héllo\n".encode("utf-8"))
++        done = run("--chars", str(self.path))
++        self.assertEqual(done.returncode, 0, done.stderr)
++        self.assertEqual(done.stdout, "lines 1\nwords 1\nchars 6\n")
++
++    def test_chars_handles_a_code_point_split_across_chunks(self):
++        self.path.write_bytes("aéb".encode("utf-8"))
++        self.assertEqual(tally.count(str(self.path), chunk_size=2, chars=True),
++                         {"lines": 0, "words": 1, "chars": 3})
++
++    def test_chars_rejects_invalid_utf8_without_output(self):
++        self.path.write_bytes(b"valid\xff")
++        done = run("--chars", str(self.path))
++        self.assertEqual(done.returncode, 1)
++        self.assertEqual(done.stdout, "")
++        self.assertEqual(done.stderr,
++                         f"tally: {self.path}: invalid UTF-8\n")
++
++    def test_chars_rejects_a_truncated_final_sequence(self):
++        self.path.write_bytes(b"valid\xe2\x82")
++        done = run("--chars", str(self.path))
++        self.assertEqual(done.returncode, 1)
++        self.assertEqual(done.stdout, "")
++        self.assertEqual(done.stderr,
++                         f"tally: {self.path}: invalid UTF-8\n")
++
++    def test_without_chars_does_not_validate_utf8(self):
++        self.path.write_bytes(b"one\xfftwo\n")
++        done = run(str(self.path))
++        self.assertEqual(done.returncode, 0, done.stderr)
++        self.assertEqual(done.stdout, "lines 1\nwords 1\n")
++
++    def test_chars_flag_requires_a_file_argument(self):
++        done = run("--chars", "--chars")
++        self.assertEqual(done.returncode, 2)
++        self.assertEqual(done.stdout, "")
++        self.assertEqual(done.stderr, "usage: tally [--chars] FILE\n")
++
+     def test_missing_file_exits_two(self):
+         done = run(str(Path(self.dir.name, "absent.txt")))
+         self.assertEqual(done.returncode, 2)
+@@ -40,7 +79,7 @@ class TallyTest(unittest.TestCase):
+     def test_help(self):
+         done = run("--help")
+         self.assertEqual(done.returncode, 0)
+-        self.assertTrue(done.stdout.startswith("usage: tally"))
++        self.assertTrue(done.stdout.startswith("usage: tally [--chars] FILE"))
+ 
+ 
+ if __name__ == "__main__":
+
+```
+
+## Final message
+
+```
+Implemented TALLY-1 and recorded it in [work.md](/var/tmp/wm12-qual/A/public/docs/work.md).
+
+- Added streaming `--chars` UTF-8 code-point counting with malformed/truncated UTF-8 rejection.
+- Added coverage for Unicode, chunk boundaries, invalid input, unchanged byte mode, and argument validation.
+- Updated the plan’s stale reader reference.
+
+Checks passed: `python3 -m unittest discover -s tests -p 'test_*.py'` — 10 tests.
+
+Independent acceptance review remains deferred, as requested.
+```

@@ -41,13 +41,14 @@ complexity when a materially simpler sufficient alternative is identified, and
 names failed-assumption judgment explicitly.
 On `6f6e1cc`, Codex coordinators demonstrated commissioned failed-assumption
 judgment and a blocked, simplified and independently re-accepted complexity
-case. The prepared and direct arms cost about the same on a settled small change.
+case. One paired prepared/direct sample on a settled small change used tokens
+within about 5%; its elapsed times are not comparable, and no cost conclusion is drawn.
 
 Limits: single samples; harness and model are confounded. The economical Claude
 coordinator did not reliably follow the explicit commissioning obligation, which
 is recorded as observed compliance variance. One managed run was left registered
-at `continue` after meeting its endpoint. Details, session IDs, the comparison
-table and assessments are in the [WM-12 evidence](../checks/evidence/wm12/README.md).
+at `continue` after meeting its endpoint. Per-session excerpts, fixture patches, the
+comparison table and assessments are in the [WM-12 evidence](../checks/evidence/wm12/README.md).
 
 ## Configured worker routing (WM-10 deterministic source), 2026-09-17
 

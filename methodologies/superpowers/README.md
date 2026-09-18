@@ -178,13 +178,18 @@ with its prerequisite, without writing files or starting work. `/reshape` /
 [policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
 
 The invoking model coordinates and may work directly when delegation is not
-needed. For delegated work, read the operator's menu and select by the task's
-principal purpose, then dispatch the label through the shared interface; do not
-choose a native/vendor launcher or supply a separate model. The installed
+needed. For delegated work, read the operator's menu, then make two independent
+selections about the prepared mission: the decision latitude it still leaves
+(`specified`, `established`, `open` or `foundational`) and the reasoning depth
+it needs (`low`, `medium`, `high` or `xhigh`). Dispatch both through the shared
+interface with the brief and the rationale for each; do not choose a
+native/vendor launcher or supply a separate model. The installed
 [configured-routing reference](skills/weforge-superpowers/references/routing.md)
 documents configuration, examples, request/result JSON, required skills,
-standalone and managed usage, and recovery. Its initial taxonomy is editable
-sample operator data, not method defaults. Supplied permissions and authority
+standalone and managed usage, and recovery. Both vocabularies are fixed by the
+method, so a skill never names a model; what the operator owns and edits is
+which harness and model each tier resolves to and the permission profile each
+harness runs under. Supplied permissions and authority
 remain controlling, and no unavailable route is silently substituted. Host
 access and runtime limitations belong to the consumer.
 

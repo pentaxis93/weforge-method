@@ -78,7 +78,9 @@ Observation: base `94b9cb4`; head `1b97a10` before this checkpoint's own commit,
   Controller-verified independently at each head, not taken from worker reports: the runtime
   suite went 301 to 330 tests, passing; `methodologies/superpowers/checks/check.py` unchanged
   at 10 skill definitions, 110 local links, seven policy payloads, Codex resolver checks and
-  16 runtime distribution files; `git diff --check` clean. Pre-existing uncommitted edits to
+  16 runtime distribution files; `git diff --check` clean, but see the correction in the
+  converge checkpoint: it was run before the evidence commits and was not clean over them.
+  Pre-existing uncommitted edits to
   both designs are retained untouched; the WM-15 plan is now reconciled and committed.
 Execution observations: this invocation only; no runtime run was started. Fifteen standalone
   dispatches settled, all exit 0 with no harness errors. Live two-axis evidence: holding
@@ -103,13 +105,126 @@ Decisions: none outstanding. Q-WM15-CLAUDE-CALLER was resolved by the caller. Op
   mechanism the plan permitted was not built because no supported model needed a different
   spelling; the third round-three tier boundary was recorded rather than repaired after three
   documentation passes.
-Continuation: fulfilled for this invocation's implementation endpoint. Next action
-  `/converge WM-15` (Codex `$converge WM-15`) for review-to-integration. Implementation
-  establishes neither integration nor delivery, and no Babbie change was made or tested.
-  WM-12's remaining live trials and final review follow, using the settled routing interface.
+Continuation: fulfilled for this invocation's implementation endpoint. Its next action,
+  `/converge WM-15`, was taken on 2026-09-18; the
+  [converge checkpoint](#wm-15-converge-checkpoint-2026-09-18) below owns state from there.
+  Implementation established neither integration nor delivery, and no Babbie change was
+  made or tested. WM-12's remaining live trials and final review still follow, using the
+  settled routing interface.
 Evidence: plans/WM-15.md; ../runtime/checks/qualification.md;
   ../runtime/checks/evidence/wm15/README.md; commits 94b9cb4..2cbdd42
 Checkpoint complete: wm15-20260917T193011Z-db7d-04
+
+## WM-15 converge checkpoint, 2026-09-18
+
+Stage: **reviewed and prepared; integration pending in this same invocation.**
+Bare `/converge WM-15` was invoked directly, which sets this contribution's
+endpoint to verified integration: merge, local Radicle publication, merge
+readback and cleanup of safely integrated owned work. It grants no delivery
+authority, and the installed placement and operator configuration are untouched.
+
+**Contribution and target.** Branch `intelligence-optimization`, complete range
+`e8ba0b6..21be0c0`. It carries more than WM-15: the intelligence-optimization and
+mission-routing designs, the WM-12 selection and plan, WM-12 Tasks 1 and 2
+(`cb07d6d`, `78ec528`), and then WM-15's nine implementation commits. WM-15 is
+built on Tasks 1–2, so integrating it integrates them; they are judged here as
+integrated work, not as a finished WM-12. WM-12's Task 3 live trials and final
+review remain outstanding and are not claimed.
+
+**The target had moved.** The implementation checkpoint recorded `main` at
+`e8ba0b6`; it was `4513e2e` (also `rad/main`) when this converge began, carrying
+the DOC-1 documentation-skill repair and its delivery receipt through merged
+patch `fb0059d`. `da6414e` merges that target in, so the reviewed and published
+result is the combined one. The single conflict was the roadmap's insertion
+point, where both sides had appended to the DOC-1 pointer block; main's repair
+and delivery paragraphs stay with that block and this branch's checkpoints follow.
+`methodologies/superpowers/README.md` and `reshape/SKILL.md` merged without
+conflict, and the review was asked to judge whether they are actually coherent
+rather than merely conflict-free. It found that they are.
+
+**Preparation.** `/reshape` preserved the published-equivalent history rather
+than rewriting it. Six WM-15 commits carry subject-only messages, but that
+matches repository convention — main's own reviewed `4513e2e`, `7f14e7a`,
+`e8ba0b6`, `de70c2c` and `5404cdc` are subject-only — and rewriting would change
+SHAs that retained verbatim assessor rationales cite (`review.md` cites
+`94b9cb4..93ad577`; `review2.md` cites `93ad577..HEAD` and `dc9fa64`), which is
+the inspectability that WM-15 acceptance condition 3 rests on. `37c38e5` repairs
+the methodology overview, which still told a delegating caller to "select by the
+task's principal purpose, then dispatch the label" and called the taxonomy
+editable operator data; both describe the contract WM-15 replaced.
+
+**Review coverage.** WM-15's own `94b9cb4..2cbdd42` keeps its four assessment
+passes and was not re-reviewed. Everything else in the range was uncovered: WM-12
+Task 1 had only a supplied report, Task 2 had never been independently reviewed,
+the design and planning prose had author self-review only, and the target merge
+and preparation repair were new. Three review rounds were dispatched through the
+configured routing interface at tier `established` — review is a known practice
+applied to a concrete delta, and assessor status supplies no privileged tier —
+resolving to codex `gpt-5.6-terra` under the operator's supplied ladder
+(`config_sha256` `2cca0da2...`, never the installed configuration). Round one used
+effort `high` for the full uncovered delta; rounds two and three used `medium` for
+bounded confirmations. All three settled at exit 0.
+
+**Findings and repairs.** Round one returned do-not-accept with two blocking
+findings, both verified in source before acting.
+
+The first was that `git diff --check` failed over the actual merge range, 22
+trailing-whitespace reports in two retained caller rationales, while the record
+claimed it clean. The claim was made over a range that predated those files. The
+reported lines are Markdown hard line breaks inside verbatim worker output, and
+the evidence index records a SHA-256 for every retained file, so editing them
+would have destroyed the byte-exactness the trials depend on. `769ffa6` exempts
+`runtime/checks/evidence/**` from whitespace checking instead and says why in the
+file; all 63 indexed digests still verify and the range check now exits 0. The
+two overstated claims in the implementation checkpoint above are corrected in
+place.
+
+The second was that the maintained design documents still presented the
+superseded category contract as current, so a reader could build a fresh
+category request that the runtime now refuses. `6f2452f` marked
+`model-routing.md` superseded and corrected the stale "pending" statements in
+`mission-routing.md` and the intelligence design. Round two judged that
+insufficient: a reader entering at an operative section still read present-tense
+category instructions. `e0eefc8` put the historical qualifier and a pointer to
+the current routing reference at the head of each operative section, leaving the
+body intact as the record of what the contract was, and repaired the
+category-era component table rows. Round three confirmed the finding closed and
+then caught that `e0eefc8` had introduced a role default of its own, asserting
+that prepared implementation classifies as `specified` or `established` — the
+exact thing WM-15 forbids. `21be0c0` removes that assertion and the reading that
+an additional inexpensive provider is already supported; WM-14 stays deferred.
+The non-blocking finding, that "Keep the implementer" was ambiguous in
+`preparation.md`, had also been raised by the supplied Task 1 report and never
+applied; `8c65999` applies it.
+
+Judgments the reviews returned and this checkpoint keeps: WM-12's two shared
+references are a proportionate reuse of existing briefs and dispatch rather than
+new machinery; the WM-12 and WM-15 policy edits compose; WM-12's
+invoking-session distinction survives WM-15's replacement of the stage and worker
+contract; and one clearly historical design plus one current contract is the
+simpler sufficient repair, not a compatibility guide.
+
+**Verification.** On the settled head: method check passing (10 skill
+definitions, 110 local links, seven policy payload files, Codex harness package
+and resolver, 16 declared runtime distribution files); the runtime suite at 330
+tests, OK; `git diff --check 4513e2e..HEAD` and the working tree clean; all 63
+retained evidence digests verifying; and every local link in the edited design
+documents resolving. Integration checks on the actual integrated target are
+recorded with the integration receipt.
+
+**Limits.** Review round three's own corrections were verified against source by
+the controller rather than by a fourth dispatch, on the judgment that removing an
+overstatement the reviewer itself dictated does not need renewed independent
+assessment; that judgment is the controller's, not a reviewer's. No review round
+re-examined the WM-15 runtime implementation, its live trials, Babbie or any
+installed state, and the WM-15 implementation remains accepted on its retained
+review evidence. Every limit the implementation checkpoint records still stands,
+including that served effort was never observed live, that Codex exposes no
+served model, and that two-caller agreement on small mission sets establishes
+neither correctness nor generality. Integration is not delivery: the installed
+runtime placement `de70c2cc` and its matched schema-2 configuration are
+unchanged, and migrating them together remains delivery work.
+
 
 ## WM-15 implementation checkpoint, 2026-09-17
 
@@ -133,7 +248,9 @@ worker dispatch paths, closing an asymmetry with the stage path. `601c30b`,
 **Verification.** The runtime suite went 301 to 330 tests, passing on an independent
 controller run at each head. The method check is unchanged: 10 skill definitions,
 110 local links, seven policy payloads, Codex resolver checks, 16 runtime
-distribution files. `git diff --check` is clean. No new distribution file was needed.
+distribution files. `git diff --check` was reported clean here, which was true only
+of the range it was run over; the converge checkpoint records that it failed over the
+evidence commits and how that was settled. No new distribution file was needed.
 
 **Live demonstration.** Fifteen standalone dispatches settled at exit 0. Holding
 effort at `high` and varying tier resolved three different models; holding tier at

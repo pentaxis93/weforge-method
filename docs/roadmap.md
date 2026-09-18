@@ -54,17 +54,18 @@ editing assessed material. This receipt-only update requires no repin or reinsta
 **Current status, 2026-09-18:** WM-15 is shipped to both Babbie controller
 profiles at Method `dbcc92a` / Babbie `00efb65` (see the
 [shipping checkpoint](#wm-15-shipping-checkpoint-2026-09-18)). WM-12 Tasks 1–2
-are integrated and placed with it; `/orchestrate WM-12` is executing the
-[refreshed Task 3](plans/WM-12.md#task-3--qualify-decisions-and-the-coherent-result)
-under the current advance below. Integration and delivery of its results are
-later stages.
+are integrated and placed with it. WM-12 Task 3 is implemented and independently
+reviewed on branch `intelligence-optimization` at `3b0b28e`: live qualification,
+two method repairs and durable [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md),
+with limits in the current advance below. Next: `/converge WM-12` for integration;
+delivery follows.
 
 ### Current advance
 Invocation: wm12-20260918T064953Z-f3f6
-Checkpoint: wm12-20260918T064953Z-f3f6-01
-Predecessor: wm15-20260917T193011Z-db7d-04 (WM-15 implementation advance, returned;
-  its content is retained in the [WM-15 implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17))
-Phase: prepared
+Checkpoint: wm12-20260918T064953Z-f3f6-08
+Predecessor: wm12-20260918T064953Z-f3f6-07 (chain from -01, preceded by returned WM-15 advance
+  wm15-20260917T193011Z-db7d-04, retained in the [WM-15 implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17))
+Phase: returned
 Workspace/body: /var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization / weforge-method
 Objective context: accepted [intelligence-optimization design](designs/intelligence-optimization.md)
   and [mission routing design](designs/mission-routing.md); selected unit
@@ -75,32 +76,55 @@ Objective context: accepted [intelligence-optimization design](designs/intellige
   WM-12 implemented with checks and substantive independent review; it grants no
   integration, publication, installation or operator-configuration change. The
   objective endpoint, verified shipping, remains later.
-Assignment: WM-12 Task 3 (3a–3d): live methodology qualification, bounded
-  prepared/direct comparison, necessary bounded method repairs and independent final
-  review. Excludes WM-13, WM-14, unrelated runtime repair, operator configuration or
-  profile changes, Babbie changes and delivery. Return when all six conditions have
-  actual evidence and independent review, or at a decision/blocker.
-Observation: HEAD, local main and rad/main `8109193`; the scope/plan-work refresh
-  edits to this record, the WM-12 plan and the intelligence design were uncommitted
-  output of completed sessions (Codex `01a0b338-c910-…` reported task_complete
-  06:41Z) and are committed with this checkpoint. Installed Claude/Codex method
-  skills are byte-identical to `methodologies/superpowers/skills` at `8109193`;
-  installed `weforge-run` resolves to release `dbcc92a`, whose runtime source equals
-  `8109193`. Menu schema 3, digest `2cb43154…eadf6`, matches the planning read:
-  specified→codex gpt-5.6-luna, established→codex gpt-5.6-terra, open and
-  foundational→codex gpt-6-astra; profiles codex danger-full-access/never, claude
-  bypassPermissions. No trial has run.
-Execution observations: this controller session only. Two idle Codex sessions in
-  this worktree (scope and plan-work) have completed their turns; no conflicting
-  coordinator or worker handle is known; no `weforge` runtime directory exists in
-  this worktree or the common Git directory. Global writer visibility is unavailable.
-Decisions: none outstanding. Controller choice: installed skills equal the
-  candidate, so fresh actors use installed discovery instead of snapshot copies;
-  any method repair during the campaign reintroduces a fingerprinted candidate copy.
-Continuation: execute 3a — build and freeze fixtures under `/var/tmp/wm12-qual/`,
-  then pilot chain 1.
-Evidence: plans/WM-12.md
-Checkpoint complete: wm12-20260918T064953Z-f3f6-01
+Assignment: WM-12 Task 3 (3a–3d): live qualification, bounded prepared/direct
+  comparison, necessary bounded method repairs and independent final review. Excluded
+  WM-13, WM-14, runtime repair, operator configuration, Babbie and delivery. Satisfied.
+Observation: base `8109193`; head `3b0b28e` (branch `intelligence-optimization`); local main and
+  rad/main remain `8109193`, so nothing is integrated or delivered. Commits: `b9d1799` scope and
+  planning refresh; `61e256a` and `6f6e1cc` method repairs (assessment.md, orchestrate, policy):
+  assessment boundaries and failed-assumption judgment are commissioned from another actor
+  through routing, and unnecessary complexity from a revisable mechanism blocks acceptance when
+  a materially simpler sufficient alternative is identified; `a7d23e3`..`3b0b28e` recipe
+  (checks/README), verification summary and durable evidence
+  ([WM-12 evidence](../methodologies/superpowers/checks/evidence/wm12/README.md): per-session
+  excerpts, fixture patches, verbatim assessments and reviews, spec evaluator). Qualification: 14
+  fresh economical caller sessions (Codex gpt-5.6-terra/medium, Claude claude-sonnet-5/medium)
+  plus routed workers on disposable fixtures under `/var/tmp/wm12-qual/`. Each condition has
+  retained evidence with stated limits: prepared worker from a ready brief (assigned arm);
+  stale-context repair; commissioned failed-assumption judgment and a blocked, simplified,
+  re-accepted complexity case (Codex on `6f6e1cc`); Claude-managed Run → Codex continuation;
+  one paired comparison (tokens within ~5%, elapsed not comparable, no cost conclusion). Main
+  limit: the economical Claude caller did not reliably follow the explicit commissioning
+  obligation (self-reviewed C4, self-settled failed assumptions), recorded as observed
+  compliance variance; harness and model are confounded; single samples. The pilot's endpoint
+  replacement and fabricated direct-entry invocation were compliance lapses (no text repair).
+  One managed fixture run was left registered at `continue` after meeting its endpoint.
+  Checks: `methodologies/superpowers/checks/check.py` passes (10 skills, 114 links, seven policy
+  payloads, Codex resolver, 16 runtime files); `git diff --check b9d1799..3b0b28e` passes. No
+  execution code changed, so no runtime suite ran; no Babbie change. Installed profiles, routing
+  digest and runtime fingerprints are unchanged.
+Execution observations: independent final review of `b9d1799..a7d23e3` (Codex terra,
+  established/high, session `01a0b40f-988e`) found the method repairs coherent with plan-work,
+  converge, reshape, Run, preparation and routing, and blocked on comparison timing and evidence
+  durability. Both were repaired (`1eeb277`, `64c54f9`, `b591dee`) and re-reviewed (`01a0b414-3f83`,
+  `01a0b416-8d4e`), each raising a narrower evidence finding that the next commit repaired. The
+  last reviewer (`01a0b418-f8bb`, luna specified/low) reported that `final-review-3.txt` did not
+  cover `1eeb277..64c54f9`. The controller verified this as incorrect: that review's request named
+  the range, and its checks cite `a7d23e3..64c54f9`. `3b0b28e` adds a provenance table taken from
+  the review requests. That factual table was controller-verified, not independently re-reviewed.
+  No worker or runtime process from this invocation remains; global writer visibility is
+  unavailable.
+Decisions: none outstanding. Controller decisions: method repairs clarify accepted intent (WM-12
+  Task 1: stronger assessment must not depend on the coordinator noticing a defect), so no
+  decision participant was needed; repeated text repair was stopped once the text was explicit
+  and the remaining Claude behavior was attributed to compliance variance.
+Continuation: fulfilled for this invocation's implementation endpoint, with the qualification
+  limits above. Next: `/converge WM-12` (Codex `$converge WM-12`) for integration; delivery
+  follows through ship. The Claude-caller compliance limit is input to the planned methodology
+  upgrade and to operator guidance on caller model/effort.
+Evidence: plans/WM-12.md; ../methodologies/superpowers/checks/evidence/wm12/README.md;
+  ../methodologies/superpowers/references/verification.md; commits b9d1799..3b0b28e
+Checkpoint complete: wm12-20260918T064953Z-f3f6-08
 
 ## WM-12 planning refresh, 2026-09-18
 
@@ -890,7 +914,7 @@ before implementation touching those shared contracts.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | Tasks 1–2 integrated and placed with WM-15; Task 3 planning ready; execute qualification and obtain final acceptance | [WM-12 plan](plans/WM-12.md); selection below |
+| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | Tasks 1–2 integrated and placed with WM-15; Task 3 implemented and independently reviewed at `3b0b28e` with qualification limits; next converge | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |

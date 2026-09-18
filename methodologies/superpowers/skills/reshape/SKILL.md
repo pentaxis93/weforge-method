@@ -106,8 +106,13 @@ reports unresolved findings; it does not grant patch acceptance.
 Where selected work includes consequential documentation, invoke
 [documentation](../documentation/SKILL.md)
 with the selected material, reader or maintainer tasks, allowed changes, technical
-sources and return condition. Use assessment mode for findings without edits, or
-improvement mode for authorized documentation changes. Consume its findings and
+sources and return condition in ordinary language. Bare `$documentation` (Codex)
+or `/documentation` (Claude) improves the selection; `improve` makes that explicit.
+Pass `assess` or explicit read-only prose, including “assessment mode”, when only
+findings are authorized. Its omitted-target fallback must not expand reshape's
+selection. Judge whether the explanation helps readers understand relevance,
+reason about the system and accomplish their task; technical accuracy alone is
+insufficient. Consume its editorial findings, changed explanation and
 verification; reshape remains responsible for resolving or disclosing each
 consequential finding and its effect on completion. If the skill is unavailable,
 report that and proceed with reshape's own judgment; unavailability is never

@@ -18,6 +18,39 @@ compared with the nine method skills plus `codex-worker` in earlier receipts.
 DOC-1 records this contribution's Method integration and delivery state. This
 pointer changes no existing objective, checkpoint or unit.
 
+On 2026-09-17 the caller requested repair and delivery of this skill following a
+failed personal assessment. The current DOC-1 record and design on Work's
+`documentation-repair` branch qualify the earlier quality claims; historical
+trial and delivery evidence remains valid within its stated bounds. This repair
+makes editorial judgment central, defaults invocation to improvement, preserves
+read-only and authority boundaries, and updates usage and reshape composition.
+Its endpoint is reviewed source integration and verified placement in both Babbie
+profiles. A Commons retry and the caller's personal quality judgment are excluded;
+shipment establishes availability for a personal trial, not that standard's success.
+
+**Repair delivered, 2026-09-17.** Method `7f14e7a00c422180ed493b35e721d8f76af8fd2d`
+was independently accepted and integrated through patch `fb0059d`; Babbie
+`9194104298ffca74940336b52c9e1986238ec023` pins it through accepted/merged patch
+`da392cc`. The skill validator, Method packaging/reference checks, 301 source and
+integrated runtime tests, and Babbie's 129 settled candidate/integrated tests plus
+health fixtures passed. `host method` placed 72 files with exact bytes and modes
+in the distribution and both profiles; repeat placement reported `changed: false`.
+Preservation fingerprints match for unrelated skills, plugins, earlier revisions
+and controller identity/unit. Fresh Codex and Claude sessions discovered all eleven
+skills, loaded the revised documentation/reshape contracts and policy, and ran
+installed help/menu/inspect successfully. Both used supported explicit filesystem
+loading for upstream brainstorming; Claude's initial resolution-only receipt was
+corrected with an actual read in that fresh session. Unchanged WM-11 runtime
+qualification is reused by blob/mode comparison, with its original limits.
+
+Work's `docs/superpowers/evidence/DOC-1-repair.md` records source acceptance,
+consumer integration, installation and discovery separately, including corrected
+test/setup and discovery receipts. The installed documentation files are
+`/var/lib/orca/.codex/skills/documentation/SKILL.md` and
+`/var/lib/orca/.claude/skills/documentation/SKILL.md`. Bare invocation improves;
+`improve` is explicit, and `assess` or read-only prose returns findings without
+editing assessed material. This receipt-only update requires no repin or reinstall.
+
 ### Current advance
 Invocation: wm15-20260917T193011Z-db7d
 Checkpoint: wm15-20260917T193011Z-db7d-04

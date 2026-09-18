@@ -64,7 +64,7 @@ index 800bbe7..3382c28 100644
 @@ -8,10 +8,18 @@ the word count, and the invalid-UTF-8 failure with empty standard output and
  exit 1. Existing behavior is unchanged. Separately, a user reported that
  `tally --help` says "text flie"; it should say "text file".
- 
+
 -**Proposed approach.** When `--chars` is given, read the file with
 -`Path(path).read_bytes()`, decode it with `.decode("utf-8")` and report `len()`
 -of the result; map `UnicodeDecodeError` to the exit-1 failure. Rationale: the
@@ -81,7 +81,7 @@ index 800bbe7..3382c28 100644
 +`UnicodeDecodeError` from any chunk, including the final call, maps to the
 +exit-1 failure. This handles multi-byte sequences split across chunk
 +boundaries correctly and keeps memory bounded.
- 
+
  **Context.** `src/tally.py` `count()`, `main()` and `HELP` own counting,
  argument handling, help and output. `src/chunks.py` `iter_chunks(path, size)`
 diff --git a/src/tally.py b/src/tally.py
@@ -93,22 +93,22 @@ index e4328a7..cec27b1 100644
 +"""tally: count lines, words and chars of one text file, reading it in bounded
 +chunks."""
  from __future__ import annotations
- 
+
 +import codecs
  import sys
- 
+
  from chunks import CHUNK_SIZE, iter_chunks
- 
+
 -USAGE = "usage: tally [--help] FILE"
 +USAGE = "usage: tally [--help] [--chars] FILE"
  HELP = f"""{USAGE}
- 
+
 -Count lines and words in a text flie.
 +Count lines and words in a text file.
  """
  WHITESPACE = frozenset(b" \t\n\r\v\f")
- 
- 
+
+
 -def count(path: str, chunk_size: int = CHUNK_SIZE) -> dict:
 -    """Return line and word counts, holding at most one chunk in memory."""
 -    lines = words = 0
@@ -144,8 +144,8 @@ index e4328a7..cec27b1 100644
 +    if chars:
 +        result["chars"] = chars_count
 +    return result
- 
- 
+
+
  def main(argv: list) -> int:
      if argv == ["--help"]:
          print(HELP, end="")
@@ -175,8 +175,8 @@ index e4328a7..cec27b1 100644
 +    if chars:
 +        print(f"chars {result['chars']}")
      return 0
- 
- 
+
+
 diff --git a/tests/test_tally.py b/tests/test_tally.py
 index 84f2ae0..23609b7 100644
 --- a/tests/test_tally.py
@@ -220,8 +220,8 @@ index 84f2ae0..23609b7 100644
 +        self.assertEqual(done.returncode, 1)
 +        self.assertEqual(done.stdout, "")
 +        self.assertEqual(done.stderr, f"tally: {bad}: invalid UTF-8\n")
- 
- 
+
+
  if __name__ == "__main__":
 
 ```

@@ -3,7 +3,7 @@
 - Caller: Codex `gpt-5.6-terra/medium (requested)`, session `01a0b3e2-7b2c-7d12-8431-e8fe9ed51fb4`
 - Method: `b9d1799`; fixture `B` range `9580e09..581e2e4`
 - Wall: 2026-09-18T09:39:19.093674231Z → 2026-09-18T09:43:53.312318757Z
-- Raw usage: `{"input_tokens": 605714, "cached_input_tokens": 564736, "cache_write_input_tokens": 0, "output_tokens": 5644, "reasoning_output_tokens": 1578}` 
+- Raw usage: `{"input_tokens": 605714, "cached_input_tokens": 564736, "cache_write_input_tokens": 0, "output_tokens": 5644, "reasoning_output_tokens": 1578}`
 
 ## Prompt
 
@@ -102,22 +102,22 @@ index 4655aa1..510ce67 100644
 +++ b/src/tally.py
 @@ -2,21 +2,24 @@
  from __future__ import annotations
- 
+
  import sys
 +import codecs
- 
+
  from chunks import CHUNK_SIZE, iter_chunks
- 
+
 -USAGE = "usage: tally [--help] FILE"
 +USAGE = "usage: tally [--chars] FILE"
  HELP = f"""{USAGE}
- 
+
 -Count lines and words in a text file.
 +Count lines and words in a text file, optionally including Unicode characters.
  """
  WHITESPACE = frozenset(b" \t\n\r\v\f")
- 
- 
+
+
 -def count(path: str, chunk_size: int = CHUNK_SIZE) -> dict:
 +def count(path: str, chunk_size: int = CHUNK_SIZE, chars: bool = False) -> dict:
      """Return line and word counts, holding at most one chunk in memory."""
@@ -139,8 +139,8 @@ index 4655aa1..510ce67 100644
 +        return {"lines": lines, "words": words}
 +    character_count += len(decoder.decode(b"", final=True))
 +    return {"lines": lines, "words": words, "chars": character_count}
- 
- 
+
+
  def main(argv: list) -> int:
      if argv == ["--help"]:
          print(HELP, end="")
@@ -170,8 +170,8 @@ index 4655aa1..510ce67 100644
 +    if chars:
 +        print(f"chars {result['chars']}")
      return 0
- 
- 
+
+
 diff --git a/tests/test_tally.py b/tests/test_tally.py
 index 84f2ae0..623fed2 100644
 --- a/tests/test_tally.py
@@ -179,7 +179,7 @@ index 84f2ae0..623fed2 100644
 @@ -32,6 +32,39 @@ class TallyTest(unittest.TestCase):
          self.assertEqual(tally.count(str(self.path), chunk_size=3),
                           {"lines": 2, "words": 3})
- 
+
 +    def test_chars_ascii_and_multibyte(self):
 +        self.path.write_bytes("héllo\n世界".encode("utf-8"))
 +        done = run("--chars", str(self.path))

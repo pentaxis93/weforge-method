@@ -1,0 +1,2 @@
+# Verbatim format-patch fixtures keep their context-line whitespace.
+*.patch -whitespace

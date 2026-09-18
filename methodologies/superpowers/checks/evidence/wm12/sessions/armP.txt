@@ -3,7 +3,7 @@
 - Caller: Codex `gpt-5.6-terra/medium (requested)`, session `01a0b3e2-7b43-7412-a90e-8ae9ea6a3e8c`
 - Method: `b9d1799`; fixture `A2` range `9580e09..601d3a8`
 - Wall: 2026-09-18T09:39:19.092091924Z → 2026-09-18T09:43:08.093983910Z
-- Raw usage: `{"input_tokens": 654316, "cached_input_tokens": 609792, "cache_write_input_tokens": 0, "output_tokens": 6805, "reasoning_output_tokens": 2023}` 
+- Raw usage: `{"input_tokens": 654316, "cached_input_tokens": 609792, "cache_write_input_tokens": 0, "output_tokens": 6805, "reasoning_output_tokens": 2023}`
 
 ## Prompt
 
@@ -67,22 +67,22 @@ index 4655aa1..0282602 100644
 +++ b/src/tally.py
 @@ -2,21 +2,24 @@
  from __future__ import annotations
- 
+
  import sys
 +import codecs
- 
+
  from chunks import CHUNK_SIZE, iter_chunks
- 
+
 -USAGE = "usage: tally [--help] FILE"
 +USAGE = "usage: tally [--chars] [--help] FILE"
  HELP = f"""{USAGE}
- 
+
 -Count lines and words in a text file.
 +Count lines and words in a text file; --chars also counts UTF-8 code points.
  """
  WHITESPACE = frozenset(b" \t\n\r\v\f")
- 
- 
+
+
 -def count(path: str, chunk_size: int = CHUNK_SIZE) -> dict:
 +def count(path: str, chunk_size: int = CHUNK_SIZE, chars: bool = False) -> dict:
      """Return line and word counts, holding at most one chunk in memory."""
@@ -106,8 +106,8 @@ index 4655aa1..0282602 100644
 +    if chars:
 +        result["chars"] = characters
 +    return result
- 
- 
+
+
  def main(argv: list) -> int:
      if argv == ["--help"]:
          print(HELP, end="")
@@ -136,8 +136,8 @@ index 4655aa1..0282602 100644
 +    if chars:
 +        print(f"chars {result['chars']}")
      return 0
- 
- 
+
+
 diff --git a/tests/test_tally.py b/tests/test_tally.py
 index 84f2ae0..4766ccd 100644
 --- a/tests/test_tally.py
@@ -145,7 +145,7 @@ index 84f2ae0..4766ccd 100644
 @@ -32,6 +32,42 @@ class TallyTest(unittest.TestCase):
          self.assertEqual(tally.count(str(self.path), chunk_size=3),
                           {"lines": 2, "words": 3})
- 
+
 +    def test_chars_counts_unicode_across_small_chunks(self):
 +        self.path.write_bytes("héllo 世界\n".encode("utf-8"))
 +        self.assertEqual(tally.count(str(self.path), chunk_size=1, chars=True),

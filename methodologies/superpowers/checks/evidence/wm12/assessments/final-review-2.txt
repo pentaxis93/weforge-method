@@ -1,0 +1,27 @@
+Not accepted — 2 blocking findings.
+
+1. `diff --check` does not pass.
+
+- Evidence: newly added artifacts contain trailing whitespace, e.g. [A-B-seed.patch:297](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/fixtures/A-B-seed.patch:297) and [armD.txt:6](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/armD.txt:6). The required `git diff --check a7d23e3..1eeb277` reports many such errors across fixture patches and session files.
+- Improvement: remove trailing whitespace / EOF blank lines while retaining the patch and transcript content.
+- Verification: rerun the exact required `git diff --check a7d23e3..1eeb277`.
+- Blocking: yes, because the specified required check fails.
+- Limits: I did not alter the evidence; some whitespace may originate in faithfully retained fixture patches, but that does not make the required check pass.
+
+2. Condition 6’s literal checkpoint assertion remains non-durable within the allowed evidence set.
+
+- Evidence: [README.md:130](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/README.md:130) says “Recorded in the owning record’s WM-12 checkpoint,” but that checkpoint is not retained under `evidence/wm12/`. The session excerpts only point to ephemeral fixture records, e.g. [c2s2.txt:70](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/c2s2.txt:70), and the README confirms those checkouts are non-durable at [README.md:22-27](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/README.md:22).
+- Improvement: retain a compact scrubbed excerpt/digest of the WM-12 roadmap checkpoint, or change condition 6 to claim only the checks and reviews directly represented by committed session excerpts.
+- Verification: move `/var/tmp` aside and substantiate the exact checkpoint statement using only the committed WM-12 tree.
+- Blocking: yes, for the requested durability standard; conditions 1–5 are substantively reconstructable, but condition 6’s stated record location is not.
+- Limits: the retained files do substantiate underlying review/check activity—for example [armD.txt:63-81](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/armD.txt:63) and [c2r3.txt:84-100](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/c2r3.txt:84)—just not the claimed owning-record checkpoint.
+
+Non-blocking retention concern:
+
+- [c2s1.txt:6](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/c2s1.txt:6) and other Claude session headers retain `total_cost_usd` billing telemetry. No credential-like secret was found, but these costs and the many internal `/var/tmp` paths should be scrubbed if the repository’s audience does not need operational/billing metadata.
+
+The comparison repair is accurate: armP’s retained timestamps and controller acceptance show a ~385 s envelope, while armD is ~274 s; the README properly separates 287 s activity from the envelope and draws no relative-cost conclusion ([README.md:114-129](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/README.md:114)). The verification summary matches this ([verification.md:42-45](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/references/verification.md:42)).
+
+Spot checks support the repaired evidence for armP/armD, cx1 versus the controller C2 review, c2s1/c2s2, cx4, and c2r3. In particular, cx4 contains both rejection and distinct post-repair acceptance ([cx4.txt:29-43](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/cx4.txt:29), [cx4.txt:59-76](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/cx4.txt:59)); c2r3 records pre-implementation assessment and independent acceptance ([c2r3.txt:29-65](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/sessions/c2r3.txt:29)).
+
+`python3 methodologies/superpowers/checks/check.py` passes. The worktree already had an unrelated modified `docs/roadmap.md`; I made no changes.

@@ -14,13 +14,15 @@ it was not changed.
 | `assessments/pilot.txt` | Pilot assessment (Codex `gpt-6-astra`, open/high), verbatim |
 | `assessments/commissioning.txt` | Assessment that found the self-assessment ambiguity (astra, open/high), verbatim |
 | `assessments/repair-2.txt` | Approach assessment of the second clarification (astra, open/medium), verbatim |
+| `assessments/final-review-*.txt` | Independent final reviews of the contribution and of each evidence repair (terra, established), verbatim |
 | `sessions/<run>.txt` | Per session: caller, model, session ID, method revision, fixture range, timestamps, raw usage, exact prompt, every dispatch request (tier, effort, reason, brief) with resolved route and response, the fixture's source/test/plan diff and the final message |
 | `sessions/controller.txt` | The two controller-commissioned reviews, and the c2s1 managed run's stage route, endpoint, return condition and final status |
 | `fixtures/*.patch` | `git format-patch` of the frozen fixture seeds (A/B, D) and the C/C3 registry implementations, so every range can be rebuilt |
 | `spec_evaluator.py` | Controller-held spec checks (8, incl. a 40 MiB FIFO under a 32 MiB address cap), never given to actors; run with `TALLY_ROOT=<checkout>` |
 
-Session files are compact excerpts, clipped where marked, taken from the actor
-event streams and dispatch artifacts. The full streams, worker transcripts,
+Session files and assessments are compact excerpts, clipped where marked, with
+trailing whitespace removed, taken from the actor event streams and dispatch
+artifacts. The full streams, worker transcripts,
 fixture checkouts and isolated profiles stay local under `/var/tmp/wm12-qual/`
 and are not durable. One coordinator (`cx4`) deleted its own in-fixture dispatch
 artifacts; its session file takes both reviews from the command output
@@ -127,7 +129,16 @@ uncommitted work were classified as compliance lapses against adequate text
    by Codex (unknown, not confirmed). The Claude-reported model matched
    `claude-sonnet-5`; its list-price figures are not subscription cost. No saving
    or ranking is claimed.
-6. **Checks and review.** Recorded in the owning record's WM-12 checkpoint.
+6. **Checks and review.** `python3 methodologies/superpowers/checks/check.py`
+   passes (10 skill definitions, 114 local links, seven policy payloads, Codex
+   resolver, 16 runtime distribution files), as does `git diff --check` over the
+   contribution. No execution code changed, so no runtime suite applies, and no
+   Babbie change was made. Independent final review of `b9d1799..a7d23e3`
+   (Codex `gpt-5.6-terra`, established/high, session `01a0b40f-988e`) found the
+   method repairs coherent with plan-work, converge, reshape, Run, preparation
+   and routing, with no worker recursion and no per-change launch. It blocked
+   on comparison timing and evidence durability. Those were repaired, and each
+   repair was re-reviewed (`final-review-*.txt`).
 
 ## Limits
 

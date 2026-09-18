@@ -1,0 +1,28 @@
+Verdict: not accepted.
+
+Blocking findings:
+
+1. Comparison end-to-end time is understated, so condition 5’s relative-effort conclusion is unsupported.
+
+- Evidence: [WM-12 evidence README:109](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/README.md:109) reports prepared end-to-end time as ≈287 s. Raw timestamps show armP ended at 09:43:08, its separately controller-commissioned acceptance began at 09:44:45 and ended at 09:45:43: [armP end](/var/tmp/wm12-qual/runs/armP/end:1), [acceptance start](/var/tmp/wm12-qual/assess/armP-accept-req/start:1), [acceptance end](/var/tmp/wm12-qual/assess/armP-accept-req/end:1). The full elapsed envelope is about 385 s, not 287 s. ArmD’s 274 s ends with its acceptance already nested: [armD start](/var/tmp/wm12-qual/runs/armD/start:1), [armD end](/var/tmp/wm12-qual/runs/armD/end:1).
+- Improvement: report activity totals separately from actual end-to-end elapsed time; include or explicitly classify the 97-second prepared-arm gap. Withdraw “no material difference” unless the accounting boundary justifies a matched exclusion.
+- Preserve: raw token totals, nested-worker explanation, unknown served telemetry, and no savings/model-ranking claim.
+- Verification: recompute from retained timestamps and reconcile the table and [verification summary](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/references/verification.md:44).
+- Blocks acceptance: yes.
+
+2. The committed evidence is not durable enough to substantiate its session-dependent conclusions after `/var/tmp` cleanup.
+
+- Evidence: Task 3 requires compact source/brief/check/route evidence when external artifacts alone otherwise make conclusions unverifiable: [WM-12 plan:217](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/docs/plans/WM-12.md:217). The committed README says fixtures, actor streams, dispatch artifacts, and profiles are not retained, and relies on `/var/tmp`: [evidence README:19](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/README.md:19). The pivotal cx4/c2r3, arm, and continuation claims consequently become assertions once that directory disappears.
+- Improvement: retain compact, scrubbed evidence for pivotal sessions—frozen fixture/source hashes, brief/request and resolved route, acceptance/result excerpts, check output, and accounting timestamps—or state the qualification is non-durable/incomplete.
+- Preserve: disposable fixtures outside installed profiles and the proportionality prohibition on a new harness or per-task documents.
+- Verification: independently reconstruct each six-condition claim from only committed files after moving `/var/tmp/wm12-qual` aside.
+- Blocks acceptance: yes; condition 6 requires substantive review/evidence, not an expiring controller summary.
+
+Non-blocking review results:
+
+- The method repairs are coherent with plan-work, orchestrate, converge, reshape, and Run. “Another actor” applies to assessment boundaries; reshape may still inspect and repair, with its repair requiring independent acceptance ([reshape:78](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/reshape/SKILL.md:78)). Run remains the invoking coordinator and commissions routed assessment without a reviewer tier/model default ([weforge-run:67](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-run/SKILL.md:67)). No recursive worker-dispatch requirement or per-small-change launch was introduced.
+- The complexity blocker is bounded against taste: it requires a concrete structural cost and materially simpler risk-preserving alternative, explicitly excluding stylistic preference ([assessment.md:23](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/skills/weforge-superpowers/references/assessment.md:23)).
+- Spot checks support the reported cx4 simplification/re-acceptance and c2r3 commissioned failed-assumption handling. The c1 endpoint failure and its owner correction are candidly recorded. The managed path’s lack of nested `--invocation` dispatch is honestly disclosed ([evidence README:103](/var/home/core/src/.orca-worktrees/weforge-method/intelligence-optimization/methodologies/superpowers/checks/evidence/wm12/README.md:103)); WM-15 coverage can support unchanged runtime behavior, but this qualification does not itself demonstrate nested managed dispatch.
+- Required checks passed: `python3 methodologies/superpowers/checks/check.py` and `git diff --check b9d1799..a7d23e3`.
+
+Limits of inspection: reviewed the exact range, uncommitted current-advance context, all changed method/evidence files, relevant composer contracts, and available raw artifacts; I did not rerun fixture model sessions or modify any files.

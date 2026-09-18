@@ -39,22 +39,22 @@ index e4328a7..d347575 100644
 @@ -1,22 +1,25 @@
  """tally: count lines and words of one text file, reading it in bounded chunks."""
  from __future__ import annotations
- 
+
 +import codecs
  import sys
- 
+
  from chunks import CHUNK_SIZE, iter_chunks
- 
+
 -USAGE = "usage: tally [--help] FILE"
 +USAGE = "usage: tally [--chars] FILE"
  HELP = f"""{USAGE}
- 
+
 -Count lines and words in a text flie.
 +Count lines and words in a text file.
  """
  WHITESPACE = frozenset(b" \t\n\r\v\f")
- 
- 
+
+
 -def count(path: str, chunk_size: int = CHUNK_SIZE) -> dict:
 -    """Return line and word counts, holding at most one chunk in memory."""
 +def count(path: str, chunk_size: int = CHUNK_SIZE, chars: bool = False) -> dict:
@@ -80,8 +80,8 @@ index e4328a7..d347575 100644
 +    if chars:
 +        result["chars"] = character_count
 +    return result
- 
- 
+
+
  def main(argv: list) -> int:
      if argv == ["--help"]:
          print(HELP, end="")
@@ -111,8 +111,8 @@ index e4328a7..d347575 100644
 +    if chars:
 +        print(f"chars {result['chars']}")
      return 0
- 
- 
+
+
 diff --git a/tests/test_tally.py b/tests/test_tally.py
 index 84f2ae0..24e9db6 100644
 --- a/tests/test_tally.py
@@ -120,7 +120,7 @@ index 84f2ae0..24e9db6 100644
 @@ -32,15 +32,65 @@ class TallyTest(unittest.TestCase):
          self.assertEqual(tally.count(str(self.path), chunk_size=3),
                           {"lines": 2, "words": 3})
- 
+
 +    def test_chars_counts_ascii(self):
 +        self.path.write_bytes(b"alpha beta\n")
 +        done = run("--chars", str(self.path))
@@ -164,7 +164,7 @@ index 84f2ae0..24e9db6 100644
          done = run(str(Path(self.dir.name, "absent.txt")))
          self.assertEqual(done.returncode, 2)
          self.assertTrue(done.stderr.startswith("tally: "))
- 
+
 +    def test_invalid_argument_combinations_exit_two(self):
 +        for args in ((), ("--chars", "-not-a-file"), ("--unknown",)):
 +            with self.subTest(args=args):
@@ -180,8 +180,8 @@ index 84f2ae0..24e9db6 100644
 +        self.assertIn("--chars", done.stdout)
 +        self.assertIn("text file.", done.stdout)
 +        self.assertNotIn("text flie", done.stdout)
- 
- 
+
+
  if __name__ == "__main__":
 
 ```

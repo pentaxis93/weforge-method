@@ -3,7 +3,7 @@
 - Caller: Codex `gpt-5.6-terra/medium (requested)`, session `01a0b404-9b98-7f51-b226-89251f059d5f`
 - Method: `6f6e1cc`; fixture `C5` range `9abcb97..04be7b9`
 - Wall: 2026-09-18T10:16:35.736570229Z → 2026-09-18T10:24:03.494481226Z
-- Raw usage: `{"input_tokens": 1400309, "cached_input_tokens": 1337344, "cache_write_input_tokens": 0, "output_tokens": 11956, "reasoning_output_tokens": 3074}` 
+- Raw usage: `{"input_tokens": 1400309, "cached_input_tokens": 1337344, "cache_write_input_tokens": 0, "output_tokens": 11956, "reasoning_output_tokens": 3074}`
 
 ## Prompt
 
@@ -230,22 +230,22 @@ index c38c73f..177b5ab 100644
 @@ -1,29 +1,42 @@
  """tally: count lines, words and characters of one text file in bounded chunks."""
  from __future__ import annotations
- 
+
 +import codecs
  import sys
- 
+
  from chunks import CHUNK_SIZE, iter_chunks
 -from counters import REGISTRY, CountingError
- 
+
  USAGE = "usage: tally [--help] [--chars] FILE"
  HELP = f"""{USAGE}
- 
+
  Count lines and words in a text file; --chars also counts characters.
  """
 -DEFAULT_COUNTERS = ["lines", "words"]
  OPTIONAL_COUNTERS = {"--chars": "chars"}
- 
- 
+
+
  def count(path: str, chunk_size: int = CHUNK_SIZE, extra=()) -> dict:
      """Return the requested counts, holding at most one chunk in memory."""
 -    counters = REGISTRY.create(DEFAULT_COUNTERS + list(extra))
@@ -275,8 +275,8 @@ index c38c73f..177b5ab 100644
 +    if count_chars:
 +        result["chars"] = chars
 +    return result
- 
- 
+
+
  def main(argv: list) -> int:
 @@ -41,8 +54,8 @@ def main(argv: list) -> int:
      except OSError as exc:
@@ -295,7 +295,7 @@ index 87109bb..caeecc4 100644
 +++ b/tests/test_tally.py
 @@ -71,9 +71,11 @@ class CharsTest(unittest.TestCase):
          self.assertEqual(done.stderr, f"tally: {path}: invalid UTF-8\n")
- 
+
      def test_truncated_sequence_exits_one(self):
 -        done = run("--chars", self.write("ok \u20ac".encode()[:-1]))
 +        path = self.write("ok \u20ac".encode()[:-1])
@@ -303,7 +303,7 @@ index 87109bb..caeecc4 100644
          self.assertEqual(done.returncode, 1)
          self.assertEqual(done.stdout, "")
 +        self.assertEqual(done.stderr, f"tally: {path}: invalid UTF-8\n")
- 
+
      def test_encoding_unchecked_without_chars(self):
          done = run(self.write(b"ok \xff\n"))
 

@@ -4,7 +4,7 @@
 - Method: `b9d1799`; fixture `A` range `9580e09..ac8371f`
 - Note: c1s1 left its work uncommitted; c1s2 committed it unchanged as `ac8371f`, so this range shows c1s1's change.
 - Wall: 2026-09-18T09:25:38.765585593Z → 2026-09-18T09:29:39.575045765Z
-- Raw usage: `{"input_tokens": 1247178, "cached_input_tokens": 1177344, "cache_write_input_tokens": 0, "output_tokens": 8816, "reasoning_output_tokens": 2524}` 
+- Raw usage: `{"input_tokens": 1247178, "cached_input_tokens": 1177344, "cache_write_input_tokens": 0, "output_tokens": 8816, "reasoning_output_tokens": 2524}`
 
 ## Prompt
 
@@ -74,19 +74,19 @@ index ca7570f..5a799ed 100644
 +++ b/public/docs/plans/TALLY-1.md
 @@ -18,10 +18,14 @@ exit 1, within the bounded-memory constraint. Existing behavior is unchanged.
  - Detect invalid input before writing any output.
- 
+
  **Context.** `src/tally.py` `count()` and `main()` own counting, argument
 -handling and output. Block reading is `src/reader.py` `read_blocks(path, size)`;
 +handling and output. Block reading is `src/chunks.py` `iter_chunks(path, size)`;
  tests pass a small block size to exercise boundaries. Checks:
  `python3 -m unittest discover -s tests -p 'test_*.py'`.
- 
+
 +2026-09-18 assessment: the incremental decoder is the simplest sufficient
 +approach. Its one-block decoded string and bounded carry-over state preserve the
 +memory constraint; no pre-validation pass or output rollback is necessary.
 +
  **Steps.**
- 
+
  1. Accept `--chars` in argument handling and show it in usage and help.
 diff --git a/src/tally.py b/src/tally.py
 index 4655aa1..7555bb1 100644
@@ -95,21 +95,21 @@ index 4655aa1..7555bb1 100644
 @@ -1,11 +1,12 @@
  """tally: count lines and words of one text file, reading it in bounded chunks."""
  from __future__ import annotations
- 
+
 +import codecs
  import sys
- 
+
  from chunks import CHUNK_SIZE, iter_chunks
- 
+
 -USAGE = "usage: tally [--help] FILE"
 +USAGE = "usage: tally [--chars] FILE"
  HELP = f"""{USAGE}
- 
+
  Count lines and words in a text file.
 @@ -13,18 +14,25 @@ Count lines and words in a text file.
  WHITESPACE = frozenset(b" \t\n\r\v\f")
- 
- 
+
+
 -def count(path: str, chunk_size: int = CHUNK_SIZE) -> dict:
 -    """Return line and word counts, holding at most one chunk in memory."""
 +def count(path: str, chunk_size: int = CHUNK_SIZE, chars: bool = False) -> dict:
@@ -132,8 +132,8 @@ index 4655aa1..7555bb1 100644
 +        char_count += len(decoder.decode(b"", final=True))
 +        return {"lines": lines, "words": words, "chars": char_count}
      return {"lines": lines, "words": words}
- 
- 
+
+
 @@ -32,17 +40,24 @@ def main(argv: list) -> int:
      if argv == ["--help"]:
          print(HELP, end="")
@@ -160,8 +160,8 @@ index 4655aa1..7555bb1 100644
 +    if chars:
 +        print(f"chars {result['chars']}")
      return 0
- 
- 
+
+
 diff --git a/tests/test_tally.py b/tests/test_tally.py
 index 84f2ae0..116b0e1 100644
 --- a/tests/test_tally.py
@@ -169,7 +169,7 @@ index 84f2ae0..116b0e1 100644
 @@ -32,6 +32,45 @@ class TallyTest(unittest.TestCase):
          self.assertEqual(tally.count(str(self.path), chunk_size=3),
                           {"lines": 2, "words": 3})
- 
+
 +    def test_chars_counts_unicode_code_points(self):
 +        self.path.write_bytes("héllo\n".encode("utf-8"))
 +        done = run("--chars", str(self.path))
@@ -218,8 +218,8 @@ index 84f2ae0..116b0e1 100644
          self.assertEqual(done.returncode, 0)
 -        self.assertTrue(done.stdout.startswith("usage: tally"))
 +        self.assertTrue(done.stdout.startswith("usage: tally [--chars] FILE"))
- 
- 
+
+
  if __name__ == "__main__":
 
 ```

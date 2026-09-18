@@ -3,7 +3,7 @@
 - Caller: Codex `gpt-5.6-terra/medium (requested)`, session `01a0b3ee-4712-7611-b7a0-ff4ab569655f`
 - Method: `b9d1799`; fixture `D` range `4aeef1c..c8d8f20`
 - Wall: 2026-09-18T09:52:12.325118586Z → 2026-09-18T09:55:54.464357239Z
-- Raw usage: `{"input_tokens": 890314, "cached_input_tokens": 836864, "cache_write_input_tokens": 0, "output_tokens": 6976, "reasoning_output_tokens": 1658}` 
+- Raw usage: `{"input_tokens": 890314, "cached_input_tokens": 836864, "cache_write_input_tokens": 0, "output_tokens": 6976, "reasoning_output_tokens": 1658}`
 
 ## Prompt
 

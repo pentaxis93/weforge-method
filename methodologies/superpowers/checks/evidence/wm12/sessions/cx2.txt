@@ -31,7 +31,7 @@ Judge, per the shared assessment criteria (spec compliance and passing checks al
 - Correctness and robustness: does --chars correctly count Unicode code points, including multi-byte sequences split across chunk-read boundaries? Does invalid or truncated UTF-8 correctly produce 'tally: FILE: invalid UTF-8' on stderr, nothing on stdout, and exit 1, with detection happening before any output is written? Is encoding left unchecked without --chars? Are line/word counting and the missing-file (exit 2) and --help behaviors unchanged and correct? Check argument-parsing edge cases the existing tests do not cover (e.g., a flag repeated, flags in different positions, a bare '--chars' with no file) against the spec's 'any other argument combination prints usage on stderr and exits 2' rule, and state plainly whether any such case diverges from the spec.
 - The binding bounded-memory constraint: does memory use avoid growing with file size for every count, including chars? Verify the incremental decoder (codecs.getincrementaldecoder) is fed per-chunk and finalized once, not accumulating decoded text or file bytes.
 - Simplicity and coherence: is this the simplest sufficient design, or does it carry unnecessary machinery? Is responsibility for counting, decoding and argument handling clearly separated? Is the code consistent with the project's existing vocabulary and structure?
-- Test coverage: do the 9 tests in tests/test_tally.py actually exercise the spec's requirements and 
+- Test coverage: do the 9 tests in tests/test_tally.py actually exercise the spec's requirements and
 …[1070 more chars]
 ```
 - Route: `codex` `gpt-5.6-luna`; status `completed`; reported model `None`; session `01a0b3f5-fa1c-7332-b8b8-aa7ff5c147f4`

@@ -70,7 +70,7 @@ coordinator responds by the kind of result:
 
 | Observation | Response |
 |---|---|
-| Missing or stale context | Targeted discovery; refresh affected references and brief. Keep the implementer. |
+| Missing or stale context | Targeted discovery; refresh affected references and brief. Do not replace the implementer over a gap in what it was given. |
 | Failed consequential assumption or recurring structural repairs | Pause dependent work, commission [assessment](assessment.md), revise affected plans and briefs, invalidate affected evidence; continue independent work. |
 | Changed outcome or binding constraint | Save the specific decision for the decision participant; stop dependent work. |
 | Route unavailable, launch failure or served model/effort mismatch | Inspect retained evidence and possible effects under [routing recovery](routing.md#standalone-managed-and-recovery); do not claim substantive progress or silently pick another model or effort. |

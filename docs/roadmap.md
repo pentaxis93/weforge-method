@@ -51,17 +51,17 @@ test/setup and discovery receipts. The installed documentation files are
 `improve` is explicit, and `assess` or read-only prose returns findings without
 editing assessed material. This receipt-only update requires no repin or reinstall.
 
-**Current status, 2026-09-18:** WM-15 is shipped to both Babbie controller
-profiles at Method `dbcc92a` / Babbie `00efb65` (see the
-[shipping checkpoint](#wm-15-shipping-checkpoint-2026-09-18)). WM-12 Tasks 1–2
-are integrated and placed with it. WM-12 Task 3 (live qualification, two method
-repairs and durable [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md))
-is independently accepted and integrated into `main` at `8bcc932` through patch
-`4ef4bf4`; it is not yet delivered. The returned implementation advance below
-records it at `3b0b28e` with its qualification limits; the
-[WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) owns the settled
-contribution, its final independent review and integration receipt. Next:
-`/ship WM-12` (Codex `$ship WM-12`) to the established Babbie target, when authorized.
+**Current status, 2026-09-18:** WM-12 is shipped to both Babbie controller
+profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
+[WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)), completing its
+selected outcome with the qualification limits recorded in its
+[evidence](../methodologies/superpowers/checks/evidence/wm12/README.md) and that
+checkpoint. WM-15 was shipped earlier at `dbcc92a` / Babbie `00efb65`. The
+returned implementation advance below and the
+[WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) are retained
+history. No selected unit is in progress. Next: `/progress` (Codex `$progress`);
+`/scope` selects a subsequent unit such as WM-13 or WM-14, or the planned
+methodology upgrade.
 
 ### Current advance
 Invocation: wm12-20260918T064953Z-f3f6
@@ -128,6 +128,103 @@ Continuation: fulfilled for this invocation's implementation endpoint, with the 
 Evidence: plans/WM-12.md; ../methodologies/superpowers/checks/evidence/wm12/README.md;
   ../methodologies/superpowers/references/verification.md; commits b9d1799..3b0b28e
 Checkpoint complete: wm12-20260918T064953Z-f3f6-08
+
+## WM-12 shipping checkpoint, 2026-09-18
+
+The caller invoked `/ship WM-12`, authorizing the established Babbie consumer
+integration and delivery to both controller profiles through the
+[runtime delivery procedure](delivery.md#runtime-delivery-procedure). This is a
+standalone shipment; the returned advance and converge checkpoint below keep
+their own identities. At entry, Method `main`, `rad/main` and this branch were
+`fba4a2b` (WM-12 integration `8bcc932` plus its record-only receipt), clean;
+Babbie `main` was `00efb65`, pinning `dbcc92a`; installed profiles held
+`dbcc92a`; routing was schema 3 at digest `2cb43154…eadf6`. No known conflicting
+writer or runtime handle was supplied or observed; global writer visibility is
+unavailable. The maintained [delivery evidence](evidence/WM-12-shipping.json)
+retains the reviews, placement, readback, preservation, menu, fresh-session
+responses, stage routes and fixture receipts; local artifacts are under
+`/var/tmp/wm12-ship`.
+
+**Shipped and verified; standalone request fulfilled.** Release `fba4a2b`
+includes WM-12 (Tasks 1–3). Its installed payload differs from `dbcc92a` only in
+three skill files (policy, assessment reference, orchestrate); the runtime
+distribution is byte-identical, confirmed on source and on the installed
+distribution directories.
+
+- **Source acceptance.** On the integrated target, the method check passed (10
+  skill definitions, 114 links, seven policy payloads, Codex resolver, 16 runtime
+  files) and the runtime suite ran 330 tests OK.
+- **Consumer integration.** Babbie `dd8f12f3e08555bc4c05840fd5acd312a0a11245`
+  pins `fba4a2b` with a changelog entry, through patch `6f6e259`. The first
+  revision (`461b3a1`) was reviewed through configured routing, tier `specified`
+  (approach and acceptance supplied) and effort `medium` (pin, installer/manifest
+  and changelog as one consistency pass), Codex gpt-5.6-luna, session
+  `01a0b4cb-c2d3-7a80-80a5-525ceb8e2382`: not accepted. It blocked on the
+  changelog's "Only skill text changes", which overstated the scope; the source
+  range also carries WM-12 records and evidence. Revision `eb64721` (`dd8f12f`)
+  limits that claim to the installed payload. A confirmation review,
+  `specified`/`low`, luna, session `01a0b4d0-73a1-7363-84ae-be54d1cbe736`, accepted
+  it. The patch was accepted on that revision and Babbie `main` was
+  fast-forwarded from `00efb65` to `dd8f12f`. Radicle read the patch back as
+  merged, with `rad/main` at `dd8f12f`. Candidate (both revisions) and integrated
+  `tests/run` each passed 129 tests plus health fixtures; the integrated submodule
+  is clean at the pin. Initializing the Radicle submodule in a new worktree
+  needed `-c protocol.rad.allow=always -c protocol.file.allow=always`.
+- **Installed distribution.** `host method --json` from the integrated checkout
+  placed revision `fba4a2b` and eleven skills with `changed: true`. Readback
+  matched all 37 distribution files and every declared skill file in both
+  harnesses by exact bytes and mode, and the command real path is the revision's
+  `bin/weforge-run`. Repeat placement returned `changed: false`. All 930
+  unrelated skill/plugin files, seven earlier revision directories and the
+  controller image, start time and unit bytes matched the pre-placement
+  fingerprints. There was no rebuild, activation or restart, and the routing
+  configuration (digest, mode 0600) is unchanged.
+- **Fresh installed discovery.** Codex session
+  `01a0b4db-1796-7720-a2b9-166cda498195` (gpt-5.6-terra/high requested) and
+  Claude session `15146825-4e54-44a8-a56a-b3ab42085da7` (claude-opus-5/high
+  requested; model exposed) each found all eleven skills and loaded the installed
+  policy, quoting its new WM-12 clause from their harness profile. Both then
+  loaded upstream brainstorming (Codex by explicit filesystem path, Claude
+  natively) and resolved `weforge-run` to the `fba4a2b` distribution. Each ran
+  help, the schema-3 menu and discovery, with no Method source checkout on the
+  load path. The first Codex launch stalled waiting on stdin before any model
+  turn; it was killed and relaunched with `</dev/null`.
+- **Fresh installed lifecycle.** Two new fixtures (`bb7614d`) reuse the
+  byte-identical reviewed WM-11 report source. Each fresh caller received only
+  the named Run invocation, selected shipping as the remaining practice and
+  supplied one `specified`/`medium` stage (Codex gpt-5.6-luna):
+  - Codex caller `01a0b4dc-45dc-7890-bf96-07336d93cd25`, run
+    `00706ba5-5a5a-43cd-a832-a20a5a7448bb`, stage invocation
+    `1984e7d0-bff8-47ce-9fb4-09a30209f8e2`, delivery commit `72ddae3`.
+  - Claude caller `81806318-9f11-4e9c-a8de-153c13ec2a3f`, run
+    `d9a24bac-f6c3-42ce-b124-09f483887624`, stage invocation
+    `af5e44df-7e39-4b31-90a7-69f8c5f7b026`, delivery commits `cf44e3e` and
+    `caea9cd`; the second added the run identity to the checkpoint.
+
+  Independent readback confirmed `fulfilled`/returned for both, with no barriers,
+  pending answers or unsettled attempts. Git was clean and `src`/`tests` were
+  unchanged. Source and delivered SHA-256 matched
+  (`feccefded58a5a45da049c682bd4acaa65fb7830549817bf25963b43f4570a02`), the
+  receipts bind source commit `bb7614d`, tests pass and the delivered CLI printed
+  `{"lines": 2, "words": 3}`.
+
+**Qualification limits.** The fresh sessions establish installed discovery,
+remaining-practice selection and shipping readback with the WM-12 skill text.
+They do not re-qualify WM-12's assessment commissioning. Its source
+qualification and limits, including the observed compliance variance of the
+economical Claude caller, stand in the
+[WM-12 evidence](../methodologies/superpowers/checks/evidence/wm12/README.md) as
+input to the planned methodology upgrade. Both fixture records again keep the
+imported "no run is registered" sentence beside a correct returned checkpoint.
+Empty `inspect` still says "version 1 request". Both stage routes were Codex.
+Served model and effort are not exposed for Codex, and Claude exposes only the
+model. These are carried follow-ups, not failed target readbacks.
+
+**Cleanup.** The Babbie `wm12-delivery` worktree is clean and integrated and is
+retained, as earlier delivery worktrees are, because it holds an initialized
+submodule. The active Method worktree and unrelated worktrees are preserved.
+
+**Next action.** `/progress` (Codex `$progress`). No shipment blocker remains.
 
 ## WM-12 converge checkpoint, 2026-09-18
 
@@ -221,15 +318,16 @@ was removed. `intelligence-optimization` and its worktree are the active
 session's and are preserved. `run-workflow-repair`, its worktree and the older
 `recovery/*` branches are not this session's and were not touched.
 
-**Limits.** Integration is not delivery: installed profiles still hold `dbcc92a`,
-and the two method repairs reach Babbie only through `ship`. The qualification
+**Limits.** Integration is not delivery: at converge, installed profiles held `dbcc92a`,
+and the two method repairs reached Babbie only through `ship`, since done (see the
+[WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)). The qualification
 limits in the [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md)
 and the returned advance stand unchanged, including the Claude-caller commissioning
 compliance variance, which is input to the planned methodology upgrade. Both
 converge reviewers are agent assessments recorded under the local signing
 identity, not human review; served model and effort were not exposed.
 
-**Next action.** `/ship WM-12` (Codex `$ship WM-12`) to deliver `8bcc932` or a later
+**Next action (satisfied by the shipping checkpoint).** `/ship WM-12` (Codex `$ship WM-12`) to deliver `8bcc932` or a later
 integrated revision to both Babbie profiles through the
 [runtime delivery procedure](delivery.md#runtime-delivery-procedure), when that
 authority is supplied; otherwise `/scope` for a subsequent unit. Converge grants
@@ -1023,7 +1121,7 @@ before implementation touching those shared contracts.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | Tasks 1–2 integrated and placed with WM-15; Task 3 accepted and integrated at `8bcc932` through patch `4ef4bf4` with qualification limits; not delivered; next ship, see the [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); selection below |
+| WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | shipped 2026-09-18: integrated at `8bcc932` (patch `4ef4bf4`); release `fba4a2b` pinned by Babbie `dd8f12f` (patch `6f6e259`) and placed in both profiles with exact readback, fresh discovery and two fixture-shipping receipts; limits in the [shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18) | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); [delivery evidence](evidence/WM-12-shipping.json); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |

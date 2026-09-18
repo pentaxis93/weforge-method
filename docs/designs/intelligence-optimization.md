@@ -57,9 +57,12 @@ frontier approval of every prepared assignment is not required.
 
 ## Prepare implementation by reducing uncertainty
 
-Introduce a work category provisionally called **prepared implementation**. It
-describes the principal demand of an assignment after deliberate preparation,
-not a model tier, file type or synonym for mechanical editing. The worker retains
+Introduce a kind of work provisionally called **prepared implementation**. It
+describes what an assignment still requires after deliberate preparation, not a
+model ranking, file type or synonym for mechanical editing. Under the routing
+contract WM-15 later settled, such an assignment classifies as a low-latitude
+tier, `specified` or `established`, at whatever effort its reasoning actually
+needs; it is not a route of its own. The worker retains
 discretion over naming, helper structure and equivalent local techniques within
 the established contract and conventions.
 
@@ -196,13 +199,17 @@ abstractions or unrelated refactoring.
 
 ## Relationship to routing and existing workflow
 
-WM-10's routing boundary provides configurable categories and assignments,
-task briefs, explicit execution constraints and route evidence. Prepared
-implementation can use that boundary; discovery, assessment and communication
-retain their own principal demands. Methodology owns preparation and substantive
-judgment; routing resolves the configured assignment and executes it.
+The routing boundary provides task briefs, explicit execution constraints, route
+evidence and operator-owned model assignments. WM-10 keyed it on a single
+category; WM-15 replaced that with a tier naming the mission's remaining decision
+latitude plus an independently selected effort, so a prepared assignment is
+dispatched as a low-latitude tier at whatever depth it actually needs rather than
+as a category named after the kind of work. Discovery, assessment and
+communication are classified the same way, each on its own brief. Methodology
+owns preparation and substantive judgment; routing resolves the classified
+mission and executes it.
 
-The exact category label and model assignments are operator choices. Astra at
+Model assignments are operator choices. Astra at
 high effort motivates the strong-judgment role; Opus or possibly Sonnet motivates
 economical coordination; GLM-5.3-Flash motivates an additional inexpensive worker.
 These are candidate assignments from the design discussion, not qualification,
@@ -230,9 +237,9 @@ management. The agreed placement is:
 | Work preparation | Reusable practice under `methodologies/superpowers/skills/`, composed by `plan-work` and `orchestrate` | Commission discovery, assemble assignments and context, expose unsettled decisions, and consider whether preparation is economical. |
 | Strong solution assessment | Shared practice used by planning, orchestration, reshape and review | Assess correctness, elegance, consistency, maintainability and complexity; return actionable decisions and improvements. |
 | Prepared implementation workers | Existing implementation practices through WM-10 | Execute ready assignments with local discretion, verification and explicit escalation. |
-| Model assignment and worker execution | Operator routing configuration, dispatcher and harness adapters | Supply the prepared-implementation category and configured routes; support the selected inexpensive provider where needed. |
+| Model assignment and worker execution | Operator routing configuration, dispatcher and harness adapters | Resolve the mission's tier and its independently selected effort to a configured harness and model; support the selected inexpensive provider where needed. |
 | Decisions, briefs and evidence | Project roadmap, subordinate plans and work artifacts | Preserve relevant decisions and context across fresh coordinator, worker and assessment sessions. |
-| Category reporting | Metadata collection at the shared dispatch boundary and a small read-only report alongside its CLI | Show counts and shares of recorded dispatches by category, with execution outcomes and explicit coverage. |
+| Dispatch reporting | Metadata collection at the shared dispatch boundary and a small read-only report alongside its CLI | Show counts and shares of recorded dispatches with execution outcomes and explicit coverage, keeping historical category records distinct from tier and effort records rather than reclassifying either as the other. |
 
 Work preparation and reusable strong assessment are the two substantial new
 capabilities. Whether each is packaged as its own skill, and their exact names,
@@ -287,6 +294,12 @@ require a new scheduler or orchestration engine. Installed payload changes follo
 the existing consumer delivery procedure when selected and authorized.
 
 ## Simple category reporting
+
+*This section was written against the category contract and is kept as the
+accepted requirement for deferred WM-13. Dispatches now record a tier and an
+effort instead. WM-13's own selection decides how one report presents both record
+shapes; it must never reclassify a legacy category as a tier, and the coverage
+and denominator rules below apply to either shape unchanged.*
 
 Collect enough information automatically to show how delegated work is distributed
 across configured categories. The initial measure is **share of recorded

@@ -31,6 +31,10 @@ both the concrete stage agents and ordinary workers that session dispatches.
 
 ## Configuration and classification
 
+*Historical. The paragraphs below describe the superseded schema-2
+category contract. For current behavior read
+[configured routing](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md).*
+
 One operator-owned configuration file applies across projects. Version 2 defines
 `categories` and a `backend_permissions` object keyed by backend, alongside
 `schema_version: 2`. There is no project override hierarchy.
@@ -71,6 +75,10 @@ additional dispatches.
 
 ## Dispatch boundary
 
+*Historical. The paragraphs below describe the superseded schema-2
+category contract. For current behavior read
+[configured routing](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md).*
+
 The shared interface exposes the category menu and dispatches a task using a
 selected label. A dispatch carries the brief, workspace, execution constraints
 and necessary context, including required skills when applicable. The caller
@@ -95,6 +103,10 @@ changing skills. An SDK integration, plugin framework and additional providers
 are not required for the first version.
 
 ## Execution and failure behavior
+
+*Historical. The paragraphs below describe the superseded schema-2
+category contract. For current behavior read
+[configured routing](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md).*
 
 Dispatch works from ordinary sessions and WeForge Run coordinators. Managed
 dispatch uses the existing worker lifecycle: ownership, supervision and stop apply
@@ -144,6 +156,10 @@ the embedded model preference table. Preventing all alternative launch tools
 from being used would require harness controls and is outside this design.
 
 ## Acceptance demonstrations
+
+*Historical. The paragraphs below describe the superseded schema-2
+category contract. For current behavior read
+[configured routing](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md).*
 
 Use focused checks and small live trials appropriate to the selected unit:
 

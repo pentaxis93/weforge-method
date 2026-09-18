@@ -140,9 +140,14 @@ uncommitted work were classified as compliance lapses against adequate text
    on comparison timing and evidence durability. `final-review-2.txt` reviewed
    the first evidence repair (`a7d23e3..1eeb277`) and `final-review-3.txt` the
    second (`1eeb277..64c54f9`); each raised a narrower blocker that the next commit
-   repaired. This file cannot retain a review of its own final state. The owning
-   record's WM-12 checkpoint (`docs/roadmap.md`) records the final acceptance and
-   its reviewer.
+   repaired. This file cannot retain a review of its own final state; the owning
+   record's WM-12 checkpoint (`docs/roadmap.md`) records the final disposition.
+
+   | File | Reviewer session | Route | Range named in its request |
+   |---|---|---|---|
+   | `final-review-1.txt` | `01a0b40f-988e` | terra, established/high | `b9d1799..a7d23e3` |
+   | `final-review-2.txt` | `01a0b414-3f83` | terra, established/medium | `a7d23e3..1eeb277` |
+   | `final-review-3.txt` | `01a0b416-8d4e` | luna, specified/medium | `1eeb277..64c54f9` |
 
 ## Limits
 

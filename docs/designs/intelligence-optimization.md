@@ -60,9 +60,10 @@ frontier approval of every prepared assignment is not required.
 Introduce a kind of work provisionally called **prepared implementation**. It
 describes what an assignment still requires after deliberate preparation, not a
 model ranking, file type or synonym for mechanical editing. Under the routing
-contract WM-15 later settled, such an assignment classifies as a low-latitude
-tier, `specified` or `established`, at whatever effort its reasoning actually
-needs; it is not a route of its own. The worker retains
+contract WM-15 later settled it is not a route of its own: preparation usually
+leaves less to decide, but each such assignment is still classified afresh from
+the latitude its own brief actually leaves, and the effort it needs is chosen
+separately. The worker retains
 discretion over naming, helper structure and equivalent local techniques within
 the established contract and conventions.
 
@@ -202,10 +203,10 @@ abstractions or unrelated refactoring.
 The routing boundary provides task briefs, explicit execution constraints, route
 evidence and operator-owned model assignments. WM-10 keyed it on a single
 category; WM-15 replaced that with a tier naming the mission's remaining decision
-latitude plus an independently selected effort, so a prepared assignment is
-dispatched as a low-latitude tier at whatever depth it actually needs rather than
-as a category named after the kind of work. Discovery, assessment and
-communication are classified the same way, each on its own brief. Methodology
+latitude plus an independently selected effort. Preparation, discovery,
+assessment and communication are therefore not routes: each assignment is
+classified on its own brief, and no kind of work carries a default tier.
+Methodology
 owns preparation and substantive judgment; routing resolves the classified
 mission and executes it.
 
@@ -237,7 +238,7 @@ management. The agreed placement is:
 | Work preparation | Reusable practice under `methodologies/superpowers/skills/`, composed by `plan-work` and `orchestrate` | Commission discovery, assemble assignments and context, expose unsettled decisions, and consider whether preparation is economical. |
 | Strong solution assessment | Shared practice used by planning, orchestration, reshape and review | Assess correctness, elegance, consistency, maintainability and complexity; return actionable decisions and improvements. |
 | Prepared implementation workers | Existing implementation practices through WM-10 | Execute ready assignments with local discretion, verification and explicit escalation. |
-| Model assignment and worker execution | Operator routing configuration, dispatcher and harness adapters | Resolve the mission's tier and its independently selected effort to a configured harness and model; support the selected inexpensive provider where needed. |
+| Model assignment and worker execution | Operator routing configuration, dispatcher and harness adapters | Resolve the mission's tier and its independently selected effort to a configured harness and model. Support for an additional inexpensive provider is the deferred WM-14 outcome, not current capability, and awaits a concrete provider and access decision. |
 | Decisions, briefs and evidence | Project roadmap, subordinate plans and work artifacts | Preserve relevant decisions and context across fresh coordinator, worker and assessment sessions. |
 | Dispatch reporting | Metadata collection at the shared dispatch boundary and a small read-only report alongside its CLI | Show counts and shares of recorded dispatches with execution outcomes and explicit coverage, keeping historical category records distinct from tier and effort records rather than reclassifying either as the other. |
 

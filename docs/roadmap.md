@@ -1092,7 +1092,8 @@ Continuation:
   - Commit the settled stage record, publish the accepted contribution, recheck main, and integrate with fresh target validation.
 Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-3
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 3255f7ec-6541-41b3-bc6f-188cd96780e2
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 3255f7ec-6541-41b3-bc6f-188cd96780e2-4
@@ -1114,6 +1115,68 @@ Evidence:
 Continuation:
   - continue: commit and integrate this returned record-only receipt, update the same Radicle patch, then return control for the separately selected Babbie shipping stage.
 Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-4
+
+### Advance history
+#### Previous complete advance
+Invocation: 3919dc1a-d229-4b70-9979-b1ff5fba8401
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3919dc1a-d229-4b70-9979-b1ff5fba8401-1
+Predecessor: 3255f7ec-6541-41b3-bc6f-188cd96780e2-4
+Phase: prepared
+Assignment: Deliver accepted integrated WM-16 to Babbie via established procedure: consumer pin and changelog, required tests and independent managed acceptance, consumer integration and publication, host method placement, complete bytes/modes and preservation readbacks, repeat placement, both fresh installed harness discovery and remaining-practice fixture shipping. Reuse qualified unchanged source behavior with exact installed-byte binding. Reconcile/commit/publish stage-owned release evidence and returned record.
+Observation:
+  - Prepared invocation, delivery brief, Babbie guidance and current owner record were read.
+Execution observations:
+  - none recorded
+Decisions:
+  - Established Babbie delivery procedure and supplied authority govern this stage.
+Evidence:
+  - docs/roadmap.md sha256 before checkpoint: 4fc57fa06af19cf7f6b24a360fbbb8721e10f5205f37cdef48581027d2fb82a3.
+Continuation:
+  - Reconcile current source and Babbie delivery state before consumer or host effects.
+Checkpoint complete: 3919dc1a-d229-4b70-9979-b1ff5fba8401-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 3919dc1a-d229-4b70-9979-b1ff5fba8401
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3919dc1a-d229-4b70-9979-b1ff5fba8401-2
+Predecessor: 3919dc1a-d229-4b70-9979-b1ff5fba8401-1
+Phase: in-progress
+Assignment: Deliver accepted integrated WM-16 to Babbie via established procedure: consumer pin and changelog, required tests and independent managed acceptance, consumer integration and publication, host method placement, complete bytes/modes and preservation readbacks, repeat placement, both fresh installed harness discovery and remaining-practice fixture shipping. Reuse qualified unchanged source behavior with exact installed-byte binding. Reconcile/commit/publish stage-owned release evidence and returned record.
+Observation:
+  - Method main is ed7cc0c with accepted payload integration b637e2224fc14636e8e3d0f6848246af6d6bcf00; Babbie main is clean at a1d9294 with an older Method gitlink.
+Execution observations:
+  - Delivery reconciliation confirmed the source and consumer main worktrees are clean before consumer preparation.
+Decisions:
+  - Pin the accepted payload integration b637e2224fc14636e8e3d0f6848246af6d6bcf00 rather than the receipt-only ed7cc0c record commit.
+Evidence:
+  - git status and submodule readbacks for /var/home/core/src/weforge-method and /var/home/core/src/pentaxis93-babbie-ops.
+Continuation:
+  - Create a clean owned Babbie delivery worktree, update the consumer pin and validate it before host placement.
+Checkpoint complete: 3919dc1a-d229-4b70-9979-b1ff5fba8401-2
+
+### Current advance
+Invocation: 3919dc1a-d229-4b70-9979-b1ff5fba8401
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3919dc1a-d229-4b70-9979-b1ff5fba8401-3
+Predecessor: 3919dc1a-d229-4b70-9979-b1ff5fba8401-2
+Phase: returned
+Assignment: Deliver accepted integrated WM-16 to Babbie via established procedure: consumer pin and changelog, required tests and independent managed acceptance, consumer integration and publication, host method placement, complete bytes/modes and preservation readbacks, repeat placement, both fresh installed harness discovery and remaining-practice fixture shipping. Reuse qualified unchanged source behavior with exact installed-byte binding. Reconcile/commit/publish stage-owned release evidence and returned record.
+Observation:
+  - Babbie main 63d6a1e pins accepted Method payload b637e2224fc14636e8e3d0f6848246af6d6bcf00; source main remains ed7cc0c before this receipt-only record integration.
+Execution observations:
+  - Consumer review accepted and 138 Babbie tests passed; Radicle patch 745dd99 was accepted and merged.
+  - Host method placement changed true then false on repeat; corrected readback found all 16 runtime and 20 per-profile skill files byte/mode identical.
+  - Fresh installed Codex and Claude callers each fulfilled REPORT-1 shipping in distinct clean fixtures with verified delivered behavior and no run barriers.
+Decisions:
+  - The initial unstaged-submodule test failures and two promptless caller launches are retained as setup diagnostics, not acceptance evidence.
+Evidence:
+  - docs/evidence/WM-16-delivery-20260919.md and /var/lib/orca/.cache/weforge/wm16/delivery/ retain consumer, host and caller receipts.
+  - python3 methodologies/superpowers/checks/check.py passed before return.
+Continuation:
+  - Commit this returned record and delivery evidence, integrate the receipt-only Method update, then submit fulfilled because the immutable WM-16 endpoint is verified.
+Checkpoint complete: 3919dc1a-d229-4b70-9979-b1ff5fba8401-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 
@@ -2111,7 +2174,7 @@ before implementation touching those shared contracts.
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
-| WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | source implementation and overall candidate qualification accepted 2026-09-19 for `775b628`; historical Claude/Codex qualification failures remain recorded limits; Method integration, Babbie pinning/placement and real delivery remain later practices | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); [final qualification evidence](evidence/WM-16-qualification-20260919-final-codex.md); current advance |
+| WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | shipped 2026-09-19: accepted payload `b637e222` is pinned by Babbie `63d6a1e`, placed and byte/mode read back in both profiles, repeat placement is unchanged, and fresh installed Codex and Claude fixture callers fulfilled shipping; historical qualification failures and fresh-caller ambient-surface limits remain recorded | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); [final qualification evidence](evidence/WM-16-qualification-20260919-final-codex.md); [delivery evidence](evidence/WM-16-delivery-20260919.md); current advance |
 
 The original selection put WM-12 first because preparation and stronger assessment
 establish the intended work discipline using existing backends. Provider expansion alone cannot

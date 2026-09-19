@@ -61,3 +61,35 @@ The precise next action is a separately authorized qualification recovery that
 introduces an enforceable or demonstrably successful repair and reruns the
 affected fresh Claude case. The bare and planning evidence remains valid and
 must not be discarded or conflated with the Claude ordering failure.
+
+## Interrupted-stage recovery candidate `acdd0bf`
+
+The reviewed checkpoint-help and guidance repair was frozen at Method commit
+`acdd0bf`. Its private Codex and Claude method-skill copies have matching bridge
+SHA-256 `9da06514f740eaf02421c4d3b00c700a6ed22b969dc64d781fb510cb2250c846`.
+The first fresh Codex caller is retained under
+`/var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/fixtures/`.
+
+It is **not accepted**. The first private-profile launch lacked copied local
+authentication and failed with HTTP 401 before any fixture runtime registration;
+that setup failure is retained as `codex-caller.jsonl`. After adding the existing
+local credential to the private profile and proving login status, the fresh
+caller `codex-caller-retry.jsonl` received only `$weforge-run REPORT-1`.
+
+That caller exposed two disqualifying observations before its first returned
+receipt. It used the documented `weforge-run start --request … --progress`, but
+the actual command loaded was `/var/lib/orca/.local/bin/weforge-run`, whose help
+rejects `--progress`; it then retried without progress. The same retained
+transcript proves that the supposed candidate-bin-first environment did not
+propagate through the caller's login shell, so the stage and routed descendant
+loaded the old global runner rather than the frozen candidate. A later old-runner
+implementation receipt (`b21b30e0-4117-4391-b23b-5c07817f1095`, invocation
+`737ca238-06c6-4a6e-a323-0ae881cf4921`) does not repair either mixed-provenance
+or no-retry failure and is not counted as candidate lifecycle evidence.
+
+The independent Claude lifecycle, fresh bare inspection, planning-only endpoint,
+caller-interruption continuation, and independent qualification assessment remain
+unperformed for this candidate. The next stage must first establish a candidate
+command/profile launch path that remains selected by every caller and routed
+descendant, then freeze fresh bytes and rerun all affected cases; no source
+integration, Babbie placement, or delivery is established here.

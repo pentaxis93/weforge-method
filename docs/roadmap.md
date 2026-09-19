@@ -615,7 +615,8 @@ Continuation:
   - Inspect exact source, tests, README, and retained logs; checkpoint in-progress at consequential repair/qualification progress.
 Checkpoint complete: 3a61e7be-cecf-4054-b8fb-a064391f38ab-1
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 3a61e7be-cecf-4054-b8fb-a064391f38ab
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 3a61e7be-cecf-4054-b8fb-a064391f38ab-2
@@ -638,6 +639,32 @@ Evidence:
 Continuation:
   - Patch source and focused regressions, then run source/method/runtime checks before freezing a private candidate.
 Checkpoint complete: 3a61e7be-cecf-4054-b8fb-a064391f38ab-2
+
+### Current advance
+Invocation: 3a61e7be-cecf-4054-b8fb-a064391f38ab
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3a61e7be-cecf-4054-b8fb-a064391f38ab-3
+Predecessor: 3a61e7be-cecf-4054-b8fb-a064391f38ab-2
+Phase: returned
+Assignment: Reconcile interrupted prior qualification from surviving logs and preserved record, repair the concrete checkpoint-help and guidance defects, independently review source changes, run method/full runtime checks, freeze candidate and qualify fresh Codex/Claude lifecycles plus inspection/planning/interruption in persistent private fixtures. Full detailed requirements and exact diagnosis are in context.spec; read it completely. Preserve all failed evidence and no-format-retry acceptance. Candidate profiles must cover BOTH harnesses through routed descendants. Independently assess exact new runs and fresh-reader README; retain durable evidence, commit stage-owned returned record, submit.
+Observation:
+  - Reviewed source repair acdd0bf is committed and source checks passed.
+  - Fresh Codex candidate trial is unaccepted: private-profile first launch had retained 401 setup failure; retry loaded /var/lib/orca/.local/bin/weforge-run rather than candidate and retried after --progress rejection.
+Execution observations:
+  - Managed specified/high source reviewer d8ce2658-f529-4ee9-92af-01ba3a7e2b2a accepted the repair for candidate freeze.
+  - Old-runner fixture receipt b21b30e0-4117-4391-b23b-5c07817f1095 / invocation 737ca238-06c6-4a6e-a323-0ae881cf4921 is retained but not candidate acceptance evidence.
+Decisions:
+  - Do not treat mixed-profile old-runner effects or retries as acceptance.
+  - Return continue for a caller-selected recovery that establishes persistent candidate command/profile provenance before rerunning paired cases.
+Evidence:
+  - docs/evidence/WM-16-source.md
+  - docs/evidence/WM-16-qualification-20260919.md
+  - /var/lib/orca/.cache/weforge/wm16/source-review.ShETuB/output/result.json
+  - /var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/fixtures/codex-caller-retry.jsonl
+Continuation:
+  - Converge/integration/shipping remain excluded.
+  - Next coordinator selects targeted provenance/qualification recovery and independently reassesses fresh exact runs.
+Checkpoint complete: 3a61e7be-cecf-4054-b8fb-a064391f38ab-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

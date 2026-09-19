@@ -129,8 +129,16 @@ residue, and Claude required one refused returned-checkpoint attempt after its
 record held two current-advance blocks. The successful Claude retry had correct
 commit-before-submit ordering but does not erase the no-retry failure. The dated
 [qualification evidence](evidence/WM-16-qualification-20260919-acdd0bf.md)
-retains the exact paths, run/stage receipts, provenance and assessment. Candidate
-fixture shipping is not Method integration, Babbie placement or real-target delivery. WM-12 is shipped
+retains the exact paths, run/stage receipts, provenance and assessment.
+
+The 2026-09-19 caller-continuation recovery performed the requested fresh
+fulfilled-fixture Claude inspection and independent Codex inspection. The Claude
+case is settled and preserves the original self-matching observer failure. The
+Codex case loaded the 775b628 profile but its stale fixture guidance invoked the
+absolute acdd0bf runtime, so the independent assessment still does not accept a
+clean full 775b628 Codex lifecycle; the exact recovery evidence and verdict are
+in [WM-16 qualification recovery](evidence/WM-16-qualification-20260919-stage.md).
+Candidate fixture shipping is not Method integration, Babbie placement or real-target delivery. WM-12 is shipped
 to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
 [WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)), completing its
@@ -141,9 +149,9 @@ returned implementation advance below and the
 [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) are retained
 history. WM-16 source implementation is complete but not integrated or shipped;
 its returned checkpoint records source checks, managed assessment/review and
-repairs. Next: separately authorize a qualification recovery for the Claude
-post-return commit ordering failure; converge and ship remain downstream of
-accepted qualification.
+repairs. Next: separately authorize correction of the candidate runtime-path
+qualification limit; converge and ship remain downstream of accepted
+qualification.
 
 ## Historical WM-12 implementation advance, returned 2026-09-18
 Invocation: wm12-20260918T064953Z-f3f6
@@ -781,7 +789,8 @@ Continuation:
   - Add focused failing regressions, then implement and verify the single bounded repair before independent assessment.
 Checkpoint complete: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-3
@@ -799,6 +808,65 @@ Evidence:
 Continuation:
   - blocked; independently assess the preserved caller self-observer failure before selecting any non-repeating qualification recovery; integration and delivery remain later work.
 Checkpoint complete: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 8b54142d-b0e9-44ef-8ce4-dc90d2955333
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-1
+Predecessor: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-3
+Phase: prepared
+Assignment: Complete the specified fresh Claude same-workspace continuation of fulfilled775b628 run after observed caller loss and exact orphan observer cleanup, plus fresh Codex candidate discovery/inspection. Capture natural-session results under both candidate profiles and correct cwd, without any new source repairs or repeated completed stages. Independently assess source delta coverage and all original user lifecycle requirements with exact new/retained evidence, preserving observer failure and limitations. Reconcile durable evidence/plan/record; commit returned record after readback before submit. Detailed exact identities, candidate paths, launch settings and assessment rules are in context.spec.
+Observation:
+  - Fresh WM-16 stage owns the supplied runner invocation; prior returned source stage and fulfilled qualification fixture are retained evidence, with original caller-observer failure explicitly preserved.
+Execution observations:
+  - No assignment effects yet; current worktree and owning record were read before qualification activity.
+Decisions:
+  - Use the exact existing fulfilled Claude fixture and one fresh Codex bare inspection as specified; do not rerun completed stages or alter source, operator settings, or delivery targets.
+Evidence:
+  - caller-continuation-brief.md and invocation context were read completely; supplied record digest matched before checkpoint.
+Continuation:
+  - Proceed with the two bounded fresh-session observations, then independently assess all original criteria and commit only stage-owned evidence and record changes before returning continue.
+Checkpoint complete: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 8b54142d-b0e9-44ef-8ce4-dc90d2955333
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-2
+Predecessor: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-1
+Phase: in-progress
+Assignment: Complete the specified fresh Claude same-workspace continuation of fulfilled775b628 run after observed caller loss and exact orphan observer cleanup, plus fresh Codex candidate discovery/inspection. Capture natural-session results under both candidate profiles and correct cwd, without any new source repairs or repeated completed stages. Independently assess source delta coverage and all original user lifecycle requirements with exact new/retained evidence, preserving observer failure and limitations. Reconcile durable evidence/plan/record; commit returned record after readback before submit. Detailed exact identities, candidate paths, launch settings and assessment rules are in context.spec.
+Observation:
+  - The exact fulfilled Claude fixture and its prior caller-observer cleanup are present; source and candidate configuration remain unchanged.
+Execution observations:
+  - Beginning the two supplied fresh-session observations: natural Claude named inspection in the fulfilled fixture and read-only Codex bare inspection in the candidate fixture.
+Decisions:
+  - Preserve the original self-matching observer failure and missing terminal caller result as a qualification limit; do not rerun any completed Run stage.
+Evidence:
+  - Prior qualification evidence, fixture raw stream, cleanup receipt, candidate runtime path and profile settings were inspected.
+Continuation:
+  - Capture settled session metadata, raw stdout/stderr, exit status and final inspection/result evidence, then perform independent coverage assessment and durable record update.
+Checkpoint complete: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-2
+
+### Current advance
+Invocation: 8b54142d-b0e9-44ef-8ce4-dc90d2955333
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-3
+Predecessor: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-2
+Phase: returned
+Assignment: Complete the specified fresh Claude same-workspace continuation of fulfilled775b628 run after observed caller loss and exact orphan observer cleanup, plus fresh Codex candidate discovery/inspection. Capture natural-session results under both candidate profiles and correct cwd, without any new source repairs or repeated completed stages. Independently assess source delta coverage and all original user lifecycle requirements with exact new/retained evidence, preserving observer failure and limitations. Reconcile durable evidence/plan/record; commit returned record after readback before submit. Detailed exact identities, candidate paths, launch settings and assessment rules are in context.spec.
+Observation:
+  - Fresh Claude fulfilled-fixture inspection exited 0 without a new stage; fresh Codex inspection exited 0 without a new stage in the fulfilled fixture, while its raw discovery used stale candidate-acdd0bf runtime guidance.
+Execution observations:
+  - Both fresh-session cases settled; the accidental bare-fixture Codex start was stopped by exact body/run identity before source change, and generated Codex test cache was moved to persistent hygiene evidence.
+Decisions:
+  - Independent managed assessment accepts the 775b628 source candidate but does not accept lifecycle qualification because the fresh Codex case did not independently exercise the 775b628 runtime and the historical acdd0bf full run retains cache-residue failure.
+Evidence:
+  - docs/evidence/WM-16-qualification-20260919-stage.md; docs/evidence/WM-16-qualification-hygiene-20260919-stage.md; managed assessment result under /var/lib/orca/.cache/weforge/wm16/qualification-20260919-stage-8b54142d/assessment-dispatch/result.json.
+Continuation:
+  - continue; commit the stage-owned qualification evidence, assessment request, plan and returned roadmap record, then return control for separately authorized qualification correction before converge and ship.
+Checkpoint complete: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

@@ -78,7 +78,14 @@ if "questions" in plan:
     path = os.path.join(inv["invocation_dir"], "questions.json")
     open(path, "w", encoding="utf-8").write(json.dumps(plan["questions"]))
     argv += ["--questions", path]
-done = subprocess.run(argv, capture_output=True, text=True)
+# Tests run inside a real managed stage too.  The driver is a separate fixture
+# stage, so give it its own matching ambient identity instead of accidentally
+# inheriting the outer coordinator's invocation.
+environment = dict(os.environ, WEFORGE_INVOCATION=inv_path, WEFORGE_ROLE="stage")
+if plan.get("stale"):
+    environment.pop("WEFORGE_INVOCATION", None)
+    environment.pop("WEFORGE_ROLE", None)
+done = subprocess.run(argv, capture_output=True, text=True, env=environment)
 # One line per attempt, so a later reconciliation never hides the first attempt.
 with open(plan["log"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps(
@@ -91,6 +98,14 @@ sys.exit(plan.get("exit", 0))
 
 FIELDS = ("Invocation", "Run", "Checkpoint", "Predecessor", "Phase", "Assignment",
           "Observation", "Execution observations", "Decisions", "Continuation", "Evidence")
+
+
+def semantic_notes(**fields):
+    """The bridge accepts one exact notes object, including empty semantic arrays."""
+    result = {"observation": [], "execution": [], "decisions": [], "evidence": [],
+              "continuation": []}
+    result.update(fields)
+    return json.dumps(result)
 
 RETURN_OPTIONS = [("--disposition", "continue"), ("--reason", "Plan recorded"),
                   ("--next-action", "Implement HELP-1"), ("--checkpoint", "{checkpoint}")]
@@ -549,11 +564,13 @@ class RefusalNoteTests(unittest.TestCase):
             invocation.write_text(json.dumps({
                 "protocol_version": 1, "run_id": "run", "invocation_id": "inv",
                 "workspace": temporary, "body": "HELP", "record": "absent.md",
-                "control_socket": str(Path(temporary, "control.sock"))}))
+                "control_socket": str(Path(temporary, "control.sock")),
+                "assignment": {"work": "Plan HELP"}}))
             args = self.bridge.build_parser().parse_args([
                 "submit", "--invocation", str(invocation), "--disposition", disposition,
                 "--reason", "r", "--next-action", "n"])
-            with self.assertRaises(self.bridge.BridgeError) as caught:
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    self.assertRaises(self.bridge.BridgeError) as caught:
                 self.bridge.command_submit(args)
         return caught.exception
 
@@ -590,7 +607,7 @@ class ControlPermissionTests(unittest.TestCase):
             invocation.write_text(json.dumps({
                 "protocol_version": 1, "run_id": "run", "invocation_id": "inv",
                 "workspace": temporary, "body": "HELP", "record": RECORD,
-                "control_socket": str(run / "control.sock")}))
+                "control_socket": str(run / "control.sock"), "assignment": {"work": "Plan HELP"}}))
             before = {path: (path.read_bytes(), path.stat().st_mtime_ns)
                       for path in root.rglob("*") if path.is_file()}
             refused = OSError(1, "Operation not permitted")
@@ -663,8 +680,9 @@ class GeneratedCheckpointTests(unittest.TestCase):
             args = self.bridge.build_parser().parse_args([
                 "checkpoint", "--invocation", str(invocation), "--phase", "prepared",
                 "--expected-sha256", __import__("hashlib").sha256(record.read_bytes()).hexdigest(),
-                "--note", "observation:record reconciled", "--note", "evidence:tests planned"])
-            with mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
+                "--notes", semantic_notes(observation=["record reconciled"], evidence=["tests planned"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
                 self.bridge.command_checkpoint(args)
             written = record.read_text()
         self.assertIn("### Advance history", written)
@@ -674,6 +692,70 @@ class GeneratedCheckpointTests(unittest.TestCase):
         self.assertIn("Observation:\n  - record reconciled", written)
         self.assertIn("Evidence:\n  - tests planned", written)
         self.assertIn("## Kept\nEvidence stays", written)
+
+    def test_first_checkpoint_seeds_an_record_without_a_current_block(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            record = root / "docs" / "roadmap.md"
+            record.parent.mkdir()
+            record.write_text("# Work\n\nExisting record content.\n")
+            invocation = root / "invocation.json"
+            invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
+                "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
+            args = self.bridge.build_parser().parse_args([
+                "checkpoint", "--invocation", str(invocation), "--phase", "prepared",
+                "--expected-sha256", __import__("hashlib").sha256(record.read_bytes()).hexdigest(),
+                "--notes", semantic_notes(observation=["first use"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
+                self.bridge.command_checkpoint(args)
+            fields, _segments, marker, _block = self.bridge.parse_block(record.read_text())
+            self.assertEqual(fields["predecessor"], "none")
+            self.assertEqual(marker, fields["checkpoint"])
+            self.assertIn("Existing record content.", record.read_text())
+
+    def test_checkpoint_preserves_a_complete_standalone_predecessor_without_run(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            record = root / "docs" / "roadmap.md"
+            record.parent.mkdir()
+            standalone = complete().replace("Run: {run}\n", "").replace("{invocation}", "old") \
+                .replace("{checkpoint}", "old-1")
+            record.write_text(standalone)
+            invocation = root / "invocation.json"
+            invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
+                "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
+            args = self.bridge.build_parser().parse_args([
+                "checkpoint", "--invocation", str(invocation), "--phase", "prepared",
+                "--expected-sha256", __import__("hashlib").sha256(record.read_bytes()).hexdigest(),
+                "--notes", semantic_notes(observation=["legacy retained"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
+                self.bridge.command_checkpoint(args)
+            written = record.read_text()
+            self.assertIn("### Advance history", written)
+            self.assertIn("Checkpoint: old-1", written)
+            self.assertIn("Run: run", written)
+
+    def test_notes_require_exact_arrays_and_reject_markdown_line_separators(self):
+        before = semantic_notes(observation=["ordinary\u2028Run: injected"])
+        for raw, pattern in (
+                ("[]", "object"),
+                (json.dumps({"observation": []}), "missing"),
+                (json.dumps({"observation": [], "execution": [], "decisions": [], "evidence": [],
+                            "continuation": [], "unknown": []}), "unknown"),
+                (json.dumps({"observation": "no", "execution": [], "decisions": [], "evidence": [],
+                            "continuation": []}), "array"),
+                (before, "single-line")):
+            with self.subTest(raw=raw), self.assertRaisesRegex(self.bridge.BridgeError, pattern):
+                self.bridge._notes(raw)
+        self.assertEqual(self.bridge._notes(semantic_notes(observation=["literal # and: punctuation"])),
+                         {"observation": ["literal # and: punctuation"], "execution": [],
+                          "decisions": [], "evidence": [], "continuation": []})
 
     def test_checkpoint_refuses_stale_digest_without_replacing_the_record(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -686,14 +768,38 @@ class GeneratedCheckpointTests(unittest.TestCase):
             invocation = root / "invocation.json"
             invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
                 "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
-                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused"}))
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
             args = self.bridge.build_parser().parse_args([
                 "checkpoint", "--invocation", str(invocation), "--phase", "prepared",
-                "--expected-sha256", "0" * 64, "--note", "observation:reconciled"])
-            with mock.patch.object(self.bridge, "verify", return_value={"ok": True}), \
+                "--expected-sha256", "0" * 64, "--notes", semantic_notes(observation=["reconciled"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}), \
                     self.assertRaisesRegex(self.bridge.BridgeError, "digest"):
                 self.bridge.command_checkpoint(args)
             self.assertEqual(record.read_bytes(), before)
+
+    def test_checkpoint_refuses_a_readback_that_differs_from_its_exact_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            record = root / "docs" / "roadmap.md"
+            record.parent.mkdir()
+            record.write_text(complete().replace("{invocation}", "old").replace("{run}", "old")
+                              .replace("{checkpoint}", "old-1"))
+            invocation = root / "invocation.json"
+            invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
+                "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
+            args = self.bridge.build_parser().parse_args([
+                "checkpoint", "--invocation", str(invocation), "--phase", "prepared",
+                "--expected-sha256", __import__("hashlib").sha256(record.read_bytes()).hexdigest(),
+                "--notes", semantic_notes(observation=["reconciled"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}), \
+                    mock.patch.object(self.bridge, "_replace_record", return_value=b"externally changed"), \
+                    self.assertRaisesRegex(self.bridge.BridgeError, "differs"):
+                self.bridge.command_checkpoint(args)
 
     def test_checkpoint_preserves_a_fenced_predecessor_as_one_complete_history_block(self):
         """A literal completion marker in a fenced example cannot split history."""
@@ -708,12 +814,14 @@ class GeneratedCheckpointTests(unittest.TestCase):
             invocation = root / "invocation.json"
             invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
                 "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
-                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused"}))
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
             args = self.bridge.build_parser().parse_args([
                 "checkpoint", "--invocation", str(invocation), "--phase", "in-progress",
                 "--expected-sha256", __import__("hashlib").sha256(record.read_bytes()).hexdigest(),
-                "--note", "observation:work observed"])
-            with mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
+                "--notes", semantic_notes(observation=["work observed"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
                 try:
                     self.bridge.command_checkpoint(args)
                 except self.bridge.BridgeError as exc:
@@ -734,12 +842,14 @@ class GeneratedCheckpointTests(unittest.TestCase):
             invocation = root / "invocation.json"
             invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
                 "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
-                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused"}))
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
             args = self.bridge.build_parser().parse_args([
                 "checkpoint", "--invocation", str(invocation), "--phase", "prepared",
                 "--expected-sha256", __import__("hashlib").sha256(before).hexdigest(),
-                "--note", "observation:reconciled"])
-            with mock.patch.object(self.bridge, "verify", return_value={"ok": True}), \
+                "--notes", semantic_notes(observation=["reconciled"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}), \
                     self.assertRaisesRegex(self.bridge.BridgeError, "predecessor.*missing"):
                 self.bridge.command_checkpoint(args)
             self.assertEqual(record.read_bytes(), before)
@@ -755,12 +865,14 @@ class GeneratedCheckpointTests(unittest.TestCase):
             invocation = root / "invocation.json"
             invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
                 "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
-                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused"}))
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
             args = self.bridge.build_parser().parse_args([
                 "checkpoint", "--invocation", str(invocation), "--phase", "prepared",
                 "--expected-sha256", __import__("hashlib").sha256(record.read_bytes()).hexdigest(),
-                "--note", "observation:reconciled"])
-            with mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
+                "--notes", semantic_notes(observation=["reconciled"])])
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
                 self.bridge.command_checkpoint(args)
             self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o640)
 
@@ -774,13 +886,15 @@ class GeneratedCheckpointTests(unittest.TestCase):
             invocation = root / "invocation.json"
             invocation.write_text(json.dumps({"protocol_version": 2, "run_id": "run",
                 "invocation_id": "123e4567-e89b-12d3-a456-426614174000", "workspace": temporary,
-                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused"}))
-            with mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
+                "body": "HELP", "record": "docs/roadmap.md", "control_socket": "unused",
+                "assignment": {"work": "Implement HELP"}}))
+            with mock.patch.dict(self.bridge.os.environ, {}, clear=True), \
+                    mock.patch.object(self.bridge, "verify", return_value={"ok": True}):
                 for phase in ("prepared", "in-progress", "returned"):
                     args = self.bridge.build_parser().parse_args([
                         "checkpoint", "--invocation", str(invocation), "--phase", phase,
                         "--expected-sha256", __import__("hashlib").sha256(record.read_bytes()).hexdigest(),
-                        "--note", "observation:checkpointed"])
+                        "--notes", semantic_notes(observation=["checkpointed"])])
                     self.bridge.command_checkpoint(args)
                     fields, _segments, marker, _block = self.bridge.parse_block(record.read_text())
                     self.assertEqual((fields["phase"], marker), (phase, fields["checkpoint"]))
@@ -813,11 +927,9 @@ class DispatchContextTests(unittest.TestCase):
         sentinel = object()
         with mock.patch.dict(os.environ, {"WEFORGE_INVOCATION": invocation,
                                           "WEFORGE_ROLE": "stage"}, clear=False), \
-                mock.patch.object(cli, "_invocation_context", return_value=(sentinel, None, None)):
+                mock.patch("runtime.dispatch.resolve_invocation_context", return_value=sentinel):
             self.assertIs(cli.dispatch_context(None), sentinel)
             self.assertIs(cli.dispatch_context(invocation), sentinel)
-            with self.assertRaisesRegex(cli.Failure, "conflicts"):
-                cli.dispatch_context("/tmp/another-invocation.json")
 
     def test_worker_environment_cannot_dispatch_or_submit_a_checkpoint(self):
         with mock.patch.dict(os.environ, {"WEFORGE_INVOCATION": "/tmp/invocation.json",
@@ -855,7 +967,7 @@ class DispatchContextTests(unittest.TestCase):
                                      if lifecycle.ADAPTER.backend == "codex"
                                      else {"permission_mode": "acceptEdits"})},
                     "/tmp", "work", [], [], "/tmp/output")
-            self.assertNotIn("WEFORGE_ROLE", spec.env)
+            self.assertEqual(spec.env["WEFORGE_ROLE"], "worker")
             self.assertNotIn("WEFORGE_INVOCATION", spec.env)
 
 

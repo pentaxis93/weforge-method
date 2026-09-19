@@ -520,36 +520,12 @@ def _invocation_context(path: str):
 
 
 def dispatch_context(explicit: str | None):
-    """Resolve the sole managed dispatch context, including stage inheritance.
-
-    A stage can omit `--invocation` because the runner supplied it in its
-    environment. Workers are intentionally not stages: they never get a path
-    they can use to recursively dispatch or control their caller's run.
-    """
-    role = os.environ.get("WEFORGE_ROLE")
-    inherited = os.environ.get("WEFORGE_INVOCATION")
-    if role == "worker":
-        raise invalid("a managed worker cannot dispatch or control a runtime invocation",
-                      "Report to the caller; only its stage may dispatch managed work")
-    if inherited and role != "stage":
-        raise invalid("WEFORGE_INVOCATION requires WEFORGE_ROLE=stage; role-less inherited context "
-                      "cannot control a run", "Remove stale runtime context and retry from the owning coordinator")
-    if role not in (None, "stage"):
-        raise invalid("WEFORGE_ROLE must be stage or worker when runtime context is present",
-                      "Remove stale runtime context and retry from the owning coordinator")
-    if role == "stage" and not inherited:
-        raise invalid("a stage context has no WEFORGE_INVOCATION", "Use the runner-prepared stage")
-    if inherited and not os.path.isabs(inherited):
-        raise invalid("WEFORGE_INVOCATION must be an absolute prepared-invocation path",
-                      "Use the runner-provided absolute invocation path")
-    if explicit and inherited and os.path.realpath(explicit) != os.path.realpath(inherited):
-        raise invalid("--invocation conflicts with inherited WEFORGE_INVOCATION",
-                      "Use the inherited invocation or reconcile the stale stage context")
-    path = explicit or inherited
-    if path is None:
-        return None
-    invocation, _body, _run = _invocation_context(path)
-    return invocation
+    """Use dispatch's resolver so API and CLI share the same ownership boundary."""
+    from . import dispatch as routing_dispatch
+    try:
+        return routing_dispatch.resolve_invocation_context(explicit)
+    except routing_dispatch.DispatchInput as exc:
+        raise invalid(str(exc), "Remove stale runtime context and retry from the owning coordinator") from None
 
 
 def _no_response(invocation_id: str, action: str, exc: Exception, detail: str) -> Failure:

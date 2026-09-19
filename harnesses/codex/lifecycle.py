@@ -351,7 +351,9 @@ class CodexAdapter:
         sections += ["Supplied task (preserved unchanged):", brief]
         env = dict(os.environ)
         env.pop("WEFORGE_INVOCATION", None)
-        env.pop("WEFORGE_ROLE", None)
+        # A standalone worker is still a worker: it has no inherited stage
+        # invocation, but it must not acquire run-control or bridge authority.
+        env["WEFORGE_ROLE"] = "worker"
         return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
                           cwd=workspace, env=env)
 

@@ -207,13 +207,16 @@ and use the bridge for each phase. For example, before any assignment effect:
 ```sh
 python3 <method-skill-directory>/runtime_bridge.py checkpoint \
   --invocation "$INVOCATION_JSON" --phase prepared \
-  --expected-sha256 "$RECORD_SHA256" --note "observation:record reconciled"
+  --expected-sha256 "$RECORD_SHA256" \
+  --notes '{"observation":["record reconciled"],"execution":[],"decisions":[],"evidence":[],"continuation":[]}'
 ```
 
 Repeat with `--phase in-progress` when progress becomes consequential and with
-`--phase returned` before returning. Read each generated checkpoint back and
-refresh the expected digest between calls. The runner does not generate these
-method-owned checkpoint contents for the stage.
+`--phase returned` before returning. `--notes` is one strict object with exactly
+those five keys; every value is an array of semantic, single-line strings.
+Read each generated checkpoint back and refresh the expected digest between
+calls. The runner does not generate these method-owned checkpoint contents for
+the stage.
 
 After the returned checkpoint is written **and read back**, submit the result:
 

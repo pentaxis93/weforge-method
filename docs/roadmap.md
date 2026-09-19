@@ -236,7 +236,8 @@ Evidence: /var/tmp/wm16-coordinator-HSTyth/accepted-plan.md;
   /var/tmp/wf-trial-n_yjig86/assessment.md
 Checkpoint complete: 08a7b32e-efc1-43e5-b8ce-cfb074085509-01
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 08a7b32e-efc1-43e5-b8ce-cfb074085509
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 08a7b32e-efc1-43e5-b8ce-cfb074085509-2
@@ -254,6 +255,88 @@ Evidence:
 Continuation:
   - coordinator must select later live qualification, converge or ship; this stage excludes them
 Checkpoint complete: 08a7b32e-efc1-43e5-b8ce-cfb074085509-2
+
+### Advance history
+#### Previous complete advance
+Invocation: bb242748-1a45-47a8-a647-eb1b9b000817
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: bb242748-1a45-47a8-a647-eb1b9b000817-1
+Predecessor: 08a7b32e-efc1-43e5-b8ce-cfb074085509-2
+Phase: prepared
+Assignment: Complete the full accepted WM-16 source contract after coordinator assessment found concrete remaining gaps at 99c4c06 despite the narrow review acceptance. Reproduce and repair the attached source gaps, preserve valid first-stage evidence, expand required regressions and user documentation, and obtain substantive independent assessment/review of the coherent final implementation against the WHOLE accepted plan. Commission judgment for the failed source-completeness assumption. Tests must run meaningfully under managed ambient context; fixtures may isolate their own environments without weakening runtime guards. Run method checks and full runtime suite once settled. Commit source, plan, evidence and returned record.
+Observation:
+  - clean source at coordinator-assessed commit; full plan and source gaps reread
+Execution observations:
+  - no known conflicting worker; runtime ownership is this prepared stage
+Decisions:
+  - retain existing parser and supervisor seams while repairing the supplied gaps
+Evidence:
+  - accepted-plan.md; source-gaps.md; source-gap-probes.json
+Continuation:
+  - implement and verify WM-16 source completion within this stage
+Checkpoint complete: bb242748-1a45-47a8-a647-eb1b9b000817-1
+
+### Advance history
+#### Previous complete advance
+Invocation: bb242748-1a45-47a8-a647-eb1b9b000817
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: bb242748-1a45-47a8-a647-eb1b9b000817-2
+Predecessor: bb242748-1a45-47a8-a647-eb1b9b000817-1
+Phase: in-progress
+Assignment: Complete the full accepted WM-16 source contract after coordinator assessment found concrete remaining gaps at 99c4c06 despite the narrow review acceptance. Reproduce and repair the attached source gaps, preserve valid first-stage evidence, expand required regressions and user documentation, and obtain substantive independent assessment/review of the coherent final implementation against the WHOLE accepted plan. Commission judgment for the failed source-completeness assumption. Tests must run meaningfully under managed ambient context; fixtures may isolate their own environments without weakening runtime guards. Run method checks and full runtime suite once settled. Commit source, plan, evidence and returned record.
+Observation:
+  - probes confirm first-use checkpoint, notes validation, ownership and guidance gaps
+Execution observations:
+  - commissioning independent source-completeness assessment before repair
+Decisions:
+  - assessment must judge the whole accepted plan and simpler sufficient repair
+Evidence:
+  - source-gap-probes.json; current bridge, dispatch and documentation sources
+Continuation:
+  - repair only substantiated source/documentation gaps and verify comprehensively
+Checkpoint complete: bb242748-1a45-47a8-a647-eb1b9b000817-2
+
+### Advance history
+#### Previous complete advance
+Invocation: bb242748-1a45-47a8-a647-eb1b9b000817
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: bb242748-1a45-47a8-a647-eb1b9b000817-3
+Predecessor: bb242748-1a45-47a8-a647-eb1b9b000817-2
+Phase: in-progress
+Assignment: Complete the full accepted WM-16 source contract after coordinator assessment found concrete remaining gaps at 99c4c06 despite the narrow review acceptance. Reproduce and repair the attached source gaps, preserve valid first-stage evidence, expand required regressions and user documentation, and obtain substantive independent assessment/review of the coherent final implementation against the WHOLE accepted plan. Commission judgment for the failed source-completeness assumption. Tests must run meaningfully under managed ambient context; fixtures may isolate their own environments without weakening runtime guards. Run method checks and full runtime suite once settled. Commit source, plan, evidence and returned record.
+Observation:
+  - first-use checkpoint, strict notes, inherited context and documentation repairs implemented
+Execution observations:
+  - focused checks, method check and 350-test full runtime suite pass under managed ambient context
+Decisions:
+  - retain the assessor-approved small shared context resolver
+Evidence:
+  - runtime/checks; docs/plans/WM-16.md; docs/evidence/WM-16-source.md
+Continuation:
+  - obtain independent coherent source and fresh-reader review
+Checkpoint complete: bb242748-1a45-47a8-a647-eb1b9b000817-3
+
+### Current advance
+Invocation: bb242748-1a45-47a8-a647-eb1b9b000817
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: bb242748-1a45-47a8-a647-eb1b9b000817-4
+Predecessor: bb242748-1a45-47a8-a647-eb1b9b000817-3
+Phase: returned
+Assignment: Complete the full accepted WM-16 source contract after coordinator assessment found concrete remaining gaps at 99c4c06 despite the narrow review acceptance. Reproduce and repair the attached source gaps, preserve valid first-stage evidence, expand required regressions and user documentation, and obtain substantive independent assessment/review of the coherent final implementation against the WHOLE accepted plan. Commission judgment for the failed source-completeness assumption. Tests must run meaningfully under managed ambient context; fixtures may isolate their own environments without weakening runtime guards. Run method checks and full runtime suite once settled. Commit source, plan, evidence and returned record.
+Observation:
+  - full WM-16 source contract implemented and documentation reconciled; lifecycle, integration and delivery remain excluded
+Execution observations:
+  - method check and 351-test stage-role full runtime suite pass; final managed re-review accepted
+Decisions:
+  - source stage returns continue because immutable endpoint still requires separate lifecycle qualification, integration and delivery
+Evidence:
+  - docs/plans/WM-16.md
+  - docs/evidence/WM-16-source.md
+  - runtime/checks
+  - managed assessment and review artifacts under this invocation
+Continuation:
+  - coordinator must select the separately authorized live candidate lifecycle qualification, convergence or delivery stage
+Checkpoint complete: bb242748-1a45-47a8-a647-eb1b9b000817-4
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

@@ -13,6 +13,52 @@ integration. Upstream Superpowers remains canonical and independently installed;
 this repository composes its skills and documents local adaptations without
 changing upstream files.
 
+## Coordinate a named unit with WeForge Run
+
+Use Run from an agent session when a named unit needs coordinated stages rather
+than a one-off direct practice. The project needs the installed integration and
+runtime, an operator-owned routing configuration, a Git-tracked work record
+named by its project instructions, and a selected unit with an authorized target.
+The caller does not write runtime request JSON.
+
+Start in the same checkout that owns the record:
+
+| Codex | Claude Code |
+|---|---|
+| `$weforge-run UNIT` | `/weforge-run UNIT` |
+
+For a new named run, the default endpoint is verified shipping. State a narrower
+endpoint in the agent request when, for example, the unit must stop after
+verified implementation and must not publish. A bare `$weforge-run` or
+`/weforge-run` only inspects the recorded context; it never starts work. A later
+fresh session in the same workspace can continue after a returned `continue`
+receipt by invoking the same named unit. If a run was stopped, only an explicit
+resume request can clear that stop.
+
+The invoking session is the coordinator. It reads the record, selects one
+concrete practice and supplies a stage prompt with the assignment, exclusions,
+return condition, relevant plan/evidence and route rationale. The runtime then
+supervises exactly that one stage. A stage reads its prepared invocation, writes
+the required `prepared`, consequential `in-progress`, and `returned` checkpoints
+through the bridge, and returns one receipt. Workers report only to their caller:
+they cannot select further stages, control a run, or submit a checkpoint/result.
+The coordinator assesses the receipt before selecting any later stage.
+
+`--progress` is opt-in and writes concise status, route, elapsed-wait and log
+observations to stderr; stdout remains the one final JSON result. Progress and a
+recorded checkpoint do not prove a process is live. Treat recorded states as
+actions: running, unsettled, or ownership-barred means inspect or wait; a saved
+`await-decision` means supply the recorded answer; a failed receipt means inspect
+effects and prepare a concrete recovery; `continue` means assess the receipt and
+select a stage; `fulfilled` has no next stage.
+
+The model of the invoking session is chosen when that session starts. Routing
+selects the configured harness/model for later stage and worker assignments from
+their decision latitude and independently chosen effort; it does not change the
+caller’s model. The [runtime reference](methodologies/superpowers/skills/weforge-superpowers/references/runtime.md)
+has protocol and JSON details for implementers, while the [Run skill](methodologies/superpowers/skills/weforge-run/SKILL.md)
+is the agent-facing coordination procedure.
+
 ## Advance an objective or use a practice directly
 
 After accepting intent and selecting the integration in project instructions,

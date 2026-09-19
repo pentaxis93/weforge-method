@@ -31,7 +31,8 @@ locations to stderr while stdout remains the one final JSON result; a broken
 progress sink cannot change supervision. A stage inherits its absolute prepared
 invocation through `WEFORGE_INVOCATION` and `WEFORGE_ROLE=stage`. A managed
 worker is always reset to `WEFORGE_ROLE=worker`, cannot recursively dispatch or
-control the run, and a standalone worker receives neither variable.
+control the run, and a standalone worker keeps that worker role while receiving
+no `WEFORGE_INVOCATION`.
 
 Inspection guidance is state-specific: a running, unsettled, or ownership-barred
 record calls for inspection or waiting, not a resume suggestion; `await-decision`

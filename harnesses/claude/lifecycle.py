@@ -283,7 +283,8 @@ class ClaudeAdapter:
         sections += ["Supplied task (preserved unchanged):", brief]
         env = dict(os.environ)
         env.pop("WEFORGE_INVOCATION", None)
-        env.pop("WEFORGE_ROLE", None)
+        # Preserve worker-only authority even without a managed invocation.
+        env["WEFORGE_ROLE"] = "worker"
         return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
                           cwd=workspace, env=env)
 

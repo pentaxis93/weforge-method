@@ -54,7 +54,13 @@ class RunnerCase(CheckoutCase):
                 "foundational": {"harness": "claude", "model": "fixture-claude"},
             },
         }))
-        self.route_env = mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)})
+        # A RunnerCase creates its own coordinator/run.  Keep a parent stage's
+        # ambient identity out of that fixture while dedicated tests provide
+        # their own worker/stage contexts explicitly.
+        environment = dict(os.environ, WEFORGE_ROUTING_CONFIG=str(self.config))
+        environment.pop("WEFORGE_INVOCATION", None)
+        environment.pop("WEFORGE_ROLE", None)
+        self.route_env = mock.patch.dict(os.environ, environment, clear=True)
         self.route_env.start()
         self.addCleanup(self.route_env.stop)
         self.request_path = self.write_request()

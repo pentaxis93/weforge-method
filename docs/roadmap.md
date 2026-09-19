@@ -1107,6 +1107,21 @@ Continuation:
   - Commit this returned record and delivery evidence, integrate the receipt-only Method update, then submit fulfilled because the immutable WM-16 endpoint is verified.
 Checkpoint complete: 3919dc1a-d229-4b70-9979-b1ff5fba8401-3
 
+## WM-16 coordinator endpoint assessment, 2026-09-19
+
+Source receipt 26 returned `fulfilled` with no barriers or unsettled attempts.
+The coordinator verified Method delivery-record integration `faf6978`, Babbie
+`63d6a1e`, installed payload `b637e222`, clean fixture trees and committed records
+matching both returned snapshots. Explicit fresh installed discovery then passed
+in Codex and Claude (exit 0), including all eleven catalog entries, actual policy
+and upstream-skill loads, installed command resolution and unchanged routing.
+The [delivery evidence](evidence/WM-16-delivery-20260919.md#coordinator-endpoint-readback)
+and [durable readback](evidence/WM-16-delivery-readback.json) retain these results,
+setup limits and the corrected convergence-evidence locator. The subordinate
+[WM-16 plan](plans/WM-16.md) now distinguishes completed delivery from its dated
+qualification failures. This receipt-only reconciliation preserves the generated
+returned checkpoint and requires no repin or placement. Next action: `progress`.
+
 ## WM-12 shipping checkpoint, 2026-09-18
 
 The caller invoked `/ship WM-12`, authorizing the established Babbie consumer

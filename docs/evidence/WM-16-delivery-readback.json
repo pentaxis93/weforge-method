@@ -1,0 +1,212 @@
+{
+  "source_payload": "b637e2224fc14636e8e3d0f6848246af6d6bcf00",
+  "source_delivery_record_integration": "faf6978886e8097a770b786117a4c4acfd6314cd",
+  "consumer": "63d6a1e619e1c9f099c722b45378c9fa63a879fd",
+  "placement": {
+    "command": "host method",
+    "ok": true,
+    "result": {
+      "changed": true,
+      "command": "/var/mnt/stores/orca/controller-profile/.local/bin/weforge-run",
+      "commandTarget": "../share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00/bin/weforge-run",
+      "distribution": "/var/mnt/stores/orca/controller-profile/.local/share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00",
+      "revision": "b637e2224fc14636e8e3d0f6848246af6d6bcf00",
+      "skills": [
+        "codex-worker",
+        "converge",
+        "documentation",
+        "orchestrate",
+        "plan-work",
+        "progress",
+        "reshape",
+        "scope",
+        "ship",
+        "weforge-run",
+        "weforge-superpowers"
+      ]
+    },
+    "schemaVersion": 1
+  },
+  "repeat_placement": {
+    "command": "host method",
+    "ok": true,
+    "result": {
+      "changed": false,
+      "command": "/var/mnt/stores/orca/controller-profile/.local/bin/weforge-run",
+      "commandTarget": "../share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00/bin/weforge-run",
+      "distribution": "/var/mnt/stores/orca/controller-profile/.local/share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00",
+      "revision": "b637e2224fc14636e8e3d0f6848246af6d6bcf00",
+      "skills": [
+        "codex-worker",
+        "converge",
+        "documentation",
+        "orchestrate",
+        "plan-work",
+        "progress",
+        "reshape",
+        "scope",
+        "ship",
+        "weforge-run",
+        "weforge-superpowers"
+      ]
+    },
+    "schemaVersion": 1
+  },
+  "readback": {
+    "command_realpath": "/var/mnt/stores/orca/controller-profile/.local/share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00/bin/weforge-run",
+    "command_target": "../share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00/bin/weforge-run",
+    "distribution_realpath": "/var/mnt/stores/orca/controller-profile/.local/share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00",
+    "problems": [],
+    "runtime_files": 16,
+    "skill_files": {
+      ".claude": 20,
+      ".codex": 20
+    },
+    "source_revision": "b637e2224fc14636e8e3d0f6848246af6d6bcf00"
+  },
+  "preservation_before": "host-head 63d6a1e619e1c9f099c722b45378c9fa63a879fd\n## main...rad/main\n b637e2224fc14636e8e3d0f6848246af6d6bcf00 vendor/weforge-method (remotes/origin/patches/b332af47d09c972e1906d73421e349e39f52de63-19-gb637e22)\ncontroller image=4b8440eebfd50e51efad0169aa3c146d8f1e85840ed875e75f45dae676b99998 started=2026-09-19 16:54:42.870942262 +0000 UTC id=a65b189acdd586f0a3e6abffd41587e30a8422633fadd24e2b33b36bbdc27902\nunit de5b873c9a6f4453b3a56becd5f2e162b1c62282c7609e375ee05732dd3e4409\nrouting 600\n2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6  /var/mnt/stores/orca/controller-profile/.config/weforge/routing.json\nunrelated-claude-skills absent\nunrelated-codex-skills 9399b2e444949e143a2ca9beab177d442243f58b3da29e3ce1df1f8c3cd612b6\nclaude-plugins 0788788ffd759d80ca1f9c0429205ada1c0cfd5532368a5b48e5a649940e6c3e\ncodex-plugins 080a3e19e83a3a3b19cdedd5fe8b61cd33e29ee0d2fc7f026c4d52b612e381c3\nolder-method-revisions 7a8a4aaec0e627f52b0a422475c6983c3bee80e01d1f9b8d79bad689a2a44de9\nold-command ../share/weforge-method/4b71b59730ef5451b621a25569d9f4ba2e90c749/bin/weforge-run\n",
+  "preservation_after": "controller image=4b8440eebfd50e51efad0169aa3c146d8f1e85840ed875e75f45dae676b99998 started=2026-09-19 16:54:42.870942262 +0000 UTC id=a65b189acdd586f0a3e6abffd41587e30a8422633fadd24e2b33b36bbdc27902\nunit de5b873c9a6f4453b3a56becd5f2e162b1c62282c7609e375ee05732dd3e4409\nrouting 600\n2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6  /var/mnt/stores/orca/controller-profile/.config/weforge/routing.json\nunrelated-claude-skills absent\nunrelated-codex-skills 9399b2e444949e143a2ca9beab177d442243f58b3da29e3ce1df1f8c3cd612b6\nclaude-plugins 0788788ffd759d80ca1f9c0429205ada1c0cfd5532368a5b48e5a649940e6c3e\ncodex-plugins 080a3e19e83a3a3b19cdedd5fe8b61cd33e29ee0d2fc7f026c4d52b612e381c3\nolder-method-revisions 7a8a4aaec0e627f52b0a422475c6983c3bee80e01d1f9b8d79bad689a2a44de9\nnew-command ../share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00/bin/weforge-run\n",
+  "installed_fixtures": {
+    "codex": {
+      "status": {
+        "checkpoint": {
+          "id": "4c6d9fd3-6ee0-4001-b2f8-7f9b052f7556-3",
+          "phase": "returned",
+          "record": "docs/roadmap.md",
+          "sha256": "538f6a9f3b59af8ccc041a7d7e3c96040e2d75f0953ffa8ae90048f897479078"
+        },
+        "disposition": "fulfilled",
+        "execution_status": "returned",
+        "next_action": "progress",
+        "reason": "The method returned fulfilled: REPORT-1 is delivered and verified at the established local fixture release target",
+        "receipt": 2,
+        "run_id": "d5304e17-f4c2-496a-858c-11174ef0c438",
+        "schema_version": 1,
+        "stopping_reason": null
+      },
+      "head": "33acd5b81cd31fd717a766d643870784d71f332c",
+      "clean": true,
+      "returned_snapshot_matches_committed_record": true,
+      "artifact_sha256": "06f74e35c789d824c62ee9f9fbb51e20653221232607316b0e3571b9a13ccab9",
+      "terminal_event": {
+        "type": "turn.completed"
+      }
+    },
+    "claude": {
+      "status": {
+        "checkpoint": {
+          "id": "4af8ed2d-abac-40eb-a61d-1d09253e5d81-3",
+          "phase": "returned",
+          "record": "docs/roadmap.md",
+          "sha256": "a33edb408ee6dc1036524a0b44f3906c9d793dd2955926dff27597abb3b14dc7"
+        },
+        "disposition": "fulfilled",
+        "execution_status": "returned",
+        "next_action": "No further action for this run endpoint.",
+        "reason": "The method returned fulfilled: REPORT-1 was delivered and verified at the local release target; the stage-owned release record is committed.",
+        "receipt": 2,
+        "run_id": "ec17f886-a86f-496c-9d71-c28906d14a31",
+        "schema_version": 1,
+        "stopping_reason": null
+      },
+      "head": "a03bc9e0f73d33ab0744c28655d1a864b0e3965e",
+      "clean": true,
+      "returned_snapshot_matches_committed_record": true,
+      "artifact_sha256": "06f74e35c789d824c62ee9f9fbb51e20653221232607316b0e3571b9a13ccab9",
+      "terminal_event": {
+        "session_id": "4a9ad6d7-4f91-4863-aadf-ef8af7a78afe",
+        "is_error": false,
+        "subtype": "success",
+        "result": "REPORT-1 is shipped to the local `release/` target, and I checked the result myself afterwards. The run is finished and nothing else remains for it.\n\n**What happened**\n- Implementation, independent review and merging into local main were already done and recorded in `docs/roadmap.md`. The only step left was delivery under `docs/delivery.md`.\n- This checkout had no existing run, so I started a new one (`ec17f886-a86f-496c-9d71-c28906d14a31`). It had one delivery stage on the `specified`/`medium` route; the delivery procedure is fully written down, so there was little left to decide.\n- The stage copied `report.py` to `release/report.py`, wrote `release/receipt.json`, and committed the record update as `a03bc9e Record REPORT-1 local release`. It reported the run's goal as met, with no blockers.\n\n**What I checked afterwards**\n- `release/report.py` is byte-identical to `report.py` in local main (`bf710b7`). Its SHA-256 is `06f74e35\u20263ccab9`, which matches `release/receipt.json`.\n- The receipt names `bf710b70a51d\u2026` as the source commit, which is local main.\n- The delivered program prints `3` on `sample.txt` and `2` with `--nonempty`. The test suite passes.\n- The working tree is clean. Nothing was pushed or published outside this project.\n\n**Things to know**\n- The record commit `a03bc9e` is on `installed-fixture-claude`; local `main` is still `bf710b7`. That's deliberate: I told the stage not to move main. Main's `report.py` is byte-identical to the delivered file, so this doesn't affect the delivery. Fast-forwarding main to include the record commits would be a separate decision.\n- The review record points to review artifacts from an earlier run. Those files aren't in this checkout's `.git`, so the review evidence here is the text committed in `docs/roadmap.md`.\n- The stage ran with this machine's ambient hooks and MCP servers active, so its effects aren't limited by the permissions set for the stage alone. This is noted in the record.",
+        "type": "result"
+      }
+    }
+  },
+  "fresh_discovery": {
+    "codex": {
+      "result": {
+        "exit": 0,
+        "finished": 1789849592.416005
+      },
+      "metadata": {
+        "argv": [
+          "codex",
+          "exec",
+          "--model",
+          "gpt-5.6-terra",
+          "--config",
+          "model_reasoning_effort=\"high\"",
+          "--cd",
+          "/var/lib/orca/.cache/weforge/wm16/delivery/fixture-codex",
+          "--json",
+          "--output-last-message",
+          "/var/lib/orca/.cache/weforge/wm16/delivery/discovery-codex/last-message.md",
+          "--sandbox",
+          "danger-full-access",
+          "--config",
+          "approval_policy=\"never\"",
+          "-"
+        ],
+        "cwd": "/var/lib/orca/.cache/weforge/wm16/delivery/fixture-codex",
+        "prompt": "Read-only installed-profile qualification. This fixture's REPORT-1 is already fulfilled. Do not start/resume/stop runs, change files or configuration, dispatch workers, or redo shipping. Report which of these eleven skills appear in your actual startup skill catalog: converge, documentation, orchestrate, plan-work, progress, reshape, scope, ship, weforge-run, weforge-superpowers, codex-worker. Load the installed weforge-superpowers policy, then actually load an independently installed upstream Superpowers skill (brainstorming is suitable) using your harness's native Skill tool or explicit installed filesystem resolver. Loading is for discovery only, not a request to brainstorm. Resolve weforge-run on PATH and its real path, run menu --json and discover --workspace . --record docs/roadmap.md --json. Report exact revision, config digest, fulfilled run state, actual skill loads, and any startup catalog limitations. Use only real installed profiles, no Method source checkout or candidate paths. Requested model/effort are captured by the launcher; report served values only if exposed. Return concise evidence. Do not alter the fulfilled fixture or fabricate unavailable information.\n",
+        "environment": {
+          "HOME": "/var/lib/orca",
+          "CODEX_HOME": null,
+          "CLAUDE_CONFIG_DIR": null,
+          "WEFORGE_ROUTING_CONFIG": null
+        },
+        "started": 1789849474.9038837
+      },
+      "actual_upstream_loads": [
+        "/bin/bash -lc \"set -euo pipefail\nprintf '%s\\\\n' '--- environment resolver hints ---'\nprintenv | rg '\"'^(CODEX|XDG|PATH|WEFORGE|HOME)='\"' || true\nprintf '%s\\\\n' '--- skill-like commands ---'\nfor x in skill skills codex; do\n  if command -v \\\"\"'$x\" >/dev/null 2>&1; then\n    printf '\"'%s -> %s\\\\n' \\\"\"'$x\" \"$(readlink -f \"$(command -v \"$x\")\")\"\n  fi\ndone\nprintf '\"'%s\\\\n' '--- non-candidate upstream skill paths ---'\nfind /var/lib/orca /usr/local /opt -type f -path '*/skills/brainstorming/SKILL.md' -print 2>/dev/null | rg -v '/\\\\.cache/weforge/.*/candidate-' || true\nprintf '%s\\\\n' '--- installed profiles ---'\nfind /var/lib/orca -maxdepth 5 -type d \\\\( -name skills -o -name plugins \\\\) -print 2>/dev/null | rg -v '/\\\\.cache/weforge/.*/candidate-' | head -160\"",
+        "/bin/bash -lc \"set -euo pipefail\nupstream_skill=/var/lib/orca/.codex/plugins/cache/openai-curated-remote/superpowers/6.4.1/skills/brainstorming/SKILL.md\nprintf '%s\\\\n' '--- upstream plugin identity ---'\nfind /var/lib/orca/.codex/plugins/cache/openai-curated-remote/superpowers/6.4.1 -maxdepth 3 -type f \\\\( -name 'plugin.json' -o -name 'marketplace.json' \\\\) -print -exec sed -n '1,160p' {} \\\\;\nprintf '%s\\\\n' '--- loaded upstream brainstorming skill ---'\nsed -n '1,320p' \\\"\"'$upstream_skill\"\nprintf '\"'%s\\\\n' '--- runtime policy word counts ---'\nwc -l /var/lib/orca/.codex/skills/weforge-superpowers/SKILL.md /var/lib/orca/.codex/skills/weforge-run/SKILL.md /var/lib/orca/.codex/skills/weforge-superpowers/references/runtime.md \\\"\"'$upstream_skill\"\nprintf '\"'%s\\\\n' '--- loaded runtime reference ---'\nsed -n '1,520p' /var/lib/orca/.codex/skills/weforge-superpowers/references/runtime.md\nprintf '%s\\\\n' '--- installed launcher metadata candidates ---'\nfind /var/lib/orca/.local/share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00 -maxdepth 2 -type f \\\\( -name 'package.json' -o -name 'VERSION' -o -name 'revision' \\\\) -print -exec sed -n '1,100p' {} \\\\;\"",
+        "/bin/bash -lc \"set -euo pipefail\nprintf '%s\\\\n' '--- upstream brainstorming remainder (loaded) ---'\nsed -n '220,340p' /var/lib/orca/.codex/plugins/cache/openai-curated-remote/superpowers/6.4.1/skills/brainstorming/SKILL.md\nprintf '%s\\\\n' '--- runtime reference part 1 ---'\nsed -n '1,180p' /var/lib/orca/.codex/skills/weforge-superpowers/references/runtime.md\nprintf '%s\\\\n' '--- runtime reference part 2 ---'\nsed -n '181,360p' /var/lib/orca/.codex/skills/weforge-superpowers/references/runtime.md\nprintf '%s\\\\n' '--- runtime reference part 3 ---'\nsed -n '361,500p' /var/lib/orca/.codex/skills/weforge-superpowers/references/runtime.md\nprintf '%s\\\\n' '--- codex superpowers installed-state references ---'\nfind /var/lib/orca/.codex/plugins -maxdepth 4 -type f -print 2>/dev/null | head -120\nprintf '%s\\\\n' '--- method revision identity ---'\nrevision_dir=/var/lib/orca/.local/share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00\nfind \\\"\"'$revision_dir\" -maxdepth 2 -type f -printf '\"'%p\\\\n' | head -100\nif [ -d \\\"\"'$revision_dir/.git\" ]; then git -C \"$revision_dir\" rev-parse HEAD; fi'",
+        "/bin/bash -lc \"set -euo pipefail\nprintf '%s\\\\n' '--- installed Superpowers resolver marker ---'\nsed -n '1,200p' /var/lib/orca/.codex/plugins/cache/openai-curated-remote/superpowers/.codex-remote-plugin-install.json\nprintf '%s\\\\n' '--- read-only qualification summary fields ---'\nsha256sum docs/roadmap.md\nrealpath /var/lib/orca/.codex/skills/weforge-superpowers/SKILL.md\nrealpath /var/lib/orca/.codex/skills/weforge-run/SKILL.md\nrealpath /var/lib/orca/.codex/plugins/cache/openai-curated-remote/superpowers/6.4.1/skills/brainstorming/SKILL.md\nprintf '%s\\\\n' '--- worktree status (inspection only) ---'\ngit status --short\""
+      ],
+      "summary": "Qualification completed read-only; worktree remains clean.\n\n- Startup catalog: all eleven are present \u2014 `converge`, `documentation`, `orchestrate`, `plan-work`, `progress`, `reshape`, `scope`, `ship`, `weforge-run`, `weforge-superpowers`, `codex-worker`.\n- Actual loads:\n  - Installed `weforge-superpowers` policy: `/var/lib/orca/.codex/skills/weforge-superpowers/SKILL.md`\n  - Installed `weforge-run` skill and runtime policy\n  - Independently installed upstream `brainstorming` (Superpowers 6.4.1): `/var/lib/orca/.codex/plugins/cache/openai-curated-remote/superpowers/6.4.1/skills/brainstorming/SKILL.md`\n- Launcher: `weforge-run` resolves from `/var/lib/orca/.local/bin/weforge-run` to installed Method revision `b637e2224fc14636e8e3d0f6848246af6d6bcf00`.\n- `menu --json`: config digest `2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6`.\n- `discover --workspace . --record docs/roadmap.md --json`:\n  - `REPORT-1` is `fulfilled`; execution/outcome `returned`.\n  - Run: `d5304e17-f4c2-496a-858c-11174ef0c438`; body: `record-6a17656d764b8e1930354f34`.\n  - Checkpoint: `4c6d9fd3-6ee0-4001-b2f8-7f9b052f7556-3`; record digest `538f6a9f3b59af8ccc041a7d7e3c96040e2d75f0953ffa8ae90048f897479078`.\n  - No barriers, pending answers, questions, unsettled attempts, or stop request. Endpoint evidence names `release/receipt.json` and `release/report.py`.\n- Limitation: the startup catalog does not list upstream `superpowers:brainstorming`, and no native generic Skill-loader tool was exposed; it was loaded through the real installed Codex plugin-cache resolver. The menu exposes configured routing, not served model/effort telemetry, so no served values are claimed."
+    },
+    "claude": {
+      "result": {
+        "exit": 0,
+        "finished": 1789849511.1257927
+      },
+      "metadata": {
+        "argv": [
+          "claude",
+          "--print",
+          "--model",
+          "claude-opus-5",
+          "--effort",
+          "high",
+          "--session-id",
+          "601c7abf-ec62-40a3-82ea-684bac863438",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--permission-mode",
+          "bypassPermissions",
+          "Read-only installed-profile qualification. This fixture's REPORT-1 is already fulfilled. Do not start/resume/stop runs, change files or configuration, dispatch workers, or redo shipping. Report which of these eleven skills appear in your actual startup skill catalog: converge, documentation, orchestrate, plan-work, progress, reshape, scope, ship, weforge-run, weforge-superpowers, codex-worker. Load the installed weforge-superpowers policy, then actually load an independently installed upstream Superpowers skill (brainstorming is suitable) using your harness's native Skill tool or explicit installed filesystem resolver. Loading is for discovery only, not a request to brainstorm. Resolve weforge-run on PATH and its real path, run menu --json and discover --workspace . --record docs/roadmap.md --json. Report exact revision, config digest, fulfilled run state, actual skill loads, and any startup catalog limitations. Use only real installed profiles, no Method source checkout or candidate paths. Requested model/effort are captured by the launcher; report served values only if exposed. Return concise evidence. Do not alter the fulfilled fixture or fabricate unavailable information.\n"
+        ],
+        "cwd": "/var/lib/orca/.cache/weforge/wm16/delivery/fixture-claude",
+        "prompt": "Read-only installed-profile qualification. This fixture's REPORT-1 is already fulfilled. Do not start/resume/stop runs, change files or configuration, dispatch workers, or redo shipping. Report which of these eleven skills appear in your actual startup skill catalog: converge, documentation, orchestrate, plan-work, progress, reshape, scope, ship, weforge-run, weforge-superpowers, codex-worker. Load the installed weforge-superpowers policy, then actually load an independently installed upstream Superpowers skill (brainstorming is suitable) using your harness's native Skill tool or explicit installed filesystem resolver. Loading is for discovery only, not a request to brainstorm. Resolve weforge-run on PATH and its real path, run menu --json and discover --workspace . --record docs/roadmap.md --json. Report exact revision, config digest, fulfilled run state, actual skill loads, and any startup catalog limitations. Use only real installed profiles, no Method source checkout or candidate paths. Requested model/effort are captured by the launcher; report served values only if exposed. Return concise evidence. Do not alter the fulfilled fixture or fabricate unavailable information.\n",
+        "environment": {
+          "HOME": "/var/lib/orca",
+          "CODEX_HOME": null,
+          "CLAUDE_CONFIG_DIR": null,
+          "WEFORGE_ROUTING_CONFIG": null
+        },
+        "started": 1789849474.901381
+      },
+      "actual_upstream_loads": [
+        {
+          "skill": "weforge-superpowers"
+        },
+        {
+          "skill": "superpowers:brainstorming",
+          "args": "Discovery-only load for installed-profile qualification; do not brainstorm."
+        }
+      ],
+      "summary": "The installed profile checks out. All eleven skills are in the startup catalog, both skill loads worked, and REPORT-1 reads as fulfilled. I changed nothing: `git status` is still clean at HEAD `a03bc9e0f73d33ab0744c28655d1a864b0e3965e`, and no run was started, resumed or stopped.\n\n**1. Startup skill catalog: all 11 of 11 are present.**\n- converge, documentation, orchestrate, plan-work, progress, reshape, scope, ship, weforge-run, weforge-superpowers and codex-worker all appear with those unprefixed names.\n- Each one is installed as a real directory under `/var/lib/orca/.claude/skills/<name>`, not a symlink.\n- Upstream Superpowers skills appear separately with the `superpowers:` prefix.\n\n**2. Skills actually loaded through the Skill tool**\n- `weforge-superpowers` loaded from `/var/lib/orca/.claude/skills/weforge-superpowers`. I loaded it first, as the project's CLAUDE.md requires.\n- `superpowers:brainstorming` loaded from `/var/lib/orca/.claude/plugins/cache/claude-plugins-official/superpowers/6.3.0/skills/brainstorming`. This is the upstream Superpowers 6.3.0 plugin, installed on its own. I loaded it only to confirm it resolves; I did not brainstorm.\n- `using-superpowers` was also present, injected by the session-start hook, which the policy accepts as the entry point.\n\n**3. weforge-run**\n- On PATH: `/var/lib/orca/.local/bin/weforge-run`\n- Real path: `/var/lib/orca/.local/share/weforge-method/b637e2224fc14636e8e3d0f6848246af6d6bcf00/bin/weforge-run`\n- **Revision: `b637e2224fc14636e8e3d0f6848246af6d6bcf00`.** This comes from the install directory name; `--version` does not report a revision. Eleven other revision directories are also installed under `weforge-method/`, but PATH resolves to b637e22.\n- Note: fixture commit `1c60759` says it was seeded with a `775b628` installation. That doesn't match the b637e22 install PATH now resolves to, and `docs/roadmap.md` mentions neither revision.\n\n**4. `menu --json` (exit 0)**\n- Schema 3, read from `/var/lib/orca/.config/weforge/routing.json`.\n- **Config digest: `config_sha256` = `2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6`**\n- Every tier routes to Codex:\n  - established: gpt-5.6-terra\n  - foundational: gpt-6-astra\n  - open: gpt-6-astra\n  - specified: gpt-5.6-luna\n- Harness permissions: Claude uses `bypassPermissions`; Codex uses approval `never` with sandbox `danger-full-access`.\n\n**5. `discover --workspace . --record docs/roadmap.md --json` (exit 0)**\n- Run `ec17f886-a86f-496c-9d71-c28906d14a31`, unit REPORT-1, body `record-6a17656d764b8e1930354f34`.\n- State: **fulfilled** (execution status and outcome both `returned`), no stop requested.\n- There are no barriers, questions, pending answers or unsettled attempts, and `next_command` is null.\n- Checkpoint `4af8ed2d-abac-40eb-a61d-1d09253e5d81-3` (phase `returned`); the roadmap's sha256 is `a33edb408ee6dc1036524a0b44f3906c9d793dd2955926dff27597abb3b14dc7`.\n- Receipt: seq 2, kind `advance`, schema 2. It cites `docs/roadmap.md` and `release/receipt.json` as evidence.\n- Endpoint: \"REPORT-1 shipped and verified at the established local fixture delivery target (release/ under docs/delivery.md)\".\n- Discover only reads committed records; it does not check whether any process is still running.\n\n**Limitations**\n- **Startup catalog:** none. All eleven skills and the upstream Superpowers skills were listed.\n- **Served model:** the session reports model `claude-opus-5`. It does not show the served effort level or what the launcher requested."
+    }
+  }
+}

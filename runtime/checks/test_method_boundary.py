@@ -979,6 +979,10 @@ class StageInstructionTests(unittest.TestCase):
             self.assertIn("`in-progress`", prompt)
             self.assertIn("`returned`", prompt)
             self.assertIn("runtime_bridge.py checkpoint", prompt)
+            self.assertIn("necessary scoped commits", prompt)
+            self.assertLess(prompt.index("`returned`"), prompt.index("necessary scoped commits"))
+            self.assertLess(prompt.index("necessary scoped commits"),
+                            prompt.index("`runtime_bridge.py submit`"))
 
     def test_runtime_reference_requires_the_checkpoint_command_before_submission(self):
         reference = (ROOT / "methodologies/superpowers/skills/weforge-superpowers/references/runtime.md").read_text()

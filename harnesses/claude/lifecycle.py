@@ -116,8 +116,9 @@ or launch the next stage yourself.
 Use the method skill's `runtime_bridge.py checkpoint` command with this prepared
 invocation and the current record SHA-256: write `prepared` before assignment
 effects, `in-progress` whenever progress becomes consequential, and `returned`
-before result submission. Read each generated checkpoint back. Only after the
-returned checkpoint is read back may you use `runtime_bridge.py submit`."""
+before result submission. Read each generated checkpoint back. After the returned
+checkpoint is read back, make any necessary scoped commits, then use
+`runtime_bridge.py submit`."""
 
 
 def _check_permissions(permissions: Mapping) -> None:

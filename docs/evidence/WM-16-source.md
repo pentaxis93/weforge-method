@@ -78,14 +78,14 @@ protocol, request and receipt formats and the bridge's no-runner-import boundary
 ## Checks recorded 2026-09-19
 
 - `python3 -m unittest discover -s runtime/checks -p 'test_method_boundary.py'`
-  — 53 passed under an explicit stage-role fixture environment.
+  — 54 passed under an explicit stage-role fixture environment.
 - `python3 -m unittest discover -s runtime/checks -p 'test_supervisor.py'` — 8
   passed.
 - `python3 methodologies/superpowers/checks/check.py` — passed: 1 Codex harness
   skill, 8 local links, 10 skill definitions/116 links, 7 policy payload files,
   Codex harness/resolver behavior, and 16 declared runtime distribution files.
 - `env -u WEFORGE_INVOCATION WEFORGE_ROLE=stage python3 -m unittest discover -s runtime/checks -p 'test_*.py'`
-  — 351 passed. The fixture explicitly owns this stage role; a delegated worker
+  — 352 passed. The fixture explicitly owns this stage role; a delegated worker
   role is correctly refused from controlling its caller's run.
 
 Live Babbie, installation, candidate lifecycle, integration, and shipping checks
@@ -105,3 +105,24 @@ the first-use/strict-notes, worker-context and fresh-reader paths. All route,
 request, result and process evidence is retained under the active invocation.
 These reviews are source/documentation assessment by agents, not human-usability,
 live lifecycle, integration or delivery evidence.
+
+## Checkpoint-help and guidance recovery
+
+The concrete recovery from the interrupted qualification is deliberately small:
+`checkpoint --help` now names the ordered phases, all five strict semantic-note
+arrays, and an inline JSON example generated from the bridge's own constants.
+The runtime reference resolves the bridge below the installed
+`weforge-superpowers/references/` directory, and both lifecycle prompts require
+that installed reference and its help before a stage writes its first checkpoint.
+The root README now gives a fresh reader concrete continue/resume, explicit-stop,
+and saved-answer-by-ID examples, and distinguishes a real blocker from recorded
+running or ownership-barred activity.
+
+Managed specified/high reviewer `d8ce2658-f529-4ee9-92af-01ba3a7e2b2a` accepted
+the exact uncommitted repair for private candidate freeze. Its retained result,
+route, request, and observation are under
+`/var/lib/orca/.cache/weforge/wm16/source-review.ShETuB/output/`. It found no
+scope breach and no blocking or important defect; its only P2 finding was the
+stale 53/351 count above, corrected here to the observed 54/352. The reviewer
+also confirmed that this is source/documentation review, not proof of human
+usability, fresh lifecycle behavior, integration, or delivery.

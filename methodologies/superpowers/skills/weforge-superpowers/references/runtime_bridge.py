@@ -890,11 +890,26 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--checkpoint")
     submit.add_argument("--evidence", action="append", default=[])
     submit.add_argument("--questions")
-    checkpoint = commands.add_parser("checkpoint")
-    checkpoint.add_argument("--invocation", required=True)
-    checkpoint.add_argument("--phase", required=True)
-    checkpoint.add_argument("--expected-sha256", required=True)
-    checkpoint.add_argument("--notes", required=True)
+    note_fields = ", ".join(NOTE_FIELDS)
+    note_example = json.dumps({name: [f"{name} note"] for name in NOTE_FIELDS},
+                              separators=(",", ":"))
+    checkpoint = commands.add_parser(
+        "checkpoint",
+        description="Generate and read back one guarded managed-stage checkpoint.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=("Use phases in order: " + ", ".join(CHECKPOINT_PHASES) + ".\n"
+                "--notes is inline JSON with exactly these keys: " + note_fields + ".\n"
+                "Every value is an array of nonempty, single-line strings. Example:\n  "
+                + note_example),
+    )
+    checkpoint.add_argument("--invocation", required=True,
+                            help="absolute prepared invocation.json path")
+    checkpoint.add_argument("--phase", required=True, choices=CHECKPOINT_PHASES,
+                            help="checkpoint phase; use prepared, then in-progress, then returned")
+    checkpoint.add_argument("--expected-sha256", required=True,
+                            help="current owning-record SHA-256 (64 lowercase hexadecimal digits)")
+    checkpoint.add_argument("--notes", required=True,
+                            help="inline JSON object with exactly: " + note_fields)
     return parser
 
 

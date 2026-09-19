@@ -528,7 +528,8 @@ Continuation:
   - Launch and reconcile the fresh Claude /weforge-run REPORT-1 through verified fixture shipping, then assess all three cases and update durable evidence.
 Checkpoint complete: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-3
@@ -550,6 +551,93 @@ Evidence:
 Continuation:
   - continue to the invoking coordinator: select a separately authorized qualification recovery with an enforceable or demonstrably successful commit-order repair; do not converge or ship while qualification remains unaccepted.
 Checkpoint complete: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-3
+
+### Advance history
+#### Previous complete advance
+Invocation: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3-1
+Predecessor: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-3
+Phase: prepared
+Assignment: Root inspected Claude shipping invocation 8f7f37ca-3dea-4305-80fd-02340712bc6e stdout.log directly. Lines 8-18 show its routed CODEX stage loaded /var/lib/orca/.codex/skills/ship and runtime reference (OLD installed version), tried a nonexistent bridge, then old bridge lacking checkpoint. Line 20 rejects string notes before line 22 uses arrays. This is additional failed acceptance evidence beyond dirty return: the purported candidate-only lifecycle was actually MIXED PROFILES. Claude caller env had CLAUDE_CONFIG_DIR but NOT candidate CODEX_HOME for routed Codex stages. Correct both variables together for the fresh caller and all descendants: CODEX_HOME=/var/tmp/wm16-recovery-b2ced91/codex-home AND CLAUDE_CONFIG_DIR=/var/tmp/wm16-recovery-b2ced91/claude-home. Preserve real HOME and explicit WEFORGE_ROUTING_CONFIG=/var/lib/orca/.config/weforge/routing.json; prepend candidate bin; remove ambient WEFORGE_ROLE/WEFORGE_INVOCATION only for independent disposable caller. Preserve original models/effort/permissions and route menu. Prepare ONE fresh Claude fixture from original seed adcd583 tracked files in /var/tmp/wf-trial-n_yjig86/project into new git init main (not clone, no old run state), as root did clean-fixtures baselines. Configure both candidate profiles in fixture-native candidate-profile docs and AGENTS pointer; add fixture trust only in private profile if required. Verify candidate profile skills byte equality and paths pre-launch. Launch fresh Claude opus-5/high with natural /weforge-run REPORT-1 only, capture output from outset, let configured routing pick stage models/effort. All launched harnesses must load the candidate skill set; inspect actual transcripts for provenance, not merely the manifest. Wait for final receipts and audit ALL user criteria, including no malformed checkpoint/notes or stale-identity retries, prepared before effects, managed reviews, stage boundaries, returned readback THEN scoped commit/status THEN submit. Do not count caller-after-return commits as stage success. Retain this mixed-profile failure and correct prior assessment that falsely established full candidate provenance; candidate files matching manifest was insufficient to establish files loaded. Preserve valid Codex interruption/shipping, bare and planning evidence without repetition. Independently assess corrected lifecycle and README fresh-reader walkthrough if not already evidenced, through managed dispatch. No new submit Git guard or code edits are justified before testing the fully installed candidate. If genuinely new source defect emerges, report exact evidence for next stage. Reconcile source evidence/plan/roadmap, including that recovery is already authorized by user endpoint (no separately-authorized prerequisite), and distinguish unit-wide scope from old stage exclusions. Retain durable concise evidence excerpts/tables in repository, with detailed local logs supplemental. Write returned checkpoint, commit all stage-owned record/evidence changes, verify clean scoped state, then submit.
+Observation:
+  - Prepared from supplied invocation; source behavior changes, integration, publication and Babbie delivery are excluded.
+Execution observations:
+  - No assignment effects performed before this checkpoint; managed runner identities and control socket adopted from invocation.
+Decisions:
+  - No new decision requested; recovery is authorized by the supplied endpoint.
+Evidence:
+  - docs/roadmap.md; supplied invocation and retained WM-16 qualification evidence will be reconciled.
+Continuation:
+  - Execute the exact candidate in both harness profiles, then independently assess the fresh Claude lifecycle and return at the supplied condition.
+Checkpoint complete: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3-1
+
+### Advance history
+#### Previous complete advance
+Invocation: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3-2
+Predecessor: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3-1
+Phase: in-progress
+Assignment: Root inspected Claude shipping invocation 8f7f37ca-3dea-4305-80fd-02340712bc6e stdout.log directly. Lines 8-18 show its routed CODEX stage loaded /var/lib/orca/.codex/skills/ship and runtime reference (OLD installed version), tried a nonexistent bridge, then old bridge lacking checkpoint. Line 20 rejects string notes before line 22 uses arrays. This is additional failed acceptance evidence beyond dirty return: the purported candidate-only lifecycle was actually MIXED PROFILES. Claude caller env had CLAUDE_CONFIG_DIR but NOT candidate CODEX_HOME for routed Codex stages. Correct both variables together for the fresh caller and all descendants: CODEX_HOME=/var/tmp/wm16-recovery-b2ced91/codex-home AND CLAUDE_CONFIG_DIR=/var/tmp/wm16-recovery-b2ced91/claude-home. Preserve real HOME and explicit WEFORGE_ROUTING_CONFIG=/var/lib/orca/.config/weforge/routing.json; prepend candidate bin; remove ambient WEFORGE_ROLE/WEFORGE_INVOCATION only for independent disposable caller. Preserve original models/effort/permissions and route menu. Prepare ONE fresh Claude fixture from original seed adcd583 tracked files in /var/tmp/wf-trial-n_yjig86/project into new git init main (not clone, no old run state), as root did clean-fixtures baselines. Configure both candidate profiles in fixture-native candidate-profile docs and AGENTS pointer; add fixture trust only in private profile if required. Verify candidate profile skills byte equality and paths pre-launch. Launch fresh Claude opus-5/high with natural /weforge-run REPORT-1 only, capture output from outset, let configured routing pick stage models/effort. All launched harnesses must load the candidate skill set; inspect actual transcripts for provenance, not merely the manifest. Wait for final receipts and audit ALL user criteria, including no malformed checkpoint/notes or stale-identity retries, prepared before effects, managed reviews, stage boundaries, returned readback THEN scoped commit/status THEN submit. Do not count caller-after-return commits as stage success. Retain this mixed-profile failure and correct prior assessment that falsely established full candidate provenance; candidate files matching manifest was insufficient to establish files loaded. Preserve valid Codex interruption/shipping, bare and planning evidence without repetition. Independently assess corrected lifecycle and README fresh-reader walkthrough if not already evidenced, through managed dispatch. No new submit Git guard or code edits are justified before testing the fully installed candidate. If genuinely new source defect emerges, report exact evidence for next stage. Reconcile source evidence/plan/roadmap, including that recovery is already authorized by user endpoint (no separately-authorized prerequisite), and distinguish unit-wide scope from old stage exclusions. Retain durable concise evidence excerpts/tables in repository, with detailed local logs supplemental. Write returned checkpoint, commit all stage-owned record/evidence changes, verify clean scoped state, then submit.
+Observation:
+  - Prior candidate b2ced91 and retained mixed-profile Claude failure reconciled; no source behavior change is assigned.
+Execution observations:
+  - Fresh qualification artifacts will be created from the original seed, with candidate CODEX_HOME and CLAUDE_CONFIG_DIR both propagated to every descendant.
+Decisions:
+  - Rerun only the affected fresh Claude lifecycle while preserving valid Codex, bare and planning evidence; use the unchanged route configuration and permissions.
+Evidence:
+  - /var/tmp/wm16-recovery-b2ced91/evidence/candidate.tree.sha256
+  - docs/evidence/WM-16-qualification-20260919.md
+Continuation:
+  - Prepare a new main-only fixture and exact dual-profile candidate installation, verify provenance before launch, then capture and assess the natural Claude /weforge-run REPORT-1 lifecycle.
+Checkpoint complete: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3-2
+
+### Advance history
+#### Previous complete advance
+Invocation: 3a61e7be-cecf-4054-b8fb-a064391f38ab
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3a61e7be-cecf-4054-b8fb-a064391f38ab-1
+Predecessor: b4d0e167-5112-4ee1-9a55-ae3d750e5fb3-2
+Phase: prepared
+Assignment: Reconcile interrupted prior qualification from surviving logs and preserved record, repair the concrete checkpoint-help and guidance defects, independently review source changes, run method/full runtime checks, freeze candidate and qualify fresh Codex/Claude lifecycles plus inspection/planning/interruption in persistent private fixtures. Full detailed requirements and exact diagnosis are in context.spec; read it completely. Preserve all failed evidence and no-format-retry acceptance. Candidate profiles must cover BOTH harnesses through routed descendants. Independently assess exact new runs and fresh-reader README; retain durable evidence, commit stage-owned returned record, submit.
+Observation:
+  - Recovered source is c13459d with interrupted prior managed record history and no active prior stage process.
+Execution observations:
+  - Prepared stage adopts invocation 3a61e7be-cecf-4054-b8fb-a064391f38ab before source effects.
+Decisions:
+  - Repair only checkpoint-help and installed-reference guidance; later integration and Babbie delivery remain excluded.
+Evidence:
+  - docs/plans/WM-16.md
+  - docs/evidence/WM-16-qualification-20260919.md
+  - /var/lib/orca/.cache/weforge/wm16/coordinator/recovery-brief.md
+Continuation:
+  - Inspect exact source, tests, README, and retained logs; checkpoint in-progress at consequential repair/qualification progress.
+Checkpoint complete: 3a61e7be-cecf-4054-b8fb-a064391f38ab-1
+
+### Current advance
+Invocation: 3a61e7be-cecf-4054-b8fb-a064391f38ab
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3a61e7be-cecf-4054-b8fb-a064391f38ab-2
+Predecessor: 3a61e7be-cecf-4054-b8fb-a064391f38ab-1
+Phase: in-progress
+Assignment: Reconcile interrupted prior qualification from surviving logs and preserved record, repair the concrete checkpoint-help and guidance defects, independently review source changes, run method/full runtime checks, freeze candidate and qualify fresh Codex/Claude lifecycles plus inspection/planning/interruption in persistent private fixtures. Full detailed requirements and exact diagnosis are in context.spec; read it completely. Preserve all failed evidence and no-format-retry acceptance. Candidate profiles must cover BOTH harnesses through routed descendants. Independently assess exact new runs and fresh-reader README; retain durable evidence, commit stage-owned returned record, submit.
+Observation:
+  - Checkpoint help lacks its strict notes schema and the reference uses an invalid bridge path form.
+  - Root README has named Run guidance but lacks concrete saved-answer, resume, and stop examples.
+Execution observations:
+  - Retained logs corroborate historical malformed-notes retries and profile-provenance limits; no final prior assessor verdict is claimed.
+Decisions:
+  - Use existing bridge constants and parser help only; do not add a permissive parser, submit guard, or framework.
+Evidence:
+  - methodologies/superpowers/skills/weforge-superpowers/references/runtime_bridge.py
+  - methodologies/superpowers/skills/weforge-superpowers/references/runtime.md
+  - harnesses/codex/lifecycle.py
+  - harnesses/claude/lifecycle.py
+  - README.md
+Continuation:
+  - Patch source and focused regressions, then run source/method/runtime checks before freezing a private candidate.
+Checkpoint complete: 3a61e7be-cecf-4054-b8fb-a064391f38ab-2
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

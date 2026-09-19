@@ -972,6 +972,15 @@ class DispatchContextTests(unittest.TestCase):
 
 
 class StageInstructionTests(unittest.TestCase):
+    def test_checkpoint_help_exposes_the_exact_notes_schema_and_phase_order(self):
+        done = subprocess.run([sys.executable, "-B", str(BRIDGE), "checkpoint", "--help"],
+                              capture_output=True, text=True, check=True)
+        self.assertIn("prepared, in-progress, returned", done.stdout)
+        self.assertIn("exactly these keys: observation, execution, decisions, evidence, continuation",
+                      done.stdout)
+        self.assertIn('"observation":["observation note"]', done.stdout)
+        self.assertIn('"continuation":["continuation note"]', done.stdout)
+
     def test_stage_adapters_require_all_bridge_checkpoint_phases(self):
         for lifecycle in (codex_lifecycle, claude_lifecycle):
             prompt = lifecycle.RUNTIME_BLOCK
@@ -979,6 +988,10 @@ class StageInstructionTests(unittest.TestCase):
             self.assertIn("`in-progress`", prompt)
             self.assertIn("`returned`", prompt)
             self.assertIn("runtime_bridge.py checkpoint", prompt)
+            self.assertIn("runtime_bridge.py checkpoint --help", prompt)
+            self.assertIn("do not\nguess its note format", prompt)
+            self.assertIn("`observation`,\n`execution`, `decisions`, `evidence`, and `continuation`",
+                          prompt)
             self.assertIn("necessary scoped commits", prompt)
             self.assertIn("owning-record change is stage-owned work", prompt)
             self.assertIn("`git status`", prompt)
@@ -995,7 +1008,10 @@ class StageInstructionTests(unittest.TestCase):
 
     def test_runtime_reference_requires_the_checkpoint_command_before_submission(self):
         reference = (ROOT / "methodologies/superpowers/skills/weforge-superpowers/references/runtime.md").read_text()
-        self.assertIn("runtime_bridge.py checkpoint", reference)
+        self.assertIn('"$BRIDGE" checkpoint', reference)
+        self.assertIn("weforge-superpowers/references/runtime_bridge.py", reference)
+        self.assertIn("checkpoint --help", reference)
+        self.assertNotIn("<method-skill-directory>/runtime_bridge.py", reference)
         self.assertRegex(reference, r"prepared[\s\S]*in-progress[\s\S]*returned")
         self.assertIn("owning-record\nchange is stage-owned work", reference)
         self.assertIn("`git status` before submitting", reference)
@@ -1003,7 +1019,7 @@ class StageInstructionTests(unittest.TestCase):
         stage_owned = reference.index("owning-record\nchange is stage-owned work")
         commits = reference.index("necessary scoped commits")
         status = reference.index("`git status` before submitting")
-        submit = reference.index("python3 <this directory>/runtime_bridge.py submit")
+        submit = reference.index('python3 "$BRIDGE" submit')
         self.assertLess(readback, stage_owned)
         self.assertLess(stage_owned, commits)
         self.assertLess(commits, status)

@@ -202,10 +202,16 @@ but does not claim to intercept arbitrary shell writes. `submit` remains read-on
 The prepared stage instruction requires this sequence; it is not optional prose
 for the coordinator to infer. Set `INVOCATION_JSON` to the absolute prepared path
 named in that instruction, calculate the digest from the current owning record,
-and use the bridge for each phase. For example, before any assignment effect:
+and use the bridge for each phase. Resolve `BRIDGE` from the installed
+`weforge-superpowers` skill directory named by the stage entry: its real path is
+`.../weforge-superpowers/references/runtime_bridge.py`, not a sibling
+`.../runtime_bridge.py`. Read `python3 "$BRIDGE" checkpoint --help` before the
+first call; it prints the exact phases and strict inline `--notes` schema. For
+example, before any assignment effect:
 
 ```sh
-python3 <method-skill-directory>/runtime_bridge.py checkpoint \
+BRIDGE=/absolute/installed/weforge-superpowers/references/runtime_bridge.py
+python3 "$BRIDGE" checkpoint \
   --invocation "$INVOCATION_JSON" --phase prepared \
   --expected-sha256 "$RECORD_SHA256" \
   --notes '{"observation":["record reconciled"],"execution":[],"decisions":[],"evidence":[],"continuation":[]}'
@@ -225,7 +231,7 @@ agent responsibility, not an automatic Git commit or a new cleanliness guard.
 Then submit the result:
 
 ```sh
-python3 <this directory>/runtime_bridge.py submit \
+python3 "$BRIDGE" submit \
   --invocation "$INVOCATION_JSON" \
   --disposition continue|await-decision|blocked|fulfilled \
   --reason "…" --next-action "…" \

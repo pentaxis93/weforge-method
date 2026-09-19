@@ -135,7 +135,12 @@ or launch the next stage yourself.
 Use the method skill's `runtime_bridge.py checkpoint` command with this prepared
 invocation and the current record SHA-256: write `prepared` before assignment
 effects, `in-progress` whenever progress becomes consequential, and `returned`
-before result submission. Read each generated checkpoint back. After the returned
+before result submission. Before the first checkpoint, read the installed
+`weforge-superpowers/references/runtime.md` and run the installed
+`weforge-superpowers/references/runtime_bridge.py checkpoint --help`; do not
+guess its note format. `--notes` is inline JSON with exactly `observation`,
+`execution`, `decisions`, `evidence`, and `continuation`, each an array of
+single-line strings. Read each generated checkpoint back. After the returned
 checkpoint is read back, its owning-record change is stage-owned work: make and
 verify the necessary scoped commits with `git status` before submission, even
 when code was committed earlier. Then use

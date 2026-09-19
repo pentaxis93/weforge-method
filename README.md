@@ -30,10 +30,7 @@ Start in the same checkout that owns the record:
 For a new named run, the default endpoint is verified shipping. State a narrower
 endpoint in the agent request when, for example, the unit must stop after
 verified implementation and must not publish. A bare `$weforge-run` or
-`/weforge-run` only inspects the recorded context; it never starts work. A later
-fresh session in the same workspace can continue after a returned `continue`
-receipt by invoking the same named unit. If a run was stopped, only an explicit
-resume request can clear that stop.
+`/weforge-run` only inspects the recorded context; it never starts work.
 
 The invoking session is the coordinator. It reads the record, selects one
 concrete practice and supplies a stage prompt with the assignment, exclusions,
@@ -43,6 +40,23 @@ the required `prepared`, consequential `in-progress`, and `returned` checkpoints
 through the bridge, and returns one receipt. Workers report only to their caller:
 they cannot select further stages, control a run, or submit a checkpoint/result.
 The coordinator assesses the receipt before selecting any later stage.
+
+### Continue, stop, or answer a saved question
+
+Use a later fresh agent session in the same checkout after a returned `continue`
+receipt: invoke the same named unit and ask it to assess that receipt before it
+selects one new stage. A stopped Run stays stopped until the caller explicitly
+asks to resume it; for example, say “resume the stopped `REPORT-1` Run” rather
+than starting a replacement Run. To stop work, say “stop `REPORT-1` Run” and
+then inspect the returned status.
+
+When a receipt has disposition `await-decision`, read its saved question ID and
+answer it in the next named-stage request, for example: “For saved question
+`REPORT-1.output`, use plain text output; source: product owner.” The coordinator
+records that ID, answer, and source before dependent work continues. A recorded
+`running`, `unsettled`, or ownership-barred state is activity to inspect or wait
+on, not by itself a blocker. A blocker is the specific prerequisite that still
+prevents dependent work after independent authorized work has been completed.
 
 `--progress` is opt-in and writes concise status, route, elapsed-wait and log
 observations to stderr; stdout remains the one final JSON result. Progress and a
@@ -76,17 +90,10 @@ implementation; no publication`. Direct `$plan-work HELP-1` / `/plan-work HELP-1
 plans the selected unit; `$orchestrate HELP-1` / `/orchestrate HELP-1` implements
 it. Direct practices retain their documented scope and authority.
 
-When the installed runtime participates, enter it from an agent session with
-`/weforge-run UNIT` in Claude or `$weforge-run UNIT` in Codex. The invoking
-session is the coordinator: it discovers the record, selects each concrete
-stage, and assesses each receipt. A new named run defaults to verified shipping
-unless the request supplies a narrower endpoint. A bare invocation only
-inspects recorded context; a stopped run needs an explicit resume.
-
 One discoverable Git-tracked record holds intent, constraints, rationale,
 evidence, questions and the current checkpoint. A fresh context in either
-harness can read it and explicitly invoke `orchestrate --once` again after a
-`continue` result. `/progress` / `$progress` reports the checkpoint, uncertainty
+harness can use `orchestrate --once` for its separately authorized bounded
+objective advance. `/progress` / `$progress` reports the checkpoint, uncertainty
 and exact manual next action without writing or starting work. Callers and
 decision participants are roles, without identity checks.
 

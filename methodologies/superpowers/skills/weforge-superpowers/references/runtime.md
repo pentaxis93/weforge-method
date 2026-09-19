@@ -218,7 +218,11 @@ Read each generated checkpoint back and refresh the expected digest between
 calls. The runner does not generate these method-owned checkpoint contents for
 the stage.
 
-After the returned checkpoint is written **and read back**, submit the result:
+After the returned checkpoint is written **and read back**, its owning-record
+change is stage-owned work. Make and verify the necessary scoped commits with
+`git status` before submitting, even when code was committed earlier. This is an
+agent responsibility, not an automatic Git commit or a new cleanliness guard.
+Then submit the result:
 
 ```sh
 python3 <this directory>/runtime_bridge.py submit \

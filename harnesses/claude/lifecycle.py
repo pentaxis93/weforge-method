@@ -117,7 +117,9 @@ Use the method skill's `runtime_bridge.py checkpoint` command with this prepared
 invocation and the current record SHA-256: write `prepared` before assignment
 effects, `in-progress` whenever progress becomes consequential, and `returned`
 before result submission. Read each generated checkpoint back. After the returned
-checkpoint is read back, make any necessary scoped commits, then use
+checkpoint is read back, its owning-record change is stage-owned work: make and
+verify the necessary scoped commits with `git status` before submission, even
+when code was committed earlier. Then use
 `runtime_bridge.py submit`."""
 
 

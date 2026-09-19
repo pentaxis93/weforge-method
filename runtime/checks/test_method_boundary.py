@@ -980,14 +980,34 @@ class StageInstructionTests(unittest.TestCase):
             self.assertIn("`returned`", prompt)
             self.assertIn("runtime_bridge.py checkpoint", prompt)
             self.assertIn("necessary scoped commits", prompt)
-            self.assertLess(prompt.index("`returned`"), prompt.index("necessary scoped commits"))
-            self.assertLess(prompt.index("necessary scoped commits"),
-                            prompt.index("`runtime_bridge.py submit`"))
+            self.assertIn("owning-record change is stage-owned work", prompt)
+            self.assertIn("`git status`", prompt)
+            self.assertIn("even\nwhen code was committed earlier", prompt)
+            readback = prompt.index("After the returned\ncheckpoint is read back")
+            stage_owned = prompt.index("owning-record change is stage-owned work")
+            commits = prompt.index("necessary scoped commits")
+            status = prompt.index("`git status`")
+            submit = prompt.index("`runtime_bridge.py submit`")
+            self.assertLess(readback, stage_owned)
+            self.assertLess(stage_owned, commits)
+            self.assertLess(commits, status)
+            self.assertLess(status, submit)
 
     def test_runtime_reference_requires_the_checkpoint_command_before_submission(self):
         reference = (ROOT / "methodologies/superpowers/skills/weforge-superpowers/references/runtime.md").read_text()
         self.assertIn("runtime_bridge.py checkpoint", reference)
         self.assertRegex(reference, r"prepared[\s\S]*in-progress[\s\S]*returned")
+        self.assertIn("owning-record\nchange is stage-owned work", reference)
+        self.assertIn("`git status` before submitting", reference)
+        readback = reference.index("After the returned checkpoint is written **and read back**")
+        stage_owned = reference.index("owning-record\nchange is stage-owned work")
+        commits = reference.index("necessary scoped commits")
+        status = reference.index("`git status` before submitting")
+        submit = reference.index("python3 <this directory>/runtime_bridge.py submit")
+        self.assertLess(readback, stage_owned)
+        self.assertLess(stage_owned, commits)
+        self.assertLess(commits, status)
+        self.assertLess(status, submit)
 
 
 if __name__ == "__main__":

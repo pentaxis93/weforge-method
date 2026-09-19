@@ -154,6 +154,21 @@ class StageTests(CheckoutCase):
         self.assertEqual(code, 0, resumed)
         self.assertFalse(resumed['stop_requested'])
 
+    def test_inspection_qualifies_a_stored_v2_running_reason(self):
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        request = {'schema_version': 2, 'workspace': str(self.ws), 'record': RECORD, 'unit': 'FIX-1',
+                   'authority': {'request': 'Ship fixture', 'endpoint': 'Verified fixture shipping'},
+                   'stage': self.stage(discovery['stage_basis'])}
+        _, body, stored = stages.prepare_request(request)
+        run = state.create_run(body, stored)
+        status = dict(state.read_status(run), execution_status='running',
+                      reason='Invocation fixture is running under a live supervisor')
+        state.write_status(run, status)
+        report = stages.inspect_run(run)
+        self.assertEqual(report['execution_status'], 'running')
+        self.assertIn('Recorded execution status is running', report['reason'])
+        self.assertIn('does not verify a live supervisor', report['reason'])
+
     def test_stale_selection_at_gate_launches_no_effect(self):
         def change_record(_identity):
             (self.ws / RECORD).write_text('changed while stage was prepared')

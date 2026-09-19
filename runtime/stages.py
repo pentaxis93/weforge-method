@@ -273,6 +273,10 @@ def inspect_run(run, program="weforge-run"):
         next_command = None
     else:
         next_action = "Inspect evidence and select the next concrete stage within the run endpoint"
+    reason = last["reason"] if last and state_name != status["execution_status"] else status["reason"]
+    if state_name == "running":
+        reason = ("Recorded execution status is running: " + reason + ". Inspection reads committed "
+                  "records and does not verify a live supervisor.")
     return {"schema_version": 2, "command": "inspect", "outcome": state_name,
             "workspace": run.body.workspace, "body": run.body.body, "record": run.body.record,
             "run_id": run.run_id, "contract": {k: state.read_request(run)[k] for k in ("unit", "authority")},
@@ -280,8 +284,7 @@ def inspect_run(run, program="weforge-run"):
             "checkpoint": last["checkpoint"] if last else None, "receipt": last,
             "stage_basis": basis(run.body, run.run_id), "stop_requested": stop,
             "questions": questions, "pending_answers": pending, "barriers": barriers,
-            "unsettled_attempts": unsettled, "next_command": next_command,
-            "reason": last["reason"] if last and state_name != status["execution_status"] else status["reason"],
+            "unsettled_attempts": unsettled, "next_command": next_command, "reason": reason,
             "next_action": next_action,
             "observation": "Committed records only; inspection does not probe supervisor or process liveness"}
 

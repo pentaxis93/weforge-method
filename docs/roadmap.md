@@ -119,7 +119,12 @@ unaided naming judgment or human usability. The earlier Commons edits were neith
 merged nor changed by this delivery. This receipt-only update needs no repin or
 reinstall. Next: the caller's personal documentation trial.
 
-**Current status, 2026-09-18:** WM-12 is shipped to both Babbie controller
+**Current status, 2026-09-19:** WM-16 source implementation is in progress in
+the isolated Method worktree. Its accepted plan covers reliable Run checkpoints,
+managed context, actionable status/progress and usage guidance. This stage is
+limited to source, documentation, tests, review, durable evidence and scoped
+commits; live qualification, integration, Babbie changes and delivery remain
+later work. WM-12 is shipped to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
 [WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)), completing its
 selected outcome with the qualification limits recorded in its
@@ -127,11 +132,12 @@ selected outcome with the qualification limits recorded in its
 checkpoint. WM-15 was shipped earlier at `dbcc92a` / Babbie `00efb65`. The
 returned implementation advance below and the
 [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) are retained
-history. No selected unit is in progress. Next: `/progress` (Codex `$progress`);
-`/scope` selects a subsequent unit such as WM-13 or WM-14, or the planned
-methodology upgrade.
+history. WM-16 source implementation is complete but not integrated or shipped;
+its returned checkpoint records source checks, managed assessment/review and
+repairs. Next: the invoking Run coordinator assesses this stage receipt and may
+select the separately assigned live qualification, converge or ship practice.
 
-### Current advance
+## Historical WM-12 implementation advance, returned 2026-09-18
 Invocation: wm12-20260918T064953Z-f3f6
 Checkpoint: wm12-20260918T064953Z-f3f6-08
 Predecessor: wm12-20260918T064953Z-f3f6-07 (chain from -01, preceded by returned WM-15 advance
@@ -196,6 +202,38 @@ Continuation: fulfilled for this invocation's implementation endpoint, with the 
 Evidence: plans/WM-12.md; ../methodologies/superpowers/checks/evidence/wm12/README.md;
   ../methodologies/superpowers/references/verification.md; commits b9d1799..3b0b28e
 Checkpoint complete: wm12-20260918T064953Z-f3f6-08
+
+### Current advance
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Invocation: 08a7b32e-efc1-43e5-b8ce-cfb074085509
+Checkpoint: 08a7b32e-efc1-43e5-b8ce-cfb074085509-01
+Predecessor: wm12-20260918T064953Z-f3f6-08
+Phase: prepared
+Workspace/body: /var/home/core/src/.orca-worktrees/weforge-method/runner / weforge-method
+Objective context: supplied [WM-16 accepted plan](/var/tmp/wm16-coordinator-HSTyth/accepted-plan.md);
+  immutable Run endpoint is independently accepted and integrated Method source, pinned and
+  verified in Babbie controller profiles with fresh lifecycle evidence. This stage is only
+  source implementation and verification.
+Assignment: WM-16 implementation: extend the existing bridge, parser and supervisor paths for
+  generated checkpoints, managed context, recorded-state guidance and opt-in progress; update
+  usage documentation; retain diagnostics, focused/full checks and independent review. Exclude
+  live candidate lifecycle qualification, source integration/publication, Babbie or installed
+  profile changes, operator configuration, provider expansion and benchmarking.
+Observation: prepared invocation and initial record SHA-256 `4ccc60567ff56659a92c4174ed68208bfd9182bc990b2325614e2750866015b5`
+  were read; bridge `verify` identified this live invocation and `preflight` read seven context
+  files and reached the control socket. HEAD `0e45b03` was clean; no known conflicting worker
+  was supplied or observed. Global writer visibility is unavailable.
+Execution observations: no assignment effects yet; the existing independently packaged bridge
+  remains read-only and the pre-WM-16 runtime lacks generated checkpoints and `--progress`.
+Decisions: the accepted plan's existing-parser/bridge and supervisor-observation approach is
+  retained as the materially simpler sufficient design; no new generic framework is authorized.
+Continuation: execute the accepted WM-16 source plan, beginning with focused failing regressions;
+  later coordinator action assesses the returned receipt and selects live qualification, converge
+  or ship.
+Evidence: /var/tmp/wm16-coordinator-HSTyth/accepted-plan.md;
+  /var/lib/orca/.superpowers/diagnosing-superpowers/f6ec0636-eb59-4fad-9505-a8af66dea21c/report.md;
+  /var/tmp/wf-trial-n_yjig86/assessment.md
+Checkpoint complete: 08a7b32e-efc1-43e5-b8ce-cfb074085509-01
 
 ## WM-12 shipping checkpoint, 2026-09-18
 
@@ -1193,6 +1231,7 @@ before implementation touching those shared contracts.
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
+| WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | source implementation complete 2026-09-19; source checks and managed assessment/review completed, but fresh lifecycle qualification, integration, Babbie pinning/placement and delivery remain later practices | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); current advance |
 
 The original selection put WM-12 first because preparation and stronger assessment
 establish the intended work discipline using existing backends. Provider expansion alone cannot

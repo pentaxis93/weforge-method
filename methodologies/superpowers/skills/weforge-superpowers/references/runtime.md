@@ -192,6 +192,29 @@ and invocation identities, the selected stage, route evidence, assignment, conte
 the owning record, the absolute result path, the control socket and
 any pending answers. Read it before acting.
 
+The stage uses the bridge to make managed checkpoints: `prepared` before
+assignment effects, `in-progress` at consequential progress, then `returned`.
+It supplies the current record digest, semantic single-line notes, and phase;
+the bridge preserves the last complete block under history, atomically replaces
+the current block, and reads it back. It detects cooperating-writer stale edits,
+but does not claim to intercept arbitrary shell writes. `submit` remains read-only.
+
+The prepared stage instruction requires this sequence; it is not optional prose
+for the coordinator to infer. Set `INVOCATION_JSON` to the absolute prepared path
+named in that instruction, calculate the digest from the current owning record,
+and use the bridge for each phase. For example, before any assignment effect:
+
+```sh
+python3 <method-skill-directory>/runtime_bridge.py checkpoint \
+  --invocation "$INVOCATION_JSON" --phase prepared \
+  --expected-sha256 "$RECORD_SHA256" --note "observation:record reconciled"
+```
+
+Repeat with `--phase in-progress` when progress becomes consequential and with
+`--phase returned` before returning. Read each generated checkpoint back and
+refresh the expected digest between calls. The runner does not generate these
+method-owned checkpoint contents for the stage.
+
 After the returned checkpoint is written **and read back**, submit the result:
 
 ```sh
@@ -257,7 +280,7 @@ record keeps the contract's own vocabulary.
 A configuration problem is always 2 and a checkpoint problem always 3, so an
 inaccessible tool surface is never mistaken for a checkpoint to reconcile.
 
-The bridge never writes the owning record. A refused return leaves the last
+`submit` never writes the owning record. A refused return leaves the last
 complete checkpoint and its linked evidence exactly as the method wrote them;
 reconcile from observed facts rather than from any candidate file. These cannot
 produce a valid result:

@@ -233,6 +233,31 @@ class StageSupervisorTests(RunnerCase):
         code, doc = self.finish(front)
         self.assertEqual((code, doc["outcome"]), (4, "stopped"))
 
+    def test_progress_reports_live_route_status_elapsed_and_logs_without_polluting_stdout(self):
+        gate = self.fifo("progress.fifo")
+        front = self.frontend([[launched(self.log()), {"do": "fifo", "path": str(gate)},
+                                submit("fulfilled")]],
+                              "start", "--request", self.request_path, "--progress")
+        self.wait_launches()
+        time.sleep(1.1)  # leave the detached front-end waiting through one progress interval
+        self.release(gate)
+        stdout, stderr = front.communicate(timeout=DEADLINE)
+        self.assertEqual(front.returncode, 0, stderr)
+        self.assertEqual(json.loads(stdout)["disposition"], "fulfilled")
+        self.assertRegex(stderr, r"route: .+; status: running; elapsed: [0-9.]+s; logs: ")
+        self.assertIn(str(self.run_of().dir), stderr)
+
+    def test_a_broken_progress_sink_cannot_break_supervision_output(self):
+        class BrokenSink:
+            def write(self, _text):
+                raise BrokenPipeError("closed")
+
+            def flush(self):
+                raise BrokenPipeError("closed")
+
+        with mock.patch.object(cli.sys, "stderr", BrokenSink()):
+            cli._progress(type("ProgressRun", (), {"dir": "/tmp/weforge-progress"})(), "waiting")
+
     def test_large_output_is_captured_without_a_quota_termination(self):
         code, doc = self.start([[{"do": "stdout", "bytes": 11 * 1024 * 1024}, submit("fulfilled")]])
         self.assertEqual(code, 0, doc)

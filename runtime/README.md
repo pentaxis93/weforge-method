@@ -16,15 +16,28 @@ keep their immutable endpoint. Direct practices remain available independently.
 - `discover --workspace PATH --record RECORD --json` reads registrations and the
   current run without creating state. Its `stage_basis` binds a selection to the
   record digest, run, latest receipt and checkpoint.
-- `start --request RUN.json` accepts protocol version 2 with workspace, record,
+- `start --request RUN.json [--progress]` accepts protocol version 2 with workspace, record,
   unit, authority and a concrete first stage. Registration is atomic by record.
-- `resume --workspace PATH --body BODY --run RUN --stage STAGE.json` executes one
+- `resume --workspace PATH --body BODY --run RUN --stage STAGE.json [--progress]` executes one
   newly selected stage. Optional `--answers ANSWERS.json` carries saved decisions.
 - `inspect --workspace PATH --body BODY [--run RUN] --json` reads durable evidence.
 - `stop --workspace PATH --body BODY --run RUN` durably prevents new gates and
   requests identity-checked process cleanup. Only explicit resume clears stop.
 - `menu --json` reads the operator-owned routing configuration. `dispatch --request
   TASK.json [--invocation INVOCATION.json]` executes a routed ordinary worker.
+
+`--progress` is opt-in. It writes concise prepared/status observations and log
+locations to stderr while stdout remains the one final JSON result; a broken
+progress sink cannot change supervision. A stage inherits its absolute prepared
+invocation through `WEFORGE_INVOCATION` and `WEFORGE_ROLE=stage`. A managed
+worker is always reset to `WEFORGE_ROLE=worker`, cannot recursively dispatch or
+control the run, and a standalone worker receives neither variable.
+
+Inspection guidance is state-specific: a running, unsettled, or ownership-barred
+record calls for inspection or waiting, not a resume suggestion; `await-decision`
+requires the saved answer; a failed receipt needs effect inspection and a concrete
+recovery stage; `continue` needs receipt assessment and a newly selected stage;
+and `fulfilled` has no next stage. Recorded activity never proves a process live.
 
 The [routing reference](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
 defines schema-3 tier-to-harness/model assignments and nonempty harness permission

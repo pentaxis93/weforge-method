@@ -316,7 +316,8 @@ Continuation:
   - obtain independent coherent source and fresh-reader review
 Checkpoint complete: bb242748-1a45-47a8-a647-eb1b9b000817-3
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: bb242748-1a45-47a8-a647-eb1b9b000817
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: bb242748-1a45-47a8-a647-eb1b9b000817-4
@@ -337,6 +338,75 @@ Evidence:
 Continuation:
   - coordinator must select the separately authorized live candidate lifecycle qualification, convergence or delivery stage
 Checkpoint complete: bb242748-1a45-47a8-a647-eb1b9b000817-4
+
+### Advance history
+#### Previous complete advance
+Invocation: 827e3667-8989-40d2-a932-22149d2d7900
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 827e3667-8989-40d2-a932-22149d2d7900-1
+Predecessor: bb242748-1a45-47a8-a647-eb1b9b000817-4
+Phase: prepared
+Assignment: Qualify the complete WM-16 lifecycle using fresh Codex and Claude invoking sessions on separate disposable projects with installed candidate runtime and skill snapshots and the unchanged configured routes. Reuse the simple REPORT-1 diagnostic fixture design and existing qualification infrastructure. Give fresh callers only the natural named-unit skill invocation with any expressly narrower endpoint, not prewritten runtime requests or protocol coaching. Both must reach verified fixture shipping with prepared checkpoints before effects, all delegated reviews registered as managed workers, zero checkpoint-format or stale-identity submission retries, correct stage boundaries and receipt assessment, committed stage-owned record changes, and useful status while work runs. Also cover bare inspection, planning-only execution, and fresh continuation in the same workspace after interrupting only the invoking caller while the stage/supervisor survive. Retain failed setup and qualification attempts honestly; do not weaken acceptance, bypass guards, change operator config, add work deadlines or substitute routes. Before trials ensure candidate managed instructions include the explicitly required sequence returned checkpoint, necessary scoped commits, then submit (the prior adapter prompt emphasized submit without naming the commit step); if genuinely missing, repair the owning skill/prompt, focused-check/review it and freeze a new candidate. Bounded source or documentation repairs motivated by qualification are authorized with appropriate tests and independent review, followed by fresh relevant trials; maintain source pin/byte identity for each trial. Test caller sessions are deliberately independent fixture coordinators, not delegated workers: start them via the qualified harness tooling in private candidate profiles with ambient runtime role/invocation removed only for those isolated test callers. Ordinary assessment/review still uses managed dispatch. Use previously qualified caller pairs Codex gpt-5.6-terra/high and Claude claude-opus-5/high for the required two-harness trial; preserve real configured stage/worker routes and permissions. Retain requested and exposed served settings separately. Commission independent acceptance of qualification evidence against every criterion and repair gaps. Keep durable useful transcripts/excerpts, requests, routes, receipts, ordering observations and limits in a linked WM16 evidence directory; source-stage evidence is reused, not misrepresented as live evidence.
+Observation:
+  - Reconciled candidate source d894897, clean worktree, current returned predecessor bb242748-1a45-47a8-a647-eb1b9b000817-4, and source-only evidence; no candidate lifecycle qualification, integration, Babbie placement, or delivery is yet evidenced.
+Execution observations:
+  - Live managed stage 827e3667-8989-40d2-a932-22149d2d7900 under run 2052d201-78c0-416a-8725-c4e084bece54 passed bridge verify and control-socket preflight; global writer visibility is unavailable and no conflicting managed handle is known.
+Decisions:
+  - Use the accepted REPORT-1-style disposable fixture pattern, private candidate profiles, and unchanged supplied routes; the fixture callers are independent coordinators while ordinary assessment remains managed dispatch.
+Evidence:
+  - docs/plans/WM-16.md
+  - docs/evidence/WM-16-source.md
+  - runtime/checks/qualification.md
+  - /var/tmp/wm16-coordinator-HSTyth/accepted-plan.md
+Continuation:
+  - Run the bounded WM-16 candidate lifecycle qualification and independently assess its complete evidence; stop before source integration or real-target shipment.
+Checkpoint complete: 827e3667-8989-40d2-a932-22149d2d7900-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 827e3667-8989-40d2-a932-22149d2d7900
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 827e3667-8989-40d2-a932-22149d2d7900-2
+Predecessor: 827e3667-8989-40d2-a932-22149d2d7900-1
+Phase: in-progress
+Assignment: Qualify the complete WM-16 lifecycle using fresh Codex and Claude invoking sessions on separate disposable projects with installed candidate runtime and skill snapshots and the unchanged configured routes. Reuse the simple REPORT-1 diagnostic fixture design and existing qualification infrastructure. Give fresh callers only the natural named-unit skill invocation with any expressly narrower endpoint, not prewritten runtime requests or protocol coaching. Both must reach verified fixture shipping with prepared checkpoints before effects, all delegated reviews registered as managed workers, zero checkpoint-format or stale-identity submission retries, correct stage boundaries and receipt assessment, committed stage-owned record changes, and useful status while work runs. Also cover bare inspection, planning-only execution, and fresh continuation in the same workspace after interrupting only the invoking caller while the stage/supervisor survive. Retain failed setup and qualification attempts honestly; do not weaken acceptance, bypass guards, change operator config, add work deadlines or substitute routes. Before trials ensure candidate managed instructions include the explicitly required sequence returned checkpoint, necessary scoped commits, then submit (the prior adapter prompt emphasized submit without naming the commit step); if genuinely missing, repair the owning skill/prompt, focused-check/review it and freeze a new candidate. Bounded source or documentation repairs motivated by qualification are authorized with appropriate tests and independent review, followed by fresh relevant trials; maintain source pin/byte identity for each trial. Test caller sessions are deliberately independent fixture coordinators, not delegated workers: start them via the qualified harness tooling in private candidate profiles with ambient runtime role/invocation removed only for those isolated test callers. Ordinary assessment/review still uses managed dispatch. Use previously qualified caller pairs Codex gpt-5.6-terra/high and Claude claude-opus-5/high for the required two-harness trial; preserve real configured stage/worker routes and permissions. Retain requested and exposed served settings separately. Commission independent acceptance of qualification evidence against every criterion and repair gaps. Keep durable useful transcripts/excerpts, requests, routes, receipts, ordering observations and limits in a linked WM16 evidence directory; source-stage evidence is reused, not misrepresented as live evidence.
+Observation:
+  - Candidate d894897 retains the source-stage acceptance evidence; direct inspection of the managed-stage guidance confirms the required returned-checkpoint, necessary scoped-commit, then submit ordering, so no pre-trial source repair is warranted.
+Execution observations:
+  - Prepared checkpoint 827e3667-8989-40d2-a932-22149d2d7900-1 was read back. Qualification will now create task-private candidate snapshots and disposable REPORT-1 fixtures; no source integration or real-target shipment is authorized.
+Decisions:
+  - The simplest sufficient qualification is two fresh full journeys on separate fixture copies plus focused bare, planning-only, and caller-interruption cases, reusing the existing REPORT-1 fixture rather than constructing a new matrix.
+Evidence:
+  - methodologies/superpowers/skills/weforge-run/SKILL.md
+  - runtime/checks/qualification.md
+  - /var/tmp/wf-trial-n_yjig86/project
+  - d894897
+Continuation:
+  - Execute and retain the selected fresh qualification cases, then dispatch an independent managed evidence acceptance assessment.
+Checkpoint complete: 827e3667-8989-40d2-a932-22149d2d7900-2
+
+### Current advance
+Invocation: 827e3667-8989-40d2-a932-22149d2d7900
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 827e3667-8989-40d2-a932-22149d2d7900-3
+Predecessor: 827e3667-8989-40d2-a932-22149d2d7900-2
+Phase: returned
+Assignment: Qualify the complete WM-16 lifecycle using fresh Codex and Claude invoking sessions on separate disposable projects with installed candidate runtime and skill snapshots and the unchanged configured routes. Reuse the simple REPORT-1 diagnostic fixture design and existing qualification infrastructure. Give fresh callers only the natural named-unit skill invocation with any expressly narrower endpoint, not prewritten runtime requests or protocol coaching. Both must reach verified fixture shipping with prepared checkpoints before effects, all delegated reviews registered as managed workers, zero checkpoint-format or stale-identity submission retries, correct stage boundaries and receipt assessment, committed stage-owned record changes, and useful status while work runs. Also cover bare inspection, planning-only execution, and fresh continuation in the same workspace after interrupting only the invoking caller while the stage/supervisor survive. Retain failed setup and qualification attempts honestly; do not weaken acceptance, bypass guards, change operator config, add work deadlines or substitute routes. Before trials ensure candidate managed instructions include the explicitly required sequence returned checkpoint, necessary scoped commits, then submit (the prior adapter prompt emphasized submit without naming the commit step); if genuinely missing, repair the owning skill/prompt, focused-check/review it and freeze a new candidate. Bounded source or documentation repairs motivated by qualification are authorized with appropriate tests and independent review, followed by fresh relevant trials; maintain source pin/byte identity for each trial. Test caller sessions are deliberately independent fixture coordinators, not delegated workers: start them via the qualified harness tooling in private candidate profiles with ambient runtime role/invocation removed only for those isolated test callers. Ordinary assessment/review still uses managed dispatch. Use previously qualified caller pairs Codex gpt-5.6-terra/high and Claude claude-opus-5/high for the required two-harness trial; preserve real configured stage/worker routes and permissions. Retain requested and exposed served settings separately. Commission independent acceptance of qualification evidence against every criterion and repair gaps. Keep durable useful transcripts/excerpts, requests, routes, receipts, ordering observations and limits in a linked WM16 evidence directory; source-stage evidence is reused, not misrepresented as live evidence.
+Observation:
+  - Frozen candidate 8b0ddb67 was assessed through separate fresh Codex and Claude REPORT-1 callers; the Claude implementation transcript commits 437c36d before returned checkpoint 25cf6c64-3765-444c-9893-45ff1daadf22-3 and leaves docs/roadmap.md dirty at return.
+Execution observations:
+  - Repaired both adapter prompts to name returned-readback, necessary scoped commits, then submit; ran focused boundary and adapter suites; froze the reviewed candidate and retained setup, interruption, continuation and receipt artifacts.
+Decisions:
+  - Independent managed acceptance worker 1da521cd-203f-4441-bbd5-8ec15e51a6e3 returned NOT ACCEPTED; later fixture integration cannot erase the ordering breach, and this stage stops before a new repair/retrial cycle.
+Evidence:
+  - docs/evidence/WM-16-qualification.md
+  - /var/tmp/wm16-prompt-repair-review-output/result.json
+  - /var/tmp/wm16-final-assessment-output/result.json
+  - python3 -m unittest discover -s runtime/checks -p test_method_boundary.py: 53 passed
+  - python3 -m unittest discover -s runtime/checks -p test_adapters.py: 79 passed
+Continuation:
+  - A separate authorized qualification stage must decide on an instruction or enforceable guard repair, freeze new exact bytes, and rerun paired fresh lifecycles plus bare inspection, planning-only and caller-interruption continuation; no source integration or Babbie shipment occurred here.
+Checkpoint complete: 827e3667-8989-40d2-a932-22149d2d7900-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

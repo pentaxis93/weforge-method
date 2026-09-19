@@ -83,6 +83,42 @@ integration, installed placement and writing evidence are separate receipts.
 This final record update changes no installed definition and needs no repin or
 reinstall. No implementation or delivery step remains for this iteration.
 
+**DOC-1 subject-boundary revision delivered, 2026-09-19.** The caller
+requested merging the revised skill and installing it in live Orca for a personal
+trial. Method `bb4ce3144345b249ba607f7d7d2fd84c6f7ef3cd` was independently
+accepted and merged through patch `a21016259557e762c80f83aca84fff03270f1080`;
+Babbie `9a5ed0e25278088a6b3b18e0b1c96adced19731e` pins it through
+accepted/merged patch `074d513e1e0ec2a66c4776b9a7d80a3af451ee49`.
+The revision teaches dependency direction and reader relevance when establishing
+a subject's identity, distinguishes explicit naming constraints from inherited
+wording, and aligns the existing example. It adds no brand blacklist or fixed
+page structure. Only the documentation skill changes in the installed payload.
+
+Independent routed source review accepted the exact Method range; consumer review
+accepted the final Babbie range after removing ambiguous changelog statements
+about placement/readiness. The patch reviews retain reviewer provenance and
+scope. Skill validation and Method packaging checks passed, as did all 330 runtime
+tests on both candidate and integrated source. Babbie's candidate and integrated
+`tests/run` each passed 137 tests and the health-render fixtures. Unchanged runtime
+and lifecycle qualification is reused by source byte/mode equivalence.
+
+From integrated Babbie, `host method --json` installed the pinned revision. Readback
+matched all 37 distribution files and 40 declared skill files across the Codex and
+Claude profiles, including modes and the runtime command link. Repeat placement
+reported `changed: false`. All 1,262 pre-installation preservation entries matched;
+only the new 37-file distribution was added. Controller image, start time and
+unit bytes were unchanged. The documentation SHA-256 in both profiles is
+`c62bb2d534c13c0a9124519b28b5bb2cb0341efbecbd53f12c531de6171517ed`.
+Installed help/menu checks passed. Raw local receipts are retained under
+`/var/tmp/documentation-boundary-delivery-dm7ao0og/` in Orca.
+
+No new skill directory was introduced and no fresh harness or writing-behavior
+trial was run for this iteration. The caller's next fresh-session trial remains
+pending; installation and independent instruction review do not establish reliable
+unaided naming judgment or human usability. The earlier Commons edits were neither
+merged nor changed by this delivery. This receipt-only update needs no repin or
+reinstall. Next: the caller's personal documentation trial.
+
 **Current status, 2026-09-18:** WM-12 is shipped to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
 [WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)), completing its

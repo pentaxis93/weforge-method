@@ -65,6 +65,12 @@ one target's success proves another's. For skill/runtime distributions, distingu
 source checks, consumer integration, installed skill payloads and installed runtime
 evidence; delivering skills does not establish runtime installation or qualification.
 
+When shipping is a managed stage, record those delivery facts in the existing unit
+summary or ordinary release-evidence section and in the bridge notes. The bridge
+alone writes the managed current-advance checkpoint: do not add, copy, or
+hand-write another managed current-advance block to record the release milestone.
+Standalone shipping keeps the shared manual checkpoint procedure.
+
 Reconcile current summary, unit table and affected plan with the delivery evidence,
 retaining dated planning, implementation, integration and qualification history.
 End with the verified release/target, evidence and one exact next command: progress

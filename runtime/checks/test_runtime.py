@@ -1040,6 +1040,8 @@ class InspectRecordsTests(StateCase):
         self.assertEqual((doc["execution_status"], doc["recorded_execution_status"]),
                          ("running", None))
         self.assertEqual(doc["next_command"][:2], [PROGRAM, "stop"])
+        self.assertIn("recorded", doc["reason"].lower())
+        self.assertIn("does not verify a live supervisor", doc["reason"])
 
     def test_selects_named_run_and_lists_all(self):
         second = state.create_run(self.body, self.req)

@@ -897,7 +897,8 @@ def build_parser() -> argparse.ArgumentParser:
         "checkpoint",
         description="Generate and read back one guarded managed-stage checkpoint.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=("Use phases in order: " + ", ".join(CHECKPOINT_PHASES) + ".\n"
+        epilog=("Use phases in order: prepared, optional in-progress at consequential progress, "
+                "then returned.\n"
                 "--notes is inline JSON with exactly these keys: " + note_fields + ".\n"
                 "Every value is an array of nonempty, single-line strings. Example:\n  "
                 + note_example),
@@ -905,7 +906,8 @@ def build_parser() -> argparse.ArgumentParser:
     checkpoint.add_argument("--invocation", required=True,
                             help="absolute prepared invocation.json path")
     checkpoint.add_argument("--phase", required=True, choices=CHECKPOINT_PHASES,
-                            help="checkpoint phase; use prepared, then in-progress, then returned")
+                            help="checkpoint phase; use prepared, optional in-progress at consequential "
+                                 "progress, then returned")
     checkpoint.add_argument("--expected-sha256", required=True,
                             help="current owning-record SHA-256 (64 lowercase hexadecimal digits)")
     checkpoint.add_argument("--notes", required=True,

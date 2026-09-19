@@ -975,7 +975,8 @@ class StageInstructionTests(unittest.TestCase):
     def test_checkpoint_help_exposes_the_exact_notes_schema_and_phase_order(self):
         done = subprocess.run([sys.executable, "-B", str(BRIDGE), "checkpoint", "--help"],
                               capture_output=True, text=True, check=True)
-        self.assertIn("prepared, in-progress, returned", done.stdout)
+        self.assertIn("--phase {prepared,in-progress,returned}", done.stdout)
+        self.assertIn("optional in-progress at consequential progress", done.stdout)
         self.assertIn("exactly these keys: observation, execution, decisions, evidence, continuation",
                       done.stdout)
         self.assertIn('"observation":["observation note"]', done.stdout)
@@ -1024,6 +1025,16 @@ class StageInstructionTests(unittest.TestCase):
         self.assertLess(stage_owned, commits)
         self.assertLess(commits, status)
         self.assertLess(status, submit)
+
+    def test_managed_checkpoint_boundary_preserves_standalone_procedures(self):
+        advance_state = (ROOT / "methodologies/superpowers/skills/weforge-superpowers/"
+                         "references/advance-state.md").read_text()
+        ship = (ROOT / "methodologies/superpowers/skills/ship/SKILL.md").read_text()
+        self.assertIn("In a managed stage, only the bridge writes or replaces the managed",
+                      advance_state)
+        self.assertIn("`### Current advance` block", advance_state)
+        self.assertIn("Standalone advances\nstill use the manual replacement procedure below", advance_state)
+        self.assertIn("do not add, copy, or\nhand-write another managed current-advance block", ship)
 
 
 if __name__ == "__main__":

@@ -152,6 +152,10 @@ observations and record replacement procedure; inspection stays read-only.
 Writers already executing as a managed stage additionally adopt the runner-issued
 identities and submit the read-back return through the
 [runtime bridge](references/runtime.md#the-bridge).
+The bridge exclusively writes and replaces that stage's `### Current advance`
+block; hand-written checkpoint replacement remains the standalone procedure.
+Managed semantic updates belong in the maintained summary or ordinary evidence
+outside that generated block, with phase evidence supplied in bridge notes.
 Keep the record and necessary supporting plans through upstream cleanup; they
 are not disposable task workspaces. Reshape may improve their maintained form
 without losing state or discovery. Reconcile the current summary, unit table and

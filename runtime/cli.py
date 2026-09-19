@@ -816,8 +816,12 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         if disposition == "await-decision":
             report["questions"] = last["result"]["questions"]
         return report
+    reason = status["reason"]
+    if status["execution_status"] == "running":
+        reason = ("Recorded execution status is running: " + reason + ". Inspection reads durable "
+                  "records and does not verify a live supervisor.")
     report.update(execution_status=status["execution_status"], disposition=status["disposition"],
-                  stopping_reason=status["stopping_reason"], reason=status["reason"],
+                  stopping_reason=status["stopping_reason"], reason=reason,
                   next_action=status["next_action"],
                   next_command=state.next_command(program, run, status, spent=spent))
     if (status["execution_status"] == "ownership-blocked" and not report["barriers"]

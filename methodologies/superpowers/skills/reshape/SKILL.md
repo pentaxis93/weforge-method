@@ -63,9 +63,17 @@ history is unpublished. Resolve uncertainty before rewriting affected history;
 continue safe preparation where the boundary is known. Preserve unrelated
 staged, unstaged and untracked work; stage only the selected work.
 
-Keep a recoverable original state, including relevant refs and uncommitted work,
-before editing. Keep working notes and rewrite mappings in the existing session
-or review records outside the contribution.
+Ordinary editing and history reshaping do not require an archived original.
+Create permanent bundles, backup refs or snapshot directories only when the
+caller explicitly requests an archive. If an operation needs temporary copies,
+delete them immediately after verifying success, or after restoring the original
+state on failure. Standalone reshape completes this cleanup before returning;
+do not defer it until integration. Preserve unrelated work throughout recovery.
+Keep necessary comparison notes and rewrite mappings in existing session or
+review records, without creating a separate recovery archive for each rewrite.
+Leave ordinary Git history, reflogs and garbage collection unchanged; add no
+retention service, expiry registry or routine aggressive pruning. Removing
+accumulated backups or published patch records is a separate task.
 
 ## Assess the complete work
 
@@ -135,8 +143,7 @@ documentation even when a final report also records them.
 A citation creates a dependency to resolve. Confirm that the cited material is
 still needed and that its container is the right maintained home. Before keeping
 an archive solely because another record cites it, reassess the citing record and
-express the lasting relationship directly where that is clearer. Keep recovery
-backups separate from published dependencies.
+express the lasting relationship directly where that is clearer.
 
 Before removing or consolidating material, assess its continuing use while the
 information is available. For knowledge still needed to understand, use, verify
@@ -168,8 +175,8 @@ history ownership, and report residue that cannot be changed within authority.
 
 ## Verify the settled result
 
-Account for deliberate content edits and capture the polished final tree before
-history reconstruction; verify that reconstruction preserves that tree. Compare
+Account for deliberate content edits and record the polished final tree's Git ID
+before history reconstruction; verify that reconstruction preserves that tree. Compare
 old and new ranges, inspect every resulting commit and its parsed trailers and
 intermediate tree, and run checks at changed boundaries and the final head.
 `git range-diff` aids comparison; it does not establish correctness by itself.
@@ -179,8 +186,9 @@ omission, incoherence or unjustified residue. Support that judgment with the
 inspected scope, concrete findings and their disposition, retained tradeoffs,
 qualification limits and relevant verification. Report the resulting range and
 meaningful boundaries, and identify unresolved findings or assessment limits.
-Confirm unrelated work is intact. With unchanged purpose, constraints and
-evidence, a repeat invocation on settled work makes no further edits.
+Confirm unrelated work is intact and operation temporaries are removed. With
+unchanged purpose, constraints and evidence, a repeat invocation on settled work
+makes no further edits.
 
 Use [converge's review-coverage rules](../converge/SKILL.md#review-the-settled-contribution)
 to assess the settled work, reusing valid coverage for metadata edits and proven

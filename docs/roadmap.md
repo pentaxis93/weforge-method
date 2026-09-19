@@ -7,6 +7,28 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Receipt-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
+## Remove mandatory rewrite backups — 2026-09-19
+
+The caller supplied and authorized implementation and delivery of the plan to
+remove mandatory recoverable originals from reshape. Consumers are both Codex
+and Claude on Babbie. Ordinary edits and history reconstruction must create no
+permanent bundles, backup refs or snapshot directories by default. Unrelated
+staged, unstaged and untracked work remains intact. Operation temporaries are
+removed immediately after verification or successful recovery, including before
+standalone return. Comparison notes stay in existing session/review records.
+Explicit archive requests remain valid; accumulated backup removal, published
+patch deletion, Git retention changes and aggressive pruning are excluded.
+
+The source change updates reshape and its editing reference, with standalone
+success, temporary-copy and failure-recovery scenarios in the existing check
+guide. Package/skill checks and runtime tests, behavioral fixture observations,
+independent source and consumer acceptance, Babbie `tests/run`, and installed
+byte/mode readback with idempotence and preservation checks establish delivery.
+No new retention mechanism or test harness is needed. Current state: source
+edits prepared on `no-rewrite-backups` from `0e45b03`; verification and review
+in progress. Source integration, Babbie pin/integration and profile placement
+remain pending. Next: finish fixture checks, then review the settled source.
+
 The [documentation skill](../methodologies/superpowers/skills/documentation/SKILL.md)
 is a Method contribution to the externally owned WeForge Work objective DOC-1.
 Its authoritative scope, acceptance and progress record is `weforge-work`

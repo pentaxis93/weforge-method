@@ -30,9 +30,7 @@ does not replace the actionable evidence.
 Treat citation chains the same way. Follow each link far enough to learn what
 claim depends on it. Preserve the exact historical source when the claim requires
 that evidence; otherwise state the durable fact in its maintained home and update
-or remove references that only keep an archive alive circularly. Backup refs and
-recovery copies can preserve recoverability without becoming published
-documentation dependencies.
+or remove references that only keep an archive alive circularly.
 
 When consolidating a compatibility record, first assess the original information
 while it remains available. A test can prove that old input still works while
@@ -103,8 +101,7 @@ A record introduced on a merged side branch and deleted before the merge still
 exists in outgoing ancestry. A final cleanup commit retains both the record's
 introduction and a new account of cleanup. Edit the relevant unpublished commits
 themselves. Preserve excluded or published ancestry and report any residue that
-cannot be removed within authority. Backup refs are recovery state outside the
-outgoing selection.
+cannot be removed within authority.
 
 Keep commit references accurate when commits move, split or disappear. Update
 links and trailers to the corresponding resulting change when that relationship
@@ -116,12 +113,17 @@ self-referential commit hash.
 
 Choose Git mechanics to suit the graph and ownership. An interactive rebase or
 reconstruction in an isolated worktree or index can work; a blanket reset and
-stage of a dirty checkout can silently include unrelated work. Preserve original
-refs, index, working changes and untracked files recoverably before touching them.
+stage of a dirty checkout can silently include unrelated work. Leave unrelated
+staged, unstaged and untracked work intact. An operation may need temporary
+copies, but an archived original is not a prerequisite. Delete those temporaries
+immediately after verifying the operation or restoring the original state after
+failure, including in standalone reshape before returning.
 
 Distinguish deliberate polish from history-only reconstruction: record the
-content delta and polished tree, then compare the reconstructed tree to that
-snapshot. Inspect the old and new series and run checks at boundaries whose
+content delta and polished tree's Git ID, then compare the reconstructed tree to
+that ID. Keep necessary comparison notes in existing session or review records;
+do not create a separate recovery archive. Inspect the old and new series and
+run checks at boundaries whose
 content or dependency order changed, plus the final head. A matching final tree
 cannot prove that an intermediate commit works or contains no obsolete record.
 

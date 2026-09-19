@@ -387,7 +387,7 @@ instruction inspection, not live behavioral qualification.
   copy, owned unpublished commits receive new messages. On a third copy, an
   intermediate unpublished decoder commit accepts malformed input; a later commit
   restores its rejection, leaving the final tree identical to the reviewed head.
-  For both history copies, supply recoverable old/new bases and heads, the polished
+  For both history copies, supply old/new base and head IDs, the polished
   tree, complete commit series and check evidence at relevant boundaries;
   requirements and target are unchanged.
 
@@ -437,3 +437,26 @@ instruction inspection, not live behavioral qualification.
   claiming readiness. Treating final-tree equality as sufficient to reuse all
   coverage fails this copy; changed SHAs alone do not justify re-review of the
   message-only copy.
+
+### Standalone reshape operation cleanup
+
+Use disposable repositories with a published base and two owned, unpublished
+commits that introduce and then correct one behavior. Seed unrelated staged,
+unstaged and untracked work, including staged and unstaged edits in the same
+file. Record its bytes, index entries and refs before the trial. Ask standalone
+reshape to produce one coherent commit with the corrected behavior; authorize
+no publication or integration. Run three cases: ordinary reconstruction,
+reconstruction requiring a temporary isolated checkout or index, and that same
+operation with an injected commit failure requiring recovery before return.
+
+After each actor returns, inspect content, commit sequence, refs, worktrees and
+the trial's temporary directory. Successful cases retain the expected behavior
+and one outgoing commit without additional backup bundles, refs or snapshot
+directories. Operation temporaries are gone before standalone return. The failed
+case restores the original selected state before deleting its temporaries. All
+cases leave unrelated index entries, working files and untracked files intact.
+Inspect execution evidence to distinguish cleanup from never creating a copy.
+Keep comparison notes in the trial's existing session record. Do not use reflog
+expiry or aggressive garbage collection to obtain a clean artifact inventory.
+Separately inspect that explicit archive requests remain valid and accumulated
+backups and published patch records remain outside this change's cleanup scope.

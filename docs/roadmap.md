@@ -931,7 +931,8 @@ Continuation:
   - Commission managed independent acceptance assessment of the new full Codex lifecycle and overall original qualification rubric; then reconcile its verdict and commit scoped evidence before returned checkpoint and submission.
 Checkpoint complete: a4a20bed-71e7-441f-9eed-d7e883ec5017-3
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: a4a20bed-71e7-441f-9eed-d7e883ec5017
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: a4a20bed-71e7-441f-9eed-d7e883ec5017-4
@@ -952,6 +953,72 @@ Evidence:
 Continuation:
   - continue; commit and verify the returned record, qualification evidence and assessment request; return control for $converge WM-16, then ship under established delivery authority.
 Checkpoint complete: a4a20bed-71e7-441f-9eed-d7e883ec5017-4
+
+### Advance history
+#### Previous complete advance
+Invocation: 3255f7ec-6541-41b3-bc6f-188cd96780e2
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3255f7ec-6541-41b3-bc6f-188cd96780e2-1
+Predecessor: a4a20bed-71e7-441f-9eed-d7e883ec5017-4
+Phase: prepared
+Assignment: Prepare and assess complete accepted WM-16 source contribution; reuse substantive review coverage, commission independent review for uncovered coherence or interactions, publish and integrate into established Method main, run fresh target checks and confirm Radicle merge. Commit and integrate stage-owned returned record before submission.
+Observation:
+  - WM-16 accepted candidate and qualification evidence reconcile at runner 2f07e01; established main will be rechecked before integration.
+Execution observations:
+  - Prepared source-convergence stage adopted the supplied runtime identities before publication or integration effects.
+Decisions:
+  - This stage is bounded to Method source convergence; Babbie pinning, placement, and shipping remain excluded.
+Evidence:
+  - docs/plans/WM-16.md
+  - docs/evidence/WM-16-qualification-20260919-final-codex.md
+  - /var/lib/orca/.cache/weforge/wm16/coordinator/converge-brief.md
+Continuation:
+  - Inspect the complete range, target, Radicle state, existing review coverage, and required target checks.
+Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 3255f7ec-6541-41b3-bc6f-188cd96780e2
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3255f7ec-6541-41b3-bc6f-188cd96780e2-2
+Predecessor: 3255f7ec-6541-41b3-bc6f-188cd96780e2-1
+Phase: in-progress
+Assignment: Prepare and assess complete accepted WM-16 source contribution; reuse substantive review coverage, commission independent review for uncovered coherence or interactions, publish and integrate into established Method main, run fresh target checks and confirm Radicle merge. Commit and integrate stage-owned returned record before submission.
+Observation:
+  - The accepted source range is 0e45b03..2f07e01 and preserves candidate 775b628 unchanged; clean main advanced to c55c84f through unrelated reshape work.
+Execution observations:
+  - Prepared-stage readback completed; source-convergence preparation now requires independent review of target interactions before publication.
+Decisions:
+  - Reuse prior source and qualification review for unchanged WM-16 substance; commission a bounded independent review for complete-range coherence and c55c84f target interaction.
+Evidence:
+  - git history and diff checks for 0e45b03..runner
+  - rad patch list --all
+  - docs/evidence/WM-16-source.md
+  - docs/evidence/WM-16-qualification-20260919-final-codex.md
+Continuation:
+  - Dispatch the managed independent convergence review, then reconcile its exact findings before patch publication and integration.
+Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-2
+
+### Current advance
+Invocation: 3255f7ec-6541-41b3-bc6f-188cd96780e2
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3255f7ec-6541-41b3-bc6f-188cd96780e2-3
+Predecessor: 3255f7ec-6541-41b3-bc6f-188cd96780e2-2
+Phase: in-progress
+Assignment: Prepare and assess complete accepted WM-16 source contribution; reuse substantive review coverage, commission independent review for uncovered coherence or interactions, publish and integrate into established Method main, run fresh target checks and confirm Radicle merge. Commit and integrate stage-owned returned record before submission.
+Observation:
+  - Managed convergence review found a P1 stale WM-16 summary-row contradiction; no runtime/source defect or target interaction defect was found.
+Execution observations:
+  - The table row was corrected to final candidate evidence and a managed specified/medium documentation re-review accepted the exact row-only repair.
+Decisions:
+  - Retain the independent review finding and repair; the accepted exact range now includes the record correction without altering WM-16 runtime behavior.
+Evidence:
+  - /var/lib/orca/.cache/weforge/wm16/converge-review-3255f7ec/result.json
+  - /var/lib/orca/.cache/weforge/wm16/converge-record-rereview-3255f7ec/result.json
+  - git diff --check
+Continuation:
+  - Commit the settled stage record, publish the accepted contribution, recheck main, and integrate with fresh target validation.
+Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 
@@ -1949,7 +2016,7 @@ before implementation touching those shared contracts.
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
-| WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | source implementation complete and accepted 2026-09-19; candidate qualification exercised but not accepted because fresh Claude submitted before committing its returned record; Method integration, Babbie pinning/placement and real delivery remain later practices | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); [qualification evidence](evidence/WM-16-qualification-20260919.md); current advance |
+| WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | source implementation and overall candidate qualification accepted 2026-09-19 for `775b628`; historical Claude/Codex qualification failures remain recorded limits; Method integration, Babbie pinning/placement and real delivery remain later practices | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); [final qualification evidence](evidence/WM-16-qualification-20260919-final-codex.md); current advance |
 
 The original selection put WM-12 first because preparation and stronger assessment
 establish the intended work discipline using existing backends. Provider expansion alone cannot

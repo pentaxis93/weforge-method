@@ -46,14 +46,25 @@ sources rather than borrowing the current introduction. Distinguish a general
 contract from a particular implementation, an existing capability from an ambition,
 and a project's provenance from a dependency. Keep uncertain claims visible.
 
+Trace which things depend on which others. Consider what would change about the
+subject's behavior or requirements if a named consumer, host or implementation
+were replaced. Use that reasoning to establish the subject's own boundary and
+the context its reader needs. A relationship can be true without belonging in
+the explanation: include it when it helps the reader understand, choose or use
+the subject. Repository location, sponsorship and first use do not by themselves
+make a surrounding product part of the subject's definition.
+
 Read the existing documentation critically against that understanding. Choose a
 title and opening that identify the subject at its own level: a reusable contract
 or component should be intelligible apart from the product that first needed it.
-Explain that product as a consumer where the relationship helps the reader.
+Carry that boundary through the terminology, examples and reading path; adding
+an independence disclaimer does not repair a presentation organized around a
+consumer. When product-specific behavior is the subject, explain that dependency.
 Authoritative sources settle facts and requirements; inherited branding, wording
 and order need their own justification. Preserve established meaning while choosing
 a presentation that serves the reader. When a particular name or presentation is
-owner-controlled, honor that constraint and surface the conflict.
+explicitly owner-controlled, honor that constraint and surface the conflict;
+repetition in existing prose is not evidence of such a decision.
 
 For a repository-wide assignment, survey the authored documentation and its reader
 paths before choosing the depth each part needs. Include documentation in source.
@@ -92,7 +103,7 @@ prescribe a universal page tree.
 
 Suppose Harbor indexes downloaded equipment manuals for offline search. Beacon,
 a field-service application, includes it, but other applications can use it too.
-An introduction for developers needs to explain that capability and relationship.
+The reader is a developer considering offline manual search for an application.
 
 > # Beacon search
 >
@@ -107,13 +118,14 @@ The same facts can give a newcomer a much firmer starting point:
 > Field technicians often need equipment manuals where there is no network
 > connection. Harbor lets an application search manuals stored on the device.
 > It builds a local search index from downloaded documents and answers queries
-> without contacting a server. Beacon uses Harbor for its field-service app;
-> you can also use it in another application.
+> without contacting a server.
 
 The title names the reusable component and its purpose. The explanation connects
-the need, capability and mechanism, then places the product relationship. It is
-longer because it teaches more. It promises only the capability supplied in the
-example; claims about speed or supported file formats would need evidence.
+the need, capability and mechanism. Beacon's use of Harbor is true, but this
+reader does not need it to understand the capability. A guide to integrating
+Harbor with Beacon would need that relationship and its concrete consequences.
+The introduction promises only the capability supplied in the example; claims
+about speed or supported file formats would need evidence.
 
 ## Write connected, concrete prose
 
@@ -192,6 +204,8 @@ Then read the whole document from its intended entry point. Judge what the page
 itself explains, without silently supplying knowledge learned during research.
 Does the opening establish relevance? Do the parts build a coherent understanding?
 Can the reader make the intended choice or reach and interpret the intended result?
+What would they infer about the subject's identity and dependencies from its
+name, framing and examples, and does the evidence support that inference?
 Inspect the diff for lost reasons, unsupported promises, changed normative force
 and accidental executable effects in examples or source documentation. Recheck
 affected links and commands. Working mechanics support this judgment; they cannot

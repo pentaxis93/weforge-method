@@ -712,7 +712,8 @@ Continuation:
   - Capture persistent command metadata and raw caller output; inspect every run, receipt, checkpoint/commit ordering, process settlement and exact delivery before final assessment.
 Checkpoint complete: cf31f562-f995-4b31-a934-60e82d31dea3-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: cf31f562-f995-4b31-a934-60e82d31dea3
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: cf31f562-f995-4b31-a934-60e82d31dea3-3
@@ -739,6 +740,65 @@ Evidence:
 Continuation:
   - continue: return control for a separately selected qualification recovery addressing the exact Codex settlement evidence and Claude no-checkpoint-retry failure; do not integrate or ship WM-16.
 Checkpoint complete: cf31f562-f995-4b31-a934-60e82d31dea3-3
+
+### Advance history
+#### Previous complete advance
+Invocation: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-1
+Predecessor: cf31f562-f995-4b31-a934-60e82d31dea3-3
+Phase: prepared
+Assignment: Read context.spec completely. Independently assess the exact Claude duplicate-block trace and source instruction-boundary hypothesis before edits, using existing accepted architecture and simpler sufficient alternatives. Resolve justified managed checkpoint writing/semantic milestone guidance, optional-progress help and recorded-state wording findings proportionately. Preserve strict helper and read-only compatible submit, standalone behavior, scope/roles/commit ownership. Verify appropriate method/runtime checks and independent review; freeze exact new candidate with delta/equivalence mapping. Repeat affected fresh Claude full lifecycle under both private candidate profiles, absolute candidate runtime configured in fresh fixture AGENTS, correct cwd/auth, natural prompt only. Reuse genuinely unaffected accepted persistent Codex/ancillary evidence with explicit scope and hygiene limits, and close changed-candidate Codex discovery/any affected checks. Independently assess exact new evidence and qualification coverage. Preserve all failures and zero-format/stale-identity-retry acceptance; reconcile source record/evidence/plan and commit returned record after readback before submission.
+Observation:
+  - Read the supplied WM-16 diagnosis and invocation; current source is acdd0bf candidate with an unresolved managed/manual Current advance overlap.
+Execution observations:
+  - Beginning bounded source assessment under the managed WM-16 stage.
+Decisions:
+  - Will preserve bridge-owned managed checkpoint formatting and standalone compatible manual procedures.
+Evidence:
+  - Invocation ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c; baseline record digest 1c57a2c481118d73e382d07ff02cb73138ff3c95df813124f5341a7d768fa9bb.
+Continuation:
+  - Inspect accepted source, records, evidence, and the exact instruction boundary before proposing any repair.
+Checkpoint complete: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-1
+
+### Advance history
+#### Previous complete advance
+Invocation: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-2
+Predecessor: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-1
+Phase: in-progress
+Assignment: Read context.spec completely. Independently assess the exact Claude duplicate-block trace and source instruction-boundary hypothesis before edits, using existing accepted architecture and simpler sufficient alternatives. Resolve justified managed checkpoint writing/semantic milestone guidance, optional-progress help and recorded-state wording findings proportionately. Preserve strict helper and read-only compatible submit, standalone behavior, scope/roles/commit ownership. Verify appropriate method/runtime checks and independent review; freeze exact new candidate with delta/equivalence mapping. Repeat affected fresh Claude full lifecycle under both private candidate profiles, absolute candidate runtime configured in fresh fixture AGENTS, correct cwd/auth, natural prompt only. Reuse genuinely unaffected accepted persistent Codex/ancillary evidence with explicit scope and hygiene limits, and close changed-candidate Codex discovery/any affected checks. Independently assess exact new evidence and qualification coverage. Preserve all failures and zero-format/stale-identity-retry acceptance; reconcile source record/evidence/plan and commit returned record after readback before submission.
+Observation:
+  - Trace and source comparison show generic advance-state replacement and Ship release-checkpoint wording allow a hand-written managed Current advance beside bridge generation.
+Execution observations:
+  - Located the inspection replay at runtime/cli.py:819 and the phase-order help in runtime_bridge.py.
+Decisions:
+  - Use a documentation boundary plus two minimal behavior/help clarifications; retain bridge parser, submit format, standalone procedure, and status schema.
+Evidence:
+  - Persistent failed Claude run 497fc069-ee00-4226-8633-d4ffa24b4830; final-review-observations.md; candidate acdd0bf; runtime/cli.py:819-822.
+Continuation:
+  - Add focused failing regressions, then implement and verify the single bounded repair before independent assessment.
+Checkpoint complete: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-2
+
+### Current advance
+Invocation: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-3
+Predecessor: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-2
+Phase: returned
+Assignment: Read context.spec completely. Independently assess the exact Claude duplicate-block trace and source instruction-boundary hypothesis before edits, using existing accepted architecture and simpler sufficient alternatives. Resolve justified managed checkpoint writing/semantic milestone guidance, optional-progress help and recorded-state wording findings proportionately. Preserve strict helper and read-only compatible submit, standalone behavior, scope/roles/commit ownership. Verify appropriate method/runtime checks and independent review; freeze exact new candidate with delta/equivalence mapping. Repeat affected fresh Claude full lifecycle under both private candidate profiles, absolute candidate runtime configured in fresh fixture AGENTS, correct cwd/auth, natural prompt only. Reuse genuinely unaffected accepted persistent Codex/ancillary evidence with explicit scope and hygiene limits, and close changed-candidate Codex discovery/any affected checks. Independently assess exact new evidence and qualification coverage. Preserve all failures and zero-format/stale-identity-retry acceptance; reconcile source record/evidence/plan and commit returned record after readback before submission.
+Observation:
+  - Candidate 775b628 source repair is independently accepted; its fresh Claude run fulfilled but the natural caller remains in a self-matching final pgrep observer.
+Execution observations:
+  - Completed root-cause repair, focused and full runtime checks, two managed assessments, candidate freeze, and fresh dual-profile Claude lifecycle execution.
+Decisions:
+  - Preserved the fulfilled run and hanging caller as unaccepted evidence; did not kill it, retry blindly, change routing, integrate source, or deliver Babbie.
+Evidence:
+  - docs/evidence/WM-16-qualification-20260919-775b628.md; /var/lib/orca/.cache/weforge/wm16/managed-boundary-rereview-775b628/dispatch/result.json; run 126e13b2-1ecf-41d8-abaf-d55506c38f1f receipt 6.
+Continuation:
+  - blocked; independently assess the preserved caller self-observer failure before selecting any non-repeating qualification recovery; integration and delivery remain later work.
+Checkpoint complete: ab92de56-d0ef-4ca4-b86d-dd7e3d28ec1c-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

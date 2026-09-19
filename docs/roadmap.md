@@ -385,7 +385,8 @@ Continuation:
   - Execute and retain the selected fresh qualification cases, then dispatch an independent managed evidence acceptance assessment.
 Checkpoint complete: 827e3667-8989-40d2-a932-22149d2d7900-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 827e3667-8989-40d2-a932-22149d2d7900
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 827e3667-8989-40d2-a932-22149d2d7900-3
@@ -407,6 +408,73 @@ Evidence:
 Continuation:
   - A separate authorized qualification stage must decide on an instruction or enforceable guard repair, freeze new exact bytes, and rerun paired fresh lifecycles plus bare inspection, planning-only and caller-interruption continuation; no source integration or Babbie shipment occurred here.
 Checkpoint complete: 827e3667-8989-40d2-a932-22149d2d7900-3
+
+### Advance history
+#### Previous complete advance
+Invocation: fefdac5c-acdd-422e-8233-f8ba14745495
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: fefdac5c-acdd-422e-8233-f8ba14745495-1
+Predecessor: 827e3667-8989-40d2-a932-22149d2d7900-3
+Phase: prepared
+Assignment: Finish the WM-16 candidate qualification contract after the e130181 failed trial. First reconcile prior fixture caller/stage state and preserve all failures. Both old fixture discoveries now show fulfilled with no barriers; these later successes do not erase the ordering lapse. Use the PREPARED clean fixture repos in clean-fixtures, with baseline-evidence.json proving fresh main-only/no-remote/clean state. Do not clone old fixtures or copy their .git; candidate profile/path configuration is committed on main before launching. Correct the demonstrated instruction ambiguity without inventing enforcement: explicitly state that the returned checkpoint/owning-record changes are stage-owned changes that MUST be committed before submit, even when code was committed earlier, and verify with git status; retain scoped commits and read-only compatible submit, no automatic Git commits or new cleanliness guard. The wording necessary scoped commits was still skipped in the trial. Put the explicit requirement in both adapter stage prompts and corresponding method runtime guidance as appropriate, run focused checks and independent scoped review, then freeze one new exact candidate snapshot and private profile per harness. Launch fresh Codex gpt-5.6-terra/high and Claude claude-opus-5/high caller sessions with only natural named-unit invocation; do not coach their runtime bookkeeping. Use actual cwd=fixture and independently installed candidate skills/runtime and upstream integration. Do not start duplicate callers while the first still coordinates; wait for its durable result or explicit planned interruption. Run the full Codex and Claude lifecycle to verified fixture delivery, checking all prepared-before-effect ordering, registered reviews, no format/stale-identity submission retries, stage boundaries, receipt assessment, stage-owned returned-record commits and useful progress. For Codex interrupt only its caller after first stage becomes active; verify supervisor/stage survival and wait/reconcile before launching a fresh same-workspace named continuation. Complete bare inspection (read-only, no registration/files changed) and planning-only new-run endpoint (no implementation/delivery) using the separate prepared fixtures and fresh agent sessions, regardless of paired-case success. Retain prompts, exact revisions/digests/profile manifests, transcripts/excerpts, route/worker/receipt ordering and delivered-byte/behavior readback in durable linked evidence. Run method and full runtime checks on any settled source changes as appropriate. Commission independent qualification acceptance of ALL criteria, respond to concrete findings, and do not treat incomplete cases as inherent blockers. When a failure has a concrete authorized repair, repair and rerun fresh affected cases; retain old failures. If a repeated behavior fails despite clear instructions and no justified changed action remains, record a precise real qualification blocker, but finish independent cases before returning.
+Observation:
+  - Prepared invocation, record digest, clean worktree and live control socket reconciled before qualification effects.
+Execution observations:
+  - Direct orchestrate WM-16 qualification-recovery controller under runner invocation fefdac5c-acdd-422e-8233-f8ba14745495.
+Decisions:
+  - Assignment excludes integration, publication, Babbie placement and operator configuration.
+Evidence:
+  - docs/plans/WM-16.md
+  - docs/evidence/WM-16-qualification.md
+  - /var/tmp/wm16-coordinator-HSTyth/accepted-plan.md
+Continuation:
+  - Inspect candidate source and retained failed-trial evidence, then repair and qualify all paired and ancillary cases.
+Checkpoint complete: fefdac5c-acdd-422e-8233-f8ba14745495-1
+
+### Advance history
+#### Previous complete advance
+Invocation: fefdac5c-acdd-422e-8233-f8ba14745495
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: fefdac5c-acdd-422e-8233-f8ba14745495-2
+Predecessor: fefdac5c-acdd-422e-8233-f8ba14745495-1
+Phase: in-progress
+Assignment: Finish the WM-16 candidate qualification contract after the e130181 failed trial. First reconcile prior fixture caller/stage state and preserve all failures. Both old fixture discoveries now show fulfilled with no barriers; these later successes do not erase the ordering lapse. Use the PREPARED clean fixture repos in clean-fixtures, with baseline-evidence.json proving fresh main-only/no-remote/clean state. Do not clone old fixtures or copy their .git; candidate profile/path configuration is committed on main before launching. Correct the demonstrated instruction ambiguity without inventing enforcement: explicitly state that the returned checkpoint/owning-record changes are stage-owned changes that MUST be committed before submit, even when code was committed earlier, and verify with git status; retain scoped commits and read-only compatible submit, no automatic Git commits or new cleanliness guard. The wording necessary scoped commits was still skipped in the trial. Put the explicit requirement in both adapter stage prompts and corresponding method runtime guidance as appropriate, run focused checks and independent scoped review, then freeze one new exact candidate snapshot and private profile per harness. Launch fresh Codex gpt-5.6-terra/high and Claude claude-opus-5/high caller sessions with only natural named-unit invocation; do not coach their runtime bookkeeping. Use actual cwd=fixture and independently installed candidate skills/runtime and upstream integration. Do not start duplicate callers while the first still coordinates; wait for its durable result or explicit planned interruption. Run the full Codex and Claude lifecycle to verified fixture delivery, checking all prepared-before-effect ordering, registered reviews, no format/stale-identity submission retries, stage boundaries, receipt assessment, stage-owned returned-record commits and useful progress. For Codex interrupt only its caller after first stage becomes active; verify supervisor/stage survival and wait/reconcile before launching a fresh same-workspace named continuation. Complete bare inspection (read-only, no registration/files changed) and planning-only new-run endpoint (no implementation/delivery) using the separate prepared fixtures and fresh agent sessions, regardless of paired-case success. Retain prompts, exact revisions/digests/profile manifests, transcripts/excerpts, route/worker/receipt ordering and delivered-byte/behavior readback in durable linked evidence. Run method and full runtime checks on any settled source changes as appropriate. Commission independent qualification acceptance of ALL criteria, respond to concrete findings, and do not treat incomplete cases as inherent blockers. When a failure has a concrete authorized repair, repair and rerun fresh affected cases; retain old failures. If a repeated behavior fails despite clear instructions and no justified changed action remains, record a precise real qualification blocker, but finish independent cases before returning.
+Observation:
+  - Prior qualification failure showed the earlier commit wording was not sufficiently explicit.
+Execution observations:
+  - Repaired both lifecycle adapter prompts and runtime guidance to require committing returned owning-record changes before submit.
+Decisions:
+  - Retained the read-only submit contract and avoided automatic commits or a new cleanliness guard.
+Evidence:
+  - harnesses/codex/lifecycle.py
+  - harnesses/claude/lifecycle.py
+  - methodologies/superpowers/skills/weforge-superpowers/references/runtime.md
+  - runtime/checks/test_method_boundary.py
+Continuation:
+  - Run focused boundary checks, commission managed scoped review, then freeze exact candidate bytes and conduct live fixture cases.
+Checkpoint complete: fefdac5c-acdd-422e-8233-f8ba14745495-2
+
+### Current advance
+Invocation: fefdac5c-acdd-422e-8233-f8ba14745495
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: fefdac5c-acdd-422e-8233-f8ba14745495-3
+Predecessor: fefdac5c-acdd-422e-8233-f8ba14745495-2
+Phase: returned
+Assignment: Finish the WM-16 candidate qualification contract after the e130181 failed trial. First reconcile prior fixture caller/stage state and preserve all failures. Both old fixture discoveries now show fulfilled with no barriers; these later successes do not erase the ordering lapse. Use the PREPARED clean fixture repos in clean-fixtures, with baseline-evidence.json proving fresh main-only/no-remote/clean state. Do not clone old fixtures or copy their .git; candidate profile/path configuration is committed on main before launching. Correct the demonstrated instruction ambiguity without inventing enforcement: explicitly state that the returned checkpoint/owning-record changes are stage-owned changes that MUST be committed before submit, even when code was committed earlier, and verify with git status; retain scoped commits and read-only compatible submit, no automatic Git commits or new cleanliness guard. The wording necessary scoped commits was still skipped in the trial. Put the explicit requirement in both adapter stage prompts and corresponding method runtime guidance as appropriate, run focused checks and independent scoped review, then freeze one new exact candidate snapshot and private profile per harness. Launch fresh Codex gpt-5.6-terra/high and Claude claude-opus-5/high caller sessions with only natural named-unit invocation; do not coach their runtime bookkeeping. Use actual cwd=fixture and independently installed candidate skills/runtime and upstream integration. Do not start duplicate callers while the first still coordinates; wait for its durable result or explicit planned interruption. Run the full Codex and Claude lifecycle to verified fixture delivery, checking all prepared-before-effect ordering, registered reviews, no format/stale-identity submission retries, stage boundaries, receipt assessment, stage-owned returned-record commits and useful progress. For Codex interrupt only its caller after first stage becomes active; verify supervisor/stage survival and wait/reconcile before launching a fresh same-workspace named continuation. Complete bare inspection (read-only, no registration/files changed) and planning-only new-run endpoint (no implementation/delivery) using the separate prepared fixtures and fresh agent sessions, regardless of paired-case success. Retain prompts, exact revisions/digests/profile manifests, transcripts/excerpts, route/worker/receipt ordering and delivered-byte/behavior readback in durable linked evidence. Run method and full runtime checks on any settled source changes as appropriate. Commission independent qualification acceptance of ALL criteria, respond to concrete findings, and do not treat incomplete cases as inherent blockers. When a failure has a concrete authorized repair, repair and rerun fresh affected cases; retain old failures. If a repeated behavior fails despite clear instructions and no justified changed action remains, record a precise real qualification blocker, but finish independent cases before returning.
+Observation:
+  - Codex fresh lifecycle, caller interruption, supervisor survival, same-workspace continuation, review, integration and fixture delivery are retained; fresh Claude launch created no fixture run.
+Execution observations:
+  - Candidate b2ced91 repair, focused/full runtime checks, method checks, managed scoped review and fresh fixture profile configuration completed.
+Decisions:
+  - Qualification is not accepted: Claude lifecycle and independent bare/planning cases remain unexecuted after an observed Claude caller launch failure.
+Evidence:
+  - docs/evidence/WM-16-qualification.md
+  - /var/tmp/wm16-recovery-b2ced91/evidence/candidate.tree.sha256
+  - /var/tmp/wm16-stage-review.wohpgE/output/result.json
+  - /var/tmp/wm16-coordinator-HSTyth/clean-fixtures/codex/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/2eca0de8-753b-43a9-8e38-91fc4aa61666/journal/00000006.json
+Continuation:
+  - Return blocked qualification evidence to the invoking coordinator; a later selected stage must finish fresh Claude, bare-inspection and planning-only cases before converge or ship.
+Checkpoint complete: fefdac5c-acdd-422e-8233-f8ba14745495-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

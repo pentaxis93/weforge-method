@@ -70,3 +70,33 @@ accepted for this frozen candidate. The next authorized qualification stage must
 decide whether an additional instruction/guard repair is sufficient, freeze its
 new exact bytes, and rerun the affected fresh paired cases before it can claim
 acceptance. No source integration or real-target shipment was performed here.
+
+## Recovery attempt, candidate `b2ced91`
+
+The recovery repair committed as `b2ced91` makes the returned owning-record
+change explicitly stage-owned: after returned-checkpoint readback, the stage
+must commit its scoped changes, verify with `git status`, and only then submit.
+It leaves `submit` read-only and adds neither automatic commits nor a cleanliness
+guard. Both adapter prompts and the runtime reference carry the wording; the
+focused boundary suite (53), full runtime suite, and method checks passed. A
+managed specified/high review accepted the repair after its test-order finding
+was fixed; retained route/result evidence is
+`/var/tmp/wm16-stage-review.wohpgE/output/result.json`.
+
+Candidate snapshot evidence is `/var/tmp/wm16-recovery-b2ced91/evidence/`:
+manifest digest `474394211600cd200d4cf5818a8f7845374b3cd0bcf68fe09463c512f5740b56`.
+Fresh fixture profile/path records were committed before launches.
+
+The fresh Codex `gpt-5.6-terra`/high caller completed REPORT-1 in
+`clean-fixtures/codex`: it was interrupted only after its first active managed
+stage, whose supervisor survived and returned receipt 2. A fresh same-workspace
+caller then completed managed review, local integration, and delivery. The run
+`2eca0de8-753b-43a9-8e38-91fc4aa61666` fulfilled with delivered source bytes
+matching `release/receipt.json`; its final receipt records outputs 3 and 2.
+
+The fresh Claude `claude-opus-5`/high caller loaded the private candidate profile
+and natural `/weforge-run REPORT-1` prompt but exited before creating a fixture
+run or durable caller-session artifact. This is an unresolved launch failure,
+not lifecycle acceptance. The separate bare-inspection and planning-only
+fixtures have not been run. Therefore qualification remains unaccepted; no
+claim about the required Claude or ancillary cases is made here.

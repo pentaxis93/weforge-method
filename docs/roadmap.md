@@ -119,12 +119,18 @@ unaided naming judgment or human usability. The earlier Commons edits were neith
 merged nor changed by this delivery. This receipt-only update needs no repin or
 reinstall. Next: the caller's personal documentation trial.
 
-**Current status, 2026-09-19:** WM-16 source implementation is in progress in
-the isolated Method worktree. Its accepted plan covers reliable Run checkpoints,
-managed context, actionable status/progress and usage guidance. This stage is
-limited to source, documentation, tests, review, durable evidence and scoped
-commits; live qualification, integration, Babbie changes and delivery remain
-later work. WM-12 is shipped to both Babbie controller
+**Current status, 2026-09-19:** WM-16 source implementation is complete and
+independently accepted in the isolated Method worktree. Its accepted plan covers
+reliable Run checkpoints, managed context, actionable status/progress and usage
+guidance. The candidate qualification recovery completed the fresh bare,
+planning-only and corrected Claude fixture cases, but independent assessment
+found the Claude delivery invocation submitted its returned checkpoint before
+committing the returned owning-record change; the later commit `135b420` does
+not repair that ordering evidence. Qualification remains not accepted; the
+dated [qualification evidence](evidence/WM-16-qualification-20260919.md)
+records the precise next recovery action. Candidate fixture shipping is not
+Method integration, Babbie placement or real-target delivery. WM-12 is shipped
+to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
 [WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)), completing its
 selected outcome with the qualification limits recorded in its
@@ -134,8 +140,9 @@ returned implementation advance below and the
 [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) are retained
 history. WM-16 source implementation is complete but not integrated or shipped;
 its returned checkpoint records source checks, managed assessment/review and
-repairs. Next: the invoking Run coordinator assesses this stage receipt and may
-select the separately assigned live qualification, converge or ship practice.
+repairs. Next: separately authorize a qualification recovery for the Claude
+post-return commit ordering failure; converge and ship remain downstream of
+accepted qualification.
 
 ## Historical WM-12 implementation advance, returned 2026-09-18
 Invocation: wm12-20260918T064953Z-f3f6
@@ -454,7 +461,8 @@ Continuation:
   - Run focused boundary checks, commission managed scoped review, then freeze exact candidate bytes and conduct live fixture cases.
 Checkpoint complete: fefdac5c-acdd-422e-8233-f8ba14745495-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: fefdac5c-acdd-422e-8233-f8ba14745495
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: fefdac5c-acdd-422e-8233-f8ba14745495-3
@@ -475,6 +483,73 @@ Evidence:
 Continuation:
   - Return blocked qualification evidence to the invoking coordinator; a later selected stage must finish fresh Claude, bare-inspection and planning-only cases before converge or ship.
 Checkpoint complete: fefdac5c-acdd-422e-8233-f8ba14745495-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-1
+Predecessor: fefdac5c-acdd-422e-8233-f8ba14745495-3
+Phase: prepared
+Assignment: Complete three remaining candidate b2ced91 cases: (1) fresh Claude /weforge-run REPORT-1 through verified fixture shipping in clean-fixtures/claude; (2) fresh bare skill invocation in clean-fixtures/bare proving read-only inspection with no registration/file changes; (3) fresh named Run with explicitly planning-only endpoint in clean-fixtures/planning, proving fulfilled plan/record endpoint with no implementation or release. Candidate paths and fixtures are already prepared and clean. Preserve accepted Codex b2ced91 interruption/continuation/shipping evidence without rerunning it. The Claude launch failure was SETUP: prior stage overwrote HOME and omitted WEFORGE_ROUTING_CONFIG. Its full stdout contained a normal Claude result explaining the missing menu, NOT an unexplained crash. Reconcile this factual correction in evidence. For ALL test caller environments preserve real HOME, remove only WEFORGE_ROLE and WEFORGE_INVOCATION, set WEFORGE_ROUTING_CONFIG=/var/lib/orca/.config/weforge/routing.json, prepend /var/tmp/wm16-recovery-b2ced91/candidate/bin to PATH, use cwd of the exact fixture. Claude additionally sets CLAUDE_CONFIG_DIR=/var/tmp/wm16-recovery-b2ced91/claude-home; Codex uses CODEX_HOME=/var/tmp/wm16-recovery-b2ced91/codex-home. Do not repurpose HOME. Root has verified menu digest 2cb43154...eadf6 under this exact Claude environment. Use fresh caller session IDs, capture stdout/stderr and final exit/result to task-owned files from the outset. Claude launch is claude --print --model claude-opus-5 --effort high --session-id UUID --output-format stream-json --verbose --permission-mode bypassPermissions with ONLY natural skill prompt. Codex uses existing qualified gpt-5.6-terra/high config and full-access/approval-never as already authorized, natural prompts only. Run bare/planning cases first (Codex suffices), then Claude shipping; one failure does not block independent other fixtures. Wait for actual caller result/durable stage receipts; do not launch a duplicate caller while a prior one remains active. Do not stop merely because a run directory is absent: read the captured caller result and fix a demonstrated setup defect within existing authority. No operator config mutation, source behavior edits or route substitution is needed for this diagnosed issue. Audit all fixture receipts/logs for prepared-before-effects, managed reviewers, zero checkpoint-format/stale-identity retries, correct stage boundaries/receipt assessment, committed returned records, useful progress and exact delivered bytes/behavior. Independently assess the COMPLETE accepted-plan qualification criteria through managed dispatch. Retain prior failures and limits, preserve exact candidate-byte provenance, and retain sufficient durable excerpts/artifacts in repository evidence so temporary paths are not the sole proof. Correct current plan/roadmap qualification status based on evidence, commit all stage-owned changes after returned readback.
+Observation:
+  - WM-16 candidate b2ced91 qualification stage is prepared from the supplied returned checkpoint; worktree is clean at the observed roadmap digest.
+Execution observations:
+  - Fresh managed invocation verified as live; no fixture effects or caller handles started.
+Decisions:
+  - none outstanding
+Evidence:
+  - docs/plans/WM-16.md
+  - docs/evidence/WM-16-qualification.md
+  - /var/tmp/wm16-recovery-b2ced91/evidence/candidate.tree.sha256
+Continuation:
+  - Execute the three supplied independent fixture cases, then assess evidence and return at the recorded condition.
+Checkpoint complete: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-2
+Predecessor: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-1
+Phase: in-progress
+Assignment: Complete three remaining candidate b2ced91 cases: (1) fresh Claude /weforge-run REPORT-1 through verified fixture shipping in clean-fixtures/claude; (2) fresh bare skill invocation in clean-fixtures/bare proving read-only inspection with no registration/file changes; (3) fresh named Run with explicitly planning-only endpoint in clean-fixtures/planning, proving fulfilled plan/record endpoint with no implementation or release. Candidate paths and fixtures are already prepared and clean. Preserve accepted Codex b2ced91 interruption/continuation/shipping evidence without rerunning it. The Claude launch failure was SETUP: prior stage overwrote HOME and omitted WEFORGE_ROUTING_CONFIG. Its full stdout contained a normal Claude result explaining the missing menu, NOT an unexplained crash. Reconcile this factual correction in evidence. For ALL test caller environments preserve real HOME, remove only WEFORGE_ROLE and WEFORGE_INVOCATION, set WEFORGE_ROUTING_CONFIG=/var/lib/orca/.config/weforge/routing.json, prepend /var/tmp/wm16-recovery-b2ced91/candidate/bin to PATH, use cwd of the exact fixture. Claude additionally sets CLAUDE_CONFIG_DIR=/var/tmp/wm16-recovery-b2ced91/claude-home; Codex uses CODEX_HOME=/var/tmp/wm16-recovery-b2ced91/codex-home. Do not repurpose HOME. Root has verified menu digest 2cb43154...eadf6 under this exact Claude environment. Use fresh caller session IDs, capture stdout/stderr and final exit/result to task-owned files from the outset. Claude launch is claude --print --model claude-opus-5 --effort high --session-id UUID --output-format stream-json --verbose --permission-mode bypassPermissions with ONLY natural skill prompt. Codex uses existing qualified gpt-5.6-terra/high config and full-access/approval-never as already authorized, natural prompts only. Run bare/planning cases first (Codex suffices), then Claude shipping; one failure does not block independent other fixtures. Wait for actual caller result/durable stage receipts; do not launch a duplicate caller while a prior one remains active. Do not stop merely because a run directory is absent: read the captured caller result and fix a demonstrated setup defect within existing authority. No operator config mutation, source behavior edits or route substitution is needed for this diagnosed issue. Audit all fixture receipts/logs for prepared-before-effects, managed reviewers, zero checkpoint-format/stale-identity retries, correct stage boundaries/receipt assessment, committed returned records, useful progress and exact delivered bytes/behavior. Independently assess the COMPLETE accepted-plan qualification criteria through managed dispatch. Retain prior failures and limits, preserve exact candidate-byte provenance, and retain sufficient durable excerpts/artifacts in repository evidence so temporary paths are not the sole proof. Correct current plan/roadmap qualification status based on evidence, commit all stage-owned changes after returned readback.
+Observation:
+  - Bare Codex discovery completed read-only with no registration or fixture changes; planning Codex Run completed its explicit planning-only endpoint as fulfilled with committed roadmap-only evidence and no implementation/release effects.
+Execution observations:
+  - Independent bare caller settled exit 0; planning caller settled exit 0 with run 0c7ece8d-dd35-46de-b513-e85d1cf5cb3f, receipt 4, no barriers. Fresh corrected Claude shipping caller is the sole remaining case.
+Decisions:
+  - The prior Claude failure is retained as setup-only: captured output explained missing routing under overwritten HOME; no source or operator correction is needed.
+Evidence:
+  - /var/tmp/wm16-recovery-b2ced91/evidence/callers/bare-codex.last-message.md
+  - /var/tmp/wm16-recovery-b2ced91/evidence/callers/planning-codex.last-message.md
+  - /var/tmp/wm16-coordinator-HSTyth/clean-fixtures/planning/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/0c7ece8d-dd35-46de-b513-e85d1cf5cb3f/journal/00000004.json
+Continuation:
+  - Launch and reconcile the fresh Claude /weforge-run REPORT-1 through verified fixture shipping, then assess all three cases and update durable evidence.
+Checkpoint complete: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-2
+
+### Current advance
+Invocation: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-3
+Predecessor: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-2
+Phase: returned
+Assignment: Complete three remaining candidate b2ced91 cases: (1) fresh Claude /weforge-run REPORT-1 through verified fixture shipping in clean-fixtures/claude; (2) fresh bare skill invocation in clean-fixtures/bare proving read-only inspection with no registration/file changes; (3) fresh named Run with explicitly planning-only endpoint in clean-fixtures/planning, proving fulfilled plan/record endpoint with no implementation or release. Candidate paths and fixtures are already prepared and clean. Preserve accepted Codex b2ced91 interruption/continuation/shipping evidence without rerunning it. The Claude launch failure was SETUP: prior stage overwrote HOME and omitted WEFORGE_ROUTING_CONFIG. Its full stdout contained a normal Claude result explaining the missing menu, NOT an unexplained crash. Reconcile this factual correction in evidence. For ALL test caller environments preserve real HOME, remove only WEFORGE_ROLE and WEFORGE_INVOCATION, set WEFORGE_ROUTING_CONFIG=/var/lib/orca/.config/weforge/routing.json, prepend /var/tmp/wm16-recovery-b2ced91/candidate/bin to PATH, use cwd of the exact fixture. Claude additionally sets CLAUDE_CONFIG_DIR=/var/tmp/wm16-recovery-b2ced91/claude-home; Codex uses CODEX_HOME=/var/tmp/wm16-recovery-b2ced91/codex-home. Do not repurpose HOME. Root has verified menu digest 2cb43154...eadf6 under this exact Claude environment. Use fresh caller session IDs, capture stdout/stderr and final exit/result to task-owned files from the outset. Claude launch is claude --print --model claude-opus-5 --effort high --session-id UUID --output-format stream-json --verbose --permission-mode bypassPermissions with ONLY natural skill prompt. Codex uses existing qualified gpt-5.6-terra/high config and full-access/approval-never as already authorized, natural prompts only. Run bare/planning cases first (Codex suffices), then Claude shipping; one failure does not block independent other fixtures. Wait for actual caller result/durable stage receipts; do not launch a duplicate caller while a prior one remains active. Do not stop merely because a run directory is absent: read the captured caller result and fix a demonstrated setup defect within existing authority. No operator config mutation, source behavior edits or route substitution is needed for this diagnosed issue. Audit all fixture receipts/logs for prepared-before-effects, managed reviewers, zero checkpoint-format/stale-identity retries, correct stage boundaries/receipt assessment, committed returned records, useful progress and exact delivered bytes/behavior. Independently assess the COMPLETE accepted-plan qualification criteria through managed dispatch. Retain prior failures and limits, preserve exact candidate-byte provenance, and retain sufficient durable excerpts/artifacts in repository evidence so temporary paths are not the sole proof. Correct current plan/roadmap qualification status based on evidence, commit all stage-owned changes after returned readback.
+Observation:
+  - All three supplied candidate b2ced91 cases completed: bare Codex was read-only with no registration; planning-only Codex Run fulfilled its narrow endpoint without implementation/release; corrected Claude Run fulfilled fixture shipping with managed review and exact delivery bytes.
+Execution observations:
+  - Fresh Claude Run d1d45f5d-fad7-453d-87db-538972d7837e settled with receipts 2, 4 and 6, no barriers or unsettled attempts. Independent managed assessor b5272ebe-9ad3-41b6-a603-0943d680468f completed exit 0 and found one blocking ordering failure.
+Decisions:
+  - Qualification remains not accepted: Claude delivery invocation 8f7f37ca-3dea-4305-80fd-02340712bc6e submitted its returned checkpoint while docs/roadmap.md was dirty, then committed it afterward as 135b420. No source or prompt repair is authorized in this stage.
+Evidence:
+  - docs/evidence/WM-16-qualification-20260919.md
+  - docs/evidence/WM-16-qualification.md
+  - docs/plans/WM-16.md
+  - /var/tmp/wm16-recovery-b2ced91/evidence/qualification-assessment-20260919/result.json
+  - /var/tmp/wm16-recovery-b2ced91/evidence/callers/claude-shipping.stdout.jsonl
+Continuation:
+  - continue to the invoking coordinator: select a separately authorized qualification recovery with an enforceable or demonstrably successful commit-order repair; do not converge or ship while qualification remains unaccepted.
+Checkpoint complete: 1dc3ad81-a400-4442-8d0f-1ae11a7a76ec-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 
@@ -1472,7 +1547,7 @@ before implementation touching those shared contracts.
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
 | WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
-| WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | source implementation complete 2026-09-19; source checks and managed assessment/review completed, but fresh lifecycle qualification, integration, Babbie pinning/placement and delivery remain later practices | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); current advance |
+| WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | source implementation complete and accepted 2026-09-19; candidate qualification exercised but not accepted because fresh Claude submitted before committing its returned record; Method integration, Babbie pinning/placement and real delivery remain later practices | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); [qualification evidence](evidence/WM-16-qualification-20260919.md); current advance |
 
 The original selection put WM-12 first because preparation and stronger assessment
 establish the intended work discipline using existing backends. Provider expansion alone cannot

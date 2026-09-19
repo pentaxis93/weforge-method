@@ -100,3 +100,26 @@ run or durable caller-session artifact. This is an unresolved launch failure,
 not lifecycle acceptance. The separate bare-inspection and planning-only
 fixtures have not been run. Therefore qualification remains unaccepted; no
 claim about the required Claude or ancillary cases is made here.
+
+## Remaining-case recovery, candidate `b2ced91`, 2026-09-19
+
+The fresh corrected callers completed the previously missing cases. The bare
+Codex caller exited 0 after read-only discovery with no registration, file
+changes or delivery artifact. The planning-only Codex Run
+`0c7ece8d-dd35-46de-b513-e85d1cf5cb3f` fulfilled its explicitly narrower
+plan/record endpoint at receipt 4, committed only its roadmap evidence, and
+performed no implementation or release work. Their durable summaries and
+captured outputs are indexed in
+[the dated recovery evidence](WM-16-qualification-20260919.md).
+
+The corrected fresh Claude Run
+`d1d45f5d-fad7-453d-87db-538972d7837e` reached fixture shipping with three
+returned stage receipts, managed review, local integration, exact release-byte
+readback and no settled barriers. It nevertheless repeated the substantive
+ordering failure: delivery invocation
+`8f7f37ca-3dea-4305-80fd-02340712bc6e` submitted while `docs/roadmap.md` was
+dirty, then committed the returned record afterward as `135b420`. The complete
+candidate assessment therefore remains **not accepted**. This is preserved as
+a qualification limit, not repaired or hidden by the later fulfilled fixture
+receipt. A separately authorized recovery must provide an enforceable or
+demonstrably successful repair before rerunning the affected Claude case.

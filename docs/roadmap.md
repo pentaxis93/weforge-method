@@ -1070,7 +1070,8 @@ Continuation:
   - Dispatch the managed independent convergence review, then reconcile its exact findings before patch publication and integration.
 Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 3255f7ec-6541-41b3-bc6f-188cd96780e2
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 3255f7ec-6541-41b3-bc6f-188cd96780e2-3
@@ -1090,6 +1091,29 @@ Evidence:
 Continuation:
   - Commit the settled stage record, publish the accepted contribution, recheck main, and integrate with fresh target validation.
 Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-3
+
+### Current advance
+Invocation: 3255f7ec-6541-41b3-bc6f-188cd96780e2
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 3255f7ec-6541-41b3-bc6f-188cd96780e2-4
+Predecessor: 3255f7ec-6541-41b3-bc6f-188cd96780e2-3
+Phase: returned
+Assignment: Prepare and assess complete accepted WM-16 source contribution; reuse substantive review coverage, commission independent review for uncovered coherence or interactions, publish and integrate into established Method main, run fresh target checks and confirm Radicle merge. Commit and integrate stage-owned returned record before submission.
+Observation:
+  - WM-16 reviewed source contribution is integrated on Method main at b637e2224fc14636e8e3d0f6848246af6d6bcf00, whose first parent was clean c55c84f and whose second parent preserves reviewed head aded108.
+Execution observations:
+  - Fresh merged-target method check and complete isolated stage-role runtime suite passed; main was published to Radicle and exact patch merge readback succeeded.
+Decisions:
+  - Patch dbc6e93d4c6e3826a79a1d0be01bb6ee4272b8cd revision dbc6e93d4c6e3826a79a1d0be01bb6ee4272b8cd is accepted and merged; source convergence is complete while Babbie shipping remains caller-selected downstream work.
+Evidence:
+  - main b637e2224fc14636e8e3d0f6848246af6d6bcf00
+  - patch dbc6e93d4c6e3826a79a1d0be01bb6ee4272b8cd merged readback
+  - python3 methodologies/superpowers/checks/check.py
+  - env -u WEFORGE_INVOCATION WEFORGE_ROLE=stage python3 -m unittest discover -s runtime/checks -p test_*.py
+  - /var/lib/orca/.cache/weforge/wm16/converge-review-3255f7ec/result.json
+Continuation:
+  - continue: commit and integrate this returned record-only receipt, update the same Radicle patch, then return control for the separately selected Babbie shipping stage.
+Checkpoint complete: 3255f7ec-6541-41b3-bc6f-188cd96780e2-4
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

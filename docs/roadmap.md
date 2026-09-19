@@ -24,10 +24,59 @@ success, temporary-copy and failure-recovery scenarios in the existing check
 guide. Package/skill checks and runtime tests, behavioral fixture observations,
 independent source and consumer acceptance, Babbie `tests/run`, and installed
 byte/mode readback with idempotence and preservation checks establish delivery.
-No new retention mechanism or test harness is needed. Current state: source
-edits prepared on `no-rewrite-backups` from `0e45b03`; verification and review
-in progress. Source integration, Babbie pin/integration and profile placement
-remain pending. Next: finish fixture checks, then review the settled source.
+No new retention mechanism or test harness was needed.
+
+**Delivered, 2026-09-19.** Method
+`4b71b59730ef5451b621a25569d9f4ba2e90c749` was independently accepted and merged
+through patch/revision `b332af47d09c972e1906d73421e349e39f52de63`. Babbie
+`a1d9294ccb75cefbf4b7f3b34161002b867bb3c0` pins it through accepted/merged
+patch/revision `40b861bf14899395e12d1e7d69a6df0f9f215c2d`. The independent
+configured reviewer (Codex, requested `gpt-5.6-luna`, medium effort, session
+`01a0baab-0a0d-71f3-9a3e-096033710996`) accepted both exact ranges with no
+blocking findings. Served model/effort were not exposed. Patch reviews retain
+that provenance and the distinction between acceptance and later delivery.
+
+Skill validation and package checks passed. Candidate and integrated checks
+passed all 330 runtime tests and all 138 Babbie tests plus health fixtures.
+An initial Babbie run rejected the unstaged gitlink; the settled pin matched its
+checkout before the passing candidate, independent and integrated runs.
+
+A separate Codex actor ran three standalone fixture cases. Post-return inspection
+confirmed both successful rewrites kept the expected final tree and one outgoing
+commit, with no additional refs, bundles, snapshots or worktrees. The temporary
+checkout was removed before return. The injected commit-hook failure left the
+original selected head, index and working files intact and removed its temporary
+checkout. All cases preserved unrelated staged and unstaged edits in the same
+file and an untracked file. Session commands and comparisons establish actual
+creation and cleanup; disposable fixture repositories were removed afterward.
+These are focused Codex trials, not a guarantee of every future agent's behavior.
+An earlier interrupted trial lost its ephemeral files during a controller change;
+only the completed persistent trial supports these conclusions.
+
+From integrated Babbie, `host method --json` placed the pinned revision; repeat
+placement returned `changed: false`. Readback matched all 37 distribution files
+and 40 skill files across both profiles, including modes and the command link.
+All 1,306 pre-installation preservation entries matched after installation and
+fresh-session checks: unrelated skills/plugins, prior installed revisions and
+controller image/start time/unit were unchanged. The only added distribution
+contains this release's 37 files. Installation did not restart the controller.
+
+Fresh Codex (`01a0bab0-43a0-72a0-8b92-ab3194d6754a`) and Claude
+(`cb6c5590-12ec-4778-9504-c452e528cba5`) discovered all eleven installed skills,
+loaded policy, reshape and its editing reference, and correctly described the new
+rules. Codex explicitly loaded upstream brainstorming 6.4.1; Claude loaded 6.3.0
+natively. Installed help/menu/inspect-help passed. Runtime/lifecycle qualification
+is reused with its prior limits: the runtime and harness payloads are unchanged
+from the previous pin. Only the two reshape instruction files changed in the
+installed payload. Existing backups and published patch records were untouched.
+
+Local session/review receipts are under
+`/var/lib/orca/.local/state/weforge/reshape-no-backups/`; they hold comparisons and
+execution evidence, not recovery archives. The clean integrated Babbie worktree
+is retained, with its submodule deinitialized, because Git refuses non-forced
+removal of worktrees containing submodules. It is not a rewrite backup. This
+receipt-only record update needs no repin or reinstall. No delivery step remains.
+Next: `progress` for the current project checkpoint.
 
 The [documentation skill](../methodologies/superpowers/skills/documentation/SKILL.md)
 is a Method contribution to the externally owned WeForge Work objective DOC-1.

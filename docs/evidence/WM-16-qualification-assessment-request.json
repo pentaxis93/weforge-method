@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "tier": "specified",
+  "effort": "high",
+  "reason": "The candidate, exact fixtures, run IDs, stage receipts, acceptance criteria, and README task are supplied. High depth is required to cross-check loaded provenance, interruption/continuation ownership, stage checkpoint-to-commit-to-submit ordering, managed review, exact delivery, and fresh-reader usability as one coherent qualification verdict.",
+  "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+  "brief": "Independently assess whether the prepared WM-16 candidate qualification is accepted. Inspect the exact new persistent cases only: bare Codex at /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/bare (no run expected); planning-only Codex at /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/planning, run caab7928-38b0-4390-9d99-73ce5e5a6943; interrupted then continued and shipped Codex at /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex, run e82cec03-306e-41f6-b1e4-9f0f3364462c; corrected fresh Claude shipping at /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/claude, run 497fc069-ee00-4226-8633-d4ffa24b4830. Assess every criterion in prepared-qualification.md: candidate acdd0bf provenance; absolute runtime and both profile variables in caller and routed descendants; bare read-only behavior; explicit planning-only boundary; caller-only interruption with detached-stage settlement and same-workspace continuation; prepared/in-progress/returned ordering; registered managed reviews; absence of checkpoint-format or stale-identity retries; receipt assessment and stage boundaries; returned checkpoint readback followed by scoped record commit/status before submit; exact local delivery bytes and behavior; clean settlement; and useful progress while underway. Inspect raw logs for actual loaded paths and the exact stage checkpoint, commit, receipt sequence. Also perform the README fresh-reader task: decide whether a reader who has only README.md can correctly perform bare inspection, start a named Run, continue a returned run, answer a saved question, and explicitly stop a run without protocol coaching; distinguish human usability from source or lifecycle acceptance. Do not substitute historical failed fixtures or old evidence, do not repair source, do not alter operator configuration, and return a precise accepted/not-accepted verdict with blocking findings, limits, and exact evidence paths.",
+  "workspace": "/var/home/core/src/.orca-worktrees/weforge-method/runner",
+  "output_dir": "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/assessment-dispatch",
+  "context_files": [
+    "/var/lib/orca/.cache/weforge/wm16/coordinator/prepared-qualification.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/plans/WM-16.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/evidence/WM-16-source.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/README.md",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/bare/metadata.txt",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/bare/caller.jsonl",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/bare/last-message.md",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/planning/caller.jsonl",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/planning/last-message.md",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/codex/first-caller.jsonl",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/codex/after-interruption-inspect.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/codex/continuation-caller.jsonl",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/codex/final-inspect.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/claude/caller.jsonl",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/claude/corrected-caller.jsonl",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/claude/final-inspect.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/baselines.json",
+    "/var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/codex-home/skills/weforge-superpowers/SKILL.md",
+    "/var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/codex-home/skills/weforge-superpowers/references/assessment.md",
+    "/var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/codex-home/skills/weforge-superpowers/references/runtime.md"
+  ],
+  "required_skills": [
+    "/var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/codex-home/skills/weforge-superpowers/SKILL.md",
+    "/var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/codex-home/skills/weforge-superpowers/references/assessment.md"
+  ],
+  "restrictions": {
+    "codex": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    }
+  }
+}

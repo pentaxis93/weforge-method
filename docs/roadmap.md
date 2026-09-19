@@ -122,14 +122,15 @@ reinstall. Next: the caller's personal documentation trial.
 **Current status, 2026-09-19:** WM-16 source implementation is complete and
 independently accepted in the isolated Method worktree. Its accepted plan covers
 reliable Run checkpoints, managed context, actionable status/progress and usage
-guidance. The candidate qualification recovery completed the fresh bare,
-planning-only and corrected Claude fixture cases, but independent assessment
-found the Claude delivery invocation submitted its returned checkpoint before
-committing the returned owning-record change; the later commit `135b420` does
-not repair that ordering evidence. Qualification remains not accepted; the
-dated [qualification evidence](evidence/WM-16-qualification-20260919.md)
-records the precise next recovery action. Candidate fixture shipping is not
-Method integration, Babbie placement or real-target delivery. WM-12 is shipped
+guidance. The fresh `acdd0bf` qualification completed bare, planning-only,
+interrupted/continued Codex, and corrected Claude fixture cases, but managed
+exact-run assessment remains not accepted: Codex returned with generated cache
+residue, and Claude required one refused returned-checkpoint attempt after its
+record held two current-advance blocks. The successful Claude retry had correct
+commit-before-submit ordering but does not erase the no-retry failure. The dated
+[qualification evidence](evidence/WM-16-qualification-20260919-acdd0bf.md)
+retains the exact paths, run/stage receipts, provenance and assessment. Candidate
+fixture shipping is not Method integration, Babbie placement or real-target delivery. WM-12 is shipped
 to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
 [WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)), completing its
@@ -640,7 +641,8 @@ Continuation:
   - Patch source and focused regressions, then run source/method/runtime checks before freezing a private candidate.
 Checkpoint complete: 3a61e7be-cecf-4054-b8fb-a064391f38ab-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 3a61e7be-cecf-4054-b8fb-a064391f38ab
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 3a61e7be-cecf-4054-b8fb-a064391f38ab-3
@@ -665,6 +667,78 @@ Continuation:
   - Converge/integration/shipping remain excluded.
   - Next coordinator selects targeted provenance/qualification recovery and independently reassesses fresh exact runs.
 Checkpoint complete: 3a61e7be-cecf-4054-b8fb-a064391f38ab-3
+
+### Advance history
+#### Previous complete advance
+Invocation: cf31f562-f995-4b31-a934-60e82d31dea3
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: cf31f562-f995-4b31-a934-60e82d31dea3-1
+Predecessor: 3a61e7be-cecf-4054-b8fb-a064391f38ab-3
+Phase: prepared
+Assignment: Execute prepared qualification of candidate acdd0bf using the four exact persistent fixtures and dual profiles. Correct the prior false --progress source-defect attribution using executable provenance. Finish bare and planning FIRST, then Codex interruption/continuation/full shipping and Claude full shipping with natural prompts. Audit all acceptance criteria and independently assess EXACT new evidence plus README fresh-reader usability. Retain failures and sufficiently durable source evidence, reconcile plan/record, commit stage-owned returned record after readback. Detailed exact recipe, paths and acceptance are context.spec.
+Observation:
+  - Owning record is clean at source HEAD b97f7a6; candidate source commit acdd0bf is supplied and source qualification evidence is already retained.
+Execution observations:
+  - Prepared WM-16 persistent qualification assignment adopted under run 2052d201-78c0-416a-8725-c4e084bece54 and invocation cf31f562-f995-4b31-a934-60e82d31dea3; no assignment effects started.
+Decisions:
+  - Use the exact prepared bare, planning, Codex interruption/continuation/full-shipping, and Claude full-shipping fixtures and supplied order; preserve natural prompts and dual profiles.
+Evidence:
+  - /var/lib/orca/.cache/weforge/wm16/coordinator/prepared-qualification.md
+  - /var/home/core/src/.orca-worktrees/weforge-method/runner/docs/plans/WM-16.md
+  - /var/home/core/src/.orca-worktrees/weforge-method/runner/docs/evidence/WM-16-source.md
+Continuation:
+  - Run fixture provenance prechecks, then execute the independent cases in supplied order; return only after exact-run assessment and stage-owned record/evidence are committed.
+Checkpoint complete: cf31f562-f995-4b31-a934-60e82d31dea3-1
+
+### Advance history
+#### Previous complete advance
+Invocation: cf31f562-f995-4b31-a934-60e82d31dea3
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: cf31f562-f995-4b31-a934-60e82d31dea3-2
+Predecessor: cf31f562-f995-4b31-a934-60e82d31dea3-1
+Phase: in-progress
+Assignment: Execute prepared qualification of candidate acdd0bf using the four exact persistent fixtures and dual profiles. Correct the prior false --progress source-defect attribution using executable provenance. Finish bare and planning FIRST, then Codex interruption/continuation/full shipping and Claude full shipping with natural prompts. Audit all acceptance criteria and independently assess EXACT new evidence plus README fresh-reader usability. Retain failures and sufficiently durable source evidence, reconcile plan/record, commit stage-owned returned record after readback. Detailed exact recipe, paths and acceptance are context.spec.
+Observation:
+  - Prepared fixture paths and candidate command provenance verified; all four qualified workspaces are clean at baseline commit 288c106.
+Execution observations:
+  - Stage is entering consequential qualification: first execute bare Codex and planning-only Codex, then fresh Codex interruption/continuation/full shipping and fresh Claude full shipping in supplied order.
+Decisions:
+  - Treat any executable path mismatch as fixture setup failure and preserve it as evidence; do not attribute it to source behavior or alter operator configuration.
+Evidence:
+  - /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/baselines.json
+  - /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex/AGENTS.md
+  - candidate runtime realpath /var/lib/orca/.cache/weforge/wm16/candidate-acdd0bf/bin/weforge-run
+Continuation:
+  - Capture persistent command metadata and raw caller output; inspect every run, receipt, checkpoint/commit ordering, process settlement and exact delivery before final assessment.
+Checkpoint complete: cf31f562-f995-4b31-a934-60e82d31dea3-2
+
+### Current advance
+Invocation: cf31f562-f995-4b31-a934-60e82d31dea3
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: cf31f562-f995-4b31-a934-60e82d31dea3-3
+Predecessor: cf31f562-f995-4b31-a934-60e82d31dea3-2
+Phase: returned
+Assignment: Execute prepared qualification of candidate acdd0bf using the four exact persistent fixtures and dual profiles. Correct the prior false --progress source-defect attribution using executable provenance. Finish bare and planning FIRST, then Codex interruption/continuation/full shipping and Claude full shipping with natural prompts. Audit all acceptance criteria and independently assess EXACT new evidence plus README fresh-reader usability. Retain failures and sufficiently durable source evidence, reconcile plan/record, commit stage-owned returned record after readback. Detailed exact recipe, paths and acceptance are context.spec.
+Observation:
+  - All prepared independent cases completed with exact candidate runtime provenance: bare and planning Codex passed, interrupted/continued Codex fulfilled, and corrected Claude fulfilled.
+  - Managed independent assessment worker b890a405-9f51-4d81-b1c1-cd4edbe8bac6 returned not accepted: Codex had generated untracked cache residue at delivery, and Claude had one refused returned-checkpoint attempt caused by duplicate current-advance blocks.
+  - README fresh-reader desk assessment passed; human usability remains unclaimed.
+Execution observations:
+  - Caller-only Codex interruption occurred after coordinator bdce7618-2d3b-4246-8b0f-f923d6297732 started; detached stage returned and fresh same-workspace caller completed run e82cec03-306e-41f6-b1e4-9f0f3364462c.
+  - Corrected Claude setup used fixture cwd and dual profiles; initial wrong-cwd launch is retained as setup-only evidence.
+  - Persistent exact-run evidence, assessment request/result references, plan reconciliation and roadmap status were written; generated Codex tests/__pycache__ residue was cleaned after assessment.
+Decisions:
+  - Qualification remains not accepted; the bridge refusal and no-retry criterion are retained rather than repaired or weakened.
+  - No source behavior, prompt, routing, permission, operator or integration/Babbie change is authorized by this stage.
+Evidence:
+  - docs/evidence/WM-16-qualification-20260919-acdd0bf.md
+  - docs/evidence/WM-16-qualification-assessment-request.json
+  - /var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/assessment-dispatch/result.json
+  - /var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/codex/final-inspect.json
+  - /var/lib/orca/.cache/weforge/wm16/qualification-20260919-acdd0bf/claude/final-inspect.json
+Continuation:
+  - continue: return control for a separately selected qualification recovery addressing the exact Codex settlement evidence and Claude no-checkpoint-retry failure; do not integrate or ship WM-16.
+Checkpoint complete: cf31f562-f995-4b31-a934-60e82d31dea3-3
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

@@ -51,19 +51,37 @@ test/setup and discovery receipts. The installed documentation files are
 `improve` is explicit, and `assess` or read-only prose returns findings without
 editing assessed material. This receipt-only update requires no repin or reinstall.
 
-**DOC-1 writing revision, 2026-09-19:** The caller accepted a new revision of the
-portable documentation skill, with annotated examples and fresh writing trials,
-through reviewed integration and delivery to both profiles. The owning plan and
-evidence are Work's `documentation-writing` branch,
-`docs/superpowers/plans/2026-09-19-DOC-1-writing.md` and
-`docs/superpowers/evidence/DOC-1-writing.md`. Direct authorship is selected; the
-approach has independent assessment. Eight isolated author trials, four fresh
-agent readers and a blinded editor found concrete improvements and mixed tradeoffs,
-not universal superiority. Both initial Commons outputs retained product branding;
-a targeted follow-up tests the refined treatment of titles and subject scope.
-Method base is `276d8c3`. The skill validator, packaging checks and 330 runtime
-tests passed. Settled-source review and delivery are next; live Commons
-documentation and unrelated runtime work are excluded.
+**DOC-1 writing revision delivered, 2026-09-19.** Method
+`82ded0874be2029f28254797011f40188efd1ae8` was independently accepted and
+integrated through patch `1bab3ba`; Babbie
+`2dcc13c48a88f95b3b69b0fb3d2ece4f3b5c7bdb` pins it through accepted/merged patch
+`8d962ce`. The shorter skill teaches understanding the subject and composing a
+coherent explanation, with two original annotated examples. It preserves the
+invocation, scope, authority, release, ownership and attribution boundaries.
+
+Four paired author assignments, four fresh agent readers and a blinded editor
+show concrete improvements and mixed tradeoffs. The refined unhinted follow-up
+still retained inherited protocol branding; a separate diagnostic with explicit
+owner intent corrected the title. Reliable unaided naming correction and human
+usability are not demonstrated. Independent source acceptance retains those
+limits. Live Commons documentation, including its preexisting edits, is unchanged.
+
+The skill validator, Method packaging checks, all 330 integrated runtime tests,
+and Babbie's 129 candidate/integrated tests plus health fixtures passed. Host
+placement/readback matched all 37 distribution files and every declared skill in
+both profiles. Repeat placement returned `changed: false`; all 1,873 preservation
+fingerprint entries matched, including the running controller. Fresh Codex and
+Claude sessions discovered eleven skills, loaded policy/documentation/reshape and
+upstream brainstorming, and ran installed help/menu/inspect. Codex used supported
+explicit loading for upstream 6.4.1; Claude used native injection for 6.3.0.
+Unchanged runtime qualification is reused by blob/mode equality, with its limits.
+
+Work's local `documentation-writing` branch owns the accepted plan and complete
+`docs/superpowers/evidence/DOC-1-writing.md` record. Its unrelated unintegrated
+governance lineage is not published by this task. Source acceptance, consumer
+integration, installed placement and writing evidence are separate receipts.
+This final record update changes no installed definition and needs no repin or
+reinstall. No implementation or delivery step remains for this iteration.
 
 **Current status, 2026-09-18:** WM-12 is shipped to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the

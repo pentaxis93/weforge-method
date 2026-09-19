@@ -51,6 +51,20 @@ test/setup and discovery receipts. The installed documentation files are
 `improve` is explicit, and `assess` or read-only prose returns findings without
 editing assessed material. This receipt-only update requires no repin or reinstall.
 
+**DOC-1 writing revision, 2026-09-19:** The caller accepted a new revision of the
+portable documentation skill, with annotated examples and fresh writing trials,
+through reviewed integration and delivery to both profiles. The owning plan and
+evidence are Work's `documentation-writing` branch,
+`docs/superpowers/plans/2026-09-19-DOC-1-writing.md` and
+`docs/superpowers/evidence/DOC-1-writing.md`. Direct authorship is selected; the
+approach has independent assessment. Eight isolated author trials, four fresh
+agent readers and a blinded editor found concrete improvements and mixed tradeoffs,
+not universal superiority. Both initial Commons outputs retained product branding;
+a targeted follow-up tests the refined treatment of titles and subject scope.
+Method base is `276d8c3`. The skill validator, packaging checks and 330 runtime
+tests passed. Settled-source review and delivery are next; live Commons
+documentation and unrelated runtime work are excluded.
+
 **Current status, 2026-09-18:** WM-12 is shipped to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
 [WM-12 shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18)), completing its

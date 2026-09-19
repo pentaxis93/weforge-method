@@ -122,22 +122,20 @@ reinstall. Next: the caller's personal documentation trial.
 **Current status, 2026-09-19:** WM-16 source implementation is complete and
 independently accepted in the isolated Method worktree. Its accepted plan covers
 reliable Run checkpoints, managed context, actionable status/progress and usage
-guidance. The fresh `acdd0bf` qualification completed bare, planning-only,
-interrupted/continued Codex, and corrected Claude fixture cases, but managed
-exact-run assessment remains not accepted: Codex returned with generated cache
-residue, and Claude required one refused returned-checkpoint attempt after its
-record held two current-advance blocks. The successful Claude retry had correct
-commit-before-submit ordering but does not erase the no-retry failure. The dated
-[qualification evidence](evidence/WM-16-qualification-20260919-acdd0bf.md)
-retains the exact paths, run/stage receipts, provenance and assessment.
+guidance. The exact fresh `775b628` Codex lifecycle then reached receipt 6
+fulfilled, with prepared/in-progress/returned checkpoints, managed review, local
+integration, verified fixture delivery, clean tracked state and matching
+delivered bytes. Managed independent assessment accepted overall WM-16
+qualification. The complete chronology and verdict are in [final Codex
+qualification evidence](evidence/WM-16-qualification-20260919-final-codex.md).
 
-The 2026-09-19 caller-continuation recovery performed the requested fresh
-fulfilled-fixture Claude inspection and independent Codex inspection. The Claude
-case is settled and preserves the original self-matching observer failure. The
-Codex case loaded the 775b628 profile but its stale fixture guidance invoked the
-absolute acdd0bf runtime, so the independent assessment still does not accept a
-clean full 775b628 Codex lifecycle; the exact recovery evidence and verdict are
-in [WM-16 qualification recovery](evidence/WM-16-qualification-20260919-stage.md).
+Historical limits remain preserved: the `acdd0bf` full Codex cache residue, the
+earlier Claude returned-checkpoint retry and self-matching observer interruption,
+the stale-runtime-path Codex inspection, and the mistaken bare-fixture setup
+attempt. Their exact paths, receipts, provenance and limits remain in the dated
+[qualification evidence](evidence/WM-16-qualification-20260919-acdd0bf.md),
+[affected candidate evidence](evidence/WM-16-qualification-20260919-775b628.md),
+and [recovery evidence](evidence/WM-16-qualification-20260919-stage.md).
 Candidate fixture shipping is not Method integration, Babbie placement or real-target delivery. WM-12 is shipped
 to both Babbie controller
 profiles at Method `fba4a2b` / Babbie `dd8f12f` (see the
@@ -147,11 +145,10 @@ selected outcome with the qualification limits recorded in its
 checkpoint. WM-15 was shipped earlier at `dbcc92a` / Babbie `00efb65`. The
 returned implementation advance below and the
 [WM-12 converge checkpoint](#wm-12-converge-checkpoint-2026-09-18) are retained
-history. WM-16 source implementation is complete but not integrated or shipped;
-its returned checkpoint records source checks, managed assessment/review and
-repairs. Next: separately authorize correction of the candidate runtime-path
-qualification limit; converge and ship remain downstream of accepted
-qualification.
+history. WM-16 source implementation and current-candidate lifecycle
+qualification are complete, but Method integration, Babbie placement and real
+delivery remain downstream. Next: converge WM-16, then ship it under the
+established delivery authority.
 
 ## Historical WM-12 implementation advance, returned 2026-09-18
 Invocation: wm12-20260918T064953Z-f3f6
@@ -849,7 +846,8 @@ Continuation:
   - Capture settled session metadata, raw stdout/stderr, exit status and final inspection/result evidence, then perform independent coverage assessment and durable record update.
 Checkpoint complete: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 8b54142d-b0e9-44ef-8ce4-dc90d2955333
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Checkpoint: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-3
@@ -867,6 +865,93 @@ Evidence:
 Continuation:
   - continue; commit the stage-owned qualification evidence, assessment request, plan and returned roadmap record, then return control for separately authorized qualification correction before converge and ship.
 Checkpoint complete: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-3
+
+### Advance history
+#### Previous complete advance
+Invocation: a4a20bed-71e7-441f-9eed-d7e883ec5017
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: a4a20bed-71e7-441f-9eed-d7e883ec5017-1
+Predecessor: 8b54142d-b0e9-44ef-8ce4-dc90d2955333-3
+Phase: prepared
+Assignment: Execute the exact prepared private launch-codex-775b628.py once for fullCodex natural named lifecycle in the root-prepared clean775 fixture, observe actual process/receipts to settlement, audit all original acceptance criteria, then independently assess closure of the remaining Codex finding and complete current-candidate qualification coverage. Use supplied exact artifacts and no shellprompt reconstruction. Reuse acceptedClaude recovery/other evidence with explicit delta mapping. Preserve old failures/conflictingfixture diagnosis and commit sufficient durable source evidence plus returned record. Details in context.spec.
+Observation:
+  - Read the WM-16 owning record, prepared invocation, final Codex brief, clean candidate fixture instructions and accepted evidence; no current advance block or source changes are present.
+Execution observations:
+  - Live runner invocation verified; exact candidate-775b628 launcher and fixture paths are supplied; no assignment effects have begun.
+Decisions:
+  - Use the prepared literal-prompt one-case driver exactly once; preserve prior Claude, ancillary and historical failure evidence without rerunning them.
+Evidence:
+  - docs/roadmap.md
+  - /var/lib/orca/.cache/weforge/wm16/coordinator/final-codex-brief.md
+  - /var/lib/orca/.cache/weforge/wm16/coordinator/launch-codex-775b628.py
+  - /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/AGENTS.md
+Continuation:
+  - Execute the exact prepared Codex lifecycle, independently assess overall qualification, commit scoped returned record/evidence, then submit control to the coordinator.
+Checkpoint complete: a4a20bed-71e7-441f-9eed-d7e883ec5017-1
+
+### Advance history
+#### Previous complete advance
+Invocation: a4a20bed-71e7-441f-9eed-d7e883ec5017
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: a4a20bed-71e7-441f-9eed-d7e883ec5017-2
+Predecessor: a4a20bed-71e7-441f-9eed-d7e883ec5017-1
+Phase: in-progress
+Assignment: Execute the exact prepared private launch-codex-775b628.py once for fullCodex natural named lifecycle in the root-prepared clean775 fixture, observe actual process/receipts to settlement, audit all original acceptance criteria, then independently assess closure of the remaining Codex finding and complete current-candidate qualification coverage. Use supplied exact artifacts and no shellprompt reconstruction. Reuse acceptedClaude recovery/other evidence with explicit delta mapping. Preserve old failures/conflictingfixture diagnosis and commit sufficient durable source evidence plus returned record. Details in context.spec.
+Observation:
+  - Prepared checkpoint read back successfully; source remains at the supplied clean candidate-qualification baseline and prior qualification limits remain preserved.
+Execution observations:
+  - The exact one-case Codex launcher is now authorized by the prepared assignment and will create its own persistent output evidence while waiting on the actual caller process handle.
+Decisions:
+  - Run launch-codex-775b628.py exactly once with no prompt reconstruction, fixture edits, rerun, or process-pattern termination.
+Evidence:
+  - a4a20bed-71e7-441f-9eed-d7e883ec5017-1 prepared checkpoint; final-codex-brief.md; launch-codex-775b628.py
+Continuation:
+  - Execute the fixed launcher and reconcile its process, receipts, source/fixture state and qualification coverage before returned checkpoint.
+Checkpoint complete: a4a20bed-71e7-441f-9eed-d7e883ec5017-2
+
+### Advance history
+#### Previous complete advance
+Invocation: a4a20bed-71e7-441f-9eed-d7e883ec5017
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: a4a20bed-71e7-441f-9eed-d7e883ec5017-3
+Predecessor: a4a20bed-71e7-441f-9eed-d7e883ec5017-2
+Phase: in-progress
+Assignment: Execute the exact prepared private launch-codex-775b628.py once for fullCodex natural named lifecycle in the root-prepared clean775 fixture, observe actual process/receipts to settlement, audit all original acceptance criteria, then independently assess closure of the remaining Codex finding and complete current-candidate qualification coverage. Use supplied exact artifacts and no shellprompt reconstruction. Reuse acceptedClaude recovery/other evidence with explicit delta mapping. Preserve old failures/conflictingfixture diagnosis and commit sufficient durable source evidence plus returned record. Details in context.spec.
+Observation:
+  - The exact fresh Codex775b628 launcher exited 0; the natural caller reached implementation, managed review, local integration and verified local fixture delivery at receipt 6 fulfilled.
+Execution observations:
+  - Persistent launcher and fixture evidence show candidate 775b628, literal $weforge-run REPORT-1, requested Terra/high/danger-full-access/never settings, returned checkpoints, commits through 516f574, clean fixture status, and no remaining owned test processes.
+Decisions:
+  - Treat the new Codex lifecycle as current qualification evidence while preserving prior acdd0bf cache-residue, Claude observer, stale-path and setup-failure limits as historical evidence; commission an independent whole-rubric assessment before returning.
+Evidence:
+  - /var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/result.json; caller.jsonl; last-message.md
+  - /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/bda18a1d-e652-47a0-b934-518f6d7b4772/status.json and journal receipts
+  - /var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/release/receipt.json
+Continuation:
+  - Commission managed independent acceptance assessment of the new full Codex lifecycle and overall original qualification rubric; then reconcile its verdict and commit scoped evidence before returned checkpoint and submission.
+Checkpoint complete: a4a20bed-71e7-441f-9eed-d7e883ec5017-3
+
+### Current advance
+Invocation: a4a20bed-71e7-441f-9eed-d7e883ec5017
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: a4a20bed-71e7-441f-9eed-d7e883ec5017-4
+Predecessor: a4a20bed-71e7-441f-9eed-d7e883ec5017-3
+Phase: returned
+Assignment: Execute the exact prepared private launch-codex-775b628.py once for fullCodex natural named lifecycle in the root-prepared clean775 fixture, observe actual process/receipts to settlement, audit all original acceptance criteria, then independently assess closure of the remaining Codex finding and complete current-candidate qualification coverage. Use supplied exact artifacts and no shellprompt reconstruction. Reuse acceptedClaude recovery/other evidence with explicit delta mapping. Preserve old failures/conflictingfixture diagnosis and commit sufficient durable source evidence plus returned record. Details in context.spec.
+Observation:
+  - Managed independent assessor b64c59d3-c5b6-4ea0-a0fe-94b6ecd44052 accepted overall WM-16 qualification for the exact fresh candidate-775b628 Codex lifecycle; the immutable endpoint remains later.
+Execution observations:
+  - Launcher exit 0, run bda18a1d-e652-47a0-b934-518f6d7b4772 receipt 6 fulfilled, checkpoints and commit/status/submit chronology verified, fixture clean, delivered hash 06f74e35c789d824c62ee9f9fbb51e20653221232607316b0e3571b9a13ccab9, and all owned processes settled.
+Decisions:
+  - Retain acdd0bf cache residue, Claude checkpoint retry and observer interruption, stale-runtime-path inspection, and mistaken bare-fixture setup as historical limits; do not integrate, publish, touch Babbie, or claim endpoint fulfillment in this stage.
+Evidence:
+  - docs/evidence/WM-16-qualification-20260919-final-codex.md
+  - docs/evidence/WM-16-qualification-assessment-request-20260919-final.json
+  - /var/lib/orca/.cache/weforge/wm16/qualification-20260919-final-codex-assessment/result.json
+  - /var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/
+Continuation:
+  - continue; commit and verify the returned record, qualification evidence and assessment request; return control for $converge WM-16, then ship under established delivery authority.
+Checkpoint complete: a4a20bed-71e7-441f-9eed-d7e883ec5017-4
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

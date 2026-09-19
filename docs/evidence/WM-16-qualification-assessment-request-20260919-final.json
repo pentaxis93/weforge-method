@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "tier": "specified",
+  "effort": "high",
+  "reason": "The exact current-candidate Codex lifecycle is now complete with persistent launcher, receipt, checkpoint, review, integration and delivery evidence. High depth is required to independently cross-check the new full lifecycle against every original WM-16 criterion, distinguish current evidence from retained failures, and assess clean settlement, provenance, commit ordering and coverage closure as one verdict.",
+  "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+  "brief": "Independently assess whether WM-16 overall qualification is accepted after the exact fresh candidate-775b628 Codex lifecycle. Inspect the fixed launcher metadata/result/raw stream, candidate fixture AGENTS, run status and all six receipt/journal records, returned checkpoints, managed review result, integration and delivery commits, release receipt, source/release hashes, and final clean fixture status. Cross-check the candidate 775b628 source delta and accepted source evidence, then reuse prior valid bare, planning-only, interrupted/continued, README and Claude evidence only with explicit delta mapping. Preserve prior acdd0bf generated-cache residue, the earlier Claude returned-checkpoint retry, the affected Claude self-matching observer interruption, the stale-runtime-path Codex inspection, and the mistaken bare-fixture setup attempt as historical limits; do not rewrite or waive them. Judge every original criterion: prepared-before-effects; exact candidate executable and loaded profiles; literal prompt and requested settings; managed context and role provenance; every delegated review managed; zero checkpoint-format or stale-identity retries in the accepted current lifecycle; stage boundaries and receipt assessment; returned-checkpoint readback followed by scoped commit/status before submit; verified delivery bytes and behavior; useful status/progress; bare inspection; planning-only; caller-only interruption and same-workspace continuation; README fresh-reader coverage; clean settlement; and preservation of historical failures. Inspect critical raw artifacts directly, distinguish source acceptance, current candidate qualification, integration and fixture delivery, and return an accepted or not-accepted verdict with exact evidence, retained limits and any remaining blocking criterion. Do not repair source, alter operator settings, rerun completed cases, integrate Method, touch Babbie, or claim the immutable endpoint fulfilled.",
+  "workspace": "/var/home/core/src/.orca-worktrees/weforge-method/runner",
+  "output_dir": "/var/lib/orca/.cache/weforge/wm16/qualification-20260919-final-codex-assessment",
+  "context_files": [
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/roadmap.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/plans/WM-16.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/evidence/WM-16-source.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/evidence/WM-16-qualification-20260919-acdd0bf.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/evidence/WM-16-qualification-20260919-775b628.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/evidence/WM-16-qualification-20260919-stage.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/docs/delivery.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/methodologies/superpowers/skills/weforge-superpowers/SKILL.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/methodologies/superpowers/skills/weforge-superpowers/references/runtime.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/methodologies/superpowers/skills/weforge-superpowers/references/assessment.md",
+    "/var/lib/orca/.cache/weforge/wm16/coordinator/final-codex-brief.md",
+    "/var/lib/orca/.cache/weforge/wm16/coordinator/launch-codex-775b628.py",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/AGENTS.md",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/metadata.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/process.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/result.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/last-message.md",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/caller.jsonl",
+    "/var/lib/orca/.cache/weforge/wm16/qualification-codex-775b628/caller.stderr",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/bda18a1d-e652-47a0-b934-518f6d7b4772/status.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/bda18a1d-e652-47a0-b934-518f6d7b4772/journal/00000002.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/bda18a1d-e652-47a0-b934-518f6d7b4772/journal/00000004.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/bda18a1d-e652-47a0-b934-518f6d7b4772/journal/00000006.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/.git/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/bda18a1d-e652-47a0-b934-518f6d7b4772/review-dispatch/result.json",
+    "/var/lib/orca/.cache/weforge/wm16/qualified-fixtures/codex-775b628/release/receipt.json"
+  ],
+  "required_skills": [
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/methodologies/superpowers/skills/weforge-superpowers/SKILL.md",
+    "/var/home/core/src/.orca-worktrees/weforge-method/runner/methodologies/superpowers/skills/weforge-superpowers/references/assessment.md"
+  ],
+  "restrictions": {
+    "codex": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    }
+  }
+}

@@ -192,10 +192,46 @@ and invocation identities, the selected stage, route evidence, assignment, conte
 the owning record, the absolute result path, the control socket and
 any pending answers. Read it before acting.
 
-After the returned checkpoint is written **and read back**, submit the result:
+The stage uses the bridge to make managed checkpoints: `prepared` before
+assignment effects, `in-progress` at consequential progress, then `returned`.
+It supplies the current record digest, semantic single-line notes, and phase;
+the bridge preserves the last complete block under history, atomically replaces
+the current block, and reads it back. It detects cooperating-writer stale edits,
+but does not claim to intercept arbitrary shell writes. `submit` remains read-only.
+
+The prepared stage instruction requires this sequence; it is not optional prose
+for the coordinator to infer. Set `INVOCATION_JSON` to the absolute prepared path
+named in that instruction, calculate the digest from the current owning record,
+and use the bridge for each phase. Resolve `BRIDGE` from the installed
+`weforge-superpowers` skill directory named by the stage entry: its real path is
+`.../weforge-superpowers/references/runtime_bridge.py`, not a sibling
+`.../runtime_bridge.py`. Read `python3 "$BRIDGE" checkpoint --help` before the
+first call; it prints the exact phases and strict inline `--notes` schema. For
+example, before any assignment effect:
 
 ```sh
-python3 <this directory>/runtime_bridge.py submit \
+BRIDGE=/absolute/installed/weforge-superpowers/references/runtime_bridge.py
+python3 "$BRIDGE" checkpoint \
+  --invocation "$INVOCATION_JSON" --phase prepared \
+  --expected-sha256 "$RECORD_SHA256" \
+  --notes '{"observation":["record reconciled"],"execution":[],"decisions":[],"evidence":[],"continuation":[]}'
+```
+
+Repeat with `--phase in-progress` when progress becomes consequential and with
+`--phase returned` before returning. `--notes` is one strict object with exactly
+those five keys; every value is an array of semantic, single-line strings.
+Read each generated checkpoint back and refresh the expected digest between
+calls. The runner does not generate these method-owned checkpoint contents for
+the stage.
+
+After the returned checkpoint is written **and read back**, its owning-record
+change is stage-owned work. Make and verify the necessary scoped commits with
+`git status` before submitting, even when code was committed earlier. This is an
+agent responsibility, not an automatic Git commit or a new cleanliness guard.
+Then submit the result:
+
+```sh
+python3 "$BRIDGE" submit \
   --invocation "$INVOCATION_JSON" \
   --disposition continue|await-decision|blocked|fulfilled \
   --reason "…" --next-action "…" \
@@ -257,7 +293,7 @@ record keeps the contract's own vocabulary.
 A configuration problem is always 2 and a checkpoint problem always 3, so an
 inaccessible tool surface is never mistaken for a checkpoint to reconcile.
 
-The bridge never writes the owning record. A refused return leaves the last
+`submit` never writes the owning record. A refused return leaves the last
 complete checkpoint and its linked evidence exactly as the method wrote them;
 reconcile from observed facts rather than from any candidate file. These cannot
 produce a valid result:

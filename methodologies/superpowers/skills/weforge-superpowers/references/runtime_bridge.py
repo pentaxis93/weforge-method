@@ -17,9 +17,10 @@ the write side shut down, one JSON object back), so it is reimplemented here
 rather than imported. The runner must not depend on the method, and the method
 must not depend on the runner's Python packaging.
 
-This bridge never writes the owning record. When a return cannot be emitted the
-last complete checkpoint and its linked evidence stay exactly as the method left
-them, and the failure names what must be reconciled.
+`submit` never writes the owning record. The separate `checkpoint` command is
+the bridge-local, guarded writer for a managed stage: it verifies the live
+invocation, compares the expected record digest twice, atomically replaces the
+one complete current block, and reads the completed replacement back.
 
     runtime_bridge.py verify    --invocation INVOCATION.json
     runtime_bridge.py preflight --invocation INVOCATION.json
@@ -27,6 +28,8 @@ them, and the failure names what must be reconciled.
                                 --disposition continue|await-decision|blocked|fulfilled
                                 --reason TEXT --next-action TEXT
                                 [--checkpoint ID] [--evidence PATH]... [--questions FILE]
+    runtime_bridge.py checkpoint --invocation INVOCATION.json --phase PHASE
+                                --expected-sha256 DIGEST --notes JSON_OBJECT
 
 Exit codes: 0 accepted; 2 invalid input, an unusable prepared invocation, or an
 unsupported configuration (unreadable context, or harness permissions that refuse
@@ -45,6 +48,7 @@ import re
 import socket
 import stat
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -64,10 +68,14 @@ QUESTION_ALIASES = {"question": "text", "why_unsettled": "context",
                     "dependent_work": "blocked_work", "independent_work": "blocked_work",
                     "independent_work_permitted": "blocked_work"}
 REQUIRED = ("protocol_version", "run_id", "invocation_id", "workspace", "body", "record",
-            "control_socket")
+            "control_socket", "assignment")
 TEMPORARY_MARKS = (".next.", ".read.")
 TIMEOUT = 30.0
 MAX_MESSAGE = 16 * 1024 * 1024
+CHECKPOINT_PHASES = ("prepared", "in-progress", "returned")
+NOTE_FIELDS = {"observation": "Observation", "execution": "Execution observations",
+               "decisions": "Decisions", "evidence": "Evidence",
+               "continuation": "Continuation"}
 
 EXIT_OK = 0
 EXIT_INVALID = 2
@@ -140,6 +148,17 @@ def read_invocation(path: str) -> dict:
     answers = document.get("answers", [])
     if not isinstance(answers, list):
         raise BridgeError(EXIT_INVALID, f"the prepared invocation {path} has malformed answers")
+    for index, answer in enumerate(answers):
+        if not isinstance(answer, dict):
+            raise BridgeError(EXIT_INVALID, f"the prepared invocation {path} has malformed answers[{index}]")
+        for name in ("id", "answer", "source"):
+            if not isinstance(answer.get(name), str) or not answer[name].strip():
+                raise BridgeError(EXIT_INVALID, f"the prepared invocation {path} has malformed "
+                                  f"answers[{index}].{name}")
+    assignment = document["assignment"]
+    if not isinstance(assignment, dict) or not isinstance(assignment.get("work"), str) \
+            or not assignment["work"].strip():
+        raise BridgeError(EXIT_INVALID, f"the prepared invocation {path} has malformed assignment.work")
     document["answers"] = answers
     return document
 
@@ -402,6 +421,234 @@ def validate_block(invocation: dict, record: bytes, wanted: str | None) -> str:
     return fields["checkpoint"]
 
 
+# Generated checkpoints -----------------------------------------------------
+
+def _current_bounds(text: str) -> tuple[int, int]:
+    """Return character offsets for exactly one complete current block.
+
+    Offsets are character offsets only while decoding/encoding the same UTF-8
+    text; surrounding bytes (including CRLF and final newline) are therefore
+    retained exactly when the slices are joined again.
+    """
+    # Parse before locating offsets: this makes the replacement boundary obey the
+    # same fence and heading rules as validation.  A literal marker in a fenced
+    # example is content, never a truncation point for history preservation.
+    _fields, _segments, marker, _block = parse_block(text)
+    if marker is None:
+        raise BridgeError(EXIT_CHECKPOINT, "the predecessor block is incomplete or ambiguous (has no "
+                          "matching completion marker); preserve and reconcile it before generating "
+                          "another checkpoint")
+    offset, start, fence = 0, None, None
+    for line in text.splitlines(keepends=True):
+        raw = line.rstrip("\r\n")
+        mark = fence_mark(raw)
+        if fence is not None:
+            if mark is not None and mark[0] == fence[0] and mark[1] >= fence[1] and not mark[2]:
+                fence = None
+            offset += len(line)
+            continue
+        if mark is not None:
+            fence = mark
+        elif raw.strip() == HEADING:
+            start = offset
+            break
+        offset += len(line)
+    if start is None:  # parse_block already gave the more specific diagnostic.
+        raise BridgeError(EXIT_CHECKPOINT, "the owning record must contain exactly one current "
+                          "advance before the bridge can replace it")
+    offset = start + len(text[start:].splitlines(keepends=True)[0])
+    fence = None
+    for line in text[start:].splitlines(keepends=True)[1:]:
+        raw = line.rstrip("\r\n")
+        mark = fence_mark(raw)
+        if fence is not None:
+            if mark is not None and mark[0] == fence[0] and mark[1] >= fence[1] and not mark[2]:
+                fence = None
+        elif mark is not None:
+            fence = mark
+        elif raw.startswith(MARKER):
+            return start, offset + len(line)
+        offset += len(line)
+    raise BridgeError(EXIT_CHECKPOINT, "the current advance is incomplete; preserve and reconcile it "
+                      "before generating another checkpoint")
+
+
+def _notes(raw: str) -> dict:
+    """Read the one strict semantic-notes object accepted by checkpoint.
+
+    Values are rendered only as indented Markdown bullets.  Reject every line
+    separator recognized by Python's Markdown-oriented ``splitlines`` rather
+    than trying to blacklist field labels: literal punctuation is ordinary
+    evidence, while a separator could make it parser structure.
+    """
+    value = loads(raw, "--notes")
+    if not isinstance(value, dict):
+        raise BridgeError(EXIT_INVALID, "--notes must be an object with exactly "
+                          + ", ".join(NOTE_FIELDS))
+    unknown = sorted(set(value) - set(NOTE_FIELDS))
+    missing = sorted(set(NOTE_FIELDS) - set(value))
+    if unknown or missing:
+        details = []
+        if unknown:
+            details.append("unknown field(s): " + ", ".join(unknown))
+        if missing:
+            details.append("missing field(s): " + ", ".join(missing))
+        raise BridgeError(EXIT_INVALID, "--notes must contain exactly the semantic fields; "
+                          + "; ".join(details))
+    result = {}
+    separators = "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+    for name in NOTE_FIELDS:
+        entries = value[name]
+        if not isinstance(entries, list):
+            raise BridgeError(EXIT_INVALID, f"--notes.{name} must be an array of single-line strings")
+        checked = []
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, str) or not entry.strip():
+                raise BridgeError(EXIT_INVALID, f"--notes.{name}[{index}] must be nonempty text")
+            if any(separator in entry for separator in separators):
+                raise BridgeError(EXIT_INVALID, f"--notes.{name}[{index}] must be a single-line string")
+            checked.append(entry)
+        result[name] = checked
+    return result
+
+
+def _next_checkpoint(invocation: dict, text: str) -> str:
+    prefix = re.escape(invocation["invocation_id"])
+    found = [int(value) for value in re.findall(rf"(?m)^Checkpoint:\s*{prefix}-(\d+)\s*$", text)]
+    if len(found) != len(set(found)):
+        raise BridgeError(EXIT_CHECKPOINT, "checkpoint suffix history is ambiguous; reconcile it "
+                          "before writing another checkpoint")
+    return f"{invocation['invocation_id']}-{max(found, default=0) + 1}"
+
+
+def _replace_record(invocation: dict, expected: bytes, replacement: bytes) -> bytes:
+    path = Path(invocation["workspace"], invocation["record"])
+    current = read_record(invocation)
+    if current != expected:
+        raise BridgeError(EXIT_CHECKPOINT, "the owning record changed during checkpoint preparation; "
+                          "reconcile the stale edit without overwriting it")
+    mode = stat.S_IMODE(path.stat().st_mode)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.next.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            os.fchmod(output.fileno(), mode)
+            output.write(replacement)
+            output.flush()
+            os.fsync(output.fileno())
+        # Do this after candidate construction and directly before replacement:
+        # otherwise a cooperating writer in that window could be overwritten.
+        if read_record(invocation) != expected:
+            raise BridgeError(EXIT_CHECKPOINT, "the owning record changed during checkpoint preparation; "
+                              "reconcile the stale edit without overwriting it")
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return read_record(invocation)
+
+
+def _managed_stage_context(path: str, action: str) -> None:
+    """Reject ambient runtime identity unless it is the owning stage's identity."""
+    role = os.environ.get("WEFORGE_ROLE")
+    inherited = os.environ.get("WEFORGE_INVOCATION")
+    if role == "worker":
+        raise BridgeError(EXIT_INVALID, f"a managed worker cannot {action} a runtime "
+                          + ("checkpoint" if action == "write" else "result"))
+    if inherited and role != "stage":
+        raise BridgeError(EXIT_INVALID, "WEFORGE_INVOCATION requires WEFORGE_ROLE=stage; remove "
+                          "role-less inherited runtime context and retry from the owning coordinator")
+    if role not in (None, "stage"):
+        raise BridgeError(EXIT_INVALID, "WEFORGE_ROLE must be stage when runtime context is present")
+    if role == "stage" and (not inherited or not os.path.isabs(inherited)
+                            or os.path.realpath(inherited) != os.path.realpath(path)):
+        raise BridgeError(EXIT_INVALID, f"the {action} invocation conflicts with the runner-provided "
+                          "stage context")
+
+
+def command_checkpoint(args) -> int:
+    """Generate a strict managed checkpoint and atomically replace only its block."""
+    _managed_stage_context(args.invocation, "write")
+    invocation = read_invocation(args.invocation)
+    if args.phase not in CHECKPOINT_PHASES:
+        raise BridgeError(EXIT_INVALID, "--phase must be one of " + ", ".join(CHECKPOINT_PHASES))
+    if not re.fullmatch(r"[0-9a-f]{64}", args.expected_sha256):
+        raise BridgeError(EXIT_INVALID, "--expected-sha256 must be a lowercase SHA-256 digest")
+    verify(invocation)
+    expected = read_record(invocation)
+    if hashlib.sha256(expected).hexdigest() != args.expected_sha256:
+        raise BridgeError(EXIT_CHECKPOINT, "the expected record digest is stale; re-read and "
+                          "reconcile before checkpoint replacement")
+    try:
+        text = expected.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BridgeError(EXIT_CHECKPOINT, f"the owning record is not UTF-8: {exc}") from None
+    try:
+        start, end = _current_bounds(text)
+        fields, _segments, marker, _block = parse_block(text)
+    except BridgeError as exc:
+        if f"no '{HEADING}' block" not in str(exc):
+            raise
+        start = end = None
+        fields, marker = {}, None
+    if start is not None:
+        required = ("invocation", "checkpoint", "predecessor", "phase", "assignment")
+        missing = [name for name in required if not fields.get(name)]
+        if marker != fields.get("checkpoint") or missing or fields.get("phase") not in CHECKPOINT_PHASES:
+            detail = ("missing required field(s): " + ", ".join(missing)) if missing else \
+                "has no matching completion marker or supported phase"
+            raise BridgeError(EXIT_CHECKPOINT, "the predecessor block is incomplete or ambiguous (" +
+                              detail + "); preserve and reconcile it before generating another checkpoint")
+        if "run" in fields and not fields["run"].strip():
+            raise BridgeError(EXIT_CHECKPOINT, "the predecessor block has an empty run identity; preserve "
+                              "and reconcile it before generating another checkpoint")
+    notes = _notes(args.notes)
+    checkpoint = _next_checkpoint(invocation, text)
+    assignment = invocation["assignment"]["work"]
+    if "\n" in assignment or "\r" in assignment:
+        raise BridgeError(EXIT_INVALID, "the prepared assignment must be single-line text")
+    lines = [HEADING, f"Invocation: {invocation['invocation_id']}", f"Run: {invocation['run_id']}",
+             f"Checkpoint: {checkpoint}", f"Predecessor: {fields.get('checkpoint', 'none')}",
+             f"Phase: {args.phase}", f"Assignment: {assignment}"]
+    for key, label in NOTE_FIELDS.items():
+        values = notes[key] or (["none recorded"] if key != "continuation" else ["continue under the assignment"])
+        lines.append(f"{label}:")
+        lines.extend(f"  - {value}" for value in values)
+    lines.append(f"{MARKER} {checkpoint}")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    current = newline.join(lines) + newline
+    if start is None:
+        replacement = (current + newline + text).encode("utf-8")
+    else:
+        old = text[start:end].rstrip("\r\n")
+        history = "### Advance history" + newline + "#### Previous complete advance" + newline
+        history += old.replace(HEADING + newline, "", 1) + newline + newline
+        replacement = (text[:start] + history + current + text[end:]).encode("utf-8")
+    # Refuse malformed generated structure before touching the authoritative path.
+    candidate, _segments, candidate_marker, _block = parse_block(replacement.decode("utf-8"))
+    required = ("invocation", "run", "checkpoint", "predecessor", "phase", "assignment")
+    if (candidate_marker != checkpoint or candidate.get("checkpoint") != checkpoint
+            or candidate.get("phase") != args.phase
+            or any(not candidate.get(name) for name in required)):
+        raise BridgeError(EXIT_CHECKPOINT, "the generated checkpoint candidate is incomplete or ambiguous")
+    readback = _replace_record(invocation, expected, replacement)
+    if readback != replacement:
+        raise BridgeError(EXIT_CHECKPOINT, "the authoritative record differs from the generated checkpoint "
+                          "candidate after replacement; preserve and reconcile the external edit")
+    readback_text = readback.decode("utf-8")
+    checked, _segments, read_marker, _block = parse_block(readback_text)
+    if read_marker != checkpoint or checked.get("checkpoint") != checkpoint or checked.get("phase") != args.phase:
+        raise BridgeError(EXIT_CHECKPOINT, "the replacement did not read back as the generated checkpoint")
+    json.dump({"bridge": "checkpoint", "checkpoint": checkpoint, "phase": args.phase,
+               "record": invocation["record"], "sha256": hashlib.sha256(readback).hexdigest()}, sys.stdout)
+    sys.stdout.write("\n")
+    return EXIT_OK
+
+
 def validate_question(value, where: str) -> dict:
     """Refuse a saved question locally, naming the offending field.
 
@@ -589,6 +836,7 @@ def command_preflight(args) -> int:
 
 
 def command_submit(args) -> int:
+    _managed_stage_context(args.invocation, "submit")
     invocation = read_invocation(args.invocation)
     if args.disposition not in DISPOSITIONS:
         raise BridgeError(EXIT_INVALID,
@@ -642,12 +890,35 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--checkpoint")
     submit.add_argument("--evidence", action="append", default=[])
     submit.add_argument("--questions")
+    note_fields = ", ".join(NOTE_FIELDS)
+    note_example = json.dumps({name: [f"{name} note"] for name in NOTE_FIELDS},
+                              separators=(",", ":"))
+    checkpoint = commands.add_parser(
+        "checkpoint",
+        description="Generate and read back one guarded managed-stage checkpoint.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=("Use phases in order: prepared, optional in-progress at consequential progress, "
+                "then returned.\n"
+                "--notes is inline JSON with exactly these keys: " + note_fields + ".\n"
+                "Every value is an array of nonempty, single-line strings. Example:\n  "
+                + note_example),
+    )
+    checkpoint.add_argument("--invocation", required=True,
+                            help="absolute prepared invocation.json path")
+    checkpoint.add_argument("--phase", required=True, choices=CHECKPOINT_PHASES,
+                            help="checkpoint phase; use prepared, optional in-progress at consequential "
+                                 "progress, then returned")
+    checkpoint.add_argument("--expected-sha256", required=True,
+                            help="current owning-record SHA-256 (64 lowercase hexadecimal digits)")
+    checkpoint.add_argument("--notes", required=True,
+                            help="inline JSON object with exactly: " + note_fields)
     return parser
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    handlers = {"verify": command_verify, "preflight": command_preflight, "submit": command_submit}
+    handlers = {"verify": command_verify, "preflight": command_preflight, "submit": command_submit,
+                "checkpoint": command_checkpoint}
     try:
         return handlers[args.command](args)
     except BridgeError as exc:

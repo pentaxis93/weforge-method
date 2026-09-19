@@ -130,7 +130,21 @@ or from integration to shipping, unless this supplied stage explicitly includes
 that work. Return control to the invoking coordinator when the stage is complete:
 submit `continue` if the overall endpoint remains unfinished. Only use `fulfilled`
 when the run endpoint itself is verified within the supplied stage. Never select
-or launch the next stage yourself."""
+or launch the next stage yourself.
+
+Use the method skill's `runtime_bridge.py checkpoint` command with this prepared
+invocation and the current record SHA-256: write `prepared` before assignment
+effects, `in-progress` whenever progress becomes consequential, and `returned`
+before result submission. Before the first checkpoint, read the installed
+`weforge-superpowers/references/runtime.md` and run the installed
+`weforge-superpowers/references/runtime_bridge.py checkpoint --help`; do not
+guess its note format. `--notes` is inline JSON with exactly `observation`,
+`execution`, `decisions`, `evidence`, and `continuation`, each an array of
+single-line strings. Read each generated checkpoint back. After the returned
+checkpoint is read back, its owning-record change is stage-owned work: make and
+verify the necessary scoped commits with `git status` before submission, even
+when code was committed earlier. Then use
+`runtime_bridge.py submit`."""
 
 
 def resolve_installed_skill(plugin: str, skill: str) -> str:
@@ -324,7 +338,10 @@ class CodexAdapter:
             path=Path(invocation.invocation_dir) / INVOCATION_FILE))
         sections.append(data["entry"]["text"])  # the supplied entry text, unchanged
         return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
-                          cwd=invocation.workspace, env=dict(os.environ))
+                          cwd=invocation.workspace,
+                          env=dict(os.environ, WEFORGE_INVOCATION=str(Path(invocation.invocation_dir) /
+                                                                       INVOCATION_FILE),
+                                   WEFORGE_ROLE="stage"))
 
     def prepare_worker(self, execution: Mapping, workspace: str, brief: str,
                        context_files, required_skills, output_dir: str) -> LaunchSpec:
@@ -340,8 +357,13 @@ class CodexAdapter:
         sections += [f"Read this context file before acting: {path}" for path in context_files]
         sections += [SKILL_INSTRUCTION.format(path=path) for path in required_skills]
         sections += ["Supplied task (preserved unchanged):", brief]
+        env = dict(os.environ)
+        env.pop("WEFORGE_INVOCATION", None)
+        # A standalone worker is still a worker: it has no inherited stage
+        # invocation, but it must not acquire run-control or bridge authority.
+        env["WEFORGE_ROLE"] = "worker"
         return LaunchSpec(argv=tuple(argv), stdin_bytes=("\n\n".join(sections) + "\n").encode(),
-                          cwd=workspace, env=dict(os.environ))
+                          cwd=workspace, env=env)
 
     def worker_response(self, events: bytes, output_dir: str) -> str:
         """Read Codex's final response artifact; events never substitute for it."""

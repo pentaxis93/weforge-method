@@ -85,13 +85,15 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
    for continuation write just the newly selected stage. Execute one call:
 
    ```sh
-   weforge-run start --request "$request_file"
+   weforge-run start --request "$request_file" --progress
    # Later stages within the same run:
    weforge-run resume --workspace "$workspace" --body "$body" --run "$run" \
-     --stage "$stage_file"
+     --stage "$stage_file" --progress
    ```
 
-6. Wait for the selected stage's durable receipt before assessing completion.
+6. `--progress` is opt-in, writes only concise status/log observations to stderr,
+   and never changes supervision; stdout remains one final JSON result. Wait for
+   the selected stage's durable receipt before assessing completion.
    A background tool launch, progress log, commit or delivery artifact is not a
    returned stage. Keep the coordinating turn active while that stage is running;
    do not report completion from partial evidence or cancel its background task.

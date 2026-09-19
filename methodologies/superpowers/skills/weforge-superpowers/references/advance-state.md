@@ -87,7 +87,12 @@ An explicit objective advance creates a fresh invocation ID, for example
 Under a supplied runtime the runner issues the run and invocation IDs instead:
 adopt them verbatim and name them in the block as
 [runtime coordination](runtime.md#the-current-advance-block-in-runtime-mode)
-describes.
+describes. In a managed stage, only the bridge writes or replaces the managed
+`### Current advance` block. Supply its phase and evidence through bridge notes;
+do not append, copy, or hand-write a second managed block. Standalone advances
+still use the manual replacement procedure below. Semantic record updates such as
+a unit summary or ordinary evidence section remain outside the bridge-generated
+block and are reconciled before the next bridge checkpoint.
 IDs associate artifacts, not authenticated participants. An advance whose only
 effect is its returned checkpoint may write it directly after read-only
 inspection; replacement temporaries are part of that checkpoint write.

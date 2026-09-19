@@ -230,9 +230,26 @@ Where the installed runtime participates, use `/weforge-run` in Claude Code or
 `$weforge-run` in Codex to prepare, start, inspect, answer, resume or stop a run.
 A bare invocation discovers the checkout's recorded context, reports its current
 state and gives one available next action. This caller interface composes the
-existing runtime; it does not perform methodology work or grant coordinator
-authority. The objective and direct-practice interfaces above remain the managed
-coordinator entry points.
+existing runtime. The invoking session remains the coordinator: it selects one
+practice, constructs the stage instruction from the record, plan, assignment,
+exclusions and return condition, and assesses the returned receipt before any
+new selection. A stage does the supplied practice only; workers report to that
+stage and cannot control the run. The objective and direct-practice interfaces
+above remain available alongside this managed coordinator entry point.
+
+New named runs default to verified shipping unless the caller states a narrower
+endpoint. For example, `$weforge-run HELP-1; endpoint: verified implementation;
+no publication` (or the Claude equivalent) leaves integration and delivery for a
+later selection. A fresh session in the same workspace may continue a returned
+`continue` result by naming the unit again. A stopped run never implies resume:
+the caller must explicitly request it. Supply saved answers by their recorded ID;
+running, unsettled or ownership-barred state calls for inspection/waiting, a
+failed receipt calls for effect inspection and a concrete recovery, and a
+fulfilled endpoint has no next stage. Optional `--progress` gives stderr-only
+observations; a checkpoint, log or recorded activity is not evidence that a
+process is live. See the agent-facing [Run skill](skills/weforge-run/SKILL.md)
+and the [runtime JSON reference](skills/weforge-superpowers/references/runtime.md)
+for the implementation boundary; users do not author those JSON payloads.
 
 Sequential use is arranged by the caller. Inspect the record, relevant Git changes
 and available status of known handles; observed conflicts stop affected writes.

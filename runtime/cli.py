@@ -16,6 +16,7 @@ import contextlib
 import os
 from pathlib import Path
 import sys
+import time
 from typing import Mapping, Sequence
 
 from harnesses.claude import lifecycle as claude_lifecycle
@@ -78,11 +79,13 @@ def build_parser() -> argparse.ArgumentParser:
     dispatch.add_argument("--invocation", metavar="INVOCATION.json")
     start = commands.add_parser("start", help="start a version-2 run and supplied first stage")
     start.add_argument("--request", required=True, metavar="REQUEST.json")
+    start.add_argument("--progress", action="store_true", help="write safe status observations to stderr")
     resume = commands.add_parser("resume", help="execute a newly selected stage of an existing run")
     _identity(resume, run_required=True)
     resume.add_argument("--answers", metavar="ANSWERS.json")
     resume.add_argument("--execution", metavar="EXECUTION.json")
     resume.add_argument("--stage", metavar="STAGE.json")
+    resume.add_argument("--progress", action="store_true", help="write safe status observations to stderr")
     discover = commands.add_parser("discover", help="discover runs by authoritative record")
     discover.add_argument("--workspace", required=True)
     discover.add_argument("--record", required=True)
@@ -131,7 +134,12 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
         args = build_parser().parse_args(argv)
     except UsageError as exc:
         emit(outcome(None, "invalid-input", str(exc),
-                     "Correct the arguments; run weforge-run --help for usage"))
+                     "For named coordination use $weforge-run UNIT (Codex) or /weforge-run UNIT "
+                     "(Claude); use weforge-run --help only for prepared runtime commands"))
+        return EXIT_INVALID
+    if os.environ.get("WEFORGE_ROLE") == "worker" and args.command in ("start", "resume", "stop", "worker"):
+        emit(outcome(args.command, "invalid-input", "a managed worker cannot control a runtime run",
+                     "Report to the caller; only its owning stage may control this run"))
         return EXIT_INVALID
     if args.command == "discover":
         return _discover(args, program)
@@ -155,26 +163,24 @@ def main(argv: Sequence[str] | None = None, *, program: str = "weforge-run",
     if args.command == "dispatch":
         from . import dispatch as routing_dispatch
         invocation = None
-        if args.invocation is not None:
-            try:
-                invocation, _body, _run = _invocation_context(args.invocation)
-            except Failure as exc:
-                emit(routing_dispatch.envelope(
-                    exc.result, str(exc), exc.next_action,
-                    execution=routing_dispatch._empty_execution("managed")))
-                return exc.code
-            except state.CorruptRecord as exc:
-                emit(routing_dispatch.envelope(
-                    "unreadable-state", str(exc),
-                    "Preserve the operational directory for diagnosis; no runner command repairs "
-                    "committed records", execution=routing_dispatch._empty_execution("managed")))
-                return EXIT_UNRESOLVED
-            except state.StateError as exc:
-                emit(routing_dispatch.envelope(
-                    "unreadable-state", str(exc),
-                    "Check and preserve the operational path named in the reason",
-                    execution=routing_dispatch._empty_execution("managed")))
-                return EXIT_UNRESOLVED
+        try:
+            invocation = dispatch_context(args.invocation)
+        except Failure as exc:
+            emit(routing_dispatch.envelope(
+                exc.result, str(exc), exc.next_action,
+                execution=routing_dispatch._empty_execution("managed")))
+            return exc.code
+        except state.CorruptRecord as exc:
+            emit(routing_dispatch.envelope(
+                "unreadable-state", str(exc),
+                "Preserve the operational directory for diagnosis; no runner command repairs "
+                "committed records", execution=routing_dispatch._empty_execution("managed")))
+            return EXIT_UNRESOLVED
+        except state.StateError as exc:
+            emit(routing_dispatch.envelope(
+                "unreadable-state", str(exc), "Check and preserve the operational path named in the reason",
+                execution=routing_dispatch._empty_execution("managed")))
+            return EXIT_UNRESOLVED
         code, document = routing_dispatch.dispatch_file(
             args.request, adapters, invocation=invocation, launch=_worker_launch_request)
         emit(document)
@@ -291,8 +297,39 @@ def _owned(body: state.Body, program: str):
         lock.release()
 
 
+def _progress(run: state.Run, message: str) -> None:
+    """Best-effort progress never participates in supervision or JSON output."""
+    try:
+        sys.stderr.write(f"weforge-run: {message}; logs: {run.dir}\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def _progress_observation(run: state.Run, command: str, started: float) -> None:
+    """Emit one read-only detached-wait observation, never changing run control."""
+    try:
+        status = state.read_status(run)
+        state_name = status["execution_status"] if status else "unavailable"
+    except Exception:
+        state_name = "unreadable"
+    route = "unavailable"
+    try:
+        reservations = [entry for entry in state.read_journal(run)
+                        if entry.get("type") == "reservation"]
+        if reservations:
+            invocation = state.read_invocation(run, reservations[-1]["invocation_id"])
+            if invocation is not None:
+                selected = invocation.data()["route"]
+                route = f"{selected['tier']}/{selected['effort']}"
+    except Exception:
+        pass
+    _progress(run, f"{command} waiting; route: {route}; status: {state_name}; "
+                   f"elapsed: {time.monotonic() - started:.1f}s")
+
+
 def _launch(command: str, body: state.Body, run: state.Run, adapter, program: str, hooks,
-            lock: ownership.PermanentLock, exit_boundary: bool, request=None) -> int:
+            lock: ownership.PermanentLock, exit_boundary: bool, request=None, progress=False) -> int:
     """Detach the supervisor and emit its result, owning SIGINT for that whole lifetime."""
     def work():
         segment = supervisor.Segment(body=body, run=run, adapter=adapter, command=command,
@@ -302,9 +339,14 @@ def _launch(command: str, body: state.Body, run: state.Run, adapter, program: st
             segment.model = request.data()["execution"]["model"]
         return segment.execute()
     hooks = hooks or {}
+    started = time.monotonic()
+    if progress:
+        _progress(run, f"{command} stage prepared; waiting for the supervisor")
     with supervisor.InterruptScope(retain=exit_boundary) as interrupts:
         code, doc = supervisor.detach(run, lock, work, command=command, program=program,
-                                      interrupts=interrupts, hooks=hooks)
+                                      interrupts=interrupts, hooks=hooks,
+                                      progress=(lambda: _progress_observation(run, command, started))
+                                      if progress else None)
         if doc is None:
             try:
                 status = state.read_status(run)
@@ -319,6 +361,8 @@ def _launch(command: str, body: state.Body, run: state.Run, adapter, program: st
             code = EXIT_UNRESOLVED
         if "before_emit" in hooks:
             hooks["before_emit"](doc)
+        if progress:
+            _progress(run, f"recorded status {doc.get('execution_status', doc.get('outcome'))}")
         emit(doc)
         return code
 
@@ -362,7 +406,8 @@ def _start(args, program: str, adapters: Mapping, hooks, exit_boundary: bool) ->
             pending_answers = state.read_pending_answers(state.Run(body, current))
             if pending_answers:
                 state.write_pending_answers(run, pending_answers)
-        return _launch("start", body, run, adapter, program, hooks, lock, exit_boundary, request)
+        return _launch("start", body, run, adapter, program, hooks, lock, exit_boundary, request,
+                       progress=args.progress)
 
 
 def _resume(args, program: str, adapters: Mapping, hooks, exit_boundary: bool) -> int:
@@ -400,7 +445,8 @@ def _resume(args, program: str, adapters: Mapping, hooks, exit_boundary: bool) -
         elif report["questions"] and not report["pending_answers"]:
             raise invalid("Saved decisions need answers", "Supply --answers ANSWERS.json by saved question ID")
         ownership.clear_stop(run)
-        return _launch("resume", body, run, adapter, program, hooks, lock, exit_boundary, request)
+        return _launch("resume", body, run, adapter, program, hooks, lock, exit_boundary, request,
+                       progress=args.progress)
 
 
 # stop ----------------------------------------------------------------------
@@ -471,6 +517,15 @@ def _invocation_context(path: str):
         raise invalid("the invocation file is not a prepared invocation recorded for this body",
                       "Pass the prepared invocation file of the active invocation")
     return invocation, body, run
+
+
+def dispatch_context(explicit: str | None):
+    """Use dispatch's resolver so API and CLI share the same ownership boundary."""
+    from . import dispatch as routing_dispatch
+    try:
+        return routing_dispatch.resolve_invocation_context(explicit)
+    except routing_dispatch.DispatchInput as exc:
+        raise invalid(str(exc), "Remove stale runtime context and retry from the owning coordinator") from None
 
 
 def _no_response(invocation_id: str, action: str, exc: Exception, detail: str) -> Failure:
@@ -761,8 +816,12 @@ def inspect_body(checkout: protocol.Checkout, body_id: str, run_id: str | None,
         if disposition == "await-decision":
             report["questions"] = last["result"]["questions"]
         return report
+    reason = status["reason"]
+    if status["execution_status"] == "running":
+        reason = ("Recorded execution status is running: " + reason + ". Inspection reads durable "
+                  "records and does not verify a live supervisor.")
     report.update(execution_status=status["execution_status"], disposition=status["disposition"],
-                  stopping_reason=status["stopping_reason"], reason=status["reason"],
+                  stopping_reason=status["stopping_reason"], reason=reason,
                   next_action=status["next_action"],
                   next_command=state.next_command(program, run, status, spent=spent))
     if (status["execution_status"] == "ownership-blocked" and not report["barriers"]

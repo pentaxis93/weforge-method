@@ -257,6 +257,26 @@ def inspect_run(run, program="weforge-run"):
     state_name = "stopped" if stop else status["execution_status"]
     if not unsettled and not barriers and last and state_name in ("running", "ownership-blocked"):
         state_name = "returned" if last["outcome"] == "returned" else "failed"
+    if state_name in ("running", "ownership-blocked") or unsettled or barriers:
+        next_action = "Inspect the retained logs and wait for settlement; recorded activity does not prove process liveness"
+        next_command = None
+    elif state_name == "stopped":
+        next_action = "This run is stopped; explicit resume with a newly selected stage is required"
+    elif last and last["outcome"] != "returned":
+        next_action = "Inspect effects and retained logs, then prepare one concrete recovery stage"
+    elif last and last["disposition"] == "await-decision":
+        next_action = "Answer the saved question(s), then select and supply the next concrete stage"
+    elif last and last["disposition"] == "continue":
+        next_action = "Assess this receipt and select the next concrete stage within the endpoint"
+    elif last and last["disposition"] == "fulfilled":
+        next_action = "The endpoint is fulfilled; inspect its retained evidence; no next stage is selected"
+        next_command = None
+    else:
+        next_action = "Inspect evidence and select the next concrete stage within the run endpoint"
+    reason = last["reason"] if last and state_name != status["execution_status"] else status["reason"]
+    if state_name == "running":
+        reason = ("Recorded execution status is running: " + reason + ". Inspection reads committed "
+                  "records and does not verify a live supervisor.")
     return {"schema_version": 2, "command": "inspect", "outcome": state_name,
             "workspace": run.body.workspace, "body": run.body.body, "record": run.body.record,
             "run_id": run.run_id, "contract": {k: state.read_request(run)[k] for k in ("unit", "authority")},
@@ -264,9 +284,8 @@ def inspect_run(run, program="weforge-run"):
             "checkpoint": last["checkpoint"] if last else None, "receipt": last,
             "stage_basis": basis(run.body, run.run_id), "stop_requested": stop,
             "questions": questions, "pending_answers": pending, "barriers": barriers,
-            "unsettled_attempts": unsettled, "next_command": next_command,
-            "reason": last["reason"] if last and state_name != status["execution_status"] else status["reason"],
-            "next_action": last["next_action"] if last and last["disposition"] == "fulfilled" else "Inspect evidence and select the next concrete stage within the run endpoint",
+            "unsettled_attempts": unsettled, "next_command": next_command, "reason": reason,
+            "next_action": next_action,
             "observation": "Committed records only; inspection does not probe supervisor or process liveness"}
 
 

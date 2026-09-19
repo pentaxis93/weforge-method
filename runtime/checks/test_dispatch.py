@@ -179,6 +179,15 @@ def stat_mode(path):
 
 class DispatchCase(unittest.TestCase):
     def setUp(self):
+        # These are standalone-dispatch fixtures, not children of the outer
+        # managed test stage.  Isolate its ambient ownership without changing
+        # the runtime's real refusal guards.
+        environment = dict(os.environ)
+        environment.pop("WEFORGE_INVOCATION", None)
+        environment.pop("WEFORGE_ROLE", None)
+        self.runtime_env = mock.patch.dict(os.environ, environment, clear=True)
+        self.runtime_env.start()
+        self.addCleanup(self.runtime_env.stop)
         self.tmp = Path(os.path.realpath(tempfile.mkdtemp(prefix="weforge dispatch ")))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.workspace = self.tmp / "work space"
@@ -392,6 +401,26 @@ class MissionRoutingRegressionTests(unittest.TestCase):
 class RequestValidationTests(DispatchCase):
     def assertInvalid(self, changes, pattern=None):
         self.assert_dispatch_invalid(changes, pattern)
+
+    def test_direct_dispatch_api_refuses_worker_or_invalid_inherited_context(self):
+        request = self.tmp / "direct-context.json"
+        request.write_text(json.dumps(self.request_doc()))
+        for environment, pattern in (
+                ({"WEFORGE_ROLE": "worker", "WEFORGE_ROUTING_CONFIG": str(self.config)}, "worker"),
+                ({"WEFORGE_ROLE": "stage", "WEFORGE_INVOCATION": "relative.json",
+                  "WEFORGE_ROUTING_CONFIG": str(self.config)}, "absolute"),
+                ({"WEFORGE_INVOCATION": "/tmp/missing.json", "WEFORGE_ROUTING_CONFIG": str(self.config)},
+                 "WEFORGE_ROLE")):
+            with self.subTest(environment=environment):
+                code, document = dispatch.dispatch_file(str(request), {"codex": ProcessAdapter({})},
+                                                        environ=environment)
+                self.assertEqual((code, document["status"]), (2, "invalid-input"), document)
+                self.assertRegex(document["reason"], pattern)
+        code, document = dispatch.dispatch_file(
+            str(request), {"codex": ProcessAdapter({})}, invocation=object(),
+            environ={"WEFORGE_ROLE": "worker", "WEFORGE_ROUTING_CONFIG": str(self.config)})
+        self.assertEqual((code, document["status"]), (2, "invalid-input"), document)
+        self.assertRegex(document["reason"], "worker")
 
     def test_stale_digest_requires_a_new_menu_and_classification(self):
         self.assertInvalid({"config_sha256": "0" * 64}, "reread the menu|changed")

@@ -1016,6 +1016,11 @@ class Segment:
         wake = threading.Event()
         with self.serial:
             attempt = self._active(invocation_id)
+            # A managed worker is never a nested stage, even when an adapter or
+            # caller supplied stale ambient values during its environment merge.
+            env["WEFORGE_INVOCATION"] = str(Path(attempt.invocation.invocation_dir,
+                                                 protocol.INVOCATION_FILE))
+            env["WEFORGE_ROLE"] = "worker"
             with ownership.control_lock(self.run).acquire(CONTROL_WAIT):
                 if self._stop_requested():
                     raise Refused("rejected", "a stop was requested; no managed worker may be "
@@ -1124,7 +1129,8 @@ class InterruptScope:
 def detach(run: state.Run, lock: ownership.PermanentLock,
            work: Callable[[], tuple[int, dict]], *, command: str = "start",
            program: str = "weforge-run", interrupts: InterruptScope | None = None,
-           hooks: Mapping[str, Callable] | None = None) -> tuple[int, dict | None]:
+           hooks: Mapping[str, Callable] | None = None,
+           progress: Callable[[], None] | None = None) -> tuple[int, dict | None]:
     """Run `work` in a detached supervisor that inherits `lock`; wait for its outcome.
 
     The supervisor is reparented through a short-lived intermediary and starts
@@ -1181,7 +1187,28 @@ def detach(run: state.Run, lock: ownership.PermanentLock,
             signal.pthread_sigmask(signal.SIG_SETMASK, mask)
         os.waitpid(pid, 0)  # only the short-lived intermediary, never the stage
         with os.fdopen(read, "rb") as stream:
-            data = scope.wait(stream.read)
+            if progress is None:
+                data = scope.wait(stream.read)
+            else:
+                def wait_with_progress():
+                    chunks = []
+                    with selectors.DefaultSelector() as selector:
+                        selector.register(stream, selectors.EVENT_READ)
+                        while True:
+                            ready = selector.select(timeout=1.0)
+                            if not ready:
+                                # A progress sink is observational only.  It cannot
+                                # alter the detached supervisor or its ownership.
+                                try:
+                                    progress()
+                                except Exception:
+                                    pass
+                                continue
+                            chunk = os.read(stream.fileno(), 65536)
+                            if not chunk:
+                                return b"".join(chunks)
+                            chunks.append(chunk)
+                data = scope.wait(wait_with_progress)
         if data is INTERRUPTED:
             return EXIT_UNRESOLVED, _detached_outcome(run, command, program)
     if not data:

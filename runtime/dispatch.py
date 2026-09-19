@@ -72,6 +72,53 @@ def _fail(message: str):
     raise DispatchInput(message)
 
 
+def resolve_invocation_context(explicit: str | None = None,
+                               environ: Mapping[str, str] | None = None):
+    """Resolve the one live stage context shared by the CLI and dispatch API.
+
+    No ambient identity is treated as standalone.  Any partial, worker, stale,
+    or conflicting identity is an error instead: silently dropping it would let
+    a worker escape the owning supervisor.
+    """
+    env = os.environ if environ is None else environ
+    role = env.get("WEFORGE_ROLE")
+    inherited = env.get("WEFORGE_INVOCATION")
+    if role == "worker":
+        _fail("a managed worker cannot dispatch or control a runtime invocation")
+    if inherited and role != "stage":
+        _fail("WEFORGE_INVOCATION requires WEFORGE_ROLE=stage; role-less inherited context "
+              "cannot control a run")
+    if role not in (None, "stage"):
+        _fail("WEFORGE_ROLE must be stage or worker when runtime context is present")
+    if role == "stage" and not inherited:
+        _fail("a stage context has no WEFORGE_INVOCATION")
+    if inherited and not os.path.isabs(inherited):
+        _fail("WEFORGE_INVOCATION must be an absolute prepared-invocation path")
+    if explicit is not None and (not isinstance(explicit, str) or not explicit):
+        _fail("--invocation must be a nonempty absolute prepared-invocation path")
+    if explicit and not os.path.isabs(explicit):
+        _fail("--invocation must be an absolute prepared-invocation path")
+    if explicit and inherited and os.path.realpath(explicit) != os.path.realpath(inherited):
+        _fail("--invocation conflicts with inherited WEFORGE_INVOCATION")
+    path = explicit or inherited
+    if path is None:
+        return None
+    try:
+        invocation = protocol.parse_invocation(_read(path, "--invocation"))
+        checkout = state.discover_checkout(invocation.workspace)
+        body = state.lookup_body(checkout, invocation.body)
+        if (body is None or body.record != invocation.record
+                or body.dir != invocation.data()["operational_dir"]):
+            _fail("the invocation does not belong to a registered body of its checkout")
+        run = state.Run(body, invocation.run_id)
+        stored = state.read_invocation(run, invocation.invocation_id)
+        if stored is None or stored.document != invocation.document:
+            _fail("the invocation file is not a prepared invocation recorded for this body")
+    except (protocol.ProtocolError, state.StateError) as exc:
+        _fail(str(exc))
+    return invocation
+
+
 def _read(path: str, what: str) -> bytes:
     try:
         with open(path, "rb") as handle:
@@ -806,8 +853,17 @@ def managed(menu: Menu, request: Mapping, adapter, execution: Mapping, route: Ma
 
 def dispatch_file(path: str, adapters: Mapping, invocation=None, launch=None,
                   environ: Mapping[str, str] | None = None) -> tuple[int, dict]:
-    mode = "managed" if invocation is not None else "standalone"
     try:
+        if invocation is None:
+            invocation = resolve_invocation_context(environ=environ)
+        else:
+            # Direct API callers must obey the same ambient stage/worker
+            # boundary as the CLI.  In particular, an explicit object cannot
+            # let a worker smuggle its owner's invocation into managed dispatch.
+            ambient = resolve_invocation_context(environ=environ)
+            if ambient is not None and ambient.document != invocation.document:
+                _fail("the supplied invocation conflicts with inherited WEFORGE_INVOCATION")
+        mode = "managed" if invocation is not None else "standalone"
         request = read_request(path)
         menu = read_menu(environ)
         selection = {name: request[name] for name in SELECTION_FIELDS}
@@ -825,8 +881,9 @@ def dispatch_file(path: str, adapters: Mapping, invocation=None, launch=None,
         if adapter is None:
             _fail(f"no {execution['backend']} adapter is installed")
     except (DispatchInput, protocol.ProtocolError) as exc:
+        mode = "managed" if invocation is not None else "standalone"
         empty = _empty_execution(mode)
-        if invocation is not None:
+        if invocation is not None and hasattr(invocation, "run_id") and hasattr(invocation, "invocation_id"):
             empty.update(run_id=invocation.run_id, invocation_id=invocation.invocation_id)
         return 2, envelope("invalid-input", str(exc),
                            "Correct the request/configuration; reread the menu before classifying",

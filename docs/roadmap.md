@@ -203,7 +203,8 @@ Evidence: plans/WM-12.md; ../methodologies/superpowers/checks/evidence/wm12/READ
   ../methodologies/superpowers/references/verification.md; commits b9d1799..3b0b28e
 Checkpoint complete: wm12-20260918T064953Z-f3f6-08
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Run: 2052d201-78c0-416a-8725-c4e084bece54
 Invocation: 08a7b32e-efc1-43e5-b8ce-cfb074085509
 Checkpoint: 08a7b32e-efc1-43e5-b8ce-cfb074085509-01
@@ -234,6 +235,25 @@ Evidence: /var/tmp/wm16-coordinator-HSTyth/accepted-plan.md;
   /var/lib/orca/.superpowers/diagnosing-superpowers/f6ec0636-eb59-4fad-9505-a8af66dea21c/report.md;
   /var/tmp/wf-trial-n_yjig86/assessment.md
 Checkpoint complete: 08a7b32e-efc1-43e5-b8ce-cfb074085509-01
+
+### Current advance
+Invocation: 08a7b32e-efc1-43e5-b8ce-cfb074085509
+Run: 2052d201-78c0-416a-8725-c4e084bece54
+Checkpoint: 08a7b32e-efc1-43e5-b8ce-cfb074085509-2
+Predecessor: 08a7b32e-efc1-43e5-b8ce-cfb074085509-01
+Phase: returned
+Assignment: Implement WM-16 code and usage documentation per accepted-plan.md. First checkpoint prepared with the issued identities BEFORE assignment effects, then durably record WM-16, its accepted supporting plan and diagnostic summary/links in the existing roadmap. Implement checkpoint generation, automatic managed context, actionable status and opt-in progress, and guidance. Run focused regressions, method check and full runtime suite; obtain independent substantive code/documentation review through managed dispatch, repair findings and commit stage-owned changes. Consider simpler sufficient design before implementation: extend existing bridge/parser and supervisor observation paths, reuse existing validation/test infrastructure; avoid new generic framework. The independently packaged bridge cannot import runtime packaging. Reuse current isolation; do not integrate or install live profiles. Live fresh-session lifecycle qualification is assigned to a later stage. Fresh-reader documentation review is in this stage. Keep comprehensive source acceptance evidence and failures.
+Observation:
+  - WM-16 source changes committed at 929d509 on a clean stage worktree
+Execution observations:
+  - managed assessment, implementation, P0 repair and independent re-review returned terminal process evidence
+Decisions:
+  - retained existing bridge parser, dispatch and supervisor seams as the simplest sufficient design
+Evidence:
+  - method check and full runtime suite passed with 346 tests; docs/evidence/WM-16-source.md records review limits
+Continuation:
+  - coordinator must select later live qualification, converge or ship; this stage excludes them
+Checkpoint complete: 08a7b32e-efc1-43e5-b8ce-cfb074085509-2
 
 ## WM-12 shipping checkpoint, 2026-09-18
 

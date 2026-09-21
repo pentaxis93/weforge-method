@@ -18,18 +18,25 @@ alongside those tiers; it is not a fifth judgment tier. Invalid or unavailable
 routes fail without fallback, and permissions, ownership and historical evidence
 retain their existing guarantees.
 
-**Stage: WM-18 Method source independently accepted and integrated.** Radicle
+**Stage: WM-18 delivered and freshly qualified from both caller harnesses.** Radicle
 patch/revision `c20acc6bb67137ca5e8409c38aefce07b8d3d5a6` is accepted and merged
 into canonical `main` at `34717a0a10f6bc24272ce1e9ff1e97c63c158a0f`.
-Fresh integrated Method checks and all 374 runtime tests passed. The
+Fresh shipping-stage Method checks and all 374 runtime tests passed. Babbie
+patch/revision `3ddc4723afe1fd6e9acb397984d7837c393e13e9` is independently
+accepted and merged at `e66dbce7e3ca5f53dfbdabb62ec6c8b12e2877a3`, pinning
+Method main `25d5b3eadc52eba209bab5c9adc1ce015f498870`; its 158 tests and
+health-render fixtures passed. The
 [convergence evidence](evidence/WM-18-convergence.md) retains review, repair,
-publication and target readback. Babbie consumer and operator delivery remain
-unverified; the overall verified-shipping endpoint is unfinished.
+publication and source target readback, while the
+[delivery evidence](evidence/WM-18-delivery.md) retains consumer review and
+integration, exact placement/readback, the authorized schema-5 transition and
+fresh installed routed qualification. The WM-18 verified-shipping endpoint is
+fulfilled.
 WM-13 and WM-14 remain separately deferred.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Method source independently accepted and integrated; consumer/operator delivery remains | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
+| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Delivered: source and consumer integrated, exact placement and schema-5 transition verified, fresh Codex and Claude caller runs fulfilled | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
 
 ### Selected unit WM-18 — long-running coordinator routing
 
@@ -184,10 +191,44 @@ ownership. Operator configuration is unchanged at digest
 No Babbie changes, placement or installed qualification occurred. Source checks
 and this convergence stage do not fulfill the wider shipping endpoint.
 
-**Next action:** return `continue` to the invoking coordinator. The remaining
-practice is ship for Babbie consumer integration, separately authorized operator
-configuration, placement and installed WM-18 qualification per
-[delivery.md](delivery.md). This stage does not select or launch it.
+**Consumer integration checkpoint, 2026-09-21.** Babbie patch/revision
+`3ddc4723afe1fd6e9acb397984d7837c393e13e9` is accepted and merged at
+`e66dbce7e3ca5f53dfbdabb62ec6c8b12e2877a3`, pinning Method main `25d5b3e`
+whose accepted payload source is `34717a0`. Fresh Method package and 374-test
+runtime checks passed. Babbie's `tests/run -q` passed 158 tests and its
+health-render fixtures. Independent configured focused/medium review accepted
+the exact consumer range without findings; served model and effort were not
+exposed. The [delivery evidence](evidence/WM-18-delivery.md) retains provenance,
+checks, the initial concurrent-test setup failure and the clean rerun. No host
+placement or operator change is implied by consumer integration.
+
+**Delivery and qualification checkpoint, 2026-09-21.** Babbie's installed Method
+command now resolves to exact integrated revision `25d5b3e`. First placement
+reported changed and exact byte/mode readback passed for 37 distribution files
+and 40 skill-profile files; repeat placement reported unchanged. Unrelated
+skills, upstream plugin files, prior revisions, controller unit, image and start
+time were preserved; no activation, rebuild or restart occurred.
+
+After placement proved it had not edited the operator file, the authorized
+schema-5 transition preserved all four tier assignments and both permission
+profiles exactly and added only the `claude` / `claude-opus-5[1m]` / `high`
+singleton. The installed menu accepted exact digest `1d1ab201…497`.
+
+Fresh Codex caller run `a508ebdd-9d6e-4a36-b0c4-69b811953a1c` and fresh Claude
+caller run `5fd42b59-541d-4fc0-b14d-790ad6a0a3a2` each selected `orchestrate`
+and `converge` through the singleton, dispatched ordinary Codex Sol
+implementation/review work at `general`/medium, and completed an unrelated ship
+stage through an ordinary route. All four successful coordinators reported the
+literal session model and 1,000,000-token context window; served effort was not
+exposed. Both runs ended fulfilled with clean fixtures and exact delivered-byte
+readback. A retained initial restriction-mismatch attempt refused ordinary Codex
+dispatch without fallback or source mutation. The
+[delivery evidence](evidence/WM-18-delivery.md) records exact routes, argv,
+sessions, observations, receipts, digests and evidence limits separately from
+source and consumer integration.
+
+**Next action:** WM-18 has no remaining delivery stage. Use normal scope/progress
+selection for the next useful unit; WM-13 and WM-14 remain separately deferred.
 
 ## Routing adjustment — 2026-09-21
 
@@ -2098,7 +2139,8 @@ Continuation:
   - After passing target tests, publish main and verify Radicle merge, then record returned checkpoint, commit and integrate receipt metadata before submitting continue.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-5
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 666cbb60-0364-491d-ade5-8149679d202e
 Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
 Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-6
@@ -2125,6 +2167,70 @@ Continuation:
   - After reading this returned checkpoint, commit scoped integration/return metadata, fast-forward and publish that receipt on main, verify clean Git and target ancestry, then submit continue.
   - Return control to the invoking coordinator to select ship for Babbie consumer integration, operator schema-5 configuration, placement and installed qualification; do not launch another stage here.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-6
+
+### Advance history
+#### Previous complete advance
+Invocation: 24b16df0-a4a6-4830-82ec-b4140eff22fb
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 24b16df0-a4a6-4830-82ec-b4140eff22fb-1
+Predecessor: 666cbb60-0364-491d-ade5-8149679d202e-6
+Phase: prepared
+Assignment: Ship WM-18: prepare, test (tests/run), review and integrate Babbie Ops' vendor/weforge-method pin at the integrated Method revision; place with host method and perform byte/mode readback, idempotent repeat and preservation/controller-identity fingerprints; then, as separately authorized by the caller, prepare the operator schema-5 routing file; then qualify in fresh Codex and Claude caller sessions per plan Task 3 and record separate receipts in docs/roadmap.md.
+Observation:
+  - Method worktree is clean at integrated delivery-record head 25d5b3e with accepted source 34717a0; Babbie main is clean at c33151b and operator routing is expected at the supplied schema-4 digest.
+Execution observations:
+  - Apply ship WM-18 only: consumer pin and review/integration, established host placement/readback, authorized schema-5 config transition, then fresh installed Codex and Claude qualification.
+Decisions:
+  - Preserve source, consumer integration, placement, operator configuration and routed qualification as separate receipts; controller activation, restart and image rebuild remain excluded.
+Evidence:
+  - docs/delivery.md
+  - docs/plans/WM-18.md
+  - docs/evidence/WM-18-convergence.md
+Continuation:
+  - Inspect Babbie delivery mechanics and existing target state, then prepare and verify the consumer change before any host placement.
+Checkpoint complete: 24b16df0-a4a6-4830-82ec-b4140eff22fb-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 24b16df0-a4a6-4830-82ec-b4140eff22fb
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 24b16df0-a4a6-4830-82ec-b4140eff22fb-2
+Predecessor: 24b16df0-a4a6-4830-82ec-b4140eff22fb-1
+Phase: in-progress
+Assignment: Ship WM-18: prepare, test (tests/run), review and integrate Babbie Ops' vendor/weforge-method pin at the integrated Method revision; place with host method and perform byte/mode readback, idempotent repeat and preservation/controller-identity fingerprints; then, as separately authorized by the caller, prepare the operator schema-5 routing file; then qualify in fresh Codex and Claude caller sessions per plan Task 3 and record separate receipts in docs/roadmap.md.
+Observation:
+  - Method main 25d5b3e and accepted source 34717a0 are verified; Babbie canonical main is clean at integrated consumer commit e66dbce pinning 25d5b3e.
+Execution observations:
+  - Method package check and 374 runtime tests passed; Babbie tests/run passed 158 tests and health fixtures after a clean sequential rerun.
+  - Independent configured focused/medium review accepted consumer range c33151b..e66dbce without findings; Radicle patch 3ddc472 is accepted and merged.
+Decisions:
+  - The initial concurrent Babbie failure is classified as verification setup interference from Method-generated Python caches, not a candidate defect; the isolated rerun is the acceptance result.
+Evidence:
+  - docs/evidence/WM-18-delivery.md
+  - /var/tmp/wm18-ship/babbie-review/result.json
+  - /var/tmp/wm18-ship/babbie-tests.log
+Continuation:
+  - Capture pre-placement preservation fingerprints and place the integrated Babbie pin with host method; verify exact bytes, modes, repeat idempotence and unchanged operator configuration before its separately authorized schema transition.
+Checkpoint complete: 24b16df0-a4a6-4830-82ec-b4140eff22fb-2
+
+### Current advance
+Invocation: 24b16df0-a4a6-4830-82ec-b4140eff22fb
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 24b16df0-a4a6-4830-82ec-b4140eff22fb-3
+Predecessor: 24b16df0-a4a6-4830-82ec-b4140eff22fb-2
+Phase: returned
+Assignment: Ship WM-18: prepare, test (tests/run), review and integrate Babbie Ops' vendor/weforge-method pin at the integrated Method revision; place with host method and perform byte/mode readback, idempotent repeat and preservation/controller-identity fingerprints; then, as separately authorized by the caller, prepare the operator schema-5 routing file; then qualify in fresh Codex and Claude caller sessions per plan Task 3 and record separate receipts in docs/roadmap.md.
+Observation:
+  - WM-18 is delivered: accepted Method and Babbie source are integrated, exact installed placement and authorized schema-5 configuration are verified, and both fresh installed caller runs reached fulfilled endpoints.
+Execution observations:
+  - Placement read back 37 distribution and 40 skill-profile files, repeated unchanged, and preserved controller identity; fresh Codex run a508ebdd and Claude run 5fd42b59 each exercised orchestrate, converge, ordinary delegates/review and an unrelated ship stage.
+Decisions:
+  - Return fulfilled because the supplied ship stage verifies the immutable WM-18 endpoint; no later WM-18 practice remains and no controller activation, restart, image rebuild, permission broadening or tier change occurred.
+Evidence:
+  - docs/evidence/WM-18-delivery.md; Babbie e66dbce and patch 3ddc472; placement receipts and caller artifacts under /var/tmp/wm18-ship; operator digest 1d1ab201d4834ad2cd55a8b34796bee328c218817be63af22407139eaaf69497.
+Continuation:
+  - Commit this returned checkpoint with the scoped WM-18 delivery records, integrate the record-only commit, verify clean Git state, then submit fulfilled through the runtime bridge.
+Checkpoint complete: 24b16df0-a4a6-4830-82ec-b4140eff22fb-3
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

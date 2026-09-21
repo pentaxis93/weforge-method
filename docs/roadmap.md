@@ -21,13 +21,13 @@ retain their existing guarantees.
 **Stage: WM-18 Tasks 1 and 2 implemented and source-verified.** The
 [implementation evidence](evidence/WM-18-implementation.md) records the accepted
 representative-path assessment, Method package check and 374 passing runtime
-tests. Whole-contribution convergence, source integration and operator/consumer
-delivery remain for later caller-selected stages.
+tests. Whole-contribution convergence is in progress under the supplied managed stage;
+source integration and operator/consumer delivery remain unverified.
 WM-13 and WM-14 remain separately deferred.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Tasks 1–2 implemented and source-verified; convergence, integration and delivery remain | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
+| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Tasks 1–2 implemented and source-verified; convergence in progress; integration and delivery remain | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
 
 ### Selected unit WM-18 — long-running coordinator routing
 
@@ -135,10 +135,29 @@ its stale delivery-schema wording finding is repaired. The
 and limits. Operator configuration remains byte-identical; no Babbie consumer
 change, integration, installation or live installed qualification was performed.
 
-**Next action:** return `continue` to the invoking coordinator. Convergence is
-the first unfinished practice; its assignment and launch remain the caller's
-choice. The verified-shipping endpoint is unfinished; this implementation stage
-does not select or launch further work.
+**Convergence preparation, 2026-09-21.** The supplied stage owns preparation,
+independent whole-contribution review, publication and verified integration.
+The selected source range is `163db4f..fc1b06b`; complete contribution context is
+`00d48ec..fc1b06b`, including design, selection and plan. Local and Radicle main
+both remain `00d48ec`; the established main checkout is clean. The active
+`routing-adjustment` worktree is preserved; other worktrees are outside this
+stage's ownership. The branch's former WM-17 patch is merged; no WM-18 patch
+exists. Keep the coherent history because retained evidence cites these commits.
+
+Preparation inspected the shared resolver, explicit selector, historical pairing,
+adapter, coverage and maintained guidance together. One singleton and the existing
+resolver are simpler than a registry or second launch path; an unversioned optional
+selector would permit omissions and blur historical validation. The version split
+and stage-specific pairing check are justified by retained evidence semantics.
+The changed guides explain caller selection, worker independence and separate
+operator migration/delivery. No preparation repair was identified. Earlier
+representative-path review informs, but does not replace, whole-contribution
+acceptance including policy prose and interactions. See the
+[convergence evidence](evidence/WM-18-convergence.md).
+
+**Next action:** finish independent review and any justified repairs, publish the
+accepted source and verify integration into main. Return `continue` afterward;
+Babbie consumer and operator delivery remain for a later supplied ship stage.
 
 ## Routing adjustment — 2026-09-21
 
@@ -1908,7 +1927,8 @@ Continuation:
   - Make the scoped implementation commit, write and read back returned checkpoint, commit its owning-record change, then submit continue to the invoking coordinator.
 Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-3
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 721b0dfe-c8c4-45ac-993a-0dbc01c16525
 Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
 Checkpoint: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-4
@@ -1930,6 +1950,50 @@ Evidence:
 Continuation:
   - Return control to the invoking coordinator to assess this receipt and select the next concrete assignment; convergence is the first unfinished practice. Commit this read-back returned checkpoint before runtime submission.
 Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-4
+
+### Advance history
+#### Previous complete advance
+Invocation: 666cbb60-0364-491d-ade5-8149679d202e
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-1
+Predecessor: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-4
+Phase: prepared
+Assignment: Converge the WM-18 source contribution (design, selection, plan, implementation and guidance commits since main 00d48ec) to verified integration on this repository's main via its established Radicle procedure, with independent review covering the cross-contract change, policy prose and interactions per the plan's assessment boundaries, and repairs verified by the Method package check and full runtime suite.
+Observation:
+  - Clean routing-adjustment at fc1b06b; source contribution since main 00d48ec includes accepted selection f9e5802 and plan 163db4f.
+  - No conflicting writer observed; active prepared invocation supplies convergence ownership.
+Execution observations:
+  - Apply converge with reshape, independent whole-contribution review, repair, publication and verified main integration.
+  - Ambient harness hooks and MCP configuration are not independently bounded by the supplied permission profile.
+Decisions:
+  - Preserve source integration and Babbie delivery as separate milestones; return continue after verified integration.
+Evidence:
+  - docs/plans/WM-18.md
+  - docs/evidence/WM-18-implementation.md
+Continuation:
+  - Prepare and assess the full contribution, commission independent review, and integrate accepted source through Radicle.
+Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-1
+
+### Current advance
+Invocation: 666cbb60-0364-491d-ade5-8149679d202e
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-2
+Predecessor: 666cbb60-0364-491d-ade5-8149679d202e-1
+Phase: in-progress
+Assignment: Converge the WM-18 source contribution (design, selection, plan, implementation and guidance commits since main 00d48ec) to verified integration on this repository's main via its established Radicle procedure, with independent review covering the cross-contract change, policy prose and interactions per the plan's assessment boundaries, and repairs verified by the Method package check and full runtime suite.
+Observation:
+  - Preparation complete; no source repair identified. Local and Radicle main remain 00d48ec.
+Execution observations:
+  - Method package check and all 374 runtime tests passed; whitespace check passed.
+  - Preserve the selected coherent history and commission whole-contribution independent review through managed ordinary dispatch.
+Decisions:
+  - Retain singleton, explicit practice and versioned historical pairing as the smallest sufficient implementation of the accepted boundary.
+Evidence:
+  - docs/evidence/WM-18-convergence.md
+  - /var/tmp/wm18-converge-tests.log
+Continuation:
+  - Commit preparation metadata, review the settled complete contribution and repair verified findings before publication.
+Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-2
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

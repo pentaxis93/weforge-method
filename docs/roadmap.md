@@ -23,17 +23,15 @@ mechanical verification may use `mechanical`. Effort remains independent;
 advanced prose work need not use high effort. A precise brief or accepted plan
 does not establish that execution is mechanical.
 
-**Stage: WM-17 source integrated; delivery remains unstarted.** The implementation
+**Stage: WM-17 delivered and verified.** The implementation
 range `309b60d` through `c258bec` replaces the remaining-decision-latitude policy
 in source with required-judgment routing and rejects non-integer routing-schema
 versions before fresh dispatch preparation. Radicle patch
 `615940852edd38f631e89b7d24d3816d0026a1d0` is accepted and merged into canonical
-`main` at `c258bec5a664cfb47bf4de4f027e293d955964d0`. The installed menu still uses
-`specified`, `established`, `open`, and `foundational`; its observed assignments
-remain Luna, Terra, Astra, and Astra until the separately authorized delivery
-stage. The caller's report of underpowered delegation motivates the change;
-comparative model suitability has not been established. Historical routing and
-delivery evidence retain their original meaning.
+`main` at `c258bec5a664cfb47bf4de4f027e293d955964d0`, whose delivery-record head is
+`016340a1d68c4a7088515aa6f40a4c71f31e06c6`. The caller's report of underpowered
+delegation motivates the change; comparative model suitability has not been
+established. Historical routing and delivery evidence retain their original meaning.
 
 Selection-time validation: the method/package check and design-link/roadmap-anchor
 checks passed, as did `git diff --check`. That was design self-review; the later
@@ -42,15 +40,15 @@ the proposed policy remains incomplete.
 
 The earlier standalone `$scope` request authorized selection only. The managed
 `orchestrate WM-17` stage completed source, verification and qualification evidence;
-this managed converge stage completed independent review, repair, publication and
-source integration. Shipping, operator configuration and Babbie changes remain
-outside this supplied stage.
+the managed converge stage completed independent review, repair, publication and
+source integration. The authorized ship stage then completed Babbie integration,
+operator configuration, placement and fresh installed routing qualification.
 
 ### Outcome decomposition
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-17 | Codex and Claude coordinators can classify and dispatch work by required judgment using `mechanical`, `focused`, `general` or `advanced`, with the agreed operator assignments and preserved historical evidence | Shipped WM-15 routing and WM-16 lifecycle; operator-owned Babbie configuration for installed route qualification | source integrated at `c258bec` through patch `6159408`; installed configuration remains schema 3 and consumer/delivery work is unstarted | [Plan](plans/WM-17.md); [implementation evidence](evidence/WM-17-implementation-20260921.md); [design](designs/routing-adjustment.md); [routing contract](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md); [delivery procedure](delivery.md) |
+| WM-17 | Codex and Claude coordinators can classify and dispatch work by required judgment using `mechanical`, `focused`, `general` or `advanced`, with the agreed operator assignments and preserved historical evidence | Shipped WM-15 routing and WM-16 lifecycle; operator-owned Babbie configuration for installed route qualification | delivered: Method `016340a`, Babbie `c33151b`, schema-4 menu/readback and fresh routed sessions verified | [Plan](plans/WM-17.md); [implementation evidence](evidence/WM-17-implementation-20260921.md); [design](designs/routing-adjustment.md); [routing contract](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md); [delivery procedure](delivery.md) |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage across historical categories and current tiers | WM-17 must settle the current tier and history boundary | deferred; retain its existing ID and decompose when selected | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-17 current contract; concrete provider/access decision | deferred; the agreed four Codex assignments do not constitute provider expansion | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
 
@@ -164,10 +162,51 @@ model or effort. The installed schema-3 operator configuration, Babbie pin and
 consumer tests, source placement/readback and fresh installed qualification have
 not run and are not implied by source integration.
 
-**Next action:** The invoking coordinator may select an authorized `ship WM-17`
-stage for Babbie consumer, operator and installed qualification work. The immutable
-Babbie verified-shipping endpoint remains unfinished; no later stage is launched
-by this agent.
+**Delivery checkpoint, 2026-09-21.** Source checks on `016340a` passed the Method
+package check and its 361-test runtime suite. Babbie `c33151b28ddbbbcf9b54b49cc10b20fb2b63864f`
+pins that exact commit with a failure-motivated changelog entry; staged consumer
+`tests/run -q` passed 158 tests and health fixtures. A separate Codex/Terra,
+medium-effort read-only review found no findings before this Babbie commit was
+fast-forwarded into consumer `main`.
+
+**Operator configuration receipt, 2026-09-21.** The prior schema-3 file was mode
+`0600`, SHA-256 `2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6`.
+After the new executable was placed, an independently prepared same-directory
+file was validated and atomically renamed to schema 4, mode `0600`, SHA-256
+`c177cfef3890b862495ac8f997328b90f724728c8c7e7c7ee91cef2b9f5327a4`. Its explicit
+assignments are mechanical/Luna, focused/Terra, general/Sol and advanced/Astra,
+all on Codex. The Codex `{sandbox: danger-full-access, approval: never}` and
+Claude `{permission_mode: bypassPermissions}` profiles were read back unchanged.
+This is a newly selected table, not an inferred translation of old tiers.
+
+**Placement and preservation receipt, 2026-09-21.** From integrated Babbie main,
+`host method --json` first reported `changed: true` and installed distribution
+`016340a...` with command target
+`../share/weforge-method/016340a1d68c4a7088515aa6f40a4c71f31e06c6/bin/weforge-run`;
+repeat placement reported `changed: false`. The installed menu reads the new
+file/digest. Unrelated Claude and Codex skill, upstream-plugin and controller-unit
+fingerprints remained respectively `068a004e`, `c1bac2d7`, `f942365c`,
+`581a6f0b`, and `a6ba06b4`; controller image
+`4b8440e...` and start time `2026-09-19T16:54:42Z` did not change. The Method
+revision-store fingerprint changed only by adding the declared new revision.
+
+**Fresh installed qualification receipt, 2026-09-21.** Fresh Codex session
+`01a0c36d-65a2-7d70-a0e2-936bcc2ec01b` (requested Sol/medium) and fresh Claude
+print session (requested medium with the retained bypass profile) loaded their
+installed policy before independently installed upstream Superpowers (Codex 6.4.1,
+Claude 6.3.0), resolved the installed `016340a` command with no Method source
+path on `PATH`, and read the same schema-4 menu/digest plus `inspect --help`.
+Four standalone installed dispatcher probes completed with route artifacts and
+responses: mechanical/Luna/low session `01a0c370-72fe-7fd3-9d3e-1665f436d730`,
+focused/Terra/low `01a0c370-c4f5-7fd1-9d3e-0d3cd1a1a39a`, general/Sol/medium
+`01a0c370-d5e2-7ba0-9bdc-0011f9f56ea2`, and advanced/Astra/low
+`01a0c370-e80f-7913-95b1-7ee2271dfa0b`. Each retained route has schema 3,
+config schema 4, exact preserved profile snapshot and the current digest; served
+model/effort telemetry was not exposed. Raw installed qualification artifacts
+are retained at `/var/lib/orca/.cache/weforge/wm17-installed-qualification/`.
+
+**Next action:** WM-17's verified shipping endpoint is complete. Use `progress`
+to inspect the project record; WM-13 and WM-14 remain separately deferred.
 
 ## Remove mandatory rewrite backups — 2026-09-19
 
@@ -1507,7 +1546,8 @@ Continuation:
   - Run fresh candidate checks, commission independent review through the configured routing interface, repair only verified in-scope findings, then publish and integrate the exact accepted range.
 Checkpoint complete: 97782ded-af81-4636-bb24-0de57ccb96cb-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 97782ded-af81-4636-bb24-0de57ccb96cb
 Run: 9e3c2284-58b6-4e92-859d-11a004383277
 Checkpoint: 97782ded-af81-4636-bb24-0de57ccb96cb-3
@@ -1526,6 +1566,65 @@ Evidence:
 Continuation:
   - continue: commit and integrate this returned source-integration record, verify the final integrated target, then return control so the coordinator may select shipping.
 Checkpoint complete: 97782ded-af81-4636-bb24-0de57ccb96cb-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 8462c144-c368-4035-9e3a-9670eedfa5a7
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 8462c144-c368-4035-9e3a-9670eedfa5a7-1
+Predecessor: 97782ded-af81-4636-bb24-0de57ccb96cb-3
+Phase: prepared
+Assignment: Ship and verify WM-17 at the Babbie delivery target, including the operator schema-4 routing migration and routed installed qualification in both harnesses.
+Observation:
+  - Reconciled the WM-17 record: source is integrated at c258bec while Babbie delivery, schema-4 operator migration, placement and installed qualification are unstarted.
+Execution observations:
+  - Read the prepared stage, delivery procedure, accepted WM-17 plan and live bridge contract before assignment effects.
+Decisions:
+  - Use the established runtime-delivery procedure and preserve the agreed Luna/Terra/Sol/Astra assignments with existing harness profiles exactly.
+Evidence:
+  - Bridge verify identifies this live invocation; preflight reached eight context files and the control socket.
+Continuation:
+  - Inspect Babbie target state and plan step 4 before updating the consumer pin or operator configuration.
+Checkpoint complete: 8462c144-c368-4035-9e3a-9670eedfa5a7-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 8462c144-c368-4035-9e3a-9670eedfa5a7
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 8462c144-c368-4035-9e3a-9670eedfa5a7-2
+Predecessor: 8462c144-c368-4035-9e3a-9670eedfa5a7-1
+Phase: in-progress
+Assignment: Ship and verify WM-17 at the Babbie delivery target, including the operator schema-4 routing migration and routed installed qualification in both harnesses.
+Observation:
+  - Canonical Babbie main is ca38d33 and its clean WM-16 delivery worktree is older at 63d6a1e with Method pin b637e22; neither contains WM-17.
+Execution observations:
+  - Read Babbie AGENTS.md, host placement and SSH procedures, current changelog, tests/run contract and WM-17 plan step 4.
+Decisions:
+  - Create a dedicated consumer delivery worktree from current Babbie main; use host method only after consumer integration and separate atomic schema-4 operator preparation.
+Evidence:
+  - Babbie procedure confirms host method places runtime and skills without controller activation; SSH access is authorized for core on babbie-host.
+Continuation:
+  - Verify Method 016340a locally, create and validate the Babbie pin/changelog change, then review, integrate and run delivery qualification.
+Checkpoint complete: 8462c144-c368-4035-9e3a-9670eedfa5a7-2
+
+### Current advance
+Invocation: 8462c144-c368-4035-9e3a-9670eedfa5a7
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 8462c144-c368-4035-9e3a-9670eedfa5a7-3
+Predecessor: 8462c144-c368-4035-9e3a-9670eedfa5a7-2
+Phase: returned
+Assignment: Ship and verify WM-17 at the Babbie delivery target, including the operator schema-4 routing migration and routed installed qualification in both harnesses.
+Observation:
+  - WM-17 delivery now spans Method 016340a, integrated Babbie c33151b, schema-4 routing hash c177cfef, placement readback and fresh installed evidence.
+Execution observations:
+  - Pinned, reviewed, tested and published the Babbie consumer; placed the integrated runtime; atomically replaced the separately prepared operator file; verified idempotence, preservation and fresh Codex/Claude sessions.
+Decisions:
+  - The explicit Luna/Terra/Sol/Astra schema-4 table preserves both original harness profiles and is recorded as a new operator selection without old-tier equivalence.
+Evidence:
+  - Method package check and 361 runtime tests passed; Babbie tests/run passed 158 tests; host method changed true then false; four installed route artifacts completed at /var/lib/orca/.cache/weforge/wm17-installed-qualification/.
+Continuation:
+  - WM-17 verified-shipping endpoint is complete; return fulfilled to the invoking coordinator and leave WM-13/WM-14 deferred.
+Checkpoint complete: 8462c144-c368-4035-9e3a-9670eedfa5a7-3
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

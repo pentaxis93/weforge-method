@@ -26,7 +26,10 @@ class StageTests(CheckoutCase):
                        'focused': {'harness': 'codex', 'model': 'fixture'},
                        'general': {'harness': 'codex', 'model': 'fixture'},
                        'advanced': {'harness': 'codex', 'model': 'fixture'}}}))
-        self.env = mock.patch.dict('os.environ', {'WEFORGE_ROUTING_CONFIG': str(self.config)})
+        environment = dict(os.environ, WEFORGE_ROUTING_CONFIG=str(self.config))
+        environment.pop('WEFORGE_INVOCATION', None)
+        environment.pop('WEFORGE_ROLE', None)
+        self.env = mock.patch.dict('os.environ', environment, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
 
@@ -438,6 +441,20 @@ class HistoricalRouteEvidenceTests(unittest.TestCase):
             with mock.patch.object(dispatch, "resolve_route",
                                    side_effect=AssertionError("historical validation used fresh resolution")):
                 self.assertIsNone(stages.validate_route_evidence(record))
+
+    def test_mixed_tier_snapshot_pairs_are_rejected(self):
+        old_record = self.retained_tier_record()
+        old_menu = self.menu_from_raw(old_record["routing_snapshot"]["raw_utf8"].encode("utf-8"),
+                                      self.tmp / "old-routing.json")
+        new_menu = self.menu_from_raw(self.current_config.read_bytes(), self.current_config)
+        old_selection = old_record["stage"]["route"]
+        new_selection = {"schema_version": 3, "tier": "general", "effort": "high",
+                         "reason": "A current fixture selection.",
+                         "config_sha256": old_menu.digest}
+        with self.assertRaisesRegex(dispatch.DispatchInput, "schema-3 routing snapshot"):
+            dispatch.resolve_historical_tier_route(new_menu, old_selection)
+        with self.assertRaisesRegex(dispatch.DispatchInput, "schema-4 routing snapshot"):
+            dispatch.resolve_historical_tier_route(old_menu, new_selection)
 
     def test_retained_config_bytes_tampering_is_rejected_by_digest_diagnostic(self):
         record = self.retained_record()

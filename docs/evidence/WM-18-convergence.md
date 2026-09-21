@@ -94,3 +94,31 @@ Session `01a0c3d0-0b9d-7eb1-aa5f-d495b7998eb6` exited 0; its worker group exited
 with no members or harness errors. Served model and effort were absent.
 Raw result: `/var/tmp/wm18-convergence/docs-review/result.json`; SHA-256
 `da2e188b481bd4fb2966e458d80179cc5cd7935c2a2ddba17f4dac8cdf14fec6`.
+
+## Publication and integration
+
+Radicle patch and revision `c20acc6bb67137ca5e8409c38aefce07b8d3d5a6`
+publishes exact range
+`00d48ec3de131efa73463b80e8334ed78373fb46..34717a0a10f6bc24272ce1e9ff1e97c63c158a0f`.
+The read-back diff matches Git's accepted range byte-for-byte. The revision
+records independent acceptance with both review ranges, provenance, checks and
+metadata-only coverage carry-forward. This is the delegate signing commissioned
+agent review evidence, not a separate human review.
+
+Immediately before integration, local and Radicle main remained `00d48ec` and
+the established main checkout was clean. Main fast-forwarded to `34717a0`,
+preserving every reviewed commit. Its fresh Method check and whitespace check
+passed; all 374 runtime integration tests passed in 60.776s. Pushing main to
+local Radicle storage updated canonical main to `34717a0` and recorded the patch
+as merged. Independent readback confirmed both the exact target and merged
+status; reviewed-head ancestry holds. Integration log:
+`/var/tmp/wm18-convergence/integration-tests.log`.
+
+The returned checkpoint and integration receipt are committed as metadata-only
+follow-up on the preserved active branch and fast-forwarded/published on main.
+No additional review is needed for those receipts: source, behavior, requirements
+and target interactions are unchanged. No owned disposable worktree was created;
+the active worktree/branch and unrelated worktrees are preserved. Operator config
+remains byte-identical to the prepared invocation snapshot. Babbie changes and
+installed delivery were neither executed nor qualified. Return disposition is
+`continue` for the invoking coordinator to select the remaining delivery work.

@@ -18,16 +18,18 @@ alongside those tiers; it is not a fifth judgment tier. Invalid or unavailable
 routes fail without fallback, and permissions, ownership and historical evidence
 retain their existing guarantees.
 
-**Stage: WM-18 Tasks 1 and 2 implemented and source-verified.** The
-[implementation evidence](evidence/WM-18-implementation.md) records the accepted
-representative-path assessment, Method package check and 374 passing runtime
-tests. Whole-contribution review and documentation repair are accepted; source
-integration is in progress and operator/consumer delivery remains unverified.
+**Stage: WM-18 Method source independently accepted and integrated.** Radicle
+patch/revision `c20acc6bb67137ca5e8409c38aefce07b8d3d5a6` is accepted and merged
+into canonical `main` at `34717a0a10f6bc24272ce1e9ff1e97c63c158a0f`.
+Fresh integrated Method checks and all 374 runtime tests passed. The
+[convergence evidence](evidence/WM-18-convergence.md) retains review, repair,
+publication and target readback. Babbie consumer and operator delivery remain
+unverified; the overall verified-shipping endpoint is unfinished.
 WM-13 and WM-14 remain separately deferred.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Tasks 1–2 implemented and source-verified; independently accepted; integration in progress; delivery remains | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
+| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Method source independently accepted and integrated; consumer/operator delivery remains | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
 
 ### Selected unit WM-18 — long-running coordinator routing
 
@@ -164,9 +166,28 @@ link/anchor checks pass. Later review/checkpoint metadata preserves this coverag
 The [convergence evidence](evidence/WM-18-convergence.md) retains both ranges,
 provenance, findings, checks and limits.
 
-**Next action:** publish the accepted source and verify integration into main.
-Return `continue` afterward; Babbie consumer and operator delivery remain for a
-later supplied ship stage.
+**Integration checkpoint, 2026-09-21.** Patch and revision
+`c20acc6bb67137ca5e8409c38aefce07b8d3d5a6` published exact accepted range
+`00d48ec3de131efa73463b80e8334ed78373fb46..34717a0a10f6bc24272ce1e9ff1e97c63c158a0f`;
+its read-back diff matched byte-for-byte. Main fast-forwarded to that head from
+the unchanged, clean target. Fresh integrated checks passed: Method package
+(10 skills, 116 links, 7 policy payloads, resolver and 16 runtime files), all
+374 runtime tests in 60.776s, and whitespace checks. Local Radicle canonical main
+reads back at that commit and the accepted patch reads back merged. The returned
+checkpoint and integration receipt are committed and carried onto main as
+record-only follow-up, preserving the accepted source and review coverage.
+
+No worktree or branch cleanup is needed: the active `routing-adjustment` checkout
+and branch are preserved, and all other worktrees are outside this stage's
+ownership. Operator configuration is unchanged at digest
+`c177cfef3890b862495ac8f997328b90f724728c8c7e7c7ee91cef2b9f5327a4`.
+No Babbie changes, placement or installed qualification occurred. Source checks
+and this convergence stage do not fulfill the wider shipping endpoint.
+
+**Next action:** return `continue` to the invoking coordinator. The remaining
+practice is ship for Babbie consumer integration, separately authorized operator
+configuration, placement and installed WM-18 qualification per
+[delivery.md](delivery.md). This stage does not select or launch it.
 
 ## Routing adjustment — 2026-09-21
 
@@ -2029,7 +2050,8 @@ Continuation:
   - Resolve the whole-contribution review, obtain coverage of later documentation changes, then publish and verify integration.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-3
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 666cbb60-0364-491d-ade5-8149679d202e
 Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
 Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-4
@@ -2051,6 +2073,58 @@ Evidence:
 Continuation:
   - Commit accepted state, publish the exact range to Radicle, verify revision/head, integrate and run fresh target checks before merge readback.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-4
+
+### Advance history
+#### Previous complete advance
+Invocation: 666cbb60-0364-491d-ade5-8149679d202e
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-5
+Predecessor: 666cbb60-0364-491d-ade5-8149679d202e-4
+Phase: in-progress
+Assignment: Converge the WM-18 source contribution (design, selection, plan, implementation and guidance commits since main 00d48ec) to verified integration on this repository's main via its established Radicle procedure, with independent review covering the cross-contract change, policy prose and interactions per the plan's assessment boundaries, and repairs verified by the Method package check and full runtime suite.
+Observation:
+  - Radicle patch/revision c20acc6bb67137ca5e8409c38aefce07b8d3d5a6 publishes accepted head 34717a0 and records independent acceptance.
+  - Main fast-forwarded from unchanged target 00d48ec to 34717a0 in the clean established checkout.
+Execution observations:
+  - Published diff matches the accepted Git range byte-for-byte. Fresh integrated Method and whitespace checks passed.
+  - Full runtime suite is running on main; canonical target publication and merged-status readback remain.
+Decisions:
+  - Keep active routing-adjustment worktree and branch; unrelated worktrees are not owned by this stage.
+Evidence:
+  - docs/evidence/WM-18-convergence.md
+  - /var/tmp/wm18-convergence/published.diff
+  - /var/tmp/wm18-convergence/integration-tests.log
+Continuation:
+  - After passing target tests, publish main and verify Radicle merge, then record returned checkpoint, commit and integrate receipt metadata before submitting continue.
+Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-5
+
+### Current advance
+Invocation: 666cbb60-0364-491d-ade5-8149679d202e
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-6
+Predecessor: 666cbb60-0364-491d-ade5-8149679d202e-5
+Phase: returned
+Assignment: Converge the WM-18 source contribution (design, selection, plan, implementation and guidance commits since main 00d48ec) to verified integration on this repository's main via its established Radicle procedure, with independent review covering the cross-contract change, policy prose and interactions per the plan's assessment boundaries, and repairs verified by the Method package check and full runtime suite.
+Observation:
+  - WM-18 Method source is independently accepted and integrated into main at 34717a0a10f6bc24272ce1e9ff1e97c63c158a0f.
+  - Radicle patch/revision c20acc6bb67137ca5e8409c38aefce07b8d3d5a6 reads back accepted and merged; canonical main matches.
+Execution observations:
+  - Fresh integrated Method package check and all 374 runtime tests passed; whitespace and publication diff checks passed.
+  - Both managed reviewers have terminal empty groups. Operator configuration is unchanged; Babbie consumer and installed delivery were excluded.
+  - Active routing-adjustment checkout and branch are preserved; no unrelated worktree cleanup was attempted.
+Decisions:
+  - Disposition continue: this integration return condition is met, while the immutable verified-shipping endpoint remains unfinished.
+  - Coverage combines whole-contribution review and independent accepted documentation repair; later record-only receipts preserve coverage.
+Evidence:
+  - docs/evidence/WM-18-convergence.md
+  - docs/plans/WM-18.md
+  - /var/tmp/wm18-convergence/integration-tests.log
+  - /var/tmp/wm18-convergence/review/result.json
+  - /var/tmp/wm18-convergence/docs-review/result.json
+Continuation:
+  - After reading this returned checkpoint, commit scoped integration/return metadata, fast-forward and publish that receipt on main, verify clean Git and target ancestry, then submit continue.
+  - Return control to the invoking coordinator to select ship for Babbie consumer integration, operator schema-5 configuration, placement and installed qualification; do not launch another stage here.
+Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-6
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

@@ -7,6 +7,34 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Receipt-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
+## Orchestration simplification — 2026-09-21
+
+**Stage: brainstorming design written for review; implementation not started.**
+The caller challenged the need for WeForge Run's supervision, exclusion,
+operational records and receipt protocols. The agreed direction is a single
+`orchestrate UNIT` instruction coordinating in the invoking session through
+verified shipping unless an earlier endpoint is specified. The caller chooses
+that session's model. Ordinary subagents or agent CLIs perform delegated work;
+worktrees, source, commits, project documentation and harness logs provide the
+existing working environment and continuity.
+
+Retain configurable subagent selection in a separate structured file alongside
+orchestrate, with any number of described tiers and the five existing choices
+as initial content. The [written design](designs/orchestration-without-runtime.md)
+proposes TOML, a sample configuration, removal of the runtime and its obligations
+from skills, and qualification of the resulting workflow. These are proposed
+replacement semantics; WM-18 remains the delivered implementation. No runtime,
+skill, operator configuration or Babbie consumer behavior has changed.
+
+**Design validation:** Method package checks, TOML example parsing, design
+links and whitespace checks passed. The prior roadmap history is unchanged.
+These checks establish document consistency, not replacement behavior.
+
+**Next action:** caller reviews the written design, then scope selects the
+replacement unit and plan-work details implementation. WM-13 and WM-14 remain
+separately deferred. The historical Current advance and delivery evidence below
+are preserved.
+
 ## Long-running coordinator routing — 2026-09-21
 
 The caller approved the [long-running coordinator design](designs/long-running-coordinators.md)

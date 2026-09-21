@@ -29,9 +29,11 @@ RESULT_FILE = "result.json"
 CONFIG_V1_FIELDS = ("schema_version", "categories")
 CONFIG_V2_FIELDS = ("schema_version", "categories", "backend_permissions")
 CONFIG_V3_FIELDS = ("schema_version", "models", "harness_permissions")
+CONFIG_V4_FIELDS = CONFIG_V3_FIELDS
 CATEGORY_FIELDS = ("label", "guidance", "backend", "model", "effort")
 TIER_FIELDS = ("harness", "model")
-TIERS = ("specified", "established", "open", "foundational")
+LEGACY_TIERS = ("specified", "established", "open", "foundational")
+TIERS = ("mechanical", "focused", "general", "advanced")
 EFFORTS = ("low", "medium", "high", "xhigh")
 HARNESS_TO_BACKEND = {"codex": "codex", "claude": "claude"}
 SELECTION_FIELDS = ("schema_version", "tier", "effort", "reason", "config_sha256")
@@ -56,7 +58,7 @@ class Menu:
     def document(self) -> dict:
         document = {"schema_version": self.schema_version, "command": "menu", "source": self.source,
                     "config_sha256": self.digest}
-        if self.schema_version == 3:
+        if self.schema_version in (3, 4):
             document["models"] = {tier: dict(assignment) for tier, assignment in self.categories}
             document["harness_permissions"] = {
                 harness: dict(settings) for harness, settings in self.backend_permissions.items()}
@@ -160,19 +162,21 @@ def _validate_config(obj) -> tuple:
     if not isinstance(obj, dict):
         _fail("routing configuration must be a JSON object")
     version = obj.get("schema_version")
-    if isinstance(version, bool) or version not in (1, 2, 3):
-        _fail("routing configuration.schema_version must be exactly 1, 2 or 3")
-    if version == 3:
+    if isinstance(version, bool) or version not in (1, 2, 3, 4):
+        _fail("routing configuration.schema_version must be exactly 1, 2, 3 or 4")
+    if version in (3, 4):
         try:
-            protocol.require_fields(obj, "routing configuration", CONFIG_V3_FIELDS)
+            protocol.require_fields(obj, "routing configuration", CONFIG_V4_FIELDS)
         except protocol.ProtocolError as exc:
             raise DispatchInput(str(exc)) from None
         supplied = obj["models"]
-        if not isinstance(supplied, dict) or set(supplied) != set(TIERS):
-            _fail("routing configuration.models must contain exactly the four tier keys")
+        tiers = LEGACY_TIERS if version == 3 else TIERS
+        if not isinstance(supplied, dict) or set(supplied) != set(tiers):
+            _fail("routing configuration.models for schema " + str(version)
+                  + " must contain exactly: " + ", ".join(tiers))
         models = {}
         assigned = set()
-        for tier in TIERS:
+        for tier in tiers:
             where = f"routing configuration.models.{tier}"
             try:
                 protocol.require_fields(supplied[tier], where, TIER_FIELDS)
@@ -199,7 +203,7 @@ def _validate_config(obj) -> tuple:
         if missing:
             _fail("routing configuration.harness_permissions is missing a profile for assigned harness(es): "
                   + ", ".join(sorted(missing)))
-        return tuple((tier, models[tier]) for tier in TIERS), checked, version
+        return tuple((tier, models[tier]) for tier in tiers), checked, version
     try:
         protocol.require_fields(obj, "routing configuration",
                                 CONFIG_V2_FIELDS if version == 2 else CONFIG_V1_FIELDS)
@@ -291,13 +295,13 @@ def _file_list(value, where: str) -> list:
 
 
 def validate_request(obj) -> dict:
-    if isinstance(obj, Mapping) and obj.get("schema_version") != 2:
+    if isinstance(obj, Mapping) and obj.get("schema_version") != 3:
         _fail("dispatch request schema is historical and cannot launch; selected routing configuration "
-              f"{config_path()} must use schema-3 before classifying a fresh tier and effort")
+              f"{config_path()} must use schema-4 before classifying a fresh tier and effort")
     try:
         protocol.require_fields(obj, "dispatch request", REQUEST_FIELDS, REQUEST_OPTIONAL)
-        if type(obj["schema_version"]) is not int or obj["schema_version"] != 2:
-            _fail("dispatch request.schema_version must be the integer 2")
+        if type(obj["schema_version"]) is not int or obj["schema_version"] != 3:
+            _fail("dispatch request.schema_version must be the integer 3")
     except protocol.ProtocolError as exc:
         raise DispatchInput(str(exc)) from None
     tier = _nonempty(obj["tier"], "dispatch request.tier")
@@ -323,7 +327,7 @@ def validate_request(obj) -> dict:
     restrictions = obj.get("restrictions")
     if restrictions is not None and not isinstance(restrictions, dict):
         _fail("dispatch request.restrictions must be an object keyed by backend")
-    return {"schema_version": 2, "tier": tier, "effort": effort, "reason": reason,
+    return {"schema_version": 3, "tier": tier, "effort": effort, "reason": reason,
             "config_sha256": digest, "brief": brief, "workspace": workspace,
             "context_files": context_files, "required_skills": required_skills,
             "restrictions": restrictions, "output_dir": output_dir}
@@ -370,8 +374,8 @@ def _selection(selection: Mapping) -> dict:
         protocol.require_fields(selection, "route selection", SELECTION_FIELDS)
     except protocol.ProtocolError as exc:
         raise DispatchInput(str(exc)) from None
-    if type(selection["schema_version"]) is not int or selection["schema_version"] != 2:
-        _fail("route selection.schema_version must be the integer 2")
+    if type(selection["schema_version"]) is not int or selection["schema_version"] != 3:
+        _fail("route selection.schema_version must be the integer 3")
     tier = _nonempty(selection["tier"], "route selection.tier")
     if tier not in TIERS:
         _fail(f"route selection.tier must be exactly one of {', '.join(TIERS)}")
@@ -382,6 +386,30 @@ def _selection(selection: Mapping) -> dict:
     digest = selection["config_sha256"]
     if not isinstance(digest, str) or not protocol.SHA256.fullmatch(digest):
         _fail("route selection.config_sha256 must be a lowercase SHA-256 digest")
+    return {"schema_version": 3, "tier": tier, "effort": effort, "reason": reason,
+            "config_sha256": digest}
+
+
+def _historical_tier_selection(selection: Mapping) -> dict:
+    """Validate a retained schema-2 old-tier selection without making it launchable."""
+    if not isinstance(selection, Mapping):
+        _fail("historical tier route selection must be an object")
+    try:
+        protocol.require_fields(selection, "historical tier route selection", SELECTION_FIELDS)
+    except protocol.ProtocolError as exc:
+        raise DispatchInput(str(exc)) from None
+    if type(selection["schema_version"]) is not int or selection["schema_version"] != 2:
+        _fail("historical tier route selection.schema_version must be the integer 2")
+    tier = _nonempty(selection["tier"], "historical tier route selection.tier")
+    if tier not in LEGACY_TIERS:
+        _fail("historical tier route selection.tier must be exactly one of " + ", ".join(LEGACY_TIERS))
+    effort = _nonempty(selection["effort"], "historical tier route selection.effort")
+    if effort not in EFFORTS:
+        _fail(f"historical tier route selection.effort must be exactly one of {', '.join(EFFORTS)}")
+    reason = _nonempty(selection["reason"], "historical tier route selection.reason")
+    digest = selection["config_sha256"]
+    if not isinstance(digest, str) or not protocol.SHA256.fullmatch(digest):
+        _fail("historical tier route selection.config_sha256 must be a lowercase SHA-256 digest")
     return {"schema_version": 2, "tier": tier, "effort": effort, "reason": reason,
             "config_sha256": digest}
 
@@ -431,11 +459,8 @@ def _restrictions(menu: Menu, restrictions) -> dict:
     return checked
 
 
-def resolve_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[dict, dict]:
-    """Resolve a fresh schema-3 tier and effort selection for launch."""
-    if menu.schema_version != 3:
-        _fail(f"routing configuration {menu.source} uses schema {menu.schema_version}; fresh launches require schema-3 routing configuration")
-    selected = _selection(selection)
+def _resolve_tier_route(menu: Menu, selected: Mapping, restrictions, *, route_schema: int) -> tuple[dict, dict]:
+    """Resolve a version-matched tier selection from the supplied menu bytes."""
     if selected["config_sha256"] != menu.digest:
         _fail("routing configuration changed after classification; reread the menu and classify "
               "the task again")
@@ -449,7 +474,7 @@ def resolve_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[di
     settings = dict(menu.backend_permissions[harness])
     execution = {"backend": backend, "model": assignment["model"],
                  "effort": selected["effort"], "permissions": settings}
-    route = {"schema_version": 2, "tier": selected["tier"],
+    route = {"schema_version": route_schema, "tier": selected["tier"],
              "classification_reason": selected["reason"], "harness": harness,
              "model": assignment["model"], "effort": selected["effort"],
              "permissions": settings, "permissions_evidence": "operator-configured backend "
@@ -460,6 +485,30 @@ def resolve_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[di
              "config_path": menu.source, "config_sha256": menu.digest,
              "config_schema_version": menu.schema_version}
     return execution, route
+
+
+def resolve_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[dict, dict]:
+    """Resolve a fresh schema-4 menu and schema-3 tier selection for launch."""
+    if menu.schema_version != 4:
+        _fail(f"routing configuration {menu.source} uses schema {menu.schema_version}; fresh launches require schema-4 routing configuration")
+    selected = _selection(selection)
+    return _resolve_tier_route(menu, selected, restrictions, route_schema=3)
+
+
+def resolve_historical_tier_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[dict, dict]:
+    """Rebuild retained tier evidence from matching snapshot versions, never launch it."""
+    version = selection.get("schema_version") if isinstance(selection, Mapping) else None
+    if version == 2:
+        if menu.schema_version != 3:
+            _fail("historical schema-2 tier evidence requires a schema-3 routing snapshot")
+        selected = _historical_tier_selection(selection)
+    elif version == 3:
+        if menu.schema_version != 4:
+            _fail("historical schema-3 tier evidence requires a schema-4 routing snapshot")
+        selected = _selection(selection)
+    else:
+        _fail("historical tier route selection.schema_version must be the integer 2 or 3")
+    return _resolve_tier_route(menu, selected, restrictions, route_schema=selected["schema_version"])
 
 
 def resolve_historical_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[dict, dict]:

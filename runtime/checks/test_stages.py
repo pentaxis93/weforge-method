@@ -20,12 +20,12 @@ class StageTests(CheckoutCase):
     def setUp(self):
         super().setUp()
         self.config = self.tmp / 'routing.json'
-        self.config.write_text(json.dumps({'schema_version': 3,
+        self.config.write_text(json.dumps({'schema_version': 4,
             'harness_permissions': {'codex': {'sandbox': 'danger-full-access', 'approval': 'never'}},
-            'models': {'specified': {'harness': 'codex', 'model': 'fixture'},
-                       'established': {'harness': 'codex', 'model': 'fixture'},
-                       'open': {'harness': 'codex', 'model': 'fixture'},
-                       'foundational': {'harness': 'codex', 'model': 'fixture'}}}))
+            'models': {'mechanical': {'harness': 'codex', 'model': 'fixture'},
+                       'focused': {'harness': 'codex', 'model': 'fixture'},
+                       'general': {'harness': 'codex', 'model': 'fixture'},
+                       'advanced': {'harness': 'codex', 'model': 'fixture'}}}))
         self.env = mock.patch.dict('os.environ', {'WEFORGE_ROUTING_CONFIG': str(self.config)})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -43,7 +43,7 @@ class StageTests(CheckoutCase):
     def stage(self, basis):
         return {'entry': {'text': 'Implement this concrete fixture stage'},
                 'assignment': {'work': 'Advance fixture', 'return_condition': 'Checkpoint fixture'},
-                'context': {}, 'route': {'schema_version': 2, 'tier': 'established', 'effort': 'high',
+                'context': {}, 'route': {'schema_version': 3, 'tier': 'general', 'effort': 'high',
                     'reason': 'Concrete implementation', 'config_sha256': dispatch.read_menu().digest}, 'basis': basis}
 
     def start(self, plans=None, reported_effort=None, **changes):
@@ -314,7 +314,7 @@ class HistoricalRouteEvidenceTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.current_config = self.tmp / "current-routing.json"
         self.current_config.write_text(json.dumps({
-            "schema_version": 3,
+            "schema_version": 4,
             "models": {tier: {"harness": "codex", "model": "current-menu-model"}
                        for tier in dispatch.TIERS},
             "harness_permissions": {
@@ -368,6 +368,48 @@ class HistoricalRouteEvidenceTests(unittest.TestCase):
             "routing_snapshot": {"raw_utf8": raw.decode("utf-8"), "sha256": digest},
         }
 
+    def retained_tier_record(self):
+        retained_config = {
+            "schema_version": 3,
+            "models": {tier: {"harness": "codex", "model": self.LEGACY_MODEL}
+                       for tier in ("specified", "established", "open", "foundational")},
+            "harness_permissions": {
+                "codex": {"sandbox": "workspace-write", "approval": "never"},
+            },
+        }
+        raw = protocol.dumps(retained_config)
+        digest = hashlib.sha256(raw).hexdigest()
+        snapshot_path = str(self.tmp / "retained-tier-routing.json")
+        selection = {"schema_version": 2, "tier": "established", "effort": "high",
+                     "reason": "The historical fixture retains its original tier.",
+                     "config_sha256": digest}
+        permissions = {"sandbox": "workspace-write", "approval": "never"}
+        assignment = dict(retained_config["models"]["established"])
+        execution = {"backend": "codex", "model": self.LEGACY_MODEL,
+                     "effort": "high", "permissions": dict(permissions)}
+        route = {
+            "schema_version": 2,
+            "tier": "established",
+            "classification_reason": selection["reason"],
+            "harness": "codex",
+            "model": self.LEGACY_MODEL,
+            "effort": "high",
+            "permissions": dict(permissions),
+            "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+            "restrictions": {},
+            "tier_assignment": assignment,
+            "harness_permissions": {"codex": dict(permissions)},
+            "config_path": snapshot_path,
+            "config_sha256": digest,
+            "config_schema_version": 3,
+        }
+        return {
+            "stage": {"route": selection, "restrictions": {}},
+            "execution": execution,
+            "route": route,
+            "routing_snapshot": {"raw_utf8": raw.decode("utf-8"), "sha256": digest},
+        }
+
     def menu_from_raw(self, raw, source):
         digest = hashlib.sha256(raw).hexdigest()
         categories, profiles, version = dispatch._validate_config(
@@ -388,6 +430,14 @@ class HistoricalRouteEvidenceTests(unittest.TestCase):
                 with mock.patch.dict(codex_lifecycle.MODEL_EFFORTS, {}, clear=True):
                     with mock.patch.dict(claude_lifecycle.MODEL_EFFORTS, {}, clear=True):
                         self.assertIsNone(stages.validate_route_evidence(record))
+
+    def test_retained_schema_three_tier_record_uses_historical_reconstruction(self):
+        record = self.retained_tier_record()
+        with mock.patch.object(dispatch, "read_menu",
+                               side_effect=AssertionError("historical validation read current menu")):
+            with mock.patch.object(dispatch, "resolve_route",
+                                   side_effect=AssertionError("historical validation used fresh resolution")):
+                self.assertIsNone(stages.validate_route_evidence(record))
 
     def test_retained_config_bytes_tampering_is_rejected_by_digest_diagnostic(self):
         record = self.retained_record()
@@ -455,7 +505,7 @@ class HistoricalRouteEvidenceTests(unittest.TestCase):
                 legacy_menu = self.menu_from_raw(
                     protocol.dumps(config), self.tmp / f"schema-{version}.json")
                 with self.assertRaisesRegex(dispatch.DispatchInput,
-                                             rf"uses schema {version}.*schema-3"):
+                                             rf"uses schema {version}.*schema-4"):
                     dispatch.resolve_route(legacy_menu, selection)
 
         with self.assertRaisesRegex(dispatch.DispatchInput, "schema-1 or schema-2"):

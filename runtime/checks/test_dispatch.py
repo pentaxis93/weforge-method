@@ -203,8 +203,8 @@ class DispatchCase(unittest.TestCase):
     def config_doc(self, **changes):
         model = changes.pop("model", "fixture-codex-model")
         models = {tier: {"harness": "codex", "model": model}
-                  for tier in ("specified", "established", "open", "foundational")}
-        return {"schema_version": 3, "models": models, "harness_permissions": {
+                  for tier in ("mechanical", "focused", "general", "advanced")}
+        return {"schema_version": 4, "models": models, "harness_permissions": {
             "codex": {"sandbox": "workspace-write", "approval": "never"},
             "claude": {"permission_mode": "plan", "allowed_tools": ["Read"]},
         }}
@@ -225,8 +225,8 @@ class DispatchCase(unittest.TestCase):
     def request_doc(self, **changes):
         self.counter += 1
         doc = {
-            "schema_version": 2,
-            "tier": "established",
+            "schema_version": 3,
+            "tier": "general",
             "effort": "high",
             "reason": "The task solves a concrete fixture problem.",
             "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest(),
@@ -269,7 +269,7 @@ class MenuCommandTests(DispatchCase):
         code, second = self.menu()
         self.assertEqual(code, 0, second)
         self.assertNotEqual(first["config_sha256"], second["config_sha256"])
-        self.assertEqual(second["models"]["established"]["model"], "fixture-codex-model-2")
+        self.assertEqual(second["models"]["general"]["model"], "fixture-codex-model-2")
 
     def test_default_and_explicit_config_roots_are_strict(self):
         with self.assertRaisesRegex(dispatch.DispatchInput, "absolute"):
@@ -281,10 +281,10 @@ class MenuCommandTests(DispatchCase):
 
     def test_rejects_duplicate_keys_labels_unknown_fields_and_incomplete_routes(self):
         invalid = (
-            b'{"schema_version":3,"schema_version":3,"models":{}}',
-            json.dumps(dict(self.config_doc(), models={"specified": {}})).encode(),
+            b'{"schema_version":4,"schema_version":4,"models":{}}',
+            json.dumps(dict(self.config_doc(), models={"mechanical": {}})).encode(),
             json.dumps(dict(self.config_doc(), extra=True)).encode(),
-            json.dumps({"schema_version": 3, "models": {"specified": {"harness": "codex", "model": "x"}}}).encode(),
+            json.dumps({"schema_version": 4, "models": {"mechanical": {"harness": "codex", "model": "x"}}}).encode(),
         )
         for raw in invalid:
             with self.subTest(raw=raw[:50]):
@@ -305,6 +305,21 @@ class MenuCommandTests(DispatchCase):
         self.assertEqual((code, result["status"]), (2, "invalid-input"), result)
         self.assertIn("schema 1", result["reason"])
 
+    def test_schema_three_menu_is_readable_history_but_cannot_launch_a_current_route(self):
+        old = {"schema_version": 3, "models": {
+            "specified": {"harness": "codex", "model": "old"},
+            "established": {"harness": "codex", "model": "old"},
+            "open": {"harness": "codex", "model": "old"},
+            "foundational": {"harness": "codex", "model": "old"},
+        }, "harness_permissions": {"codex": {"sandbox": "workspace-write", "approval": "never"}}}
+        self.write_config(raw=json.dumps(old).encode())
+        code, document = self.menu()
+        self.assertEqual((code, document["schema_version"]), (0, 3), document)
+        request = self.request_doc()
+        code, result, _ = self.dispatch({}, request_changes={"config_sha256": request["config_sha256"]})
+        self.assertEqual((code, result["status"]), (2, "invalid-input"), result)
+        self.assertRegex(result["reason"], r"schema 3.*schema-4")
+
     def test_legacy_request_is_refused_with_the_selected_config_migration_diagnostic(self):
         request = self.request_doc(schema_version=1, category="legacy")
         del request["tier"]
@@ -318,9 +333,9 @@ class MenuCommandTests(DispatchCase):
         result = json.loads(output.getvalue())
         self.assertEqual(code, 2)
         self.assertIn(str(self.config), result["reason"])
-        self.assertIn("schema-3", result["reason"])
+        self.assertIn("schema-4", result["reason"])
 
-    def test_v3_requires_a_profile_for_every_assigned_harness(self):
+    def test_v4_requires_a_profile_for_every_assigned_harness(self):
         broken = self.config_doc()
         del broken["harness_permissions"]["codex"]
         self.write_config(raw=json.dumps(broken).encode())
@@ -330,16 +345,16 @@ class MenuCommandTests(DispatchCase):
 
 
 class MissionRoutingRegressionTests(unittest.TestCase):
-    """Schema-3 tier/effort selection is independent and cannot be overridden."""
+    """Schema-4 tier/effort selection is independent and cannot be overridden."""
 
     def config(self, **changes):
         models = {
-            "specified": {"harness": "codex", "model": "specified-model"},
-            "established": {"harness": "codex", "model": "established-model"},
-            "open": {"harness": "claude", "model": "open-model"},
-            "foundational": {"harness": "claude", "model": "foundational-model"},
+            "mechanical": {"harness": "codex", "model": "mechanical-model"},
+            "focused": {"harness": "codex", "model": "focused-model"},
+            "general": {"harness": "claude", "model": "general-model"},
+            "advanced": {"harness": "claude", "model": "advanced-model"},
         }
-        doc = {"schema_version": 3, "models": models,
+        doc = {"schema_version": 4, "models": models,
                "harness_permissions": {
                    "codex": {"sandbox": "workspace-write", "approval": "never"},
                    "claude": {"permission_mode": "plan"},
@@ -354,7 +369,7 @@ class MissionRoutingRegressionTests(unittest.TestCase):
                              models, profiles, version)
 
     def selection(self, menu, **changes):
-        doc = {"schema_version": 2, "tier": "established", "effort": "high",
+        doc = {"schema_version": 3, "tier": "general", "effort": "high",
                "reason": "A bounded concrete task.", "config_sha256": menu.digest}
         doc.update(changes)
         return doc
@@ -363,16 +378,16 @@ class MissionRoutingRegressionTests(unittest.TestCase):
         menu = self.menu(self.config())
         high = dispatch.resolve_route(menu, self.selection(menu, effort="high"))
         low = dispatch.resolve_route(menu, self.selection(menu, effort="low"))
-        open_route = dispatch.resolve_route(menu, self.selection(menu, tier="open", effort="low"))
+        advanced_route = dispatch.resolve_route(menu, self.selection(menu, tier="advanced", effort="low"))
         self.assertEqual(high[0]["model"], low[0]["model"])
         self.assertNotEqual(high[0]["effort"], low[0]["effort"])
-        self.assertEqual(low[0]["effort"], open_route[0]["effort"])
-        self.assertNotEqual(low[0]["model"], open_route[0]["model"])
+        self.assertEqual(low[0]["effort"], advanced_route[0]["effort"])
+        self.assertNotEqual(low[0]["model"], advanced_route[0]["model"])
 
     def test_operator_tier_mapping_changes_assignment_only(self):
         original = self.menu(self.config())
         changed = self.config()
-        changed["models"]["established"]["model"] = "replacement-model"
+        changed["models"]["general"]["model"] = "replacement-model"
         replacement = self.menu(changed)
         first = dispatch.resolve_route(original, self.selection(original))[1]
         second = dispatch.resolve_route(replacement, self.selection(replacement))[1]
@@ -380,7 +395,7 @@ class MissionRoutingRegressionTests(unittest.TestCase):
         self.assertEqual(first["effort"], second["effort"])
         self.assertNotEqual(first["tier_assignment"], second["tier_assignment"])
 
-    def test_schema_three_rejects_invalid_selection_and_config_shapes(self):
+    def test_schema_four_rejects_invalid_selection_and_config_shapes(self):
         menu = self.menu(self.config())
         for selection, pattern in ((self.selection(menu, config_sha256="0" * 64), "changed"),
                                    (self.selection(menu, tier="missing"), "tier"),
@@ -389,8 +404,8 @@ class MissionRoutingRegressionTests(unittest.TestCase):
             with self.subTest(selection=selection):
                 with self.assertRaisesRegex(dispatch.DispatchInput, pattern):
                     dispatch.resolve_route(menu, selection)
-        invalid = [self.config(models=dict(self.config()["models"], established={"harness": "codex"})),
-                   self.config(models=dict(self.config()["models"], established={"harness": "codex", "model": "x", "effort": "high"})),
+        invalid = [self.config(models=dict(self.config()["models"], general={"harness": "codex"})),
+                   self.config(models=dict(self.config()["models"], general={"harness": "codex", "model": "x", "effort": "high"})),
                    self.config(harness_permissions={"codex": {}, "claude": {"permission_mode": "plan"}})]
         for doc in invalid:
             with self.subTest(doc=doc):
@@ -427,7 +442,7 @@ class RequestValidationTests(DispatchCase):
 
     def test_shared_resolver_uses_tier_profile_and_retains_snapshot_evidence(self):
         menu = dispatch.read_menu({"WEFORGE_ROUTING_CONFIG": str(self.config)})
-        selection = {"schema_version": 2, "tier": "established", "effort": "high",
+        selection = {"schema_version": 3, "tier": "general", "effort": "high",
                      "reason": "The fixture exercises the shared resolver.",
                      "config_sha256": menu.digest}
         execution, route = dispatch.resolve_route(
@@ -642,7 +657,7 @@ class ManagedDispatchTests(RunnerCase):
         self.counter = 0
         self.write_config()
         doc = self.request_doc()
-        doc["stage"]["route"] = {"schema_version": 2, "tier": "established", "effort": "high",
+        doc["stage"]["route"] = {"schema_version": 3, "tier": "general", "effort": "high",
                                   "reason": "Managed fixture stage.",
                                   "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest()}
         self.request_path.write_text(json.dumps(doc))
@@ -651,17 +666,17 @@ class ManagedDispatchTests(RunnerCase):
         model = model or f"fixture-{backend}-model"
         profiles = {"codex": {"sandbox": "workspace-write", "approval": "never"},
                     "claude": {"permission_mode": "plan", "allowed_tools": ["Read"]}}
-        doc = {"schema_version": 3, "models": {
+        doc = {"schema_version": 4, "models": {
             tier: {"harness": backend, "model": model}
-            for tier in ("specified", "established", "open", "foundational")
+            for tier in ("mechanical", "focused", "general", "advanced")
         }, "harness_permissions": profiles}
         self.config.write_text(json.dumps(doc, indent=2))
 
     def dispatch_request(self, *, backend="codex", effort="high", restrictions=None):
         self.counter += 1
         doc = {
-            "schema_version": 2,
-            "tier": "established",
+            "schema_version": 3,
+            "tier": "general",
             "effort": effort,
             "reason": "The task is a bounded managed fixture.",
             "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest(),
@@ -797,7 +812,7 @@ class ManagedDispatchTests(RunnerCase):
         self.assertEqual(code, 0, first)
         stage = self.write_stage(first["stage_basis"])
         stage_doc = json.loads(Path(stage).read_text())
-        stage_doc["route"] = {"schema_version": 2, "tier": "established", "effort": "high",
+        stage_doc["route"] = {"schema_version": 3, "tier": "general", "effort": "high",
                               "reason": "Managed fixture stage.",
                               "config_sha256": dispatch.read_menu().digest}
         Path(stage).write_text(json.dumps(stage_doc))

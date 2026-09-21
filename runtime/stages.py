@@ -33,12 +33,15 @@ def validate_stage(obj):
         p.fail("stage.route must be an object")
     if "schema_version" in supplied_route:
         route = p.require_fields(supplied_route, "stage.route", NEW_ROUTE_FIELDS)
-        if type(route["schema_version"]) is not int or route["schema_version"] != 2:
-            p.fail("stage.route.schema_version must be the integer 2")
+        if type(route["schema_version"]) is not int or route["schema_version"] not in (2, 3):
+            p.fail("stage.route.schema_version must be the integer 2 or 3")
         for key in ("tier", "effort", "reason"):
             p.require_text(route[key], f"stage.route.{key}")
-        if route["tier"] not in ("specified", "established", "open", "foundational"):
-            p.fail("stage.route.tier is not a supported tier")
+        tiers = (("specified", "established", "open", "foundational")
+                 if route["schema_version"] == 2
+                 else ("mechanical", "focused", "general", "advanced"))
+        if route["tier"] not in tiers:
+            p.fail("stage.route.tier is not supported for its schema version")
         if route["effort"] not in ("low", "medium", "high", "xhigh"):
             p.fail("stage.route.effort is not a supported effort")
     else:
@@ -94,10 +97,11 @@ def validate_route_evidence(obj):
     route = obj["route"]
     if not isinstance(route, dict):
         p.fail("retained route must be an object")
-    new = "schema_version" in route
-    p.require_fields(route, "retained route", NEW_EVIDENCE_FIELDS if new else LEGACY_EVIDENCE_FIELDS)
-    if new and (type(route["schema_version"]) is not int or route["schema_version"] != 2):
-        p.fail("retained route.schema_version must be the integer 2")
+    tier_route = "schema_version" in route
+    p.require_fields(route, "retained route", NEW_EVIDENCE_FIELDS if tier_route else LEGACY_EVIDENCE_FIELDS)
+    if tier_route and (type(route["schema_version"]) is not int
+                       or route["schema_version"] not in (2, 3)):
+        p.fail("retained route.schema_version must be the integer 2 or 3")
     snapshot = p.require_fields(obj["routing_snapshot"], "routing snapshot", ("raw_utf8", "sha256"))
     raw = p.require_text(snapshot["raw_utf8"], "routing snapshot.raw_utf8").encode("utf-8")
     digest = hashlib.sha256(raw).hexdigest()
@@ -106,10 +110,11 @@ def validate_route_evidence(obj):
     categories, profiles, version = dispatch._validate_config(p.loads(raw, "routing snapshot"))
     menu = dispatch.Menu(route["config_path"], digest, raw, categories, profiles, version)
     selection = obj["stage"]["route"]
-    if new:
+    if tier_route:
         if "schema_version" not in selection:
             p.fail("retained route and stage route use mixed selection shapes")
-        execution, expected = dispatch.resolve_route(menu, selection, obj["stage"]["restrictions"])
+        execution, expected = dispatch.resolve_historical_tier_route(
+            menu, selection, obj["stage"]["restrictions"])
     else:
         if "schema_version" in selection:
             p.fail("retained route and stage route use mixed selection shapes")

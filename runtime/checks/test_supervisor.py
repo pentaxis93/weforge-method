@@ -42,16 +42,16 @@ class RunnerCase(CheckoutCase):
         self.logs.mkdir()
         self.config = self.tmp / "routing.json"
         self.config.write_text(json.dumps({
-            "schema_version": 3,
+            "schema_version": 4,
             "harness_permissions": {
                 "codex": {"sandbox": "workspace-write", "approval": "never"},
                 "claude": {"permission_mode": "acceptEdits"},
             },
             "models": {
-                "specified": {"harness": "codex", "model": "fixture-codex"},
-                "established": {"harness": "codex", "model": "fixture-codex"},
-                "open": {"harness": "claude", "model": "fixture-claude"},
-                "foundational": {"harness": "claude", "model": "fixture-claude"},
+                "mechanical": {"harness": "codex", "model": "fixture-codex"},
+                "focused": {"harness": "codex", "model": "fixture-codex"},
+                "general": {"harness": "claude", "model": "fixture-claude"},
+                "advanced": {"harness": "claude", "model": "fixture-claude"},
             },
         }))
         # A RunnerCase creates its own coordinator/run.  Keep a parent stage's
@@ -76,8 +76,8 @@ class RunnerCase(CheckoutCase):
             "entry": {"text": "Execute the concrete fixture stage."},
             "assignment": assignment or {"work": "Advance FIX-1", "return_condition": "Fixture recorded"},
             "context": {},
-            "route": {"schema_version": 2,
-                      "tier": "established" if category == "implementation" else "open",
+            "route": {"schema_version": 3,
+                      "tier": "general" if category == "implementation" else "advanced",
                       "effort": "high", "reason": "Fixture stage is concrete",
                       "config_sha256": dispatch.read_menu().digest},
             "basis": basis,

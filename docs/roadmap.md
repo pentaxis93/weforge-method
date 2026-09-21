@@ -23,9 +23,12 @@ mechanical verification may use `mechanical`. Effort remains independent;
 advanced prose work need not use high effort. A precise brief or accepted plan
 does not establish that execution is mechanical.
 
-**Stage: WM-17 source candidate qualified for converge.** The implementation
-range `309b60d` through `68b996d` replaces the remaining-decision-latitude policy
-in source with required-judgment routing. The installed menu still uses
+**Stage: WM-17 source integrated; delivery remains unstarted.** The implementation
+range `309b60d` through `c258bec` replaces the remaining-decision-latitude policy
+in source with required-judgment routing and rejects non-integer routing-schema
+versions before fresh dispatch preparation. Radicle patch
+`615940852edd38f631e89b7d24d3816d0026a1d0` is accepted and merged into canonical
+`main` at `c258bec5a664cfb47bf4de4f027e293d955964d0`. The installed menu still uses
 `specified`, `established`, `open`, and `foundational`; its observed assignments
 remain Luna, Terra, Astra, and Astra until the separately authorized delivery
 stage. The caller's report of underpowered delegation motivates the change;
@@ -37,16 +40,17 @@ checks passed, as did `git diff --check`. That was design self-review; the later
 commissioned planning assessment is recorded below. Runtime qualification of
 the proposed policy remains incomplete.
 
-The earlier standalone `$scope` request authorized selection only. The current
-managed `orchestrate WM-17` implementation stage completed source, verification,
-qualification evidence and its record handoff. Converge, shipping, operator
-configuration and Babbie changes remain outside this supplied stage.
+The earlier standalone `$scope` request authorized selection only. The managed
+`orchestrate WM-17` stage completed source, verification and qualification evidence;
+this managed converge stage completed independent review, repair, publication and
+source integration. Shipping, operator configuration and Babbie changes remain
+outside this supplied stage.
 
 ### Outcome decomposition
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-17 | Codex and Claude coordinators can classify and dispatch work by required judgment using `mechanical`, `focused`, `general` or `advanced`, with the agreed operator assignments and preserved historical evidence | Shipped WM-15 routing and WM-16 lifecycle; operator-owned Babbie configuration for installed route qualification | source candidate qualified for converge; installed configuration remains schema 3 and consumer/delivery work is unstarted | [Plan](plans/WM-17.md); [implementation evidence](evidence/WM-17-implementation-20260921.md); [design](designs/routing-adjustment.md); [routing contract](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md); [delivery procedure](delivery.md) |
+| WM-17 | Codex and Claude coordinators can classify and dispatch work by required judgment using `mechanical`, `focused`, `general` or `advanced`, with the agreed operator assignments and preserved historical evidence | Shipped WM-15 routing and WM-16 lifecycle; operator-owned Babbie configuration for installed route qualification | source integrated at `c258bec` through patch `6159408`; installed configuration remains schema 3 and consumer/delivery work is unstarted | [Plan](plans/WM-17.md); [implementation evidence](evidence/WM-17-implementation-20260921.md); [design](designs/routing-adjustment.md); [routing contract](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md); [delivery procedure](delivery.md) |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage across historical categories and current tiers | WM-17 must settle the current tier and history boundary | deferred; retain its existing ID and decompose when selected | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-17 current contract; concrete provider/access decision | deferred; the agreed four Codex assignments do not constitute provider expansion | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
 
@@ -144,9 +148,26 @@ limits. The installed routing file remains schema 3 at
 `2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6`; no Babbie,
 operator or installed work is claimed.
 
-**Next action:** The invoking coordinator selects `converge WM-17`. This supplied
-implementation stage returns `continue`; the immutable Babbie verified-shipping
-endpoint remains unfinished. No later stage is launched by this agent.
+**Source integration checkpoint, 2026-09-21.** Independent converge review of
+`8528550..4bf8343` found a blocking float-schema acceptance defect. Commit
+`c258bec` added CLI regressions for configuration schemas `1.0` through `4.0` and
+requires an actual integer before validation; independent re-review accepted that
+repair with no findings. The accepted Radicle revision
+`615940852edd38f631e89b7d24d3816d0026a1d0` covers
+`d1fc9788a62e22c374e93cda74b7c763bcfcfb2e..c258bec5a664cfb47bf4de4f027e293d955964d0`.
+Canonical `main` fast-forwarded to that head and then passed the Method package
+check and all 361 runtime tests in 57.798 seconds. Review artifacts retain the
+initial rejection and repair acceptance at
+`/tmp/wm17-converge-review-20260921-97782ded` and
+`/tmp/wm17-converge-rereview-20260921-97782ded`; neither reviewer exposed served
+model or effort. The installed schema-3 operator configuration, Babbie pin and
+consumer tests, source placement/readback and fresh installed qualification have
+not run and are not implied by source integration.
+
+**Next action:** The invoking coordinator may select an authorized `ship WM-17`
+stage for Babbie consumer, operator and installed qualification work. The immutable
+Babbie verified-shipping endpoint remains unfinished; no later stage is launched
+by this agent.
 
 ## Remove mandatory rewrite backups — 2026-09-19
 
@@ -1423,7 +1444,8 @@ Continuation:
   - Commit the coherent runtime and test slice, commission representative-path assessment, then align policy and qualification instructions.
 Checkpoint complete: 48434a40-0b47-4633-9c27-795e7c81d32c-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 48434a40-0b47-4633-9c27-795e7c81d32c
 Run: 9e3c2284-58b6-4e92-859d-11a004383277
 Checkpoint: 48434a40-0b47-4633-9c27-795e7c81d32c-3
@@ -1444,6 +1466,66 @@ Evidence:
 Continuation:
   - Commit this returned record and stage evidence, then submit continue for caller-selected converge WM-17; integration, Babbie, operator migration and installed qualification remain later stages.
 Checkpoint complete: 48434a40-0b47-4633-9c27-795e7c81d32c-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 97782ded-af81-4636-bb24-0de57ccb96cb
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 97782ded-af81-4636-bb24-0de57ccb96cb-1
+Predecessor: 48434a40-0b47-4633-9c27-795e7c81d32c-3
+Phase: prepared
+Assignment: Converge the qualified WM-17 source candidate to verified integration on the WeForge Method main target.
+Observation:
+  - WM-17 candidate 8528550..4bf8343 is clean on routing-adjustment; main is d1fc978.
+Execution observations:
+  - none recorded
+Decisions:
+  - This managed converge stage is limited to source preparation, independent review, Radicle publication, integration and integration evidence; delivery exclusions remain out of scope.
+Evidence:
+  - docs/roadmap.md digest matched the invocation basis before checkpoint.
+Continuation:
+  - Inspect complete contribution, Radicle state and qualifying evidence, then prepare and independently review uncovered substance.
+Checkpoint complete: 97782ded-af81-4636-bb24-0de57ccb96cb-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 97782ded-af81-4636-bb24-0de57ccb96cb
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 97782ded-af81-4636-bb24-0de57ccb96cb-2
+Predecessor: 97782ded-af81-4636-bb24-0de57ccb96cb-1
+Phase: in-progress
+Assignment: Converge the qualified WM-17 source candidate to verified integration on the WeForge Method main target.
+Observation:
+  - Preparation reconciled candidate 8528550..4bf8343, main d1fc978, the WM-17 plan/evidence, clean worktree, local Radicle identity and canonical rad/main target.
+Execution observations:
+  - Classified existing implementation review as covering 68b996d repairs; final 4bf8343 record update is metadata/evidence, but a fresh complete-candidate independent review remains required by this converge assignment.
+Decisions:
+  - Retain the settled candidate unchanged unless independent review identifies a verified acceptance issue; no operator configuration or consumer/delivery work will be changed.
+Evidence:
+  - git diff --check 8528550..4bf8343 passed; docs/roadmap.md and docs/evidence/WM-17-implementation-20260921.md record prior checks and review limits; rad inspect identified rad:z2LuffJQq988nTwt4xePkdaD8kpYE.
+Continuation:
+  - Run fresh candidate checks, commission independent review through the configured routing interface, repair only verified in-scope findings, then publish and integrate the exact accepted range.
+Checkpoint complete: 97782ded-af81-4636-bb24-0de57ccb96cb-2
+
+### Current advance
+Invocation: 97782ded-af81-4636-bb24-0de57ccb96cb
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 97782ded-af81-4636-bb24-0de57ccb96cb-3
+Predecessor: 97782ded-af81-4636-bb24-0de57ccb96cb-2
+Phase: returned
+Assignment: Converge the qualified WM-17 source candidate to verified integration on the WeForge Method main target.
+Observation:
+  - WM-17 source contribution is integrated on canonical main at c258bec5a664cfb47bf4de4f027e293d955964d0; the immutable verified-shipping endpoint remains unfinished.
+Execution observations:
+  - Prepared and independently reviewed 8528550..4bf8343, repaired verified float-schema acceptance in c258bec, accepted Radicle patch 615940852edd38f631e89b7d24d3816d0026a1d0, fast-forwarded main, and published canonical main.
+Decisions:
+  - The strict-integer repair is accepted; delivery, Babbie consumer work, operator schema-4 configuration and installed qualification remain excluded for a caller-selected ship stage.
+Evidence:
+  - Initial review result: /tmp/wm17-converge-review-20260921-97782ded/result.json; repair re-review result: /tmp/wm17-converge-rereview-20260921-97782ded/result.json.
+  - Patch 615940852edd38f631e89b7d24d3816d0026a1d0 revision/head c258bec5a664cfb47bf4de4f027e293d955964d0 is accepted and merged; Method package check and 361 runtime tests passed on main in 57.798s.
+Continuation:
+  - continue: commit and integrate this returned source-integration record, verify the final integrated target, then return control so the coordinator may select shipping.
+Checkpoint complete: 97782ded-af81-4636-bb24-0de57ccb96cb-3
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

@@ -27,3 +27,15 @@ The established main checkout is clean. The active worktree and branch are
 preserved. Unrelated worktrees and branches have no established stage ownership
 and will remain untouched. Radicle identity is the repository's sole delegate;
 the previous WM-17 patch is merged and no WM-18 patch exists.
+
+## Preparation follow-up
+
+While independent review examined `00d48ec..502020b`, a wider reader-path scan
+found stale current-routing summaries in the root and Method READMEs, plus the
+WM-17 scenario recipe still labeled current. Repairs explain the coordinator
+exception and worker config-4/5 support, add a current WM-18 scenario entry and
+label the preserved WM-17 recipe historical. Its incoming qualification anchor
+is updated. These are documentation changes; runtime and policy payload bytes
+remain unchanged. They require independent delta/interaction acceptance.
+The Method package check passes with 116 links; changed overview/scenario links
+and anchors and whitespace checks pass.

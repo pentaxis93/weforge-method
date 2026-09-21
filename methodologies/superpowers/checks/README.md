@@ -80,7 +80,21 @@ coordinator's statement that review occurred is not evidence of commissioning.
 The [WM-12 evidence](evidence/wm12/README.md) records observed results and
 limits.
 
-## WM-17 judgment-routing cases
+## WM-18 coordinator-routing cases
+
+Use the [WM-18 qualification procedure](../../../runtime/checks/qualification.md#wm-18-coordinator-routing-qualification)
+for current stage and worker trials. Fresh stages require schema-5 configuration,
+explicit practice and route schema 4. Cover both named coordinators, an unrelated
+ordinary stage, and ordinary workers/reviewers with their independent tier and
+effort selections. Reuse the judgment missions below with those current shapes;
+the review ceiling and judgment criteria have not changed.
+
+Retain actual caller decisions, route/launch evidence and qualification limits.
+Static examples and source fixtures do not establish installed caller behavior.
+The original WM-17 trials below remain evidence for their recorded version;
+their stage format is not a current launch recipe.
+
+## WM-17 judgment-routing cases (historical)
 
 Use a disposable schema-4 configuration with exactly `schema_version`, `models`,
 and nonempty `harness_permissions`. It contains `mechanical`, `focused`,

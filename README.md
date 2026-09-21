@@ -67,9 +67,11 @@ effects and prepare a concrete recovery; `continue` means assess the receipt and
 select a stage; `fulfilled` has no next stage.
 
 The model of the invoking session is chosen when that session starts. Routing
-selects the configured harness/model for later stage and worker assignments from
-their required judgment and independently chosen effort; it does not change the
-caller’s model. The [runtime reference](methodologies/superpowers/skills/weforge-superpowers/references/runtime.md)
+selects the configured harness/model for later assignments; it does not change
+the caller’s model. Run's `orchestrate` and `converge` stages use the operator's
+separate long-running coordinator assignment and fixed effort. Every delegated
+worker and other stage selects by required judgment and independent effort.
+The [runtime reference](methodologies/superpowers/skills/weforge-superpowers/references/runtime.md)
 has protocol and JSON details for implementers, while the [Run skill](methodologies/superpowers/skills/weforge-run/SKILL.md)
 is the agent-facing coordination procedure.
 

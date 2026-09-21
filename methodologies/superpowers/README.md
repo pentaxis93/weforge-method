@@ -178,7 +178,7 @@ with its prerequisite, without writing files or starting work. `/reshape` /
 [policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
 
 The invoking model coordinates and may work directly when delegation is not
-needed. For delegated work, read the operator's schema-4 menu, then select the
+needed. For delegated work, read the operator's menu (schema 4 or 5), then select the
 judgment the prepared mission requires (`mechanical`, `focused`, `general` or
 `advanced`) and independently the reasoning depth it needs (`low`, `medium`,
 `high` or `xhigh`). Start substantive work at `general`, justify lower tiers,
@@ -195,8 +195,17 @@ harness runs under. Supplied permissions and authority
 remain controlling, and no unavailable route is silently substituted. Host
 access and runtime limitations belong to the consumer.
 
-The caller chooses the coordinating session's model at launch; the menu selects
-only the stages and workers it commissions. Shared
+The caller chooses the invoking session's model at launch. For the Run stages it
+commissions, schema 5 adds one separate `long_running_coordinator` assignment:
+explicit `practice: orchestrate` and `practice: converge` select that assignment
+and its fixed effort through route schema 4. Other stages and every delegated
+worker, including independent reviewers, keep ordinary judgment and effort
+selection. This does not add a tier or change direct practices outside Run.
+The [routing reference](skills/weforge-superpowers/references/routing.md) supplies
+the exact configuration and stage shapes. Placement never edits the operator's
+configuration; migration and installed qualification are separate delivery work.
+
+Shared
 [work preparation](skills/weforge-superpowers/references/preparation.md) lets an
 economical coordinator dispatch ready assignments with ordinary local discretion,
 and shared [solution assessment](skills/weforge-superpowers/references/assessment.md)

@@ -50,7 +50,7 @@ request schema 2, and their old tiers.
 
 Candidate source qualification combines the deterministic runtime suite with the
 WM-17 neutral fresh-session procedure in
-[the Method checks guide](../../methodologies/superpowers/checks/README.md#wm-17-judgment-routing-cases).
+[the Method checks guide](../../methodologies/superpowers/checks/README.md#wm-17-judgment-routing-cases-historical).
 Use a candidate snapshot and temporary schema-4 config; do not install it or
 modify an operator file. Record source commit/diff, exact candidate/config bytes
 and digest, prompts, actual Codex/Claude classifications, route/effect artifacts,

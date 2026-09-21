@@ -62,7 +62,7 @@ reconstruction, fixed context model and no-fallback behavior passed inspection.
 Repair disposition: `28e80297d6396a67b07d854d34ca3171ab8d378d` updates both
 overviews and the scenario entry, preserves WM-17 instructions as history, and
 updates the incoming anchor. The assessor observed it but excluded it from the
-original verdict; separate independent delta/interaction assessment is pending.
+original verdict; separate independent delta/interaction assessment accepted it as recorded below.
 After that repair the Method check passed (116 links), all 374 runtime tests
 passed in 58.299s, and link/anchor and whitespace checks passed. Runtime and
 policy payload content is unchanged by the repair.
@@ -71,3 +71,26 @@ Session `01a0c3c8-93ae-7693-b82d-91b011cd20ec` exited 0; the supervisor reports 
 worker group exited with no members or harness errors. Served model and effort
 were absent and remain unknown. Raw result: `/var/tmp/wm18-convergence/review/result.json`; SHA-256
 `f7dac824ddab83c91b893d985d61819951b0e18decd3ad5501cf27dfca36a6b2`. The assessor made no source edits.
+
+## Settled acceptance
+
+Independent configured managed `general`/medium assessment (Codex
+`gpt-5.6-sol`) accepted exact delta
+`502020bb63cbe99ff9347f2dd8f08d3ce394f15e..28e80297d6396a67b07d854d34ca3171ab8d378d`
+and its interactions, with no Critical, Important or Minor findings. It verified
+that the prior Important finding is fully repaired, independently passed the
+Method check (116 links) and whitespace checks, and confirmed that executable
+runtime, harness and installed policy payload paths have no delta. The distinct
+reader-entry summaries and preserved historical scenario recipe are justified;
+no materially simpler sufficient alternative was identified.
+
+Together the whole-contribution assessment and this repair assessment cover the
+settled source with no remaining acceptance blocker. Later checkpoint and review
+receipt changes are metadata only: no behavior, requirements, target context or
+reviewed source changed, so coverage carries forward without another review.
+No history rewrite occurred. Source acceptance does not establish delivery.
+
+Session `01a0c3d0-0b9d-7eb1-aa5f-d495b7998eb6` exited 0; its worker group exited
+with no members or harness errors. Served model and effort were absent.
+Raw result: `/var/tmp/wm18-convergence/docs-review/result.json`; SHA-256
+`da2e188b481bd4fb2966e458d80179cc5cd7935c2a2ddba17f4dac8cdf14fec6`.

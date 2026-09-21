@@ -21,13 +21,13 @@ retain their existing guarantees.
 **Stage: WM-18 Tasks 1 and 2 implemented and source-verified.** The
 [implementation evidence](evidence/WM-18-implementation.md) records the accepted
 representative-path assessment, Method package check and 374 passing runtime
-tests. Whole-contribution convergence is in progress under the supplied managed stage;
-source integration and operator/consumer delivery remain unverified.
+tests. Whole-contribution review and documentation repair are accepted; source
+integration is in progress and operator/consumer delivery remains unverified.
 WM-13 and WM-14 remain separately deferred.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Tasks 1–2 implemented and source-verified; convergence in progress; integration and delivery remain | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
+| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Tasks 1–2 implemented and source-verified; independently accepted; integration in progress; delivery remains | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
 
 ### Selected unit WM-18 — long-running coordinator routing
 
@@ -155,9 +155,18 @@ representative-path review informs, but does not replace, whole-contribution
 acceptance including policy prose and interactions. See the
 [convergence evidence](evidence/WM-18-convergence.md).
 
-**Next action:** finish independent review and any justified repairs, publish the
-accepted source and verify integration into main. Return `continue` afterward;
-Babbie consumer and operator delivery remain for a later supplied ship stage.
+**Convergence acceptance, 2026-09-21.** Independent general/high review of
+`00d48ec..502020b` found no runtime or architecture blocker, but identified stale
+routing overviews and qualification reader paths. Commit `28e8029` repairs them;
+independent general/medium review accepted that exact delta and its interactions
+without findings. The Method check (116 links), 374 runtime tests and changed
+link/anchor checks pass. Later review/checkpoint metadata preserves this coverage.
+The [convergence evidence](evidence/WM-18-convergence.md) retains both ranges,
+provenance, findings, checks and limits.
+
+**Next action:** publish the accepted source and verify integration into main.
+Return `continue` afterward; Babbie consumer and operator delivery remain for a
+later supplied ship stage.
 
 ## Routing adjustment — 2026-09-21
 
@@ -1996,7 +2005,8 @@ Continuation:
   - Commit preparation metadata, review the settled complete contribution and repair verified findings before publication.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 666cbb60-0364-491d-ade5-8149679d202e
 Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
 Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-3
@@ -2018,6 +2028,29 @@ Evidence:
 Continuation:
   - Resolve the whole-contribution review, obtain coverage of later documentation changes, then publish and verify integration.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-3
+
+### Current advance
+Invocation: 666cbb60-0364-491d-ade5-8149679d202e
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-4
+Predecessor: 666cbb60-0364-491d-ade5-8149679d202e-3
+Phase: in-progress
+Assignment: Converge the WM-18 source contribution (design, selection, plan, implementation and guidance commits since main 00d48ec) to verified integration on this repository's main via its established Radicle procedure, with independent review covering the cross-contract change, policy prose and interactions per the plan's assessment boundaries, and repairs verified by the Method package check and full runtime suite.
+Observation:
+  - Whole-contribution runtime/architecture review and independent documentation repair review provide settled acceptance with no remaining blocker.
+  - Both commissioned managed workers exited 0 with terminal empty groups; served model/effort telemetry was absent.
+Execution observations:
+  - Review covers 00d48ec..502020b plus accepted documentation delta 502020b..28e8029 and interactions; subsequent state receipts are metadata only.
+  - Method check, 374 runtime tests and link/anchor checks passed after repair.
+Decisions:
+  - Carry valid review coverage forward over receipt-only changes; no history rewrite or source interaction remains uncovered.
+Evidence:
+  - docs/evidence/WM-18-convergence.md
+  - /var/tmp/wm18-convergence/review/result.json
+  - /var/tmp/wm18-convergence/docs-review/result.json
+Continuation:
+  - Commit accepted state, publish the exact range to Radicle, verify revision/head, integrate and run fresh target checks before merge readback.
+Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-4
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

@@ -80,7 +80,44 @@ coordinator's statement that review occurred is not evidence of commissioning.
 The [WM-12 evidence](evidence/wm12/README.md) records observed results and
 limits.
 
-## WM-15 mission-routing cases
+## WM-17 judgment-routing cases
+
+Use a disposable schema-4 configuration with exactly `schema_version`, `models`,
+and nonempty `harness_permissions`. It contains `mechanical`, `focused`,
+`general`, and `advanced` only. Keep operator-selected model identifiers and
+profiles as trial inputs rather than methodology defaults. Read the schema-4
+menu and retain its exact bytes/digest; write schema-3 worker requests and
+nested stage routes. Do not modify installed configuration, infer assignments
+from category data, or translate a schema-3 old tier.
+
+Give each fresh Codex and Claude caller neutral missions with sufficient source
+and context, but no expected tier. Inspect actual classifications and rationales,
+not keyword matches. Across the evidence set, cover substantive implementation
+from a detailed plan at `general`; direct transformation at `mechanical`; routine
+contextual execution at `focused`; focused and interaction-heavy review at
+`focused` and `general`; design/planning and substantive prose authoring at
+`advanced`; lower-effort advanced prose; a supplied typo/transcription at
+`mechanical`; and design/prose review at no more than `general`. Include an
+unclear downgrade that remains general. Keep authoring and independently useful
+review separate in composite work.
+
+Dispatch representative ordinary worker, managed worker, and supplied-stage
+paths across both harnesses. Retain candidate commit/diff hash, menu/config
+digest, prompt, route/effect artifacts, requested and exposed served settings,
+checks, assessment verdict, and any unavailable telemetry. In a private config,
+reassign one tier to another supported harness/model and reread the menu; this
+checks provider-independent assignment, not comparative quality or cost.
+
+Exercise history separately: old config schemas 1/2 category data and schema-3
+old tiers remain readable under their own snapshots; fresh config 4 plus route
+3 is current; old request/route versions never launch; mixed pairs, digest or
+route tampering, stale digests, restriction mismatches, and ownership barriers
+fail without mutation. Inspect an old protocol-2 run and demonstrate a current
+route-3 resume only after normal basis and ownership checks. Preserve original
+bytes and all permission values. A failure or unavailable fresh harness trial
+blocks only its claim and remains recorded as such.
+
+## WM-15 mission-routing cases (historical)
 
 Use a disposable schema-3 config with exactly `schema_version`, `models` and
 nonempty `harness_permissions`; operator-selected model identifiers and profile

@@ -121,11 +121,11 @@ fields and operational limitations.
    harness exposes them. Already running sessions
    are not evidence. From a revision containing configured routing, also run
    `weforge-run menu --json` in each. Fresh routing requires an operator-owned
-   schema-3 configuration with all four tier assignments and nonempty harness
+   schema-4 configuration with all four current tier assignments and nonempty harness
    permission profiles. Placement neither creates nor edits that file and does
    not migrate categories into tiers. If an operator separately prepares a
-   schema-3 file from schema 2, preserve every intended permission key and value
-   exactly; no delivery step relaxes a profile. Without usable schema-3 config,
+   schema-4 file from schema 2 or schema 3, preserve every intended permission key and value
+   exactly; no delivery step relaxes a profile or infers tier equivalence. Without usable schema-4 config,
    delivery can still complete, but record routed delegation as blocked on
    operator configuration: a remaining qualification limit, not a qualified
    route and not a failed fresh-session check.

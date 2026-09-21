@@ -41,8 +41,8 @@ recovery stage; `continue` needs receipt assessment and a newly selected stage;
 and `fulfilled` has no next stage. Recorded activity never proves a process live.
 
 The [routing reference](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
-defines schema-3 tier-to-harness/model assignments and nonempty harness permission
-profiles, schema-2 worker/stage selections, independent effort, configuration
+defines schema-4 tier-to-harness/model assignments and nonempty harness permission
+profiles, schema-3 worker/stage selections, independent effort, configuration
 digest validation, retained route evidence and explicit legacy handling. Missing
 or legacy configuration is an operator setup/migration prerequisite for a fresh
 launch. No model, effort or permission fallback exists.
@@ -75,12 +75,14 @@ new objective.
 Protocol-2 runs that retain the earlier unversioned category route remain
 discoverable, inspectable and stoppable, and their schema-2 config snapshots can
 still validate without consulting current config. Resume supplies a new nested
-`{schema_version: 2, tier, effort, reason, config_sha256}` route against a
-schema-3 menu. Historical category bytes are never mapped onto tiers. Config
-schemas 1 and 2 remain menu-readable for migration but cannot launch fresh work;
-worker request schema 1 is likewise refused. Operators explicitly assign all
-four tiers and preserve intended permission values exactly when preparing
-schema-3 configuration; placement never performs that migration implicitly.
+`{schema_version: 3, tier, effort, reason, config_sha256}` route against a
+schema-4 menu. Historical category bytes and schema-3 old-tier records are never
+mapped onto current tiers. Config schemas 1 and 2 remain menu-readable for
+migration, schema 3 remains readable historical evidence, and none can launch
+fresh work; worker request schemas 1 and 2 are likewise refused. Operators
+explicitly assign all four current tiers and preserve intended permission values
+exactly when preparing schema-4 configuration; placement never performs that
+migration implicitly.
 
 This is local Linux process ownership, not global writer control. Unregistered
 external writers and escaped native handles remain observation limits. Adapters

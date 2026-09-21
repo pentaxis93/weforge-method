@@ -1,3 +1,32 @@
+# WM-17 candidate qualification requirements
+
+WM-17 changes only the routing vocabulary and independently versioned routing
+surfaces. It does not qualify comparative model quality/cost, alter runtime
+ownership, or authorize installed/operator configuration mutation. Earlier
+WM-15 routing trials remain historical evidence for config schema 3, route and
+request schema 2, and their old tiers.
+
+Candidate source qualification combines the deterministic runtime suite with the
+WM-17 neutral fresh-session procedure in
+[the Method checks guide](../../methodologies/superpowers/checks/README.md#wm-17-judgment-routing-cases).
+Use a candidate snapshot and temporary schema-4 config; do not install it or
+modify an operator file. Record source commit/diff, exact candidate/config bytes
+and digest, prompts, actual Codex/Claude classifications, route/effect artifacts,
+requested/exposed served settings, checks, assessor verdict, and limits.
+
+Evidence must distinguish current config-4/request-route-3 resolution from
+schema-1/2 category history and schema-3 old-tier history. Verify current
+standalone, managed-worker, and stage routes; version-matched snapshot
+reconstruction; old-run inspection and fresh-route resume; stale/mixed/tampered
+refusal; unchanged restrictions/profiles and ownership; and one private
+provider-independent reassignment. Both harnesses cover the judgment examples,
+but no scenario matrix or model-performance claim is required. Passing candidate
+checks establish conformance to the policy only. Integration, Babbie pin/tests,
+placement, operator configuration, and installed fresh-session qualification are
+separate later evidence.
+
+---
+
 # WM-11 qualification status
 
 WM-11 changes the coordination and execution contract. Earlier WM-6/WM-7/WM-9/

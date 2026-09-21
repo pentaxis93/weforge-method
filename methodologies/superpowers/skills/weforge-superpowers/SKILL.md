@@ -63,17 +63,21 @@ the selected practice directly; implementation may use `orchestrate UNIT`.
 
 When this integration delegates work, every selected or composed practice uses
 the shared [configured routing interface](references/routing.md). Read the
-operator's schema-3 menu, classify the actual prepared mission by remaining
-decision latitude, choose `low`, `medium`, `high` or `xhigh` effort separately,
-and record the boundary and depth rationale. Dispatch the tier and effort with
-the brief, context, required skills, digest and supplied restrictions. Stages and
-ordinary workers share tier assignments and nonempty operator-owned harness
-permission profiles; each supplied restriction key and value must match its
-profile exactly or fail. Preparation can change a mission's tier by settling its
-approach. Ambiguous boundaries retain their rationale rather than a forced label.
-Method skills state purpose without embedding tiers, model choices or vendor
-launch commands; roles such as planner, implementer or assessor have no default
-route.
+operator's schema-4 menu and classify the actual prepared mission by required
+judgment: start substantive work at `general`; use `mechanical` only for direct,
+checkable execution and `focused` for routine contextual work or localized
+review; use `advanced` for design, most planning, deeper reasoning and
+substantive prose authoring/editing. Review never exceeds `general`. Choose
+`low`, `medium`, `high` or `xhigh` effort separately and record the capability
+and depth rationale. Dispatch the tier and effort with the brief, context,
+required skills, digest and supplied restrictions. Stages and ordinary workers
+share tier assignments and nonempty operator-owned harness permission profiles;
+each supplied restriction key and value must match its profile exactly or fail.
+Preparation never automatically downgrades substantive work: a detailed plan or
+brief alone is not evidence that it is mechanical. Ambiguous lower-tier choices
+stay at `general` with their rationale. Method skills state purpose without
+embedding tiers, model choices or vendor launch commands; roles such as planner,
+implementer or assessor have no default route.
 The controller may work directly when no delegation is needed, but not in place
 of a commissioned [assessment](references/assessment.md) boundary. Routing never
 widens authority, and a practice already under a managed invocation passes that

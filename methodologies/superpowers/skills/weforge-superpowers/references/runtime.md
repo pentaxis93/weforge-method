@@ -93,10 +93,10 @@ with observed values before use:
     },
     "context": {"spec": "docs/spec.md"},
     "route": {
-      "schema_version": 2,
-      "tier": "established",
+      "schema_version": 3,
+      "tier": "advanced",
       "effort": "high",
-      "reason": "Accepted requirements and known planning methods bound the approach; the remaining technical choices need substantial depth.",
+      "reason": "Planning chooses sequence, dependencies and verification, so it requires advanced judgment despite an accepted objective.",
       "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     "basis": {
@@ -117,10 +117,13 @@ with observed values before use:
 `authority` requires `request` and `endpoint`, with optional `constraints`,
 `decisions` and `references`. Carry accepted decisions and supplied restrictions.
 
-For a fresh stage, `route` has exactly `schema_version: 2`, `tier`, `effort`,
+For a fresh stage, `route` has exactly `schema_version: 3`, `tier`, `effort`,
 `reason`, `config_sha256`; it uses the shared [routing interface](routing.md),
-schema-3 menu and operator harness permission profiles. Tier records remaining
-decision latitude and effort records depth independently. Each supplied
+schema-4 menu and operator harness permission profiles. Tier records the required
+judgment (`mechanical`, `focused`, `general`, or `advanced`) and effort records
+depth independently. Start substantive work at `general`, justify lower choices,
+use `advanced` for design/planning/deeper reasoning or substantive prose, and
+cap review at `general`. Each supplied
 restriction key and value must equal its profile entry or resolution fails;
 there is no override, relaxation or guessed translation. An unversioned legacy
 category route is validation-only retained evidence and cannot launch a new
@@ -373,13 +376,15 @@ migration guidance. Preserve old records and installed revisions. Reconcile
 previous ownership and uncertain effects before version-2 continuation; a
 migration refusal must be resolved without rewriting historical evidence.
 
-Historical protocol-2 category runs remain discoverable, inspectable, stoppable
-and eligible for cold recovery when their schema-2 routing snapshot and evidence
-still validate. Resume them only with a newly classified schema-2 nested
-tier/effort route and a current schema-3 menu digest. Preserve their original
-category bytes and meaning; never map a category retroactively to a tier. The
-routing reference's compatibility table distinguishes
-config, dispatch-request and run representations and the operator action for each.
+Historical protocol-2 category and old-tier runs remain discoverable,
+inspectable, stoppable and eligible for cold recovery when their version-matched
+routing snapshots and evidence still validate. A category record retains its
+own category snapshot; config-3 old-tier evidence retains route schema 2; current
+config-4 evidence retains route schema 3. Resume an old run only with a newly
+classified schema-3 nested route and current schema-4 menu digest. Preserve
+original bytes and meanings; never map an old category or tier retroactively to
+a current tier. The routing reference's compatibility table distinguishes config,
+dispatch-request and run representations and the operator action for each.
 
 For a new v2 start over an unfinished v1 run, add optional top-level `migration`:
 `{"run_id": "OLD-RUN-UUID", "summary": "Observed reconciliation of prior effects", "evidence": ["docs/reconciliation.md"]}`.

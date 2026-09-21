@@ -60,9 +60,13 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
 3. Read `weforge-run menu --json`, classify the prepared stage by remaining
    decision latitude, and choose its reasoning effort independently. Record why
    the selected tier matches what remains open, why the effort matches the needed
-   depth, and the configuration digest. At an ambiguous boundary, preserve that
-   rationale rather than claiming certainty. Stages and workers share this
-   schema-3 menu and its nonempty harness permission profiles. Your own
+   depth, and the configuration digest. Start substantive work at `general`;
+   select `mechanical` or `focused` only when their direct or localized boundary
+   is explicit, select `advanced` for design/planning/deeper reasoning or
+   substantive prose authoring, and cap review at `general`. At an ambiguous
+   lower boundary, preserve `general` with its rationale rather than claiming
+   certainty. Stages and workers share this schema-4 menu and its nonempty
+   harness permission profiles. Your own
    model was chosen when the caller launched this session; routing cannot change
    it. Commission [assessment](../weforge-superpowers/references/assessment.md)
    through a stage or worker route when independent judgment is required, but

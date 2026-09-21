@@ -12,8 +12,10 @@ settle consequential design or prewrite the implementation.
 Prepare when discovery and context assembly usefully settle decisions before
 dispatch, and the remaining work is mainly ordinary local choices.
 
-- **Already ready:** a small established change whose brief and source references
-  already meet the conditions below. Reuse them and dispatch directly.
+- **Already ready:** a small, directly checkable mechanical change or focused
+  localized task whose brief and source references already meet the conditions
+  below. Reuse them and dispatch directly; a settled substantive plan remains
+  `general` unless its remaining judgment truly fits a lower tier.
 - **Direct implementation with unresolved judgment:** novel or tightly coupled
   work where preparation would cost more than implementation, or where the
   approach is still being discovered. Record the reason; independent acceptance

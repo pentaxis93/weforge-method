@@ -178,11 +178,13 @@ with its prerequisite, without writing files or starting work. `/reshape` /
 [policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
 
 The invoking model coordinates and may work directly when delegation is not
-needed. For delegated work, read the operator's menu, then make two independent
-selections about the prepared mission: the decision latitude it still leaves
-(`specified`, `established`, `open` or `foundational`) and the reasoning depth
-it needs (`low`, `medium`, `high` or `xhigh`). Dispatch both through the shared
-interface with the brief and the rationale for each; do not choose a
+needed. For delegated work, read the operator's schema-4 menu, then select the
+judgment the prepared mission requires (`mechanical`, `focused`, `general` or
+`advanced`) and independently the reasoning depth it needs (`low`, `medium`,
+`high` or `xhigh`). Start substantive work at `general`, justify lower tiers,
+use `advanced` for design/planning/deeper reasoning or substantive prose
+authoring, and keep review at `general` or below. Dispatch both through the
+shared interface with the brief and the rationale for each; do not choose a
 native/vendor launcher or supply a separate model. The installed
 [configured-routing reference](skills/weforge-superpowers/references/routing.md)
 documents configuration, examples, request/result JSON, required skills,

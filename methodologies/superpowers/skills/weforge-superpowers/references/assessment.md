@@ -52,7 +52,7 @@ dispatch request's `context_files`.
 
 Also commission judgment when a consequential assumption fails. These are
 obligations scaled to the work, not three launches per change: combine applicable
-boundaries for small established work and add assessment when evidence changes.
+boundaries for small focused or mechanical work and add assessment when evidence changes.
 The coordinator records which boundaries apply and why, and commissions them;
 their occurrence must not depend on a particular worker noticing a defect.
 Commissioning means another actor makes the judgment through the configured

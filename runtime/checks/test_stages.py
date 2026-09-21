@@ -20,8 +20,10 @@ class StageTests(CheckoutCase):
     def setUp(self):
         super().setUp()
         self.config = self.tmp / 'routing.json'
-        self.config.write_text(json.dumps({'schema_version': 4,
-            'harness_permissions': {'codex': {'sandbox': 'danger-full-access', 'approval': 'never'}},
+        self.config.write_text(json.dumps({'schema_version': 5,
+            'long_running_coordinator': {'harness': 'claude', 'model': 'claude-opus-5[1m]', 'effort': 'high'},
+            'harness_permissions': {'codex': {'sandbox': 'danger-full-access', 'approval': 'never'},
+                                    'claude': {'permission_mode': 'plan'}},
             'models': {'mechanical': {'harness': 'codex', 'model': 'fixture'},
                        'focused': {'harness': 'codex', 'model': 'fixture'},
                        'general': {'harness': 'codex', 'model': 'fixture'},
@@ -33,23 +35,23 @@ class StageTests(CheckoutCase):
         self.env.start()
         self.addCleanup(self.env.stop)
 
-    def call(self, argv, plans=None, hooks=None, reported_effort=None):
+    def call(self, argv, plans=None, hooks=None, reported_effort=None, reported_model=None):
         out = io.StringIO()
         adapter = FixtureAdapter(plans or [[{'do':'submit', 'disposition':'continue'}]])
-        if reported_effort is not None:
+        if reported_effort is not None or reported_model is not None:
             adapter.observe = lambda events, returncode: HarnessObservation(
-                session_id=f"fixture-{returncode}", reported_effort=reported_effort)
+                session_id=f"fixture-{returncode}", reported_effort=reported_effort, reported_model=reported_model)
         with contextlib.redirect_stdout(out):
-            code = cli.main(argv, adapters={'codex': adapter}, hooks=hooks)
+            code = cli.main(argv, adapters={'codex': adapter, 'claude': adapter}, hooks=hooks)
         return code, json.loads(out.getvalue())
 
     def stage(self, basis):
-        return {'entry': {'text': 'Implement this concrete fixture stage'},
+        return {'practice': 'plan-work', 'entry': {'text': 'Implement this concrete fixture stage'},
                 'assignment': {'work': 'Advance fixture', 'return_condition': 'Checkpoint fixture'},
-                'context': {}, 'route': {'schema_version': 3, 'tier': 'general', 'effort': 'high',
+                'context': {}, 'route': {'schema_version': 4, 'tier': 'general', 'effort': 'high',
                     'reason': 'Concrete implementation', 'config_sha256': dispatch.read_menu().digest}, 'basis': basis}
 
-    def start(self, plans=None, reported_effort=None, **changes):
+    def start(self, plans=None, reported_effort=None, reported_model=None, **changes):
         _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
         doc = {'schema_version': 2, 'workspace': str(self.ws), 'record': RECORD, 'unit': 'FIX-1',
                'authority': {'request': 'Ship fixture', 'endpoint': 'Verified fixture shipping'},
@@ -57,12 +59,164 @@ class StageTests(CheckoutCase):
         doc.update(changes)
         path = self.tmp / 'run.json'; path.write_text(json.dumps(doc))
         return self.call(['start', '--request', str(path)], plans,
-                         reported_effort=reported_effort)
+                         reported_effort=reported_effort, reported_model=reported_model)
 
     def resume(self, result, plans=None, stage=None):
         path = self.tmp / 'stage.json'; path.write_text(json.dumps(stage or self.stage(result['stage_basis'])))
         return self.call(['resume', '--workspace', str(self.ws), '--body', result['body'],
                          '--run', result['run_id'], '--stage', str(path)], plans)
+
+    def test_explicit_coordinators_and_ordinary_practice(self):
+        for practice in ('orchestrate', 'converge', 'ship'):
+            with self.subTest(practice=practice):
+                _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+                stage = self.stage(discovery['stage_basis'])
+                stage['practice'] = practice
+                stage['entry']['text'] = 'orchestrate converge mentioned in ordinary prose'
+                if practice != 'ship':
+                    del stage['route']['tier'], stage['route']['effort']
+                code, result = self.start(stage=stage, plans=[[{'do': 'submit', 'disposition': 'fulfilled'}]])
+                self.assertEqual(code, 0, result)
+                run = state.Run(state.lookup_body(self.checkout, result['body']), result['run_id'])
+                inv = state.read_invocation(run, result['receipt']['invocation_id']).data()
+                self.assertEqual(inv['route']['practice'], practice)
+                self.assertEqual(inv['route']['schema_version'], 4)
+                if practice == 'ship':
+                    self.assertEqual(inv['execution']['model'], 'fixture')
+                    self.assertNotIn('assignment', inv['route'])
+                else:
+                    self.assertEqual(inv['execution']['model'], 'claude-opus-5[1m]')
+                    self.assertEqual(inv['execution']['effort'], 'high')
+                    self.assertEqual(inv['route']['assignment'], 'long_running_coordinator')
+                    self.assertNotIn('tier', inv['route'])
+
+    def test_context_model_mismatch_fails_and_retains_exact_observation(self):
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        stage = self.stage(discovery['stage_basis'])
+        stage['practice'] = 'orchestrate'
+        del stage['route']['tier'], stage['route']['effort']
+        code, result = self.start(stage=stage, reported_model='claude-opus-5')
+        self.assertEqual(code, 5, result)
+        self.assertIsNone(result['disposition'])
+        self.assertIn('served model differs', result['reason'])
+        run = state.Run(state.lookup_body(self.checkout, result['body']), result['run_id'])
+        inv = state.read_invocation(run, result['receipt']['invocation_id']).data()
+        self.assertEqual(inv['execution']['model'], 'claude-opus-5[1m]')
+        observation = json.loads(Path(inv['invocation_dir'], 'observation.json').read_text())
+        self.assertEqual(observation['harness']['reported_model'], 'claude-opus-5')
+
+    def test_coordinator_history_is_offline_and_tamper_evident(self):
+        import copy
+        from harnesses.claude import lifecycle
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        stage = self.stage(discovery['stage_basis'])
+        stage['practice'] = 'orchestrate'
+        del stage['route']['tier'], stage['route']['effort']
+        code, result = self.start(stage=stage)
+        self.assertEqual(code, 0, result)
+        body = state.lookup_body(self.checkout, result['body'])
+        run = state.Run(body, result['run_id'])
+        invocation = state.read_invocation(run, result['receipt']['invocation_id']).data()
+        original = Path(run.dir, state.REQUEST_FILE).read_bytes()
+        self.config.unlink()
+        with mock.patch.dict(lifecycle.MODEL_EFFORTS, {}, clear=True):
+            protocol.parse_invocation(protocol.dumps(invocation))
+            for command in ('inspect', 'discover', 'stop'):
+                args = [command, '--workspace', str(self.ws)]
+                args += ['--record', RECORD] if command == 'discover' else ['--body', body.body]
+                if command != 'stop': args += ['--json']
+                else: args += ['--run', run.run_id]
+                code, report = self.call(args)
+                self.assertEqual(code, 0, report)
+        self.assertEqual(Path(run.dir, state.REQUEST_FILE).read_bytes(), original)
+        for field, value in (('practice', 'converge'), ('assignment', 'other'),
+                             ('coordinator_assignment', {'harness': 'claude', 'model': 'other', 'effort': 'high'}),
+                             ('permissions', {'permission_mode': 'bypassPermissions'}),
+                             ('config_sha256', '0' * 64)):
+            bad = copy.deepcopy(invocation); bad['route'][field] = value
+            with self.subTest(field=field), self.assertRaises(protocol.ProtocolError):
+                protocol.parse_invocation(protocol.dumps(bad))
+        bad = copy.deepcopy(invocation); bad['stage']['practice'] = 'converge'
+        with self.assertRaises(protocol.ProtocolError): protocol.parse_invocation(protocol.dumps(bad))
+        bad = copy.deepcopy(invocation); bad['execution']['effort'] = 'low'
+        with self.assertRaises(protocol.ProtocolError): protocol.parse_invocation(protocol.dumps(bad))
+
+    def test_coordinator_cannot_translate_inherited_restrictions(self):
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        stage = self.stage(discovery['stage_basis'])
+        stage['restrictions'] = {'codex': {'approval': 'never'}}
+        code, result = self.start(stage=stage)
+        self.assertEqual(code, 0, result)
+        coordinator = self.stage(result['stage_basis'])
+        coordinator['practice'] = 'orchestrate'
+        del coordinator['route']['tier'], coordinator['route']['effort']
+        code, refused = self.resume(result, stage=coordinator)
+        self.assertEqual(code, 2, refused)
+        self.assertIn('no claude representation', refused['reason'])
+        coordinator['restrictions'] = {'claude': {'permission_mode': 'bypassPermissions'}}
+        code, refused = self.resume(result, stage=coordinator)
+        self.assertEqual(code, 2, refused)
+        self.assertIn('does not match', refused['reason'])
+        coordinator['restrictions'] = {'claude': {'permission_mode': 'plan'}}
+        code, resumed = self.resume(result, stage=coordinator)
+        self.assertEqual(code, 0, resumed)
+        run = state.Run(state.lookup_body(self.checkout, result['body']), result['run_id'])
+        inv = state.read_invocation(run, resumed['receipt']['invocation_id']).data()
+        self.assertEqual(inv['stage']['restrictions'],
+                         {'codex': {'approval': 'never'}, 'claude': {'permission_mode': 'plan'}})
+
+    def test_coordinator_unavailable_pair_or_executable_launches_nothing(self):
+        from harnesses.claude import lifecycle
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        stage = self.stage(discovery['stage_basis'])
+        stage['practice'] = 'converge'
+        del stage['route']['tier'], stage['route']['effort']
+        request = {'schema_version': 2, 'workspace': str(self.ws), 'record': RECORD, 'unit': 'FIX-1',
+                   'authority': {'request': 'Ship fixture', 'endpoint': 'Verified shipping'}, 'stage': stage}
+        path = self.tmp / 'unavailable.json'; path.write_text(json.dumps(request))
+        for capabilities, message in (({}, 'no qualified'),
+                                      ({'claude-opus-5[1m]': ('high',)}, 'not installed')):
+            output = io.StringIO()
+            with mock.patch.object(lifecycle, 'MODEL_EFFORTS', capabilities), contextlib.redirect_stdout(output):
+                code = cli.main(['start', '--request', str(path)], adapters={
+                    'claude': lifecycle.ClaudeAdapter(executable=str(self.tmp / 'missing-cli'))})
+            report = json.loads(output.getvalue())
+            self.assertEqual(code, 2, report)
+            self.assertIn(message, report['reason'])
+            self.assertEqual(report.get('launches', 0), 0)
+
+    def test_route_three_config_five_is_worker_only(self):
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        stage = self.stage(discovery['stage_basis'])
+        request = {'schema_version': 2, 'workspace': str(self.ws), 'record': RECORD, 'unit': 'FIX-1',
+                   'authority': {'request': 'Ship fixture', 'endpoint': 'Verified shipping'}, 'stage': stage}
+        _, _, resolved = stages.prepare_request(request)
+        stored = resolved.data()
+        del stored['stage']['practice']
+        stored['stage']['route']['schema_version'] = 3
+        stored['execution'], stored['route'] = dispatch.resolve_route(dispatch.read_menu(), stored['stage']['route'])
+        with self.assertRaisesRegex(protocol.ProtocolError, 'pairing'):
+            stages.validate_stored_request(stored)
+
+    def test_fresh_stage_rejects_missing_practice_old_routes_and_wrong_shapes(self):
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        import copy
+        valid = self.stage(discovery['stage_basis'])
+        variants = []
+        missing = copy.deepcopy(valid); del missing['practice']; variants.append(missing)
+        for practice in ('', 'Orchestrate', 'orchestrate worker', 'orchestrate_', None):
+            variants.append(dict(valid, practice=practice))
+        variants.append(dict(valid, practice='orchestrate'))
+        for version in (2, 3):
+            old = copy.deepcopy(valid); del old['practice']; old['route']['schema_version'] = version
+            if version == 2: old['route']['tier'] = 'established'
+            variants.append(old)
+        extra = copy.deepcopy(valid); extra['route']['assignment'] = 'long_running_coordinator'; variants.append(extra)
+        no_tier = copy.deepcopy(valid); del no_tier['route']['tier']; variants.append(no_tier)
+        for stage in variants:
+            with self.subTest(stage=stage):
+                code, result = self.start(stage=stage)
+                self.assertEqual(code, 2, result)
 
     def test_one_stage_per_call_and_more_than_eight_stages(self):
         code, result = self.start()
@@ -197,8 +351,8 @@ class StageTests(CheckoutCase):
         code, result = self.start([[{'do': 'effect', 'path': str(effect)},
                                     {'do': 'submit', 'disposition': 'continue'}]], stage=stage)
         self.assertEqual(code, 2, result)
-        self.assertIn('schema 2', result['reason'])
-        self.assertIn('schema-3', result['reason'])
+        self.assertIn('route schema 4', result['reason'])
+        self.assertIn('schema-5', result['reason'])
         self.assertFalse(effect.exists())
         self.assertNotIn('launches', result)
 
@@ -213,9 +367,9 @@ class StageTests(CheckoutCase):
         }
         raw = protocol.dumps(old_config)
         digest = hashlib.sha256(raw).hexdigest()
-        models, profiles, version = dispatch._validate_config(protocol.loads(raw, 'historical fixture'))
+        models, profiles, version, coordinator = dispatch._validate_config(protocol.loads(raw, 'historical fixture'))
         old_menu = dispatch.Menu(str(self.tmp / 'historical-routing.json'), digest, raw,
-                                 models, profiles, version)
+                                 models, profiles, version, coordinator)
         old_selection = {'schema_version': 2, 'tier': 'established', 'effort': 'high',
                          'reason': 'A retained fixture route.', 'config_sha256': digest}
         restrictions = {'codex': {'approval': 'never'}}
@@ -229,6 +383,7 @@ class StageTests(CheckoutCase):
         checkout, body, current = stages.prepare_request(fresh)
         stored = current.data()
         stored['stage'] = dict(stored['stage'], route=old_selection, restrictions=restrictions)
+        del stored['stage']['practice']
         stored['execution'] = old_execution
         stored['route'] = old_route
         stored['routing_snapshot'] = {'raw_utf8': raw.decode('utf-8'), 'sha256': digest}
@@ -265,8 +420,8 @@ class StageTests(CheckoutCase):
         self.assertEqual(code, 0, resumed)
         invocation = state.read_invocation(run, resumed['receipt']['invocation_id']).data()
         self.assertEqual(invocation['stage']['route'], fresh_stage['route'])
-        self.assertEqual(invocation['route']['schema_version'], 3)
-        self.assertEqual(invocation['route']['config_schema_version'], 4)
+        self.assertEqual(invocation['route']['schema_version'], 4)
+        self.assertEqual(invocation['route']['config_schema_version'], 5)
         self.assertEqual(invocation['stage']['restrictions'], restrictions)
         self.assertEqual(Path(run.dir, state.REQUEST_FILE).read_bytes(), original)
 
@@ -498,9 +653,9 @@ class HistoricalRouteEvidenceTests(unittest.TestCase):
 
     def menu_from_raw(self, raw, source):
         digest = hashlib.sha256(raw).hexdigest()
-        categories, profiles, version = dispatch._validate_config(
+        categories, profiles, version, coordinator = dispatch._validate_config(
             protocol.loads(raw, "fixture routing"))
-        return dispatch.Menu(str(source), digest, raw, categories, profiles, version)
+        return dispatch.Menu(str(source), digest, raw, categories, profiles, version, coordinator)
 
     def test_retained_schema_two_category_record_validates_without_current_state(self):
         from harnesses.claude import lifecycle as claude_lifecycle
@@ -524,6 +679,18 @@ class HistoricalRouteEvidenceTests(unittest.TestCase):
             with mock.patch.object(dispatch, "resolve_route",
                                    side_effect=AssertionError("historical validation used fresh resolution")):
                 self.assertIsNone(stages.validate_route_evidence(record))
+
+    def test_config_four_route_three_history_remains_valid_without_practice(self):
+        menu = self.menu_from_raw(self.current_config.read_bytes(), self.current_config)
+        selection = {'schema_version': 3, 'tier': 'general', 'effort': 'high',
+                     'reason': 'Retained WM-17 stage', 'config_sha256': menu.digest}
+        execution, route = dispatch.resolve_historical_tier_route(menu, selection)
+        record = {'stage': {'route': selection, 'restrictions': {}}, 'execution': execution,
+                  'route': route, 'routing_snapshot': {'raw_utf8': menu.raw.decode(), 'sha256': menu.digest}}
+        self.current_config.unlink()
+        with mock.patch.object(dispatch, 'read_menu', side_effect=AssertionError('live menu')):
+            stages.validate_route_evidence(record)
+        self.assertNotIn('practice', record['stage'])
 
     def test_mixed_tier_snapshot_pairs_are_rejected(self):
         old_record = self.retained_tier_record()

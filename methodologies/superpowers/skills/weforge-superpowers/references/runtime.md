@@ -80,6 +80,7 @@ with observed values before use:
     "constraints": []
   },
   "stage": {
+    "practice": "plan-work",
     "entry": {
       "text": "Load weforge-superpowers and invoke plan-work TALLY-1 directly. Settle the accepted unit plan and return through the runtime bridge.",
       "files": ["/opt/weforge/skills/weforge-superpowers/SKILL.md",
@@ -93,7 +94,7 @@ with observed values before use:
     },
     "context": {"spec": "docs/spec.md"},
     "route": {
-      "schema_version": 3,
+      "schema_version": 4,
       "tier": "advanced",
       "effort": "high",
       "reason": "Planning chooses sequence, dependencies and verification, so it requires advanced judgment despite an accepted objective.",
@@ -109,7 +110,7 @@ with observed values before use:
 }
 ```
 
-`stage` requires `entry`, `assignment`, `context`, `route`, `basis`; optional
+`stage` requires `practice`, `entry`, `assignment`, `context`, `route`, `basis`; optional
 `restrictions` is keyed by backend. `assignment` requires `work` and
 `return_condition`, with optional `unit` (must match the run) and `exclusions`.
 `entry` requires `text` and optionally `files`. `context` allows `spec`,
@@ -117,18 +118,37 @@ with observed values before use:
 `authority` requires `request` and `endpoint`, with optional `constraints`,
 `decisions` and `references`. Carry accepted decisions and supplied restrictions.
 
-For a fresh stage, `route` has exactly `schema_version: 3`, `tier`, `effort`,
-`reason`, `config_sha256`; it uses the shared [routing interface](routing.md),
-schema-4 menu and operator harness permission profiles. Tier records the required
-judgment (`mechanical`, `focused`, `general`, or `advanced`) and effort records
-depth independently. Start substantive work at `general`, justify lower choices,
-use `advanced` for design/planning/deeper reasoning or substantive prose, and
-cap review at `general`. Each supplied
-restriction key and value must equal its profile entry or resolution fails;
-there is no override, relaxation or guessed translation. An unversioned legacy
-category route is validation-only retained evidence and cannot launch a new
-stage. No execution override, allowance, deadline, work-limit or recovery-counter
-field belongs in this request.
+Every fresh stage requires schema-5 configuration and route schema 4. Only
+`practice: orchestrate` and `practice: converge` select the configured
+`long_running_coordinator` assignment and its fixed effort. Their route contains
+exactly `schema_version: 4`, `reason` and `config_sha256`; it must omit tier,
+effort and assignment overrides. For example, an implementation stage uses:
+
+```json
+{
+  "practice": "orchestrate",
+  "route": {
+    "schema_version": 4,
+    "reason": "Coordinate the accepted implementation unit through its assigned boundary.",
+    "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
+```
+
+This is the selector portion, not a complete stage; supply entry, assignment,
+context and basis as above, with a matching `orchestrate UNIT` invocation.
+`converge` uses the same route shape and its own direct entry.
+
+Any other lowercase practice token requires `tier` and `effort` in addition to
+those route fields. Runtime uses explicit practice only, never matching words
+in text or file paths. Ordinary stages and every delegated worker retain the
+[routing interface](routing.md)'s judgment/effort choices and review ceiling.
+Worker requests stay schema 3, use config 4/5 and never inherit the coordinator
+assignment. Each supplied restriction key/value must equal its profile entry;
+missing cross-harness representation fails without translation or relaxation.
+Historical stage routes remain readable under their original snapshot semantics
+but cannot be freshly launched. No execution override, allowance, deadline,
+work-limit or recovery-counter field belongs in this request.
 
 `basis` has exactly `record_sha256`, `run_id`, `receipt`, `checkpoint`. Copy the
 complete current `stage_basis`, including nulls; `receipt` is a journal sequence
@@ -379,9 +399,11 @@ migration refusal must be resolved without rewriting historical evidence.
 Historical protocol-2 category and old-tier runs remain discoverable,
 inspectable, stoppable and eligible for cold recovery when their version-matched
 routing snapshots and evidence still validate. A category record retains its
-own category snapshot; config-3 old-tier evidence retains route schema 2; current
-config-4 evidence retains route schema 3. Resume an old run only with a newly
-classified schema-3 nested route and current schema-4 menu digest. Preserve
+own category snapshot; config-3 old-tier evidence retains route schema 2;
+config-4 stage evidence retains route schema 3; config-5 stage evidence uses
+route schema 4 with explicit practice. Worker route 3 accepts config 4/5, but
+a stored route-3/config-5 stage is invalid. Resume an old run only with a newly
+selected practice, schema-4 nested route and current schema-5 menu digest. Preserve
 original bytes and meanings; never map an old category or tier retroactively to
 a current tier. The routing reference's compatibility table distinguishes config,
 dispatch-request and run representations and the operator action for each.

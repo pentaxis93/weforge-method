@@ -972,6 +972,36 @@ class DispatchContextTests(unittest.TestCase):
 
 
 class StageInstructionTests(unittest.TestCase):
+    def test_documented_stage_and_menu_examples_use_the_executable_contract(self):
+        import hashlib
+        import re
+        from runtime import dispatch, stages
+        references = ROOT / "methodologies/superpowers/skills/weforge-superpowers/references"
+        menu_doc = json.loads(re.findall(r"```json\n(.*?)\n```", (references / "routing.md").read_text(), re.S)[0])
+        raw = protocol.dumps(menu_doc)
+        models, profiles, version, coordinator = dispatch._validate_config(menu_doc)
+        menu = dispatch.Menu("/example/routing.json", hashlib.sha256(raw).hexdigest(), raw,
+                             models, profiles, version, coordinator)
+        examples = [json.loads(block) for block in re.findall(
+            r"```json\n(.*?)\n```", (references / "runtime.md").read_text(), re.S)]
+        stage = examples[0]["stage"]
+        stage["route"]["config_sha256"] = menu.digest
+        stages.validate_stage(stage, fresh=True)
+        for practice in ("plan-work", "ship"):
+            execution, route = dispatch.resolve_stage_route(menu, practice, stage["route"])
+            self.assertEqual(route["tier"], "advanced")
+            self.assertEqual(execution["backend"], "codex")
+        selector = examples[1]
+        selector["route"]["config_sha256"] = menu.digest
+        for practice in (selector["practice"], "converge"):
+            execution, route = dispatch.resolve_stage_route(menu, practice, selector["route"])
+            self.assertEqual(execution["model"], "claude-opus-5[1m]")
+            self.assertEqual(route["assignment"], "long_running_coordinator")
+        worker = dict(stage["route"], schema_version=3, tier="general", effort="medium")
+        execution, route = dispatch.resolve_route(menu, worker)
+        self.assertEqual((route["schema_version"], route["tier"], route["effort"]), (3, "general", "medium"))
+        self.assertNotIn("practice", route)
+
     def test_checkpoint_help_exposes_the_exact_notes_schema_and_phase_order(self):
         done = subprocess.run([sys.executable, "-B", str(BRIDGE), "checkpoint", "--help"],
                               capture_output=True, text=True, check=True)

@@ -578,6 +578,27 @@ class ClaudePrepareTests(ClaudeCase):
         spec = supervisor.check_spec(self.adapter.prepare(invocation))
         return invocation, spec
 
+    def test_exact_large_context_pair_reaches_fresh_argv_and_observation(self):
+        self.capabilities.stop()  # Exercise the real qualified table, not fixture capabilities.
+        execution = self.execution(model="claude-opus-5[1m]", effort="high")
+        adapter = claude_lifecycle.ClaudeAdapter(executable=str(self.binary))
+        self.assertEqual(adapter.preflight(execution).backend, "claude")
+        first = adapter.prepare(self.invocation(execution))
+        second = adapter.prepare(self.invocation(execution))
+        self.assertEqual(value_after(first.argv, "--model"), "claude-opus-5[1m]")
+        self.assertEqual(value_after(first.argv, "--effort"), "high")
+        self.assertEqual(value_after(first.argv, "--permission-mode"), "acceptEdits")
+        self.assertNotEqual(value_after(first.argv, "--session-id"), value_after(second.argv, "--session-id"))
+        for forbidden in ("--resume", "--continue", "--fallback-model"):
+            self.assertNotIn(forbidden, first.argv)
+        for effort in ("low", "medium", "xhigh"):
+            with self.assertRaises(AdapterError): adapter.preflight(dict(execution, effort=effort))
+        observation = adapter.observe("\n".join(json.dumps(event) for event in [
+            {"type": "system", "subtype": "init", "session_id": "large", "model": "claude-opus-5[1m]"},
+            {"type": "result", "modelUsage": {"claude-opus-5": {"contextWindow": 1000000}}}]).encode(), 0)
+        self.assertEqual(observation.reported_model, "claude-opus-5[1m]")
+        self.assertIsNone(observation.reported_effort)
+
     def test_launches_fresh_print_mode_with_stream_json_and_verbose(self):
         _, spec = self.spec()
         self.assertEqual(spec.argv[0], "claude")

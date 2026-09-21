@@ -25,13 +25,18 @@ LEGACY_EVIDENCE_FIELDS = ("category", "classification_reason", "backend", "model
                           "config_sha256", "config_schema_version")
 
 
-def validate_stage(obj):
+def validate_stage(obj, *, fresh=False):
+    from . import dispatch
     p.require_fields(obj, "stage", ("entry", "assignment", "context", "route", "basis"),
-                     ("restrictions",))
+                     ("restrictions", "practice"))
     supplied_route = obj["route"]
     if not isinstance(supplied_route, dict):
         p.fail("stage.route must be an object")
-    if "schema_version" in supplied_route:
+    if supplied_route.get("schema_version") == 4 or fresh:
+        route = dispatch.stage_selection(obj.get("practice"), supplied_route)
+    elif "practice" in obj:
+        p.fail("historical stage routes cannot carry practice; fresh stages require route schema 4")
+    elif "schema_version" in supplied_route:
         route = p.require_fields(supplied_route, "stage.route", NEW_ROUTE_FIELDS)
         if type(route["schema_version"]) is not int or route["schema_version"] not in (2, 3):
             p.fail("stage.route.schema_version must be the integer 2 or 3")
@@ -63,7 +68,8 @@ def validate_stage(obj):
         p.fail("stage.restrictions must be keyed by supported backend")
     if any(not isinstance(settings, dict) for settings in restrictions.values()):
         p.fail("stage.restrictions backend settings must be objects")
-    return {"entry": p._entry(obj["entry"], "stage.entry"),
+    return {**({"practice": obj["practice"]} if "practice" in obj else {}),
+            "entry": p._entry(obj["entry"], "stage.entry"),
             "assignment": p._assignment(obj["assignment"], "stage.assignment"),
             "context": p._context(obj["context"], "stage.context"),
             "route": dict(route), "basis": dict(basis), "restrictions": restrictions}
@@ -97,27 +103,42 @@ def validate_route_evidence(obj):
     route = obj["route"]
     if not isinstance(route, dict):
         p.fail("retained route must be an object")
+    route_version = route.get("schema_version")
     tier_route = "schema_version" in route
-    p.require_fields(route, "retained route", NEW_EVIDENCE_FIELDS if tier_route else LEGACY_EVIDENCE_FIELDS)
-    if tier_route and (type(route["schema_version"]) is not int
-                       or route["schema_version"] not in (2, 3)):
-        p.fail("retained route.schema_version must be the integer 2 or 3")
+    fields = NEW_EVIDENCE_FIELDS if tier_route else LEGACY_EVIDENCE_FIELDS
+    if tier_route and (type(route_version) is not int or route_version not in (2, 3, 4)):
+        p.fail("retained route.schema_version must be the integer 2, 3 or 4")
+    if route_version == 4:
+        fields = (*NEW_EVIDENCE_FIELDS, "practice")
+        if obj["stage"].get("practice") in dispatch.COORDINATOR_PRACTICES:
+            fields = tuple(f for f in fields if f not in ("tier", "tier_assignment")) + (
+                "assignment", "coordinator_assignment")
+    p.require_fields(route, "retained route", fields)
     snapshot = p.require_fields(obj["routing_snapshot"], "routing snapshot", ("raw_utf8", "sha256"))
     raw = p.require_text(snapshot["raw_utf8"], "routing snapshot.raw_utf8").encode("utf-8")
     digest = hashlib.sha256(raw).hexdigest()
     if digest != snapshot["sha256"] or digest != route["config_sha256"]:
         p.fail("retained routing configuration digest does not match its bytes")
-    categories, profiles, version = dispatch._validate_config(p.loads(raw, "routing snapshot"))
-    menu = dispatch.Menu(route["config_path"], digest, raw, categories, profiles, version)
+    categories, profiles, version, coordinator = dispatch._validate_config(p.loads(raw, "routing snapshot"))
+    menu = dispatch.Menu(route["config_path"], digest, raw, categories, profiles, version, coordinator)
     selection = obj["stage"]["route"]
-    if tier_route:
-        if "schema_version" not in selection:
-            p.fail("retained route and stage route use mixed selection shapes")
+    # A worker may use route 3 with config 5, but no stage could produce that pair.
+    expected_config = {None: 2, 2: 3, 3: 4, 4: 5}[route_version]
+    if version != expected_config:
+        p.fail("retained stage route/config schema pairing is invalid")
+    if route_version != selection.get("schema_version"):
+        p.fail("retained route and stage route use mixed selection shapes")
+    if route_version == 4:
+        execution, expected = dispatch.resolve_stage_route(
+            menu, obj["stage"].get("practice"), selection, obj["stage"]["restrictions"])
+    elif tier_route:
+        if "practice" in obj["stage"]:
+            p.fail("historical stage routes cannot carry practice")
         execution, expected = dispatch.resolve_historical_tier_route(
             menu, selection, obj["stage"]["restrictions"])
     else:
-        if "schema_version" in selection:
-            p.fail("retained route and stage route use mixed selection shapes")
+        if "practice" in obj["stage"]:
+            p.fail("historical stage routes cannot carry practice")
         execution, expected = dispatch.resolve_historical_route(menu, selection, obj["stage"]["restrictions"])
     if execution != obj["execution"] or expected != route:
         p.fail("retained execution or route does not match selected routing configuration")
@@ -125,7 +146,7 @@ def validate_route_evidence(obj):
 
 def resolve_stage(contract, stage, checkout):
     from . import dispatch
-    stage = validate_stage(stage)
+    stage = validate_stage(stage, fresh=True)
     unit = stage["assignment"].get("unit")
     if unit is not None and unit != contract["unit"]:
         p.fail("stage.assignment.unit must match the immutable run unit")
@@ -139,7 +160,7 @@ def resolve_stage(contract, stage, checkout):
     stage["restrictions"] = restrictions
     contract = dict(contract, execution_restrictions=contract.get("execution_restrictions", restrictions))
     menu = dispatch.read_menu()
-    execution, route = dispatch.resolve_route(menu, stage["route"], stage["restrictions"])
+    execution, route = dispatch.resolve_stage_route(menu, stage["practice"], stage["route"], stage["restrictions"])
     doc = dict(contract, stage=stage, entry=stage["entry"], assignment=stage["assignment"],
                context=stage["context"], execution=execution, route=route,
                routing_snapshot={"raw_utf8": menu.raw.decode("utf-8"), "sha256": menu.digest})

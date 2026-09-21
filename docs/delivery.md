@@ -120,15 +120,16 @@ fields and operational limitations.
    requested effort separately, and record served models/effort only where the
    harness exposes them. Already running sessions
    are not evidence. From a revision containing configured routing, also run
-   `weforge-run menu --json` in each. Fresh routing requires an operator-owned
-   schema-4 configuration with all four current tier assignments and nonempty harness
-   permission profiles. Placement neither creates nor edits that file and does
-   not migrate categories into tiers. If an operator separately prepares a
-   schema-4 file from schema 2 or schema 3, preserve every intended permission key and value
-   exactly; no delivery step relaxes a profile or infers tier equivalence. Without usable schema-4 config,
-   delivery can still complete, but record routed delegation as blocked on
-   operator configuration: a remaining qualification limit, not a qualified
-   route and not a failed fresh-session check.
+   `weforge-run menu --json` in each. Fresh stages require operator-owned
+   schema-5 configuration with all four tier assignments, the exact coordinator
+   singleton and nonempty harness permission profiles. Ordinary workers accept
+   schema 4 or 5. Placement neither creates nor edits that file. Separately
+   authorized migration preserves intended assignments and every permission
+   key/value; it never infers old-tier equivalence or relaxes a profile.
+   Byte placement can succeed without a usable menu, but record routed
+   qualification as blocked. WM-18 delivery remains incomplete until its
+   [installed coordinator demonstration](#wm-18-coordinator-routing-qualification)
+   passes with schema 5; placement alone cannot establish that result.
 7. Qualify the current named-unit lifecycle using the
    [WM-11 qualification contract](../runtime/checks/qualification.md#wm-11-qualification-status):
    fresh invoking sessions select supplied stages, inspect durable receipts and
@@ -145,3 +146,29 @@ fields and operational limitations.
 
 Other consumers define their own delivery procedures and revision-pin mechanism.
 Host paths and access mechanics remain consumer-owned.
+
+## WM-18 coordinator routing qualification
+
+After separately accepted Method and Babbie integration, qualify the installed
+selector boundary from fresh Codex and Claude caller sessions. Prepare the
+operator's schema-5 configuration under the applicable operator authority:
+preserve all four tier assignments and every permission profile exactly, add
+`long_running_coordinator` with `harness: claude`, `model: claude-opus-5[1m]`,
+`effort: high`, validate it and replace atomically between settled invocations.
+Placement itself must not mutate operator configuration. A missing usable menu
+blocks this routed demonstration even when installed bytes match.
+
+Have each caller select both `orchestrate` and `converge` explicitly, an unrelated
+stage, and ordinary delegates including independent review at or below `general`.
+Retain selected practice, classification and depth rationale, config digest/raw
+snapshot, request/route, exact adapter argv, observations and terminal receipts.
+Verify fixed high effort and the literal context suffix for both coordinators,
+and independent tier/effort/profile selection for their workers and reviewers.
+Record any absent served-effort or context telemetry as unknown; the planning
+probe does not establish installed lifecycle behavior or sustained capacity.
+
+Run Babbie's `tests/run` at the accepted pin and perform the byte/mode readback,
+idempotence, unrelated/upstream preservation and controller identity checks above.
+Record source integration, consumer integration, placement and routed installed
+qualification separately in the roadmap. WM-18 source fixtures establish none
+of those delivery milestones by themselves.

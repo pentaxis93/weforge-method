@@ -41,9 +41,12 @@ recovery stage; `continue` needs receipt assessment and a newly selected stage;
 and `fulfilled` has no next stage. Recorded activity never proves a process live.
 
 The [routing reference](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
-defines schema-4 tier-to-harness/model assignments and nonempty harness permission
-profiles, schema-3 worker/stage selections, independent effort, configuration
-digest validation, retained route evidence and explicit legacy handling. Missing
+defines schema-5 configuration with four tier assignments, the exact
+`claude-opus-5[1m]`/high `long_running_coordinator` assignment and nonempty harness
+profiles. Fresh stages use explicit `practice` and route schema 4: only
+`orchestrate` and `converge` select that assignment. Other stages and all workers
+choose ordinary tiers and effort; worker request/route 3 accepts config 4 or 5.
+Configuration digests, retained evidence and historical pairing remain checked. Missing
 or legacy configuration is an operator setup/migration prerequisite for a fresh
 launch. No model, effort or permission fallback exists.
 
@@ -72,17 +75,20 @@ the new run and acknowledged through its checkpoint. Historical request and rece
 bytes remain unchanged. A fulfilled old run still needs explicit stop but no migration attestation for a
 new objective.
 
-Protocol-2 runs that retain the earlier unversioned category route remain
-discoverable, inspectable and stoppable, and their schema-2 config snapshots can
-still validate without consulting current config. Resume supplies a new nested
-`{schema_version: 3, tier, effort, reason, config_sha256}` route against a
-schema-4 menu. Historical category bytes and schema-3 old-tier records are never
-mapped onto current tiers. Config schemas 1 and 2 remain menu-readable for
-migration, schema 3 remains readable historical evidence, and none can launch
-fresh work; worker request schemas 1 and 2 are likewise refused. Operators
-explicitly assign all four current tiers and preserve intended permission values
-exactly when preparing schema-4 configuration; placement never performs that
-migration implicitly.
+Protocol-2 historical category, route-2 and route-3 stages remain discoverable,
+inspectable and stoppable under their original config-2, config-3 and config-4
+snapshots respectively. Config 1 retains its missing-profile inspection limit.
+Current route-4 stages reconstruct only with config 5 and explicit practice.
+Reads use retained bytes without a live menu or mutable capability lookup; they
+never add practice to old evidence or reinterpret old tiers. Resume supplies a
+new practice/route-4 stage against config 5 and current basis. Config 4 still
+supports ordinary workers, but a stored route-3/config-5 stage is invalid.
+
+Operators separately upgrade config 4 to 5 by preserving every tier assignment
+and permission profile and adding the exact coordinator singleton. Placement
+never edits that file. Missing configuration, unsupported pair or immutable
+restrictions without a Claude representation block the new stage; no fallback
+or inferred permission translation is permitted.
 
 This is local Linux process ownership, not global writer control. Unregistered
 external writers and escaped native handles remain observation limits. Adapters

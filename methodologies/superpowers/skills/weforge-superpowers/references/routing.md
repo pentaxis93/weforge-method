@@ -1,12 +1,19 @@
 # Configured stage and worker routing
 
 `weforge-run` exposes one method-independent boundary for concrete stages and
-delegated workers. A caller reads the operator-owned menu, chooses the judgment
-the prepared mission requires and the effort it needs independently, records
+delegated workers. For ordinary stages and all workers, a caller reads the
+operator-owned menu, chooses the judgment the prepared mission requires and
+the effort it needs independently, records
 both rationales, then dispatches with the brief and supplied restrictions. The
 operator configuration resolves that semantic tier to a harness/model and its
 permission profile. Skills do not embed model assignments, and routing neither
 widens authority nor creates a route override.
+
+Run's explicit `orchestrate` and `converge` stages use the separate
+`long_running_coordinator` assignment with fixed effort. All their delegates,
+including independent reviewers, select ordinary tiers and effort. The selector
+is the declared practice, never words in an entry or brief. Direct practices
+outside Run are unchanged.
 
 ## Current selection contract
 
@@ -65,25 +72,35 @@ There is no workspace merge, auto-created configuration, or method default.
 `menu --json` is read-only. Operators replace a file atomically and preserve
 every intended permission value; method placement never edits it.
 
-Fresh launches require this schema-4 shape, with exactly the four current keys:
+Fresh stages require this schema-5 shape. Ordinary workers accept schema 4
+(the same shape without `long_running_coordinator`) or schema 5:
 
 ```json
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "models": {
     "mechanical": {"harness": "codex", "model": "operator-selected-model"},
     "focused": {"harness": "codex", "model": "operator-selected-model"},
     "general": {"harness": "codex", "model": "operator-selected-model"},
     "advanced": {"harness": "codex", "model": "operator-selected-model"}
   },
+  "long_running_coordinator": {
+    "harness": "claude", "model": "claude-opus-5[1m]", "effort": "high"
+  },
   "harness_permissions": {
-    "codex": {"sandbox": "workspace-write", "approval": "never", "network_access": true}
+    "codex": {"sandbox": "workspace-write", "approval": "never", "network_access": true},
+    "claude": {"permission_mode": "plan"}
   }
 }
 ```
 
-This is a shape illustration, not a default, recommendation, availability
-claim, or provider-quality claim. Each assignment has exactly nonempty
+The tier models and profiles illustrate shape, not defaults. Schema 5 freezes
+exactly `claude` / `claude-opus-5[1m]` / `high` for the singleton: aliases, the
+unextended model and other efforts are rejected. A different coordinator pair
+needs separate qualification and a new config schema. The Claude profile is
+required even when all tiers use Codex. This carries the accepted coordinator
+requirement, not a comparative quality or provider-availability claim. Each tier
+assignment has exactly nonempty
 `harness` and `model`; harness is `codex` or `claude`. Every assigned harness
 has a nonempty profile. Unknown fields, duplicate JSON keys, old/mixed/missing
 tier keys, empty profiles, and unsupported harnesses fail before launch. The
@@ -94,8 +111,8 @@ suitability or provider availability.
 Run `weforge-run menu --json`, retain the exact `config_sha256`, and classify
 from the semantic rules above rather than configured model strings. If the
 configuration changes, reread the whole menu and classify again. A current menu
-returns its original schema, source, digest, models, and profiles; it does not
-translate historical bytes.
+returns its original schema, source, digest, models, singleton when present, and
+profiles; it does not translate historical bytes.
 
 ## Fresh worker and stage requests
 
@@ -134,20 +151,33 @@ weforge-run dispatch --request /absolute/path/request.json \
   --invocation /absolute/path/invocation.json
 ```
 
-The run protocol remains schema 2. A fresh nested `stage.route` has schema 3
-with exactly `schema_version`, `tier`, `effort`, `reason`, and `config_sha256`.
-Fresh worker requests, stages, and resolved route evidence therefore share the
-same current vocabulary while the outer protocol, control, answer, observation,
-and dispatch-result envelope versions remain unchanged.
+Worker requests reject `practice` and assignment selectors; their resolved route
+stays schema 3 with its own tier, effort and actual config version (4 or 5).
 
-A fresh resolved route has schema 3 and preserves its requested tier, rationale,
-harness/model assignment, independent effort, selected profile, restrictions,
-all profile snapshots, config path/digest, and `config_schema_version: 4`.
-The internal execution object remains `{backend, model, effort, permissions}`;
-the resolver maps harness to backend once. Route artifacts preserve the exact
-config/request/route/launch/observation/result bytes. A stale digest, unsupported
-model or effort, mismatched restriction, missing cross-harness representation,
-or ownership failure is explicit and never falls back.
+The run protocol remains schema 2. Every fresh stage supplies top-level
+`practice`, a nonempty lowercase letters/digits/hyphens token, and nested route
+schema 4. The caller names a truthful practice with its matching entry; runtime
+does not authenticate natural-language intent or inspect entry text/files.
+
+| Practice | Exact `stage.route` fields |
+|---|---|
+| `orchestrate` or `converge` | `schema_version: 4`, `reason`, `config_sha256` |
+| Any other token, such as `plan-work` or `ship` | The same fields plus `tier` and `effort` |
+
+Both alternatives require config 5. Coordinator tier/effort overrides and any
+caller-supplied assignment selector fail. The resolved coordinator evidence names
+`assignment: long_running_coordinator` and retains `coordinator_assignment`;
+ordinary evidence retains `tier` and `tier_assignment`. Both retain `practice`,
+rationale, harness/model, effective effort, selected profile, restrictions, all
+profiles and config path/digest/version. The complete raw snapshot governs
+reconstruction; coordinator effort comes from that snapshot's assignment.
+
+Internal execution remains `{backend, model, effort, permissions}`. Generic
+`entry` stays text/files; protocol/result remain 2 and control/answer/observation
+remain 1. Route artifacts preserve exact config/request/route/launch/observation/
+result bytes. A stale digest, unsupported model/effort, mismatched restriction,
+missing cross-harness representation or ownership failure is explicit and never
+falls back. The literal `[1m]` model suffix reaches the adapter unchanged.
 
 ## History and migration boundary
 
@@ -158,22 +188,28 @@ permissions, or snapshots fail rather than being repaired or rewritten.
 
 | Retained representation | Historical treatment | Fresh behavior |
 |---|---|---|
-| Config 1/2 category data | `menu` returns original shape; config 2 can validate matching category evidence and config 1 keeps its missing-profile limit. | Cannot launch. |
-| Config 3 old tiers with route/request schema 2 | Matching old `specified`, `established`, `open`, or `foundational` snapshot evidence reconstructs only from its retained bytes. | Cannot launch or be translated. |
-| Config 4 with route/request schema 3 | Matching current `mechanical`, `focused`, `general`, or `advanced` evidence reconstructs from retained bytes. | Current fresh form, subject to current digest and ownership. |
-| Protocol-2 runs and invocations | Inspect, discover, explicit stop, and recovery parse their recorded route version even if a live config is unavailable or different. | An old run can receive one newly selected schema-3 route after ownership/basis checks; it never replays its old selection. |
+| Config 1/2 category data | Original menu shape; config 2 reconstructs category stages, config 1 retains its missing-profile limit. | Cannot launch. |
+| Config 3 / stage route 2 | Original old-tier evidence reconstructs solely from retained bytes. | Cannot launch. |
+| Config 4 / stage route 3 | Original current-tier evidence remains readable without practice. | Cannot launch a fresh stage; ordinary worker request/route 3 remains supported. |
+| Config 4 or 5 / worker request and route 3 | Retains independent current-tier meaning. | Current worker form. |
+| Config 5 / stage route 4 | Requires explicit practice and the corresponding ordinary or coordinator shape. | Current stage form. |
+| Protocol-2 runs and invocations | Inspect, discover, explicit stop and recovery use their recorded versions without a live menu or capability lookup. | Resume requires a newly selected practice, route 4 and config 5 with current ownership/basis. |
 
-Old category request schema 1 and old-tier request schema 2 remain inspectable
-evidence but are refused on a fresh dispatch path. Old config 3 used for a fresh
-worker or stage names the selected path and observed version, requires a schema-4
-file with explicit current assignments and preserved profiles, and tells the
-caller to reread the menu and classify again. The error never mutates that file.
-Schema-4 old keys, schema-3 new keys, unknown/noninteger/boolean versions,
-duplicate/unknown fields, and every mixed selection/config pair are rejected.
+A stored stage with route 3/config 5 is invalid even though a worker may use that
+pair. No old record acquires a fabricated practice. Immutable run restrictions
+survive resume; a new Claude stage without their explicit Claude representation
+fails instead of translating them. Mixed shapes/versions, tampered snapshots,
+digests, practice, assignment, execution or profiles fail without repair.
+
+Old worker request schemas 1/2 are retained evidence only. Fresh workers require
+request 3 and config 4/5; fresh stages require route 4 and config 5. Diagnostics
+name the unmet version or field rather than migrating a file. Unknown, duplicate,
+noninteger/boolean versions and mixed old/current tier vocabularies are refused.
 
 Separately authorized operator migration chooses each new harness/model mapping
-explicitly and preserves intended profile key/value pairs. It does not infer an
-old-to-new tier equivalence. Coordinate executable/config replacement between
+explicitly and preserves intended profile key/value pairs. Upgrading config 4
+to 5 preserves all four assignments and profiles and adds the exact singleton.
+It does not infer an old-to-new tier equivalence. Coordinate executable/config replacement between
 settled invocations; a live owner is resolved by normal inspection, stop, or
 recovery rules rather than automatic migration. Historical evidence is never
 retroactively edited.

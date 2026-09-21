@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import os
+import re
 from pathlib import Path
 import signal
 import stat
@@ -30,6 +31,10 @@ CONFIG_V1_FIELDS = ("schema_version", "categories")
 CONFIG_V2_FIELDS = ("schema_version", "categories", "backend_permissions")
 CONFIG_V3_FIELDS = ("schema_version", "models", "harness_permissions")
 CONFIG_V4_FIELDS = CONFIG_V3_FIELDS
+CONFIG_V5_FIELDS = (*CONFIG_V4_FIELDS, "long_running_coordinator")
+COORDINATOR_PRACTICES = ("orchestrate", "converge")
+COORDINATOR_ASSIGNMENT = {"harness": "claude", "model": "claude-opus-5[1m]", "effort": "high"}
+STAGE_SELECTION_FIELDS = ("schema_version", "reason", "config_sha256")
 CATEGORY_FIELDS = ("label", "guidance", "backend", "model", "effort")
 TIER_FIELDS = ("harness", "model")
 LEGACY_TIERS = ("specified", "established", "open", "foundational")
@@ -54,11 +59,12 @@ class Menu:
     categories: tuple
     backend_permissions: dict | None
     schema_version: int
+    long_running_coordinator: dict | None = None
 
     def document(self) -> dict:
         document = {"schema_version": self.schema_version, "command": "menu", "source": self.source,
                     "config_sha256": self.digest}
-        if self.schema_version in (3, 4):
+        if self.schema_version in (3, 4, 5):
             document["models"] = {tier: dict(assignment) for tier, assignment in self.categories}
             document["harness_permissions"] = {
                 harness: dict(settings) for harness, settings in self.backend_permissions.items()}
@@ -67,6 +73,8 @@ class Menu:
             if self.backend_permissions is not None:
                 document["backend_permissions"] = {
                     backend: dict(settings) for backend, settings in self.backend_permissions.items()}
+        if self.schema_version == 5:
+            document["long_running_coordinator"] = dict(self.long_running_coordinator)
         return document
 
 
@@ -162,11 +170,12 @@ def _validate_config(obj) -> tuple:
     if not isinstance(obj, dict):
         _fail("routing configuration must be a JSON object")
     version = obj.get("schema_version")
-    if type(version) is not int or version not in (1, 2, 3, 4):
-        _fail("routing configuration.schema_version must be the integer 1, 2, 3 or 4")
-    if version in (3, 4):
+    if type(version) is not int or version not in (1, 2, 3, 4, 5):
+        _fail("routing configuration.schema_version must be the integer 1, 2, 3, 4 or 5")
+    if version in (3, 4, 5):
         try:
-            protocol.require_fields(obj, "routing configuration", CONFIG_V4_FIELDS)
+            protocol.require_fields(obj, "routing configuration",
+                                    CONFIG_V5_FIELDS if version == 5 else CONFIG_V4_FIELDS)
         except protocol.ProtocolError as exc:
             raise DispatchInput(str(exc)) from None
         supplied = obj["models"]
@@ -188,6 +197,17 @@ def _validate_config(obj) -> tuple:
                 _fail(f"{where}.harness must be exactly one of {', '.join(HARNESS_TO_BACKEND)}")
             models[tier] = assignment
             assigned.add(assignment["harness"])
+        coordinator = None
+        if version == 5:
+            coordinator = obj["long_running_coordinator"]
+            protocol.require_fields(coordinator, "routing configuration.long_running_coordinator",
+                                    ("harness", "model", "effort"))
+            # Frozen schema semantics; historical reads never consult adapter capabilities.
+            if coordinator != COORDINATOR_ASSIGNMENT:
+                _fail("schema-5 long_running_coordinator requires exactly "
+                      "claude / claude-opus-5[1m] / high")
+            coordinator = dict(coordinator)
+            assigned.add(coordinator["harness"])
         profiles = obj["harness_permissions"]
         if not isinstance(profiles, dict) or not profiles:
             _fail("routing configuration.harness_permissions must be a nonempty object keyed by harness")
@@ -203,7 +223,7 @@ def _validate_config(obj) -> tuple:
         if missing:
             _fail("routing configuration.harness_permissions is missing a profile for assigned harness(es): "
                   + ", ".join(sorted(missing)))
-        return tuple((tier, models[tier]) for tier in tiers), checked, version
+        return tuple((tier, models[tier]) for tier in tiers), checked, version, coordinator
     try:
         protocol.require_fields(obj, "routing configuration",
                                 CONFIG_V2_FIELDS if version == 2 else CONFIG_V1_FIELDS)
@@ -248,7 +268,7 @@ def _validate_config(obj) -> tuple:
             if backend not in profiles:
                 _fail("routing configuration.backend_permissions is missing a profile for "
                       f"category backend {backend!r}; configure it once before dispatch")
-    return tuple(result), profiles, version
+    return tuple(result), profiles, version, None
 
 
 def read_menu(environ: Mapping[str, str] | None = None) -> Menu:
@@ -258,9 +278,10 @@ def read_menu(environ: Mapping[str, str] | None = None) -> Menu:
         parsed = protocol.loads(raw, "routing configuration")
     except protocol.ProtocolError as exc:
         raise DispatchInput(str(exc)) from None
-    categories, profiles, version = _validate_config(parsed)
+    categories, profiles, version, coordinator = _validate_config(parsed)
     return Menu(source=source, digest=hashlib.sha256(raw).hexdigest(), raw=raw,
-                categories=categories, backend_permissions=profiles, schema_version=version)
+                categories=categories, backend_permissions=profiles, schema_version=version,
+                long_running_coordinator=coordinator)
 
 
 def _absolute_directory(value, where: str, *, existing: bool) -> str:
@@ -475,8 +496,15 @@ def _resolve_tier_route(menu: Menu, selected: Mapping, restrictions, *, route_sc
     if selected["config_sha256"] != menu.digest:
         _fail("routing configuration changed after classification; reread the menu and classify "
               "the task again")
-    assignments = dict(menu.categories)
-    assignment = assignments[selected["tier"]]
+    assignment = dict(menu.categories)[selected["tier"]]
+    return _resolve_assignment(menu, selected, restrictions, assignment, selected["effort"],
+                               {"tier": selected["tier"], "tier_assignment": dict(assignment)},
+                               route_schema)
+
+
+def _resolve_assignment(menu, selected, restrictions, assignment, effort, evidence, route_schema):
+    if selected["config_sha256"] != menu.digest:
+        _fail("routing configuration changed after classification; reread the menu and classify the task again")
     harness = assignment["harness"]
     backend = HARNESS_TO_BACKEND[harness]  # The sole harness-to-internal-backend boundary.
     requested = _restrictions(menu, restrictions)
@@ -484,13 +512,13 @@ def _resolve_tier_route(menu: Menu, selected: Mapping, restrictions, *, route_sc
         _fail(f"supplied execution restrictions have no {backend} representation; cross-backend translation is unsupported")
     settings = dict(menu.backend_permissions[harness])
     execution = {"backend": backend, "model": assignment["model"],
-                 "effort": selected["effort"], "permissions": settings}
-    route = {"schema_version": route_schema, "tier": selected["tier"],
+                 "effort": effort, "permissions": settings}
+    route = {"schema_version": route_schema, **evidence,
              "classification_reason": selected["reason"], "harness": harness,
-             "model": assignment["model"], "effort": selected["effort"],
+             "model": assignment["model"], "effort": effort,
              "permissions": settings, "permissions_evidence": "operator-configured backend "
              "permission profile supplied unchanged to the selected backend adapter",
-             "restrictions": requested, "tier_assignment": dict(assignment),
+             "restrictions": requested,
              "harness_permissions": {name: dict(profile)
                                      for name, profile in menu.backend_permissions.items()},
              "config_path": menu.source, "config_sha256": menu.digest,
@@ -499,11 +527,45 @@ def _resolve_tier_route(menu: Menu, selected: Mapping, restrictions, *, route_sc
 
 
 def resolve_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[dict, dict]:
-    """Resolve a fresh schema-4 menu and schema-3 tier selection for launch."""
-    if menu.schema_version != 4:
-        _fail(f"routing configuration {menu.source} uses schema {menu.schema_version}; fresh launches require schema-4 routing configuration")
+    """Resolve an ordinary worker, independently of any coordinator route."""
+    if menu.schema_version not in (4, 5):
+        _fail(f"routing configuration {menu.source} uses schema {menu.schema_version}; fresh worker launches require schema-4 or schema-5 routing configuration")
     selected = _selection(selection)
     return _resolve_tier_route(menu, selected, restrictions, route_schema=3)
+
+
+def stage_selection(practice, selection):
+    """Validate the explicit practice and its one permitted route shape."""
+    if not isinstance(practice, str) or not re.fullmatch(r"[a-z][a-z0-9-]*", practice):
+        _fail("stage.practice must be a nonempty lowercase practice token (letters/digits/hyphens)")
+    fields = STAGE_SELECTION_FIELDS if practice in COORDINATOR_PRACTICES else SELECTION_FIELDS
+    protocol.require_fields(selection, "stage.route", fields)
+    if type(selection["schema_version"]) is not int or selection["schema_version"] != 4:
+        _fail("fresh stages require route schema 4 and explicit practice; reread the schema-5 menu")
+    _nonempty(selection["reason"], "stage.route.reason")
+    protocol._pattern(selection["config_sha256"], "stage.route.config_sha256",
+                      protocol.SHA256, "a SHA-256 digest")
+    if practice not in COORDINATOR_PRACTICES:
+        _selection(dict(selection, schema_version=3))
+    return dict(selection)
+
+
+def resolve_stage_route(menu: Menu, practice, selection: Mapping, restrictions=None):
+    """Resolve route-4 launch or history solely from explicit practice and menu bytes."""
+    selected = stage_selection(practice, selection)
+    if menu.schema_version != 5:
+        _fail(f"routing configuration {menu.source} uses schema {menu.schema_version}; "
+              "fresh stages and route-4 evidence require schema-5 routing configuration")
+    if practice in COORDINATOR_PRACTICES:
+        assignment = menu.long_running_coordinator
+        evidence = {"assignment": "long_running_coordinator",
+                    "coordinator_assignment": dict(assignment)}
+        execution, route = _resolve_assignment(menu, selected, restrictions, assignment,
+                                              assignment["effort"], evidence, 4)
+    else:
+        execution, route = _resolve_tier_route(menu, selected, restrictions, route_schema=4)
+    route["practice"] = practice
+    return execution, route
 
 
 def resolve_historical_tier_route(menu: Menu, selection: Mapping, restrictions=None) -> tuple[dict, dict]:
@@ -514,8 +576,8 @@ def resolve_historical_tier_route(menu: Menu, selection: Mapping, restrictions=N
             _fail("historical schema-2 tier evidence requires a schema-3 routing snapshot")
         selected = _historical_tier_selection(selection)
     elif version == 3:
-        if menu.schema_version != 4:
-            _fail("historical schema-3 tier evidence requires a schema-4 routing snapshot")
+        if menu.schema_version not in (4, 5):
+            _fail("historical schema-3 tier evidence requires a schema-4 routing snapshot or schema-5 worker snapshot")
         selected = _selection(selection)
     else:
         _fail("historical tier route selection.schema_version must be the integer 2 or 3")

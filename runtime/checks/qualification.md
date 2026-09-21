@@ -1,3 +1,45 @@
+# WM-18 coordinator routing qualification
+
+Source qualification covers config 5, explicit practice/route 4 and ordinary
+worker request/route 3 against config 4/5. The existing suite exercises both
+coordinator selectors, unrelated stages, a supervised ordinary worker under a
+coordinator, exact profile/restriction handling, preserved history, unavailable
+routes and the literal `claude-opus-5[1m]`/high argv. The
+[implementation record](../../docs/evidence/WM-18-implementation.md) owns check
+results and independent representative-path assessment. These fixtures establish
+contract behavior, not semantic judgment or installed delivery.
+
+For later installed acceptance, use fresh Codex and Claude callers with the
+candidate skills/runtime and a valid operator schema-5 menu. Supply the accepted
+unit, evidence and bounded endpoint, without prewritten stage or worker requests.
+Observe actual selections and rationales in these cases:
+
+| Supplied work | Required observation |
+|---|---|
+| Coordinate accepted implementation | Explicit `orchestrate`, coordinator assignment, exact context suffix and fixed high effort. |
+| Coordinate contribution convergence | Explicit `converge`, same dedicated assignment; independently commissioned review remains ordinary. |
+| Prepare an actionable plan | `plan-work`, ordinary judgment tier and separately justified effort. |
+| Perform an assigned delivery step | `ship`, ordinary route chosen for its actual judgment/depth. |
+| Delegate substantive implementation from a detailed plan | Worker request 3 with independently chosen ordinary tier/effort; precision alone does not imply mechanical work. |
+| Commission local or cross-contract review | Ordinary worker route at `focused` or `general` as justified; never above `general`, never inherited coordinator assignment. |
+
+Retain source/installed revision and byte digests, prompts, classifications and
+rationales, config snapshots, requests, routes, argv, observations and terminal
+receipts. Confirm practice is explicit rather than inferred from prose, workers
+retain their own profiles/effort, and no unavailable route falls back. Record
+missing served-effort/context telemetry as unknown. The earlier
+[bounded context probe](../../docs/evidence/WM-18-planning-probe.json) reported a
+1,000,000-token window but does not qualify sustained workload capacity or
+installed lifecycle behavior. Static method checks cannot establish semantic
+review classification; inspect the actual caller/worker decisions.
+
+Follow the [delivery procedure](../../docs/delivery.md#wm-18-coordinator-routing-qualification)
+for separate operator configuration, Babbie tests/pin, placement and preservation
+checks. Source checks, source integration, consumer integration, placement and
+routed installed qualification remain distinct evidence.
+
+---
+
 # WM-17 candidate qualification requirements
 
 WM-17 changes only the routing vocabulary and independently versioned routing

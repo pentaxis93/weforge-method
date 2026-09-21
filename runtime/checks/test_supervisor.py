@@ -42,7 +42,8 @@ class RunnerCase(CheckoutCase):
         self.logs.mkdir()
         self.config = self.tmp / "routing.json"
         self.config.write_text(json.dumps({
-            "schema_version": 4,
+            "schema_version": 5,
+            "long_running_coordinator": {"harness": "claude", "model": "claude-opus-5[1m]", "effort": "high"},
             "harness_permissions": {
                 "codex": {"sandbox": "workspace-write", "approval": "never"},
                 "claude": {"permission_mode": "acceptEdits"},
@@ -73,10 +74,11 @@ class RunnerCase(CheckoutCase):
 
     def stage(self, basis, *, category="implementation", assignment=None, **changes):
         doc = {
+            "practice": "fixture",
             "entry": {"text": "Execute the concrete fixture stage."},
             "assignment": assignment or {"work": "Advance FIX-1", "return_condition": "Fixture recorded"},
             "context": {},
-            "route": {"schema_version": 3,
+            "route": {"schema_version": 4,
                       "tier": "general" if category == "implementation" else "advanced",
                       "effort": "high", "reason": "Fixture stage is concrete",
                       "config_sha256": dispatch.read_menu().digest},

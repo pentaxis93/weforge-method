@@ -38,7 +38,7 @@ claude --print --model MODEL --effort LEVEL --session-id UUID
 New missions may request exactly `low`, `medium`, `high` or `xhigh`. Before an
 executable lookup or any process spawn, the adapter requires a qualified
 model/effort pair in its small static table. The retained bounded probe below
-qualifies only `claude-opus-5` with `high` (2026-09-16, Claude Code 2.1.273).
+qualifies `claude-opus-5` with `high` (2026-09-16, Claude Code 2.1.273).
 On 2026-09-17, `claude --version` reported Claude Code 2.1.274 and `claude
 --help` listed `low`, `medium`, `high`, `xhigh`, `max` for `--effort`; that is
 CLI-wide spelling evidence, not model-specific evidence, so it does not qualify
@@ -46,6 +46,14 @@ additional pairs. An unknown model or unsupported pair names the requested model
 and effort and tells the operator to qualify that exact pair and update the
 adapter-local table. There is no fallback, substitution, downgrade or
 approximation.
+
+A second [bounded probe](../../docs/evidence/WM-18-planning-probe.json) on
+2026-09-21 (Claude Code 2.1.278) qualifies exactly `claude-opus-5[1m]` with
+`high`. The init event exposed that literal model, while terminal `modelUsage`
+reported `contextWindow: 1000000` and canonical model `claude-opus-5`. Served
+effort was absent. The adapter keeps the `[1m]` suffix in argv and session-model
+comparison; auxiliary usage model names do not replace the session model.
+This is bounded launch evidence, not sustained capacity or future availability.
 
 The supplied model, effort and permission settings are passed through exactly.
 There is no effort spelling translation: the qualified pair uses the mission

@@ -18,16 +18,16 @@ alongside those tiers; it is not a fifth judgment tier. Invalid or unavailable
 routes fail without fallback, and permissions, ownership and historical evidence
 retain their existing guarantees.
 
-**Stage: WM-18 planning ready; implementation remains.** The
-[implementation plan](plans/WM-18.md) has independent approach acceptance and
-no remaining planning blocker.
-This supplied stage returns after planning, commits and runtime checkpointing;
-implementation and operator/consumer changes remain for later assigned stages.
+**Stage: WM-18 Tasks 1 and 2 implemented and source-verified.** The
+[implementation evidence](evidence/WM-18-implementation.md) records the accepted
+representative-path assessment, Method package check and 374 passing runtime
+tests. Whole-contribution convergence, source integration and operator/consumer
+delivery remain for later caller-selected stages.
 WM-13 and WM-14 remain separately deferred.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | planning ready; independent approach accepted; implementation, integration and delivery remain | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
+| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | Tasks 1–2 implemented and source-verified; convergence, integration and delivery remain | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
 
 ### Selected unit WM-18 — long-running coordinator routing
 
@@ -124,9 +124,21 @@ accepted it without blockers. The
 provenance and qualification limits. No runtime source,
 operator configuration or Babbie consumer change has been made.
 
-**Next action:** return `continue` to the invoking coordinator for a newly
-selected `orchestrate WM-18` implementation stage. The verified-shipping endpoint
-remains unfinished; this planning stage does not select or launch further work.
+**Implementation checkpoint, 2026-09-21.** The managed `orchestrate WM-18`
+assignment completed plan Tasks 1 and 2: schema-5 singleton, explicit route-4
+practice selection, ordinary worker independence, retained historical pairing,
+exact Claude context launch support and caller/delivery guidance. The Method
+package check and all 374 runtime tests passed. Independent general/high
+assessment accepted the representative runtime/worker path without blockers;
+its stale delivery-schema wording finding is repaired. The
+[evidence record](evidence/WM-18-implementation.md) retains provenance, checks
+and limits. Operator configuration remains byte-identical; no Babbie consumer
+change, integration, installation or live installed qualification was performed.
+
+**Next action:** return `continue` to the invoking coordinator. Convergence is
+the first unfinished practice; its assignment and launch remain the caller's
+choice. The verified-shipping endpoint is unfinished; this implementation stage
+does not select or launch further work.
 
 ## Routing adjustment — 2026-09-21
 
@@ -1809,7 +1821,8 @@ Continuation:
   - Read confirmation assessment, settle planning status, write returned checkpoint, commit scoped documents and submit continue.
 Checkpoint complete: 302bd799-9886-4a6b-90d5-6857072a1d42-3
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 302bd799-9886-4a6b-90d5-6857072a1d42
 Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
 Checkpoint: 302bd799-9886-4a6b-90d5-6857072a1d42-4
@@ -1827,6 +1840,72 @@ Evidence:
 Continuation:
   - continue: return to the invoking coordinator for a newly selected orchestrate WM-18 implementation stage; this stage launches no later practice.
 Checkpoint complete: 302bd799-9886-4a6b-90d5-6857072a1d42-4
+
+### Advance history
+#### Previous complete advance
+Invocation: 721b0dfe-c8c4-45ac-993a-0dbc01c16525
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-1
+Predecessor: 302bd799-9886-4a6b-90d5-6857072a1d42-4
+Phase: prepared
+Assignment: Implement WM-18 plan Tasks 1 and 2 in this worktree: schema-5 config and route-4 explicit practice selection with preserved history and ownership, the exact claude-opus-5[1m]/high Claude launch pair, and Run/policy/routing/runtime guidance and delivery doc updates, with the plan's focused tests, Method package check and full runtime suite, and the commissioned representative-path assessment.
+Observation:
+  - Read prepared invocation and accepted WM-18 plan; entry worktree is clean. Tasks 1 and 2 only; source integration, operator configuration and Babbie delivery remain excluded.
+Execution observations:
+  - Direct implementation under orchestrate and upstream executing-plans: the config, stage and historical contracts are tightly coupled, so sequential local editing is simpler than separate implementation workers.
+Decisions:
+  - Keep the accepted singleton and explicit practice selector; an optional selector or fifth tier would weaken the required boundary. Commission independent representative-path assessment before completing source work; later converge owns whole-contribution acceptance.
+Evidence:
+  - docs/plans/WM-18.md
+  - docs/evidence/WM-18-plan-assessment.md
+Continuation:
+  - Implement Tasks 1 and 2, run focused and full checks, commit locally and return continue through the runtime bridge.
+Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 721b0dfe-c8c4-45ac-993a-0dbc01c16525
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-2
+Predecessor: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-1
+Phase: in-progress
+Assignment: Implement WM-18 plan Tasks 1 and 2 in this worktree: schema-5 config and route-4 explicit practice selection with preserved history and ownership, the exact claude-opus-5[1m]/high Claude launch pair, and Run/policy/routing/runtime guidance and delivery doc updates, with the plan's focused tests, Method package check and full runtime suite, and the commissioned representative-path assessment.
+Observation:
+  - Implemented schema-5 singleton and explicit route-4 stage selection, retained version pairing and ordinary worker compatibility. Representative coordinator and managed ordinary-worker fixture paths pass; expanded focused suite is running.
+Execution observations:
+  - Sequential direct implementation preserves one resolver/profile path and unchanged managed ownership. Commissioning independent general/high assessment of the representative implementation through installed managed dispatch.
+Decisions:
+  - Keep worker route schema 3 with config 4/5 and require route 4/config 5 for fresh stages; historical stages keep stricter version pairings. Adapter adds only the exact qualified context pair.
+Evidence:
+  - runtime/dispatch.py
+  - runtime/stages.py
+  - runtime/checks/test_stages.py
+  - runtime/checks/test_dispatch.py
+Continuation:
+  - Resolve independent assessment findings, finish caller guidance and source qualification, commit and return continue.
+Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-2
+
+### Current advance
+Invocation: 721b0dfe-c8c4-45ac-993a-0dbc01c16525
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-3
+Predecessor: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-2
+Phase: in-progress
+Assignment: Implement WM-18 plan Tasks 1 and 2 in this worktree: schema-5 config and route-4 explicit practice selection with preserved history and ownership, the exact claude-opus-5[1m]/high Claude launch pair, and Run/policy/routing/runtime guidance and delivery doc updates, with the plan's focused tests, Method package check and full runtime suite, and the commissioned representative-path assessment.
+Observation:
+  - Tasks 1 and 2 are implemented and source-verified; Method package check and all 374 runtime tests pass. Independent representative-path assessment accepted without blocking findings.
+Execution observations:
+  - Configured managed general/high assessment requested gpt-5.6-sol; worker 5499ca9b-c7f9-42b8-aadc-a8aad2d31e97 exited 0 with its group exited and no remaining members or harness errors. Served model and effort were not exposed.
+Decisions:
+  - Repaired the assessor's stale generic delivery-schema wording. Preserve later convergence and shipping boundaries; installed semantic selection, Babbie tests, operator migration and delivery remain unperformed.
+Evidence:
+  - docs/evidence/WM-18-implementation.md
+  - docs/plans/WM-18.md
+  - /var/tmp/wm18-implementation/full-runtime.log
+  - /var/tmp/wm18-implementation/assessment-result.json
+Continuation:
+  - Make the scoped implementation commit, write and read back returned checkpoint, commit its owning-record change, then submit continue to the invoking coordinator.
+Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-3
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

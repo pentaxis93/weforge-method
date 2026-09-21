@@ -57,29 +57,35 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
    when actionable. Make implementation choices within accepted authority;
    refer unsettled intent, constraints, endpoint or authority to the appropriate
    decision participant, regardless of whether that participant is an agent.
-3. Read `weforge-run menu --json`, classify the prepared stage by its required
-   judgment, and choose its reasoning effort independently. Record why the
-   selected tier matches that judgment, why the effort matches the needed depth,
-   and the configuration digest. Start substantive work at `general`;
-   select `mechanical` or `focused` only when their direct or localized boundary
-   is explicit, select `advanced` for design/planning/deeper reasoning or
-   substantive prose authoring, and cap review at `general`. At an ambiguous
-   lower boundary, preserve `general` with its rationale rather than claiming
-   certainty. Stages and workers share this schema-4 menu and its nonempty
-   harness permission profiles. Your own
-   model was chosen when the caller launched this session; routing cannot change
-   it. Commission [assessment](../weforge-superpowers/references/assessment.md)
-   through a stage or worker route when independent judgment is required, but
-   classify that concrete assessment mission like any other; the assessor role
-   implies no tier or model. Missing
-   routes/profiles are a precise one-time operator setup prerequisite; do not
-   guess settings, modify installed configuration or ask a per-run questionnaire.
-4. Prepare a concrete stage with `entry`, `assignment` (including its return
-   condition), `context`, `route` and the latest `stage_basis` as `basis`.
+3. Read `weforge-run menu --json` and retain its configuration digest. Fresh
+   stages require schema 5. Name the selected practice explicitly: only
+   `orchestrate` and `converge` select `long_running_coordinator`, whose model
+   and fixed effort come from the operator assignment. For those two practices,
+   record the coordination rationale and omit tier/effort overrides. This is
+   neither a fifth judgment tier nor an inherited route for their delegates.
+   Every other stage selects judgment and effort independently: start substantive
+   work at `general`, justify `mechanical` or `focused`, use `advanced` for
+   design/planning/deeper reasoning or substantive prose authoring, and cap
+   independent review at `general`. Choose effort for the needed depth and retain
+   both rationales. All workers, including the two coordinators' independent
+   assessors, use ordinary worker routing with their own tier and effort.
+   Commission [assessment](../weforge-superpowers/references/assessment.md)
+   when independent judgment is required. Your own session's model cannot be
+   changed by routing. Missing assignments/profiles or unavailable launch pairs
+   are explicit prerequisites: do not substitute a tier, modify operator
+   configuration or broaden permissions.
+4. Prepare a concrete stage with top-level `practice`, `entry`, `assignment`
+   (including its return condition), `context`, `route` and the latest
+   `stage_basis` as `basis`. Use a lowercase letters/digits/hyphens practice
+   token and a matching direct invocation in `entry.text`; runtime does not
+   infer identity from prose or skill paths. Nested route schema 4 carries
+   `reason` and `config_sha256`, plus `tier` and `effort` only for ordinary
+   practices. Do not supply an `assignment` selector in the route.
    Carry supplied backend-keyed `restrictions` when applicable; every supplied
-   key and value must match its configured profile exactly or fail. Invoke the selected practice
-   directly in `entry.text` and include its readable skill/context files. An
-   implementation stage may invoke `orchestrate UNIT` for worker coordination.
+   key and value must match its configured profile exactly or fail, including
+   an explicit representation for the selected harness. Include readable
+   skill/context files. Implementation uses `practice: orchestrate` with
+   `orchestrate UNIT`; convergence uses `practice: converge` with `converge UNIT`.
    State the stage boundary in its return condition and exclusions, including
    later practices that remain for the caller to select. Broad run authority
    does not assign those later practices to this stage.

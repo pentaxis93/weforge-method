@@ -43,7 +43,9 @@ MISSION_EFFORTS = ("low", "medium", "high", "xhigh")
 # retained bounded probe in this package's README observed claude-opus-5 with
 # high on 2026-09-16 (Claude Code 2.1.273).  `claude --help` inspected on
 # 2026-09-17 (Claude Code 2.1.274) lists spellings, not per-model support.
-MODEL_EFFORTS = {"claude-opus-5": ("high",)}
+# WM-18 adds the literal [1m]/high pair from the retained 2026-09-21 probe
+# (Claude Code 2.1.278); see README for telemetry and qualification limits.
+MODEL_EFFORTS = {"claude-opus-5": ("high",), "claude-opus-5[1m]": ("high",)}
 PERMISSION_MODES = ("acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan")
 PERMISSION_PROMPTS = ("host", "none")
 SETTING_SOURCES = ("user", "project", "local")

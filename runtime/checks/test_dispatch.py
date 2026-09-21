@@ -413,15 +413,49 @@ class MissionRoutingRegressionTests(unittest.TestCase):
 
     def menu(self, doc):
         raw = protocol.dumps(doc)
-        models, profiles, version = dispatch._validate_config(protocol.loads(raw, "fixture"))
+        models, profiles, version, coordinator = dispatch._validate_config(protocol.loads(raw, "fixture"))
         return dispatch.Menu("/fixture/routing.json", hashlib.sha256(raw).hexdigest(), raw,
-                             models, profiles, version)
+                             models, profiles, version, coordinator)
 
     def selection(self, menu, **changes):
         doc = {"schema_version": 3, "tier": "general", "effort": "high",
                "reason": "A bounded concrete task.", "config_sha256": menu.digest}
         doc.update(changes)
         return doc
+
+    def test_schema_five_menu_and_worker_route_preserve_independent_tier(self):
+        config = self.config(schema_version=5, long_running_coordinator={
+            "harness": "claude", "model": "claude-opus-5[1m]", "effort": "high"})
+        menu = self.menu(config)
+        self.assertEqual(menu.document()["long_running_coordinator"], config["long_running_coordinator"])
+        self.assertEqual(menu.document()["models"], config["models"])
+        selected = self.selection(menu, tier="mechanical", effort="low")
+        execution, route = dispatch.resolve_route(menu, selected)
+        self.assertEqual((execution["backend"], execution["model"], execution["effort"]),
+                         ("codex", "mechanical-model", "low"))
+        self.assertEqual((route["schema_version"], route["config_schema_version"]), (3, 5))
+        self.assertNotIn("practice", route)
+        self.assertEqual(dispatch.resolve_historical_tier_route(menu, selected), (execution, route))
+        for extra in ({"practice": "orchestrate"}, {"assignment": "long_running_coordinator"}):
+            with self.assertRaises(protocol.ProtocolError):
+                dispatch.resolve_route(menu, dict(selected, **extra))
+
+    def test_schema_five_assignment_is_exact_and_requires_claude_profile(self):
+        import copy
+        valid = self.config(schema_version=5, long_running_coordinator={
+            "harness": "claude", "model": "claude-opus-5[1m]", "effort": "high"})
+        valid["models"] = {tier: {"harness": "codex", "model": "fixture"} for tier in dispatch.TIERS}
+        variants = []
+        missing = copy.deepcopy(valid); del missing["long_running_coordinator"]; variants.append(missing)
+        missing = copy.deepcopy(valid); del missing["harness_permissions"]["claude"]; variants.append(missing)
+        for key, value in (("model", "claude-opus-5"), ("model", "opus[1m]"),
+                           ("effort", "low"), ("harness", "codex"), ("extra", True)):
+            bad = copy.deepcopy(valid); bad["long_running_coordinator"][key] = value; variants.append(bad)
+        for value in (None, [], "claude", {}, {"harness": "claude"}):
+            variants.append(dict(valid, long_running_coordinator=value))
+        for config in variants:
+            with self.subTest(config=config), self.assertRaises(protocol.ProtocolError):
+                self.menu(config)
 
     def test_tier_and_effort_are_independent_axes(self):
         menu = self.menu(self.config())
@@ -706,7 +740,7 @@ class ManagedDispatchTests(RunnerCase):
         self.counter = 0
         self.write_config()
         doc = self.request_doc()
-        doc["stage"]["route"] = {"schema_version": 3, "tier": "general", "effort": "high",
+        doc["stage"]["route"] = {"schema_version": 4, "tier": "general", "effort": "high",
                                   "reason": "Managed fixture stage.",
                                   "config_sha256": hashlib.sha256(self.config.read_bytes()).hexdigest()}
         self.request_path.write_text(json.dumps(doc))
@@ -715,7 +749,8 @@ class ManagedDispatchTests(RunnerCase):
         model = model or f"fixture-{backend}-model"
         profiles = {"codex": {"sandbox": "workspace-write", "approval": "never"},
                     "claude": {"permission_mode": "plan", "allowed_tools": ["Read"]}}
-        doc = {"schema_version": 4, "models": {
+        doc = {"schema_version": 5, "long_running_coordinator": {
+            "harness": "claude", "model": "claude-opus-5[1m]", "effort": "high"}, "models": {
             tier: {"harness": backend, "model": model}
             for tier in ("mechanical", "focused", "general", "advanced")
         }, "harness_permissions": profiles}
@@ -777,6 +812,29 @@ class ManagedDispatchTests(RunnerCase):
                           event(type="result", response="managed worker response")]}
         plan.update(changes)
         return plan
+
+    def test_coordinator_does_not_lend_its_route_to_managed_worker(self):
+        doc = self.request_doc()
+        doc["stage"]["practice"] = "orchestrate"
+        doc["stage"]["route"] = {"schema_version": 4, "reason": "Sustained coordination",
+                                  "config_sha256": dispatch.read_menu().digest}
+        self.request_path.write_text(json.dumps(doc))
+        front, gate, invocation, _ = self.active_invocation()
+        adapter = ProcessAdapter(self.success_plan(effort="low"))
+        try:
+            prepared = json.loads(invocation.read_text())
+            self.assertEqual(prepared["execution"]["model"], "claude-opus-5[1m]")
+            code, result = self.managed_dispatch(invocation, adapter, effort="low")
+        finally:
+            self.finish_active(front, gate)
+        self.assertEqual((code, result["status"]), (0, "completed"), result)
+        self.assertEqual((result["route"]["schema_version"], result["route"]["tier"],
+                          result["route"]["model"], result["route"]["effort"]),
+                         (3, "general", "fixture-codex-model", "low"))
+        self.assertEqual(adapter.prepared[0]["permissions"],
+                         {"sandbox": "workspace-write", "approval": "never"})
+        self.assertEqual(result["execution"]["group_state"], "exited")
+        self.assertEqual(result["execution"]["invocation_id"], prepared["invocation_id"])
 
     def test_bounded_worker_has_registered_handle_response_and_terminal_group_evidence(self):
         front, gate, invocation, _ = self.active_invocation()
@@ -861,7 +919,7 @@ class ManagedDispatchTests(RunnerCase):
         self.assertEqual(code, 0, first)
         stage = self.write_stage(first["stage_basis"])
         stage_doc = json.loads(Path(stage).read_text())
-        stage_doc["route"] = {"schema_version": 3, "tier": "general", "effort": "high",
+        stage_doc["route"] = {"schema_version": 4, "tier": "general", "effort": "high",
                               "reason": "Managed fixture stage.",
                               "config_sha256": dispatch.read_menu().digest}
         Path(stage).write_text(json.dumps(stage_doc))

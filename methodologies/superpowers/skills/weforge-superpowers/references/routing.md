@@ -32,10 +32,15 @@ meaningful documentation, skill, or product prose revision can be advanced.
 Review is a semantic boundary, not a runtime keyword. All review stays at
 `general` or below, including review of design, plans, and prose authored at
 `advanced`. Use `focused` only for the localized-contract case; use `general`
-when interactions or coherence must be judged. Keep independently commissioned
-review separate from authoring and repair. Where components must remain together,
-choose enough capability for the substantive component; split independently
-useful mechanical work only when that is useful.
+when interactions or coherence must be judged. Reviewing substantive skill or
+practice prose against reader needs and governing policy normally needs that
+`general` coherence judgment: it compares the text, its intended use, and the
+policy rather than merely checking one local rule. It is `focused` only when the
+reviewer can demonstrate that those interactions are confined to one explicit
+contract and nearby evidence. Keep independently commissioned review separate
+from authoring and repair. Where components must remain together, choose enough
+capability for the substantive component; split independently useful mechanical
+work only when that is useful.
 
 Effort is independent and exactly `low`, `medium`, `high`, or `xhigh`:
 

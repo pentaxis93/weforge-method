@@ -374,7 +374,13 @@ def _selection(selection: Mapping) -> dict:
         protocol.require_fields(selection, "route selection", SELECTION_FIELDS)
     except protocol.ProtocolError as exc:
         raise DispatchInput(str(exc)) from None
-    if type(selection["schema_version"]) is not int or selection["schema_version"] != 3:
+    version = selection["schema_version"]
+    if type(version) is not int:
+        _fail("route selection.schema_version must be the integer 3")
+    if version == 2:
+        _fail("route selection uses historical schema 2 and cannot launch; select a fresh schema-3 route "
+              "after rereading the schema-4 menu")
+    if version != 3:
         _fail("route selection.schema_version must be the integer 3")
     tier = _nonempty(selection["tier"], "route selection.tier")
     if tier not in TIERS:

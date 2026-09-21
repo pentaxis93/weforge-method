@@ -187,6 +187,21 @@ class StageTests(CheckoutCase):
         self.assertFalse(effect.exists())
         self.assertEqual(result['launches'],0)
 
+    def test_old_tier_stage_route_is_refused_before_launch(self):
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        stage = self.stage(discovery['stage_basis'])
+        stage['route'] = {'schema_version': 2, 'tier': 'established', 'effort': 'high',
+                          'reason': 'Retained tier evidence cannot select fresh work.',
+                          'config_sha256': dispatch.read_menu().digest}
+        effect = self.tmp / 'old-tier-stage-effect'
+        code, result = self.start([[{'do': 'effect', 'path': str(effect)},
+                                    {'do': 'submit', 'disposition': 'continue'}]], stage=stage)
+        self.assertEqual(code, 2, result)
+        self.assertIn('schema 2', result['reason'])
+        self.assertIn('schema-3', result['reason'])
+        self.assertFalse(effect.exists())
+        self.assertNotIn('launches', result)
+
     def test_unbounded_output_and_no_deadline_barrier(self):
         log = self.tmp/'barrier.jsonl'
         code,result=self.start([[{'do':'check-barrier','path':str(log)},

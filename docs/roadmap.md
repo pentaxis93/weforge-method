@@ -7,6 +7,28 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Receipt-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
+## Long-running coordinator routing — 2026-09-21
+
+The caller approved the [long-running coordinator design](designs/long-running-coordinators.md)
+after WM-17 shipped. WeForge Run must select a dedicated operator-configured
+large-context Opus/high route for its `orchestrate` and `converge` coordinators.
+Their delegated workers and reviewers, and all other Run stages, keep WM-17's
+judgment tiers and independent effort selection. The dedicated assignment sits
+alongside those tiers; it is not a fifth judgment tier. Invalid or unavailable
+routes fail without fallback, and permissions, ownership and historical evidence
+retain their existing guarantees.
+
+**Stage: brainstorming complete; approved design recorded.** This standalone
+assignment ends at the design handoff. Source inspection at `00d48ec` found a
+clean worktree, WM-17's returned shipping checkpoint, the schema-4 operator menu
+contract and text-based stage entries. Planning must settle the explicit route
+representation, schema transition and exact large-context Opus launch identifier.
+No implementation unit has been selected and no runtime, operator or consumer
+configuration has changed in this assignment.
+
+**Next action:** `$scope` (Claude `/scope`) using the approved long-running
+coordinator design. WM-13 and WM-14 remain separately deferred.
+
 ## Routing adjustment — 2026-09-21
 
 The caller approved the [routing adjustment design](designs/routing-adjustment.md)
@@ -205,8 +227,9 @@ config schema 4, exact preserved profile snapshot and the current digest; served
 model/effort telemetry was not exposed. Raw installed qualification artifacts
 are retained at `/var/lib/orca/.cache/weforge/wm17-installed-qualification/`.
 
-**Next action:** WM-17's verified shipping endpoint is complete. Use `progress`
-to inspect the project record; WM-13 and WM-14 remain separately deferred.
+WM-17's verified shipping endpoint is complete. The next selected direction is
+the approved long-running coordinator design above; WM-13 and WM-14 remain
+separately deferred.
 
 ## Remove mandatory rewrite backups — 2026-09-19
 

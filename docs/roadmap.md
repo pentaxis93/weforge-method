@@ -23,13 +23,14 @@ mechanical verification may use `mechanical`. Effort remains independent;
 advanced prose work need not use high effort. A precise brief or accepted plan
 does not establish that execution is mechanical.
 
-**Stage: WM-17 planning ready; implementation not started.** This replaces the
-remaining-decision-latitude policy for the next revision. Source at `a8af385`
-and the installed menu still use `specified`, `established`, `open`, and
-`foundational`; their observed assignments are Luna, Terra, Astra, and Astra.
-The caller's report of underpowered delegation motivates the change; comparative
-model suitability has not been established. Historical routing and delivery
-evidence retain their original meaning.
+**Stage: WM-17 source candidate qualified for converge.** The implementation
+range `309b60d` through `68b996d` replaces the remaining-decision-latitude policy
+in source with required-judgment routing. The installed menu still uses
+`specified`, `established`, `open`, and `foundational`; its observed assignments
+remain Luna, Terra, Astra, and Astra until the separately authorized delivery
+stage. The caller's report of underpowered delegation motivates the change;
+comparative model suitability has not been established. Historical routing and
+delivery evidence retain their original meaning.
 
 Selection-time validation: the method/package check and design-link/roadmap-anchor
 checks passed, as did `git diff --check`. That was design self-review; the later
@@ -37,15 +38,15 @@ commissioned planning assessment is recorded below. Runtime qualification of
 the proposed policy remains incomplete.
 
 The earlier standalone `$scope` request authorized selection only. The current
-managed `plan-work WM-17` stage prepares and commits the actionable plan and
-evidence; implementation, converge, shipping, operator configuration and Babbie
-changes remain outside this supplied stage.
+managed `orchestrate WM-17` implementation stage completed source, verification,
+qualification evidence and its record handoff. Converge, shipping, operator
+configuration and Babbie changes remain outside this supplied stage.
 
 ### Outcome decomposition
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-17 | Codex and Claude coordinators can classify and dispatch work by required judgment using `mechanical`, `focused`, `general` or `advanced`, with the agreed operator assignments and preserved historical evidence | Shipped WM-15 routing and WM-16 lifecycle; operator-owned Babbie configuration for installed route qualification | planning ready; implementation incomplete; source and installed configuration still implement the old tier contract | [Plan](plans/WM-17.md); [design](designs/routing-adjustment.md); selection below; [routing contract](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md); [delivery procedure](delivery.md) |
+| WM-17 | Codex and Claude coordinators can classify and dispatch work by required judgment using `mechanical`, `focused`, `general` or `advanced`, with the agreed operator assignments and preserved historical evidence | Shipped WM-15 routing and WM-16 lifecycle; operator-owned Babbie configuration for installed route qualification | source candidate qualified for converge; installed configuration remains schema 3 and consumer/delivery work is unstarted | [Plan](plans/WM-17.md); [implementation evidence](evidence/WM-17-implementation-20260921.md); [design](designs/routing-adjustment.md); [routing contract](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md); [delivery procedure](delivery.md) |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage across historical categories and current tiers | WM-17 must settle the current tier and history boundary | deferred; retain its existing ID and decompose when selected | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-17 current contract; concrete provider/access decision | deferred; the agreed four Codex assignments do not constitute provider expansion | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
 
@@ -127,10 +128,25 @@ limits. Plan links/anchor and diff checks passed. No planning blocker or saved
 decision remains. Historical schema-1 menus retain their missing-profile limit;
 no historical route acquires invented permissions.
 
-**Next action:** The invoking coordinator selects a fresh implementation stage
-for `$orchestrate WM-17` (Claude `/orchestrate WM-17`). This supplied planning
-stage returns `continue`; the immutable Babbie verified-shipping endpoint remains
-unfinished. No later stage is launched by the planning agent.
+**Implementation checkpoint, 2026-09-21.** Candidate
+`68b996da5eff2881db6191be2510ac610e6823af` implements config/menu schema 4,
+fresh request/nested selection/route schema 3, and snapshot-only historical
+reconstruction. It passed the method package check and all 360 runtime tests in
+55.305 seconds. Fresh neutral Codex and Claude callers agreed on all seven tier
+distinctions; their one M6 effort difference is recorded, not normalized. A
+representative-path assessor found a managed-fixture isolation issue, which was
+repaired. Whole-result review then found active old-axis guidance, overbroad
+historical request diagnostics, and missing old-run lifecycle coverage; commit
+`68b996d` repaired all three and independent confirmation review accepted it with
+no findings. [Implementation evidence](evidence/WM-17-implementation-20260921.md)
+retains the route artifacts, raw-output fingerprints, findings, repairs and
+limits. The installed routing file remains schema 3 at
+`2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6`; no Babbie,
+operator or installed work is claimed.
+
+**Next action:** The invoking coordinator selects `converge WM-17`. This supplied
+implementation stage returns `continue`; the immutable Babbie verified-shipping
+endpoint remains unfinished. No later stage is launched by this agent.
 
 ## Remove mandatory rewrite backups — 2026-09-19
 
@@ -1344,7 +1360,8 @@ Continuation:
   - Commission independent configured assessment, resolve findings, finalize and commit planning record before continue submission.
 Checkpoint complete: 5c454848-6df4-4503-8657-db0dae50938e-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 5c454848-6df4-4503-8657-db0dae50938e
 Run: 9e3c2284-58b6-4e92-859d-11a004383277
 Checkpoint: 5c454848-6df4-4503-8657-db0dae50938e-3
@@ -1364,6 +1381,69 @@ Evidence:
 Continuation:
   - continue: commit and verify these scoped planning files including this returned record, then submit through the bridge; the invoking coordinator can select a fresh orchestrate WM-17 implementation stage.
 Checkpoint complete: 5c454848-6df4-4503-8657-db0dae50938e-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 48434a40-0b47-4633-9c27-795e7c81d32c
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 48434a40-0b47-4633-9c27-795e7c81d32c-1
+Predecessor: 5c454848-6df4-4503-8657-db0dae50938e-3
+Phase: prepared
+Assignment: Implement WM-17 per the accepted plan docs/plans/WM-17.md steps 1-3, with required checks and candidate qualification evidence committed on the routing-adjustment branch.
+Observation:
+  - WM-17 record digest reconciled with prepared invocation basis and stage assignment.
+Execution observations:
+  - none recorded
+Decisions:
+  - none recorded
+Evidence:
+  - Prepared invocation, runtime bridge guidance, and checkpoint help were read before assignment effects.
+Continuation:
+  - Inspect the accepted WM-17 plan, repository state, and existing routing evidence before implementing steps 1-3.
+Checkpoint complete: 48434a40-0b47-4633-9c27-795e7c81d32c-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 48434a40-0b47-4633-9c27-795e7c81d32c
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 48434a40-0b47-4633-9c27-795e7c81d32c-2
+Predecessor: 48434a40-0b47-4633-9c27-795e7c81d32c-1
+Phase: in-progress
+Assignment: Implement WM-17 per the accepted plan docs/plans/WM-17.md steps 1-3, with required checks and candidate qualification evidence committed on the routing-adjustment branch.
+Observation:
+  - Fresh routing distinguishes configuration schema 4 and selection-route schema 3 from retained schema-3 tier evidence.
+Execution observations:
+  - Added version-specific dispatch and stage reconstruction coverage, then ran focused dispatch and stage suites.
+Decisions:
+  - Retained tier evidence uses a snapshot-only resolver for matching config-3 route-2 and config-4 route-3 pairs; fresh resolution is config-4 selection-3 only.
+Evidence:
+  - Focused dispatch suite passed 40 tests.
+  - Focused stages suite passed 25 tests.
+Continuation:
+  - Commit the coherent runtime and test slice, commission representative-path assessment, then align policy and qualification instructions.
+Checkpoint complete: 48434a40-0b47-4633-9c27-795e7c81d32c-2
+
+### Current advance
+Invocation: 48434a40-0b47-4633-9c27-795e7c81d32c
+Run: 9e3c2284-58b6-4e92-859d-11a004383277
+Checkpoint: 48434a40-0b47-4633-9c27-795e7c81d32c-3
+Predecessor: 48434a40-0b47-4633-9c27-795e7c81d32c-2
+Phase: returned
+Assignment: Implement WM-17 per the accepted plan docs/plans/WM-17.md steps 1-3, with required checks and candidate qualification evidence committed on the routing-adjustment branch.
+Observation:
+  - WM-17 source candidate 68b996d is qualified for converge while the installed schema-3 operator menu and Babbie consumer remain unchanged.
+Execution observations:
+  - Focused dispatch and stage suites passed 41 and 28 tests under managed-worker identity; the full runtime suite passed 360 tests in 55.305 seconds.
+  - The Method package check and git diff --check passed after source, documentation, evidence and record reconciliation.
+Decisions:
+  - Retained history uses snapshot-only schema-pair reconstruction; fresh work uses config schema 4 and selection-route schema 3.
+  - Initial independent findings on active guidance, request diagnostics and old-run lifecycle coverage were repaired in 68b996d and accepted by confirmation review.
+Evidence:
+  - docs/evidence/WM-17-implementation-20260921.md records trial prompts, hashes, route artifacts, review findings, repairs and limits.
+  - docs/plans/WM-17.md records completed steps 1-3 and docs/roadmap.md records the qualified candidate and converge handoff.
+Continuation:
+  - Commit this returned record and stage evidence, then submit continue for caller-selected converge WM-17; integration, Babbie, operator migration and installed qualification remain later stages.
+Checkpoint complete: 48434a40-0b47-4633-9c27-795e7c81d32c-3
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

@@ -18,16 +18,97 @@ alongside those tiers; it is not a fifth judgment tier. Invalid or unavailable
 routes fail without fallback, and permissions, ownership and historical evidence
 retain their existing guarantees.
 
-**Stage: brainstorming complete; approved design recorded.** This standalone
-assignment ends at the design handoff. Source inspection at `00d48ec` found a
-clean worktree, WM-17's returned shipping checkpoint, the schema-4 operator menu
-contract and text-based stage entries. Planning must settle the explicit route
-representation, schema transition and exact large-context Opus launch identifier.
-No implementation unit has been selected and no runtime, operator or consumer
-configuration has changed in this assignment.
+**Stage: WM-18 selected; detailed planning pending.** The standalone `$scope`
+request selects the unit below from the approved design. Its return condition is
+a recorded selection and planning handoff; it does not start implementation or
+operator/consumer changes. WM-13 and WM-14 remain separately deferred.
 
-**Next action:** `$scope` (Claude `/scope`) using the approved long-running
-coordinator design. WM-13 and WM-14 remain separately deferred.
+| ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
+|---|---|---|---|---|
+| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | selected; no scope blocker; route representation, schema transition and supported model identifier remain planning work | [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
+
+### Selected unit WM-18 — long-running coordinator routing
+
+**Consumer and useful result.** A caller using WeForge Run from either harness
+can carry implementation and convergence through coordinators configured for
+large-context Opus at high effort. Each coordinator still dispatches workers and
+independent reviewers by WM-17's required-judgment tiers and independent effort;
+other Run stages keep that same ordinary routing contract.
+
+**Concrete demonstration.** Prepare and launch both an `orchestrate` stage and
+a `converge` stage through the dedicated assignment. Retain route and harness
+launch evidence showing the configured Claude model/context selection and high
+effort. From those coordinators, dispatch representative workers and reviewers
+through ordinary routes, and launch an unrelated stage through an ordinary route.
+Show that the dedicated assignment does not propagate to those requests, including
+preservation of the review ceiling. Distinguish supplied launch configuration
+from served model/context telemetry; report unexposed telemetry explicitly.
+
+**Requirements.** Keep one operator-owned coordinator assignment alongside the
+four existing judgment tiers. Run preparation explicitly selects it for the two
+named coordinator practices; practice identity must not be inferred by searching
+arbitrary invocation or brief text. Preserve purpose-based practice definitions,
+operator-owned model assignments, exact permission/restriction matching, managed
+ownership and retained historical evidence. Missing, invalid or unavailable
+coordinator assignments fail clearly without model or tier fallback. Guidance,
+menu/configuration validation, stage preparation, route evidence and the Claude
+launch path must agree on this boundary.
+
+**Dependencies and unit boundary.** WM-17 supplies schema-4 operator routing and
+WM-16 supplies the managed stage/delegate lifecycle. The source contract, Run
+selection, launcher evidence and Babbie consumer delivery belong to one useful
+demonstration: a route declaration alone cannot launch the intended coordinator,
+and a source-only launch does not establish the installed consumer result.
+Babbie's pin and separately managed operator configuration participate under this
+record and [delivery procedure](delivery.md); placement itself must not edit
+operator configuration. No separate groundwork unit is needed.
+
+**Planning work.** Settle the smallest explicit representation for selecting the
+coordinator assignment and identifying the relevant stages, the necessary schema
+transition and historical inspection behavior, and the supported large-context
+Opus launch identifier. Inspect existing stage, dispatch and adapter coverage
+before choosing additional checks. These are technical choices within the
+approved design, not unresolved product intent or permission requests.
+
+**Exclusions.** No fifth judgment tier, delegate inheritance of the coordinator
+route, review-ceiling change, automatic workflow selection, ownership redesign,
+permission relaxation, historical evidence rewriting, comparative model-quality
+claim, WM-13 reporting or WM-14 provider expansion. Direct practice invocation
+outside Run is not assigned the dedicated route by this unit.
+
+**Acceptance conditions.**
+
+1. Both named Run coordinators resolve and launch the operator's large-context
+   Opus assignment with high effort; evidence traces the intended context
+   configuration to the harness without overstating runtime telemetry.
+2. Their workers and independent reviewers, plus unrelated stages, continue to
+   resolve ordinary WM-17 tiers and independent effort. Review stays capped at
+   `general`; coordinator selection never becomes an inherited worker default.
+3. Focused existing runtime coverage proves explicit selection, invalid/missing
+   and unavailable-route failure without fallback, unchanged permissions and
+   ownership, and inspection of retained historical requests/routes with their
+   original semantics. The Method package check and full runtime suite pass;
+   independent review covers the cross-contract change.
+4. Babbie's `tests/run` passes at the accepted pin. Installed qualification in
+   fresh Codex and Claude caller sessions demonstrates the selection boundary
+   and route/launch evidence above. Byte/mode readback, idempotent placement and
+   preservation checks follow the established delivery procedure. Source
+   implementation, integration and verified delivery remain separate milestones.
+
+**Scope checkpoint, 2026-09-21.** Selection reused the accepted design at clean
+branch head `a250521`; local and Radicle-tracking `main` are `00d48ec`, retaining
+WM-17's delivery receipt. Source inspection confirms schema-4 routing in
+`runtime/dispatch.py`, tier-based supplied stage routes in `runtime/stages.py`,
+and entries consisting of text/files in `runtime/protocol.py`. Read-only runtime
+discovery reports WM-17 returned/fulfilled at receipt 8 with no barriers or
+unsettled attempts; its generated Current advance remains unchanged. No known
+conflicting writer was observed. WM-17 delivery evidence is reused as recorded,
+not claimed as a fresh target readback or WM-18 qualification. This selection
+has no saved decision or scope blocker. The Method package check and changed-section
+link/anchor and whitespace checks passed. This documentation-only selection did
+not run runtime or Babbie suites and establishes no new behavioral qualification.
+
+**Next action:** `$plan-work WM-18` (Claude `/plan-work WM-18`).
 
 ## Routing adjustment — 2026-09-21
 

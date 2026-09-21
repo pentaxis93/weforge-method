@@ -162,8 +162,8 @@ def _validate_config(obj) -> tuple:
     if not isinstance(obj, dict):
         _fail("routing configuration must be a JSON object")
     version = obj.get("schema_version")
-    if isinstance(version, bool) or version not in (1, 2, 3, 4):
-        _fail("routing configuration.schema_version must be exactly 1, 2, 3 or 4")
+    if type(version) is not int or version not in (1, 2, 3, 4):
+        _fail("routing configuration.schema_version must be the integer 1, 2, 3 or 4")
     if version in (3, 4):
         try:
             protocol.require_fields(obj, "routing configuration", CONFIG_V4_FIELDS)

@@ -293,6 +293,22 @@ class MenuCommandTests(DispatchCase):
                 self.assertEqual((code, document["outcome"]), (2, "invalid-input"))
         self.write_config()
 
+    def test_non_integer_config_schemas_are_refused_before_menu_or_worker_preparation(self):
+        for version in (1.0, 2.0, 3.0, 4.0):
+            with self.subTest(version=version):
+                invalid = self.config_doc()
+                invalid["schema_version"] = version
+                self.write_config(raw=json.dumps(invalid).encode())
+                code, document = self.menu()
+                self.assertEqual((code, document["outcome"]), (2, "invalid-input"), document)
+                self.assertRegex(document["reason"], r"schema_version.*integer")
+
+                code, result, adapter = self.dispatch({})
+                self.assertEqual((code, result["status"]), (2, "invalid-input"), result)
+                self.assertRegex(result["reason"], r"schema_version.*integer")
+                self.assertEqual(adapter.prepare_calls, 0)
+        self.write_config()
+
     def test_schema_one_menu_is_readable_but_cannot_resolve_a_worker_route(self):
         legacy = {"schema_version": 1, "categories": [{"label": "legacy", "guidance": "old", "backend": "codex", "model": "old", "effort": "high"}]}
         self.write_config(raw=json.dumps(legacy).encode())

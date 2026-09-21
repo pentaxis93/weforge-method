@@ -18,14 +18,16 @@ alongside those tiers; it is not a fifth judgment tier. Invalid or unavailable
 routes fail without fallback, and permissions, ownership and historical evidence
 retain their existing guarantees.
 
-**Stage: WM-18 selected; detailed planning pending.** The standalone `$scope`
-request selects the unit below from the approved design. Its return condition is
-a recorded selection and planning handoff; it does not start implementation or
-operator/consumer changes. WM-13 and WM-14 remain separately deferred.
+**Stage: WM-18 planning ready; implementation remains.** The
+[implementation plan](plans/WM-18.md) has independent approach acceptance and
+no remaining planning blocker.
+This supplied stage returns after planning, commits and runtime checkpointing;
+implementation and operator/consumer changes remain for later assigned stages.
+WM-13 and WM-14 remain separately deferred.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | selected; no scope blocker; route representation, schema transition and supported model identifier remain planning work | [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
+| WM-18 | Run callers in Codex and Claude launch `orchestrate` and `converge` coordinators through an operator-configured large-context Opus/high route while delegates retain ordinary judgment routing | Delivered WM-17 routing and WM-16 lifecycle; Babbie operator configuration and profile delivery for installed qualification | planning ready; independent approach accepted; implementation, integration and delivery remain | [Implementation plan](plans/WM-18.md); [Approved design](designs/long-running-coordinators.md); [selected scope](#selected-unit-wm-18--long-running-coordinator-routing); [delivery procedure](delivery.md) |
 
 ### Selected unit WM-18 — long-running coordinator routing
 
@@ -108,7 +110,23 @@ has no saved decision or scope blocker. The Method package check and changed-sec
 link/anchor and whitespace checks passed. This documentation-only selection did
 not run runtime or Babbie suites and establishes no new behavioral qualification.
 
-**Next action:** `$plan-work WM-18` (Claude `/plan-work WM-18`).
+**Planning checkpoint, 2026-09-21.** The accepted [plan](plans/WM-18.md) settles a
+schema-5 singleton, practice-only selection and schema-4 stage routes, keeping
+ordinary worker requests at schema 3 and preserving historical reconstruction.
+A minimal [Claude probe](evidence/WM-18-planning-probe.json) succeeded with
+`claude-opus-5[1m]`/high, reported a 1,000,000-token context window and did not
+expose served effort. The Method check, 149 focused tests and the full 361-test
+runtime suite passed. Independent general/high assessment requested removal of
+a duplicate selector, explicit worker/stage history pairing, and an exact frozen
+model triple. The plan adopts all three; independent general/medium confirmation
+accepted it without blockers. The
+[assessment record](evidence/WM-18-plan-assessment.md) retains the findings,
+provenance and qualification limits. No runtime source,
+operator configuration or Babbie consumer change has been made.
+
+**Next action:** return `continue` to the invoking coordinator for a newly
+selected `orchestrate WM-18` implementation stage. The verified-shipping endpoint
+remains unfinished; this planning stage does not select or launch further work.
 
 ## Routing adjustment — 2026-09-21
 
@@ -1711,7 +1729,8 @@ Continuation:
   - Verify Method 016340a locally, create and validate the Babbie pin/changelog change, then review, integrate and run delivery qualification.
 Checkpoint complete: 8462c144-c368-4035-9e3a-9670eedfa5a7-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 8462c144-c368-4035-9e3a-9670eedfa5a7
 Run: 9e3c2284-58b6-4e92-859d-11a004383277
 Checkpoint: 8462c144-c368-4035-9e3a-9670eedfa5a7-3
@@ -1729,6 +1748,85 @@ Evidence:
 Continuation:
   - WM-17 verified-shipping endpoint is complete; return fulfilled to the invoking coordinator and leave WM-13/WM-14 deferred.
 Checkpoint complete: 8462c144-c368-4035-9e3a-9670eedfa5a7-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 302bd799-9886-4a6b-90d5-6857072a1d42
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 302bd799-9886-4a6b-90d5-6857072a1d42-1
+Predecessor: 8462c144-c368-4035-9e3a-9670eedfa5a7-3
+Phase: prepared
+Assignment: Prepare the actionable implementation plan for selected WM-18, settling the coordinator-assignment representation, stage identification, schema transition and historical inspection behavior, the supported large-context Opus launch identifier, and the focused checks, per the roadmap's Planning work section.
+Observation:
+  - Accepted WM-18 selection at clean f9e5802; planning is unfinished and prior WM-17 delivery remains historical evidence.
+Execution observations:
+  - Read prepared invocation, installed runtime reference and checkpoint help; no conflicting writer observed in supplied workspace.
+Decisions:
+  - Assignment is plan-work WM-18 only; preserve accepted scope and return continue before implementation.
+Evidence:
+  - docs/roadmap.md; docs/designs/long-running-coordinators.md; git status --short clean.
+Continuation:
+  - Inspect source and existing checks, settle route and schema choices, commission configured approach assessment, and commit the actionable plan.
+Checkpoint complete: 302bd799-9886-4a6b-90d5-6857072a1d42-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 302bd799-9886-4a6b-90d5-6857072a1d42
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 302bd799-9886-4a6b-90d5-6857072a1d42-2
+Predecessor: 302bd799-9886-4a6b-90d5-6857072a1d42-1
+Phase: in-progress
+Assignment: Prepare the actionable implementation plan for selected WM-18, settling the coordinator-assignment representation, stage identification, schema transition and historical inspection behavior, the supported large-context Opus launch identifier, and the focused checks, per the roadmap's Planning work section.
+Observation:
+  - WM-18 draft records explicit stage identification, schema transitions, historical behavior and proven exact context launch identifier.
+Execution observations:
+  - Prepared the plan and retained minimal probe evidence; commissioned independent general/high approach assessment through managed configured dispatch.
+Decisions:
+  - Keep workers on ordinary schema-3 requests; proposed new stage contract uses practice and route schema 4 with schema-5 coordinator assignment.
+Evidence:
+  - docs/plans/WM-18.md; docs/evidence/WM-18-planning-probe.json; Method check and 149 existing runtime tests passed.
+Continuation:
+  - Resolve independent assessment, verify the final plan, commit and return continue before implementation.
+Checkpoint complete: 302bd799-9886-4a6b-90d5-6857072a1d42-2
+
+### Advance history
+#### Previous complete advance
+Invocation: 302bd799-9886-4a6b-90d5-6857072a1d42
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 302bd799-9886-4a6b-90d5-6857072a1d42-3
+Predecessor: 302bd799-9886-4a6b-90d5-6857072a1d42-2
+Phase: in-progress
+Assignment: Prepare the actionable implementation plan for selected WM-18, settling the coordinator-assignment representation, stage identification, schema transition and historical inspection behavior, the supported large-context Opus launch identifier, and the focused checks, per the roadmap's Planning work section.
+Observation:
+  - Independent approach assessment found three blocking design issues; revised plan addresses each and awaits bounded confirmation.
+Execution observations:
+  - Removed duplicate request selector, separated worker/stage historical pairings, froze the qualified model triple and reduced duplicate test scope.
+Decisions:
+  - Practice alone selects the singleton; stored route-3 stages accept config 4 only; schema-5 coordinator triple is claude/claude-opus-5[1m]/high.
+Evidence:
+  - docs/plans/WM-18.md; docs/evidence/WM-18-plan-assessment.md; Method check and full 361-test runtime baseline passed.
+Continuation:
+  - Read confirmation assessment, settle planning status, write returned checkpoint, commit scoped documents and submit continue.
+Checkpoint complete: 302bd799-9886-4a6b-90d5-6857072a1d42-3
+
+### Current advance
+Invocation: 302bd799-9886-4a6b-90d5-6857072a1d42
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 302bd799-9886-4a6b-90d5-6857072a1d42-4
+Predecessor: 302bd799-9886-4a6b-90d5-6857072a1d42-3
+Phase: returned
+Assignment: Prepare the actionable implementation plan for selected WM-18, settling the coordinator-assignment representation, stage identification, schema transition and historical inspection behavior, the supported large-context Opus launch identifier, and the focused checks, per the roadmap's Planning work section.
+Observation:
+  - WM-18 planning is ready with independent approach acceptance; implementation, integration and verified shipping remain unfinished.
+Execution observations:
+  - Settled and checked the plan, retained probe and assessment evidence, and reconciled the roadmap; no runtime source, operator configuration or consumer changes.
+Decisions:
+  - Practice alone selects the schema-5 singleton for orchestrate/converge; route-4 stages preserve strict historical pairings and ordinary worker routing; exact coordinator triple is claude/claude-opus-5[1m]/high.
+Evidence:
+  - docs/plans/WM-18.md; docs/evidence/WM-18-plan-assessment.md; docs/evidence/WM-18-planning-probe.json; Method check, 149 focused tests, 361 full runtime tests and final documentation checks passed.
+Continuation:
+  - continue: return to the invoking coordinator for a newly selected orchestrate WM-18 implementation stage; this stage launches no later practice.
+Checkpoint complete: 302bd799-9886-4a6b-90d5-6857072a1d42-4
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

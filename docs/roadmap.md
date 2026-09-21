@@ -7,6 +7,39 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Receipt-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
+## Routing adjustment — 2026-09-21
+
+The caller approved the [routing adjustment design](designs/routing-adjustment.md)
+in a standalone brainstorm. Its semantic tiers are `mechanical`, `focused`,
+`general` (default), and `advanced`, initially assigned to Luna, Terra, Sol, and
+Astra respectively through the operator-owned harness/model table. These are
+agreed assignments for the revision, not installed configuration changes.
+
+Route below `general` only for mechanical or routine work or sufficiently focused
+review. Route above it for design, most planning, deeper reasoning, or substantive
+prose authoring/editing, including documentation, skills and practice definitions.
+Review is capped at `general`: focused review may use `focused`, and direct
+mechanical verification may use `mechanical`. Effort remains independent;
+advanced prose work need not use high effort. A precise brief or accepted plan
+does not establish that execution is mechanical.
+
+**Stage: design accepted; implementation not started.** This replaces the
+remaining-decision-latitude policy for the next revision. Source at `d1fc978`
+and the installed menu still use `specified`, `established`, `open`, and
+`foundational`; their observed assignments are Luna, Terra, Astra, and Astra.
+The caller's report of underpowered delegation motivates the change; comparative
+model suitability has not been established by this brainstorm. Historical
+routing and delivery evidence retain their original meaning.
+
+Validation: the method/package check and design-link/roadmap-anchor checks passed;
+`git diff --check` passed. This is design self-review, without independent model
+assessment or runtime qualification of the proposed policy.
+
+The request ends at brainstorming and recording the agreed design. No runtime,
+skill payload, operator configuration, or Babbie consumer change is included.
+Next action: `$scope` (Claude `/scope`) using the linked design to select the
+coherent routing revision, including migration and qualification boundaries.
+
 ## Remove mandatory rewrite backups — 2026-09-19
 
 The caller supplied and authorized implementation and delivery of the plan to

@@ -30,10 +30,20 @@ skill, operator configuration or Babbie consumer behavior has changed.
 links and whitespace checks passed. The prior roadmap history is unchanged.
 These checks establish document consistency, not replacement behavior.
 
-**Next action:** caller reviews the written design, then scope selects the
-replacement unit and plan-work details implementation. WM-13 and WM-14 remain
-separately deferred. The historical Current advance and delivery evidence below
-are preserved.
+**Consumer boundary follow-up:** the caller identified Gazette as requiring
+reconsideration, with other boundaries to assess later. Read-only inspection of
+rebuilt Gazette `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW` at `bfa9a36` confirms a pinned
+Run executable, control-socket returns and accepted-receipt dependencies. The
+written design now records this unresolved product boundary and requires a
+consumer transition before retiring a still-needed installed dependency.
+Gazette's editorial workflow is not assigned to the development orchestrate skill;
+no Gazette source or record was changed and no deployed state was verified.
+
+**Next action:** continue design review with the Gazette boundary unresolved;
+scope must account for that dependency when sequencing the replacement, then
+plan-work details implementation. Gazette changes remain a separate assignment.
+WM-13 and WM-14 remain separately deferred. The historical Current advance and
+delivery evidence below are preserved.
 
 ## Long-running coordinator routing — 2026-09-21
 

@@ -120,7 +120,7 @@ Ordinary harness output and logs suffice; a separate routing receipt is unnecess
 
 ## Remove the duplicate machinery
 
-Retire the `weforge-run` skill and executable, custom supervisor, ownership
+The intended end state retires the `weforge-run` skill and executable, custom supervisor, ownership
 registry, runtime state and recovery protocols, bridge and receipt machinery.
 Remove their requirements from the remaining skills and references as well.
 Keeping those obligations as agent-authored Markdown would retain the burden.
@@ -137,6 +137,36 @@ Update package declarations, checks, delivery guidance and Babbie consumption so
 the installed skills work without the retired executable. Keep only harness
 guidance or helpers that address an observed need in ordinary delegation. Do not
 replace the runtime with systemd, a database or a workflow engine.
+
+## Gazette and other consumers
+
+The caller identified Gazette's boundary as requiring reconsideration, with other
+boundaries to examine later. The orchestration decisions above settle the desired
+development workflow; they do not settle Gazette's product execution model.
+
+Read-only inspection of the rebuilt Gazette repository
+`rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW` at `bfa9a36` found a direct dependency, not
+just shared development instructions. Its `config/gazette.example.toml` pins a
+Run executable and routing configuration. `gazette/run.py` requires accepted
+post-exit receipts before using stage output, and `gazette/return_bridge.py`
+communicates over Run's control socket. Its accepted design assigns editorial
+policy and ongoing coordination to Gazette while delegating execution to Run.
+The inspected checkout is `/var/home/core/src/.gazette-fresh`; this observation
+does not establish its current deployed state.
+
+Revisit that boundary from Gazette's actual editorial needs. Determine what
+Gazette should coordinate itself, how it invokes agents, which editorial records
+it needs and whether any shared launch guidance is useful. An existing dependency
+does not establish that its current machinery is necessary. Nor does replacing
+development orchestration imply that Gazette should call a software-development
+skill whose default endpoint is shipping a unit.
+
+Record the Gazette replacement and transition in its owning work record before
+retiring an installed dependency it still needs. Sequence the changes so the
+development simplification can proceed without silently breaking the newspaper
+or keeping a generic runtime solely to satisfy its existing interface. Gazette
+implementation changes remain a separate assignment. Assess additional consumers
+when identified; unspecified future needs do not justify a new shared framework.
 
 ## Demonstrate the useful behavior
 
@@ -158,6 +188,7 @@ machinery to keep those tests passing.
 
 ## Next step
 
-Review this written design, then use scope to select the coherent replacement
-unit and plan-work to prepare its implementation. This brainstorming assignment
-does not implement, install or publish the replacement.
+Review this written design with the Gazette boundary explicitly unresolved.
+Scope must account for that consumer dependency when selecting the replacement
+unit and sequencing retirement; plan-work then prepares implementation. This
+brainstorming assignment does not implement, install or publish the replacement.

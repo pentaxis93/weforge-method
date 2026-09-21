@@ -75,15 +75,15 @@ coordinator responds by the kind of result:
 | Missing or stale context | Targeted discovery; refresh affected references and brief. Do not replace the implementer over a gap in what it was given. |
 | Failed consequential assumption or recurring structural repairs | Pause dependent work, commission [assessment](assessment.md), revise affected plans and briefs, invalidate affected evidence; continue independent work. |
 | Changed outcome or binding constraint | Save the specific decision for the decision participant; stop dependent work. |
-| Route unavailable, launch failure or served model/effort mismatch | Inspect retained evidence and possible effects under [routing recovery](routing.md#standalone-managed-and-recovery); do not claim substantive progress or silently pick another model or effort. |
+| Route unavailable, launch failure or served model/effort mismatch | Inspect retained evidence and possible effects under [routing failure and ownership behavior](routing.md#failure-and-ownership-behavior); do not claim substantive progress or silently pick another model or effort. |
 
 Distinguish missing context, a flawed approach and insufficient worker capability.
 Avoid blind retry and wholesale takeover of settled work.
 
-Preparation changes routing evidence when it changes what remains to decide.
-Classify the resulting brief afresh by remaining decision latitude and choose
-effort separately. Do not carry an implementer, discoverer or preparer default
-tier into the new mission; retain the rationale when a boundary remains ambiguous.
+Preparation changes routing evidence when it changes the work that needs judgment.
+Classify the resulting brief afresh by required judgment and choose effort
+separately. Do not carry an implementer, discoverer or preparer default tier into
+the new mission; retain the rationale when a boundary remains ambiguous.
 
 Record durable decisions, rationale and conditions for reconsideration in the
 owning record or plan so later assignments and fresh contexts reuse them without

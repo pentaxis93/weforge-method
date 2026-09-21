@@ -202,6 +202,74 @@ class StageTests(CheckoutCase):
         self.assertFalse(effect.exists())
         self.assertNotIn('launches', result)
 
+    def test_old_tier_run_inspects_stops_and_resumes_only_with_a_current_route(self):
+        old_config = {
+            'schema_version': 3,
+            'models': {tier: {'harness': 'codex', 'model': 'historical-fixture-model'}
+                       for tier in dispatch.LEGACY_TIERS},
+            'harness_permissions': {
+                'codex': {'sandbox': 'workspace-write', 'approval': 'never'},
+            },
+        }
+        raw = protocol.dumps(old_config)
+        digest = hashlib.sha256(raw).hexdigest()
+        models, profiles, version = dispatch._validate_config(protocol.loads(raw, 'historical fixture'))
+        old_menu = dispatch.Menu(str(self.tmp / 'historical-routing.json'), digest, raw,
+                                 models, profiles, version)
+        old_selection = {'schema_version': 2, 'tier': 'established', 'effort': 'high',
+                         'reason': 'A retained fixture route.', 'config_sha256': digest}
+        restrictions = {'codex': {'approval': 'never'}}
+        old_execution, old_route = dispatch.resolve_historical_tier_route(
+            old_menu, old_selection, restrictions)
+
+        _, discovery = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+        fresh = {'schema_version': 2, 'workspace': str(self.ws), 'record': RECORD, 'unit': 'FIX-1',
+                 'authority': {'request': 'Ship fixture', 'endpoint': 'Verified fixture shipping'},
+                 'stage': self.stage(discovery['stage_basis'])}
+        checkout, body, current = stages.prepare_request(fresh)
+        stored = current.data()
+        stored['stage'] = dict(stored['stage'], route=old_selection, restrictions=restrictions)
+        stored['execution'] = old_execution
+        stored['route'] = old_route
+        stored['routing_snapshot'] = {'raw_utf8': raw.decode('utf-8'), 'sha256': digest}
+        stored['execution_restrictions'] = restrictions
+
+        with mock.patch.object(dispatch, 'read_menu',
+                               side_effect=AssertionError('historical validation read current menu')):
+            self.assertEqual(stages.validate_stored_request(stored), stored)
+        tampered = dict(stored, route=dict(stored['route'], model='tampered-historical-model'))
+        with self.assertRaisesRegex(protocol.ProtocolError,
+                                    'retained execution or route does not match'):
+            stages.validate_stored_request(tampered)
+
+        run = state.create_run(body, protocol.resolve_request(stored, checkout))
+        original = Path(run.dir, state.REQUEST_FILE).read_bytes()
+        with mock.patch.dict(os.environ, {'WEFORGE_ROUTING_CONFIG': str(self.tmp / 'missing-routing.json')},
+                             clear=False):
+            code, inspected = self.call(['inspect', '--workspace', str(self.ws), '--body', body.body,
+                                         '--run', run.run_id, '--json'])
+            self.assertEqual((code, inspected['run_id']), (0, run.run_id), inspected)
+            code, discovered = self.call(['discover', '--workspace', str(self.ws), '--record', RECORD, '--json'])
+            self.assertEqual((code, discovered['run_id']), (0, run.run_id), discovered)
+            code, stopped = self.call(['stop', '--workspace', str(self.ws), '--body', body.body,
+                                       '--run', run.run_id])
+            self.assertEqual(code, 0, stopped)
+        self.assertTrue(stages.inspect_run(run)['stop_requested'])
+
+        fresh_stage = self.stage(stages.basis(body, run.run_id))
+        path = self.tmp / 'current-resume-stage.json'
+        path.write_text(json.dumps(fresh_stage))
+        code, resumed = self.call(['resume', '--workspace', str(self.ws), '--body', body.body,
+                                   '--run', run.run_id, '--stage', str(path)],
+                                  [[{'do': 'submit', 'disposition': 'continue'}]])
+        self.assertEqual(code, 0, resumed)
+        invocation = state.read_invocation(run, resumed['receipt']['invocation_id']).data()
+        self.assertEqual(invocation['stage']['route'], fresh_stage['route'])
+        self.assertEqual(invocation['route']['schema_version'], 3)
+        self.assertEqual(invocation['route']['config_schema_version'], 4)
+        self.assertEqual(invocation['stage']['restrictions'], restrictions)
+        self.assertEqual(Path(run.dir, state.REQUEST_FILE).read_bytes(), original)
+
     def test_unbounded_output_and_no_deadline_barrier(self):
         log = self.tmp/'barrier.jsonl'
         code,result=self.start([[{'do':'check-barrier','path':str(log)},

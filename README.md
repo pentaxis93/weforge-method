@@ -68,7 +68,7 @@ select a stage; `fulfilled` has no next stage.
 
 The model of the invoking session is chosen when that session starts. Routing
 selects the configured harness/model for later stage and worker assignments from
-their decision latitude and independently chosen effort; it does not change the
+their required judgment and independently chosen effort; it does not change the
 caller’s model. The [runtime reference](methodologies/superpowers/skills/weforge-superpowers/references/runtime.md)
 has protocol and JSON details for implementers, while the [Run skill](methodologies/superpowers/skills/weforge-run/SKILL.md)
 is the agent-facing coordination procedure.

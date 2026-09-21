@@ -61,9 +61,9 @@ discharge these obligations, including judgment after a consequential assumption
 fails, even when it did not author or repair the result; it prepares the brief
 and acts on the findings.
 
-Classify each assessment mission from its own prepared brief: remaining decision
-latitude selects the tier and required depth selects effort independently. Checking
-a supplied contract and examining whether the framing itself is sound are
+Classify each assessment mission from its own prepared brief: required judgment
+selects the tier and required depth selects effort independently. Checking a
+supplied contract and examining whether the framing itself is sound are
 different missions and can have different tiers. Assessment or reviewer status
 never supplies a privileged tier, model or effort, and no stronger-model review
 benefit is assumed. Acceptance of a result requires an assessor independent of

@@ -57,10 +57,10 @@ For a named unit or explicitly resumed run, repeat this caller-owned loop:
    when actionable. Make implementation choices within accepted authority;
    refer unsettled intent, constraints, endpoint or authority to the appropriate
    decision participant, regardless of whether that participant is an agent.
-3. Read `weforge-run menu --json`, classify the prepared stage by remaining
-   decision latitude, and choose its reasoning effort independently. Record why
-   the selected tier matches what remains open, why the effort matches the needed
-   depth, and the configuration digest. Start substantive work at `general`;
+3. Read `weforge-run menu --json`, classify the prepared stage by its required
+   judgment, and choose its reasoning effort independently. Record why the
+   selected tier matches that judgment, why the effort matches the needed depth,
+   and the configuration digest. Start substantive work at `general`;
    select `mechanical` or `focused` only when their direct or localized boundary
    is explicit, select `advanced` for design/planning/deeper reasoning or
    substantive prose authoring, and cap review at `general`. At an ambiguous

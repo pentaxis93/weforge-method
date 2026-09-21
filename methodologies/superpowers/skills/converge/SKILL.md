@@ -52,7 +52,7 @@ companion [orchestrate skill](../orchestrate/SKILL.md) for its required Superpow
 entry point. Reuse its
 [configured routing process](../weforge-superpowers/references/routing.md) for
 delegated repairs and independent review: select from the current menu by each
-prepared assignment's remaining decision latitude, choose effort independently,
+prepared assignment's required judgment, choose effort independently,
 and dispatch through the common interface. Repair and reviewer roles imply no
 tier or model; independent acceptance remains mandatory. Composed upstream
 practices use the same path. The invoking model coordinates and may work directly

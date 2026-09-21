@@ -168,9 +168,9 @@ gate or mandatory per-task architecture document.
 
 When an upstream practice or the caller requires a delegated worker, use the
 shared [configured routing interface](../weforge-superpowers/references/routing.md).
-Run `weforge-run menu --json`, classify the prepared task by its remaining
-decision latitude, choose effort independently, record the boundary and depth
-rationale, then
+Run `weforge-run menu --json`, classify the prepared task by its required
+judgment, choose effort independently, record the capability and depth rationale,
+then
 run `weforge-run dispatch --request REQUEST.json`. If this practice already runs
 under a prepared runtime invocation, pass that invocation with `--invocation` so
 the runner retains worker ownership, stop handling and process observation. Do not

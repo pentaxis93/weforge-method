@@ -295,13 +295,18 @@ def _file_list(value, where: str) -> list:
 
 
 def validate_request(obj) -> dict:
-    if isinstance(obj, Mapping) and obj.get("schema_version") != 3:
-        _fail("dispatch request schema is historical and cannot launch; selected routing configuration "
-              f"{config_path()} must use schema-4 before classifying a fresh tier and effort")
+    if isinstance(obj, Mapping) and type(obj.get("schema_version")) is int and obj["schema_version"] in (1, 2):
+        _fail("dispatch request uses historical schema " + str(obj["schema_version"])
+              + " and cannot launch; selected routing configuration " + config_path()
+              + " must use schema-4 before classifying a fresh tier and effort")
     try:
         protocol.require_fields(obj, "dispatch request", REQUEST_FIELDS, REQUEST_OPTIONAL)
-        if type(obj["schema_version"]) is not int or obj["schema_version"] != 3:
+        version = obj["schema_version"]
+        if type(version) is not int:
             _fail("dispatch request.schema_version must be the integer 3")
+        if version != 3:
+            _fail("dispatch request.schema_version " + repr(version)
+                  + " is unsupported; fresh dispatch requests use schema 3")
     except protocol.ProtocolError as exc:
         raise DispatchInput(str(exc)) from None
     tier = _nonempty(obj["tier"], "dispatch request.tier")

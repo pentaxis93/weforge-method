@@ -335,6 +335,39 @@ class MenuCommandTests(DispatchCase):
         self.assertIn(str(self.config), result["reason"])
         self.assertIn("schema-4", result["reason"])
 
+    def test_only_recognized_historical_request_versions_get_migration_guidance(self):
+        for version in (1, 2):
+            with self.subTest(version=version):
+                code, result, adapter = self.dispatch({}, request_changes={"schema_version": version})
+                self.assertEqual((code, result["status"]), (2, "invalid-input"), result)
+                self.assertIn(f"historical schema {version}", result["reason"])
+                self.assertIn(str(self.config), result["reason"])
+                self.assertEqual(adapter.prepare_calls, 0)
+
+        for version, pattern in ((True, r"must be the integer 3"),
+                                 ("2", r"must be the integer 3"),
+                                 (4, r"schema_version 4 is unsupported")):
+            with self.subTest(version=version):
+                code, result, adapter = self.dispatch({}, request_changes={"schema_version": version})
+                self.assertEqual((code, result["status"]), (2, "invalid-input"), result)
+                self.assertRegex(result["reason"], pattern)
+                self.assertNotIn("historical", result["reason"])
+                self.assertEqual(adapter.prepare_calls, 0)
+
+        request = self.request_doc()
+        del request["schema_version"]
+        path = self.tmp / "missing-request-schema.json"
+        path.write_text(json.dumps(request))
+        output = io.StringIO()
+        adapter = ProcessAdapter({})
+        with mock.patch.dict(os.environ, {"WEFORGE_ROUTING_CONFIG": str(self.config)}, clear=False):
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["dispatch", "--request", str(path)], adapters={"codex": adapter})
+        result = json.loads(output.getvalue())
+        self.assertEqual((code, result["status"]), (2, "invalid-input"), result)
+        self.assertIn("missing required field", result["reason"])
+        self.assertEqual(adapter.prepare_calls, 0)
+
     def test_v4_requires_a_profile_for_every_assigned_harness(self):
         broken = self.config_doc()
         del broken["harness_permissions"]["codex"]

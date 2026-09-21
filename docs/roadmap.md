@@ -23,22 +23,97 @@ mechanical verification may use `mechanical`. Effort remains independent;
 advanced prose work need not use high effort. A precise brief or accepted plan
 does not establish that execution is mechanical.
 
-**Stage: design accepted; implementation not started.** This replaces the
+**Stage: WM-17 selected; planning not started.** This replaces the
 remaining-decision-latitude policy for the next revision. Source at `d1fc978`
 and the installed menu still use `specified`, `established`, `open`, and
 `foundational`; their observed assignments are Luna, Terra, Astra, and Astra.
 The caller's report of underpowered delegation motivates the change; comparative
-model suitability has not been established by this brainstorm. Historical
-routing and delivery evidence retain their original meaning.
+model suitability has not been established. Historical routing and delivery
+evidence retain their original meaning.
 
 Validation: the method/package check and design-link/roadmap-anchor checks passed;
 `git diff --check` passed. This is design self-review, without independent model
 assessment or runtime qualification of the proposed policy.
 
-The request ends at brainstorming and recording the agreed design. No runtime,
-skill payload, operator configuration, or Babbie consumer change is included.
-Next action: `$scope` (Claude `/scope`) using the linked design to select the
-coherent routing revision, including migration and qualification boundaries.
+The standalone `$scope` request authorizes selection only. No runtime, skill
+payload, operator configuration, or Babbie consumer change is included.
+
+### Outcome decomposition
+
+| ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
+|---|---|---|---|---|
+| WM-17 | Codex and Claude coordinators can classify and dispatch work by required judgment using `mechanical`, `focused`, `general` or `advanced`, with the agreed operator assignments and preserved historical evidence | Shipped WM-15 routing and WM-16 lifecycle; operator-owned Babbie configuration for installed route qualification | selected; needs planning; source and installed configuration still implement the old tier contract | [Design](designs/routing-adjustment.md); selection below; [routing contract](../methodologies/superpowers/skills/weforge-superpowers/references/routing.md); [delivery procedure](delivery.md) |
+| WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage across historical categories and current tiers | WM-17 must settle the current tier and history boundary | deferred; retain its existing ID and decompose when selected | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
+| WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-17 current contract; concrete provider/access decision | deferred; the agreed four Codex assignments do not constitute provider expansion | [Existing decomposition](#intelligence-optimization-scope-2026-09-17) |
+
+WM-17 is one implementation unit because its demonstration crosses the shared
+contract: guidance without runtime support cannot dispatch the selected tiers,
+and runtime/configuration changes without guidance cannot produce correct
+classifications. The Babbie pin, operator configuration and installed checks are
+the consumer side of that same result. Reporting and provider expansion remain
+independently useful outcomes and are not prerequisites for this revision.
+
+### Selected unit WM-17 — judgment-based routing
+
+**Consumer and useful result.** Codex and Claude coordinators using the installed
+WeForge integration start substantive work at `general`, justify lower capability
+only for mechanical work, routine execution or sufficiently focused review, and
+select `advanced` for design, most planning, deeper reasoning and substantive
+prose authoring/editing. All review remains capped at `general`. The shared
+dispatcher resolves those semantic choices and independent effort selections to
+the operator's configured harness/model assignments.
+
+**Concrete demonstration.** From fresh installed sessions in both harnesses,
+inspect the same four-tier menu and exercise representative classifications that
+distinguish: detailed-plan implementation at `general`; a direct transformation
+at `mechanical`; focused and interaction-heavy review at `focused` and `general`;
+design/planning and substantive prose work at `advanced`, including a lower-effort
+prose case; and design/prose review at no higher than `general`. Observe route
+artifacts resolving to Luna, Terra, Sol and Astra respectively while effort,
+permission profiles, restrictions and runtime ownership remain independent and
+unchanged. Read retained old artifacts with their original tier names and reject
+old vocabulary for fresh dispatch rather than silently translating it.
+
+**Requirements.** Update the project policy, composing practices, user guidance,
+runtime validators/menu/dispatch paths and their existing tests as one consistent
+contract for `mechanical`, `focused`, `general` and `advanced`. Planning must
+settle the configuration/request schema-version transition and diagnostics: a
+fresh operator configuration explicitly assigns all four new tiers, preserves
+every intended harness permission value, and does not infer semantic equivalence
+from old names. Preserve provider-independent assignments, independent
+`low`/`medium`/`high`/`xhigh` effort, exact restriction matching, unsupported-route
+failure, stage/worker parity and managed ownership. Update Babbie's pin and
+operator-owned routing configuration through its delivery procedure; placement
+must not itself mutate that configuration.
+
+**Dependencies and migration.** WM-15 supplies the shared dispatch contract and
+legacy category/schema precedent; WM-16 supplies current stage ownership and
+installed lifecycle behavior. Historical configs, requests, routes, observations,
+run records and evidence remain inspectable under the semantics they recorded.
+Fresh selection uses only the new vocabulary and a current menu digest. Planning
+must identify the smallest version bumps needed to make that boundary explicit
+without adding another configuration layer or provider adapter.
+
+**Exclusions.** Do not claim comparative model quality, cost savings or universal
+classification reliability. Do not implement WM-13 reporting or WM-14 provider
+expansion, retroactively rewrite evidence, infer old-to-new tier equivalence, relax
+permissions, change runtime ownership, or add automatic routing/classification.
+
+**Acceptance.** The Method package check and runtime suite pass with focused
+coverage of all new tier validation, menus, standalone and managed dispatch,
+fresh/legacy migration failures and historical inspection. Behavioral scenarios
+cover every distinction in the concrete demonstration and inspect actual
+classifications; structural string replacement alone is insufficient. Independent
+review assesses contract consistency across policy, skills, runtime, tests and
+migration. Babbie's `tests/run` passes at the pinned accepted Method revision;
+configured menu/readback, both fresh harness sessions, route evidence, exact
+installed bytes/modes, idempotent placement and preservation checks satisfy
+`docs/delivery.md`. Qualification establishes conformance to the agreed policy,
+not that the selected models are comparatively superior or cheaper.
+
+**Next action:** `$plan-work WM-17` (Claude `/plan-work WM-17`) to settle the
+schema transition, enumerate affected contract surfaces and prepare the coherent
+source, consumer and qualification plan. Scope does not authorize implementation.
 
 ## Remove mandatory rewrite backups — 2026-09-19
 

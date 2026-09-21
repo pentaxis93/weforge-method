@@ -1974,7 +1974,8 @@ Continuation:
   - Prepare and assess the full contribution, commission independent review, and integrate accepted source through Radicle.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-1
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 666cbb60-0364-491d-ade5-8149679d202e
 Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
 Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-2
@@ -1994,6 +1995,29 @@ Evidence:
 Continuation:
   - Commit preparation metadata, review the settled complete contribution and repair verified findings before publication.
 Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-2
+
+### Current advance
+Invocation: 666cbb60-0364-491d-ade5-8149679d202e
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 666cbb60-0364-491d-ade5-8149679d202e-3
+Predecessor: 666cbb60-0364-491d-ade5-8149679d202e-2
+Phase: in-progress
+Assignment: Converge the WM-18 source contribution (design, selection, plan, implementation and guidance commits since main 00d48ec) to verified integration on this repository's main via its established Radicle procedure, with independent review covering the cross-contract change, policy prose and interactions per the plan's assessment boundaries, and repairs verified by the Method package check and full runtime suite.
+Observation:
+  - Prepared review range is 00d48ec..502020b; independent managed general/high review remains active.
+  - Commit 28e8029 repairs adjacent routing overviews and historical scenario labeling; these documentation interactions remain to be accepted.
+Execution observations:
+  - Method package check passed with 116 links and the full runtime suite passed 374 tests after documentation repairs.
+  - The first dispatch was refused before launch for a malformed copied digest; the request was corrected from a fresh menu and managed dispatch launched successfully.
+Decisions:
+  - Preserve historical WM-17 scenario instructions as historical evidence and provide a current WM-18 entry point.
+Evidence:
+  - docs/evidence/WM-18-convergence.md
+  - /var/tmp/wm18-convergence/review-request.json
+  - /var/tmp/wm18-convergence/settled-tests.log
+Continuation:
+  - Resolve the whole-contribution review, obtain coverage of later documentation changes, then publish and verify integration.
+Checkpoint complete: 666cbb60-0364-491d-ade5-8149679d202e-3
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

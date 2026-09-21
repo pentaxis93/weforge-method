@@ -39,3 +39,35 @@ is updated. These are documentation changes; runtime and policy payload bytes
 remain unchanged. They require independent delta/interaction acceptance.
 The Method package check passes with 116 links; changed overview/scenario links
 and anchors and whitespace checks pass.
+
+## Whole-contribution assessment
+
+Configured managed dispatch requested `general`/high and resolved to Codex
+`gpt-5.6-sol`; this satisfies the review ceiling while covering coupled contracts.
+The assessor inspected the complete six-commit range
+`00d48ec3de131efa73463b80e8334ed78373fb46..502020bb63cbe99ff9347f2dd8f08d3ce394f15e`,
+including adjacent protocol/state/CLI paths, policy prose, tests and evidence.
+It independently passed 50 focused tests from an archive of that exact head,
+confirmed the supplied 374-test result, Method check and whitespace check.
+
+Verdict: not accepted at `502020b`, solely because the root/Method overviews and
+WM-17 scenario recipe described outdated stage routing as current. This is an
+Important reader-path defect: following those instructions could construct an
+invalid fresh stage or mistake historical qualification for current behavior.
+The assessor found no blocking runtime or architecture defect and explicitly
+retained the singleton, explicit practice, two route shapes and stage-specific
+historical pairing as justified and economical. Permissions, ownership, offline
+reconstruction, fixed context model and no-fallback behavior passed inspection.
+
+Repair disposition: `28e80297d6396a67b07d854d34ca3171ab8d378d` updates both
+overviews and the scenario entry, preserves WM-17 instructions as history, and
+updates the incoming anchor. The assessor observed it but excluded it from the
+original verdict; separate independent delta/interaction assessment is pending.
+After that repair the Method check passed (116 links), all 374 runtime tests
+passed in 58.299s, and link/anchor and whitespace checks passed. Runtime and
+policy payload content is unchanged by the repair.
+
+Session `01a0c3c8-93ae-7693-b82d-91b011cd20ec` exited 0; the supervisor reports the
+worker group exited with no members or harness errors. Served model and effort
+were absent and remain unknown. Raw result: `/var/tmp/wm18-convergence/review/result.json`; SHA-256
+`f7dac824ddab83c91b893d985d61819951b0e18decd3ad5501cf27dfca36a6b2`. The assessor made no source edits.

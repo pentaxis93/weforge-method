@@ -1885,7 +1885,8 @@ Continuation:
   - Resolve independent assessment findings, finish caller guidance and source qualification, commit and return continue.
 Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 721b0dfe-c8c4-45ac-993a-0dbc01c16525
 Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
 Checkpoint: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-3
@@ -1906,6 +1907,29 @@ Evidence:
 Continuation:
   - Make the scoped implementation commit, write and read back returned checkpoint, commit its owning-record change, then submit continue to the invoking coordinator.
 Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-3
+
+### Current advance
+Invocation: 721b0dfe-c8c4-45ac-993a-0dbc01c16525
+Run: 15258f62-a732-4f8e-96d5-ee64ccb29437
+Checkpoint: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-4
+Predecessor: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-3
+Phase: returned
+Assignment: Implement WM-18 plan Tasks 1 and 2 in this worktree: schema-5 config and route-4 explicit practice selection with preserved history and ownership, the exact claude-opus-5[1m]/high Claude launch pair, and Run/policy/routing/runtime guidance and delivery doc updates, with the plan's focused tests, Method package check and full runtime suite, and the commissioned representative-path assessment.
+Observation:
+  - WM-18 Tasks 1 and 2 completed and committed locally at ecad741; source implementation, caller guidance and evidence are coherent. The overall verified-shipping endpoint remains unfinished.
+Execution observations:
+  - Method package check passed and full runtime suite passed all 374 tests. Independent managed general/high representative-path assessment accepted without blocking findings; its documentation finding is repaired. Assessment worker exited 0 and its group is settled. Git status was clean after the implementation commit.
+Decisions:
+  - Return continue at this supplied stage boundary. Whole-contribution convergence, source/Babbie integration, operator schema-5 migration, placement and installed qualification remain for later caller-selected assignments. No operator configuration or consumer state was changed.
+Evidence:
+  - docs/evidence/WM-18-implementation.md
+  - docs/plans/WM-18.md
+  - /var/tmp/wm18-implementation/full-runtime.log
+  - /var/tmp/wm18-implementation/method-check.log
+  - /var/tmp/wm18-implementation/assessment-result.json
+Continuation:
+  - Return control to the invoking coordinator to assess this receipt and select the next concrete assignment; convergence is the first unfinished practice. Commit this read-back returned checkpoint before runtime submission.
+Checkpoint complete: 721b0dfe-c8c4-45ac-993a-0dbc01c16525-4
 
 ## WM-16 coordinator endpoint assessment, 2026-09-19
 

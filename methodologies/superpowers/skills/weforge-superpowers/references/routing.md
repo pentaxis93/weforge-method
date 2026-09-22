@@ -97,7 +97,7 @@ An unknown tier, a missing harness entry, a missing executable, an
 authentication failure or a model or effort the harness rejects is reported to
 the caller with the selected settings and any attempted argv and output. Do not
 substitute another model, effort, tier or harness. Where the harness exposes the
-served model or effort, compare it with the request; a mismatch is a failure. Absent telemetry is
-unknown, never confirmation. A process exit, even with status 0, means only that
-the agent stopped; the coordinator's inspection decides whether its work is
-accepted.
+served model or effort, compare it with the request; a mismatch is a failure.
+Absent telemetry is unknown, never confirmation. A process exit, even with
+status 0, means only that the agent stopped; the coordinator's inspection
+decides whether its work is accepted.

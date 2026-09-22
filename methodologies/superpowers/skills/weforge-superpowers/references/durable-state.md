@@ -5,6 +5,10 @@ authoritative record, found through the project instructions. Unit plans,
 evidence files and review notes are subordinate and linked from it. Keep work
 state through ordinary record edits and commits.
 
+No generated block, invocation identity, checkpoint phase or receipt is required.
+Generated blocks already present in older records are history; do not maintain
+or extend them.
+
 ## What the record holds
 
 - Accepted spec, objective, supplied scope and constraints, and the requested

@@ -12,8 +12,8 @@ reinstalling unchanged skill definitions. Unit plans and review notes are subord
 
 ## Proportionate development — WM-20
 
-**Stage: integrated into Method `main` with this entry, 2026-09-22; not
-delivered to Babbie.** Implements the
+**Stage: shipped to Babbie and verified, 2026-09-22.** Method `d07fa67` is
+integrated and placed in both Babbie profiles. Implements the
 [proportionate development design](designs/proportionate-development.md) in
 `3fe7dfe`: the policy and practice skills no longer require a work record,
 roadmap entries, methodology IDs, stage handoffs, assessment boundaries or
@@ -49,8 +49,40 @@ review branch although asked not to publish, reading the project's review-branch
 convention as not publication. Codex profiles carried upstream Superpowers
 6.4.1, Claude 6.3.0.
 
-**Next action:** Babbie delivery of this revision when wanted, then the separate
-cleanup of consumer repositories and this repository's historical records.
+**Delivery (2026-09-22, `/ship` under the caller's authority, per
+[delivery.md](delivery.md)).**
+- Source: Method `main` `d07fa67`; `check.py` passes.
+- Consumer: Babbie `7f5372f` (patch `e940b57`, merged) repins
+  `vendor/weforge-method` to `d07fa67` and adds a changelog entry. Independent
+  review (Codex `gpt-5.6-terra`, `focused`/medium) of `d93829f..7f5372f`: accept,
+  no findings. `tests/run` passed 150 on the branch and on integrated `main`,
+  with a clean pin.
+- Placement: `host method --json` reported `changed: true` at `d07fa67`, with
+  ten skills and nothing to remove. All ten declared skills in both profiles
+  match the pin byte for byte and mode for mode, and `durable-state.md` is gone.
+  A repeat reported `changed: false`. Fingerprints of unrelated skills, Codex
+  system skills, plugin caches, unit files and controller identity (image
+  `007342d0…`, started 2026-09-21 10:45:31Z) are unchanged. No restart.
+- Fresh sessions (fixture `/var/tmp/wm20-installed`, not durable, with a local
+  bare remote as target):
+  - Claude Opus 5 1M/high, `/orchestrate` small fix: discovered the ten skills and
+    loaded the installed policy. It fixed the bug with regression tests and
+    pushed `9cad566`, confirmed with `ls-remote`. It worked directly with no
+    process files and loaded no upstream skill beyond the injected
+    `using-superpowers`.
+  - Codex `gpt-5.6-sol`/high, `$orchestrate` same request: loaded only installed
+    skills and upstream 6.4.1 practices. It asked for independent review from a
+    native subagent (`gpt-5.6-terra`/medium requested; the served model was not
+    inspected), which accepted with no findings. It pushed `ec0a9a2` and
+    confirmed it with `ls-remote`.
+  - `weforge-run` is not on `PATH` in either session.
+
+**Limits (delivery).** The fresh sessions are single samples. Babbie's own
+`AGENTS.md`/`CLAUDE.md` still carry the old selection text naming durable-state
+adaptations; updating them belongs to the consumer cleanup below.
+
+**Next action:** the separate cleanup of consumer repositories (starting with
+Babbie's selection text) and this repository's historical records.
 
 ## Orchestration without a runtime — WM-19
 

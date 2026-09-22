@@ -8,40 +8,28 @@ description: Use when the caller invokes converge, optionally naming a Radicle p
 Carry the selected contribution through preparation, substantive review,
 publication and verified integration unless the request sets an earlier endpoint.
 A direct invocation authorizes integration and cleanup of safely integrated,
-owned work; record the endpoint and its source. When composed under orchestrate,
-return the result to its coordinator. Keep any narrower request's endpoint;
-practice selection does not widen authority. Authority persists across
+owned work. When composed under orchestrate, return the result to its coordinator.
+Keep any narrower request's endpoint; practice selection does not widen authority. Authority persists across
 interruptions; do not ask again at publication or present a finishing menu.
-Save a question for the decision participant only when the supplied
-context and local state cannot settle a required decision. Claude uses `/converge`;
-Codex uses `$converge`.
+Ask a specific question only when the supplied context and local state cannot
+settle a required decision. Claude uses `/converge`; Codex uses `$converge`.
 
-## Selected work and durable state
+## Selected work
 
-Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the authoritative
-record before acting. Carry the selected unit's requirements, exclusions and
-acceptance checks into preparation and independent review. A direct invocation
-may select an existing contribution; reconcile it with the record, creating only
-the policy's fallback if no suitable record exists. Do not pull deferred product
-units into preparation. Existing authorization and valid evidence carry forward.
+Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and relevant project
+instructions. Establish the contribution from its description, issue, patch or
+existing ID and actual source and Git state; no planning document or tracking
+record is required. Carry requirements, exclusions and acceptance checks into
+preparation and independent review. Keep deferred product outcomes outside the
+selection. Existing authorization and applicable evidence carry forward.
 
-Record consequential preparation, review, repair and integration under the
-policy's [durable state](../weforge-superpowers/references/durable-state.md)
-reference, keeping this practice's review/repair lifecycle. Reconcile current
-summary, unit table and subordinate plan as you go, preserving dated review
-coverage, findings, checks and limits.
-
-After verified integration, update the unit's integration entry with target,
-commit, patch/revision or project-equivalent publication evidence and checks.
+Report integration from the actual target, commit, publication readback and checks.
 Keep implementation, integration and delivery distinct: merge is not shipment.
-Record blockers on failure, preserving recoverable work. Next command is scope
-for a subsequent unit or ship with a known target for an authorized ready release;
-converge itself grants no deployment authority, though the orchestrate request it
-serves may. Preserve the record and supporting plans across finishing and cleanup;
-session review notes supplement this record.
-
-Under orchestrate, return the integration evidence and next action to the
-coordinator; do not expand the assignment.
+Converge itself grants no deployment authority, though the orchestrate request it
+serves may. On failure, explain the blocker and preserve recoverable work. Under
+orchestrate, return the result and remaining work to the coordinator without
+expanding the assignment. Use ordinary review discussion and existing tool results;
+do not maintain a separate work or review-coverage record.
 
 ## Coordination
 
@@ -58,8 +46,8 @@ Compose `superpowers:requesting-code-review`,
 `superpowers:receiving-code-review`,
 `superpowers:verification-before-completion` and
 `superpowers:finishing-a-development-branch` with the sequence below. Reuse
-completed design, planning, tests and review evidence; do not restart
-`/orchestrate` or its design/task-review cycle. This workflow supplies the
+completed design, planning, tests and review evidence; do not restart settled
+design or duplicate applicable review. This workflow supplies the
 integration choice, review timing and cleanup boundaries for those practices.
 
 ## Establish and prepare
@@ -75,10 +63,10 @@ integration choice, review timing and cleanup boundaries for those practices.
    established publication and merge-readback procedure with the same reviewed
    range, authorization, target verification and ownership boundaries; the
    Radicle-specific commands below apply only to Radicle projects.
-2. Resume from observed Git and local Radicle state. Keep a short record in the
-   session's existing notes: scope, target SHA, patch/revision IDs, reviewed
-   base/head, verdict and findings, checks, and owned worktrees. Reconcile it
-   with actual state after interruption; missing evidence is unfinished work.
+2. Resume from observed Git and publication state, relevant discussion and
+   available results. Verify uncertain effects before repeating them. Establish
+   missing facts needed for the next action without reconstructing an execution
+   ledger.
 3. Invoke the companion [reshape skill](../reshape/SKILL.md), passing the
    established purpose, consumers, constraints, selected work, complete range,
    target SHA, ownership, uncommitted state, publication boundary and existing
@@ -89,52 +77,40 @@ integration choice, review timing and cleanup boundaries for those practices.
 
 ## Review the settled contribution
 
-Before requesting any independent review, classify the delta against existing
-review coverage. Reuse applicable coverage for metadata-only changes and
-demonstrably content-preserving history; these do not trigger another review.
-For rewritten SHAs, compare old/new ranges and per-commit trees, assess interactions,
-check that requirements and target context are unchanged, and record old/new
-base/head and per-commit mapping with equivalence evidence. A new SHA alone is not
-a substantive change; an identical final tree alone does not prove every intermediate
-commit or interaction unchanged. If equivalence cannot be established, treat that
-substance or interaction as uncovered.
+Obtain independent substantive review of the actual contribution and its
+interactions, using the shared [assessment criteria and findings](../weforge-superpowers/references/assessment.md).
+Give the reviewer the intended outcome, requirements, exact base/head and target,
+full change and relevant context, plus available checks and earlier review.
+The reviewer inspects source rather than relying only on a summary or passing
+tests. Consider unnecessary machinery as well as correctness and compatibility.
+Retiring obsolete process material needs no preservation proof or replacement.
 
-Request independent review only for uncovered substance and interactions, giving
-the reviewer the complete intended contribution and its requirements as context:
-exact base/head and target SHA, full diff and commit series, relevant context,
-existing coverage and check results. Request substantive review of what is
-uncovered against its requirements and the shared
-[assessment criteria and findings](../weforge-superpowers/references/assessment.md),
-including challenges to unnecessary implementation machinery and verification.
-Assessments commissioned earlier inform this review but do not cover later
-changes or replace independent acceptance. Explicitly consider a materially
-simpler sufficient approach before commissioning further implementation or checks,
-even when proposed work fits scope.
-Use the existing review brief and findings to justify retained complexity; add no
-stage or artifact for this judgment.
+Reuse applicable review. Metadata edits or changed commit IDs alone do not call
+for another round. When history changes, inspect the resulting series and target
+context enough to establish whether substance or interactions changed; a matching
+final tree alone does not settle intermediate behavior. Explain consequential
+differences in ordinary review discussion without mandatory per-commit mappings
+or a coverage ledger.
 
-Verify findings before acting. Apply justified repairs under this policy, rerun
-covering checks, and explain disagreements with evidence. If repairs materially
-change the contribution, classify the delta again and review uncovered substance
-**and its interactions**, retaining applicable coverage for unchanged parts. Review
-ends when the settled contribution has covering evidence and no acceptance-blocking
-finding; neither a fixed round cap nor an automatic extra round determines readiness.
-Architectural edits are substantive and require covering checks and review of
-the changed behavior and its interactions before acceptance.
+Verify findings before acting. Apply justified repairs, rerun affected checks and
+explain disagreements with evidence. Reassess material repairs and their
+interactions through independent review; unchanged parts need no duplicate round.
+Review ends when evidence supports acceptance and no acceptance-blocking finding
+remains. Neither a fixed round cap nor an automatic extra round establishes this.
+Architectural changes are substantive and need appropriate checks and review.
 
-When repairs leave preparation unfinished, use `/reshape` with the same purpose,
-constraints and selection to finish source, explanation and appropriate unpublished
-commits. Assess the settled contribution and run covering checks before publication.
-Apply the equivalence and review-coverage rules above to the resulting range;
-review any uncovered substance and interactions.
+If repairs leave source, explanation or unpublished commits unfinished, use
+[reshape](../reshape/SKILL.md) within the same selection and constraints. Assess
+the settled contribution and complete relevant checks before publication.
 
 ## Publish, integrate and finish
 
 1. Only after preparation and acceptance, open a patch or update the existing
    patch for the same continuing change. Bind the review evidence to the exact
    reviewed range and resulting Radicle revision, recording reviewer provenance,
-   verdict, checks and any equivalence mapping in the patch. Publishing unchanged
-   reviewed content does not require another review. Read back revision and head;
+   verdict and checks in the patch, explaining any changed range needed to connect
+   the review to published content. Publishing unchanged reviewed content does
+   not require another review. Read back revision and head;
    never attach acceptance to an assumed latest revision.
 2. Recheck the target before integration. If it moved, assess the combined
    result and run relevant checks. Review any substantive consequences, even
@@ -156,10 +132,9 @@ review any uncovered substance and interactions.
    directory naming alone does not establish ownership. Never force cleanup.
 
 Complete necessary authorized local preparation, repairs, checks, documentation,
-record updates and commits within the endpoint. Missing publication or
-integration authority, unresolved decisions, concrete conflicts and failed
-prerequisites (including verification) stop their dependent actions; finish
-independent authorized work.
+and commits within the endpoint. Missing publication or integration authority,
+unresolved decisions, concrete conflicts and failed prerequisites (including
+verification) stop their dependent actions; finish independent authorized work.
 Report the concrete patch/revision, Git state, completed checks and
 what is needed to resume; retain recoverable work. On success, report the patch,
 integrated commit, checks and cleanup performed or intentionally preserved.

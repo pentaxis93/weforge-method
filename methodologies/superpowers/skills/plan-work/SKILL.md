@@ -1,82 +1,60 @@
 ---
 name: plan-work
-description: Use when one implementation unit is selected and needs an actionable technical plan or a plan revised against new evidence.
+description: Use when selected work needs an actionable technical plan or a plan revised against new evidence.
 ---
 
 # Plan work
 
-**Required:** Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the
-authoritative record. Resolve the selected unit's consumer, useful result,
-demonstration, requirements, dependencies, exclusions and acceptance conditions.
-If selection is missing, use [scope](../scope/SKILL.md) before detailed planning.
+Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and relevant project
+instructions. Establish the requested result, consumer, dependencies, exclusions
+and acceptance conditions from the request and source. Use [scope](../scope/SKILL.md)
+if broad work needs decomposition; an absent ID or document is not a gap in scope.
+When composed under orchestrate, return the plan within its assignment and
+endpoint. Standalone planning keeps its request bounds.
 
-When composed under orchestrate, work within its assignment and endpoint and
-return the plan to the coordinator. Standalone planning keeps its request bounds.
-Record planning under the policy's
-[durable state](../weforge-superpowers/references/durable-state.md) reference.
-
-Compose `superpowers:writing-plans` for actionable implementation steps and
-self-review, under the policy's proportionality rules. Preserve valid technical
-decisions and existing plans. Do not reopen an approved design without evidence
-that challenges it; clarify unresolved consequential choices now.
+Use `superpowers:writing-plans` under the policy's adaptations. Explain changed
+flow, consequential choices, interfaces, ordering, failure behavior and checks
+only to the depth needed to act. Small settled changes can use a short explanation
+in discussion. Save a plan when ordering or dependencies warrant one, in a useful
+project location; there is no compulsory file, header, full-code plan or commit.
+Use examples to resolve ambiguity without prewriting or duplicating implementation.
+Reuse valid decisions; do not reopen approved design without contrary evidence.
 
 If planning exposes an additional independently useful outcome, an invalidated
-prerequisite or disproportionate expansion, apply [scope's boundary rules](../scope/SKILL.md)
-within this planning step. Revise the selected boundary, dependencies and affected
-plan together before implementing added work; preserve accepted intent, stable
-IDs, rationale and valid evidence.
-Keep independent outcomes deferred and necessary coupled changes together. Routine
-local design choices proceed in the plan. Save a specific decision for the decision
-participant only when a revision would change accepted intent, a binding constraint's
-contract role or rationale, or exceed authority. For a binding interface, preserving
-its signature while changing semantics or adding hidden channels changes the
-contract and requires that decision; stop dependent work until resolved. Rescoping
-does not widen the endpoint.
+prerequisite or disproportionate expansion, revise the selection and affected
+plan before implementing added work. Keep independent outcomes deferred and
+necessary coupled changes together. Routine local choices need no new approval.
+Ask a specific question only when changing accepted intent, a binding constraint
+or authority. A signature preserved while semantics or hidden channels change is
+still a contract change; stop dependent work until it is settled. Rescoping does
+not widen the endpoint.
 
-The plan must let an implementer understand the changed flow, files/interfaces,
-ordering, consequential design decisions, failure behavior and acceptance checks.
-Separate required outcomes and constraints from revisable choices by contract
-role and rationale, regardless of author. Examples resolve specific ambiguities;
-upstream full implementation code, duplicated code and mandatory code blocks are
-overridden. Do not prewrite the implementation. Keep future-unit detail in scope.
-Consider a materially simpler sufficient approach before settling the plan.
-Remove unnecessary abstractions, machinery and verification even when they fit
-the selected scope; retain complexity only for a concrete requirement or risk.
+Consider a materially simpler sufficient approach. Remove unnecessary abstractions,
+machinery and verification even when they fit scope. A consequential interface
+change needs scrutiny of its consumers, compatibility, failure behavior and
+migration implications; removing process documents does not remove that judgment.
+Use the shared [assessment criteria](../weforge-superpowers/references/assessment.md)
+and commission additional assessment for a concrete unresolved question or
+material risk, without scheduling assessment boundaries for every plan.
 
-Commission [assessment](../weforge-superpowers/references/assessment.md) of a
-consequential approach before settling it; do not rely on the planner's own
-favorable judgment. Record in the plan which assessment boundaries apply and why.
-Use [work preparation](../weforge-superpowers/references/preparation.md) for
-delegated discovery and to detail assignments whose dependencies already exist;
-leave later assignments to be prepared against current source during
-implementation. For delegation, follow the policy's shared routing reference:
-classify the prepared assignment by required judgment and use fixed effort where
-configured, choosing it independently otherwise. Planning and implementation
-roles supply no default tier.
+Use [preparation](../weforge-superpowers/references/preparation.md) for delegated
+discovery or assignments whose dependencies exist. Prepare later assignments
+against current source when needed. Delegation follows the policy's routing
+reference; the planning role supplies no default tier. Direct planning needs no
+exemption.
 
-Validate planning claims by inspecting source and running existing checks. A minimal
-throwaway experiment is justified only to settle a specific unresolved technical
-question the plan cannot otherwise answer. Drafting or running the planned
-implementation or its new tests, including in a scratch copy, is implementation
-and waits for the implementation stage within the supplied endpoint. Preparation
-during planning gathers context and exposes decisions under the same boundary.
+Validate planning claims by inspecting source and applicable existing checks.
+A minimal throwaway experiment can settle a specific technical question. Drafting
+or running the intended implementation or its new tests is implementation, even
+in a scratch copy, and is outside a planning-only request.
 
-Select checks from changed behavior and concrete risks. Reuse
-coverage; add regression tests where they establish behavior. A missing-module import
-failure is not evidence that a regression test detects the intended defect. Justify any
-new test harness, environment requirement or release matrix against the selected
-outcome; suitable inspection or focused manual checks can cover reversible edits.
+Select checks from changed behavior and concrete risks. Reuse coverage; add
+regression tests where they establish behavior. An import failure from missing
+setup is not regression evidence. New harnesses, environments or release matrices
+need a concrete purpose; focused inspection may suffice for reversible edits.
 State unavailable checks and their consequence without claiming they passed.
 
-Store the plan in the project's established location and link it under its stable
-unit ID in the authoritative record. For a small change, a short inline plan in
-that record is sufficient. Mark planning ready only when selection and plan agree,
-prerequisites are supported, decisions and acceptance checks are actionable, and
-implementation and verification contain no unjustified complexity;
-implementation remains incomplete. Retain scope, decisions and authority in handoff.
-
-Finish with the next action: resolve a blocker or implement the ready unit. For
-a ready standalone handoff, name Claude `/orchestrate <unit-id>` or Codex
-`$orchestrate <unit-id>`; under orchestrate, return to the coordinator. Execution
-can continue only within the supplied request and endpoint; do not add a choice
-menu or repeat an already supplied decision.
+Return the actionable approach, consequential uncertainty and any remaining
+prerequisite. Continue implementation only within the supplied request; under
+orchestrate, return to its coordinator. Do not add an execution-choice menu,
+repeat a settled decision or require a record update to make planning complete.

@@ -169,11 +169,16 @@ result. An actual guide would verify that behavior and add the working directory
 prerequisites or recovery information its reader needs.
 
 Revise existing material at the scale its problem requires. Keep useful reasoning,
-examples, history and deliberate structure; investigate their purpose before
-removing them. Neither a small diff nor a complete rewrite establishes quality.
+examples, history and deliberate structure where they still serve readers. Neither
+a small diff nor a complete rewrite establishes quality.
 Remove authoring residue that has no reader purpose, such as conversation-dependent
 claims or stale process status. Preserve history and limitations that help readers
-make decisions. Read word matches in context rather than enforcing a blacklist.
+make decisions. Remove material with no continuing purpose, including one's own
+obsolete process state, without requiring proof of obsolescence or an archive.
+Another process record citing it is not sufficient reason to retain it; update
+or remove stale references within scope. When consolidating useful material,
+keep its supported rationale where readers need it. Read word matches in context
+rather than enforcing a blacklist.
 
 ## Protect meaning and check the result
 
@@ -230,10 +235,12 @@ Identify whether documentation, implementation, contract or release owns it.
 Distinguish established defects, uncertainties and preferences; state dispositions
 rather than implying that returning a finding resolved it.
 
-Keep the report proportionate to the assignment. Retain the inspected revision,
-reviewable before/after artifacts, important source comparisons and check results,
-coverage limits and reader-trial observations when applicable. Name unverified
-claims and work left to an owner. Report progress against the actual assignment;
+Keep the report proportionate to the assignment. Support conclusions with the
+relevant revision, diff, source comparisons, check results and reader observations
+when applicable, using existing tool results and ordinary review discussion.
+Do not duplicate them into process files or retain every intermediate artifact.
+Name consequential limits, unverified claims and work left to an owner. Report
+progress against the actual assignment;
 a successful set of checks or a few improved passages does not establish that a
 broader documentation assignment is complete.
 

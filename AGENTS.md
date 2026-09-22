@@ -1,14 +1,11 @@
 # Project instructions
 
 This project selects the WeForge Superpowers integration. Before methodology
-work, including direct `superpowers:brainstorming`, load `weforge-superpowers`
-and follow its project-selected workflow, scope, proportionality and durable
-state adaptations when upstream prescriptions differ. Upstream Superpowers stays
-independently installed and canonical.
+work, including direct superpowers:brainstorming, load weforge-superpowers and
+follow its proportionate development adaptations when upstream prescriptions
+differ. Upstream Superpowers stays independently installed and unmodified.
 
-The authoritative record for establishing this repository and its Babbie consumer
-is [docs/roadmap.md](docs/roadmap.md). Reuse it and its subordinate unit plans;
-reconcile recorded state with actual source, Git and delivery evidence.
+[docs/roadmap.md](docs/roadmap.md) describes the project's direction and history.
 
 Checks: `python3 methodologies/superpowers/checks/check.py`; behavioral scenarios
 and assessment limits live with the integration. Babbie consumer changes also

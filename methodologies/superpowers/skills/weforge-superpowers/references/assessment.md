@@ -43,36 +43,19 @@ inspects critical source itself; a prepared summary, test result or worker
 self-report is not its only view of reality. Give the assessor the absolute path
 of this reference to read.
 
-## Boundaries
+## When to commission assessment
 
-| Boundary | Judgment |
-|---|---|
-| Before commitment to a consequential approach | Challenge assumptions; separate required behavior from proposed machinery. |
-| After a representative path works, before repeating it widely | Inspect actual implementation and cost while changing direction is affordable. |
-| Before accepting the coherent result | Assess the whole, its interactions and accumulated design quality. |
+Commission additional assessment to answer a concrete unresolved question or
+examine a material risk. Do not schedule automatic assessment boundaries or
+document which boundaries apply. Direct work needs no written exemption.
+Acceptance before integration still requires review independent of authorship
+and repairs, as [converge](../../converge/SKILL.md#review-the-settled-contribution)
+describes. Earlier judgment can inform that review; it does not establish the
+correctness of later changes.
 
-Also commission judgment when a consequential assumption fails. These are
-obligations scaled to the work, not three launches per change: combine applicable
-boundaries for small focused or mechanical work and add assessment when evidence
-changes. The coordinator records which boundaries apply and why, and commissions
-them; their occurrence must not depend on a particular worker noticing a defect.
-Commissioning means another actor makes the judgment, delegated through the
-[delegation reference](routing.md). The coordinator's own inspection does not
-discharge these obligations, including judgment after a consequential assumption
-fails, even when it did not author or repair the result; it prepares the brief
-and acts on the findings.
-
-Classify each assessment assignment from its own prepared brief under the
-delegation reference, honoring fixed effort where configured. Checking a
-supplied contract and examining whether the framing itself is sound are
-different assignments and can have different tiers within the review ceiling.
-Assessment or reviewer status never supplies a privileged tier, model or effort,
-and no stronger-model review benefit is assumed. Acceptance of a result requires
-an assessor independent of
-its authorship and repairs;
-[converge's coverage rules](../../converge/SKILL.md#review-the-settled-contribution)
-govern reuse and renewal. Approach assessment during planning or implementation
-may inform that review but does not replace it for later changes.
+For delegated assessment, follow the [delegation reference](routing.md).
+Classify the actual assignment, honoring configured effort and the review ceiling;
+a reviewer role supplies no privileged tier, model or effort.
 
 ## Findings
 
@@ -83,7 +66,13 @@ Return findings in the worker's ordinary response or review record, each with:
 - Verification that would establish the repair.
 - Whether it blocks acceptance, and limits of what was inspected.
 
-State retained complexity and its justification explicitly. A finding can become
-a prepared repair assignment; if the better structure remains uncertain, retain
-that judgment in a commissioned assessment. Changes to accepted
-outcomes or binding constraints return to the decision participant.
+Explain retained complexity when it bears on the finding. A finding can become
+a prepared repair assignment; verify it against source before acting and reassess
+material repairs and their interactions. Changes to accepted outcomes or binding
+constraints return to the decision participant when authority cannot settle them.
+
+Judge removed material by continuing purpose. Retiring one's own obsolete process
+state needs no preservation proof, replacement document or archive. A citation
+from another process record alone does not justify retaining either record.
+Keep findings and supporting results in ordinary review discussion, without a
+parallel coverage database or repeated summaries.

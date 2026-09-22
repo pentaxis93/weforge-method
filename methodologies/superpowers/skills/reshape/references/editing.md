@@ -27,10 +27,11 @@ operational use. Keep that exact evidence in an operational home until the
 procedure or deployed dependency changes. Consolidating the general rationale
 does not replace the actionable evidence.
 
-Treat citation chains the same way. Follow each link far enough to learn what
-claim depends on it. Preserve the exact historical source when the claim requires
-that evidence; otherwise state the durable fact in its maintained home and update
-or remove references that only keep an archive alive circularly.
+A citation alone creates no retention obligation. Remove obsolete process
+material and its stale references within scope; retiring one's own state is plain
+deletion. Keep an exact historical source when a consequential current claim
+needs it, without an archive or proof ritual for material that no longer serves
+readers.
 
 When consolidating a compatibility record, first assess the original information
 while it remains available. A test can prove that old input still works while
@@ -45,11 +46,9 @@ Documentation is part of the implementation. Add missing setup, examples,
 operating procedures, design rationale and qualification alongside the source
 whose use depends on them. Documentation should describe the resulting system,
 not the sequence of agents, tasks and review rounds that happened to produce it.
-Reconcile the current summary, unit table, plan and handoffs under the
-[durable state](../../weforge-superpowers/references/durable-state.md) reference.
-Keep dated review ranges, provenance, findings, checks and qualification limits
-where later decisions depend on them; general rationale does not replace that
-evidence. Identify later uncovered repairs separately from retained coverage.
+Use existing review discussion and tool results for evidence sufficient to
+support conclusions. Retain consequential limitations where readers need them;
+do not copy every review, check or intermediate observation into maintained docs.
 
 Authorship and valid `Signed-off-by`, `Co-authored-by` and other required trailers
 are lasting information. Carry them with the changes they describe. Reassess
@@ -122,9 +121,9 @@ failure, including in standalone reshape before returning.
 
 Distinguish deliberate polish from history-only reconstruction: record the
 content delta and polished tree's Git ID, then compare the reconstructed tree to
-that ID. Keep necessary comparison notes in existing session or review records;
-do not create a separate recovery archive. Inspect the old and new series and
-run checks at boundaries whose content or dependency order changed, plus the
+that ID. Explain consequential differences in ordinary review discussion;
+do not create a separate recovery archive or mapping ledger. Inspect the old and
+new series and run checks at boundaries whose content or dependency order changed, plus the
 final head. A matching final tree cannot prove that an intermediate commit works
 or contains no obsolete record.
 
@@ -132,11 +131,10 @@ or contains no obsolete record.
 correspondence. It normally ignores merges; inspect them explicitly (or use
 supported merge-diff options) and inspect parentless history directly. Its
 heuristic matching and human-readable output are comparison evidence rather than
-proof of semantic equivalence. Record old/new base/head correspondence and the
-evidence supporting reuse under
-[converge's coverage rules](../../converge/SKILL.md#review-the-settled-contribution).
-Review uncovered substance and its interactions; changed SHAs alone do not call
-for another review.
+proof of semantic equivalence. Use
+[converge's review guidance](../../converge/SKILL.md#review-the-settled-contribution)
+to review changed substance and its interactions. Changed SHAs alone do not call
+for another round or require a per-commit coverage mapping.
 
 ## Source basis
 

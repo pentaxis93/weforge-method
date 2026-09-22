@@ -18,17 +18,13 @@ Preserve published or shared history unless rewriting is explicitly authorized.
 Standalone invocation ends with prepared work;
 publication and integration belong to `/converge`.
 
-Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the authoritative
-project record before acting. Preserve selected-unit requirements and exclusions;
-complete necessary coupled omissions without bringing deferred product outcomes
-into finishing. Preserve the record's decomposition, current state and discovery
-when consolidating material. Detailed plans may be reshaped into a maintained
-form, but upstream task-workspace cleanup must not erase durable project state.
-Reconcile current summary, unit table and plan under the policy's
-[durable state](../weforge-superpowers/references/durable-state.md) reference,
-retaining dated evidence and limits without claiming integration or shipment.
-An independently selected contribution may establish these facts
-through the policy's existing-record-first discovery before preparation.
+Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and relevant project
+instructions. Establish selected requirements and exclusions from the request,
+source, Git and useful existing material; no planning or tracking record is
+required. Complete necessary coupled omissions without bringing deferred product
+outcomes into finishing. Retire obsolete material within the selection when it
+has no continuing purpose, even if another process record cites it. Keep evidence
+needed for consequential claims without preserving all plans or process history.
 
 When composed under orchestrate or converge, work within that assignment and
 endpoint and return the prepared work. Standalone reshape retains its
@@ -67,8 +63,8 @@ caller explicitly requests an archive. If an operation needs temporary copies,
 delete them immediately after verifying success, or after restoring the original
 state on failure. Standalone reshape completes this cleanup before returning;
 do not defer it until integration. Preserve unrelated work throughout recovery.
-Keep necessary comparison notes and rewrite mappings in existing session or
-review records, without creating a separate recovery archive for each rewrite.
+Use ordinary Git comparisons and review discussion when explaining a rewrite;
+no separate recovery archive or mapping ledger is required.
 Leave ordinary Git history, reflogs and garbage collection unchanged; add no
 retention service, expiry registry or routine aggressive pruning. Removing
 accumulated backups or published patch records is a separate task.
@@ -89,7 +85,7 @@ lifecycle. Add, remove, rewrite or restructure source and
 documentation when that improves the selected work. Resolve routine in-scope
 improvements, checks, documentation and authorized commits before handoff. A
 planning-only assignment ends with its plan, before those implementation effects.
-Save the specific decision for changed intent or expanded scope; complete
+Ask the specific question for changed intent or expanded scope; complete
 independent authorized preparation while dependent work remains unsettled.
 
 Inspect responsibility boundaries, state ownership, dependencies and failure
@@ -131,26 +127,18 @@ limits in the maintained homes where their readers will look. Improve tests so
 they verify useful behavior and risks; remove scaffolding and assertions that
 merely freeze prose or an abandoned implementation choice.
 
-For every explanation, record or reference, identify its continuing use. What a
-reader needs to understand, use, verify or safely change the work belongs in an
-appropriate maintained home. This includes exact historical evidence when a
-current claim, recovery procedure or operation still depends on the exact event
-or revision. Keep material qualification limits in maintained contribution
-documentation even when a final report also records them.
+Keep explanations and evidence that readers need to understand, use, verify or
+safely change the finished work. Remove material with no continuing purpose,
+including one's own obsolete state, without a proof document or replacement
+archive. A process record citing another process record does not establish a
+reason to keep either; update or remove obsolete references within scope.
 
-A citation creates a dependency to resolve. Confirm that the cited material is
-still needed and that its container is the right maintained home. Before keeping
-an archive solely because another record cites it, reassess the citing record and
-express the lasting relationship directly where that is clearer.
-
-Before removing or consolidating material, assess its continuing use while the
-information is available. For knowledge still needed to understand, use, verify
-or safely change the work, author and verify its maintained explanation,
-including why a behavior, constraint or operating procedure matters; then remove
-obsolete containers and references. Material with no continuing use can be
-removed directly. A surviving behavior or check does not by itself preserve its
-reason. Separate unsupported accounts of past events from supported current
-rationale so weakness in the former does not erase the latter.
+When consolidating useful material, carry its supported rationale to the place
+readers need it. Keep exact historical evidence only when a current consequential
+claim or operation depends on that event or revision. Preserve material limits
+beside the claims they qualify without reproducing review results across files.
+A surviving test alone may not explain why compatibility matters; an unsupported
+account of a past event need not survive to explain a supported current constraint.
 
 Preserve genuine authorship, required attribution and valid trailers. Reassess
 review attestations against their actual coverage, and preserve the distinction
@@ -188,10 +176,9 @@ Confirm unrelated work is intact and operation temporaries are removed. With
 unchanged purpose, constraints and evidence, a repeat invocation on settled work
 makes no further edits.
 
-Use [converge's review-coverage rules](../converge/SKILL.md#review-the-settled-contribution)
-to assess the settled work, reusing valid coverage for metadata edits and proven
-equivalent reconstruction. Standalone reshape identifies the changed substance
-and interactions independent review must cover and reports them with the range,
-coverage and equivalence evidence. When composed in converge, return that evidence
+Use [converge's review guidance](../converge/SKILL.md#review-the-settled-contribution)
+for the settled work. Report changed substance, interactions, relevant comparisons
+and limits in ordinary review discussion; metadata edits or changed commit IDs
+alone need no extra round. When composed in converge, return the prepared work
 to its existing review lifecycle. Standalone reshape grants neither patch
 acceptance nor publication.

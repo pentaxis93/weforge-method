@@ -47,8 +47,8 @@ rad patch review "$PATCH" --revision "$REVISION" --accept --message "$EVIDENCE"
 ```
 
 Evidence names the independent reviewer, reviewed base/head and target, verdict,
-checks and any equivalence mapping. The signing identity records the agent's
-review evidence; do not portray it as a separate human review. Always specify
+checks and any explanation needed to connect reviewed and published content.
+The signing identity records the agent's review evidence; do not portray it as a separate human review. Always specify
 `--revision`: 1.10.2 help says omission reviews the initial revision. Use
 `rad patch edit` for title/description changes, with its installed help; a
 metadata edit alone is not new content to review.

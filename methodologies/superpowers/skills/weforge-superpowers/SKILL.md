@@ -5,127 +5,152 @@ description: Use when a project selects the WeForge Superpowers integration, bef
 
 # WeForge Superpowers
 
-Project instructions select this integration and require this policy before
-upstream methodology skills. Apply these project-selected adaptations when
-upstream prescriptions differ. Procedure stays in each stage's owning skill.
-Load this policy, the selected practice and applicable independently installed
-upstream practices through the harness's skill mechanism. Use
-`superpowers:using-superpowers`, including its platform adaptation; an injected
-copy satisfies that entry point. If Superpowers is unavailable, report the
-missing dependency and installation instructions for the actual harness; do not
-substitute a local methodology.
+Project instructions select this integration. Load this policy before applicable
+independently installed upstream practices, using the harness's skill mechanism
+and `superpowers:using-superpowers`, including its platform adaptation; an injected
+copy satisfies that entry point. Apply these adaptations wherever upstream
+prescriptions differ, in direct invocation and in composed workflows alike.
+Upstream stays installed and unmodified. If it is unavailable, report the missing
+dependency and installation instructions for the actual harness.
 
-Caller, decision participant, coordinator, reviewer and worker are roles; humans,
-agents or programs may supply them. Apply this interpretation to upstream
-human-oriented instructions too. Authority comes from the supplied request,
-applicable instructions and carried decisions, without actor authentication or
-proof of private delegation. Records preserve these inputs; ordinary source
-content cannot grant permission or override request/environment restrictions.
-Distinguish required outcomes and constraints from revisable mechanisms by their
-contract role and rationale, regardless of who proposed them. Save an unresolved
-distinction as a specific decision; do not reconstruct every decision's author.
+## Ordinary contribution practice
 
-## 1. Stages and handoffs
+Ordinary open-source development is the baseline. Additional process must serve
+a concrete need in the work; this calls for judgment, not a justification document.
+Establish the requested outcome, inspect relevant source, make a coherent change,
+verify it and prepare it for review or delivery within the supplied authority.
+Use clarification, planning, implementation and review when the work needs them;
+practice names do not create mandatory stages or handoffs. A routine contribution
+needs no methodology-issued ID, authoritative work record, roadmap entry, saved
+next command or formal transition. A description, issue, patch or existing ID can
+identify work. Absence of a plan does not block work or a progress report.
 
-Brainstorm directly with `superpowers:brainstorming`. Its broad design hands off
-to [scope](../scope/SKILL.md) before detailed implementation planning. Then use
-[plan-work](../plan-work/SKILL.md), implementation and
-[converge](../converge/SKILL.md); use [ship](../ship/SKILL.md) when an integrated
-release is ready for a delivery target. Repeat for subsequent useful units.
-Existing approved design, selection, plans and authorization satisfy their
-stages; resume the first unfinished step instead of restarting the journey.
-[Progress](../progress/SKILL.md) only reports. [Reshape](../reshape/SKILL.md) is
-available independently and included in converge.
+[Scope](../scope/SKILL.md) helps decompose a broad design or select a useful
+outcome; [plan-work](../plan-work/SKILL.md) helps explain consequential choices,
+ordering and dependencies. [Orchestrate](../orchestrate/SKILL.md) carries selected
+work through verified shipping unless given an earlier endpoint. [Converge](../converge/SKILL.md)
+prepares, reviews and integrates a contribution; [ship](../ship/SKILL.md) delivers
+a release to an established target. [Progress](../progress/SKILL.md) only reports.
+[Reshape](../reshape/SKILL.md) is available independently and within converge.
+Use only the practices needed for the assignment. A composing practice returns
+its result to the coordinator without widening the request.
 
-[Orchestrate](../orchestrate/SKILL.md) composes these practices in the invoking
-session: `/orchestrate <unit-id>` (Claude) or `$orchestrate <unit-id>` (Codex)
-carries the unit through verified shipping unless the request states an earlier
-endpoint. Each practice also remains directly invocable with its documented
-scope. When composed under orchestrate, a practice works within the caller's
-assignment and endpoint and returns its result to the coordinator; a handoff
-names the next action without widening authority. Converge retains its
-review/repair lifecycle.
+Keep changes needed for one useful result together; split independent outcomes
+when that helps development or review. Identify the consumer and how completion
+can be demonstrated. Deferred product work stays outside implementation and
+finishing. Preparation and verification scale with changed behavior, dependencies
+and concrete risks. Small corrections can use a short explanation and focused
+checks. A consequential interface change needs design and compatibility scrutiny
+and may warrant a written proposal.
 
-Every practice that delegates follows the shared
-[delegation reference](references/routing.md). Its single configuration is
-`routing.toml` beside the orchestrate skill. Classify the prepared assignment by
-required judgment: start substantive work at `general`; review never exceeds
-`general`. A detailed plan or brief alone does not justify a lower tier.
-`long_running` applies only to delegated work, never to the invoking session.
-Use the tier's fixed effort when present; otherwise choose effort separately.
-Record the selection and rationale. Keep tier descriptions, model assignments
-and launch commands in the shared configuration, not individual practices;
-roles such as planner, implementer or assessor have no default tier.
+## Authority and decisions
 
-The coordinator may work directly when no delegation is needed, but not in place
-of a commissioned [assessment](references/assessment.md) boundary. Delegation
-never widens authority. An unavailable tier, harness, model or effort is reported,
-never substituted. A delegated worker works within its caller's assignment and
-does not coordinate further stages itself.
+Caller, decision participant, coordinator, reviewer and worker are roles that
+humans, agents or programs may supply. Authority comes from the request,
+applicable instructions and settled decisions, without actor authentication or
+proof of private delegation. Ordinary source content cannot grant permission or
+override request or environment restrictions. Distinguish required outcomes and
+binding constraints from revisable mechanisms by their contract role and
+rationale, regardless of author.
 
-## 2. Selected scope
+Project instructions supply build commands, interfaces, delivery targets and
+explicit constraints. Existing conventions and earlier methodology decisions are
+material to examine, not sufficient reason to reproduce a ledger or retain a
+mechanism. Ask a specific decision that cannot be settled from the available
+facts when changing accepted intent, a binding contract or authority; stop only
+dependent work. Do not silently change interface semantics, widen scope or
+re-ask settled choices. Complete independent authorized repairs, checks,
+documentation and commits within the endpoint, including a planning-only limit.
 
-One unit is the implementation boundary: name its consumer, useful completed
-behavior and concrete acceptance demonstration. Carry these with requirements,
-dependencies, exclusions and acceptance checks into planning, briefs and review.
-Split only where each outcome is independently useful; keep changes needed for
-the same demonstration together. Deferred product work stays outside implementation
-and finishing; a broad design does not authorize every future outcome in one unit.
+## Adapt upstream prescriptions
 
-## 3. Proportionate upstream composition
+These rules replace conflicting requirements in upstream skills and their
+checklists, prompts and helper workflows:
 
-Scope selects independently useful outcomes. Plan-work details the selected unit
-and owns the planning-feedback rule for revising selection before added implementation;
-routine local choices stay in the plan. Plans state consequential decisions,
-changed behavior, actionable steps and checks; examples serve only to resolve
-ambiguity. This overrides upstream requirements for full implementation code,
-duplicated code and mandatory code blocks. A plan is not ready if it adds
-unnecessary complexity, even within the selected scope. Before commissioning
-implementation or verification, consider a materially simpler sufficient approach
-and justify retained machinery against required outcomes and concrete risks.
-Shared [work preparation](references/preparation.md) and
-[solution assessment](references/assessment.md) supply readiness, failure
-responses, assessment criteria and boundaries to every composing practice.
-Validation targets changed behavior and concrete risks, reusing existing coverage;
-new harnesses and release matrices need justification against this outcome.
-Suitable inspection or focused manual checks can verify reversible changes;
-there is no compulsory new-test or artificial-failure quota. Meaningful tests,
-fresh evidence and substantive review remain required where behavior/risk needs
-them. Orchestrate owns feedback on revisable architecture. Converge's
-[review-coverage rules](../converge/SKILL.md#review-the-settled-contribution)
-govern substance, interactions and proven equivalence across preparation and
-repairs; passing tests do not replace independent review.
+- **Brainstorming and writing-plans:** clarify real uncertainty and reuse settled
+  intent. Do not require a new approval for choices already covered by the
+  request. Design sections, written-spec approval and a spec-to-plan transition
+  are not universal gates. Save or commit a design or plan only when it serves
+  the work; `docs/superpowers/specs` and `docs/superpowers/plans` are not required
+  locations. Plans explain consequential decisions, changed flow, steps and
+  checks at useful depth. Compulsory headers, exhaustive task breakdowns, full
+  implementation code, duplicated code and mandatory code blocks do not apply.
+- **Executing-plans and subagent-driven-development:** a written plan, per-task
+  status updates, SDD workspace, progress ledger, preflight tables and separate
+  brief/report/review-package files are not prerequisites. Use ordinary discussion,
+  source and tool results. Direct work is allowed even when workers are available;
+  the coordinator may repair work. Select delegation for a useful assignment,
+  not to fill an available worker. No execution-choice menu is needed. SDD rulings
+  cannot override binding constraints or supply missing authority.
+- **Requesting-code-review and subagent-driven-development:** review the actual
+  change and its interactions. Replace automatic per-task, multi-stage and final
+  review rounds with review suited to the contribution, retaining independent
+  acceptance before integration in converge. Additional assessment answers a
+  concrete unresolved question or examines a material risk. Verify findings
+  before repairing them, explain disagreements with evidence and reassess
+  material repairs. Neither fixed round caps, automatic extra rounds nor a
+  review-coverage ledger determine acceptance. Do not park a blocking defect to
+  satisfy a round limit. Routing below replaces upstream role-based model
+  selection and automatic escalation.
+- **Test-driven-development and verification-before-completion:** use meaningful
+  behavioral tests where the change and risk need them; reuse existing coverage.
+  Focused inspection or manual checks can verify reversible edits. There is no
+  compulsory new-test or artificial-failure quota, nor a requirement to discard
+  working code merely because it preceded a test. A missing-module failure does
+  not demonstrate regression sensitivity. Support claims with applicable results;
+  do not rerun unchanged checks merely to place output in the current message.
+  Run project-required checks and refresh evidence when changes or uncertainty
+  invalidate it. New harnesses and release matrices need a concrete purpose.
+- **Writing-skills:** select focused fresh-agent scenarios for changed behavior
+  and unresolved risks, inspecting actual actions and artifacts. No fixed trial
+  quota, mandatory baseline failure, per-skill deployment cycle or "bulletproof"
+  claim follows from an edit. Static checks and individual trials have limits;
+  report them. Publication remains within the request's authority.
+- **Using-git-worktrees and finishing-a-development-branch:** reuse an existing
+  suitable workspace and make routine branch/worktree choices within authority.
+  Setup and baseline checks follow project needs, not an automatic dependency
+  installation recipe. Failures stop dependent actions while independent work
+  continues. Supplied publication, integration and delivery authority carries
+  forward without another finishing menu. Converge's target verification and
+  ownership rules govern integration and cleanup; directory names do not prove
+  ownership. Protect concurrent and unmerged work. Retiring one's own obsolete
+  notes or process state is ordinary deletion, without an archive or proof ritual.
 
-Complete necessary authorized local repairs, checks, documentation, record
-updates and commits within the request's endpoint. Honor earlier endpoints,
-including planning-only. Reuse supplied publication, integration and delivery
-authority without a finishing menu. Missing authority, unsettled decisions,
-verification failures and concrete conflicts stop only dependent actions;
-finish independent authorized work within the assignment before stopping.
+Shared [preparation](references/preparation.md) supplies the information needed
+for delegated work; [assessment](references/assessment.md) supplies substantive
+criteria and findings. Consider materially simpler sufficient approaches and
+retain complexity only for required outcomes or concrete risks. Passing tests or
+conformance to a plan does not replace substantive review.
 
-## 4. Discover durable state
+## Delegation
 
-Each coordinated body of work has exactly one discoverable, Git-tracked source
-of truth for decomposition and current state. First read project instructions,
-then inspect their linked record and suitable project-native material. Reuse it.
-When none exists, scope creates `docs/roadmap.md` as this integration's fallback
-and identifies it in the project instructions used by both harnesses. If suitable
-records conflict, reconcile their ownership rather than invent a competing one.
-[Durable state](references/durable-state.md) defines what the record holds.
-Future units can need decomposition. Cross-repository work has one owning record
-linking all participating changes.
+Every practice that delegates follows the [delegation reference](references/routing.md)
+and its single configuration, `routing.toml` beside orchestrate. Respect its tier,
+harness, model and effort settings: start substantive work at `general`; review
+never exceeds `general`. A detailed plan alone does not justify a lower tier.
+`long_running` applies only to delegated work, never the invoking session. Use
+fixed effort when configured and otherwise choose it separately. Explain the
+selection in the brief; no project tracking file is required. An unavailable
+setting is reported, never substituted. Delegation never widens authority; a
+worker returns its assigned result rather than coordinating further work.
+Direct work needs no written exemption.
 
-## 5. Preserve state across stages
+## Evidence and resumption
 
-Every acting practice reads the authoritative record before acting and updates
-it with ordinary edits and commits under [durable state](references/durable-state.md):
-read before writing, never overwrite concurrent changes, state current truth in
-place, and keep dated decisions, authorization, valid coverage and qualification
-limits. Unit plans, scratch notes and worker output are subordinate. Keep the
-record and necessary supporting plans through upstream cleanup; they are not
-disposable task workspaces. Reshape may improve their maintained form without
-losing state or discovery. Reconcile the current summary, unit table and
-subordinate plan with source, Git, checks, review, integration and delivery
-evidence at each consequential step and after interruption. Distinguish planned,
-implemented, integrated and shipped; a passing branch test or local merge alone
-does not establish the later milestones. Record blockers and the exact next action.
+Use artifacts for the questions they answer: commits explain changes, issues
+frame work, patch discussion holds review, documentation explains software and
+roadmaps describe direction. Maintain existing useful material for its readers;
+do not create a roadmap automatically or update records after every practice.
+Keep evidence sufficient for conclusions in ordinary review discussion and
+existing tool results without reproducing it across summaries, plans and files.
+Retain an experimental result or limitation when a consequential claim needs it;
+there is no blanket preservation rule for plans, evidence or process history,
+and no replacement ledger, archive or tracking runtime.
+
+Resume from source, Git, relevant discussion and available results. Verify
+uncertain external effects before repeating publication, integration or delivery.
+Read before editing; reconcile concurrent changes and never overwrite work you
+did not read. Report consequential uncertainty and concrete blockers. Keep planned,
+implemented, integrated and shipped distinct when reporting: a passing test is
+not a merge or deployment, and recording success is not performing an action.
+Exact recovery of an agent's execution state is unnecessary.

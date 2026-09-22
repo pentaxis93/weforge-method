@@ -1,129 +1,97 @@
 ---
 name: orchestrate
-description: Use when the caller invokes orchestrate for a unit, or requests development of selected work with Superpowers and configured delegation.
+description: Use when the caller invokes orchestrate for selected work, or requests development with Superpowers and configured delegation.
 ---
 
 # Orchestrate
 
-**Required:** Read [weforge-superpowers](../weforge-superpowers/SKILL.md), the
-project instructions and the authoritative record, following
-[durable state](../weforge-superpowers/references/durable-state.md). Reuse
-accepted intent, valid plans, decisions and evidence.
+Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and project instructions.
+`/orchestrate <work>` (Claude) or `$orchestrate <work>` (Codex) accepts a description,
+issue, patch or existing ID and carries that work through verified shipping unless
+the request sets an earlier endpoint, such as "verified implementation, no
+publication". The invoking session coordinates; the caller chose its model.
+There is no detached continuation or automatic restart. Ambiguity does not grant
+broader authority.
 
-`/orchestrate <unit-id>` (Claude) or `$orchestrate <unit-id>` (Codex) carries the
-selected unit through verified shipping unless the request states an earlier
-endpoint in prose, such as "verified implementation, no publication". The session
-receiving the instruction is the coordinator; the caller chose its model.
-Coordination stays in that session, with no detached continuation or automatic
-restart. Bare orchestrate keeps the supplied request's scope; ambiguity never
-grants objective-wide authority.
+## Carry the work to its endpoint
 
-## Coordinate to the endpoint
+Establish the requested result, constraints, settled decisions, endpoint and
+applicable delivery target. Inspect relevant source, Git and available discussion,
+checks, review and target state. Existing plans can help; their absence does not
+block implementation. After interruption, resume from these facts and verify
+uncertain effects before repeating them.
 
-1. **Discover.** Establish the accepted spec, selected unit, constraints,
-   decisions, endpoint and delivery target from the record. Inspect source, Git
-   status and history, worktrees, review coverage, checks, integration and
-   delivery readback, and reconcile them with the record. After an interruption,
-   recover from those artifacts and available harness logs; inspect uncertain
-   effects before repeating them.
-2. **Select** the next useful practice from dependencies and uncertainty:
-   `superpowers:brainstorming` for unresolved intent, [scope](../scope/SKILL.md)
-   for a missing or oversized selection, [plan-work](../plan-work/SKILL.md) for
-   unsettled technical choices, implementation (below) for an actionable plan,
-   [converge](../converge/SKILL.md) for review and integration, and
-   [ship](../ship/SKILL.md) for delivery. Combine practices for a small settled
-   change. Available future units do not widen the selection.
-3. **Perform or delegate** the practice, then assess its result against the
-   assignment. Your inspection does not replace commissioned assessment or
-   independent review. Record consequential decisions, changes and evidence in
-   the record and commits as they happen.
-4. **Continue** to the next practice. A completed practice or an ordinary worker
-   return is a reason to assess and continue, not a reason to stop.
+Use the practice needed by the work: upstream brainstorming for unresolved
+intent, [scope](../scope/SKILL.md) for broad or oversized work,
+[plan-work](../plan-work/SKILL.md) for consequential technical choices or ordering,
+implementation for understood work, [converge](../converge/SKILL.md) for review and
+integration, and [ship](../ship/SKILL.md) for delivery. These are available tools,
+not a required sequence. A small settled change can proceed directly to editing
+and focused verification. A consequential interface change still needs design
+and compatibility scrutiny.
 
-Stop only when the endpoint is verified, a required decision is unresolved, a
-concrete blocker prevents dependent work, or the caller says stop. A required
-decision is one that changes accepted intent, a binding constraint or authority.
-When an upstream practice offers the caller a routine, reversible choice, such as
-creating a branch or worktree, a finishing option or the next step, make it
-yourself within the request's authority and continue. For a decision, save the
-question in the record and ask it; for a blocker, record it with the exact
-recovery action. Before stopping for either, finish independent authorized work.
-Report the endpoint status, keeping planned, implemented, integrated and shipped
-distinct, with evidence references and the exact next action.
+Perform or delegate useful work, inspect the result and continue within the
+endpoint. An ordinary worker return or completed practice does not end the
+assignment. Stop dependent actions for an unresolved required decision, concrete
+blocker or caller stop; finish independent authorized work. Make routine,
+reversible branch/worktree and implementation choices within authority. Ask only
+for decisions the request and evidence cannot settle, without a ledger entry or
+new approval for settled choices. Report actual progress and consequential
+uncertainty; keep implementation, integration and shipment distinct.
 
-Shipping uses the project's established delivery target and procedure. The
-orchestrate request authorizes delivery to that target unless it states an
-earlier endpoint. If the target or a necessary authority is missing, resolve that
-specific question before the dependent action. A commit or passing local check
-alone does not demonstrate shipping; verify the delivered result at the target.
+Shipping uses the project's established target and procedure. The orchestrate
+request authorizes delivery there unless it states an earlier endpoint. Resolve
+missing target or authority before its dependent action. A commit or local check
+is insufficient: verify the delivered result at the target.
 
-## Implement a selected unit
+## Implement and assess
 
-Resolve the selected consumer, useful result, demonstration, dependencies,
-exclusions and acceptance checks. If selection or an actionable plan is missing,
-use scope or plan-work first; for an authorized small change those can be short
-entries in the existing record.
+Keep required outcomes and binding constraints separate from revisable design
+choices in implementation and review. Apply the relevant upstream execution
+practice under the policy's adaptations. Use [preparation](../weforge-superpowers/references/preparation.md)
+when assembling context helps delegation. Work directly when that is useful;
+no written exemption is needed. Inspect returned source and evidence rather than
+accepting a worker's completion claim alone.
 
-Implement using the applicable upstream execution skill. Pass required outcomes
-and supplied constraints separately from current design choices into worker and
-review briefs.
+Use the shared [assessment criteria](../weforge-superpowers/references/assessment.md)
+to judge correctness, interactions, simplicity and coherence. Commission additional
+assessment to resolve a concrete question or examine a material risk, not at
+automatic boundaries. Verify findings before repairing them and reassess material
+repairs. Use converge for independent acceptance review and integration within
+the requested endpoint. Earlier endpoints limit actions without excusing the
+review and verification needed to establish their result.
 
-Coordinate proportionately. Apply
-[work preparation](../weforge-superpowers/references/preparation.md) to reuse or
-prepare ready assignments, or record why direct implementation with the
-unresolved judgment retained is simpler. Delegate prepared implementation with
-its local discretion and escalation conditions, then inspect the returned source
-and evidence. Record which
-[assessment](../weforge-superpowers/references/assessment.md) boundaries apply
-and why, commission them at those points and when a consequential assumption
-fails, and route specific findings as repairs. Respond to gaps, failed
-assumptions and changed intent as preparation's failure table directs. Validate
-changed behavior and concrete risks using the policy's proportionality rules.
-A worker's completion report is input to your verification of the assignment.
-Finish necessary authorized local repairs, checks, documentation and commits.
-Use converge for independent review and, when within the requested endpoint,
-integration. An earlier endpoint limits actions, not the review and verification
-needed to establish that endpoint.
+Select checks for changed behavior and concrete risks. Finish necessary authorized
+repairs, checks, documentation and commits; no per-practice record update is needed.
 
-## Own architectural feedback
+## Revisit mechanisms when evidence warrants it
 
-The coordinator owns feedback between accepted objective, selection, planning and
-implementation evidence. Apply [plan-work's planning-feedback rule](../plan-work/SKILL.md)
-before added work is assigned or implemented. Before commissioning implementation
-or verification, challenge unnecessary machinery in the plan, worker proposal or
-review finding, even within scope. Explicitly consider a materially simpler
-sufficient approach. Where consequential judgment is required, commission it
-from another actor as [assessment](../weforge-superpowers/references/assessment.md)
-requires, rather than supplying it yourself, and act on the findings within
-authority. Recurring repairs, duplicated protections and awkward dependencies
-prompt examination of their cause before more compensating work. Successful
-implementation and review reports do not end that responsibility.
+An approved approach remains revisable within required outcomes and constraints.
+When implementation reveals failed assumptions, recurring repairs, duplicated
+protections or awkward dependencies, examine their cause before adding machinery.
+Consider a materially simpler sufficient approach. If the outcome or dependency
+boundary changes, apply [plan-work's guidance](../plan-work/SKILL.md) before adding
+work. Keep independent product outcomes deferred.
 
-Trace a consequential constraint to its contract role and rationale. Design
-approval authorizes a choice without making every mechanism a required outcome.
-An agent may supply a binding requirement; a human may propose a revisable
-mechanism. Preserve required outcomes and constraints, revise unsupported choices
-within authority, update the plan, briefs, code and checks together, and
-communicate material changes before relying on them. Routine local choices need
-no scope restart. Save a specific decision for the caller when changing accepted
-intent or exceeding authority. Retain complexity whose concrete justification
-survives review. Workers' briefs distinguish supplied constraints from current
-design choices and invite evidence that challenges the latter.
+Trace consequential constraints to their contract role and rationale, regardless
+of author. Preserve binding interfaces, including their semantics. Revise
+unsupported choices within authority, update affected explanation, briefs, source
+and checks, and communicate material changes. Ask about changed intent or authority;
+routine local choices need no restart. Keep complexity whose concrete justification
+survives scrutiny. Workers should report evidence that challenges current choices.
 
 ## Delegation and environment
 
-Delegate through the [delegation reference](../weforge-superpowers/references/routing.md):
-read [`routing.toml`](routing.toml) beside this skill, classify each prepared
-assignment by its required judgment, use its fixed effort or choose effort
-separately, and record both rationales. Use a native subagent only if it honors
-the exact harness, model and effort; otherwise use the configured command. Carry
-Superpowers' role, task sizing, context, review and escalation guidance in the
-brief, with absolute paths for required skills and context. Work directly where
-no delegation is needed; an assessment boundary always needs another actor.
+For every delegated assignment follow the [delegation reference](../weforge-superpowers/references/routing.md):
+read [`routing.toml`](routing.toml), classify required judgment, use fixed effort
+when configured and otherwise choose effort separately. Explain the choice in the
+brief. Use a native subagent only if it honors the exact harness, model and effort;
+otherwise use the configured command. Provide relevant context, local discretion,
+escalation conditions and absolute paths for required skills. An available worker
+is not a reason to manufacture an assignment.
 
-The environment may already provide an isolated worktree; let Superpowers detect
-it. Otherwise create a branch or project-local worktree yourself; the
-orchestrate request authorizes that setup. Consult project instructions for host
-access and operational limits. Use the companion [reshape skill](../reshape/SKILL.md)
-when selected work needs to become a complete, coherent expression of its purpose;
-converge composes it.
+Reuse an existing suitable worktree. Otherwise create a branch or worktree when
+needed within the request's setup authority, respecting project preferences and
+concurrent work. Consult project instructions for host access and operational
+limits. [Reshape](../reshape/SKILL.md) prepares selected work into a coherent
+contribution; converge composes it.

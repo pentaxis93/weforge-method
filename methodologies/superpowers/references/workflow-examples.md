@@ -1,134 +1,118 @@
 # Workflow examples
 
-These examples illustrate judgment, not mandatory project structures.
+These examples illustrate judgment, not mandatory project structures or stages.
+Descriptions, issues, patches and existing IDs can all identify work.
+
+## Small correction
+
+For an authorized one-line help-text correction, inspect the rendering path,
+make the edit and reuse its focused check. Explain the changed example and the
+verification in the contribution. No ID, plan, roadmap or process note is needed.
+Direct work requires no exemption even if workers are available.
+
+Converge obtains independent review and verifies the actual integrated target
+within its authority. With no delivery request, deployment does not start.
+After authorized delivery, ship checks target identity and behavior; until then,
+the change is not shipped. None of these actions requires a tracking-file update.
 
 ## CLI: useful outcomes before infrastructure tasks
 
 A CLI design includes project initialization, methodology selection and guided
-progression. An existing draft plan starts with argument parsing, a response
-contract and a test harness. Scope checks what a user can do at each boundary.
-If the user wants a useful first outcome, select `CLI-1`: initialize a project
-with persistent configuration, including only its necessary parser, errors and
-coverage. A parser with no usable command does not meet that outcome. Record
-methodology UI/progression as later units with dependencies; do not build them
-or detail their entire code in CLI-1's plan. An API/parser consumer with its own
-explicit useful outcome could justify a different boundary.
+progression. A draft plan starts with argument parsing, a response contract and
+a test harness. Scope asks what a user can do with the proposed first contribution.
+Select initialization with persistent configuration, including its necessary
+parser, errors and coverage. A parser with no usable command does not meet that
+outcome; an API/parser consumer with its own useful outcome could justify a
+different boundary. Leave methodology UI and progression for later, describing
+their dependencies only where that helps readers.
 
-Plan-work resolves CLI-1's destination behavior, existing-file handling and
-configuration contract. Reuse the established CLI tests. A new end-to-end harness
-or many-platform matrix needs an actual risk the selected unit must cover.
-Review receives CLI-1's requirements and exclusions, not the whole future product.
+Plan-work resolves destination behavior, existing-file handling and the
+configuration contract. Reuse established CLI tests. A new end-to-end harness or
+platform matrix needs a concrete risk to cover. Review receives the selected
+requirements and exclusions without taking on the whole future product.
+
+## Consequential interface change
+
+A new JSON output mode affects scripts that consume the CLI. Inspect consumers,
+field names, error semantics and version compatibility before implementing it.
+A proposal can explain alternatives and migration when those choices need shared
+scrutiny; use a plan if implementation ordering needs explanation. Reuse settled
+choices instead of asking for approval again because a practice changed.
+
+Delegate a ready implementation brief when useful, giving the output contract,
+formatter and parser locations, existing tests and the conditions that would
+invalidate the approach. A discovered consumer parsing plain output raises a
+compatibility question; resolve it before dependent changes. Additional assessment
+can answer that question without scheduling review at every practice boundary.
+
+If implementation adds an unnecessary formatter registry, review can identify a
+simpler function that preserves the required behavior. Verify the finding, repair
+it, run affected checks and reassess the material change and its interactions.
+Keep the discussion with the review; do not duplicate its findings into a ledger
+or add an automatic extra round after acceptance.
 
 ## Seed remediation: preserve the outcome, revisit the mechanism
 
 An agent-proposed account split causes unreadable repository packs, a permissions
-repair timer and bridge code. The user required readable repositories and safe
-access; approval of the agent's proposed split did not make it a user constraint.
-Orchestrate traces that choice and revises it when native ownership removes the
-problem while preserving access requirements. Keep coupled ownership, service,
-verification and documentation changes in one useful remediation unit.
+repair timer and bridge code. The request required readable repositories and safe
+access; approval of the proposed split did not make it a binding constraint.
+Orchestrate can revise that mechanism when native ownership meets the access
+requirements. Keep coupled ownership, service, verification and documentation
+changes together.
 
-If the user explicitly requires separate accounts, or evidence establishes why
-that separation matters, retain it and solve the real access problem. Do not
-remove every timer or identity boundary because one was unjustified. Validate
-readability and relevant unsafe-policy/permission failure paths. A missing-module
-failure proves missing setup, not regression sensitivity. Preserve unavailable
-host checks as blockers/qualification; passing container checks cannot stand in
-for a live host result.
+If separate accounts are explicitly required or their separation addresses a
+concrete risk, preserve that requirement. Validate readability and relevant
+permission failure paths. A missing-module error proves missing setup, not
+regression sensitivity. Report unavailable host checks and their consequence;
+passing container checks cannot establish live-host behavior.
 
-## Interruption with a project-native record
+## Interruption and uncertain effects
 
-Project instructions name `public/docs/work.md`. Its unit `SEED-2` links an
-approved plan and records passing implementation checks. Git shows the feature
-branch but no merged target; no delivery record exists. Read and reconcile this
-record; do not create `docs/roadmap.md` or rerun the whole design. If checks and
-review still apply, retain them. Progress reports implementation evidence,
-unverified integration and no shipment, then `$converge SEED-2` in Codex (assuming
-no earlier blocker). Acting converge updates this same record with the actual
-integrated target and publication readback. Scratch-ledger cleanup preserves it.
+An issue links a plan and passing implementation checks. Git shows the feature
+branch but no confirmed integrated target. Progress reports the available facts
+and the uncertainty without requiring an up-to-date plan or exact next command.
+A fresh session resumes from source, Git, review discussion and available results,
+reusing checks where applicable.
 
-## Small-change control
+If publication may have succeeded before interruption, inspect the actual patch
+revision and target before retrying. A worker's success message or checked plan
+box is insufficient. If source contains only partial behavior, continue the
+missing work within the request. No reconstruction of the agent's execution
+ledger is needed.
 
-For an authorized one-line help-text correction, one short entry in the existing
-record can contain the selected outcome and inline plan. Inspect the rendering
-path and reuse its focused check; do not create a framework or a broad matrix.
-After branch checks, record implemented. Converge reviews and verifies the actual
-target before recording integrated. With no ship request, deployment does not
-start. After authorized delivery to the established target and readback, ship
-records target/version and verification; until then the change is not shipped.
+## Earlier endpoint and unresolved decisions
 
-## Earlier endpoint and continuation
+`orchestrate correct the help example; endpoint: verified implementation, no
+publication` completes editing and appropriate verification and stops there.
+An absent plan does not force a planning detour. An interrupted session can
+resume from the same request and actual work without creating a record.
 
-A caller requests `orchestrate TALLY-1; endpoint: verified implementation, no
-publication`. The coordinator finds no actionable plan, plans the unit, implements
-and checks it, records it as implemented and stops without integrating: the
-completed plan-work was a reason to continue, not to stop. Later objective work
-remains available; it is not part of this request or evidence that this endpoint
-is incomplete.
+For a larger change, if the request and source cannot settle an output-format
+choice, explain the options and dependent work and ask. Continue independent
+authorized work. A later answer to keep the existing format settles that choice
+without a question ID or another approval gate.
 
-If the session is interrupted after planning, a fresh session given the same
-request reads the plan and endpoint from the record, reconciles Git and checks,
-and continues with implementation rather than replanning.
+## Existing process material and concurrent work
 
-## Prepared implementation with assessment
+An older project has a roadmap full of execution status and instructions inherited
+from a ledger-based workflow. Read it for useful intent and constraints, but do
+not reproduce or extend it merely because earlier agents did. Maintain direction
+or rationale where it serves readers. During authorized cleanup, remove one's own
+obsolete process material and stale citations directly; no replacement archive or
+proof of deletion is needed. Build commands, product contracts, delivery targets
+and explicit request constraints still apply.
 
-TALLY-6 adds a `--json` output option with settled field names and error behavior.
-An economical coordinator launched by the caller reads the plan. The plan records
-one applicable assessment boundary before acceptance, because the output contract
-is already settled and the change follows the existing formatter pattern. A
-discovery worker maps the formatter, its tests and the CLI parser against the
-current head. The coordinator delegates a ready brief with that guide, the
-contract and its rationale, leaving helper structure to the implementer, and
-names one invalidating discovery: a consumer parsing the plain output.
-
-The worker returns passing tests and a new formatter registry used by one format.
-The coordinator commissions an independent assessor, chosen through the
-delegation reference, rather than accepting the passing result. The assessor inspects the diff and finds the
-registry unjustified; the finding names the simpler function, preserved output
-and tests. A worker applies that repair, and the record keeps the finding, repair
-commit and checks. A fresh context resumes from the record without repeating the
-contract discussion, and converge obtains independent review of the repaired
-whole.
-
-Had the worker reported that a consumer parses plain output, the coordinator would
-pause the dependent work and commission judgment on the compatibility constraint
-rather than retrying. A one-line help correction would skip preparation and
-combine its assessment with converge's review.
-
-## Saved decisions
-
-TALLY-3 needs an output-format choice that the accepted spec cannot settle. Save
-`TALLY-3-Q1` in the record with the plain and table options, their shared
-constraints, why the evidence is insufficient and which planning depends on the
-answer, finish independent authorized work, and ask the caller. Do not choose a
-format or ask for a specifically human reply.
-
-A later request supplies `answer TALLY-3-Q1: keep the existing plain output
-format`. Attach that answer, its supplied source and rationale to the same
-question, then plan within it. Do not re-ask the settled question or treat an
-agent-supplied answer as weaker authority.
-
-## Concurrent work
-
-The TALLY-4 record says another session is implementing in a named worktree, and
-that worktree has fresh uncommitted changes. Leave it alone: do not edit its
-files, reset its branch or kill its process. Report what was observed and the
-caller action needed, and continue only with work that does not depend on it. A
-stale record entry with no visible activity is not proof of a live writer;
-reconcile it with the worktree's actual state before relying on it.
-
-## Interrupted work recovery
-
-TALLY-5's record says it is implemented, and a leftover worker's last message
-claims success, but the source contains only partial behavior. Treat the record
-entry and the message as clues, not authority. Compare them with Git and the
-working tree, correct the record to the actual implemented gaps, and continue
-within the supplied endpoint; verify the behavior before a new completion claim.
+Another session has fresh uncommitted changes in its worktree. Do not edit its
+files, reset its branch or kill its process. Report the conflict and continue
+independent work. A stale status entry alone does not prove a live writer; inspect
+actual worktree state before relying on it.
 
 ## Direct upstream brainstorming
 
-A project selects this integration in both harnesses' instructions and names its
-existing work record. The user invokes upstream brainstorming directly. Load the
-project policy first, use upstream discovery and design, and pass broad approved
-design into scope before detailed implementation planning. This relies on project
-instructions being loaded; installation alone does not intercept upstream skills.
+A project selects the integration in its harness instructions. Direct upstream
+brainstorming loads this policy first and uses discovery and design to resolve
+actual uncertainty. A settled small correction needs no additional approval or
+saved spec. A consequential design receives appropriate scrutiny and may warrant
+a proposal, but no mandatory spec-to-scope-to-plan artifact sequence follows.
+The same rules apply when orchestrate composes these practices. Installation
+alone does not intercept upstream invocation.

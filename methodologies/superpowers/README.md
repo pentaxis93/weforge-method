@@ -7,7 +7,7 @@ upstream nor changes its files.
 
 The declared installation set is [skills.json](skills.json). Consumers place
 each declared directory under `skills/` recursively in both harnesses from a
-pinned revision. Installed dependencies, including the shared durable-state,
+pinned revision. Installed dependencies, including the shared
 delegation, preparation and assessment references and the orchestrate skill's
 `routing.toml`, live inside declared skill directories; repository-only
 `references/` is not an installed dependency. The declaration contains nine
@@ -102,79 +102,73 @@ project instructions demonstrably loaded by both harnesses:
 ```text
 This project selects the WeForge Superpowers integration. Before methodology
 work, including direct superpowers:brainstorming, load weforge-superpowers and
-follow its workflow, scope, proportionality and durable-state adaptations when
-upstream prescriptions differ. The authoritative work record is <existing path>.
+follow its proportionate development adaptations when upstream prescriptions
+differ. Upstream Superpowers stays independently installed and unmodified.
 ```
 
-Replace `<existing path>` with suitable Git-tracked project-native material.
-Scope uses `docs/roadmap.md` only if none exists. Installation makes skills
-available; project instructions make this methodology selection effective.
-No dispatcher intercepts the upstream command. Check in a fresh session that
-the project instructions and policy are loaded before direct brainstorming.
+Project instructions also supply build commands, interfaces, delivery targets and
+explicit constraints. No methodology tracking file or roadmap is required.
+Installation makes skills available; project instructions make the selection
+effective. No dispatcher intercepts upstream commands. Check in a fresh session
+that project instructions and policy are loaded before direct brainstorming.
 
 ## Orchestrate and direct practices
 
-With accepted intent, `/orchestrate <unit-id>` (Claude) or `$orchestrate <unit-id>`
-(Codex) carries the unit through verified shipping to the project's established
-delivery target. The session receiving the instruction coordinates; the caller
-chose its model. It reconciles the record with actual source and Git state,
-selects the next useful practice, performs or delegates it, assesses the result
-and continues. It stops when the endpoint is verified, a decision is needed, a
-concrete blocker prevents dependent work, or the caller says stop. These are skill
-arguments, not an executable or CLI parser.
-
-State an earlier endpoint in prose, and answer a saved question by its ID:
+`/orchestrate <work>` (Claude) or `$orchestrate <work>` (Codex) accepts a description,
+issue, patch or existing ID. It carries selected work through verified shipping
+to the project's established delivery target unless the request names an earlier
+endpoint. The invoking session coordinates; the caller chose its model. It
+inspects source, Git, relevant discussion and available results, performs or
+delegates useful work, checks the result and continues within that endpoint.
+These are skill arguments, not an executable or CLI parser.
 
 | Request | Claude Code | Codex |
 |---|---|---|
-| Carry a unit to verified shipping | `/orchestrate HELP-1` | `$orchestrate HELP-1` |
-| Stop at verified implementation | `/orchestrate HELP-1; endpoint: verified implementation, no publication` | `$orchestrate HELP-1; endpoint: verified implementation, no publication` |
-| Continue with a saved decision answered | `/orchestrate HELP-1; answer Q-1: keep the existing output format` | `$orchestrate HELP-1; answer Q-1: keep the existing output format` |
+| Carry an existing issue to verified shipping | `/orchestrate HELP-1` | `$orchestrate HELP-1` |
+| Correct help text without publication | `/orchestrate correct the help example; endpoint: verified implementation, no publication` | `$orchestrate correct the help example; endpoint: verified implementation, no publication` |
+| Continue with a decision answered | `/orchestrate HELP-1; keep the existing output format` | `$orchestrate HELP-1; keep the existing output format` |
 
-Unknown intent or target needs a saved decision before dependent work; independent
-authorized development can proceed. Callers and decision participants can be
-humans, agents or programs. Requirements and revisable mechanisms differ by
-contract role and rationale, not authorship; no identity attestation is required.
-There is no background runner or automatic restart: after an interruption, a
-fresh session orchestrating the same unit recovers from the record, source,
-commits and logs.
+Clarify a consequential choice or missing target before dependent actions, while
+finishing independent authorized work. Callers and decision participants can be
+humans, agents or programs. Required outcomes and revisable mechanisms differ by
+contract role and rationale, not authorship. No identity attestation is required.
+After interruption, resume from available facts and inspect uncertain external
+effects before repeating them; there is no automatic restart or required ledger.
 
-Each practice is also directly invocable with its documented scope:
+Each practice is also directly invocable within its documented scope:
 
-| Stage | Claude Code | Codex |
+| Practice | Claude Code | Codex |
 |---|---|---|
 | Brainstorm | `/superpowers:brainstorming` | `$superpowers:brainstorming` |
-| Scope | `/scope` | `$scope` |
-| Plan work | `/plan-work` | `$plan-work` |
-| Implement through delivery | `/orchestrate <unit-id>` | `$orchestrate <unit-id>` |
-| Integrate | `/converge` | `$converge` |
+| Scope broad work | `/scope` | `$scope` |
+| Plan where useful | `/plan-work` | `$plan-work` |
+| Implement through delivery | `/orchestrate <work>` | `$orchestrate <work>` |
+| Prepare and integrate | `/converge` | `$converge` |
 | Ship | `/ship <release or target>` | `$ship <release or target>` |
 
-Brainstorm remains upstream and hands its broad approved design into scope.
-Scope selects one unit with a named consumer, usable result and demonstration;
-plan-work owns feedback that revises selection before added work is implemented.
-Implement and converge the unit, then ship a useful integrated release.
-Existing approved stages and authorization carry forward without re-prompting.
-Finish necessary authorized local repairs, checks, documentation, record updates
-and commits within the endpoint, honoring earlier endpoints such as
-planning-only; name the exact missing authority, decision, failed check or
-conflict that stops an external action. A practice composed under orchestrate
-works within its assignment and returns its evidence and next action to the
-coordinator. Converge keeps its preparation, review/repair and verified
-integration lifecycle. A bare direct invocation sets that endpoint; composed or
-narrower requests keep their earlier endpoint. It classifies each delta against
-existing review before reviewing uncovered substance and interactions; neither
-round counts nor new commit IDs decide review.
+Use clarification, planning, implementation and review when the work needs them;
+these names do not mandate a sequence or handoff. Reuse settled choices and
+supplied authority without repeated approval or finishing menus. A routine fix
+can proceed with a short explanation and focused checks; a consequential
+interface change still needs design and compatibility scrutiny. No methodology
+ID, plan file, record update or saved next command is required.
 
-`/progress` / `$progress` reports current state, stale or conflicting claims,
-saved questions, uncertainty and the exact next command with its prerequisite,
-without writing files or starting work. `/reshape` / `$reshape` remains
-independently available and is included in converge. See the
-[policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
+Converge keeps substantive independent review, verified repairs, publication and
+verified integration within the request's endpoint. Review actual changes and
+interactions and reassess material repairs. Metadata changes and new commit IDs
+alone need no extra review round or coverage ledger. Ship verifies the delivered
+result at the target; a passing test or local merge is not shipment.
+
+`/progress` / `$progress` reports facts, uncertainty, blockers and a useful next
+action without writing files or starting work. It can use existing records but
+needs none. `/reshape` / `$reshape` prepares a coherent contribution independently
+or within converge. See the [policy](skills/weforge-superpowers/SKILL.md) and each
+practice for its scope and behavior.
 
 ## Delegation
 
-The coordinator may work directly when delegation is not needed. For delegated
+The coordinator may work directly without a written exemption. Delegate when it
+helps; an available worker does not justify manufacturing an assignment. For delegated
 work it reads [`routing.toml`](skills/orchestrate/routing.toml), beside the
 orchestrate skill, and follows the
 [delegation reference](skills/weforge-superpowers/references/routing.md). The file
@@ -198,58 +192,60 @@ Model assignments live only in that file; practice skills never name a model.
 session's model.
 
 Shared [work preparation](skills/weforge-superpowers/references/preparation.md)
-lets a coordinator delegate ready assignments with ordinary local discretion,
-and shared [solution assessment](skills/weforge-superpowers/references/assessment.md)
-supplies the criteria and boundaries at which independent judgment is commissioned.
-Plan-work, orchestrate, reshape and converge use both without new commands.
+helps assemble ready assignments with ordinary local discretion.
+[Solution assessment](skills/weforge-superpowers/references/assessment.md)
+supplies substantive criteria and findings. Commission additional assessment for
+a concrete unresolved question or material risk; no automatic boundary schedule
+or explanation of which boundaries apply is required. Independent acceptance
+review before integration remains part of converge.
 
-## State and proportionality
+## Proportionality and evidence
 
-Each coordinated body of work has one authoritative Git-tracked record, named
-in project instructions. It owns accepted spec, objective, supplied scope and
-constraints, endpoint/target, decisions and rationale, stable unit IDs, outcomes,
-dependencies, stages, evidence, questions, blockers and next action. Unit plans
-and worker output are subordinate; cross-repository work names one owning record.
-Planning, implementation, integration and delivery remain distinct. The installed
-[durable state](skills/weforge-superpowers/references/durable-state.md) reference
-defines how practices read before writing, keep entries current in place with
-ordinary edits and commits, save questions and recover after interruption.
-Concurrent work uses separate worktrees; a writer never overwrites a change it
-did not read.
+Ordinary open-source contribution practice is the baseline. Use artifacts for
+the questions they answer: commits explain changes, issues frame work, review
+discussion holds findings, documentation explains software and roadmaps describe
+direction. Existing useful documents can remain, but their continuing purpose
+determines maintenance. Do not reproduce an inherited ledger merely because it
+is a local convention or preserve obsolete material because a process record
+cites it.
 
-Use upstream `writing-plans` for actionable planning with these local exceptions:
-resolve consequential decisions and use code examples where they clarify them,
-without prewriting or repeating the entire implementation. Detail future units
-only enough to understand outcomes and dependencies. Planning validates claims by
-inspecting source and running existing checks; drafting or running the planned
-implementation, even in a scratch copy, is implementation. Validate changed
-behavior and concrete risks, reuse coverage and justify additional harnesses or
-release matrices. A reversible edit may use focused inspection/manual checks. Existing
-coverage must not be relabeled as a newly demonstrated regression failure.
+The policy explicitly adapts upstream mandatory spec/plan files, exhaustive
+full-code plans, repeated approval gates, execution ledgers, per-task review
+rounds, model escalation, test quotas and finishing menus. These adaptations
+apply equally to direct and composed invocations. Upstream remains unmodified.
+No replacement ledger, archive or tracking runtime is introduced.
 
-These adaptations deliberately narrow earlier full-code planning and mandatory
-testing prescriptions. Fresh evidence, meaningful behavioral coverage and
-substantive review still matter. Keep deferred product work outside reshape and
-finishing; revise unsupported architecture when implementation evidence
-challenges its justification.
+Verify changed behavior and concrete risks, reuse coverage and run required
+project checks. New harnesses and release matrices need a concrete purpose.
+Focused inspection or manual checks can cover reversible edits; significant
+behavior changes still need meaningful tests. Existing coverage is not a newly
+demonstrated regression failure. Planning may inspect source and run existing
+checks; drafting the planned implementation, even in a scratch copy, is
+implementation and remains outside a planning-only request.
+
+Use ordinary review discussion and existing tool results as evidence sufficient
+for conclusions, without reproducing them across summaries and files. Keep
+consequential limitations visible. Resume from source, Git, discussion and
+available results, checking uncertain effects before retrying. Protect concurrent
+work. Report planned, implemented, integrated and shipped facts distinctly;
+recording success does not perform an action.
 
 See [worked examples](references/workflow-examples.md) and
 [focused verification](checks/README.md) for scope, continuation and evidence.
 
 ## Why adapt
 
-Upstream supplies framing, planning, task execution, review and verification.
-The integration supplies coherent stage handoffs, scope and durable state while
-keeping procedure in the skills that own each stage. Prompt composition is not
-a typed policy API: reassess changed upstream entry points, platform tools and
+Upstream supplies useful design, planning, execution, review and verification
+practices. The integration scales their use to the contribution while preserving
+engineering judgment and configurable delegation. Prompt composition is not a
+typed policy API: reassess changed upstream entry points, platform tools and
 review/finishing semantics on upgrades. Actual tool schemas are authoritative.
 
 Architectural feedback matters: in a seed deployment, an agent-proposed account
 split prompted permission repairs, a status bridge and an ownership catalogue.
 Passing task reviews did not establish that the split served the accepted outcome.
-Trace constraints to their role and rationale; revise unsupported choices,
-while preserving separation or retry mechanisms justified by real requirements.
-Orchestrate owns this feedback; reshape applies it to the complete contribution.
+Trace constraints to their role and rationale; revise unsupported choices while
+preserving separation or retry mechanisms justified by real requirements.
 
 [Import provenance](PROVENANCE.md) and [dated assessments](references/assessment.md)
 preserve useful evidence and its limits. Earlier samples sometimes lost

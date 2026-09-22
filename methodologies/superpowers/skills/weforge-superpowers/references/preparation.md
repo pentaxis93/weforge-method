@@ -8,20 +8,21 @@ it does not settle consequential design or prewrite the implementation.
 
 ## Decide whether to prepare
 
-Prepare when discovery and context assembly usefully settle decisions before
-delegation, and the remaining work is mainly ordinary local choices.
+First decide whether delegation helps the assignment; direct work is available
+for settled and uncertain work alike. Prepare when discovery and context assembly
+usefully settle decisions before delegation, leaving ordinary local choices.
 
 - **Already ready:** a small, directly checkable mechanical change or focused
   localized task whose brief and source references already meet the conditions
-  below. Reuse them and delegate directly; a settled plan alone does not reduce
-  the judgment needed to implement it.
+  below. Reuse them if delegating; a settled plan alone does not reduce the
+  judgment needed to implement it.
 - **Direct implementation with unresolved judgment:** novel or tightly coupled
   work where preparation would cost more than implementation, or where the
-  approach is still being discovered. Record the reason; independent acceptance
-  still applies.
-- **Unsettled consequential choice:** obtain judgment through
-  [assessment](assessment.md) or planning first. Preparation exposes the question;
-  it never invents an answer to produce a complete-looking brief.
+  approach is still being discovered. Direct work needs no written exemption;
+  independent acceptance before integration still applies.
+- **Unsettled consequential choice:** resolve it through source, planning or
+  [assessment](assessment.md) appropriate to the question and risk. Preparation
+  exposes the question; it never invents an answer to complete a brief.
 
 Resolve shared uncertainty once. A settled interface or verified representative
 implementation can make several later assignments routine. Detail an assignment
@@ -45,14 +46,14 @@ An assignment is ready when its brief carries:
   discoveries invalidate the assignment and must be reported instead of absorbed.
 
 These are information requirements, not a schema or new file. Keep them in the
-existing plan, record or worker brief; link maintained detail rather than
-copying it. Give the worker absolute paths for this reference and applicable
+existing discussion, useful plan or worker brief; link maintained detail rather
+than copying it. Give the worker absolute paths for this reference and applicable
 skills. The guide directs exploration without restricting repository access
 beyond supplied permissions.
 
 A coordinator checks that the information is present and current. A completed
 brief establishes neither the soundness of its approach nor readiness of work
-whose consequential choices were never assessed.
+whose consequential choices remain unresolved.
 
 ## Discovery assignments
 
@@ -72,8 +73,8 @@ coordinator responds by the kind of result:
 | Observation | Response |
 |---|---|
 | Missing or stale context | Targeted discovery; refresh affected references and brief. Do not replace the implementer over a gap in what it was given. |
-| Failed consequential assumption or recurring structural repairs | Pause dependent work, commission [assessment](assessment.md), revise affected plans and briefs, invalidate affected evidence; continue independent work. |
-| Changed outcome or binding constraint | Save the specific decision for the decision participant; stop dependent work. |
+| Failed consequential assumption or recurring structural repairs | Examine the cause; commission [assessment](assessment.md) for an unresolved question or material risk. Revise affected plans or briefs and refresh invalidated evidence; continue independent work. |
+| Changed outcome or binding constraint | Ask the specific decision that authority and evidence cannot settle; stop dependent work. |
 | Unavailable tier, launch failure or served model/effort mismatch | Inspect the launch output and possible effects under [delegation failure](routing.md#failure); do not claim substantive progress or silently pick another model or effort. |
 
 Distinguish missing context, a flawed approach and insufficient worker capability.
@@ -84,6 +85,6 @@ the [delegation reference](routing.md) for the resulting brief, including fixed
 or independently selected effort. Worker roles supply no default tier; retain
 the rationale when a tier choice remains ambiguous.
 
-Record durable decisions, rationale and conditions for reconsideration in the
-owning record or plan so later assignments and fresh contexts reuse them without
-the whole conversation.
+Carry consequential decisions and their reasons into the assignment that needs
+them. Use existing discussion or useful documentation without requiring another
+record or duplicating the evidence.

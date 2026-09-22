@@ -5,31 +5,29 @@ description: Use when the caller requests publication or deployment of a release
 
 # Ship
 
-Read [weforge-superpowers](../weforge-superpowers/SKILL.md), the authoritative
-work record and the project's delivery instructions before acting. Invocation
-authorizes publishing or deploying the selected release to the specified or
-established target through that procedure. Existing decisions and authorization
-carry forward; do not ask again for an already authorized delivery step.
+Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the project's
+delivery instructions before acting. Invocation authorizes publishing or deploying
+the selected release to the specified or established target through that procedure.
+Existing decisions and authorization carry forward; do not ask again for an already authorized delivery step.
 
 Claude uses `/ship <release or target>`; Codex uses `$ship <release or target>`.
 When composed under orchestrate, work within its assignment and endpoint and
 return the delivery result to the coordinator. Standalone ship keeps to its
-selected release and target. Record delivery under the policy's
-[durable state](../weforge-superpowers/references/durable-state.md) reference.
+selected release and target; no methodology tracking record is required.
 
 ## Establish release and target
 
-Resolve the requested release/target, participating units, integrated source
+Resolve the requested release/target, included changes, integrated source
 revisions, required artifacts and the actual project procedure. Check current
-Git, publication and target state against the record. Passing implementation
-tests or a merged branch is not delivery evidence. If units still need integration,
-record that prerequisite and use converge only within existing authority.
+Git, publication and target state against available results. Passing implementation
+tests or a merged branch is not delivery evidence. If changes still need integration,
+explain that prerequisite and use converge only within existing authority.
 
 Use the project's established procedure for tags/packages/deployment/consumer
 installation as applicable. Do not invent a release platform, version convention,
-matrix or production target. Save a question for the decision participant when
-neither request nor maintained project material settles the target or delivery
-decision. Within the assignment, finish independent authorized local release
+matrix or production target. Ask a specific question when neither request nor
+maintained project material settles the target or delivery decision. Within the
+assignment, finish independent authorized local release
 preparation: necessary repairs, artifacts, checks, documentation and commits.
 Name the exact dependent action and missing authority, decision, failed check or
 concrete conflict before returning. A composed ship practice inherits authority;
@@ -46,29 +44,25 @@ or repeat a deployment whose result is already present.
 Run the project procedure with its prerequisites and failure/rollback boundaries.
 Verify the actual published/deployed identity and the relevant target behavior,
 using the project's acceptance checks. A successful command alone is insufficient.
-For multiple participating repositories, retain one owning release record and
-link their revisions and target results.
+For multiple participating repositories, verify the participating revisions and
+their target results without requiring a central release ledger.
 
 On failure or unavailable readback, preserve recoverable artifacts, distinguish
-partial publication from verified delivery, record the blocker and exact resume
-action. Do not mark shipped or repeatedly mutate the target to obtain certainty.
+partial publication from verified delivery, and report the blocker and useful
+resume action. Do not claim shipment or repeatedly mutate the target to obtain
+certainty.
 Use recovery/rollback only under the project's procedure and existing authority.
 
-## Record the release
+## Report the release
 
-Update the authoritative record with release identity, included stable unit IDs,
-source/integrated revisions, target, artifacts or publication links, delivery
-result, verification evidence and remaining blockers. Mark the release and its
-included units shipped only after target verification. Record the result for each
-target separately when a project actually has more than one; do not infer that
-one target's success proves another's. For skill distributions, distinguish
-source checks, consumer integration, installed skill payloads and installed
-qualification; placing skills does not establish that they work where installed.
+Report release identity, source revisions, target, relevant publication links,
+verification and remaining blockers from the actual results. Use existing release
+or review discussion without duplicating evidence into plans and summaries. Claim
+shipment only after target verification. When a project has multiple targets,
+report each separately; one target's success does not prove another's. For skill
+distributions, distinguish source checks, consumer integration, installed payloads
+and installed qualification; placing skills does not establish successful use.
 
-Reconcile current summary, unit table and affected plan with the delivery evidence,
-retaining dated planning, implementation, integration and qualification history.
-End with the release and target status, evidence and one exact next command:
-progress if the requested delivery is complete, scope for the next selected
-outcome, or the specific resume command and blocker if delivery remains unfinished.
-Under orchestrate, return this evidence and next action to the coordinator;
-do not start another release from a handoff.
+If delivery is unfinished, explain what remains and what is needed to resume.
+Under orchestrate, return the result to the coordinator; do not start another
+release. No record update, stable unit ID or saved next command is required.

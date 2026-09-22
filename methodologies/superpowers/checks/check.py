@@ -28,7 +28,8 @@ RETIRED_PATHS = ("runtime", "bin/weforge-run", "harnesses/claude/lifecycle.py",
                  "harnesses/codex/lifecycle.py", "methodologies/superpowers/skills/weforge-run",
                  "methodologies/superpowers/skills/weforge-superpowers/references/runtime.md",
                  "methodologies/superpowers/skills/weforge-superpowers/references/runtime_bridge.py",
-                 "methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md")
+                 "methodologies/superpowers/skills/weforge-superpowers/references/advance-state.md",
+                 "methodologies/superpowers/skills/weforge-superpowers/references/durable-state.md")
 
 
 def check_links(root):
@@ -62,7 +63,7 @@ def check_skills():
 
 def check_policy():
     policy = ROOT / "skills/weforge-superpowers"
-    payload = ("SKILL.md", "references/durable-state.md", "references/assessment.md",
+    payload = ("SKILL.md", "references/assessment.md",
                "references/preparation.md", "references/routing.md")
     for relative in payload:
         assert (policy / relative).exists(), f"missing declared payload file {relative}"
@@ -121,7 +122,7 @@ def check_retirement():
         current = text.split(marker, 1)[0]
         for name in CURRENT_RETIRED:
             assert name not in current, f"current part of {relative} names {name}"
-    print("Validated WeForge Run retirement")
+    print("Validated WeForge Run and durable-state reference retirement")
 
 
 def check_codex_harness():

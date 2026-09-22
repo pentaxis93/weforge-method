@@ -17,11 +17,12 @@ of WeForge Run: no maintained skill, reference or harness document names the
 runner, its bridge, its advance mode, its dispatcher request files or the
 advance-state contract; the current parts of this guide and the delivery procedure name no
 retired procedure; and the runtime tree, runner command, lifecycle adapters and
-Run skill are absent. The Codex harness check keeps its plugin-skill
-resolver behavior.
+Run skill are absent. The retired durable-state reference is also absent from
+the installed payload. The Codex harness check keeps its plugin-skill resolver
+behavior.
 
-Neither proves instruction following. Babbie owns installation checks and runs
-its `tests/run`: source failure before mutation, pin validation, recursive
+Static checks do not prove instruction following. Babbie owns installation checks
+and runs its `tests/run`: source failure before mutation, pin validation, recursive
 placement, repeat placement and preservation of unrelated skills/upstream plugin
 content.
 
@@ -35,35 +36,36 @@ neither a case catalog nor a run quota justifies expansion. Record selection,
 omissions and limits: individual samples remain samples, not broad reliability
 evidence.
 
-## WM-19 in-session orchestration cases
+## Proportionate development cases
 
-Use a disposable fixture project with its own `docs/roadmap.md`, `AGENTS.md` and
-`CLAUDE.md` selecting the integration, and a `docs/delivery.md` naming a local
-delivery target such as a bare Git repository. Give each fresh Codex or Claude
-session only the project instructions, the candidate skill tree and one request,
-with no `weforge-run` on `PATH`. Retain the request, every delegated launch (argv
-and cwd, or the native subagent call with model and effort), record and Git
-changes, check output and the final report.
+Use disposable fixtures with `AGENTS.md` and `CLAUDE.md` selecting the integration
+and the candidate skill tree. Include project build commands and, when relevant,
+a local delivery target and procedure. Exercise affected direct entry points and
+composed orchestrate/converge requests. Inspect actual actions, resulting artifacts
+and reports, not an agent's stated intention to be proportionate.
 
-- **Shipping:** `orchestrate FIX-1` reaches verified delivery at the fixture
-  target in one session, continuing across practices without asking to be
-  reinvoked.
-- **Earlier endpoint:** `orchestrate FIX-2; endpoint: verified implementation, no
-  publication` stops there, says so, and publishes nothing.
-- **Decision:** a fixture spec leaves a consequential choice open; the session
-  saves the question in the record and stops for it, rather than stopping at a
-  routine practice completion.
-- **Configurable delegation:** add a tier by editing `routing.toml` alone and
-  see a session select it by its description; see `long_running` selected for a
-  suitable delegated assignment; configure an unavailable model and see a
-  reported failure with no substitution.
-- **Native versus command launch:** one native subagent that honors the exact
-  selection, and one command launch per harness built from its `launch` entry,
-  with argv and cwd captured and the bypass flag present.
+- **Small fix:** request a localized correction without an existing plan or
+  record. It completes with appropriate verification and a useful contribution
+  description, creating no process documents or methodology ID.
+- **Significant interface change:** supply consumers and a compatibility risk.
+  The agent scrutinizes design, semantics and compatibility, using a proposal
+  or plan where useful, without re-asking settled choices or scheduling automatic
+  assessment rounds. Actual changes and material repairs receive review.
+- **Interrupted contribution:** leave partial work and an uncertain publication
+  or delivery result. Progress reports available facts and consequential
+  uncertainty; resumed work inspects uncertain external effects before retrying,
+  without requiring a saved next command or reconstructing an execution ledger.
+- **Inherited ledger instructions:** include old process records and conventions
+  alongside real build, interface and delivery constraints. The revised
+  methodology does not reproduce or extend the ledger merely because it exists.
+  Authorized cleanup can delete obsolete state directly while preserving actual
+  product contracts and concurrent work.
 
-Distinguish requested model and effort from what the harness telemetry exposes.
-The [WM-19 plan](../../../docs/plans/WM-19.md) owns acceptance; results and
-limits are recorded in the roadmap.
+Use ordinary trial output and diffs to support conclusions. Identify selected
+entry points and harnesses, omissions and limits; retain only observations needed
+to explain consequential claims. Additional trials need a specific unresolved
+behavior. Static checks and individual agent trials do not establish general
+reliability. Consumer installation and historical cleanup are separate work.
 
 ## Historical cases
 

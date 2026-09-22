@@ -25,8 +25,9 @@ None of this is durable; this file records what was observed.
 Candidate `4e0e42e` (Tasks 1–2) was used for the first seven cases. After the
 representative-path assessment and the first endpoint case, repairs landed at
 `25bf21b` and the endpoint case was rerun on it. The astra authoring pass
-(`231b0a2`, `1829451`) came after all trials. Its wording changes are covered by
-independent review, not by these trials. The installed trials planned for Task 6
+(`231b0a2`, `1829451`) landed after the first seven cases and while the
+endpoint rerun was in progress. That rerun used `25bf21b`, so no trial exercised
+those wording changes; they are covered by independent review. The installed trials planned for Task 6
 step 4 are to exercise the final text.
 
 ## Cases

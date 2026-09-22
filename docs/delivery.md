@@ -29,14 +29,12 @@ method` result fields and operational limitations.
    orca-controller` on the host, and the installed unit bytes). Save them.
 3. From the integrated Babbie checkout, run
    `recipes/orca/p93-orca host method --json` through the documented host access
-   path and save the emitted JSON. Its preflight refuses an unparseable pinned
-   `routing.toml` or any runtime retirement entry it cannot prove it owns, before
-   changing anything. A failure names its stopping step with a readback; inspect
-   that profile state before any rerun, which completes a partial placement or
-   retirement.
+   path and save the emitted JSON. It places the skills, then deletes the retired
+   `weforge-run` link and `.local/share/weforge-method` tree. A rerun completes
+   anything an interruption left.
 4. Compare every declared skill file and mode in both harnesses with the pinned
    source, including `orchestrate/routing.toml`. Confirm the `weforge-run`
-   command link and every `weforge-method` revision directory are absent.
+   command link and the `.local/share/weforge-method` tree are absent.
 5. Repeat `host method --json`: expect `changed: false`. Repeat the step 2
    fingerprints and confirm unrelated and upstream files and controller identity
    are unchanged. A restart or activation is a failure of this procedure, not a

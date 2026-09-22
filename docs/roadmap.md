@@ -15,8 +15,8 @@ reinstalling unchanged skill definitions. Unit plans and review notes are subord
 **Stage: WM-19 implementation in progress. Method Tasks 0–3 are done, with
 source trials from both harnesses ([plan](plans/WM-19.md)); the trial without the
 runtime installation tree moved to Task 6 step 4. Method is integrated on Radicle
-`main` at `9795dae`. Gazette and Babbie are implemented and under review. Nothing
-is delivered.**
+`main` at `9795dae` and Gazette at `a927bdf`. Babbie is under review. Nothing is
+delivered.**
 The caller challenged the need for WeForge Run's supervision, exclusion,
 operational records and receipt protocols. The agreed direction is a single
 `orchestrate UNIT` instruction coordinating in the invoking session through
@@ -58,7 +58,7 @@ checkpoint does not start implementation or delivery.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Method integrated at `9795dae` (patch `7d88bb9`); Gazette and Babbie implemented and under review; installation-absence trial moved to Task 6.4; not delivered | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure](delivery.md) |
+| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Method (`9795dae`) and Gazette (`a927bdf`) integrated; Babbie under review; installation-absence trial moved to Task 6.4; not delivered | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure](delivery.md) |
 
 ### Selected unit WM-19 — coordinated runtime removal
 
@@ -200,16 +200,32 @@ checkout. After removing them it passed on the integrated commit, so the
 integrated tree was never faulty. Later integrations gate the push on the check's
 exit status.
 
-**Gazette and Babbie, 2026-09-22.** GAZ-6 is implemented on Gazette branch `gaz-6`
-by a `long_running` worker: direct launcher, socket-free outcome check, liveness-first
-recovery, 143 tests, plus local approved, mutation and adverse trials. Its agent-facing
-text was authored by astra (`0db3989`). Babbie's placement is implemented on branch
-`wm19-runtime-retirement` (`d1f7fee`) and pinned to `9795dae` (`c68a1fb`); `tests/run`
-reports 153 passed. All 14 installed revision directories and the command link match
-the retirement ownership predicate.
+**Gazette integrated, 2026-09-22.** GAZ-6 was implemented by a `long_running`
+worker:
+- a direct launcher for the stage agents;
+- a socket-free outcome check;
+- liveness-first recovery.
 
-**Next action:** independent reviews of the Gazette and Babbie contributions are
-running; then integrate each, then run Task 6. WM-13 and WM-14 remain deferred.
+Its agent-facing text was authored by astra (`0db3989`). Independent review
+required four repairs, and a re-review accepted them. Gazette patch
+`4e252852e886a8ecf866884cd5d16ac0a24e9162` (`0053e86..a927bdf`, which includes
+the GAZ-4 record patch `0acba4f`) is accepted and merged. The integration check
+ran first: 148 tests passed. Gazette `main` is
+`a927bdff009fae2e9763f723a59c39e6086b7df9`, and the WeForge seed serves it over
+HTTPS.
+
+**Decision, 2026-09-22 (caller): delete obsolete state plainly.** Babbie's
+retirement had grown an ownership predicate, proof markers and rename-based
+recovery over three review rounds, all driven by a "never delete unproven state"
+premise. The caller rejected that premise: these paths are the recipe's own
+obsolete runtime, so `host method` now deletes the `weforge-run` link and the
+`.local/share/weforge-method` tree outright. Babbie's unpublished history was
+reshaped to one commit, `4e92da4`, which also pins Method `9795dae`; `tests/run`
+reports 150 passed. The plan's Task 5 and the delivery procedure were revised to
+match.
+
+**Next action:** Babbie's independent review is running; then integrate Babbie
+and run Task 6. WM-13 and WM-14 remain deferred.
 
 ## Long-running coordinator routing — 2026-09-21
 

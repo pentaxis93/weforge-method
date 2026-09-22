@@ -12,9 +12,9 @@ reinstalling unchanged skill definitions. Unit plans and review notes are subord
 
 ## Orchestration simplification — 2026-09-21
 
-**Stage: WM-19 implementation in progress (Task 0 done 2026-09-22); independently assessed
-[implementation plan](plans/WM-19.md); Method source, integration and delivery
-not started.**
+**Stage: WM-19 implementation in progress. Method Tasks 0–3 are done and
+qualified from source ([plan](plans/WM-19.md)); Gazette and Babbie are in
+progress; integration and delivery have not started.**
 The caller challenged the need for WeForge Run's supervision, exclusion,
 operational records and receipt protocols. The agreed direction is a single
 `orchestrate UNIT` instruction coordinating in the invoking session through
@@ -56,7 +56,7 @@ checkpoint does not start implementation or delivery.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Implementing: Task 0 done (superseded branches dropped, GAZ-4 record patch opened); Method Tasks 1–3 next | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure to revise](delivery.md) |
+| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Implementing: Tasks 0–3 done on `run-questions` (source qualified from both harnesses); Gazette and Babbie in progress; nothing integrated | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure to revise](delivery.md) |
 
 ### Selected unit WM-19 — coordinated runtime removal
 
@@ -167,9 +167,30 @@ GAZ-6 works in `.orca-worktrees/weforge-gazette/gaz-6` on branch `gaz-6` from th
 patch head `3ea2271`. `discover` reports no registered run on the retained
 Method checkouts.
 
-**Next action:** Method Tasks 1–3 of the [plan](plans/WM-19.md) on branch
-`run-questions`; delivery waits for the joint gate in Task 6. WM-13 and WM-14
-remain deferred.
+**Decisions, 2026-09-22 (caller, during `/orchestrate WM-19`).** Authority
+extends through verified shipping: converge each repository's contribution and
+run the Task 6 cutover on the host. The operator directive recorded in Gazette
+(2026-09-21, skill authoring on the astra `gpt-6-astra` route) also covers
+Method's skills. Method skill prose was therefore revised by astra (`231b0a2`,
+`1829451`) after the coordinator's drafts.
+
+**Method implementation, 2026-09-22.** Tasks 1–2 are implemented on
+`run-questions`: in-session orchestrate, `routing.toml` inside the skill, the
+delegation and durable-state references, the runtime and Run skill removed, and
+checks guarding retirement (`4e0e42e`). After the first fresh-session shipping
+trial, an independent representative-path assessment (Codex `gpt-5.6-sol`,
+`general`/high) returned five findings; they and a Codex worktree-consent stop
+were repaired (`25bf21b`). Task 3's fresh-session trials from both harnesses
+covered shipping, the earlier endpoint, a decision, an added tier, `long_running`
+with the Claude CLI launch, native subagents and an unavailable model:
+[source qualification](evidence/WM-19-source-qualification.md). Method's package
+check passes. Nothing is integrated or delivered.
+
+**Next action:** converge Method's contribution (independent review, Radicle
+patch, merge). In parallel, GAZ-6 (Task 4) and Babbie (Task 5) are being
+implemented in `.orca-worktrees/weforge-gazette/gaz-6` and
+`.orca-worktrees/pentaxis93-babbie-ops/wm19`. Task 6 runs after all three
+integrate. WM-13 and WM-14 remain deferred.
 
 ## Long-running coordinator routing — 2026-09-21
 

@@ -3,8 +3,8 @@
 Status: coordinated architecture and release boundary approved by the caller,
 2026-09-22; revised written design and selected scope recorded for planning.
 The [work record](../roadmap.md) owns the cross-repository cutover. Gazette's
-product-specific redesign and the detailed implementation plan remain unfinished.
-Current installed behavior remains unchanged.
+product-specific redesign is recorded as GAZ-6. WM-19 implements this design;
+the [roadmap](../roadmap.md) records its implementation and delivery state.
 
 ## Purpose
 

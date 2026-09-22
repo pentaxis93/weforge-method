@@ -12,9 +12,10 @@ reinstalling unchanged skill definitions. Unit plans and review notes are subord
 
 ## Orchestration simplification — 2026-09-21
 
-**Stage: WM-19 implementation in progress. Method Tasks 0–3 are done and
-qualified from source ([plan](plans/WM-19.md)); Gazette and Babbie are in
-progress; integration and delivery have not started.**
+**Stage: WM-19 implementation in progress. Method Tasks 0–3 are done, with
+source trials from both harnesses ([plan](plans/WM-19.md)); the trial without the
+runtime installation tree moved to Task 6 step 4. Gazette and Babbie are
+implemented on branches; integration and delivery have not started.**
 The caller challenged the need for WeForge Run's supervision, exclusion,
 operational records and receipt protocols. The agreed direction is a single
 `orchestrate UNIT` instruction coordinating in the invoking session through
@@ -56,7 +57,7 @@ checkpoint does not start implementation or delivery.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Implementing: Tasks 0–3 done on `run-questions` (source qualified from both harnesses); Gazette and Babbie in progress; nothing integrated | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure to revise](delivery.md) |
+| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Implementing: Method Tasks 0–3 done on `run-questions` (source trials from both harnesses; installation-absence trial moved to Task 6.4); Gazette and Babbie implemented; nothing integrated | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure](delivery.md) |
 
 ### Selected unit WM-19 — coordinated runtime removal
 

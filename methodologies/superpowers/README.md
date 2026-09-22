@@ -182,8 +182,9 @@ holds shared selection guidance and any number of described tiers, each naming a
 harness, a model and an optional fixed effort, plus each harness's command
 launch prefix. The initial tiers are `mechanical`, `focused`, `general`,
 `advanced` and `long_running`. The coordinator selects the tier by the judgment
-the prepared assignment requires and chooses effort (`low`, `medium`, `high` or
-`xhigh`) independently: start substantive work at `general`, justify lower
+the prepared assignment requires. It uses the tier's fixed effort when one is set
+(`long_running` fixes `high`) and otherwise chooses effort (`low`, `medium`,
+`high` or `xhigh`) independently. Start substantive work at `general`, justify lower
 tiers, use `advanced` for design, planning, deeper reasoning or substantive prose
 authoring, and keep review at `general` or below. It launches a native subagent
 when that honors the exact selection, otherwise the configured command, whose
@@ -192,8 +193,9 @@ An unavailable model or setting is reported, never substituted.
 
 To change a model or add a tier, edit `routing.toml` and commit it; the file is
 placed with the skill, so every installation carries the same configuration.
-Skills never name a model. `long_running` is a choice for delegated work and
-never changes the invoking session's model.
+Model assignments live only in that file; practice skills never name a model.
+`long_running` is a choice for delegated work and never changes the invoking
+session's model.
 
 Shared [work preparation](skills/weforge-superpowers/references/preparation.md)
 lets a coordinator delegate ready assignments with ordinary local discretion,

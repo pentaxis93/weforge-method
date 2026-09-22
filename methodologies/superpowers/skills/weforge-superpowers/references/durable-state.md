@@ -2,9 +2,8 @@
 
 Each coordinated body of work has exactly one discoverable, Git-tracked
 authoritative record, found through the project instructions. Unit plans,
-evidence files and review notes are subordinate and linked from it. Work state
-is kept with ordinary edits and commits; no generated block, invocation
-identity, checkpoint phase or receipt is required.
+evidence files and review notes are subordinate and linked from it. Keep work
+state through ordinary record edits and commits.
 
 ## What the record holds
 
@@ -30,7 +29,8 @@ diffs and the state of known worktrees. Reconcile recorded claims with actual
 source, commits, review, checks, integration and delivery readback. A stale
 claim is corrected, not trusted. If the record or source changed since you read
 it, or another session is visibly working on the same files, do not overwrite
-that change: reconcile it or stop and report it. Concurrent contributions use
+that change: reconcile it or stop the affected work and report the conflict.
+Continue independent authorized work. Concurrent contributions use
 separate worktrees and meet through normal integration.
 
 After an interruption, recover from the record, source, commits, worktrees and
@@ -48,9 +48,9 @@ later work depends on, and separate valid coverage from later repairs it does
 not cover. Commit the record with the work it describes where practical.
 
 Keep planned, implemented, integrated and shipped distinct. A passing branch
-test or a local merge does not establish integration, and integration does not
-establish delivery. Mark a stage complete only on the evidence that stage
-requires.
+test or local merge alone does not establish verified integration, and
+integration does not establish delivery. Mark a stage complete only on the
+evidence that stage requires.
 
 ## Questions
 

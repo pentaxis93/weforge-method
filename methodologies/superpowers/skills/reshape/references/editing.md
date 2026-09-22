@@ -45,8 +45,8 @@ Documentation is part of the implementation. Add missing setup, examples,
 operating procedures, design rationale and qualification alongside the source
 whose use depends on them. Documentation should describe the resulting system,
 not the sequence of agents, tasks and review rounds that happened to produce it.
-For durable work state, reconcile current summary/table/plan and handoffs under
-the [durable state](../../weforge-superpowers/references/durable-state.md) reference.
+Reconcile the current summary, unit table, plan and handoffs under the
+[durable state](../../weforge-superpowers/references/durable-state.md) reference.
 Keep dated review ranges, provenance, findings, checks and qualification limits
 where later decisions depend on them; general rationale does not replace that
 evidence. Identify later uncovered repairs separately from retained coverage.
@@ -63,10 +63,11 @@ visible in the body may no longer be a [parsed Git trailer](https://git-scm.com/
 
 ## Complete source, checks and architecture together
 
-Earlier acceptance criteria and agent plans describe an intended route, not every
-property the finished system needs. Inspect consumers, adjacent configuration,
-deployment and recovery paths, including maintained files the original change did
-not touch. Repair omissions that belong to the selected outcome. Ask the user
+Preserve binding acceptance criteria while treating implementation plans as
+revisable choices. Neither excuses omissions within the selected outcome.
+Inspect consumers, adjacent configuration, deployment and recovery paths,
+including maintained files the original change did not touch. Repair omissions
+that belong to the selected outcome. Ask the user
 when the needed change alters their intent or expands the selected work.
 
 A workaround can be appropriate, or it can reveal a mistaken constraint. Trace
@@ -123,9 +124,9 @@ Distinguish deliberate polish from history-only reconstruction: record the
 content delta and polished tree's Git ID, then compare the reconstructed tree to
 that ID. Keep necessary comparison notes in existing session or review records;
 do not create a separate recovery archive. Inspect the old and new series and
-run checks at boundaries whose
-content or dependency order changed, plus the final head. A matching final tree
-cannot prove that an intermediate commit works or contains no obsolete record.
+run checks at boundaries whose content or dependency order changed, plus the
+final head. A matching final tree cannot prove that an intermediate commit works
+or contains no obsolete record.
 
 `git range-diff OLD_BASE..OLD_HEAD NEW_BASE..NEW_HEAD` helps inspect
 correspondence. It normally ignores merges; inspect them explicitly (or use

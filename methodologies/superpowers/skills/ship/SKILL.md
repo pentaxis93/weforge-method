@@ -13,8 +13,8 @@ carry forward; do not ask again for an already authorized delivery step.
 
 Claude uses `/ship <release or target>`; Codex uses `$ship <release or target>`.
 When composed under orchestrate, work within its assignment and endpoint and
-return the delivery result to the coordinator. Standalone ship keeps its
-release/target bounds. Record delivery under the policy's
+return the delivery result to the coordinator. Standalone ship keeps to its
+selected release and target. Record delivery under the policy's
 [durable state](../weforge-superpowers/references/durable-state.md) reference.
 
 ## Establish release and target
@@ -67,8 +67,8 @@ qualification; placing skills does not establish that they work where installed.
 
 Reconcile current summary, unit table and affected plan with the delivery evidence,
 retaining dated planning, implementation, integration and qualification history.
-End with the verified release/target, evidence and one exact next command: progress
-if the requested delivery is complete, scope for the next selected outcome, or the
-specific resume command and blocker if delivery remains unfinished.
+End with the release and target status, evidence and one exact next command:
+progress if the requested delivery is complete, scope for the next selected
+outcome, or the specific resume command and blocker if delivery remains unfinished.
 Under orchestrate, return this evidence and next action to the coordinator;
 do not start another release from a handoff.

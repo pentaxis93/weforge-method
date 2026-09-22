@@ -1,6 +1,7 @@
 # Solution assessment
 
-Shared criteria for substantive judgment of an approach or result. [Plan-work](../../plan-work/SKILL.md),
+These criteria guide substantive judgment of an approach or result.
+[Plan-work](../../plan-work/SKILL.md),
 [orchestrate](../../orchestrate/SKILL.md), [reshape](../../reshape/SKILL.md) and
 [converge](../../converge/SKILL.md) use these criteria; each keeps its own duties.
 Assessment is not a finishing operation: commissioning it during implementation
@@ -52,21 +53,22 @@ of this reference to read.
 
 Also commission judgment when a consequential assumption fails. These are
 obligations scaled to the work, not three launches per change: combine applicable
-boundaries for small focused or mechanical work and add assessment when evidence changes.
-The coordinator records which boundaries apply and why, and commissions them;
-their occurrence must not depend on a particular worker noticing a defect.
+boundaries for small focused or mechanical work and add assessment when evidence
+changes. The coordinator records which boundaries apply and why, and commissions
+them; their occurrence must not depend on a particular worker noticing a defect.
 Commissioning means another actor makes the judgment, delegated through the
 [delegation reference](routing.md). The coordinator's own inspection does not
 discharge these obligations, including judgment after a consequential assumption
 fails, even when it did not author or repair the result; it prepares the brief
 and acts on the findings.
 
-Classify each assessment mission from its own prepared brief: required judgment
-selects the tier and required depth selects effort independently. Checking a
+Classify each assessment assignment from its own prepared brief under the
+delegation reference, honoring fixed effort where configured. Checking a
 supplied contract and examining whether the framing itself is sound are
-different missions and can have different tiers. Assessment or reviewer status
-never supplies a privileged tier, model or effort, and no stronger-model review
-benefit is assumed. Acceptance of a result requires an assessor independent of
+different assignments and can have different tiers within the review ceiling.
+Assessment or reviewer status never supplies a privileged tier, model or effort,
+and no stronger-model review benefit is assumed. Acceptance of a result requires
+an assessor independent of
 its authorship and repairs;
 [converge's coverage rules](../../converge/SKILL.md#review-the-settled-contribution)
 govern reuse and renewal. Approach assessment during planning or implementation
@@ -83,5 +85,5 @@ Return findings in the worker's ordinary response or review record, each with:
 
 State retained complexity and its justification explicitly. A finding can become
 a prepared repair assignment; if the better structure remains uncertain, retain
-that judgment in a directly commissioned mission. Changes to accepted
+that judgment in a commissioned assessment. Changes to accepted
 outcomes or binding constraints return to the decision participant.

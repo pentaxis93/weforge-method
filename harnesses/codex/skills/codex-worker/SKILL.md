@@ -6,11 +6,11 @@ description: Use when a coordinator launches a Codex CLI worker that must read a
 # Codex Worker
 
 A noninteractive `codex exec` worker does not reliably receive an installed
-plugin skill through prompt-level invocation. This skill resolves such a skill
+plugin skill through prompt-level invocation. Resolve each required plugin skill
 from a `(plugin-id, skill)` pair, where the plugin ID has the form
-`NAME@MARKETPLACE`, into its absolute readable installed `SKILL.md`, so the
-coordinator can tell the worker to read it. Native subagents and interactive
-sessions invoke skills normally and do not need it.
+`NAME@MARKETPLACE`, to its absolute installed `SKILL.md` path so the coordinator
+can tell the worker to read it. Native subagents and interactive sessions invoke
+skills normally and do not need this workaround.
 
 ## Resolve required plugin skills
 
@@ -32,5 +32,6 @@ SKILL.md path and follow it: ABSOLUTE_PATH
 ```
 
 This is explicit filesystem loading, not plugin injection. Never copy or modify
-the installed plugin skill. The coordinator still owns the launch, described in
-the delegation reference, and the evaluation of the worker's result.
+the installed plugin skill. The coordinator launches the worker under the
+methodology's delegation reference and evaluates its result; this resolver only
+supplies skill paths.

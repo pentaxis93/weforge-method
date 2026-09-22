@@ -34,15 +34,14 @@ When composed under orchestrate or converge, work within that assignment and
 endpoint and return the prepared work. Standalone reshape retains its
 preparation boundary.
 
-Reuse the caller's established scope, state and evidence. Read the companion
-[orchestrate skill](../orchestrate/SKILL.md) for Superpowers composition and its
-[delegation reference](../weforge-superpowers/references/routing.md); do
-not restart completed design or planning. Delegate composed upstream practices
-through it, selecting each prepared assignment's required judgment and effort
-independently without a separate model choice. Reshape, repair and review roles imply no tier. Work
-directly when delegation is unnecessary, and preserve
-the caller's permission authority. For substantive edits, use Superpowers testing,
-debugging and review practices. Read
+Reuse the caller's established scope, state and evidence. Use the policy's
+Superpowers entry point without restarting completed design or planning.
+Follow the [delegation reference](../weforge-superpowers/references/routing.md)
+for every delegated assignment: select by required judgment, use fixed effort
+where configured and choose effort independently otherwise. Reshape, repair and
+review roles imply no tier. Work directly when delegation is unnecessary, within
+the caller's authority and permissions. For substantive edits, use Superpowers
+testing, debugging and review practices. Read
 [editing guidance and examples](references/editing.md) when deciding where
 information belongs or reconstructing history.
 

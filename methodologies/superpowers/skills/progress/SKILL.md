@@ -12,10 +12,11 @@ or ship. Inspect Git with `GIT_OPTIONAL_LOCKS=0`. Do not run tests or other chec
 that create files, even outside the repository; suppressing bytecode does not
 make them read-only.
 
-Inspect enough source/Git/review/delivery evidence to distinguish recorded status
-from observed facts, including the current summary, unit table and subordinate
-plan. Report stale or conflicting claims and later uncovered repairs separately
-from dated review/check coverage and qualification limits; do not repair them.
+Inspect enough source, Git, review and delivery evidence to distinguish recorded
+status from observed facts, including the current summary, unit table and
+subordinate plan. Report stale or conflicting claims and repairs not covered by
+earlier reviews separately from valid review and check coverage and qualification
+limits; do not repair them.
 If no authoritative record exists, report that and point to scope.
 Do not invent completion from a plan checkbox, passing branch test or absent diff.
 
@@ -36,8 +37,9 @@ Interpret the record under the policy's
 If evidence verifies the requested endpoint, report completion; the next status
 command is `/progress` or `$progress`. Otherwise the next command is usually
 `/orchestrate <id>` in Claude or `$orchestrate <id>` in Codex, which continues
-from the first unfinished stage. When the caller works stage by stage, name the
-first unfinished direct practice instead: `/scope`, `/plan-work <id>`,
+from the first unfinished stage. Include any earlier endpoint in the accompanying
+request so the shipping default does not widen it. When the caller works stage
+by stage, name the first unfinished direct practice instead: `/scope`, `/plan-work <id>`,
 `/converge <id>` or `/ship <established-target>` in Claude; use `$` in place of
 `/` in Codex. If a decision or prerequisite blocks that command, name it
 explicitly. Do not invent a release target.

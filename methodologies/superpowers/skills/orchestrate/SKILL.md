@@ -13,10 +13,10 @@ accepted intent, valid plans, decisions and evidence.
 `/orchestrate <unit-id>` (Claude) or `$orchestrate <unit-id>` (Codex) carries the
 selected unit through verified shipping unless the request states an earlier
 endpoint in prose, such as "verified implementation, no publication". The session
-receiving the instruction is the coordinator; the caller chose its model. It
-coordinates in this session: no separately launched coordinator, supervisor,
-detached continuation or automatic restart exists. Bare orchestrate keeps the
-supplied request's scope; ambiguity never grants objective-wide authority.
+receiving the instruction is the coordinator; the caller chose its model.
+Coordination stays in that session, with no detached continuation or automatic
+restart. Bare orchestrate keeps the supplied request's scope; ambiguity never
+grants objective-wide authority.
 
 ## Coordinate to the endpoint
 
@@ -34,7 +34,8 @@ supplied request's scope; ambiguity never grants objective-wide authority.
    [ship](../ship/SKILL.md) for delivery. Combine practices for a small settled
    change. Available future units do not widen the selection.
 3. **Perform or delegate** the practice, then assess its result against the
-   assignment yourself. Record consequential decisions, changes and evidence in
+   assignment. Your inspection does not replace commissioned assessment or
+   independent review. Record consequential decisions, changes and evidence in
    the record and commits as they happen.
 4. **Continue** to the next practice. A completed practice or an ordinary worker
    return is a reason to assess and continue, not a reason to stop.
@@ -79,14 +80,10 @@ fails, and route specific findings as repairs. Respond to gaps, failed
 assumptions and changed intent as preparation's failure table directs. Validate
 changed behavior and concrete risks using the policy's proportionality rules.
 A worker's completion report is input to your verification of the assignment.
-Finish necessary authorized local repairs, checks, documentation and commits,
-then continue into converge for independent review and integration.
-
-**REQUIRED SUB-SKILL:** Use superpowers:using-superpowers, including its
-platform adaptation. Let the applicable upstream skills determine the workflow
-under this policy. If Superpowers is unavailable, report the missing dependency
-and its installation instructions for the actual harness; do not substitute a
-local methodology.
+Finish necessary authorized local repairs, checks, documentation and commits.
+Use converge for independent review and, when within the requested endpoint,
+integration. An earlier endpoint limits actions, not the review and verification
+needed to establish that endpoint.
 
 ## Own architectural feedback
 
@@ -117,14 +114,16 @@ design choices and invite evidence that challenges the latter.
 
 Delegate through the [delegation reference](../weforge-superpowers/references/routing.md):
 read [`routing.toml`](routing.toml) beside this skill, classify each prepared
-assignment by its required judgment, choose effort separately, record both
-rationales, and launch a native subagent or the configured command. Carry
+assignment by its required judgment, use its fixed effort or choose effort
+separately, and record both rationales. Use a native subagent only if it honors
+the exact harness, model and effort; otherwise use the configured command. Carry
 Superpowers' role, task sizing, context, review and escalation guidance in the
 brief, with absolute paths for required skills and context. Work directly where
 no delegation is needed; an assessment boundary always needs another actor.
 
 The environment may already provide an isolated worktree; let Superpowers detect
 it. Otherwise create a branch or project-local worktree yourself; the
-orchestrate request authorizes that setup. Consult project instructions for host access and operational limits. Use the
-companion [reshape skill](../reshape/SKILL.md) when selected work needs to
-become a complete, coherent expression of its purpose; converge composes it.
+orchestrate request authorizes that setup. Consult project instructions for host
+access and operational limits. Use the companion [reshape skill](../reshape/SKILL.md)
+when selected work needs to become a complete, coherent expression of its purpose;
+converge composes it.

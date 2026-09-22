@@ -29,14 +29,15 @@ bounds. Record selection under the policy's
    current stage, blockers and supporting links. Future work needs only enough
    detail to understand purpose and ordering; mark it as needing decomposition
    where appropriate. No detailed plans for all future units.
-4. Select one implementation from the request, dependencies and authority. Record
-   its consumer, what they can do when it is complete, and a concrete demonstration
+4. Select one implementation unit from the request, dependencies and authority.
+   Record its consumer, what they can do when it is complete, and a concrete demonstration
    distinguishing a usable result from unused groundwork, with requirements,
    exclusions and acceptance conditions. Apply
    [plan-work's planning-feedback rule](../plan-work/SKILL.md) for revisions during
    planning; retain stable IDs, rationale and valid evidence. Save a specific
-   decision only for unsettled intent or authority. A small settled change can use
-   one short entry with an inline plan; no compulsory separate design document.
+   decision only for unsettled intent, a binding constraint or authority. A small
+   settled change can use one short entry with an inline plan; no compulsory
+   separate design document.
 5. Record selection and next action: resolve a blocking decision or plan the unit
    (Claude `/plan-work <unit-id>`, Codex `$plan-work <unit-id>`).
    Scope itself does not start implementation.

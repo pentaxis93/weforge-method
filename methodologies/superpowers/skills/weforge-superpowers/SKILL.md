@@ -8,9 +8,12 @@ description: Use when a project selects the WeForge Superpowers integration, bef
 Project instructions select this integration and require this policy before
 upstream methodology skills. Apply these project-selected adaptations when
 upstream prescriptions differ. Procedure stays in each stage's owning skill.
-Load policy → selected practice → applicable independently installed upstream
-practices through the harness's skill mechanism; an injected `using-superpowers`
-satisfies that entry point.
+Load this policy, the selected practice and applicable independently installed
+upstream practices through the harness's skill mechanism. Use
+`superpowers:using-superpowers`, including its platform adaptation; an injected
+copy satisfies that entry point. If Superpowers is unavailable, report the
+missing dependency and installation instructions for the actual harness; do not
+substitute a local methodology.
 
 Caller, decision participant, coordinator, reviewer and worker are roles; humans,
 agents or programs may supply them. Apply this interpretation to upstream
@@ -44,24 +47,21 @@ names the next action without widening authority. Converge retains its
 review/repair lifecycle.
 
 Every practice that delegates follows the shared
-[delegation reference](references/routing.md) and its configuration file,
-`routing.toml` beside the orchestrate skill. Classify the actual prepared
-assignment by required judgment: start substantive work at `general`; use
-`mechanical` only for direct, checkable execution and `focused` for routine
-contextual work or localized review; use `advanced` for design, most planning,
-deeper reasoning and substantive prose authoring/editing; `long_running` suits
-delegated work needing sustained large-context effort. Review never exceeds
-`general`. Choose effort separately and record both rationales. A detailed plan
-or brief alone is not evidence that work is mechanical; ambiguous lower-tier
-choices stay at `general`. Method skills state purpose without embedding tiers,
-model choices or launch commands; roles such as planner, implementer or assessor
-have no default tier.
+[delegation reference](references/routing.md). Its single configuration is
+`routing.toml` beside the orchestrate skill. Classify the prepared assignment by
+required judgment: start substantive work at `general`; review never exceeds
+`general`. A detailed plan or brief alone does not justify a lower tier.
+`long_running` applies only to delegated work, never to the invoking session.
+Use the tier's fixed effort when present; otherwise choose effort separately.
+Record the selection and rationale. Keep tier descriptions, model assignments
+and launch commands in the shared configuration, not individual practices;
+roles such as planner, implementer or assessor have no default tier.
 
 The coordinator may work directly when no delegation is needed, but not in place
 of a commissioned [assessment](references/assessment.md) boundary. Delegation
-never widens authority. An unavailable model, tier or harness is reported, never
-substituted. A delegated worker works under its caller's assignment and does not
-coordinate further stages itself.
+never widens authority. An unavailable tier, harness, model or effort is reported,
+never substituted. A delegated worker works within its caller's assignment and
+does not coordinate further stages itself.
 
 ## 2. Selected scope
 

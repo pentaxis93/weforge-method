@@ -6,14 +6,13 @@ description: Use when the caller invokes converge, optionally naming a Radicle p
 # Converge
 
 Carry the selected contribution through preparation, substantive review,
-publication and verified integration unless the current supplied request sets an
-earlier endpoint. A bare direct caller invocation is itself a supplied request
-setting this contribution's endpoint to verified integration, including merging
-and cleanup of safely integrated, owned work; record that endpoint change and its
-source. Composed under orchestrate or loaded under a narrower request, converge
-keeps that request's endpoint; practice selection does not widen authority. Authority
-persists across interruptions; do not ask again at publication or present a
-finishing menu. Save a question for the decision participant only when the supplied
+publication and verified integration unless the request sets an earlier endpoint.
+A direct invocation authorizes integration and cleanup of safely integrated,
+owned work; record the endpoint and its source. When composed under orchestrate,
+return the result to its coordinator. Keep any narrower request's endpoint;
+practice selection does not widen authority. Authority persists across
+interruptions; do not ask again at publication or present a finishing menu.
+Save a question for the decision participant only when the supplied
 context and local state cannot settle a required decision. Claude uses `/converge`;
 Codex uses `$converge`.
 
@@ -38,21 +37,19 @@ Keep implementation, integration and delivery distinct: merge is not shipment.
 Record blockers on failure, preserving recoverable work. Next command is scope
 for a subsequent unit or ship with a known target for an authorized ready release;
 converge itself grants no deployment authority, though the orchestrate request it
-serves may. Preserve the record and supporting
-plans across finishing and cleanup; session review notes supplement this record.
+serves may. Preserve the record and supporting plans across finishing and cleanup;
+session review notes supplement this record.
 
 Under orchestrate, return the integration evidence and next action to the
 coordinator; do not expand the assignment.
 
 ## Coordination
 
-Use the project-selected Superpowers integration and available harness. Read the
-companion [orchestrate skill](../orchestrate/SKILL.md) for its required Superpowers
-entry point. Delegate repairs and independent review through the
-[delegation reference](../weforge-superpowers/references/routing.md): select a
-tier by each prepared assignment's required judgment and choose effort
-independently. Repair and reviewer roles imply no
-tier or model; independent acceptance remains mandatory. Composed upstream
+Use the policy's Superpowers entry point. Delegate repairs and independent review
+through the [delegation reference](../weforge-superpowers/references/routing.md): select a
+tier by each prepared assignment's required judgment, use fixed effort where
+configured and choose effort independently otherwise. Repair and reviewer roles
+imply no tier or model; independent acceptance remains mandatory. Composed upstream
 practices use the same path. The invoking model coordinates and may work directly
 when delegation is unnecessary; supplied authority and permissions remain
 controlling.
@@ -82,7 +79,6 @@ integration choice, review timing and cleanup boundaries for those practices.
    session's existing notes: scope, target SHA, patch/revision IDs, reviewed
    base/head, verdict and findings, checks, and owned worktrees. Reconcile it
    with actual state after interruption; missing evidence is unfinished work.
-   No daemon, polling service or separate lifecycle framework is needed.
 3. Invoke the companion [reshape skill](../reshape/SKILL.md), passing the
    established purpose, consumers, constraints, selected work, complete range,
    target SHA, ownership, uncommitted state, publication boundary and existing
@@ -111,12 +107,13 @@ uncovered against its requirements and the shared
 [assessment criteria and findings](../weforge-superpowers/references/assessment.md),
 including challenges to unnecessary implementation machinery and verification.
 Assessments commissioned earlier inform this review but do not cover later
-changes or replace independent acceptance. Explicitly consider a materially simpler sufficient approach before
-commissioning further implementation or checks, even when proposed work fits scope.
+changes or replace independent acceptance. Explicitly consider a materially
+simpler sufficient approach before commissioning further implementation or checks,
+even when proposed work fits scope.
 Use the existing review brief and findings to justify retained complexity; add no
 stage or artifact for this judgment.
 
-Verify findings before acting. Apply justified repairs using the adapter, rerun
+Verify findings before acting. Apply justified repairs under this policy, rerun
 covering checks, and explain disagreements with evidence. If repairs materially
 change the contribution, classify the delta again and review uncovered substance
 **and its interactions**, retaining applicable coverage for unchanged parts. Review

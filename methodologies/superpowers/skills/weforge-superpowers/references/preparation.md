@@ -1,11 +1,10 @@
 # Work preparation
 
-Shared practice for turning a settled outcome into assignments a delegated
-worker can execute with the judgment the remaining choices require.
-[Plan-work](../../plan-work/SKILL.md) and
-[orchestrate](../../orchestrate/SKILL.md) compose it; it is not a command,
-stage or mandatory per-task launch. Preparation reduces uncertainty; it does not
-settle consequential design or prewrite the implementation.
+Prepare a settled outcome for delegation by assembling context and identifying
+the choices that remain for the worker. [Plan-work](../../plan-work/SKILL.md) and
+[orchestrate](../../orchestrate/SKILL.md) compose this practice; it is not a
+command, stage or mandatory per-task launch. Preparation reduces uncertainty;
+it does not settle consequential design or prewrite the implementation.
 
 ## Decide whether to prepare
 
@@ -14,8 +13,8 @@ delegation, and the remaining work is mainly ordinary local choices.
 
 - **Already ready:** a small, directly checkable mechanical change or focused
   localized task whose brief and source references already meet the conditions
-  below. Reuse them and delegate directly; a settled substantive plan remains
-  `general` unless its remaining judgment truly fits a lower tier.
+  below. Reuse them and delegate directly; a settled plan alone does not reduce
+  the judgment needed to implement it.
 - **Direct implementation with unresolved judgment:** novel or tightly coupled
   work where preparation would cost more than implementation, or where the
   approach is still being discovered. Record the reason; independent acceptance
@@ -48,8 +47,8 @@ An assignment is ready when its brief carries:
 These are information requirements, not a schema or new file. Keep them in the
 existing plan, record or worker brief; link maintained detail rather than
 copying it. Give the worker absolute paths for this reference and applicable
-skills. The guide directs exploration
-without restricting repository access beyond supplied permissions.
+skills. The guide directs exploration without restricting repository access
+beyond supplied permissions.
 
 A coordinator checks that the information is present and current. A completed
 brief establishes neither the soundness of its approach nor readiness of work
@@ -62,7 +61,7 @@ consumers, conventions, checks and conflicting patterns. Discovery returns
 observations with source locations, labeled inferences and unresolved contracts.
 It does not settle conflicts silently or edit source. Whoever consumes the
 resulting map must inspect the critical evidence its decision needs; discovery
-does not prescribe that mission's tier, effort or model.
+does not determine the next assignment's tier, effort or model.
 
 ## Results and failures
 
@@ -80,10 +79,10 @@ coordinator responds by the kind of result:
 Distinguish missing context, a flawed approach and insufficient worker capability.
 Avoid blind retry and wholesale takeover of settled work.
 
-Preparation changes the delegation choice when it changes the work that needs judgment.
-Classify the resulting brief afresh by required judgment and choose effort
-separately. Do not carry an implementer, discoverer or preparer default tier into
-the new mission; retain the rationale when a boundary remains ambiguous.
+Reassess delegation when preparation changes the judgment still needed. Follow
+the [delegation reference](routing.md) for the resulting brief, including fixed
+or independently selected effort. Worker roles supply no default tier; retain
+the rationale when a tier choice remains ambiguous.
 
 Record durable decisions, rationale and conditions for reconsideration in the
 owning record or plan so later assignments and fresh contexts reuse them without

@@ -2,14 +2,18 @@
 
 This is the single authoritative record for this coordinated body of work.
 Its owner is `weforge-method` (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`),
-`main:docs/roadmap.md`. It owns the participating methodology and Babbie changes.
+`main:docs/roadmap.md`. It owns the participating methodology and Babbie changes,
+and the coordinated WM-19 release including Gazette's runtime dependency removal.
+Gazette retains ownership of its product-specific design and records, linked to
+this release rather than duplicating its cutover state.
 A consumer's vendored record is a snapshot at its source pin; consult the owner's
 current main for current state. Receipt-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
 ## Orchestration simplification — 2026-09-21
 
-**Stage: brainstorming design written for review; implementation not started.**
+**Stage: WM-19 selected after caller approval of the coordinated architecture and
+release boundary on 2026-09-22; detailed planning and implementation not started.**
 The caller challenged the need for WeForge Run's supervision, exclusion,
 operational records and receipt protocols. The agreed direction is a single
 `orchestrate UNIT` instruction coordinating in the invoking session through
@@ -39,11 +43,77 @@ consumer transition before retiring a still-needed installed dependency.
 Gazette's editorial workflow is not assigned to the development orchestrate skill;
 no Gazette source or record was changed and no deployed state was verified.
 
-**Next action:** continue design review with the Gazette boundary unresolved;
-scope must account for that dependency when sequencing the replacement, then
-plan-work details implementation. Gazette changes remain a separate assignment.
-WM-13 and WM-14 remain separately deferred. The historical Current advance and
-delivery evidence below are preserved.
+**Decision, 2026-09-22.** The caller rejected temporarily retaining Run for
+Gazette and approved one coordinated Method–Gazette–Babbie cutover. Method returns
+to a repository containing exactly one methodology, Superpowers, operating
+without Run. Its design supplies Gazette's reference; Gazette's redesign may
+start once Method's design lands. Source contributions can integrate separately,
+but delivery waits for all three participants. This supersedes the earlier
+separate-assignment boundary above. No compatibility executable remains after
+cutover. The request authorizes coordinated design and planning; this scope
+checkpoint does not start implementation or delivery.
+
+| ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
+|---|---|---|---|---|
+| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Selected; detailed design/planning remains, no unresolved decision on the coordinated boundary | [Design](designs/orchestration-without-runtime.md); selected scope below; [delivery procedure to revise](delivery.md) |
+
+### Selected unit WM-19 — coordinated runtime removal
+
+**Consumer and demonstration.** From the installed replacement, a Codex and a
+Claude caller each carry a representative development unit through verified
+fixture shipping using in-session orchestration. Gazette completes its finite
+editorial workflow through direct agents, preserves independent challenge and
+publishes only its selected article with readback. Both work after removal of
+the Run executable and payloads, including old pinned installations. These
+coupled changes form one release unit; a routing file or source-only Method
+rewrite does not establish the useful delivered result.
+
+**Requirements.** Retain the design's editable delegation configuration and
+operator edits, ordinary harness permissions, explicit earlier endpoints,
+honest verification and independent review. Remove Run's executable, skill,
+runtime modules and obligations throughout maintained skills, packaging and
+consumer interfaces. Preserve historical evidence without keeping a runnable
+compatibility installation. Gazette's direct editorial coordination must retain
+evidence, challenge, disposition and publication guarantees while eliminating
+control-socket and Run-receipt dependencies.
+
+**Ownership and sequencing.** Method owns this release. Gazette participant
+`rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`, `docs/roadmap.md`, owns its editorial
+design and GAZ-1 reconciliation. Babbie participant `pentaxis93-babbie-ops`
+owns packaging, pins and host placement under the established delivery procedure.
+The plan will link exact participating worktrees, plans and revisions. Complete
+Method's reference design, then Gazette's corresponding design, implement and
+accept the contributions, and deliver only after the joint release gate passes.
+Do not split out a temporary runtime-retaining release. Existing GAZ-1 identity,
+publication and qualification dependencies must be reconciled against actual
+state before claiming its demonstration is feasible.
+
+**Acceptance.** Method's maintained package checks, Gazette's maintained checks
+and Babbie's `tests/run` pass for the accepted revisions. Behavioral trials cover
+both development harnesses, configurable delegation and unavailable selection,
+an earlier endpoint and a real decision, plus Gazette's valid and adverse
+editorial results. Delivery inventories and settles actual unfinished runtime
+work, preserves evidence and operator edits, verifies the new workflows and
+confirms absence of the old executable, payloads and active dependencies.
+Specify ordered cutover and recovery for partial failure; cross-repository
+integration is not an atomic host update. Retire obsolete runtime-only tests.
+
+**Exclusions.** No compatibility runtime, replacement shared execution platform,
+automatic detached continuation, unrelated Gazette newspaper expansion, WM-13
+reporting or WM-14 provider expansion. Source integration alone is not delivery.
+
+**Scope checkpoint, 2026-09-22.** Method started clean at `9f91ee2`; the prior
+WM-18 Current advance is returned/fulfilled and remains preserved. Gazette was
+inspected read-only at `bfa9a36`: its pinned command, socket bridge and receipt
+checks confirm the dependency. Its record contains stale summary statements
+alongside later publication evidence; planning must reconcile them, not infer
+deployed status. Babbie's source declares manifest-based runtime placement.
+No known conflicting writer was observed. Only this design and scope are changed;
+no consumer source or installed state is changed or freshly qualified.
+
+**Next action:** `$plan-work WM-19` (Claude `/plan-work WM-19`) to prepare the
+coordinated workplan, completing Gazette's detailed redesign within the approved
+boundary and reconciling participating records. WM-13 and WM-14 remain deferred.
 
 ## Long-running coordinator routing — 2026-09-21
 

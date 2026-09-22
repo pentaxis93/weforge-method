@@ -1,11 +1,18 @@
 # Orchestration in the invoking session
 
-Status: written design for review, 2026-09-21. The caller agreed the direction
-below during brainstorming; this document has not yet received written-design
-approval. The [work record](../roadmap.md) owns the checkpoint. Current installed
-behavior remains unchanged.
+Status: coordinated architecture and release boundary approved by the caller,
+2026-09-22; revised written design and selected scope recorded for planning.
+The [work record](../roadmap.md) owns the cross-repository cutover. Gazette's
+product-specific redesign and the detailed implementation plan remain unfinished.
+Current installed behavior remains unchanged.
 
 ## Purpose
+
+WeForge Method contains exactly one methodology, Superpowers. The redesigned
+methodology replaces WeForge Run completely, including its executable and runtime
+layer. Method supplies the reference design for Gazette's corresponding redesign.
+Method, Gazette and Babbie are planned together and delivered in one coordinated
+cutover; no compatibility runtime remains available for Gazette afterward.
 
 `orchestrate UNIT` carries a selected unit through verified shipping unless the
 caller specifies an earlier endpoint. The session receiving the instruction is
@@ -140,9 +147,10 @@ replace the runtime with systemd, a database or a workflow engine.
 
 ## Gazette and other consumers
 
-The caller identified Gazette's boundary as requiring reconsideration, with other
-boundaries to examine later. The orchestration decisions above settle the desired
-development workflow; they do not settle Gazette's product execution model.
+The caller approved including Gazette's dependency removal in the same coordinated
+cutover. Develop Method's design first, then use it as the reference for Gazette's
+editorial coordination. Gazette owns its product behavior and editorial records;
+Method owns the shared release record and links the participating changes.
 
 Read-only inspection of the rebuilt Gazette repository
 `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW` at `bfa9a36` found a direct dependency, not
@@ -161,12 +169,40 @@ does not establish that its current machinery is necessary. Nor does replacing
 development orchestration imply that Gazette should call a software-development
 skill whose default endpoint is shipping a unit.
 
-Record the Gazette replacement and transition in its owning work record before
-retiring an installed dependency it still needs. Sequence the changes so the
-development simplification can proceed without silently breaking the newspaper
-or keeping a generic runtime solely to satisfy its existing interface. Gazette
-implementation changes remain a separate assignment. Assess additional consumers
-when identified; unspecified future needs do not justify a new shared framework.
+Gazette directly coordinates editorial agents and validates saved editorial
+results. Its replacement must preserve source evidence, independent challenge,
+editorial disposition of the exact article and publication readback. Agent exit
+alone cannot establish editorial acceptance. Plan the smallest sufficient direct
+invocation and result validation against Gazette's actual source; do not recreate
+Run's supervisor, control socket or receipt protocol inside Gazette. Its detailed
+design must reconcile the existing GAZ-1 contract in Gazette's owning record,
+linking back to this release without duplicating release state.
+
+## One coordinated cutover
+
+The selected unit spans Method, Gazette and Babbie because its useful delivered
+result requires all three: development and editorial work operate successfully
+after the installed executable and runtime payloads are removed. Source work may
+be implemented, reviewed and integrated sequentially. Method's source/design can
+land first as the reference. Hold delivery until the accepted revisions of all
+three participants and their joint checks are ready.
+
+The implementation plan must inventory the actual installation and unfinished
+runtime work, identify exact retirement targets, and specify the cutover order
+and recovery on partial failure. Include old pinned executable paths as well as
+the PATH command; removing only a symlink would leave Gazette's dependency
+available. Preserve historical evidence in Git and retained non-executable
+artifacts. Preserve operator routing edits in the replacement configuration.
+Do not retain an executable compatibility installation or add another shared
+execution service. A coordinated procedure does not imply an atomic transaction
+across repositories or host operations.
+
+Babbie must install the redesigned skills and Gazette configuration and retire
+the old runtime through the same release procedure. Verify both workflows and
+the absence of the retired executable, payloads and active dependencies at the
+target. If target inspection discovers other consumers, resolve their transition
+within the release scope before cutover; do not silently leave them broken.
+Planning authorizes no deployment or deletion by itself.
 
 ## Demonstrate the useful behavior
 
@@ -186,9 +222,17 @@ also require Babbie's `tests/run` and the established delivery checks. Retire te
 whose sole purpose is preserving removed machinery instead of rebuilding that
 machinery to keep those tests passing.
 
+Exercise Gazette's finite editorial cycle through direct agent launches, including
+an adverse result that is rejected or held, and publication of only the selected
+article revision with target readback. Reconcile this coverage with GAZ-1's
+existing acceptance conditions; retain any remaining first-story qualification
+limits explicitly. Run Gazette's maintained checks and Babbie's placement checks
+before the joint cutover, then repeat the affected installed demonstrations.
+
 ## Next step
 
-Review this written design with the Gazette boundary explicitly unresolved.
-Scope must account for that consumer dependency when selecting the replacement
-unit and sequencing retirement; plan-work then prepares implementation. This
-brainstorming assignment does not implement, install or publish the replacement.
+Plan WM-19 across Method, Gazette and Babbie. Complete Gazette's product-specific
+redesign using this reference, reconcile its existing contract, and detail the
+implementation, verification and joint cutover in linked subordinate plans.
+The caller has approved the coordinated boundary; routine planning does not
+require asking for that decision again. Implementation remains a later stage.

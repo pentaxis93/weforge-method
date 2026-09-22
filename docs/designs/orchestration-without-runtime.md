@@ -58,8 +58,12 @@ use worktrees, with conflicting changes resolved through normal integration.
 
 Use `routing.toml` alongside the orchestrate `SKILL.md`. Other delegating practices
 read the same file rather than keeping their own model tables. This is one
-configuration source, with no project override hierarchy. Delivery must preserve
-operator edits; initial placement can supply the initial configuration.
+configuration source, with no project override hierarchy. *Amended 2026-09-22
+during planning:* the committed file inside the skill is the configuration and
+is placed with the skill; edits are Method commits, so there is no host-side
+copy or seed step. The file also carries each harness's launch command prefix,
+which always uses that harness's permission-bypass flag because delegated
+agents are never restricted on this host.
 
 The file contains an extensible set of named tiers. Each has a description,
 harness and model, with an optional fixed effort. Without a fixed effort, the

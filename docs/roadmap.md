@@ -138,11 +138,14 @@ ID WM-19 belongs to this coordinated removal.
 **Assessment.** An independent approach assessment (Codex `gpt-5.6-sol`,
 `general`/`high`, through the installed dispatch interface) accepted the
 architecture with seven blocking repairs, now incorporated:
-[evidence](evidence/WM-19-plan-assessment.md). Revisable planning choices the
-caller may still redirect: one operator-owned installed routing file at
-`~/.config/weforge/routing.toml` seeded once by placement (instead of a copy in
-each harness's skill directory); permissions left with harness configuration
-and an explicit argv mapping for supplied restrictions. Planning validation:
+[evidence](evidence/WM-19-plan-assessment.md). **Decision, 2026-09-22 (caller,
+after the assessment):** `routing.toml` is committed inside the orchestrate
+skill and placed with it; edits are Method commits, with no host-side copy,
+seed step or local override for now. Delegated agents are never restricted:
+each harness's launch command in that file carries its permission-bypass flag.
+This removes the assessor's restriction-mapping and seed-preflight repairs; the
+design's configurable-delegation section carries a dated amendment. Planning
+validation:
 plan and evidence links resolve, the package check still passes, no source,
 consumer or installed state changed, and no run was started.
 

@@ -1,5 +1,9 @@
 # WM-18 coordinator routing qualification
 
+*Historical.* This account moved here from `runtime/checks/qualification.md`
+when WM-19 retired the Run runtime; the tests and code it cites are in Git
+history before that retirement.
+
 Source qualification covers config 5, explicit practice/route 4 and ordinary
 worker request/route 3 against config 4/5. The existing suite exercises both
 coordinator selectors, unrelated stages, a supervised ordinary worker under a
@@ -661,7 +665,7 @@ cross-reference.
 
 Every brief, caller rationale, configuration byte sequence, resolved route,
 launch record, observation record and full digest is retained in
-[evidence/wm15](evidence/wm15/README.md), whose listed digests are verifiable
+[evidence/wm15](wm15/README.md), whose listed digests are verifiable
 with `sha256sum -c`.
 
 ## Limitations

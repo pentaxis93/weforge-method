@@ -65,6 +65,11 @@ the change replaced.
 SHA-256 of the reference the callers read, and of every retained file. This
 README is excluded because it cannot contain its own digest.
 
+WM-19 moved this directory from `runtime/checks/evidence/wm15/` to
+`docs/evidence/wm15/` with the runtime's retirement; the paths below are the
+original ones. The reference file's digest names its revision at the time, not
+the current file.
+
 ```
 f2614dcd3a1c88429a4910dc3e4f5d1b271043bd4a9b45e86f74f20ecb359855  methodologies/superpowers/skills/weforge-superpowers/references/routing.md
 be59ae11e8843081e905c95192a3e07a47d975a7c87fce16d09ce95bb52ff0cf  runtime/checks/evidence/wm15/briefs/retrialA.txt

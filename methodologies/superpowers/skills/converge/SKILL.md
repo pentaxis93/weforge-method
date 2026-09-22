@@ -10,14 +10,14 @@ publication and verified integration unless the current supplied request sets an
 earlier endpoint. A bare direct caller invocation is itself a supplied request
 setting this contribution's endpoint to verified integration, including merging
 and cleanup of safely integrated, owned work; record that endpoint change and its
-source. Composed or loaded under a narrower request, Converge keeps the carried
-endpoint and return condition; practice selection does not widen authority. Authority
+source. Composed under orchestrate or loaded under a narrower request, converge
+keeps that request's endpoint; practice selection does not widen authority. Authority
 persists across interruptions; do not ask again at publication or present a
 finishing menu. Save a question for the decision participant only when the supplied
 context and local state cannot settle a required decision. Claude uses `/converge`;
 Codex uses `$converge`.
 
-## Selected work and durable checkpoint
+## Selected work and durable state
 
 Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and the authoritative
 record before acting. Carry the selected unit's requirements, exclusions and
@@ -26,34 +26,32 @@ may select an existing contribution; reconcile it with the record, creating only
 the policy's fallback if no suitable record exists. Do not pull deferred product
 units into preparation. Existing authorization and valid evidence carry forward.
 
-When composed in an advance, preserve its context, assignment and return condition;
-checkpoint consequential preparation, review, repair and integration through the
-policy's shared state contract. Keep this practice's review/repair lifecycle.
-Standalone converge retains its integration boundary and proportionate state.
-Observe conflicts before writing in either mode. Reconcile current summary,
-unit table and subordinate plan at checkpoints, preserving dated review coverage,
-findings, checks and limits through the shared state contract.
+Record consequential preparation, review, repair and integration under the
+policy's [durable state](../weforge-superpowers/references/durable-state.md)
+reference, keeping this practice's review/repair lifecycle. Reconcile current
+summary, unit table and subordinate plan as you go, preserving dated review
+coverage, findings, checks and limits.
 
-After verified integration, update the unit's integration checkpoint with target,
+After verified integration, update the unit's integration entry with target,
 commit, patch/revision or project-equivalent publication evidence and checks.
-Keep implementation and delivery checkpoints distinct: merge is not shipment.
+Keep implementation, integration and delivery distinct: merge is not shipment.
 Record blockers on failure, preserving recoverable work. Next command is scope
 for a subsequent unit or ship with a known target for an authorized ready release;
-converge itself grants no deployment authority. Preserve the record and supporting
+converge itself grants no deployment authority, though the orchestrate request it
+serves may. Preserve the record and supporting
 plans across finishing and cleanup; session review notes supplement this record.
 
-In an advance, return the integration evidence and next action to its assigned
-condition; do not restart the outer coordinator or expand the assignment.
+Under orchestrate, return the integration evidence and next action to the
+coordinator; do not expand the assignment.
 
 ## Coordination
 
 Use the project-selected Superpowers integration and available harness. Read the
 companion [orchestrate skill](../orchestrate/SKILL.md) for its required Superpowers
-entry point. Reuse its
-[configured routing process](../weforge-superpowers/references/routing.md) for
-delegated repairs and independent review: select from the current menu by each
-prepared assignment's required judgment, choose effort independently,
-and dispatch through the common interface. Repair and reviewer roles imply no
+entry point. Delegate repairs and independent review through the
+[delegation reference](../weforge-superpowers/references/routing.md): select a
+tier by each prepared assignment's required judgment and choose effort
+independently. Repair and reviewer roles imply no
 tier or model; independent acceptance remains mandatory. Composed upstream
 practices use the same path. The invoking model coordinates and may work directly
 when delegation is unnecessary; supplied authority and permissions remain
@@ -161,7 +159,7 @@ review any uncovered substance and interactions.
    directory naming alone does not establish ownership. Never force cleanup.
 
 Complete necessary authorized local preparation, repairs, checks, documentation,
-checkpoints and commits within the return condition. Missing publication or
+record updates and commits within the endpoint. Missing publication or
 integration authority, unresolved decisions, concrete conflicts and failed
 prerequisites (including verification) stop their dependent actions; finish
 independent authorized work.

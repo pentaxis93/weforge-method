@@ -10,11 +10,11 @@ settle consequential design or prewrite the implementation.
 ## Decide whether to prepare
 
 Prepare when discovery and context assembly usefully settle decisions before
-dispatch, and the remaining work is mainly ordinary local choices.
+delegation, and the remaining work is mainly ordinary local choices.
 
 - **Already ready:** a small, directly checkable mechanical change or focused
   localized task whose brief and source references already meet the conditions
-  below. Reuse them and dispatch directly; a settled substantive plan remains
+  below. Reuse them and delegate directly; a settled substantive plan remains
   `general` unless its remaining judgment truly fits a lower tier.
 - **Direct implementation with unresolved judgment:** novel or tightly coupled
   work where preparation would cost more than implementation, or where the
@@ -46,9 +46,9 @@ An assignment is ready when its brief carries:
   discoveries invalidate the assignment and must be reported instead of absorbed.
 
 These are information requirements, not a schema or new file. Keep them in the
-existing plan, record or dispatch brief; link maintained detail rather than
-copying it. Pass this reference and applicable skill paths through the dispatch
-request's `context_files` and `required_skills`. The guide directs exploration
+existing plan, record or worker brief; link maintained detail rather than
+copying it. Give the worker absolute paths for this reference and applicable
+skills. The guide directs exploration
 without restricting repository access beyond supplied permissions.
 
 A coordinator checks that the information is present and current. A completed
@@ -66,7 +66,7 @@ does not prescribe that mission's tier, effort or model.
 
 ## Results and failures
 
-A preparer or discovery worker returns, in its ordinary dispatch response, either
+A preparer or discovery worker returns, in its ordinary response, either
 a ready brief or the precise gaps, failed assumptions and dependent work. The
 coordinator responds by the kind of result:
 
@@ -75,12 +75,12 @@ coordinator responds by the kind of result:
 | Missing or stale context | Targeted discovery; refresh affected references and brief. Do not replace the implementer over a gap in what it was given. |
 | Failed consequential assumption or recurring structural repairs | Pause dependent work, commission [assessment](assessment.md), revise affected plans and briefs, invalidate affected evidence; continue independent work. |
 | Changed outcome or binding constraint | Save the specific decision for the decision participant; stop dependent work. |
-| Route unavailable, launch failure or served model/effort mismatch | Inspect retained evidence and possible effects under [routing failure and ownership behavior](routing.md#failure-and-ownership-behavior); do not claim substantive progress or silently pick another model or effort. |
+| Unavailable tier, launch failure or served model/effort mismatch | Inspect the launch output and possible effects under [delegation failure](routing.md#failure); do not claim substantive progress or silently pick another model or effort. |
 
 Distinguish missing context, a flawed approach and insufficient worker capability.
 Avoid blind retry and wholesale takeover of settled work.
 
-Preparation changes routing evidence when it changes the work that needs judgment.
+Preparation changes the delegation choice when it changes the work that needs judgment.
 Classify the resulting brief afresh by required judgment and choose effort
 separately. Do not carry an implementer, discoverer or preparer default tier into
 the new mission; retain the rationale when a boundary remains ambiguous.

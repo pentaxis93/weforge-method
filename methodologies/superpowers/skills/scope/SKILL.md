@@ -10,10 +10,10 @@ authoritative project record before acting. Reuse approved brainstorming and
 existing decisions. Use upstream brainstorming only for unresolved design intent;
 do not repeat approved design to earn another handoff.
 
-Preserve an active advance's context, assignment and return condition; checkpoint
-selection through the policy's shared state contract. Standalone scope retains
-its request bounds and proportionate inline state. Observe conflicts before
-writing in either mode.
+When composed under orchestrate, work within its assignment and endpoint and
+return the selection to the coordinator. Standalone scope retains its request
+bounds. Record selection under the policy's
+[durable state](../weforge-superpowers/references/durable-state.md) reference.
 
 1. Establish the objective, supplied constraints and actual behavior. Identify
    consumers, useful outcomes and dependencies. Split only where each outcome
@@ -40,7 +40,7 @@ writing in either mode.
 5. Record selection and next action: resolve a blocking decision or plan the unit
    (Claude `/plan-work <unit-id>`, Codex `$plan-work <unit-id>`).
    Scope itself does not start implementation.
-   In an advance, return to its assigned condition; otherwise continue only when
+   Under orchestrate, return to the coordinator; otherwise continue only when
    the supplied request already authorizes the next stage.
 
 For a booking API client, reserve an available slot and observe it as unavailable

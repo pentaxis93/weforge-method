@@ -10,9 +10,9 @@ remain unverified.
 Source baseline was `f9e5802`, with the uncommitted
 [WM-18 plan](../plans/WM-18.md), [probe summary](WM-18-planning-probe.json), and
 managed roadmap updates. Both assessments inspected critical current source:
-[stage resolution and retained validation](../../runtime/stages.py),
-[configuration and historical reconstruction](../../runtime/dispatch.py), and
-[Claude qualification and launch](../../harnesses/claude/lifecycle.py).
+stage resolution and retained validation (`runtime/stages.py` before WM-19),
+configuration and historical reconstruction (`runtime/dispatch.py` before WM-19), and
+Claude qualification and launch (`harnesses/claude/lifecycle.py` before WM-19).
 The accepted design and roadmap selection supplied the binding outcomes.
 
 Both workers used configured managed dispatch under invocation

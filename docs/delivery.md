@@ -7,9 +7,72 @@ Current coordinated state belongs to this repository's `main:docs/roadmap.md`
 (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`). A vendored roadmap is a snapshot. Receipt-only
 record updates after delivery do not require repinning or reinstalling identical
 skill definitions; record source pin, consumer integration and delivery separately.
-From WM-7 the release also declares an installable `weforge-run` runtime
-distribution; Babbie's integrated `host method` places it with the skills (see
-[WM-7 status](#staged-upgrade)).
+From WM-19 a release is skills only: Babbie places the declared skills, whose
+orchestrate skill carries `routing.toml`, and retires every installed WeForge Run
+payload. No runtime, command or operator routing file is installed.
+
+## Skills delivery procedure
+
+Delivery runs only after the source and consumer contributions are independently
+accepted and integrated, and only within supplied delivery authority. It never
+activates or rebuilds the controller. Babbie's `recipes/orca/README.md`,
+`AGENTS.md` and `recipes/orca/SSH.md` own host access, profile paths, `host
+method` result fields and operational limitations.
+
+1. Verify the selected source on the integrated WeForge Method target with
+   `python3 methodologies/superpowers/checks/check.py`, and the integrated Babbie
+   target at the pinned revision with its `tests/run`; confirm its initialized
+   `vendor/weforge-method` checkout is clean at that pin.
+2. Before placement, fingerprint the state that must not change: unrelated
+   skills and upstream plugin files in both harness profiles, and controller
+   identity (the running image ID and start time from `podman inspect
+   orca-controller` on the host, and the installed unit bytes). Save them.
+3. From the integrated Babbie checkout, run
+   `recipes/orca/p93-orca host method --json` through the documented host access
+   path and save the emitted JSON. Its preflight refuses an unparseable pinned
+   `routing.toml` or any runtime retirement entry it cannot prove it owns, before
+   changing anything. A failure names its stopping step with a readback; inspect
+   that profile state before any rerun, which completes a partial placement or
+   retirement.
+4. Compare every declared skill file and mode in both harnesses with the pinned
+   source, including `orchestrate/routing.toml`. Confirm the `weforge-run`
+   command link and every `weforge-method` revision directory are absent.
+5. Repeat `host method --json`: expect `changed: false`. Repeat the step 2
+   fingerprints and confirm unrelated and upstream files and controller identity
+   are unchanged. A restart or activation is a failure of this procedure, not a
+   remedy.
+6. Start fresh Claude Code and Codex sessions in a project selecting this
+   integration, not the source checkout. In each, confirm discovery of the
+   declared skills and that `weforge-run` is not on `PATH`, load the project
+   policy and an upstream skill, and qualify orchestration against a fixture
+   project as the [checks guide](../methodologies/superpowers/checks/README.md#wm-19-in-session-orchestration-cases)
+   describes. Record requested models and effort as supplied and served values
+   only where the harness exposes them. Already running sessions are not
+   evidence.
+7. Record source acceptance, consumer pin and integration, placement readback
+   and fresh-session qualification as separate receipts in `docs/roadmap.md`,
+   with remaining limits. A failed readback or qualification leaves delivery
+   incomplete even when both contributions are integrated. Inspect uncertain
+   target effects before any retry.
+
+Other consumers define their own delivery procedures and revision-pin mechanism.
+Host paths and access mechanics remain consumer-owned.
+
+## WM-19 joint cutover
+
+WM-19 retires the runtime that Gazette's trial configurations still name, so its
+first delivery is ordered across Method, Gazette and Babbie as the
+[WM-19 plan](plans/WM-19.md#task-6--joint-release-gate-ordered-cutover-and-verification)
+specifies: joint gate, Gazette's new configuration preflighted first, then
+Method skills placement with runtime retirement, then development and Gazette
+verification and confirmation that no runtime or active dependency remains. The
+cutover is not atomic; each step's recovery is in the plan. Later skills-only
+releases use the procedure above.
+
+# History
+
+The sections below record earlier delivery procedures. The runtime they install
+and qualify was retired in WM-19; they are not current procedure.
 
 ## Staged upgrade
 
@@ -31,11 +94,11 @@ tasks; the roadmap records their current checkpoint.
   profiles. That release placed skills and their supporting references only; it
   did not install `bin/weforge-run`, `runtime/` or the lifecycle adapters.
 - **WM-7:** delivered on 2026-09-16. Source `49843e5` (patch `e77a3b3`)
-  declares the [runtime distribution](../runtime/distribution.json); Babbie
+  declares the runtime distribution (`runtime/distribution.json` before WM-19); Babbie
   `824bf02` (patch `7c9dc6e`) pins it and `host method` placed it with the skills
   in the controller profile. The roadmap records the separate source, consumer,
   installed distribution and fixture shipping receipts and the
-  [installed qualification](../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7)
+  [installed qualification](evidence/runtime-qualification.md#installed-lifecycle-qualification-wm-7)
   limits. WM-8's skill placement receipts did not substitute for that evidence.
 
 The staged history above predates WM-11. Its accepted repair supersedes the
@@ -131,7 +194,7 @@ fields and operational limitations.
    [installed coordinator demonstration](#wm-18-coordinator-routing-qualification)
    passes with schema 5; placement alone cannot establish that result.
 7. Qualify the current named-unit lifecycle using the
-   [WM-11 qualification contract](../runtime/checks/qualification.md#wm-11-qualification-status):
+   [WM-11 qualification contract](evidence/runtime-qualification.md#wm-11-qualification-status):
    fresh invoking sessions select supplied stages, inspect durable receipts and
    reach verified fixture shipping through the installed runtime. Reuse valid
    source behavior evidence bound to identical installed bytes; record installed

@@ -46,7 +46,7 @@ operating procedures, design rationale and qualification alongside the source
 whose use depends on them. Documentation should describe the resulting system,
 not the sequence of agents, tasks and review rounds that happened to produce it.
 For durable work state, reconcile current summary/table/plan and handoffs under
-the [advance state contract](../../weforge-superpowers/references/advance-state.md).
+the [durable state](../../weforge-superpowers/references/durable-state.md) reference.
 Keep dated review ranges, provenance, findings, checks and qualification limits
 where later decisions depend on them; general rationale does not replace that
 evidence. Identify later uncovered repairs separately from retained coverage.

@@ -5,4 +5,4 @@
 # legitimately ends lines with two spaces, which is a Markdown hard line break
 # and which `git diff --check` reports as trailing whitespace. Exempt the tree
 # from whitespace checking rather than edit evidence.
-runtime/checks/evidence/** -whitespace
+docs/evidence/wm15/** -whitespace

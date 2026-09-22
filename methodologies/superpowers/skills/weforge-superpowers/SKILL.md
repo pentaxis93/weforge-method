@@ -26,77 +26,42 @@ distinction as a specific decision; do not reconstruct every decision's author.
 
 Brainstorm directly with `superpowers:brainstorming`. Its broad design hands off
 to [scope](../scope/SKILL.md) before detailed implementation planning. Then use
-[plan-work](../plan-work/SKILL.md) → [orchestrate](../orchestrate/SKILL.md) →
-[converge](../converge/SKILL.md). Repeat for subsequent useful units; use
-[ship](../ship/SKILL.md) when an integrated release is ready for a delivery target.
+[plan-work](../plan-work/SKILL.md), implementation and
+[converge](../converge/SKILL.md); use [ship](../ship/SKILL.md) when an integrated
+release is ready for a delivery target. Repeat for subsequent useful units.
 Existing approved design, selection, plans and authorization satisfy their
 stages; resume the first unfinished step instead of restarting the journey.
 [Progress](../progress/SKILL.md) only reports. [Reshape](../reshape/SKILL.md) is
 available independently and included in converge.
 
-Explicit `/orchestrate --once [unit-id]` (Claude) or
-`$orchestrate --once [unit-id]` (Codex) selects one bounded objective advance.
-Apply the [objective context rule](references/advance-state.md#objective-context)
-for endpoint carry-forward and the shipping default. Direct practices retain
-their documented scope. Handoffs name a next action; they neither recursively
-invoke the outer coordinator nor expand authority. Practices composed in an
-advance return to its assignment and return condition. Converge retains its
+[Orchestrate](../orchestrate/SKILL.md) composes these practices in the invoking
+session: `/orchestrate <unit-id>` (Claude) or `$orchestrate <unit-id>` (Codex)
+carries the unit through verified shipping unless the request states an earlier
+endpoint. Each practice also remains directly invocable with its documented
+scope. When composed under orchestrate, a practice works within the caller's
+assignment and endpoint and returns its result to the coordinator; a handoff
+names the next action without widening authority. Converge retains its
 review/repair lifecycle.
 
-Explicit `$weforge-run UNIT` or `/weforge-run UNIT` uses the
-[Run skill](../weforge-run/SKILL.md): the invoking session discovers the named unit
-and run, selects a concrete practice, executes one supplied stage, assesses its
-receipt/checkpoint and selects again until endpoint or a real stop condition.
-A new named-unit run defaults to verified shipping unless explicitly narrower.
-An unfinished run preserves its endpoint; completed historical planning does not
-narrow a new run. Bare Run invocation only discovers and reports; stopped runs
-require explicit resume. The [runtime reference](references/runtime.md) specifies
-version-2 stages, ownership and returns. No runner loop selects or repeats work,
-recovers automatically or applies work budgets.
+Every practice that delegates follows the shared
+[delegation reference](references/routing.md) and its configuration file,
+`routing.toml` beside the orchestrate skill. Classify the actual prepared
+assignment by required judgment: start substantive work at `general`; use
+`mechanical` only for direct, checkable execution and `focused` for routine
+contextual work or localized review; use `advanced` for design, most planning,
+deeper reasoning and substantive prose authoring/editing; `long_running` suits
+delegated work needing sustained large-context effort. Review never exceeds
+`general`. Choose effort separately and record both rationales. A detailed plan
+or brief alone is not evidence that work is mechanical; ambiguous lower-tier
+choices stay at `general`. Method skills state purpose without embedding tiers,
+model choices or launch commands; roles such as planner, implementer or assessor
+have no default tier.
 
-Ordinary direct practices remain available without auto-starting Run merely
-because the executable is installed. Existing active or unresolved runtime
-ownership cannot be bypassed. A managed stage composes practices under its
-invocation; read-only progress takes none. Without runtime participation,
-explicit `--once` remains one manual sequential invocation. Run stages invoke
-the selected practice directly; implementation may use `orchestrate UNIT`.
-
-When this integration delegates work, every selected or composed practice uses
-the shared [configured routing interface](references/routing.md). Read the
-operator's menu (schema 5 for fresh stages; schema 4 or 5 for workers) and
-classify the actual prepared mission by required judgment: start substantive work at `general`; use `mechanical` only for direct,
-checkable execution and `focused` for routine contextual work or localized
-review; use `advanced` for design, most planning, deeper reasoning and
-substantive prose authoring/editing. Review never exceeds `general`. Choose
-`low`, `medium`, `high` or `xhigh` effort separately and record the capability
-and depth rationale. Dispatch the tier and effort with the brief, context,
-required skills, digest and supplied restrictions. Ordinary stages and workers
-share tier assignments and nonempty operator-owned harness permission profiles;
-each supplied restriction key and value must match its profile exactly or fail.
-Preparation never automatically downgrades substantive work: a detailed plan or
-brief alone is not evidence that it is mechanical. Ambiguous lower-tier choices
-stay at `general` with their rationale. Method skills state purpose without
-embedding tiers, model choices or vendor launch commands; roles such as planner,
-implementer or assessor have no default route.
-
-Run's explicitly named `orchestrate` and `converge` stages instead select the
-schema-5 `long_running_coordinator` assignment and its fixed effort through
-`stage.practice` and route schema 4. This exception concerns sustained
-coordination only: other stages and every delegate, including independent
-reviewers, retain judgment routing and the unchanged review ceiling. It creates
-no fifth tier, inherited route or automatic practice choice. Unavailable or
-invalid coordinator assignments fail without fallback. Direct practices outside
-Run retain their existing behavior.
-
-The controller may work directly when no delegation is needed, but not in place
-of a commissioned [assessment](references/assessment.md) boundary. Routing never
-widens authority, and a practice already under a managed invocation passes that
-invocation to dispatch instead of creating unowned work. Without a usable menu
-and harness profiles,
-report the precise one-time operator setup prerequisite; never substitute another
-launcher. A delegated worker works under its caller's ownership: it does not
-enter or control the runtime, dispatch further workers or submit runtime
-checkpoints or results.
+The coordinator may work directly when no delegation is needed, but not in place
+of a commissioned [assessment](references/assessment.md) boundary. Delegation
+never widens authority. An unavailable model, tier or harness is reported, never
+substituted. A delegated worker works under its caller's assignment and does not
+coordinate further stages itself.
 
 ## 2. Selected scope
 
@@ -131,12 +96,12 @@ them. Orchestrate owns feedback on revisable architecture. Converge's
 govern substance, interactions and proven equivalence across preparation and
 repairs; passing tests do not replace independent review.
 
-Complete necessary authorized local repairs, checks, documentation, checkpoints
-and commits within the request's return condition. Honor earlier endpoints,
+Complete necessary authorized local repairs, checks, documentation, record
+updates and commits within the request's endpoint. Honor earlier endpoints,
 including planning-only. Reuse supplied publication, integration and delivery
 authority without a finishing menu. Missing authority, unsettled decisions,
 verification failures and concrete conflicts stop only dependent actions;
-finish independent authorized work within the assignment before returning.
+finish independent authorized work within the assignment before stopping.
 
 ## 4. Discover durable state
 
@@ -146,35 +111,21 @@ then inspect their linked record and suitable project-native material. Reuse it.
 When none exists, scope creates `docs/roadmap.md` as this integration's fallback
 and identifies it in the project instructions used by both harnesses. If suitable
 records conflict, reconcile their ownership rather than invent a competing one.
-The record holds accepted spec, objective, supplied scope and constraints,
-endpoint/target, decisions and rationale, stable unit IDs, outcomes, dependencies,
-stages, evidence, saved questions, blockers, supporting links and next action.
-Link maintained detail rather than copying chat. Future units can need
-decomposition. Cross-repository work has one owning record linking all
-participating changes.
+[Durable state](references/durable-state.md) defines what the record holds.
+Future units can need decomposition. Cross-repository work has one owning record
+linking all participating changes.
 
 ## 5. Preserve state across stages
 
-Every acting wrapper reads the authoritative record before acting and updates its
-checkpoint there. Unit plans, scratch notes and worker ledgers are subordinate.
-During an explicit advance, preserve the current assignment, context and identity;
-checkpoint consequential progress using the shared
-[advance state contract](references/advance-state.md). Standalone practices keep
-proportionate inline state without fabricating an objective invocation. All
-writers, including direct practices, follow that reference's bounded conflict
-observations and record replacement procedure; inspection stays read-only.
-Writers already executing as a managed stage additionally adopt the runner-issued
-identities and submit the read-back return through the
-[runtime bridge](references/runtime.md#the-bridge).
-The bridge exclusively writes and replaces that stage's `### Current advance`
-block; hand-written checkpoint replacement remains the standalone procedure.
-Managed semantic updates belong in the maintained summary or ordinary evidence
-outside that generated block, with phase evidence supplied in bridge notes.
-Keep the record and necessary supporting plans through upstream cleanup; they
-are not disposable task workspaces. Reshape may improve their maintained form
-without losing state or discovery. Reconcile the current summary, unit table and
-subordinate plan with source, Git, checks, review, integration and delivery evidence
-when checkpointing and after interruption. Preserve dated decisions, authorization,
-valid coverage and qualification limits. Distinguish planned,
+Every acting practice reads the authoritative record before acting and updates
+it with ordinary edits and commits under [durable state](references/durable-state.md):
+read before writing, never overwrite concurrent changes, state current truth in
+place, and keep dated decisions, authorization, valid coverage and qualification
+limits. Unit plans, scratch notes and worker output are subordinate. Keep the
+record and necessary supporting plans through upstream cleanup; they are not
+disposable task workspaces. Reshape may improve their maintained form without
+losing state or discovery. Reconcile the current summary, unit table and
+subordinate plan with source, Git, checks, review, integration and delivery
+evidence at each consequential step and after interruption. Distinguish planned,
 implemented, integrated and shipped; a passing branch test or local merge alone
 does not establish the later milestones. Record blockers and the exact next action.

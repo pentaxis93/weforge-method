@@ -7,17 +7,15 @@ upstream nor changes its files.
 
 The declared installation set is [skills.json](skills.json). Consumers place
 each declared directory under `skills/` recursively in both harnesses from a
-pinned revision. Installed dependencies, including the shared advance reference,
-the configured routing reference, the runtime reference and its bridge, live
-inside declared skill directories; repository-only `references/` is not an
-installed dependency. The
-declaration contains ten method skills, including standalone `documentation`.
-Babbie Ops uses its `vendor/weforge-method` Git submodule and `host method`,
-which places these skills with the runtime distribution (`host skills` places
-skills only). Babbie also places the Codex harness's `codex-worker`, making eleven
-skills across those sets. A repin containing `documentation` adds it to both
-profiles; placement replaces a differing same-name skill tree. See
-[delivery](../../docs/delivery.md#staged-upgrade) for current state.
+pinned revision. Installed dependencies, including the shared durable-state,
+delegation, preparation and assessment references and the orchestrate skill's
+`routing.toml`, live inside declared skill directories; repository-only
+`references/` is not an installed dependency. The declaration contains nine
+method skills, including standalone `documentation`. Babbie Ops uses its
+`vendor/weforge-method` Git submodule and `host method`, which places these
+skills (`host skills` places skills only). Babbie also places the Codex harness's
+`codex-worker`, making ten skills across those sets. Placement replaces a
+differing same-name skill tree. See [delivery](../../docs/delivery.md).
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
 
 ## Standalone documentation assessment and improvement
@@ -114,102 +112,93 @@ available; project instructions make this methodology selection effective.
 No dispatcher intercepts the upstream command. Check in a fresh session that
 the project instructions and policy are loaded before direct brainstorming.
 
-## Objective advances and direct practices
+## Orchestrate and direct practices
 
-With accepted intent, use `/orchestrate --once [unit-id]` (Claude) or
-`$orchestrate --once [unit-id]` (Codex) for one bounded objective advance.
-The optional stable unit ID constrains selection; otherwise use the authoritative
-record. These are skill arguments, not an executable or CLI parser. The advance
-reconciles evidence, selects useful work, records an assignment and return
-condition, composes practices and returns a complete checkpoint and disposition.
-Scope, planning, implementation, preparation, review, integration, delivery and
-recovery are available according to need; a small settled change can combine
-practices within its return condition.
+With accepted intent, `/orchestrate <unit-id>` (Claude) or `$orchestrate <unit-id>`
+(Codex) carries the unit through verified shipping to the project's established
+delivery target. The session receiving the instruction coordinates; the caller
+chose its model. It reconciles the record with actual source and Git state,
+selects the next useful practice, performs or delegates it, assesses the result
+and continues. It stops when the endpoint is verified, a decision is needed, a
+concrete blocker prevents dependent work, or the caller says stop. These are skill
+arguments, not an executable or CLI parser.
 
-Apply the [objective context rule](skills/weforge-superpowers/references/advance-state.md#objective-context)
-for endpoint carry-forward, changes and the shipping default. For example:
+State an earlier endpoint in prose, and answer a saved question by its ID:
 
 | Request | Claude Code | Codex |
 |---|---|---|
-| One implementation-only objective advance | `/orchestrate --once HELP-1; endpoint: verified implementation; no publication` | `$orchestrate --once HELP-1; endpoint: verified implementation; no publication` |
-| Continue that objective in a fresh context | `/orchestrate --once HELP-1` | `$orchestrate --once HELP-1` |
-| Supply a saved decision answer | `/orchestrate --once HELP-1; answer Q-1: keep the existing output format` | `$orchestrate --once HELP-1; answer Q-1: keep the existing output format` |
+| Carry a unit to verified shipping | `/orchestrate HELP-1` | `$orchestrate HELP-1` |
+| Stop at verified implementation | `/orchestrate HELP-1; endpoint: verified implementation, no publication` | `$orchestrate HELP-1; endpoint: verified implementation, no publication` |
+| Continue with a saved decision answered | `/orchestrate HELP-1; answer Q-1: keep the existing output format` | `$orchestrate HELP-1; answer Q-1: keep the existing output format` |
 
 Unknown intent or target needs a saved decision before dependent work; independent
 authorized development can proceed. Callers and decision participants can be
 humans, agents or programs. Requirements and revisable mechanisms differ by
 contract role and rationale, not authorship; no identity attestation is required.
+There is no background runner or automatic restart: after an interruption, a
+fresh session orchestrating the same unit recovers from the record, source,
+commits and logs.
 
-Direct practices retain their documented scope. `/plan-work HELP-1` /
-`$plan-work HELP-1` plans the selected unit; `/orchestrate HELP-1` /
-`$orchestrate HELP-1` implements it. Bare orchestrate retains the actual request's
-development scope and never infers objective-wide authority from ambiguity.
+Each practice is also directly invocable with its documented scope:
 
 | Stage | Claude Code | Codex |
 |---|---|---|
 | Brainstorm | `/superpowers:brainstorming` | `$superpowers:brainstorming` |
 | Scope | `/scope` | `$scope` |
 | Plan work | `/plan-work` | `$plan-work` |
-| Implement | `/orchestrate <unit-id>` | `$orchestrate <unit-id>` |
+| Implement through delivery | `/orchestrate <unit-id>` | `$orchestrate <unit-id>` |
 | Integrate | `/converge` | `$converge` |
 | Ship | `/ship <release or target>` | `$ship <release or target>` |
 
 Brainstorm remains upstream and hands its broad approved design into scope.
 Scope selects one unit with a named consumer, usable result and demonstration;
 plan-work owns feedback that revises selection before added work is implemented.
-Implement and converge the unit, then repeat. Ship a useful integrated release.
+Implement and converge the unit, then ship a useful integrated release.
 Existing approved stages and authorization carry forward without re-prompting.
-Finish necessary authorized local repairs, checks, documentation, checkpoints and
-commits within the return condition, honoring earlier endpoints such as
+Finish necessary authorized local repairs, checks, documentation, record updates
+and commits within the endpoint, honoring earlier endpoints such as
 planning-only; name the exact missing authority, decision, failed check or
-conflict that stops an external action. A composed practice preserves the
-advance's assignment and returns its evidence and next action; handoffs do not
-recursively invoke the outer coordinator or expand authority.
-Converge keeps its preparation, review/repair and verified integration lifecycle.
-A bare direct invocation sets that endpoint; composed or narrower requests keep
-their earlier endpoint. It classifies each delta against existing
-review before reviewing uncovered substance and interactions; neither round counts
-nor new commit IDs decide review.
+conflict that stops an external action. A practice composed under orchestrate
+works within its assignment and returns its evidence and next action to the
+coordinator. Converge keeps its preparation, review/repair and verified
+integration lifecycle. A bare direct invocation sets that endpoint; composed or
+narrower requests keep their earlier endpoint. It classifies each delta against
+existing review before reviewing uncovered substance and interactions; neither
+round counts nor new commit IDs decide review.
 
-`/progress` / `$progress` reports current state, checkpoint, stale or conflicting
-claims, saved questions, execution/effect uncertainty and the exact next command
-with its prerequisite, without writing files or starting work. `/reshape` /
-`$reshape` remains independently available and is included in converge. See the
+`/progress` / `$progress` reports current state, stale or conflicting claims,
+saved questions, uncertainty and the exact next command with its prerequisite,
+without writing files or starting work. `/reshape` / `$reshape` remains
+independently available and is included in converge. See the
 [policy](skills/weforge-superpowers/SKILL.md) and each stage's owning skill.
 
-The invoking model coordinates and may work directly when delegation is not
-needed. For delegated work, read the operator's menu (schema 4 or 5), then select the
-judgment the prepared mission requires (`mechanical`, `focused`, `general` or
-`advanced`) and independently the reasoning depth it needs (`low`, `medium`,
-`high` or `xhigh`). Start substantive work at `general`, justify lower tiers,
-use `advanced` for design/planning/deeper reasoning or substantive prose
-authoring, and keep review at `general` or below. Dispatch both through the
-shared interface with the brief and the rationale for each; do not choose a
-native/vendor launcher or supply a separate model. The installed
-[configured-routing reference](skills/weforge-superpowers/references/routing.md)
-documents configuration, examples, request/result JSON, required skills,
-standalone and managed usage, and recovery. Both vocabularies are fixed by the
-method, so a skill never names a model; what the operator owns and edits is
-which harness and model each tier resolves to and the permission profile each
-harness runs under. Supplied permissions and authority
-remain controlling, and no unavailable route is silently substituted. Host
-access and runtime limitations belong to the consumer.
+## Delegation
 
-The caller chooses the invoking session's model at launch. For the Run stages it
-commissions, schema 5 adds one separate `long_running_coordinator` assignment:
-explicit `practice: orchestrate` and `practice: converge` select that assignment
-and its fixed effort through route schema 4. Other stages and every delegated
-worker, including independent reviewers, keep ordinary judgment and effort
-selection. This does not add a tier or change direct practices outside Run.
-The [routing reference](skills/weforge-superpowers/references/routing.md) supplies
-the exact configuration and stage shapes. Placement never edits the operator's
-configuration; migration and installed qualification are separate delivery work.
+The coordinator may work directly when delegation is not needed. For delegated
+work it reads [`routing.toml`](skills/orchestrate/routing.toml), beside the
+orchestrate skill, and follows the
+[delegation reference](skills/weforge-superpowers/references/routing.md). The file
+holds shared selection guidance and any number of described tiers, each naming a
+harness, a model and an optional fixed effort, plus each harness's command
+launch prefix. The initial tiers are `mechanical`, `focused`, `general`,
+`advanced` and `long_running`. The coordinator selects the tier by the judgment
+the prepared assignment requires and chooses effort (`low`, `medium`, `high` or
+`xhigh`) independently: start substantive work at `general`, justify lower
+tiers, use `advanced` for design, planning, deeper reasoning or substantive prose
+authoring, and keep review at `general` or below. It launches a native subagent
+when that honors the exact selection, otherwise the configured command, whose
+permission-bypass flag reflects that delegated agents are unrestricted here.
+An unavailable model or setting is reported, never substituted.
 
-Shared
-[work preparation](skills/weforge-superpowers/references/preparation.md) lets an
-economical coordinator dispatch ready assignments with ordinary local discretion,
+To change a model or add a tier, edit `routing.toml` and commit it; the file is
+placed with the skill, so every installation carries the same configuration.
+Skills never name a model. `long_running` is a choice for delegated work and
+never changes the invoking session's model.
+
+Shared [work preparation](skills/weforge-superpowers/references/preparation.md)
+lets a coordinator delegate ready assignments with ordinary local discretion,
 and shared [solution assessment](skills/weforge-superpowers/references/assessment.md)
-supplies the criteria and boundaries at which stronger judgment is commissioned.
+supplies the criteria and boundaries at which independent judgment is commissioned.
 Plan-work, orchestrate, reshape and converge use both without new commands.
 
 ## State and proportionality
@@ -217,65 +206,14 @@ Plan-work, orchestrate, reshape and converge use both without new commands.
 Each coordinated body of work has one authoritative Git-tracked record, named
 in project instructions. It owns accepted spec, objective, supplied scope and
 constraints, endpoint/target, decisions and rationale, stable unit IDs, outcomes,
-dependencies, stages, evidence, questions, blockers and next action. Unit plans and
-execution ledgers are subordinate; cross-repository work names one owning record.
-Planning, implementation, integration and delivery remain separate checkpoints.
-Checkpoints reconcile summary, unit table and plan with observed evidence,
-replacing obsolete present-tense status while keeping dated history and limits.
-
-The installed [advance state contract](skills/weforge-superpowers/references/advance-state.md)
-defines assignment preparation, consequential checkpoints, complete replacement
-and readback, saved answers and recovery. Its completion marker means a complete
-record write, not completed work. Returned results name invocation, record,
-checkpoint and evidence, with exactly one disposition: `continue`,
-`await-decision`, `blocked` or `fulfilled`. Only matching readback supports an
-associated result; a failed write reports uncertainty and the last known checkpoint.
-
-`continue` returns to the caller, which may explicitly invoke `orchestrate --once`
-again in a fresh Codex or Claude context in the same checkout. Resolve saved
-questions by ID; inspect uncertain effects before retrying. A missing or mismatched
-result, incomplete block or abandoned temporary file needs reconciliation against
-actual evidence. Existing valid decisions and completed work survive continuation.
-
-Where the installed runtime participates, use `/weforge-run` in Claude Code or
-`$weforge-run` in Codex to prepare, start, inspect, answer, resume or stop a run.
-A bare invocation discovers the checkout's recorded context, reports its current
-state and gives one available next action. This caller interface composes the
-existing runtime. The invoking session remains the coordinator: it selects one
-practice, constructs the stage instruction from the record, plan, assignment,
-exclusions and return condition, and assesses the returned receipt before any
-new selection. A stage does the supplied practice only; workers report to that
-stage and cannot control the run. The objective and direct-practice interfaces
-above remain available alongside this managed coordinator entry point.
-
-New named runs default to verified shipping unless the caller states a narrower
-endpoint. For example, `$weforge-run HELP-1; endpoint: verified implementation;
-no publication` (or the Claude equivalent) leaves integration and delivery for a
-later selection. A fresh session in the same workspace may continue a returned
-`continue` result by naming the unit again. A stopped run never implies resume:
-the caller must explicitly request it. Supply saved answers by their recorded ID;
-running, unsettled or ownership-barred state calls for inspection/waiting, a
-failed receipt calls for effect inspection and a concrete recovery, and a
-fulfilled endpoint has no next stage. Optional `--progress` gives stderr-only
-observations; a checkpoint, log or recorded activity is not evidence that a
-process is live. See the agent-facing [Run skill](skills/weforge-run/SKILL.md)
-and the [runtime JSON reference](skills/weforge-superpowers/references/runtime.md)
-for the implementation boundary; users do not author those JSON payloads.
-
-Sequential use is arranged by the caller. Inspect the record, relevant Git changes
-and available status of known handles; observed conflicts stop affected writes.
-No global process inventory, proof of every writer's absence or future runner
-records are required. The method supplies no runner, automatic loop, lock, worker
-termination or enforced resource accounting. Comparison plus same-filesystem
-rename does not enforce exclusion or make linked files and remote effects atomic.
-Use an environment's documented runtime protocol when one exists: this
-integration documents
-[runtime coordination](skills/weforge-superpowers/references/runtime.md) for
-checkouts that supply `weforge-run`, covering discovery, direct-practice entry,
-the bridge that submits a read-back returned checkpoint, and the harness
-observation limits that remain. Source checks
-and manual replacement exercises do not establish fresh-harness behavior; see the
-roadmap for qualification, integration and delivery evidence and their limits.
+dependencies, stages, evidence, questions, blockers and next action. Unit plans
+and worker output are subordinate; cross-repository work names one owning record.
+Planning, implementation, integration and delivery remain distinct. The installed
+[durable state](skills/weforge-superpowers/references/durable-state.md) reference
+defines how practices read before writing, keep entries current in place with
+ordinary edits and commits, save questions and recover after interruption.
+Concurrent work uses separate worktrees; a writer never overwrites a change it
+did not read.
 
 Use upstream `writing-plans` for actionable planning with these local exceptions:
 resolve consequential decisions and use code examples where they clarify them,

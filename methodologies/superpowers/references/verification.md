@@ -1,5 +1,10 @@
 # Scoped workflow verification
 
+Dated verification records for this integration. Sections before WM-19 exercise
+the since-retired WeForge Run runtime, `orchestrate --once` advances and the
+advance-state checkpoint contract; they remain evidence for the versions they
+name, not current procedure. Current cases are in the [checks guide](../checks/README.md).
+
 ## Baseline, 2026-09-15
 
 The baseline used installed Babbie adapters from source revision
@@ -347,7 +352,7 @@ manifest `tree_sha256` `0c3e9760785bf8484598a077530a3ef8872e3d2c07f8577e7b2aefa0
 verified unchanged after the trials; no live profile was installed or modified.
 Fixtures were disposable Git checkouts with no remote, each naming
 `public/docs/work.md` from both instruction files. The method description and
-the evidence index are in [the runner's qualification notes](../../../runtime/checks/qualification.md).
+the evidence index are in [the runner's qualification notes](../../../docs/evidence/runtime-qualification.md).
 
 The host was Fedora Linux, kernel 7.1.8, with Python 3.14.7. Codex CLI 0.154.0
 used ChatGPT login; Claude Code 2.1.273. Every request supplied its execution
@@ -375,7 +380,7 @@ session identity came from `thread.started` instead.
   version 1 schema does not allow — Codex sent `question`, `dependent_work` and
   `independent_work`; Claude also sent `why_unsettled` and
   `independent_work_permitted`. These mirror the vocabulary
-  [advance state](../skills/weforge-superpowers/references/advance-state.md)
+  advance state (retired in WM-19)
   uses, which the runtime reference does not map onto the accepted fields
   (`id`, `text`, `blocked_work`, `context`, `options`). Both recovered within the
   same invocation and nothing was stored meanwhile, so the contract failed toward
@@ -623,7 +628,7 @@ listener were captured.
   hooks and installed skills invisibly.
 
 Details and the evidence index are in
-[the runner's qualification notes](../../../runtime/checks/qualification.md#codex-workspace-write-2026-09-16).
+[the runner's qualification notes](../../../docs/evidence/runtime-qualification.md#codex-workspace-write-2026-09-16).
 These are single samples with a trivial scripted entry, not reliability evidence.
 No reconciliation, stop or worker path was exercised under `workspace-write`.
 
@@ -632,7 +637,7 @@ No reconciliation, stop or worker path was exercised under `workspace-write`.
 The installed lifecycle is qualified only after authorized placement, from the
 installed `weforge-run` and profile skills, in fresh sessions. The method and its
 evidence index are in
-[the runner's qualification notes](../../../runtime/checks/qualification.md#installed-lifecycle-qualification-wm-7);
+[the runner's qualification notes](../../../docs/evidence/runtime-qualification.md#installed-lifecycle-qualification-wm-7);
 delivery readback precedes it in the
 [runtime delivery procedure](../../../docs/delivery.md#runtime-delivery-procedure).
 It must record:

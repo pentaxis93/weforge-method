@@ -12,10 +12,10 @@ established target through that procedure. Existing decisions and authorization
 carry forward; do not ask again for an already authorized delivery step.
 
 Claude uses `/ship <release or target>`; Codex uses `$ship <release or target>`.
-When composed in an advance, preserve its context, assignment and return condition
-and checkpoint consequential delivery through the policy's shared state contract.
-Standalone ship keeps its release/target bounds and proportionate state. Observe
-conflicts before writing in either mode.
+When composed under orchestrate, work within its assignment and endpoint and
+return the delivery result to the coordinator. Standalone ship keeps its
+release/target bounds. Record delivery under the policy's
+[durable state](../weforge-superpowers/references/durable-state.md) reference.
 
 ## Establish release and target
 
@@ -33,7 +33,7 @@ decision. Within the assignment, finish independent authorized local release
 preparation: necessary repairs, artifacts, checks, documentation and commits.
 Name the exact dependent action and missing authority, decision, failed check or
 concrete conflict before returning. A composed ship practice inherits authority;
-it cannot supply missing publication permission. Honor earlier return conditions,
+it cannot supply missing publication permission. Honor earlier endpoints,
 including planning-only, and keep unrelated deliveries outside the request.
 
 ## Deliver and verify
@@ -54,27 +54,21 @@ partial publication from verified delivery, record the blocker and exact resume
 action. Do not mark shipped or repeatedly mutate the target to obtain certainty.
 Use recovery/rollback only under the project's procedure and existing authority.
 
-## Record the release checkpoint
+## Record the release
 
 Update the authoritative record with release identity, included stable unit IDs,
 source/integrated revisions, target, artifacts or publication links, delivery
 result, verification evidence and remaining blockers. Mark the release and its
 included units shipped only after target verification. Record the result for each
 target separately when a project actually has more than one; do not infer that
-one target's success proves another's. For skill/runtime distributions, distinguish
-source checks, consumer integration, installed skill payloads and installed runtime
-evidence; delivering skills does not establish runtime installation or qualification.
-
-When shipping is a managed stage, record those delivery facts in the existing unit
-summary or ordinary release-evidence section and in the bridge notes. The bridge
-alone writes the managed current-advance checkpoint: do not add, copy, or
-hand-write another managed current-advance block to record the release milestone.
-Standalone shipping keeps the shared manual checkpoint procedure.
+one target's success proves another's. For skill distributions, distinguish
+source checks, consumer integration, installed skill payloads and installed
+qualification; placing skills does not establish that they work where installed.
 
 Reconcile current summary, unit table and affected plan with the delivery evidence,
 retaining dated planning, implementation, integration and qualification history.
 End with the verified release/target, evidence and one exact next command: progress
 if the requested delivery is complete, scope for the next selected outcome, or the
 specific resume command and blocker if delivery remains unfinished.
-In an advance, return this evidence and next action to its assigned condition;
-do not invoke the outer coordinator or start another release from a handoff.
+Under orchestrate, return this evidence and next action to the coordinator;
+do not start another release from a handoff.

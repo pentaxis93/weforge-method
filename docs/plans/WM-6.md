@@ -552,7 +552,7 @@ across seven disposable checkouts with Codex 0.154.0 and Claude Code 2.1.273.
 Both backends coordinated planning, implementation, verification, resume and
 reconciliation across manually segmented chains, with backend replacement through
 `resume --execution` and saved questions answered in each direction. The method
-and artifact index are in [qualification notes](../../runtime/checks/qualification.md),
+and artifact index are in [qualification notes](../evidence/runtime-qualification.md),
 and the trial record is in
 [verification evidence](../../methodologies/superpowers/references/verification.md).
 These are prior qualification observations, not newly executed trials.

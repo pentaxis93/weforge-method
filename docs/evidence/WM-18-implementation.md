@@ -81,7 +81,7 @@ provider quality, sustained context capacity or installed caller behavior. The
 window for one turn; served effort was absent. No new live coordinator-provider
 qualification is claimed here.
 
-The [qualification procedure](../../runtime/checks/qualification.md#wm-18-coordinator-routing-qualification)
+The [qualification procedure](runtime-qualification.md#wm-18-coordinator-routing-qualification)
 requires fresh Codex and Claude caller selections of both coordinators, unrelated
 stages and ordinary workers/reviewers, retaining actual rationales and receipts.
 Whole-contribution acceptance belongs to later converge. Babbie's `tests/run`

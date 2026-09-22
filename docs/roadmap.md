@@ -3048,8 +3048,8 @@ Both documentation repairs were driven by trial disagreement rather than author
 judgment. Four independent assessment passes ran; the first two returned
 do-not-accept with blockers that were repaired, and the final pass judged all four
 acceptance conditions met and the unit acceptable as implemented work. Evidence and
-digests: [qualification](../runtime/checks/qualification.md) and
-[evidence/wm15](../runtime/checks/evidence/wm15/README.md).
+digests: [qualification](evidence/runtime-qualification.md) and
+[evidence/wm15](evidence/wm15/README.md).
 
 **Limits and residuals.** Served effort was never exposed by either harness, so that
 enforcement rests on tests, not live observation. Codex exposes no served model;
@@ -3406,7 +3406,7 @@ before implementation touching those shared contracts.
 | WM-12 | A coordinator gets a verified, coherent implementation from prepared economical workers, with stronger judgment at consequential boundaries | WM-10/WM-11 and WM-15 satisfied; mission suitability remains to qualify | shipped 2026-09-18: integrated at `8bcc932` (patch `4ef4bf4`); release `fba4a2b` pinned by Babbie `dd8f12f` (patch `6f6e259`) and placed in both profiles with exact readback, fresh discovery and two fixture-shipping receipts; limits in the [shipping checkpoint](#wm-12-shipping-checkpoint-2026-09-18) | [WM-12 plan](plans/WM-12.md); [evidence](../methodologies/superpowers/checks/evidence/wm12/README.md); [delivery evidence](evidence/WM-12-shipping.json); selection below |
 | WM-13 | An operator can read counts and percentages of recorded dispatched work with outcomes and honest coverage, preserving historical categories and new tier/effort selections | WM-10 evidence; WM-11 stage/worker coverage; reconcile WM-15 evidence | deferred; needs selection/decomposition; no dependency on WM-12 | [Category reporting](designs/intelligence-optimization.md#simple-category-reporting) |
 | WM-14 | A caller can route prepared work to an additional inexpensive provider and assess its suitability on representative assignments | WM-10; settled WM-11 execution contract; WM-12 assignments for quality trials | deferred; needs decomposition and a concrete provider/access decision | [Execution boundaries](designs/intelligence-optimization.md#execution-boundaries), [qualification](designs/intelligence-optimization.md#qualification-and-handoff) |
-| WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](../runtime/checks/evidence/wm15/README.md) |
+| WM-15 | A coordinator selects decision latitude and effort independently for stages and workers through operator-owned harness/model assignments | WM-10/WM-11 dispatch; preserve WM-12 Tasks 1–2 | integrated through patch `f54ebaf`; Babbie `00efb65` pins release `dbcc92a`; shipped to both Babbie profiles with schema-3 migration, exact placement readback and two fresh installed fixture-shipping receipts; limits in the shipping checkpoint | [Plan](plans/WM-15.md); [implementation checkpoint](#wm-15-implementation-checkpoint-2026-09-17); [evidence](evidence/wm15/README.md) |
 | WM-16 | A caller can coordinate one supplied Run stage with generated checkpoints, managed worker context, actionable recorded-state guidance and opt-in progress | WM-11/WM-15 runtime and routing contracts | shipped 2026-09-19: accepted payload `b637e222` is pinned by Babbie `63d6a1e`, placed and byte/mode read back in both profiles, repeat placement is unchanged, and fresh installed Codex and Claude fixture callers fulfilled shipping; historical qualification failures and fresh-caller ambient-surface limits remain recorded | [Plan](plans/WM-16.md); [source evidence](evidence/WM-16-source.md); [final qualification evidence](evidence/WM-16-qualification-20260919-final-codex.md); [delivery evidence](evidence/WM-16-delivery-20260919.md); current advance |
 
 The original selection put WM-12 first because preparation and stronger assessment
@@ -3759,7 +3759,7 @@ caller to await a durable receipt. Independent scoped reviews found no actionabl
 issue in either repair. The recursive-cleanup regression failed before the fix;
 the final full suite passed **301 tests** (53.146 seconds), including endpoint
 preservation/new-run separation. The method check passed. See the
-[qualification account](../runtime/checks/qualification.md) and
+[qualification account](evidence/runtime-qualification.md) and
 [review](reviews/WM-11.md) for the failed-trial evidence and coverage limits.
 
 The Codex named-unit journey has completed implementation/review, convergence
@@ -4326,7 +4326,7 @@ qualification prose in those runtime/harness paths. WM-10 adds routing CLI paths
 extracts equivalent coordinator argv builders and the existing worker-launch
 exchange helper, with separate worker validation. These two fresh installed
 round trips cover changed coordinator loading and argv interactions; the
-[WM-7 lifecycle journey](../runtime/checks/qualification.md#installed-evidence-index)
+[WM-7 lifecycle journey](evidence/runtime-qualification.md#installed-evidence-index)
 retains its original revision, evidence and limits for unchanged cold resume,
 harness replacement, exhaustion, stop, failed reconciliation and lost receipts.
 It was not rerun or relabeled as a WM-10 journey. The 347 passing runtime tests
@@ -4556,7 +4556,7 @@ historical units, with their IDs, plans and evidence preserved below.
 | WM-6 | A caller can run finite automatic continuation locally with either harness, stop it, and reconcile interruption within the runner's protocol in the same checkout | WM-5 | integrated into `main` at `8d8c3a7` (patch `55b4694`); not installed or delivered | none for integration; Codex qualification, fixed assignment and deferred runner findings remain recorded | [Plan](plans/WM-6.md); [implementation record](#wm-6-implementation-checkpoint-2026-09-16); [runner](designs/weforge-method.md#small-runner-limits-and-recovery) |
 | WM-8 | Both Babbie skill profiles receive revised skills for demonstrable units, planning feedback, coherent state, authorized completion and substantive review | WM-5; WM-6 integrated at `8d8c3a7` — satisfied | delivered in both Orca profiles; source `8de3df2`, Babbie `5fb057c` | none; qualification limits retained | [Selection](#selected-unit-wm-8--revised-skills-before-runtime-delivery), [plan](plans/WM-8.md), [staged delivery](delivery.md#staged-upgrade) |
 | WM-7 | Babbie users receive the complete installed runtime, both adapters and compatible skills, with a qualified multi-unit journey through verified shipping | WM-5, WM-6; delivered WM-8 skills | delivered to both Orca profiles 2026-09-16: method `49843e5` (patch `e77a3b3`), Babbie `824bf02` (patch `7c9dc6e`), placed revision `49843e5` | none; installed qualification limits recorded | [Plan](plans/WM-7.md); [implementation checkpoint](#wm-7-implementation-checkpoint-2026-09-16); [Selection](#selected-unit-wm-7--installed-objective-lifecycle), [delivery procedure](delivery.md) and [acceptance evidence](designs/weforge-method.md#acceptance-evidence) |
-| WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); [runtime contract](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md) |
+| WM-9 | A caller can operate a bounded `weforge-run` lifecycle through one discoverable Codex/Claude skill while preserving authority, identity, evidence and uncertainty | Delivered WM-7 runtime and skills | source `f53d8a6`, Babbie `62f924e`; installed live in both profiles without restart; delivery qualification incomplete | fresh Claude discovery after 429 reset | [Plan](plans/WM-9.md); [implementation checkpoint](#wm-9-implementation-checkpoint-2026-09-16); runtime contract (`methodologies/superpowers/skills/weforge-superpowers/references/runtime.md` before WM-19) |
 | WM-10 | Callers delegate by operator-configured category through one interface to Codex/Claude workers in ordinary and managed sessions | WM-6/WM-7 runtime, adapters and worker lifecycle | shipped to both Babbie profiles; source `1617f87`, consumer `33d24e3` (patch `1d9eee6`) | none; operator routes configured and live standalone/managed checks passed; telemetry limits retained | [Plan](plans/WM-10.md); [implementation checkpoint](#wm-10-implementation-checkpoint-2026-09-17); [selection](#current-selection-wm-10--configured-subagent-routing-2026-09-17); [design](designs/model-routing.md) |
 | WM-11 | A fresh named-unit invocation coordinates supplied stages through verified shipping without work budgets | Completed WM-10 handoff `0ab80f0`, imported at `351ab6d` | shipped; source payload `de70c2c`, main `54e1f79` (patch `c093fcb`), Babbie `f63c0a8` (patch `6e9f75a`); installed readback and both fresh workflows passed | none; requested/served-model and failed Haiku trial limits retained | [Plan](plans/WM-11.md); [checkpoint](#wm-11-source-implementation-checkpoint-2026-09-17); [review](reviews/WM-11.md) |
 
@@ -4782,7 +4782,7 @@ permission-refused control connect as exit 2. The Codex adapter accepts optional
 `false` there; an omitted key remains ambient.
 
 **Executed permission evidence** (Codex 0.154.0, Claude Code 2.1.273; indexed in
-[qualification notes](../runtime/checks/qualification.md)): `workspace-write` with
+[qualification notes](evidence/runtime-qualification.md)): `workspace-write` with
 `network_access=true` connects to an externally bound listener at the Git-dir and
 relocated locations, and one `weforge-run start` trial completed bridge
 `preflight` and `submit` with `fulfilled` accepted. `network_access=false` refuses
@@ -4856,7 +4856,7 @@ Claude `/ship WM-7` followed the [runtime delivery procedure](delivery.md#runtim
 under the project policy, standalone and sequential. It did not activate, restart
 or rebuild the controller. Evidence is local and untracked under
 `.superpowers/sdd/WM-7/qualification/installed/`, each case with a `SUMMARY.md`,
-indexed in [installed qualification](../runtime/checks/qualification.md#installed-evidence-index).
+indexed in [installed qualification](evidence/runtime-qualification.md#installed-evidence-index).
 
 **Release.** Units: WM-7 (with the WM-5/WM-6 runtime it installs). Placed revision
 `49843e5e8d5a56eb54b48c9dc476fbe880fc41ff`; target: Babbie's controller profile
@@ -4925,7 +4925,7 @@ four dispositions. It routes scope, endpoint, constraint, target and authority
 changes back to the caller, treats decision sources as actor-neutral and states
 that its caller role gains no coordinator authority. Request, answer and optional
 execution documents use private temporary files; the skill links the installed
-[runtime request patterns and accepted example](../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md#request-patterns)
+runtime request patterns and accepted example (`methodologies/superpowers/skills/weforge-superpowers/references/runtime.md` before WM-19)
 rather than duplicating the wire schema.
 
 **Evidence and limits.** The recorded no-skill RED baseline found sound refusal
@@ -5348,7 +5348,7 @@ a saved decision was answered by question ID in a fresh session of the other
 backend in both directions. All 11 Claude invocations reported the requested
 model; all 8 Codex invocations exposed none, so a Codex model stays supplied but
 unverified. The method description and evidence index are in
-[qualification notes](../runtime/checks/qualification.md); the trial record is in
+[qualification notes](evidence/runtime-qualification.md); the trial record is in
 [verification evidence](../methodologies/superpowers/references/verification.md).
 Live-model trials are not reproducible in the strict sense, so those notes
 describe the method rather than offering a command sequence to re-run; the
@@ -5454,7 +5454,7 @@ and executed command events for bind and connect, with and without
 `sandbox_workspace_write.network_access`, at the current and a relocated path,
 including a listener bound outside the sandbox. No socket or permission behavior
 changes here. The operation-by-operation evidence and new directory are indexed
-in [qualification notes](../runtime/checks/qualification.md).
+in [qualification notes](evidence/runtime-qualification.md).
 
 **Known limit of the unit: automatic continuation does not narrow the
 assignment.** A `continue` result relaunches a fresh coordinator from the same

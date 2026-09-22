@@ -24,23 +24,22 @@ complete necessary coupled omissions without bringing deferred product outcomes
 into finishing. Preserve the record's decomposition, current state and discovery
 when consolidating material. Detailed plans may be reshaped into a maintained
 form, but upstream task-workspace cleanup must not erase durable project state.
-Reconcile current summary, unit table and plan through the shared state contract,
+Reconcile current summary, unit table and plan under the policy's
+[durable state](../weforge-superpowers/references/durable-state.md) reference,
 retaining dated evidence and limits without claiming integration or shipment.
 An independently selected contribution may establish these facts
 through the policy's existing-record-first discovery before preparation.
 
-When composed in an advance, preserve its context, assignment and return condition
-and checkpoint preparation through the policy's shared state contract. Standalone
-reshape retains its preparation boundary and proportionate state. Observe
-conflicts before writing in either mode.
+When composed under orchestrate or converge, work within that assignment and
+endpoint and return the prepared work. Standalone reshape retains its
+preparation boundary.
 
 Reuse the caller's established scope, state and evidence. Read the companion
 [orchestrate skill](../orchestrate/SKILL.md) for Superpowers composition and its
-[configured routing process](../weforge-superpowers/references/routing.md); do
+[delegation reference](../weforge-superpowers/references/routing.md); do
 not restart completed design or planning. Delegate composed upstream practices
-through the common menu and dispatch interface, selecting each prepared
-assignment's required judgment and effort independently without a
-separate model choice. Reshape, repair and review roles imply no tier. Work
+through it, selecting each prepared assignment's required judgment and effort
+independently without a separate model choice. Reshape, repair and review roles imply no tier. Work
 directly when delegation is unnecessary, and preserve
 the caller's permission authority. For substantive edits, use Superpowers testing,
 debugging and review practices. Read

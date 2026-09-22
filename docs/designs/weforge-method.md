@@ -287,7 +287,7 @@ permission profiles and retained route/configuration evidence. Each supplied
 restriction key must match its backend profile or fail; no guessed translation,
 substitution or permission broadening. Missing profiles are a precise one-time
 setup prerequisite. Run invocation/result protocol is 2; control transport remains
-1. The installed [runtime reference](../../methodologies/superpowers/skills/weforge-superpowers/references/runtime.md#request-patterns)
+1. The installed runtime reference (`methodologies/superpowers/skills/weforge-superpowers/references/runtime.md` before WM-19)
 owns the runnable request example and detailed schema.
 
 The executable never interprets the task graph or chooses practices. A planning

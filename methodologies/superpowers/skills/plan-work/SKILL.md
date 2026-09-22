@@ -10,10 +10,10 @@ authoritative record. Resolve the selected unit's consumer, useful result,
 demonstration, requirements, dependencies, exclusions and acceptance conditions.
 If selection is missing, use [scope](../scope/SKILL.md) before detailed planning.
 
-Preserve an active advance's context, assignment and return condition; checkpoint
-planning through the policy's shared state contract. Standalone planning keeps
-proportionate inline state without creating an objective run. Observe conflicts
-before writing in either mode.
+When composed under orchestrate, work within its assignment and endpoint and
+return the plan to the coordinator. Standalone planning keeps its request bounds.
+Record planning under the policy's
+[durable state](../weforge-superpowers/references/durable-state.md) reference.
 
 Compose `superpowers:writing-plans` for actionable implementation steps and
 self-review, under the policy's proportionality rules. Preserve valid technical
@@ -31,7 +31,7 @@ participant only when a revision would change accepted intent, a binding constra
 contract role or rationale, or exceed authority. For a binding interface, preserving
 its signature while changing semantics or adding hidden channels changes the
 contract and requires that decision; stop dependent work until resolved. Rescoping
-does not widen the return condition.
+does not widen the endpoint.
 
 The plan must let an implementer understand the changed flow, files/interfaces,
 ordering, consequential design decisions, failure behavior and acceptance checks.
@@ -76,7 +76,6 @@ implementation remains incomplete. Retain scope, decisions and authority in hand
 
 Finish with the next action: resolve a blocker or implement the ready unit. For
 a ready standalone handoff, name Claude `/orchestrate <unit-id>` or Codex
-`$orchestrate <unit-id>`; in an advance, return to its assigned condition without
-invoking the coordinator recursively. Execution can continue only within the
-supplied request and return condition; do not add a choice menu or repeat an
-already supplied decision.
+`$orchestrate <unit-id>`; under orchestrate, return to the coordinator. Execution
+can continue only within the supplied request and endpoint; do not add a choice
+menu or repeat an already supplied decision.

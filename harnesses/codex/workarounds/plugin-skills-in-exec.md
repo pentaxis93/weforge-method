@@ -16,8 +16,9 @@ narrower: a noninteractive `codex exec` worker does not reliably receive an
 installed plugin skill through prompt-level invocation. This record corrects
 the earlier broad claim that Codex could not discover upstream Superpowers.
 
-The active adapter resolves the installed skill and tells an external worker to
-read that absolute `SKILL.md` completely before acting. This is an explicit-load
+While active, the coordinator resolves the installed skill with the
+`codex-worker` resolver and tells an external worker to read that absolute
+`SKILL.md` completely before acting. This is an explicit-load
 compatibility path. It does not copy, patch or present the skill as native plugin
 injection. Interactive sessions and native subagents keep normal `$skill`
 invocation.
@@ -49,6 +50,7 @@ When the direct noninteractive probe successfully loads and follows the plugin
 skill without an explicit filesystem-read instruction:
 
 1. mark this record `Status: retired` with version, date, command and result;
-2. remove explicit resolution and brief-prepending from external launch/resume;
+2. remove the `codex-worker` skill and the prompt-prepending instruction from
+   the delegation reference;
 3. retain this evidence record for provenance; and
-4. rerun the adapter, methodology, and Babbie placement checks.
+4. rerun the methodology and Babbie placement checks.

@@ -39,8 +39,8 @@ current choices and their rationale, the actual source or diff with base/head,
 check evidence, relevant consumers and existing coverage. Another worker may
 prepare this map, changed assumptions and candidate alternatives. The assessor
 inspects critical source itself; a prepared summary, test result or worker
-self-report is not its only view of reality. Pass this reference through the
-dispatch request's `context_files`.
+self-report is not its only view of reality. Give the assessor the absolute path
+of this reference to read.
 
 ## Boundaries
 
@@ -55,8 +55,8 @@ obligations scaled to the work, not three launches per change: combine applicabl
 boundaries for small focused or mechanical work and add assessment when evidence changes.
 The coordinator records which boundaries apply and why, and commissions them;
 their occurrence must not depend on a particular worker noticing a defect.
-Commissioning means another actor makes the judgment through the configured
-[routing interface](routing.md). The coordinator's own inspection does not
+Commissioning means another actor makes the judgment, delegated through the
+[delegation reference](routing.md). The coordinator's own inspection does not
 discharge these obligations, including judgment after a consequential assumption
 fails, even when it did not author or repair the result; it prepares the brief
 and acts on the findings.
@@ -74,7 +74,7 @@ may inform that review but does not replace it for later changes.
 
 ## Findings
 
-Return findings in the ordinary dispatch response or review record, each with:
+Return findings in the worker's ordinary response or review record, each with:
 
 - The concrete behavioral or structural issue and the source evidence for it.
 - The improvement, its rationale and the requirements it must preserve.

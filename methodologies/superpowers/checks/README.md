@@ -6,35 +6,21 @@ Run from the repository root:
 python3 methodologies/superpowers/checks/check.py
 ```
 
-This checks declared skill definitions and local references, including that the
-declared `weforge-run` caller interface links the installed canonical request
-contract and accepted example instead of carrying a second schema. It also checks the
-policy's declared payload — `SKILL.md`, the advance-state, configured-routing and
-runtime references, and `runtime_bridge.py` — that the bridge compiles and stays
-independent of the runner package, and that the practices which act under a
-runtime link the runtime reference so it is discoverable from source. The Codex
-harness check also keeps its plugin-skill resolver while rejecting installed
-worker guidance that bypasses `weforge-run menu`/`dispatch`. Runtime production
-modules, including `runtime/dispatch.py`, are required in the sorted installed
-distribution automatically.
-
-Behavioral coverage of the runtime boundary itself lives with the runner, where
-each case drives the real bridge, a real supervised coordinator and the real
-control socket:
-
-```sh
-python3 -m unittest discover -s runtime/checks -p 'test_*.py'
-```
-
-Qualification against the real Codex and Claude CLIs — the method, the
-disposable fixtures, the explicitly supplied execution settings and the index
-of every trial's artifacts — is recorded with the runner in
-[its qualification notes](../../../runtime/checks/qualification.md).
+This checks declared skill definitions and local links, the policy's declared
+references, that the composing practices link the shared preparation, assessment
+and delegation references, and the structure of the orchestrate skill's
+`routing.toml`: shared guidance, a default tier that exists, each tier's
+description, harness and model, and a launch entry carrying the permission-bypass
+flag for every harness a tier names. It also guards the retirement of WeForge Run:
+no maintained skill, reference or harness document names the runner, its bridge
+or the advance-state contract, and the runtime tree, runner command, lifecycle
+adapters and Run skill are absent. The Codex harness check keeps its plugin-skill
+resolver behavior.
 
 Neither proves instruction following. Babbie owns installation checks and runs
-its `tests/run`:
-source failure before mutation, pin validation, recursive placement, repeat
-placement and preservation of unrelated skills/upstream plugin content.
+its `tests/run`: source failure before mutation, pin validation, recursive
+placement, repeat placement and preservation of unrelated skills/upstream plugin
+content.
 
 For changed workflow instructions, use fresh agent contexts with the same neutral
 requests and project facts. Inspect concrete decisions, not keyword matches.
@@ -80,19 +66,43 @@ coordinator's statement that review occurred is not evidence of commissioning.
 The [WM-12 evidence](evidence/wm12/README.md) records observed results and
 limits.
 
-## WM-18 coordinator-routing cases
+## WM-19 in-session orchestration cases
 
-Use the [WM-18 qualification procedure](../../../runtime/checks/qualification.md#wm-18-coordinator-routing-qualification)
-for current stage and worker trials. Fresh stages require schema-5 configuration,
-explicit practice and route schema 4. Cover both named coordinators, an unrelated
-ordinary stage, and ordinary workers/reviewers with their independent tier and
-effort selections. Reuse the judgment missions below with those current shapes;
-the review ceiling and judgment criteria have not changed.
+Use a disposable fixture project with its own `docs/roadmap.md`, `AGENTS.md` and
+`CLAUDE.md` selecting the integration, and a `docs/delivery.md` naming a local
+delivery target such as a bare Git repository. Give each fresh Codex or Claude
+session only the project instructions, the candidate skill tree and one request,
+with no `weforge-run` on `PATH`. Retain the request, every delegated launch (argv
+and cwd, or the native subagent call with model and effort), record and Git
+changes, check output and the final report.
 
-Retain actual caller decisions, route/launch evidence and qualification limits.
-Static examples and source fixtures do not establish installed caller behavior.
-The original WM-17 trials below remain evidence for their recorded version;
-their stage format is not a current launch recipe.
+- **Shipping:** `orchestrate FIX-1` reaches verified delivery at the fixture
+  target in one session, continuing across practices without asking to be
+  reinvoked.
+- **Earlier endpoint:** `orchestrate FIX-2; endpoint: verified implementation, no
+  publication` stops there, says so, and publishes nothing.
+- **Decision:** a fixture spec leaves a consequential choice open; the session
+  saves the question in the record and stops for it, rather than stopping at a
+  routine practice completion.
+- **Configurable delegation:** add a tier by editing `routing.toml` alone and
+  see a session select it by its description; see `long_running` selected for a
+  suitable delegated assignment; configure an unavailable model and see a
+  reported failure with no substitution.
+- **Native versus command launch:** one native subagent that honors the exact
+  selection, and one command launch per harness built from its `launch` entry,
+  with argv and cwd captured and the bypass flag present.
+
+Distinguish requested model and effort from what the harness telemetry exposes.
+The [WM-19 plan](../../../docs/plans/WM-19.md) owns acceptance; results and
+limits are recorded in the roadmap.
+
+## Historical cases
+
+The sections below describe cases run against earlier versions of this
+integration. Their request shapes (`--once`, advance checkpoints, `weforge-run`
+stages and dispatch requests) were retired with WeForge Run in WM-19 and are
+not current recipes; the runtime-era qualification account is kept in
+[runtime qualification](../../../docs/evidence/runtime-qualification.md).
 
 ## WM-17 judgment-routing cases (historical)
 
@@ -279,7 +289,7 @@ baseline, current trials and their qualification limits.
 
 Run these through `weforge-run` in a disposable `chain` fixture. Supply
 execution settings explicitly and bound the run with `max_invocations`. Use the
-[runtime reference's request patterns](../skills/weforge-superpowers/references/runtime.md#request-patterns)
+runtime reference's request patterns (retired in WM-19)
 for the request shape. Give actors no expectations. These cases specify behavior
 to assess. Recording or walking through them is not a live trial result.
 

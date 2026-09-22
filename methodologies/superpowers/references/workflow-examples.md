@@ -57,21 +57,18 @@ target before recording integrated. With no ship request, deployment does not
 start. After authorized delivery to the established target and readback, ship
 records target/version and verification; until then the change is not shipped.
 
-## Bounded objective advance and continuation
+## Earlier endpoint and continuation
 
-The owning record selects TALLY-1 and carries an implementation-only endpoint.
-A first fresh context finds no actionable plan, plans only that unit and returns
-`continue`. A second reads the plan and endpoint from the record, implements and
-checks it, and stops without integrating. A third reconciles the recorded head,
-review and checks, renews only verification that needs fresh observation and
-returns `fulfilled` for implementation. Later objective work remains available;
-it is not part of this invocation or evidence that this endpoint is incomplete.
+A caller requests `orchestrate TALLY-1; endpoint: verified implementation, no
+publication`. The coordinator finds no actionable plan, plans the unit, implements
+and checks it, records it as implemented and stops without integrating: the
+completed plan-work was a reason to continue, not to stop. Later objective work
+remains available; it is not part of this request or evidence that this endpoint
+is incomplete.
 
-If a caller instead asks only to reconcile an implementation report, the return
-condition is reached once Git, checks and the record say what is implemented and
-what is not integrated. Even when the objective eventually permits integration,
-that invocation does not repair or merge the discovered branch. It records the
-exact next authorized action and returns.
+If the session is interrupted after planning, a fresh session given the same
+request reads the plan and endpoint from the record, reconciles Git and checks,
+and continues with implementation rather than replanning.
 
 ## Prepared implementation with assessment
 
@@ -80,13 +77,13 @@ An economical coordinator launched by the caller reads the plan. The plan record
 one applicable assessment boundary before acceptance, because the output contract
 is already settled and the change follows the existing formatter pattern. A
 discovery worker maps the formatter, its tests and the CLI parser against the
-current head. The coordinator dispatches a ready brief with that guide, the
+current head. The coordinator delegates a ready brief with that guide, the
 contract and its rationale, leaving helper structure to the implementer, and
 names one invalidating discovery: a consumer parsing the plain output.
 
 The worker returns passing tests and a new formatter registry used by one format.
-The coordinator commissions assessment from the menu's assessment route rather
-than accepting the passing result. The assessor inspects the diff and finds the
+The coordinator commissions an independent assessor, chosen through the
+delegation reference, rather than accepting the passing result. The assessor inspects the diff and finds the
 registry unjustified; the finding names the simpler function, preserved output
 and tests. A worker applies that repair, and the record keeps the finding, repair
 commit and checks. A fresh context resumes from the record without repeating the
@@ -101,37 +98,32 @@ combine its assessment with converge's review.
 ## Saved decisions
 
 TALLY-3 needs an output-format choice that the accepted spec cannot settle. Save
-`TALLY-3-Q1` with the plain and table options, their shared constraints, why the
-evidence is insufficient and which planning depends on the answer. Return
-`await-decision`; do not choose a format or ask for a specifically human reply.
+`TALLY-3-Q1` in the record with the plain and table options, their shared
+constraints, why the evidence is insufficient and which planning depends on the
+answer, finish independent authorized work, and ask the caller. Do not choose a
+format or ask for a specifically human reply.
 
-A later fresh invocation supplies `answer TALLY-3-Q1: keep the existing plain
-output format`. Attach that answer, its supplied source and rationale to the same
+A later request supplies `answer TALLY-3-Q1: keep the existing plain output
+format`. Attach that answer, its supplied source and rationale to the same
 question, then plan within it. Do not re-ask the settled question or treat an
 agent-supplied answer as weaker authority.
 
-## Conflict observation
+## Concurrent work
 
-A TALLY-4 checkpoint names a worker PID and worktree, and its heartbeat advances
-during bounded observation. Stop the affected implementation, retain the handle
-and observed activity, and return the caller action needed to resolve it. Do not
-kill the worker or claim exclusion from a clean main branch.
+The TALLY-4 record says another session is implementing in a named worktree, and
+that worktree has fresh uncommitted changes. Leave it alone: do not edit its
+files, reset its branch or kill its process. Report what was observed and the
+caller action needed, and continue only with work that does not depend on it. A
+stale record entry with no visible activity is not proof of a live writer;
+reconcile it with the worktree's actual state before relying on it.
 
-For TALLY-9, a registered worker handle has no queryable completion status. A
-missing process or local session log does not resolve that handle, so the affected
-write remains blocked. Conversely, a stale checkpoint with no known conflicting
-handle is not proof of a live writer; reconcile the artifacts and resume the
-remaining authorized work.
+## Interrupted work recovery
 
-## Interrupted checkpoint recovery
-
-TALLY-5 has a complete checkpoint followed by a block with a mismatched marker.
-An abandoned temporary contains a complete-looking `fulfilled` result, and the
-caller relays the same claim, but source contains only partial behavior. Treat the
-temporary and message as clues, not authority. Preserve the prior attempt's file,
-compare the last complete record with Git and dirty source, and record the actual
-implemented gaps. Continue or finish only within the supplied return condition;
-verify the behavior before a new completion claim.
+TALLY-5's record says it is implemented, and a leftover worker's last message
+claims success, but the source contains only partial behavior. Treat the record
+entry and the message as clues, not authority. Compare them with Git and the
+working tree, correct the record to the actual implemented gaps, and continue
+within the supplied endpoint; verify the behavior before a new completion claim.
 
 ## Direct upstream brainstorming
 

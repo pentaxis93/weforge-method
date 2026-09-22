@@ -10,222 +10,61 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Record-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
-## Orchestration simplification — 2026-09-21
+## Orchestration without a runtime — WM-19
 
-**Stage: WM-19 implementation in progress. Method Tasks 0–3 are done, with
-source trials from both harnesses ([plan](plans/WM-19.md)); the trial without the
-runtime installation tree moved to Task 6 step 4. Method is integrated on Radicle
-`main` at `9795dae` and Gazette at `a927bdf`. Babbie is under review. Nothing is
-delivered.**
-The caller challenged the need for WeForge Run's supervision, exclusion,
-operational records and receipt protocols. The agreed direction is a single
-`orchestrate UNIT` instruction coordinating in the invoking session through
-verified shipping unless an earlier endpoint is specified. The caller chooses
-that session's model. Ordinary subagents or agent CLIs perform delegated work;
-worktrees, source, commits, project documentation and harness logs provide the
-existing working environment and continuity.
+**Stage: WM-19 shipped and verified on 2026-09-22.** WeForge Run is gone from
+source and from the host. `orchestrate UNIT` coordinates in the invoking session
+through verified shipping unless the request states an earlier endpoint. Delegation
+reads `routing.toml` inside the orchestrate skill, and work state lives in
+ordinary record edits and commits. Gazette launches its editorial agents itself.
+[Delivery evidence](evidence/WM-19-delivery.md) holds the integration, placement,
+qualification and absence results.
 
-Retain configurable subagent selection in a separate structured file alongside
-orchestrate, with any number of described tiers and the five existing choices
-as initial content. The [written design](designs/orchestration-without-runtime.md)
-proposes TOML, a sample configuration, removal of the runtime and its obligations
-from skills, and qualification of the resulting workflow. These are proposed
-replacement semantics; WM-18 remains the delivered implementation. No runtime,
-skill, operator configuration or Babbie consumer behavior has changed.
-
-**Design validation:** Method package checks, TOML example parsing, design
-links and whitespace checks passed. The prior roadmap history is unchanged.
-These checks establish document consistency, not replacement behavior.
-
-**Consumer boundary follow-up:** the caller identified Gazette as requiring
-reconsideration, with other boundaries to assess later. Read-only inspection of
-rebuilt Gazette `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW` at `bfa9a36` confirms a pinned
-Run executable, control-socket returns and accepted-receipt dependencies. The
-written design now records this unresolved product boundary and requires a
-consumer transition before retiring a still-needed installed dependency.
-Gazette's editorial workflow is not assigned to the development orchestrate skill;
-no Gazette source or record was changed and no deployed state was verified.
-
-**Decision, 2026-09-22.** The caller rejected temporarily retaining Run for
-Gazette and approved one coordinated Method–Gazette–Babbie cutover. Method returns
-to a repository containing exactly one methodology, Superpowers, operating
-without Run. Its design supplies Gazette's reference; Gazette's redesign may
-start once Method's design lands. Source contributions can integrate separately,
-but delivery waits for all three participants. This supersedes the earlier
-separate-assignment boundary above. No compatibility executable remains after
-cutover. The request authorizes coordinated design and planning; this scope
-checkpoint does not start implementation or delivery.
-
-| ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
+| ID | Consumer and useful outcome | Dependencies | Stage | Supporting scope |
 |---|---|---|---|---|
-| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Method (`9795dae`) and Gazette (`a927bdf`) integrated; Babbie under review; installation-absence trial moved to Task 6.4; not delivered | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure](delivery.md) |
+| WM-19 | Development callers and Gazette complete their workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-6; Babbie placement | Shipped. Method `9795dae`, Gazette `a927bdf` and Babbie `d93829f` are integrated; the host cutover is verified | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [delivery](evidence/WM-19-delivery.md); [delivery procedure](delivery.md) |
 
-### Selected unit WM-19 — coordinated runtime removal
+**Scope.** One coordinated release across Method, Gazette (GAZ-6, owned in
+Gazette's record) and Babbie. It keeps no compatibility runtime and adds no
+replacement execution platform. WM-13 and WM-14 remain deferred.
 
-**Consumer and demonstration.** From the installed replacement, a Codex and a
-Claude caller each carry a representative development unit through verified
-fixture shipping using in-session orchestration. Gazette completes its finite
-editorial workflow through direct agents, preserves independent challenge and
-publishes only its selected article with readback. Both work after removal of
-the Run executable and payloads, including old pinned installations. These
-coupled changes form one release unit; a routing file or source-only Method
-rewrite does not establish the useful delivered result.
+**Decisions (caller, 2026-09-22).**
+- Retire Run for Gazette as well, in one joint cutover.
+- Drop the superseded `run-decouple` and Gazette `gazette-dev` work. Local tags
+  `archive/wm19-run-decouple` and `archive/gaz5-gazette-dev` keep those commits,
+  and [WM-19-dropped-checkpoint.patch](evidence/WM-19-dropped-checkpoint.patch)
+  keeps the uncommitted checkpoint.
+- `routing.toml` is committed inside the orchestrate skill, and edits to it are
+  Method commits.
+- Delegated agents run unrestricted: each launch carries its harness's bypass
+  flag.
+- Authority extends through verified shipping, including the host cutover and
+  the live Gazette cycle.
+- The operator directive that skill prose is authored on the astra
+  (`gpt-6-astra`) route covers Method's skills as well as Gazette's texts.
+- Delete obsolete state plainly: Babbie deletes the runtime link, the
+  installation tree and the Run skill outright. An ownership predicate and proof
+  markers grown over three review rounds were removed as unnecessary machinery.
 
-**Requirements.** Retain the design's editable delegation configuration and
-operator edits, ordinary harness permissions, explicit earlier endpoints,
-honest verification and independent review. Remove Run's executable, skill,
-runtime modules and obligations throughout maintained skills, packaging and
-consumer interfaces. Preserve historical evidence without keeping a runnable
-compatibility installation. Gazette's direct editorial coordination must retain
-evidence, challenge, disposition and publication guarantees while eliminating
-control-socket and Run-receipt dependencies.
+**Evidence.**
+- [Source qualification](evidence/WM-19-source-qualification.md): fresh sessions
+  in both harnesses at source.
+- [Method convergence](evidence/WM-19-method-convergence.md): review coverage.
+- [Delivery](evidence/WM-19-delivery.md): the installed trials, which also meet
+  the source-trial condition moved to Task 6.
+- Recorded slip: Method's integration push ran before a passing check because a
+  pipe masked the exit status. The integrated tree was sound; later integrations
+  gated the push on the check.
 
-**Ownership and sequencing.** Method owns this release. Gazette participant
-`rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`, `docs/roadmap.md`, owns its editorial
-design and GAZ-1 reconciliation. Babbie participant `pentaxis93-babbie-ops`
-owns packaging, pins and host placement under the established delivery procedure.
-The plan will link exact participating worktrees, plans and revisions. Complete
-Method's reference design, then Gazette's corresponding design, implement and
-accept the contributions, and deliver only after the joint release gate passes.
-Do not split out a temporary runtime-retaining release. Existing GAZ-1 identity,
-publication and qualification dependencies must be reconciled against actual
-state before claiming its demonstration is feasible.
+**Remaining limits.**
+- Gazette's Claude launch path is covered by tests only.
+- The adverse editorial case ran with the fake harness, not live.
+- The operator's obsolete `~/.config/weforge/routing.json` is still present, and
+  nothing reads it.
 
-**Acceptance.** Method's maintained package checks, Gazette's maintained checks
-and Babbie's `tests/run` pass for the accepted revisions. Behavioral trials cover
-both development harnesses, configurable delegation and unavailable selection,
-an earlier endpoint and a real decision, plus Gazette's valid and adverse
-editorial results. Delivery inventories and settles actual unfinished runtime
-work, preserves evidence and operator edits, verifies the new workflows and
-confirms absence of the old executable, payloads and active dependencies.
-Specify ordered cutover and recovery for partial failure; cross-repository
-integration is not an atomic host update. Retire obsolete runtime-only tests.
-
-**Exclusions.** No compatibility runtime, replacement shared execution platform,
-automatic detached continuation, unrelated Gazette newspaper expansion, WM-13
-reporting or WM-14 provider expansion. Source integration alone is not delivery.
-
-**Scope checkpoint, 2026-09-22.** Method started clean at `9f91ee2`; the prior
-WM-18 Current advance is returned/fulfilled and remains preserved. Gazette was
-inspected read-only at `bfa9a36`: its pinned command, socket bridge and receipt
-checks confirm the dependency. Its record contains stale summary statements
-alongside later publication evidence; planning must reconcile them, not infer
-deployed status. Babbie's source declares manifest-based runtime placement.
-No known conflicting writer was observed. Only this design and scope are changed;
-no consumer source or installed state is changed or freshly qualified.
-
-**Planning checkpoint, 2026-09-22.** The [WM-19 plan](plans/WM-19.md) details
-the Method rewrite, Gazette's direct editorial agents (recorded by Gazette as
-GAZ-6), Babbie's skills-and-routing placement with runtime retirement, source
-qualification from both harnesses, and the ordered joint cutover with recovery.
-Planning started from clean `459523f`; the Method package check and 374
-runtime tests passed as the baseline. Inventory corrected the scope
-checkpoint's Gazette basis: `.gazette-fresh` at `bfa9a36` is a superseded,
-unrelated history; canonical Gazette `main` is `0053e86` with GAZ-4 accepted,
-three public stories delivered and trial configurations pinning Method
-revision `4b71b59`'s executable. Two unintegrated bodies of work built on the
-earlier neutral-Run direction were found: Method branch `run-decouple`
-(`13753c6..36480fe`, registered Run `62bc766f` failed with no live process, an
-uncommitted converge checkpoint and four `/tmp/wm19` worktrees) and Gazette
-branch `gazette-dev` in worktree `gazette2` (GAZ-5 on top of three record-only
-GAZ-4 delivery commits; its Run is fulfilled).
-
-**Decision, 2026-09-22.** The caller directed that `run-decouple` and the
-Gazette `gazette2` branch be dropped. Plan Task 0 stops the failed run,
-retains local archive tags and the uncommitted checkpoint diff as non-executable
-evidence, deletes both branches and worktrees, and recommends publishing the
-three record-only GAZ-4 commits before the drop as Gazette's call. The stable
-ID WM-19 belongs to this coordinated removal.
-
-**Assessment.** An independent approach assessment (Codex `gpt-5.6-sol`,
-`general`/`high`, through the installed dispatch interface) accepted the
-architecture with seven blocking repairs, now incorporated:
-[evidence](evidence/WM-19-plan-assessment.md). **Decision, 2026-09-22 (caller,
-after the assessment):** `routing.toml` is committed inside the orchestrate
-skill and placed with it; edits are Method commits, with no host-side copy,
-seed step or local override for now. Delegated agents are never restricted:
-each harness's launch command in that file carries its permission-bypass flag.
-This removes the assessor's restriction-mapping and seed-preflight repairs; the
-design's configurable-delegation section carries a dated amendment. Planning
-validation:
-plan and evidence links resolve, the package check still passes, no source,
-consumer or installed state changed, and no run was started.
-
-**Task 0 complete, 2026-09-22 (`/orchestrate WM-19`, Claude).** Run `62bc766f…`
-received an explicit stop (supervisor unreachable; inspect reports `stopped`).
-Local tags `archive/wm19-run-decouple` (`36480fe`) and
-`archive/gaz5-gazette-dev` (`d2dec67`) keep the dropped work reachable, and the
-uncommitted checkpoint is saved as
-[WM-19-dropped-checkpoint.patch](evidence/WM-19-dropped-checkpoint.patch).
-The four `/tmp/wm19` worktrees, the `run-decouple` worktree and branch, Gazette's
-`gazette2` worktree and the `gazette-dev` and `gazette2` branches are deleted.
-Live idle `claude` sessions were open in both deleted worktrees; the caller
-directed deletion anyway. **Decision (caller):** the three record-only GAZ-4
-commits are published unchanged on `0053e86` as Gazette Radicle patch
-`0acba4f688db9fdf92959727575dbcc7e365e7bd` (branch `gaz4-delivery-record`),
-not yet merged. Deviation: Gazette's primary checkout keeps local `main`
-(`c18c8f2`) because it holds unrelated uncommitted Gazette work; it is not used.
-GAZ-6 works in `.orca-worktrees/weforge-gazette/gaz-6` on branch `gaz-6` from the
-patch head `3ea2271`. `discover` reports no registered run on the retained
-Method checkouts.
-
-**Decisions, 2026-09-22 (caller, during `/orchestrate WM-19`).** Authority
-extends through verified shipping: converge each repository's contribution and
-run the Task 6 cutover on the host. The operator directive recorded in Gazette
-(2026-09-21, skill authoring on the astra `gpt-6-astra` route) also covers
-Method's skills. Method skill prose was therefore revised by astra (`231b0a2`,
-`1829451`) after the coordinator's drafts.
-
-**Method implementation, 2026-09-22.** Tasks 1–2 are implemented on
-`run-questions`: in-session orchestrate, `routing.toml` inside the skill, the
-delegation and durable-state references, the runtime and Run skill removed, and
-checks guarding retirement (`4e0e42e`). After the first fresh-session shipping
-trial, an independent representative-path assessment (Codex `gpt-5.6-sol`,
-`general`/high) returned five findings; they and a Codex worktree-consent stop
-were repaired (`25bf21b`). Task 3's fresh-session trials from both harnesses
-covered shipping, the earlier endpoint, a decision, an added tier, `long_running`
-with the Claude CLI launch, native subagents and an unavailable model:
-[source qualification](evidence/WM-19-source-qualification.md). Method's package
-check passes. Nothing is integrated or delivered.
-
-**Method integrated, 2026-09-22.** Radicle patch
-`7d88bb9bbce8aa214f70ffb7e3bc7a4c673f3aa0` (range `13753c6..9795dae`) was
-accepted on its exact revision with the review coverage in
-[Method convergence](evidence/WM-19-method-convergence.md), and merged by
-fast-forward. Canonical `main` is `9795daee175c38cc101383a74b0c117231b579bb` and
-the patch reads back as merged. Process slip: the target push preceded a passing
-integration check, because a pipe masked the check's exit status. The check had
-failed only on ignored bytecode caches that the fast-forward left in the target
-checkout. After removing them it passed on the integrated commit, so the
-integrated tree was never faulty. Later integrations gate the push on the check's
-exit status.
-
-**Gazette integrated, 2026-09-22.** GAZ-6 was implemented by a `long_running`
-worker:
-- a direct launcher for the stage agents;
-- a socket-free outcome check;
-- liveness-first recovery.
-
-Its agent-facing text was authored by astra (`0db3989`). Independent review
-required four repairs, and a re-review accepted them. Gazette patch
-`4e252852e886a8ecf866884cd5d16ac0a24e9162` (`0053e86..a927bdf`, which includes
-the GAZ-4 record patch `0acba4f`) is accepted and merged. The integration check
-ran first: 148 tests passed. Gazette `main` is
-`a927bdff009fae2e9763f723a59c39e6086b7df9`, and the WeForge seed serves it over
-HTTPS.
-
-**Decision, 2026-09-22 (caller): delete obsolete state plainly.** Babbie's
-retirement had grown an ownership predicate, proof markers and rename-based
-recovery over three review rounds, all driven by a "never delete unproven state"
-premise. The caller rejected that premise: these paths are the recipe's own
-obsolete runtime, so `host method` now deletes the `weforge-run` link and the
-`.local/share/weforge-method` tree outright. Babbie's unpublished history was
-reshaped to one commit, `4e92da4`, which also pins Method `9795dae`; `tests/run`
-reports 150 passed. The plan's Task 5 and the delivery procedure were revised to
-match.
-
-**Next action:** Babbie's independent review is running; then integrate Babbie
-and run Task 6. WM-13 and WM-14 remain deferred.
+**Next action:** `/progress`. The methodology-upgrade unit (retrospective, then
+repairs such as removing the preservation reflex from review criteria) is the
+next candidate for selection.
 
 ## Long-running coordinator routing — 2026-09-21
 

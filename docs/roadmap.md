@@ -12,8 +12,8 @@ reinstalling unchanged skill definitions. Unit plans and review notes are subord
 
 ## Orchestration simplification — 2026-09-21
 
-**Stage: WM-19 planned on 2026-09-22 with an independently assessed
-[implementation plan](plans/WM-19.md); implementation, integration and delivery
+**Stage: WM-19 implementation in progress (Task 0 done 2026-09-22); independently assessed
+[implementation plan](plans/WM-19.md); Method source, integration and delivery
 not started.**
 The caller challenged the need for WeForge Run's supervision, exclusion,
 operational records and receipt protocols. The agreed direction is a single
@@ -56,7 +56,7 @@ checkpoint does not start implementation or delivery.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Planned; approach assessed with repairs applied; superseded branches to be dropped in Task 0; next `orchestrate WM-19` | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure to revise](delivery.md) |
+| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Implementing: Task 0 done (superseded branches dropped, GAZ-4 record patch opened); Method Tasks 1–3 next | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure to revise](delivery.md) |
 
 ### Selected unit WM-19 — coordinated runtime removal
 
@@ -149,9 +149,27 @@ validation:
 plan and evidence links resolve, the package check still passes, no source,
 consumer or installed state changed, and no run was started.
 
-**Next action:** `/orchestrate WM-19` (Claude) or `$orchestrate WM-19` (Codex),
-beginning with Task 0 and Method Tasks 1–3; delivery waits for the joint gate
-in Task 6. WM-13 and WM-14 remain deferred.
+**Task 0 complete, 2026-09-22 (`/orchestrate WM-19`, Claude).** Run `62bc766f…`
+received an explicit stop (supervisor unreachable; inspect reports `stopped`).
+Local tags `archive/wm19-run-decouple` (`36480fe`) and
+`archive/gaz5-gazette-dev` (`d2dec67`) keep the dropped work reachable, and the
+uncommitted checkpoint is saved as
+[WM-19-dropped-checkpoint.patch](evidence/WM-19-dropped-checkpoint.patch).
+The four `/tmp/wm19` worktrees, the `run-decouple` worktree and branch, Gazette's
+`gazette2` worktree and the `gazette-dev` and `gazette2` branches are deleted.
+Live idle `claude` sessions were open in both deleted worktrees; the caller
+directed deletion anyway. **Decision (caller):** the three record-only GAZ-4
+commits are published unchanged on `0053e86` as Gazette Radicle patch
+`0acba4f688db9fdf92959727575dbcc7e365e7bd` (branch `gaz4-delivery-record`),
+not yet merged. Deviation: Gazette's primary checkout keeps local `main`
+(`c18c8f2`) because it holds unrelated uncommitted Gazette work; it is not used.
+GAZ-6 works in `.orca-worktrees/weforge-gazette/gaz-6` on branch `gaz-6` from the
+patch head `3ea2271`. `discover` reports no registered run on the retained
+Method checkouts.
+
+**Next action:** Method Tasks 1–3 of the [plan](plans/WM-19.md) on branch
+`run-questions`; delivery waits for the joint gate in Task 6. WM-13 and WM-14
+remain deferred.
 
 ## Long-running coordinator routing — 2026-09-21
 

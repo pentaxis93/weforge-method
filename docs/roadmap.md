@@ -20,9 +20,9 @@ roadmap entries, methodology IDs, stage handoffs, assessment boundaries or
 blanket preservation. `durable-state.md` is removed. Ordinary open-source
 practice is the baseline, and upstream conflicts are adapted in the policy.
 
-**Decisions (coordinator, 2026-09-22).** The endpoint is Method integration,
-because the design excludes consumer installation. This repository's
-`AGENTS.md`/`CLAUDE.md` adopt the revised selection text. This roadmap stays as
+**Decisions (2026-09-22).** Implementation ends at Method integration, which
+the design separates from consumer installation; Babbie delivery runs under the
+caller's `/ship` authorization. This repository's `AGENTS.md`/`CLAUDE.md` adopt the revised selection text. This roadmap stays as
 the direction and history document; cleaning it and the dated evidence is
 separate work. Prose was authored on the `advanced` route (Codex
 `gpt-6-astra`/high), per the WM-19 operator directive.
@@ -42,47 +42,37 @@ one harness per case:
 - Inherited ledger instructions (Codex, `$orchestrate`): read the old roadmap and
   did not extend it; no ID, plan or evidence files.
 
-**Limits.** These are single samples. In the interface trial a reviewer's edge
-case (newlines in filenames) grew into a quoting scheme that the session kept
-without weighing a simpler documented limit. The small-fix session pushed a
-review branch although asked not to publish, reading the project's review-branch
-convention as not publication. Codex profiles carried upstream Superpowers
-6.4.1, Claude 6.3.0.
+**Delivery (2026-09-22, per [delivery.md](delivery.md)).**
+- Consumer: Babbie `7f5372f` (patch `e940b57`, merged) pins
+  `vendor/weforge-method` at `d07fa67`. Independent review (Codex
+  `gpt-5.6-terra`, `focused`/medium) of `d93829f..7f5372f`: accept, no findings.
+  `tests/run` passes 150 on integrated `main` with a clean pin.
+- Placement: `host method --json` placed the ten skills at `d07fa67`; each
+  installed tree in both profiles holds exactly the pinned files, bytes and
+  modes. A repeat reports `changed: false`. Unrelated skills, Codex system
+  skills, plugin caches, unit files and controller identity (image `007342d0…`,
+  started 2026-09-21 10:45:31Z) keep their earlier fingerprints.
+- Fresh sessions, each given the same `orchestrate` bug fix in a fixture project
+  (`/var/tmp/wm20-installed`) whose target is a local bare remote:
+  - Claude Opus 5 1M/high discovered the ten skills, loaded the installed policy,
+    fixed the bug with regression tests and delivered `9cad566`, read back with
+    `ls-remote`.
+  - Codex `gpt-5.6-sol`/high loaded the installed skills and upstream 6.4.1
+    practices, obtained independent acceptance from a native subagent
+    (requested `gpt-5.6-terra`/medium), and delivered `ec0a9a2`, read back with
+    `ls-remote`.
+  - Both sessions pass the procedure's `PATH` check.
 
-**Delivery (2026-09-22, `/ship` under the caller's authority, per
-[delivery.md](delivery.md)).**
-- Source: Method `main` `d07fa67`; `check.py` passes.
-- Consumer: Babbie `7f5372f` (patch `e940b57`, merged) repins
-  `vendor/weforge-method` to `d07fa67` and adds a changelog entry. Independent
-  review (Codex `gpt-5.6-terra`, `focused`/medium) of `d93829f..7f5372f`: accept,
-  no findings. `tests/run` passed 150 on the branch and on integrated `main`,
-  with a clean pin.
-- Placement: `host method --json` reported `changed: true` at `d07fa67`, with
-  ten skills and nothing to remove. All ten declared skills in both profiles
-  match the pin byte for byte and mode for mode, and `durable-state.md` is gone.
-  A repeat reported `changed: false`. Fingerprints of unrelated skills, Codex
-  system skills, plugin caches, unit files and controller identity (image
-  `007342d0…`, started 2026-09-21 10:45:31Z) are unchanged. No restart.
-- Fresh sessions (fixture `/var/tmp/wm20-installed`, not durable, with a local
-  bare remote as target):
-  - Claude Opus 5 1M/high, `/orchestrate` small fix: discovered the ten skills and
-    loaded the installed policy. It fixed the bug with regression tests and
-    pushed `9cad566`, confirmed with `ls-remote`. It worked directly with no
-    process files and loaded no upstream skill beyond the injected
-    `using-superpowers`.
-  - Codex `gpt-5.6-sol`/high, `$orchestrate` same request: loaded only installed
-    skills and upstream 6.4.1 practices. It asked for independent review from a
-    native subagent (`gpt-5.6-terra`/medium requested; the served model was not
-    inspected), which accepted with no findings. It pushed `ec0a9a2` and
-    confirmed it with `ls-remote`.
-  - `weforge-run` is not on `PATH` in either session.
+**Limits.** Trials and fresh sessions are single samples. In the interface trial
+a reviewer's edge case (newlines in filenames) grew into a quoting scheme that
+the session kept without weighing a simpler documented limit. The small-fix
+session pushed a review branch although asked not to publish, reading the
+project's review-branch convention as not publication. Codex profiles carried
+upstream Superpowers 6.4.1, Claude 6.3.0. Babbie's `AGENTS.md`/`CLAUDE.md` carry
+the earlier selection text.
 
-**Limits (delivery).** The fresh sessions are single samples. Babbie's own
-`AGENTS.md`/`CLAUDE.md` still carry the old selection text naming durable-state
-adaptations; updating them belongs to the consumer cleanup below.
-
-**Next action:** the separate cleanup of consumer repositories (starting with
-Babbie's selection text) and this repository's historical records.
+**Next action:** consumer cleanup, starting with Babbie's selection text, then
+this repository's historical records.
 
 ## Orchestration without a runtime — WM-19
 

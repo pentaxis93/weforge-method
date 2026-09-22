@@ -21,7 +21,7 @@ Establish the requested outcome, inspect relevant source, make a coherent change
 verify it and prepare it for review or delivery within the supplied authority.
 Use clarification, planning, implementation and review when the work needs them;
 practice names do not create mandatory stages or handoffs. A routine contribution
-needs no methodology-issued ID, authoritative work record, roadmap entry, saved
+needs no methodology-issued ID, workflow record, roadmap entry, saved
 next command or formal transition. A description, issue, patch or existing ID can
 identify work. Absence of a plan does not block work or a progress report.
 

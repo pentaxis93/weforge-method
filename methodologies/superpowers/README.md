@@ -247,8 +247,9 @@ Passing task reviews did not establish that the split served the accepted outcom
 Trace constraints to their role and rationale; revise unsupported choices while
 preserving separation or retry mechanisms justified by real requirements.
 
-[Import provenance](PROVENANCE.md) and [dated assessments](references/assessment.md)
-preserve useful evidence and its limits. Earlier samples sometimes lost
-operational rationale despite passing behavioral tests; substantive review
-remains necessary. They establish neither arbitrary-repository correctness nor
+[Import provenance](PROVENANCE.md) explains source attribution. Earlier samples
+sometimes lost operational rationale despite passing behavioral tests; substantive
+review remains necessary. Proportionate-development trials also exposed scope
+violations and unnecessary interface complexity. These individual observations
+establish neither general reliability, arbitrary-repository correctness nor
 performance savings.

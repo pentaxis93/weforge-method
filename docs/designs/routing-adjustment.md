@@ -1,18 +1,12 @@
 # Routing by the judgment the work requires
 
-Brainstorming decisions accepted on 2026-09-21. This design replaces the
-decision-latitude policy in [mission routing](mission-routing.md) for the next
-routing revision. The [work record](../roadmap.md#routing-adjustment--2026-09-21)
-owns its status and next action. The revision is designed, not implemented.
-
 ## Purpose
 
 Give substantive work sufficient model capability by default, while using lower
-tiers for mechanical execution and focused assessment. The caller reports that
-delegated work is consistently underpowered. The existing policy provides a
-plausible mechanism: settling an approach can route intellectually demanding
-execution to the lowest model tier. This diagnosis motivates the revision;
-it is not a measured comparison of model performance.
+tiers for mechanical execution and focused assessment. Routing only by how much
+of an approach is settled can send intellectually demanding execution to a tier
+that lacks sufficient capability. This is the rationale for judgment-based
+selection, not a measured comparison of model performance.
 
 A precise brief does not make execution mechanical. Implementing a settled plan,
 finding omissions in a fixed contract, or explaining established facts can still
@@ -21,11 +15,11 @@ result, starting from a general capability level and justifying departures.
 
 ## Semantic tiers
 
-The methodology selects a semantic tier. A separate operator-owned configuration
+The methodology selects a semantic tier. The shared `routing.toml` configuration
 maps that tier to a harness and model, allowing assignments from different
 providers without changing the methodology. The model column records the
 assignments agreed for this revision; these are not hardcoded methodology rules
-or a claim that the installed configuration has already changed.
+or a guarantee of installed model availability.
 
 | Tier | Selection requirement | Agreed initial assignment |
 |---|---|---|
@@ -74,29 +68,17 @@ Advanced prose work can use low or medium effort; demanding general-tier review
 can use high or xhigh. Increased effort is not a reason to downgrade capability.
 The brief continues to determine coverage and required verification.
 
-The caller supplies the semantic tier, effort, and a short rationale grounded in
-the assignment. The existing shared dispatch boundary resolves the operator's
-harness/model mapping. Stage and worker routing retain that common boundary,
-permission profiles, restrictions, and execution ownership. Unsupported
-selections continue to fail explicitly, with no silent model substitution.
+The coordinator supplies the semantic tier, effort and a short rationale grounded
+in the assignment. The shared [delegation reference](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
+uses the committed configuration beside orchestrate. Native agents or configured
+CLI launches must honor the exact selection and caller restrictions. Unsupported
+selections fail explicitly, with no silent model substitution.
 
-Renaming tiers changes the routing contract. Planning must settle schema and
-migration details and preserve the meaning of historical requests and evidence;
-old categories must not be silently relabeled as equivalent new categories.
-The current provider choices do not require a new provider adapter or a second
-configuration layer.
+## Validation
 
-## Handoff and validation
-
-Next, scope the coherent routing revision for coordinators and workers in both
-supported harnesses. Carry these decisions into method guidance, runtime tier
-handling, operator configuration migration, and focused qualification together.
-The brainstorming endpoint does not include implementation or installation.
-
-Acceptance should distinguish general-tier implementation despite a detailed
-plan, mechanical execution, focused versus general review, advanced design and
-planning, advanced prose authoring/editing at lower effort, and the review ceiling
-for designs and prose. Also verify provider-independent reassignment, historical
-route interpretation, and unchanged permission and ownership behavior. Structural
-checks establish contract consistency; behavioral trials must inspect actual
-classifications. Neither alone establishes comparative model quality or savings.
+Distinguish general-tier implementation despite a detailed plan, mechanical
+execution, focused versus general review, advanced design and planning, advanced
+prose authoring at lower effort, and the review ceiling for designs and prose.
+Also exercise configuration edits that reassign a tier to another harness/model.
+Structural checks establish configuration consistency; behavioral trials inspect
+actual classifications. Neither establishes comparative model quality or savings.

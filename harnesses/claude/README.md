@@ -28,7 +28,7 @@ Missions use exactly `low`, `medium`, `high` or `xhigh` effort. `claude --help`
 `--effort`; that is CLI-wide spelling evidence, not evidence that every model
 accepts every effort. Bounded probes observed `claude-opus-5` with `high`
 (2026-09-16, Claude Code 2.1.273) and `claude-opus-5[1m]` with `high`
-(2026-09-21, 2.1.278; [probe](../../docs/evidence/WM-18-planning-probe.json)).
+(2026-09-21, 2.1.278).
 Keep the literal `[1m]` suffix in the model argument. A rejected model or effort
 is reported as it happened, never substituted.
 

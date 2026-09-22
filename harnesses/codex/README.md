@@ -39,8 +39,7 @@ model or effort is reported as it happened, never substituted.
 
 Sandboxed modes have observed limits worth knowing if a restricted launch is
 ever reintroduced: under `workspace-write`, AF_UNIX sockets are refused without
-network access and `.git` is read-only
-([runtime-era notes](../../docs/evidence/runtime-qualification.md#codex-workspace-write-2026-09-16)).
+network access and `.git` is read-only (observed with Codex 0.154.0).
 
 ## Observation
 

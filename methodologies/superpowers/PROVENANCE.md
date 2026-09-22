@@ -11,11 +11,9 @@ The source repository retains its complete existing history. This is a
 straightforward import, not a reconstruction of that history or a new claim
 about historical review coverage.
 
-The skills and runner/editing/Radicle references retain their useful procedures.
-Host paths and operational requirements now belong to the consumer; current
-policy is documented here. Dated evaluation evidence is retained in
-[assessment.md](references/assessment.md) with its limits. It describes earlier
-versions; it is not verification of the current integration.
+The skills and editing/Radicle references retain their useful procedures.
+Host paths and operational requirements belong to the consumer; current policy
+is documented in the integration guide.
 
 Upstream [Superpowers](https://github.com/obra/superpowers) is independently
 installed, remains canonical, and is not vendored or modified by this import.

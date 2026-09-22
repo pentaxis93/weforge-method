@@ -21,8 +21,8 @@ change, verify it and prepare it for review or delivery within the supplied
 authority. Use clarification, planning, implementation and review when the work
 needs them; their names do not create mandatory stages or handoffs.
 
-A routine contribution requires no methodology-issued identifier, authoritative
-work record, roadmap entry, saved next command or formal stage transition. A
+A routine contribution requires no methodology-issued identifier, workflow
+record, roadmap entry, saved next command or formal stage transition. A
 request can identify work through its description, issue, patch or existing ID.
 The absence of a planning document does not by itself prevent work or a useful
 progress report. Resume interrupted work by inspecting source, Git, relevant
@@ -43,7 +43,7 @@ Significant design decisions can warrant a proposal explaining behavior,
 alternatives and tradeoffs. A plan is useful when ordering or dependencies need
 explanation. Neither is mandatory for every contribution.
 
-Remove the single authoritative work-record requirement, automatic roadmap
+Remove the mandatory workflow-record requirement, automatic roadmap
 creation, mandatory per-practice updates and blanket preservation of supporting
 plans and evidence. Do not replace them with another ledger, handoff file,
 archive, schema or retention service. Existing useful documents may remain;

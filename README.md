@@ -13,17 +13,17 @@ integration. Upstream Superpowers remains canonical and independently installed;
 this repository composes its skills and documents local adaptations without
 changing upstream files.
 
-## Orchestrate a unit
+## Orchestrate work
 
 After accepting intent and selecting the integration in project instructions,
-ask an agent session to orchestrate a unit:
+ask an agent session to orchestrate selected work:
 
 | Codex | Claude Code |
 |---|---|
-| `$orchestrate UNIT` | `/orchestrate UNIT` |
+| `$orchestrate <work>` | `/orchestrate <work>` |
 
 The session that receives the instruction is the coordinator, and you choose its
-model when you start it. It reads the project's Git-tracked work record, selects
+model when you start it. It inspects source, Git and relevant discussion, selects
 the next useful practice (scope, planning, implementation, review and
 integration, shipping), performs or delegates it, assesses the result and
 continues. By default it carries the unit through verified shipping to the
@@ -33,10 +33,10 @@ implementation, no publication`.
 
 The coordinator stops when the endpoint is verified, when it needs a decision
 from you, when a concrete blocker prevents dependent work, or when you tell it
-to stop. Decisions and blockers are saved in the record with the exact next
-action. There is no background runner: to continue after an interruption, start
-a fresh session and orchestrate the same unit; it recovers from the record,
-source, commits and logs.
+to stop. It reports unresolved decisions and blockers. To continue after an
+interruption, start a fresh session and orchestrate the same work; it resumes
+from source, commits, relevant discussion and available results, checking uncertain
+external effects before repeating them.
 
 Delegated work goes to agents chosen from
 [`routing.toml`](methodologies/superpowers/skills/orchestrate/routing.toml),
@@ -73,7 +73,5 @@ replaceable consumer choice, not part of the methodology architecture. The
 [delivery procedure](docs/delivery.md) describes placement and verification.
 
 The [orchestration design](docs/designs/orchestration-without-runtime.md)
-describes the current coordination model; the earlier
-[unified system design](docs/designs/weforge-method.md) is historical.
-Current and earlier implementation and delivery state live in
-[docs/roadmap.md](docs/roadmap.md).
+explains coordination and delegation. The [roadmap](docs/roadmap.md) describes
+open direction and shipped outcomes.

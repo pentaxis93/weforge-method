@@ -19,9 +19,7 @@ PLACEHOLDERS = {"model", "effort", "workspace", "output_dir"}
 EFFORTS = {"low", "medium", "high", "xhigh"}
 RETIRED_NAMES = ("weforge-run", "runtime_bridge", "--invocation", "advance-state",
                  "--once", "dispatch request", "Current advance")
-# Current parts of documents that also keep dated history below a marker.
-CURRENT_SECTIONS = {"methodologies/superpowers/checks/README.md": "## Historical cases",
-                    "docs/delivery.md": "# History"}
+CURRENT_DOCUMENTS = ("methodologies/superpowers/checks/README.md", "docs/delivery.md")
 CURRENT_RETIRED = ("weforge-run dispatch", "weforge-run menu", "dispatch request", "--once",
                    "Current advance", "receipt", "runtime/checks")
 RETIRED_PATHS = ("runtime", "bin/weforge-run", "harnesses/claude/lifecycle.py",
@@ -116,13 +114,22 @@ def check_retirement():
         found = subprocess.run(["git", "-C", str(METHOD_ROOT), "grep", "-l", "-F", "-e", name,
                                 "--", *maintained], capture_output=True, text=True)
         assert found.returncode == 1, f"maintained files still name {name}: {found.stdout.split()}"
-    for relative, marker in CURRENT_SECTIONS.items():
-        text = (METHOD_ROOT / relative).read_text()
-        assert marker in text, f"{relative} lacks its history marker {marker!r}"
-        current = text.split(marker, 1)[0]
+    for relative in CURRENT_DOCUMENTS:
+        current = (METHOD_ROOT / relative).read_text()
         for name in CURRENT_RETIRED:
-            assert name not in current, f"current part of {relative} names {name}"
+            assert name not in current, f"{relative} names {name}"
     print("Validated WeForge Run and durable-state reference retirement")
+
+
+def check_record_cleanup():
+    for relative in ("docs/plans", "docs/evidence"):
+        assert not (METHOD_ROOT / relative).exists(), f"retired {relative} is present"
+    found = subprocess.run(["git", "-C", str(METHOD_ROOT), "grep", "-I", "-l", "-i",
+                            "--untracked", "-F", "authoritative work record", "--", ".",
+                            ":(exclude)methodologies/superpowers/checks/check.py"],
+                           capture_output=True, text=True)
+    assert found.returncode == 1, f"retired record wording: {found.stdout} {found.stderr}"
+    print("Validated workflow record cleanup")
 
 
 def check_codex_harness():
@@ -147,6 +154,7 @@ def main():
     check_policy()
     check_routing()
     check_retirement()
+    check_record_cleanup()
     check_codex_harness()
 
 

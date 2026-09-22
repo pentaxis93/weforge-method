@@ -1,9 +1,0 @@
-# Retained trial evidence is kept byte-exact: the briefs are what a caller was
-# actually given, and the rationales are what it actually returned. Their
-# recorded SHA-256 digests only mean something while those bytes are unchanged,
-# so this material must never be reformatted to satisfy a checker. Some of it
-# legitimately ends lines with two spaces, which is a Markdown hard line break
-# and which `git diff --check` reports as trailing whitespace. Exempt the tree
-# from whitespace checking rather than edit evidence.
-docs/evidence/wm15/** -whitespace
-docs/evidence/WM-19-dropped-checkpoint.patch -whitespace

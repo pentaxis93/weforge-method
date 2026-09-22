@@ -6,3 +6,4 @@
 # and which `git diff --check` reports as trailing whitespace. Exempt the tree
 # from whitespace checking rather than edit evidence.
 docs/evidence/wm15/** -whitespace
+docs/evidence/WM-19-dropped-checkpoint.patch -whitespace

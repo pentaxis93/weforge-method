@@ -1,34 +1,51 @@
 # Delegation
 
-A coordinator delegates an assignment by choosing a tier from the configuration
-file, choosing effort where the tier fixes none, and launching an agent with the
+A coordinator delegates an assignment by choosing a tier from the shared
+catalog under development policy, choosing effort where the tier fixes none, and launching an agent with the
 brief. This reference applies to every practice that delegates: orchestrate,
 plan-work, converge, reshape and their composed upstream practices. Skills do
 not embed model assignments, and delegation never widens the caller's authority.
 
 ## Configuration
 
-The single configuration is [`routing.toml`](../../orchestrate/routing.toml),
-beside the loaded orchestrate skill. Read it with ordinary tools; there is no
-project override or separate configuration service. It holds:
+First read [`routing.toml`](../../orchestrate/routing.toml) beside the loaded
+orchestrate skill, then read the catalog named by its `catalog` field. Routing
+contains `default_tier`, development `selection_guidance`, and
+`[harnesses.<name>]` entries whose `launch` array is the exact argv prefix for a
+command-line launch. It contains no tier definitions.
 
-- `default_tier` and `selection_guidance`, the shared selection policy;
-- `[tiers.<name>]` entries, each with a `description`, `harness` and `model`,
-  and an optional fixed `effort`;
-- `[harnesses.<name>]` entries whose `launch` array is the exact argv prefix for
-  a command-line launch of that harness.
+The declared catalog path is `~/.config/weforge/agent-types.toml`. Expand only the
+leading `~/` to the invoking user's home; do not evaluate a shell, expand
+environment variables, apply a project override or search for a fallback. Both
+installed harness profiles share that home and therefore the same catalog.
+A source checkout does not substitute its own catalog during delegation. Other
+installations must place the artifact at this home-relative path or deliberately
+adapt the consumer routing configuration.
 
-Any number of tiers can exist. Names and table order imply no ranking; the
-descriptions and shared guidance determine selection. Adding, removing, renaming
-or changing a tier is an edit to that file; update any guidance that names it.
-Edits are Method commits delivered with the skill, so every placed copy is identical.
+Catalog format version 1 contains exactly integer `format_version = 1` and a
+nonempty `tiers` table. Each `[tiers.<name>]` has required nonblank `description`,
+`harness` and `model` strings, plus optional fixed `effort`. Names match
+`[a-z][a-z0-9_]*`; harness is `codex` or `claude`, and effort, when present, is
+`low`, `medium`, `high` or `xhigh`. Model tokens cannot start with `-` or contain
+whitespace or control characters. Preserve literal tokens, including `[1m]`.
+Reject unknown versions or fields, malformed tables and unsupported values.
+
+Any number of tiers can exist. Names and table order imply no ranking. Capability
+descriptions belong to the catalog; development defaults, review restrictions
+and selection guidance belong to routing and this policy. Other consumers own
+their selection and launch behavior independently.
+
+To change a tier, edit Method's `config/agent-types.toml`; update development
+guidance when it names a changed tier. Deliver the catalog and skills from the
+same pinned Method revision. The catalog is ordinary configuration installed
+outside skill directories, not another skill or a configuration service.
 
 ## Select by required judgment
 
 Tier describes the judgment needed to complete the prepared assignment, not the
 worker's role, the size of a diff, a detailed brief, an accepted plan, or the
 configured model. Read the current tier descriptions and selection guidance from
-the configuration. Start substantive work at `general`.
+the catalog and routing policy, respectively. Start substantive work at `general`.
 
 Moving below `general` requires a concrete reason why the remaining work is
 mechanical, routine, or a sufficiently focused review. A precise brief, small
@@ -93,7 +110,8 @@ instruction to read that file completely before acting.
 
 ## Failure
 
-An unknown tier, a missing harness entry, a missing executable, an
+Missing or invalid routing or catalog configuration, an unknown tier, a missing
+harness entry, a missing executable, an
 authentication failure or a model or effort the harness rejects is reported to
 the caller with the selected settings and any attempted argv and output. Do not
 substitute another model, effort, tier or harness. Where the harness exposes the

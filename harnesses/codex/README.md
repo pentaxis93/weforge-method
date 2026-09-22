@@ -5,8 +5,11 @@ its output exposes, and one active compatibility path for installed plugin
 skills. The launch prefix itself lives in the orchestrate skill's
 [`routing.toml`](../../methodologies/superpowers/skills/orchestrate/routing.toml);
 the [delegation reference](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
-explains how a coordinator fills it in. Methodology owns role, workflow and
-review.
+explains how a coordinator reads routing first, then its named catalog to fill
+it in. Capability descriptions, models and fixed effort live in the shared
+[agent catalog](../../config/agent-types.toml), installed once at
+`~/.config/weforge/agent-types.toml` for both harness profiles. Methodology owns
+role, workflow and review.
 
 Install this package's manifest skills ([`codex-worker`](skills/codex-worker/SKILL.md))
 in both Claude and Codex profiles. Run the package's [checks](checks/README.md)

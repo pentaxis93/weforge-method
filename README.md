@@ -38,11 +38,13 @@ interruption, start a fresh session and orchestrate the same work; it resumes
 from source, commits, relevant discussion and available results, checking uncertain
 external effects before repeating them.
 
-Delegated work goes to agents chosen from
-[`routing.toml`](methodologies/superpowers/skills/orchestrate/routing.toml),
-committed beside the orchestrate skill. It lists described tiers, each naming a
-harness, model and optional fixed effort, plus the launch command for each
-harness. Change a tier or add one by editing that file; the
+Agent types live in the shared [catalog](config/agent-types.toml), with capability
+descriptions, harnesses, models and optional fixed effort. Other consumers can
+use these types with their own selection policy and launch adapters. Development
+coordinators first read [`routing.toml`](methodologies/superpowers/skills/orchestrate/routing.toml)
+beside orchestrate for selection guidance and launch templates, then the installed
+catalog it names. Change a type in the catalog; keep development review
+restrictions in routing and policy. The
 [delegation reference](methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
 explains how coordinators select and launch.
 
@@ -67,9 +69,11 @@ may expose methodology selection and guided progression; this repository does
 not implement that interface.
 
 Consumers install a selected, pinned revision. Babbie Ops currently uses a Git
-submodule and its `host method` installer, which places the skills (with the
-orchestrate skill's routing file) into both harness profiles. That is a
-replaceable consumer choice, not part of the methodology architecture. The
+submodule and its `host method` installer. Delivery requires placing the shared
+catalog at `~/.config/weforge/agent-types.toml` in the controller home before the
+skills (including orchestrate's routing policy) in both harness profiles. Both
+profiles resolve the same catalog. This requires Babbie's catalog placement
+support; skills-only placement is insufficient for this revision. The
 [delivery procedure](docs/delivery.md) describes placement and verification.
 
 The [orchestration design](docs/designs/orchestration-without-runtime.md)

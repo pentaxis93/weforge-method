@@ -83,9 +83,12 @@ survives scrutiny. Workers should report evidence that challenges current choice
 ## Delegation and environment
 
 For every delegated assignment follow the [delegation reference](../weforge-superpowers/references/routing.md):
-read [`routing.toml`](routing.toml), classify required judgment, use fixed effort
-when configured and otherwise choose effort separately. Explain the choice in the
-brief. Use a native subagent only if it honors the exact harness, model and effort;
+read [`routing.toml`](routing.toml), then the catalog it names. Use the catalog
+descriptions and development selection guidance to classify required judgment.
+Use fixed effort unchanged when configured and otherwise choose effort separately.
+Missing or invalid configuration and unavailable settings stop the launch; report
+them without substitution. Explain the choice in the brief. Use a native subagent
+only if it honors the exact harness, model and effort;
 otherwise use the configured command. Provide relevant context, local discretion,
 escalation conditions and absolute paths for required skills. An available worker
 is not a reason to manufacture an assignment.

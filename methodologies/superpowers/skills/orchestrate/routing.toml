@@ -1,10 +1,12 @@
 # Delegation configuration for WeForge Superpowers.
 #
 # The coordinator reads this file with ordinary tools; see the delegation
-# reference (../weforge-superpowers/references/routing.md). Adding, removing or
-# changing a tier is an edit to this file; update selection_guidance when it
-# names a changed tier. Edits are Method commits placed with this skill.
+# reference (../weforge-superpowers/references/routing.md), then the named catalog.
+# Tier definitions live in config/agent-types.toml in Method source. Keep
+# development selection policy and launch templates here; update guidance when
+# a catalog edit changes a tier it names.
 
+catalog = "~/.config/weforge/agent-types.toml"
 default_tier = "general"
 selection_guidance = """
 Start substantive work at general. Use a lower tier only when the assignment
@@ -15,32 +17,6 @@ general according to their demands, never advanced or long_running.
 Choose low, medium, high or xhigh effort independently for entries without a
 fixed effort, using settings supported by the selected harness and model.
 """
-
-[tiers.mechanical]
-description = "Direct transformations and execution with directly checkable results."
-harness = "codex"
-model = "gpt-5.6-luna"
-
-[tiers.focused]
-description = "Routine contextual work and localized review with limited interactions."
-harness = "codex"
-model = "gpt-5.6-terra"
-
-[tiers.general]
-description = "Substantive implementation, ordinary diagnosis and review across interacting parts."
-harness = "codex"
-model = "gpt-5.6-sol"
-
-[tiers.advanced]
-description = "Design, planning, deeper reasoning and substantive prose authoring or editing."
-harness = "codex"
-model = "gpt-6-astra"
-
-[tiers.long_running]
-description = "Delegated assignments needing sustained work with a large context window; excludes review."
-harness = "claude"
-model = "claude-opus-5[1m]"
-effort = "high"
 
 # Command-line launch of a delegated agent. Each element is one argument.
 # Replace {model}, {effort}, {workspace} and {output_dir} within each element,

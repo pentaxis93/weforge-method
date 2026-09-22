@@ -47,30 +47,27 @@ resolved through normal integration.
 
 ## Configurable delegation
 
-Use `routing.toml` alongside the orchestrate `SKILL.md`. Other delegating practices
-read the same file rather than keeping their own model tables. This is one
-configuration source, with no project override hierarchy. The committed file
-inside the skill is the configuration and is placed with the skill; edits are Method commits, so there is no host-side
-copy or seed step. The file also carries each harness's launch command prefix,
-which always uses that harness's permission-bypass flag because delegated
-agents are never restricted on this host.
+Read `routing.toml` alongside the orchestrate `SKILL.md`, then the installed
+catalog it names. Other delegating practices use the same pair. Routing owns
+development selection guidance and harness launch prefixes, including each
+harness's permission-bypass flag. The shared [agent catalog](../../config/agent-types.toml)
+owns capability descriptions, harnesses, models and optional fixed effort.
 
-The file contains an extensible set of named tiers. Each has a description,
-harness and model, with an optional fixed effort. Without a fixed effort, the
-coordinator selects effort independently according to the shared guidance.
-Descriptions guide selection; table order and names imply no numeric ranking.
-The coordinator reads the TOML directly using ordinary tools. The design requires
-no new configuration service, custom parser, dispatcher or executable validator.
+The catalog is installed at `~/.config/weforge/agent-types.toml` outside skill
+directories. Only the invoking user's home expands; there is no project override,
+environment expansion or fallback to source. Both harness profiles resolve the
+same artifact. The coordinator reads both TOML files with ordinary tools; no
+configuration service or dispatcher is required.
 
-The initial five entries carry forward the existing preferences. The long-running
-entry is an ordinary choice for suitable delegated work; it does not replace or
-reconfigure the invoking session. Shared selection guidance preserves the current
-default and review policy, and can be edited along with the entries.
+Without fixed effort, the coordinator selects effort independently. Descriptions
+and development guidance determine selection; table order and names imply no
+ranking. The five entries preserve existing mappings. Development policy keeps
+the general default and review ceiling, and limits `long_running` to delegated
+work without reconfiguring the invoking session.
 
-The committed [routing configuration](../../methodologies/superpowers/skills/orchestrate/routing.toml)
-holds the assignments. Adding, removing or changing a tier is a configuration
-edit; update shared guidance that refers to the changed name. The configuration
-does not guarantee installed model availability.
+Adding, removing or changing a tier edits the catalog; update routing guidance
+that names a changed tier. Deliver catalog and skills from the same Method pin.
+Configuration does not guarantee installed model availability.
 
 The coordinator selects a tier based on the prepared assignment and invokes a
 native subagent when it supports the requested selection, or the appropriate
@@ -94,8 +91,8 @@ belong to that product. An agent exit alone does not establish acceptance.
 Development orchestration does not make Gazette a caller of a software shipping
 skill.
 
-Babbie places the declared skills and routing configuration without installing
-a separate runtime. Its [delivery procedure](../delivery.md) checks placement,
+Babbie delivery places the shared catalog and declared skills, including routing
+policy, without installing a separate runtime. Its [delivery procedure](../delivery.md) checks placement,
 preservation and fresh-session behavior.
 
 ## Demonstrate the useful behavior

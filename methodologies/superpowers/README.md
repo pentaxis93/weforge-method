@@ -7,15 +7,20 @@ upstream nor changes its files.
 
 The declared installation set is [skills.json](skills.json). Consumers place
 each declared directory under `skills/` recursively in both harnesses from a
-pinned revision. Installed dependencies, including the shared
-delegation, preparation and assessment references and the orchestrate skill's
-`routing.toml`, live inside declared skill directories; repository-only
-`references/` is not an installed dependency. The declaration contains nine
-method skills, including standalone `documentation`. Babbie Ops uses its
-`vendor/weforge-method` Git submodule and `host method`, which places these
-skills (`host skills` places skills only). Babbie also places the Codex harness's
-`codex-worker`, making ten skills across those sets. Placement replaces a
-differing same-name skill tree. See [delivery](../../docs/delivery.md).
+pinned revision. Shared delegation, preparation and assessment references and
+orchestrate's `routing.toml` live inside declared skill directories;
+repository-only `references/` is not an installed dependency. The shared
+[agent catalog](../../config/agent-types.toml) is a separate required configuration
+artifact, installed at `~/.config/weforge/agent-types.toml` in the invoking user's
+home. It is not part of either skill-name manifest.
+
+The declaration contains nine method skills, including standalone `documentation`.
+Babbie Ops consumes its `vendor/weforge-method` Git submodule and also places
+`codex-worker`, making ten skills across the two sets. Delivery of this revision
+requires catalog support in both `host method` and `host skills`: each places the
+catalog before skills in both profiles; `host method` additionally retires old
+runtime payloads. Placement replaces a differing same-name skill tree. See
+[delivery](../../docs/delivery.md).
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
 
 ## Standalone documentation assessment and improvement
@@ -170,11 +175,11 @@ practice for its scope and behavior.
 The coordinator may work directly without a written exemption. Delegate when it
 helps; an available worker does not justify manufacturing an assignment. For delegated
 work it reads [`routing.toml`](skills/orchestrate/routing.toml), beside the
-orchestrate skill, and follows the
-[delegation reference](skills/weforge-superpowers/references/routing.md). The file
-holds shared selection guidance and any number of described tiers, each naming a
-harness, a model and an optional fixed effort, plus each harness's command
-launch prefix. The initial tiers are `mechanical`, `focused`, `general`,
+orchestrate skill, then the catalog that file names, following the
+[delegation reference](skills/weforge-superpowers/references/routing.md). Routing
+holds development selection guidance and harness launch templates. The catalog
+holds capability descriptions, harnesses, models and optional fixed effort.
+The initial tiers are `mechanical`, `focused`, `general`,
 `advanced` and `long_running`. The coordinator selects the tier by the judgment
 the prepared assignment requires. It uses the tier's fixed effort when one is set
 (`long_running` fixes `high`) and otherwise chooses effort (`low`, `medium`,
@@ -185,9 +190,11 @@ when that honors the exact selection, otherwise the configured command, whose
 permission-bypass flag reflects that delegated agents are unrestricted here.
 An unavailable model or setting is reported, never substituted.
 
-To change a model or add a tier, edit `routing.toml` and commit it; the file is
-placed with the skill, so every installation carries the same configuration.
-Model assignments live only in that file; practice skills never name a model.
+To change a model or add a tier, edit `config/agent-types.toml` in Method source
+and commit it; update routing guidance if it names a changed tier. Deliver the
+catalog and skills from the same pin. Model assignments live in the catalog;
+practice skills never name a model. The home-relative catalog path has no project
+override, environment expansion or source-checkout fallback.
 `long_running` is a choice for delegated work and never changes the invoking
 session's model.
 

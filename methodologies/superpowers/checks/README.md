@@ -8,12 +8,17 @@ python3 methodologies/superpowers/checks/check.py
 
 This checks declared skill definitions and local links, the policy's declared
 references, that the composing practices link the shared preparation, assessment
-and delegation references, and the structure of the orchestrate skill's
-`routing.toml`: shared guidance, a default tier that exists, each tier's
-description, harness and model, and a launch entry for every harness a tier
-names, carrying the permission-bypass flag, the arguments the delegation
-reference relies on and only known placeholders. It also guards the retirement
-of WeForge Run: no maintained skill, reference or harness document names the
+and delegation references, and the strict version-1 schema of the repository's
+`config/agent-types.toml`: exact fields, valid tier names, nonblank descriptions,
+supported harness and effort spellings, and safe model tokens. It cross-checks
+orchestrate's `routing.toml` for the declared installed catalog path, absence of a
+second tier table, development guidance, an existing default tier and a launch
+entry for every catalog harness. Launches retain their permission-bypass flags,
+essential arguments and known placeholders. Small negative fixtures exercise
+invalid versions, fields, values and missing routing dependencies. Source checks
+read the repository catalog directly and need no installed home catalog.
+
+The check also guards the retirement of WeForge Run: no maintained skill, reference or harness document names the
 runner, its bridge, its advance mode, its dispatcher request files or the
 advance-state contract; this guide and the delivery procedure name no retired
 procedure; and the runtime tree, runner command, lifecycle adapters and
@@ -24,8 +29,9 @@ wording.
 
 Static checks do not prove instruction following. Babbie owns installation checks
 and runs its `tests/run`: source failure before mutation, pin validation, recursive
-placement, repeat placement and preservation of unrelated skills/upstream plugin
-content.
+skill and catalog placement, repeat placement and preservation of unrelated
+skills, configuration and upstream plugin content. Catalog-aware consumer tests
+must pass before delivering this revision.
 
 For changed workflow instructions, use fresh agent contexts with the same neutral
 requests and project facts. Inspect concrete decisions, not keyword matches.
@@ -77,9 +83,11 @@ coordinates through the endpoint without a separate runtime. Also exercise an
 explicit implementation-only endpoint and an unresolved decision that stops only
 dependent actions. Routine practice completion must not require a new user prompt.
 
-Inspect delegated launches against `routing.toml`: model, effort, harness and
-argument boundaries. Exercise a tier edit, ordinary and long-running assignments,
-and an unavailable selection that is reported without substitution. Review stays
+Inspect that the coordinator reads `routing.toml` then its named catalog, and
+compare launches with both files: model, effort, harness and argument boundaries.
+Both profiles must resolve the same installed catalog path and digest. Exercise
+a catalog tier edit, ordinary and long-running assignments, and an unavailable
+selection that is reported without substitution. Review stays
 at general or below; the long-running tier does not change the invoking session.
 Distinguish requested settings from telemetry the harness actually exposes.
 

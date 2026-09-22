@@ -1,7 +1,7 @@
 # Delegation for sustained work
 
 Sustained assignments can benefit from a large context window independently of
-the judgment required by an individual task. The shared routing configuration
+the judgment required by an individual task. The shared agent catalog
 therefore includes a `long_running` entry with a configured large-context Claude
 model and fixed high effort.
 
@@ -18,7 +18,7 @@ below under the [judgment-routing guidance](routing-adjustment.md). Workers do
 not inherit a parent's route; each assignment receives its own selection.
 
 Model, harness and fixed effort live in
-[`routing.toml`](../../methodologies/superpowers/skills/orchestrate/routing.toml),
+the [agent catalog](../../config/agent-types.toml),
 not in practice skills. An unavailable model or unsupported setting is reported
 without substitution. Caller restrictions continue to govern the launch.
 

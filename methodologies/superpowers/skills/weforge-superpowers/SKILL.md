@@ -125,13 +125,16 @@ conformance to a plan does not replace substantive review.
 ## Delegation
 
 Every practice that delegates follows the [delegation reference](references/routing.md)
-and its single configuration, `routing.toml` beside orchestrate. Respect its tier,
-harness, model and effort settings: start substantive work at `general`; review
-never exceeds `general`. A detailed plan alone does not justify a lower tier.
+and reads `routing.toml` beside orchestrate, then the shared catalog it names.
+Routing owns development selection guidance and launch templates; the catalog
+owns capability descriptions, harness, model and optional fixed effort. Respect
+those settings: start substantive work at `general`; review never exceeds
+`general`. A detailed plan alone does not justify a lower tier.
 `long_running` applies only to delegated work, never the invoking session. Use
 fixed effort when configured and otherwise choose it separately. Explain the
-selection in the brief; no project tracking file is required. An unavailable
-setting is reported, never substituted. Delegation never widens authority; a
+selection in the brief; no project tracking file is required. Missing or invalid
+configuration, an unknown tier or an unavailable setting is reported, never
+substituted. Delegation never widens authority; a
 worker returns its assigned result rather than coordinating further work.
 Direct work needs no written exemption.
 

@@ -15,7 +15,8 @@ result, starting from a general capability level and justifying departures.
 
 ## Semantic tiers
 
-The methodology selects a semantic tier. The shared `routing.toml` configuration
+The methodology selects a semantic tier using development policy in
+`routing.toml`. The shared [agent catalog](../../config/agent-types.toml)
 maps that tier to a harness and model, allowing assignments from different
 providers without changing the methodology. The model column records the
 assignments agreed for this revision; these are not hardcoded methodology rules
@@ -70,8 +71,8 @@ The brief continues to determine coverage and required verification.
 
 The coordinator supplies the semantic tier, effort and a short rationale grounded
 in the assignment. The shared [delegation reference](../../methodologies/superpowers/skills/weforge-superpowers/references/routing.md)
-uses the committed configuration beside orchestrate. Native agents or configured
-CLI launches must honor the exact selection and caller restrictions. Unsupported
+reads the committed routing policy beside orchestrate, then its named catalog.
+Native agents or configured CLI launches must honor the exact selection and caller restrictions. Unsupported
 selections fail explicitly, with no silent model substitution.
 
 ## Validation

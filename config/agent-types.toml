@@ -1,0 +1,28 @@
+# Shared agent capabilities; consumers own selection policy and launch adapters.
+format_version = 1
+
+[tiers.mechanical]
+description = "Direct transformations and execution with directly checkable results."
+harness = "codex"
+model = "gpt-5.6-luna"
+
+[tiers.focused]
+description = "Routine contextual judgment with limited interactions."
+harness = "codex"
+model = "gpt-5.6-terra"
+
+[tiers.general]
+description = "Substantive reasoning across interacting parts."
+harness = "codex"
+model = "gpt-5.6-sol"
+
+[tiers.advanced]
+description = "Complex design, deeper reasoning and substantive prose authoring or editing."
+harness = "codex"
+model = "gpt-6-astra"
+
+[tiers.long_running]
+description = "Sustained work with a large context window."
+harness = "claude"
+model = "claude-opus-5[1m]"
+effort = "high"

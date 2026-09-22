@@ -10,6 +10,29 @@ A consumer's vendored record is a snapshot at its source pin; consult the owner'
 current main for current state. Record-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
+## Proportionate development — WM-20
+
+**Stage: in implementation on branch `kelpie`, 2026-09-22.** Implements the
+[proportionate development design](designs/proportionate-development.md): the
+policy and practice skills stop generating ledgers, mandatory stages, assessment
+boundaries and preservation reflexes; ordinary open-source practice is the baseline.
+
+**Decisions (coordinator, 2026-09-22, within the `/orchestrate` request).**
+- Endpoint: verified integration into Method `main`. The design excludes
+  consumer installation, so no Babbie delivery is part of this unit.
+- `durable-state.md` is removed; the policy keeps short guidance on resuming
+  from source and Git, concurrent work and truthful status.
+- This repository's `AGENTS.md`/`CLAUDE.md` adopt the revised selection text.
+  This roadmap stays as the direction and history document; its cleanup and
+  that of dated evidence and historical references are out of scope.
+- Skill prose is authored on the `advanced` route, per the WM-19 operator
+  directive; review stays at `general`.
+
+**Plan.** (1) One `advanced` authoring pass revises policy, references, practice
+skills, README, examples and checks together. (2) Independent `general` review.
+(3) Fresh-agent trials of the design's four scenarios against the candidate
+tree. (4) Converge into `main`.
+
 ## Orchestration without a runtime — WM-19
 
 **Stage: WM-19 shipped and verified on 2026-09-22.** WeForge Run is gone from
@@ -62,9 +85,7 @@ replacement execution platform. WM-13 and WM-14 remain deferred.
 - The operator's obsolete `~/.config/weforge/routing.json` is still present, and
   nothing reads it.
 
-**Next action:** `/progress`. The methodology-upgrade unit (retrospective, then
-repairs such as removing the preservation reflex from review criteria) is the
-next candidate for selection.
+**Next action:** see WM-20 above.
 
 ## Long-running coordinator routing — 2026-09-21
 

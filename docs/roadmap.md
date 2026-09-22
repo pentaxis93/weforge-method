@@ -12,8 +12,9 @@ reinstalling unchanged skill definitions. Unit plans and review notes are subord
 
 ## Orchestration simplification — 2026-09-21
 
-**Stage: WM-19 selected after caller approval of the coordinated architecture and
-release boundary on 2026-09-22; detailed planning and implementation not started.**
+**Stage: WM-19 planned on 2026-09-22 with an independently assessed
+[implementation plan](plans/WM-19.md); implementation, integration and delivery
+not started.**
 The caller challenged the need for WeForge Run's supervision, exclusion,
 operational records and receipt protocols. The agreed direction is a single
 `orchestrate UNIT` instruction coordinating in the invoking session through
@@ -55,7 +56,7 @@ checkpoint does not start implementation or delivery.
 
 | ID | Consumer and useful outcome | Dependencies | Stage and blocker | Supporting scope |
 |---|---|---|---|---|
-| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Selected; detailed design/planning remains, no unresolved decision on the coordinated boundary | [Design](designs/orchestration-without-runtime.md); selected scope below; [delivery procedure to revise](delivery.md) |
+| WM-19 | Development callers and Gazette can complete their respective workflows after Babbie removes Run entirely | Delivered WM-18; Gazette GAZ-1 contract and direct-execution redesign; Babbie packaging and joint cutover | Planned; approach assessed with repairs applied; superseded branches to be dropped in Task 0; next `orchestrate WM-19` | [Design](designs/orchestration-without-runtime.md); [plan](plans/WM-19.md); [plan assessment](evidence/WM-19-plan-assessment.md); selected scope below; [delivery procedure to revise](delivery.md) |
 
 ### Selected unit WM-19 — coordinated runtime removal
 
@@ -111,9 +112,43 @@ deployed status. Babbie's source declares manifest-based runtime placement.
 No known conflicting writer was observed. Only this design and scope are changed;
 no consumer source or installed state is changed or freshly qualified.
 
-**Next action:** `$plan-work WM-19` (Claude `/plan-work WM-19`) to prepare the
-coordinated workplan, completing Gazette's detailed redesign within the approved
-boundary and reconciling participating records. WM-13 and WM-14 remain deferred.
+**Planning checkpoint, 2026-09-22.** The [WM-19 plan](plans/WM-19.md) details
+the Method rewrite, Gazette's direct editorial agents (recorded by Gazette as
+GAZ-6), Babbie's skills-and-routing placement with runtime retirement, source
+qualification from both harnesses, and the ordered joint cutover with recovery.
+Planning started from clean `459523f`; the Method package check and 374
+runtime tests passed as the baseline. Inventory corrected the scope
+checkpoint's Gazette basis: `.gazette-fresh` at `bfa9a36` is a superseded,
+unrelated history; canonical Gazette `main` is `0053e86` with GAZ-4 accepted,
+three public stories delivered and trial configurations pinning Method
+revision `4b71b59`'s executable. Two unintegrated bodies of work built on the
+earlier neutral-Run direction were found: Method branch `run-decouple`
+(`13753c6..36480fe`, registered Run `62bc766f` failed with no live process, an
+uncommitted converge checkpoint and four `/tmp/wm19` worktrees) and Gazette
+branch `gazette-dev` in worktree `gazette2` (GAZ-5 on top of three record-only
+GAZ-4 delivery commits; its Run is fulfilled).
+
+**Decision, 2026-09-22.** The caller directed that `run-decouple` and the
+Gazette `gazette2` branch be dropped. Plan Task 0 stops the failed run,
+retains local archive tags and the uncommitted checkpoint diff as non-executable
+evidence, deletes both branches and worktrees, and recommends publishing the
+three record-only GAZ-4 commits before the drop as Gazette's call. The stable
+ID WM-19 belongs to this coordinated removal.
+
+**Assessment.** An independent approach assessment (Codex `gpt-5.6-sol`,
+`general`/`high`, through the installed dispatch interface) accepted the
+architecture with seven blocking repairs, now incorporated:
+[evidence](evidence/WM-19-plan-assessment.md). Revisable planning choices the
+caller may still redirect: one operator-owned installed routing file at
+`~/.config/weforge/routing.toml` seeded once by placement (instead of a copy in
+each harness's skill directory); permissions left with harness configuration
+and an explicit argv mapping for supplied restrictions. Planning validation:
+plan and evidence links resolve, the package check still passes, no source,
+consumer or installed state changed, and no run was started.
+
+**Next action:** `/orchestrate WM-19` (Claude) or `$orchestrate WM-19` (Codex),
+beginning with Task 0 and Method Tasks 1–3; delivery waits for the joint gate
+in Task 6. WM-13 and WM-14 remain deferred.
 
 ## Long-running coordinator routing — 2026-09-21
 

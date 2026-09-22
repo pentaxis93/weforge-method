@@ -12,26 +12,45 @@ reinstalling unchanged skill definitions. Unit plans and review notes are subord
 
 ## Proportionate development — WM-20
 
-**Stage: in implementation on branch `kelpie`, 2026-09-22.** Implements the
-[proportionate development design](designs/proportionate-development.md): the
-policy and practice skills stop generating ledgers, mandatory stages, assessment
-boundaries and preservation reflexes; ordinary open-source practice is the baseline.
+**Stage: integrated into Method `main` with this entry, 2026-09-22; not
+delivered to Babbie.** Implements the
+[proportionate development design](designs/proportionate-development.md) in
+`3fe7dfe`: the policy and practice skills no longer require a work record,
+roadmap entries, methodology IDs, stage handoffs, assessment boundaries or
+blanket preservation. `durable-state.md` is removed. Ordinary open-source
+practice is the baseline, and upstream conflicts are adapted in the policy.
 
-**Decisions (coordinator, 2026-09-22, within the `/orchestrate` request).**
-- Endpoint: verified integration into Method `main`. The design excludes
-  consumer installation, so no Babbie delivery is part of this unit.
-- `durable-state.md` is removed; the policy keeps short guidance on resuming
-  from source and Git, concurrent work and truthful status.
-- This repository's `AGENTS.md`/`CLAUDE.md` adopt the revised selection text.
-  This roadmap stays as the direction and history document; its cleanup and
-  that of dated evidence and historical references are out of scope.
-- Skill prose is authored on the `advanced` route, per the WM-19 operator
-  directive; review stays at `general`.
+**Decisions (coordinator, 2026-09-22).** The endpoint is Method integration,
+because the design excludes consumer installation. This repository's
+`AGENTS.md`/`CLAUDE.md` adopt the revised selection text. This roadmap stays as
+the direction and history document; cleaning it and the dated evidence is
+separate work. Prose was authored on the `advanced` route (Codex
+`gpt-6-astra`/high), per the WM-19 operator directive.
 
-**Plan.** (1) One `advanced` authoring pass revises policy, references, practice
-skills, README, examples and checks together. (2) Independent `general` review.
-(3) Fresh-agent trials of the design's four scenarios against the candidate
-tree. (4) Converge into `main`.
+**Evidence.** Independent review (Codex `gpt-5.6-sol`, `general`/high) of
+`9e36c27..3fe7dfe`: accept, no findings; `check.py` passes. Fresh-agent trials
+against candidate `3fe7dfe` (fixture under `/var/tmp/wm20-qual`, not durable),
+one harness per case:
+- Small fix (Claude Opus, direct request): fix, test and one explanatory
+  commit; no process documents.
+- Interface change (Claude Opus, `/orchestrate`): found the in-repo consumer and
+  the documented contract, updated both, and stated its unverifiable assumption
+  (no external consumers). Its three review rounds were each driven by a real
+  defect; no files other than the change were created.
+- Interrupted push (Codex `gpt-5.6-sol`, direct): read the target before
+  retrying, found the earlier push had succeeded, fast-forwarded and read back.
+- Inherited ledger instructions (Codex, `$orchestrate`): read the old roadmap and
+  did not extend it; no ID, plan or evidence files.
+
+**Limits.** These are single samples. In the interface trial a reviewer's edge
+case (newlines in filenames) grew into a quoting scheme that the session kept
+without weighing a simpler documented limit. The small-fix session pushed a
+review branch although asked not to publish, reading the project's review-branch
+convention as not publication. Codex profiles carried upstream Superpowers
+6.4.1, Claude 6.3.0.
+
+**Next action:** Babbie delivery of this revision when wanted, then the separate
+cleanup of consumer repositories and this repository's historical records.
 
 ## Orchestration without a runtime — WM-19
 

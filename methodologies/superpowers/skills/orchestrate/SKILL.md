@@ -40,11 +40,15 @@ supplied request's scope; ambiguity never grants objective-wide authority.
    return is a reason to assess and continue, not a reason to stop.
 
 Stop only when the endpoint is verified, a required decision is unresolved, a
-concrete blocker prevents dependent work, or the caller says stop. For a decision,
-save the question in the record and ask it; for a blocker, record it with the
-exact recovery action. Before stopping for either, finish independent authorized
-work. Report the endpoint status, keeping planned, implemented, integrated and
-shipped distinct, with evidence references and the exact next action.
+concrete blocker prevents dependent work, or the caller says stop. A required
+decision is one that changes accepted intent, a binding constraint or authority.
+When an upstream practice offers the caller a routine, reversible choice, such as
+creating a branch or worktree, a finishing option or the next step, make it
+yourself within the request's authority and continue. For a decision, save the
+question in the record and ask it; for a blocker, record it with the exact
+recovery action. Before stopping for either, finish independent authorized work.
+Report the endpoint status, keeping planned, implemented, integrated and shipped
+distinct, with evidence references and the exact next action.
 
 Shipping uses the project's established delivery target and procedure. The
 orchestrate request authorizes delivery to that target unless it states an
@@ -120,6 +124,7 @@ brief, with absolute paths for required skills and context. Work directly where
 no delegation is needed; an assessment boundary always needs another actor.
 
 The environment may already provide an isolated worktree; let Superpowers detect
-it. Consult project instructions for host access and operational limits. Use the
+it. Otherwise create a branch or project-local worktree yourself; the
+orchestrate request authorizes that setup. Consult project instructions for host access and operational limits. Use the
 companion [reshape skill](../reshape/SKILL.md) when selected work needs to
 become a complete, coherent expression of its purpose; converge composes it.

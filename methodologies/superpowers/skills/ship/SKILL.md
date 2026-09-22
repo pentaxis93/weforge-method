@@ -38,7 +38,7 @@ including planning-only, and keep unrelated deliveries outside the request.
 
 ## Deliver and verify
 
-Before retrying after interruption, inspect the target and existing receipts to
+Before retrying after interruption, inspect the target and existing evidence to
 find what already succeeded. Reuse valid build/release evidence bound to the same
 source and target. Do not blindly republish immutable artifacts, recreate tags
 or repeat a deployment whose result is already present.

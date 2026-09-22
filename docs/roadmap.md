@@ -7,7 +7,7 @@ and the coordinated WM-19 release including Gazette's runtime dependency removal
 Gazette retains ownership of its product-specific design and records, linked to
 this release rather than duplicating its cutover state.
 A consumer's vendored record is a snapshot at its source pin; consult the owner's
-current main for current state. Receipt-only updates do not require repinning or
+current main for current state. Record-only updates do not require repinning or
 reinstalling unchanged skill definitions. Unit plans and review notes are subordinate.
 
 ## Orchestration simplification — 2026-09-21

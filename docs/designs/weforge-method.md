@@ -1,5 +1,11 @@
 # WeForge Method: unified system design
 
+> **Historical.** Superseded by
+> [orchestration in the invoking session](orchestration-without-runtime.md),
+> implemented in WM-19, which retired the WeForge Run runtime, its protocol and
+> the advance checkpoint contract described here. Nothing below is current
+> procedure; it records the design that WM-6 through WM-18 implemented.
+
 Status: architectural specification for the current objective. It relies on
 roles, supplied inputs and bounded evidence rather than participant identity or
 unobservable execution state. The [authoritative roadmap](../roadmap.md) records

@@ -11,8 +11,19 @@ METHOD_ROOT = ROOT.parents[1]
 LINK = re.compile(r"\[[^]\n]+\]\(([^)\s]+)\)")
 BYPASS = {"codex": "--dangerously-bypass-approvals-and-sandbox",
           "claude": "--dangerously-skip-permissions"}
+# Arguments the delegation reference relies on: noninteractive mode, captured
+# events, the last message, the working directory and a prompt on stdin.
+ESSENTIAL = {"codex": ("exec", "--json", "--output-last-message", "--cd", "-"),
+             "claude": ("--print", "--output-format", "stream-json", "--verbose")}
+PLACEHOLDERS = {"model", "effort", "workspace", "output_dir"}
 EFFORTS = {"low", "medium", "high", "xhigh"}
-RETIRED_NAMES = ("weforge-run", "runtime_bridge", "--invocation", "advance-state")
+RETIRED_NAMES = ("weforge-run", "runtime_bridge", "--invocation", "advance-state",
+                 "--once", "dispatch request", "Current advance")
+# Current parts of documents that also keep dated history below a marker.
+CURRENT_SECTIONS = {"methodologies/superpowers/checks/README.md": "## Historical cases",
+                    "docs/delivery.md": "# History"}
+CURRENT_RETIRED = ("weforge-run dispatch", "weforge-run menu", "dispatch request", "--once",
+                   "Current advance", "receipt", "runtime/checks")
 RETIRED_PATHS = ("runtime", "bin/weforge-run", "harnesses/claude/lifecycle.py",
                  "harnesses/codex/lifecycle.py", "methodologies/superpowers/skills/weforge-run",
                  "methodologies/superpowers/skills/weforge-superpowers/references/runtime.md",
@@ -86,8 +97,12 @@ def check_routing():
         assert isinstance(launch, list) and launch and all(isinstance(a, str) for a in launch), name
         assert launch[0] == name, f"harness {name} must launch its own executable"
         assert BYPASS.get(name) in launch, f"harness {name} must carry its permission-bypass flag"
+        for argument in ESSENTIAL.get(name, ()):
+            assert argument in launch, f"harness {name} launch lacks {argument}"
         text = " ".join(launch)
         assert "{model}" in text and "{effort}" in text, f"harness {name} must take model and effort"
+        unknown = set(re.findall(r"\{([^}]*)\}", text)) - PLACEHOLDERS
+        assert not unknown, f"harness {name} uses unknown placeholders {sorted(unknown)}"
     print(f"Validated routing.toml with {len(tiers)} tiers and {len(harnesses)} harness launches")
 
 
@@ -100,6 +115,12 @@ def check_retirement():
         found = subprocess.run(["git", "-C", str(METHOD_ROOT), "grep", "-l", "-F", "-e", name,
                                 "--", *maintained], capture_output=True, text=True)
         assert found.returncode == 1, f"maintained files still name {name}: {found.stdout.split()}"
+    for relative, marker in CURRENT_SECTIONS.items():
+        text = (METHOD_ROOT / relative).read_text()
+        assert marker in text, f"{relative} lacks its history marker {marker!r}"
+        current = text.split(marker, 1)[0]
+        for name in CURRENT_RETIRED:
+            assert name not in current, f"current part of {relative} names {name}"
     print("Validated WeForge Run retirement")
 
 

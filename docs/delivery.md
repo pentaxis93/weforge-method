@@ -4,8 +4,8 @@ The current delivery target is Babbie's Claude Code and Codex controller profile
 A release is the selected accepted Git revision, consumed through Babbie Ops'
 `vendor/weforge-method` submodule. No new tag/version scheme is required.
 Current coordinated state belongs to this repository's `main:docs/roadmap.md`
-(`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`). A vendored roadmap is a snapshot. Receipt-only
-record updates after delivery do not require repinning or reinstalling identical
+(`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`). A vendored roadmap is a snapshot. Updates
+to the record alone after delivery do not require repinning or reinstalling identical
 skill definitions; record source pin, consumer integration and delivery separately.
 From WM-19 a release is skills only: Babbie places the declared skills, whose
 orchestrate skill carries `routing.toml`, and retires every installed WeForge Run
@@ -50,7 +50,7 @@ method` result fields and operational limitations.
    only where the harness exposes them. Already running sessions are not
    evidence.
 7. Record source acceptance, consumer pin and integration, placement readback
-   and fresh-session qualification as separate receipts in `docs/roadmap.md`,
+   and fresh-session qualification as separate entries in `docs/roadmap.md`,
    with remaining limits. A failed readback or qualification leaves delivery
    incomplete even when both contributions are integrated. Inspect uncertain
    target effects before any retry.

@@ -31,7 +31,9 @@ Missions use exactly `low`, `medium`, `high` or `xhigh` effort. `claude --help`
 `--effort`; that is CLI-wide spelling evidence, not evidence that every model
 accepts every effort. Bounded probes observed `claude-opus-5` with `high`
 (2026-09-16, Claude Code 2.1.273) and `claude-opus-5[1m]` with `high`
-(2026-09-21, 2.1.278).
+(2026-09-21, 2.1.278). On 2026-09-24 (2.1.282), probes observed
+`claude-opus-5-5` with `low`, `medium`, `high` and `xhigh`, and
+`claude-opus-5-5[1m]` with `high`.
 Keep the literal `[1m]` suffix in the model argument. A rejected model or effort
 is reported as it happened, never substituted.
 
@@ -39,9 +41,10 @@ is reported as it happened, never substituted.
 
 The captured stream JSON has a `system`/`init` event with the session ID and the
 session model, and a final `result` event with the terminal status, the last
-message and any `permission_denials`. For the `[1m]` probe, `init` exposed the
-literal requested model while `result.modelUsage` reported canonical
-`claude-opus-5` with `contextWindow: 1000000`. Served effort was absent.
+message and any `permission_denials`. For every `[1m]` probe, `init` exposed
+the literal requested model. `result.modelUsage` reported canonical
+`claude-opus-5` for the 2.1.278 probe and the literal `claude-opus-5-5[1m]` for
+the 2.1.282 probe, both with `contextWindow: 1000000`. Served effort was absent.
 
 - Compare the `init` model with the request; a mismatch is a failure. Absent
   model or effort telemetry is unknown, never confirmation.

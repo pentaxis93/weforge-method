@@ -37,7 +37,9 @@ accept `--ask-for-approval` or `--search`, and a probe using
 Missions use exactly `low`, `medium`, `high` or `xhigh` effort. On 2026-09-17,
 the local model cache (`codex-cli 0.154.0`) listed all four for `gpt-6-astra`,
 `gpt-reserve`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` and `gpt-5.5`.
-The cache is undocumented, user-local evidence, not a guarantee. A rejected
+On 2026-09-24 (`codex-cli 0.156.1`) it also listed all four for `gpt-6-sol`,
+and a `medium` probe completed. The cache is undocumented, user-local evidence,
+not a guarantee. A rejected
 model or effort is reported as it happened, never substituted.
 
 Sandboxed modes have observed limits worth knowing if a restricted launch is

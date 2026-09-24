@@ -1,5 +1,12 @@
 # Project instructions
 
+WeForge Method exists so that agents build products that are good at their
+purpose. It supplies shared development practice for human and agent contributors
+across Codex and Claude Code. Its standard is practical craft judgment: a change
+wins when agents make better products in those products' own terms. Contributors
+write plain, compact guidance that puts that judgment at the step where agents
+act, with engineering and verification serving the product.
+
 This project selects the WeForge Superpowers integration. Before methodology
 work, including direct superpowers:brainstorming, load weforge-superpowers and
 follow its proportionate development adaptations when upstream prescriptions

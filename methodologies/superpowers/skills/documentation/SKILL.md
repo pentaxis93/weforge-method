@@ -5,14 +5,12 @@ description: Use when documentation is the object of an assessment, writing, imp
 
 # Documentation
 
-Write so that a reader can understand the subject, see why it matters to them,
-and follow the explanation with confidence. Good documentation makes connections:
-it gives unfamiliar facts a setting, shows how they relate, and helps the reader
-know what to do with them. Technical accuracy supports that experience. Clear
-prose, thoughtful selection and a useful order make it possible.
-
-Treat writing as work on the explanation itself. An accurate inventory, a cleaner
-draft or a successful link check can leave the reader just as lost as before.
+Write so that readers can understand the subject, see why it matters and use it
+well. Connect that gain to the project's purpose: what its product is for, whom
+it serves and the craft standard its work answers to. Good documentation gives
+unfamiliar facts a setting, shows their relationships and helps readers act with
+confidence. Judge the explanation by that experience; technical accuracy, clear
+prose, thoughtful selection and a useful order support it.
 
 ## Take the assignment
 
@@ -168,17 +166,14 @@ The explanation supplies the consequence before the command and describes the
 result. An actual guide would verify that behavior and add the working directory,
 prerequisites or recovery information its reader needs.
 
-Revise existing material at the scale its problem requires. Keep useful reasoning,
-examples, history and deliberate structure where they still serve readers. Neither
-a small diff nor a complete rewrite establishes quality.
-Remove authoring residue that has no reader purpose, such as conversation-dependent
-claims or stale process status. Preserve history and limitations that help readers
-make decisions. Remove material with no continuing purpose, including one's own
-obsolete process state, without requiring proof of obsolescence or an archive.
-Another process record citing it is not sufficient reason to retain it; update
-or remove stale references within scope. When consolidating useful material,
-keep its supported rationale where readers need it. Read word matches in context
-rather than enforcing a blacklist.
+Regenerate each affected section as a whole for a reader who knows nothing of its
+history. State the current design directly and positively, giving each detail
+the weight the subject deserves. Apply this to working documents as well as
+delivered prose. Preserve useful reasoning, examples and deliberate structure;
+carry supported rationale and consequential limits where readers need them.
+Choose examples that express the product's culture and craft standard. Remove
+authoring residue, obsolete process material and stale references within scope.
+Judge continuing use by what helps readers understand or decide.
 
 ## Protect meaning and check the result
 
@@ -197,24 +192,20 @@ meaning is unchanged. Without that authority, leave the dependent material intac
 return the specific decision or release action, and finish independent authorized
 improvements. Moving text elsewhere does not evade these constraints.
 
-Verify consequential claims against authoritative sources and observed behavior;
-agreement between prose pages is insufficient. An implementation discrepancy does
-not authorize changing its contract. Inspect command effects before execution and
-keep checks local and reversible. External, credentialed, costly or irreversible
-effects need assignment authorization. Run relevant examples and existing checks
-in the documented environment; record actual results and unverified claims.
-Investigate snapshot expectations rather than updating them to fit an edit.
+Read the whole document from its intended entry point. Judge what the page itself
+explains for its reader and how that serves the project's purpose. Does the opening
+establish relevance? Do the parts build a coherent understanding? Can the reader
+make the intended choice or reach and interpret the result? Assess the subject's
+identity and dependencies as the name, framing and examples present them. Use the
+text itself, with only the reader's expected prior knowledge.
 
-Then read the whole document from its intended entry point. Judge what the page
-itself explains, without silently supplying knowledge learned during research.
-Does the opening establish relevance? Do the parts build a coherent understanding?
-Can the reader make the intended choice or reach and interpret the intended result?
-What would they infer about the subject's identity and dependencies from its
-name, framing and examples, and does the evidence support that inference?
-Inspect the diff for lost reasons, unsupported promises, changed normative force
-and accidental executable effects in examples or source documentation. Recheck
-affected links and commands. Working mechanics support this judgment; they cannot
-substitute for it.
+Support that judgment by verifying consequential claims against authoritative
+sources and observed behavior. Preserve governing contracts when implementation
+differs. Inspect the diff for lost reasons, unsupported promises, changed normative
+force and accidental executable effects. Check relevant examples, links and
+commands in the documented environment, investigating snapshot expectations and
+recording actual results and unverified claims. Keep checks local and reversible;
+external, credentialed, costly or irreversible effects need assignment authority.
 
 When a consequential uncertainty warrants a fresh-reader trial and participants
 are available, give an unfamiliar reader the task, entry point, expected prior

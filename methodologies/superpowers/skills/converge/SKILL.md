@@ -18,10 +18,11 @@ settle a required decision. Claude uses `/converge`; Codex uses `$converge`.
 
 Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and relevant project
 instructions. Establish the contribution from its description, issue, patch or
-existing ID and actual source and Git state; no planning document or tracking
-record is required. Carry requirements, exclusions and acceptance checks into
-preparation and independent review. Keep deferred product outcomes outside the
-selection. Existing authorization and applicable evidence carry forward.
+existing ID and actual source and Git state. Carry the product's purpose, craft
+standard, required outcome and exclusions into preparation and independent review.
+Keep deferred product outcomes outside the selection. Apply the policy's
+[verification rules](../weforge-superpowers/SKILL.md#verification) throughout;
+existing authorization and applicable evidence carry forward.
 
 Report integration from the actual target, commit, publication readback and checks.
 Keep implementation, integration and delivery distinct: merge is not shipment.
@@ -72,18 +73,19 @@ integration choice, review timing and cleanup boundaries for those practices.
    target SHA, ownership, uncommitted state, publication boundary and existing
    evidence. It owns the complete preparation of source, architecture, tests,
    documentation and coherent unpublished history; preserve published history
-   by default. Complete its assessment and the repository's relevant checks
-   before requesting review.
+   by default. Establish its purpose verdict and applicable verification before
+   requesting review.
 
 ## Review the settled contribution
 
 Obtain independent substantive review of the actual contribution and its
 interactions, using the shared [assessment criteria and findings](../weforge-superpowers/references/assessment.md).
-Give the reviewer the intended outcome, requirements, exact base/head and target,
-full change and relevant context, plus available checks and earlier review.
-The reviewer inspects source rather than relying only on a summary or passing
-tests. Consider unnecessary machinery as well as correctness and compatibility.
-Retiring obsolete process material needs no preservation proof or replacement.
+Give the reviewer the product's purpose and craft standard, intended outcome,
+requirements, exact base/head and target, full change and relevant context, plus
+existing results and earlier review. The reviewer judges the substance in its
+craft first, then examines correctness, compatibility and unnecessary machinery.
+Acceptance evidence states the purpose verdict and its reasons beside the check
+results in ordinary review discussion.
 
 Reuse applicable review. Metadata edits or changed commit IDs alone do not call
 for another round. When history changes, inspect the resulting series and target
@@ -92,40 +94,37 @@ final tree alone does not settle intermediate behavior. Explain consequential
 differences in ordinary review discussion without mandatory per-commit mappings
 or a coverage ledger.
 
-Verify findings before acting. Apply justified repairs, rerun affected checks and
-explain disagreements with evidence. Reassess material repairs and their
-interactions through independent review; unchanged parts need no duplicate round.
-Review ends when evidence supports acceptance and no acceptance-blocking finding
-remains. Neither a fixed round cap nor an automatic extra round establishes this.
-Architectural changes are substantive and need appropriate checks and review.
+Verify findings before acting. Apply justified repairs and the policy's
+verification rules; explain disagreements with evidence. Reassess material repairs
+and their interactions through independent review. Review ends when the product
+outcome is supported and all acceptance-blocking findings are resolved.
 
 If repairs leave source, explanation or unpublished commits unfinished, use
-[reshape](../reshape/SKILL.md) within the same selection and constraints. Assess
-the settled contribution and complete relevant checks before publication.
+[reshape](../reshape/SKILL.md) within the same selection and constraints. Establish
+acceptance of the settled contribution before publication.
 
 ## Publish, integrate and finish
 
 1. Only after preparation and acceptance, open a patch or update the existing
    patch for the same continuing change. Bind the review evidence to the exact
    reviewed range and resulting Radicle revision, recording reviewer provenance,
-   verdict and checks in the patch, explaining any changed range needed to connect
-   the review to published content. Publishing unchanged reviewed content does
-   not require another review. Read back revision and head;
+   purpose and verification verdicts in the patch. Explain any changed range
+   needed to connect review to published content. Publishing unchanged reviewed
+   content does not require another review. Read back revision and head;
    never attach acceptance to an assumed latest revision.
 2. Recheck the target before integration. If it moved, assess the combined
-   result and run relevant checks. Review any substantive consequences, even
-   when Git reports no conflict; retain existing coverage for unchanged parts.
+   result under the policy's verification rules. Review substantive consequences,
+   including interactions in a conflict-free combination.
    Prefer fast-forward or merge integration that preserves reviewed commits
    and lets Radicle recognize the merge. Work in an owned, clean integration
    worktree or an established clean target checkout without disturbing another
    session. Do not force a target update or overwrite concurrent work.
-3. Run fresh integration checks on the actual integrated target, publish that
-   target to local Radicle storage, and confirm the local patch records the
-   merge. If ancestry already shows integration on resumption, finish missing
-   checks/publication/readback instead of merging again. A local Git merge or
-   successful push alone is insufficient. Let Radicle manage background
-   replication; seed availability is never a completion gate.
-4. After checks and merge readback succeed, remove only owned branches and
+3. Establish verification of the actual integrated target under the policy's
+   rules, publish that target to local Radicle storage, and confirm the local
+   patch records the merge. If ancestry already shows integration on resumption,
+   finish outstanding verification, publication or readback. Confirm the result
+   through target and merge readback. Let Radicle manage background replication.
+4. After verification and merge readback succeed, remove only owned branches and
    worktrees whose work is safely integrated. Verify ancestry and absence of
    uncommitted/untracked work before removal. Preserve the active session's
    worktree and its checked-out branch, unrelated work, and all unmerged work;

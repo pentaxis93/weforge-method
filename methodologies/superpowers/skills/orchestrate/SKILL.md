@@ -15,11 +15,12 @@ broader authority.
 
 ## Carry the work to its endpoint
 
-Establish the requested result, constraints, settled decisions, endpoint and
-applicable delivery target. Inspect relevant source, Git and available discussion,
-checks, review and target state. Existing plans can help; their absence does not
-block implementation. After interruption, resume from these facts and verify
-uncertain effects before repeating them.
+Establish the requested result and how it serves the product in its own craft's
+terms, then the constraints, settled decisions, endpoint and delivery target.
+Put effort where the product's value lies. Inspect relevant source, Git,
+discussion, results and target state; use existing plans where helpful. After
+interruption, resume from these facts and verify uncertain effects before
+repeating them.
 
 Use the practice needed by the work: upstream brainstorming for unresolved
 intent, [scope](../scope/SKILL.md) for broad or oversized work,
@@ -54,15 +55,15 @@ no written exemption is needed. Inspect returned source and evidence rather than
 accepting a worker's completion claim alone.
 
 Use the shared [assessment criteria](../weforge-superpowers/references/assessment.md)
-to judge correctness, interactions, simplicity and coherence. Commission additional
-assessment to resolve a concrete question or examine a material risk, not at
-automatic boundaries. Verify findings before repairing them and reassess material
+to judge first whether the work makes the product better at its purpose, then
+the engineering that supports it. Commission additional assessment for a concrete
+question or material risk. Verify findings before repairs and reassess material
 repairs. Use converge for independent acceptance review and integration within
-the requested endpoint. Earlier endpoints limit actions without excusing the
-review and verification needed to establish their result.
+the requested endpoint. Establish an earlier endpoint's result with the review
+and verification it needs.
 
-Select checks for changed behavior and concrete risks. Finish necessary authorized
-repairs, checks, documentation and commits; no per-practice record update is needed.
+Apply the policy's [verification rules](../weforge-superpowers/SKILL.md#verification).
+Finish necessary authorized repairs, checks, documentation and commits.
 
 ## Revisit mechanisms when evidence warrants it
 
@@ -89,9 +90,10 @@ Use fixed effort unchanged when configured and otherwise choose effort separatel
 Missing or invalid configuration and unavailable settings stop the launch; report
 them without substitution. Explain the choice in the brief. Use a native subagent
 only if it honors the exact harness, model and effort;
-otherwise use the configured command. Provide relevant context, local discretion,
-escalation conditions and absolute paths for required skills. An available worker
-is not a reason to manufacture an assignment.
+otherwise use the configured command. Before launch, check that each brief's
+proportions match what the product is for. Provide craft context, local discretion,
+escalation conditions and absolute paths for required skills. Delegate for the
+assignment's benefit.
 
 Reuse an existing suitable worktree. Otherwise create a branch or worktree when
 needed within the request's setup authority, respecting project preferences and

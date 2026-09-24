@@ -46,8 +46,8 @@ matching the published range to reviewed content:
 rad patch review "$PATCH" --revision "$REVISION" --accept --message "$EVIDENCE"
 ```
 
-Evidence names the independent reviewer, reviewed base/head and target, verdict,
-checks and any explanation needed to connect reviewed and published content.
+Evidence names the independent reviewer, reviewed base/head and target, purpose
+and verification verdicts, and any explanation connecting review to published content.
 The signing identity records the agent's review evidence; do not portray it as a separate human review. Always specify
 `--revision`: 1.10.2 help says omission reviews the initial revision. Use
 `rad patch edit` for title/description changes, with its installed help; a
@@ -55,8 +55,10 @@ metadata edit alone is not new content to review.
 
 ## Integration and recovery
 
-Merge or fast-forward the accepted head into the established target using Git,
-run fresh integration checks there, then push that target explicitly:
+Merge or fast-forward the accepted head into the established target using Git.
+Establish verification under the policy's
+[verification rules](../../weforge-superpowers/SKILL.md#verification), then push
+that target explicitly:
 
 ```sh
 git push -o no-sync rad "$TARGET:refs/heads/$TARGET"
@@ -69,9 +71,9 @@ and merged commit against target ancestry. `no-sync` avoids waiting for network
 replication; no seed polling or explicit `rad sync` is required.
 
 On interruption, compare local target, Radicle target ref, patch head and merge
-record before retrying. If Git already contains the patch, run missing checks
-and push only the missing target update. If the target is already published
-but the patch remains open, inspect authority/canonical refs and diagnose the
+record before retrying. If Git already contains the patch, establish any outstanding
+verification under the policy and push only the missing target update. If the
+target is already published but the patch remains open, inspect authority/canonical refs and diagnose the
 failed merge recording; do not manufacture another merge or archive the patch
 to claim success. `rad patch cache` refreshes cached state, not merge evidence.
 Stop with the concrete remaining discrepancy if it cannot be reconciled safely.

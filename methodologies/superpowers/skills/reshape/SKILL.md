@@ -5,11 +5,11 @@ description: Use when the caller invokes reshape, when converge prepares selecte
 
 # Reshape
 
-Bring the selected work to its fullest coherent expression of purpose. Judge
-correctness, completeness, clarity, architecture and economy against the accepted
-intent, its consumers and its real constraints. The finished source, tests,
-documentation and history should explain and support the work without depending
-on knowledge of the session that produced it.
+Bring the selected work to its fullest coherent expression of the product's
+purpose. Judge completeness first in its craft's terms, then the correctness,
+clarity, architecture and economy that support it. The finished source, tests,
+documentation and history should explain and support the work for a reader who
+knows nothing of the session that produced it.
 
 `/reshape [selected work]` (Claude) or `$reshape [selected work]` (Codex)
 authorizes local preparation, commits and rewriting of selected owned, unpublished
@@ -121,24 +121,23 @@ report that and proceed with reshape's own judgment; unavailability is never
 evidence that documentation is complete. Reuse valid assessment rather than repeating
 it; reshape retains its own continuing-use, consolidation and history judgments.
 
-Write documentation for users and maintainers of the finished system. Supply
-missing explanations, examples, usage, operating instructions and qualification
-limits in the maintained homes where their readers will look. Improve tests so
-they verify useful behavior and risks; remove scaffolding and assertions that
-merely freeze prose or an abandoned implementation choice.
+Write for users and maintainers of the finished system. Regenerate each affected
+prose section as a whole, stating the current design directly and positively for
+a reader who knows nothing of its history. Give each detail the weight the subject
+deserves, in working documents as well as delivered text. Supply explanations,
+usage, operating instructions and qualification limits where readers need them.
 
-Keep explanations and evidence that readers need to understand, use, verify or
-safely change the finished work. Remove material with no continuing purpose,
-including one's own obsolete state, without a proof document or replacement
-archive. A process record citing another process record does not establish a
-reason to keep either; update or remove obsolete references within scope.
+Examples, fixtures, test data and documentation carry the product's culture and
+standard of work. Judge their substance in its craft's terms. Tests protect
+useful behavior and risks while allowing equivalent wording and implementations.
 
-When consolidating useful material, carry its supported rationale to the place
-readers need it. Keep exact historical evidence only when a current consequential
-claim or operation depends on that event or revision. Preserve material limits
-beside the claims they qualify without reproducing review results across files.
-A surviving test alone may not explain why compatibility matters; an unsupported
-account of a past event need not survive to explain a supported current constraint.
+Carry lasting explanations, supported rationale and consequential evidence into
+their maintained homes, with limits beside the claims they qualify. Delete the
+selected work's plans, briefs, review notes and check-output files before delivery;
+apply the policy's [verification rules](../weforge-superpowers/SKILL.md#verification)
+while that work remains open. Preserve maintained operational material whose
+current use depends on exact evidence and protect unrelated work. Remove obsolete
+material and its references within scope.
 
 Preserve genuine authorship, required attribution and valid trailers. Reassess
 review attestations against their actual coverage, and preserve the distinction
@@ -161,11 +160,11 @@ history ownership, and report residue that cannot be changed within authority.
 
 ## Verify the settled result
 
-Account for deliberate content edits and record the polished final tree's Git ID
-before history reconstruction; verify that reconstruction preserves that tree. Compare
-old and new ranges, inspect every resulting commit and its parsed trailers and
-intermediate tree, and run checks at changed boundaries and the final head.
-`git range-diff` aids comparison; it does not establish correctness by itself.
+Account for deliberate content edits and identify the polished final tree before
+history reconstruction; verify that reconstruction preserves it. Compare old and
+new ranges and inspect every resulting commit, its parsed trailers and intermediate
+tree. Apply the policy's verification rules to the questions those comparisons
+raise. `git range-diff` supplies comparison evidence.
 
 Finish when the selected work fulfills its purpose without a known material
 omission, incoherence or unjustified residue. Support that judgment with the

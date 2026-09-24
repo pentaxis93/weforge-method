@@ -9,11 +9,12 @@ does not start reshape, publication or integration, and it grants no authority.
 
 ## Question and criteria
 
-Given the required outcome, the actual implementation or proposal and current
-evidence, what is the simplest sufficient and most coherent solution now?
-Specification compliance and passing checks alone cannot answer it.
+Does this make the product better at what it is for? Judge the actual work in
+the product's craft and tradition, against whom it serves and what a win means.
+A purpose defect blocks acceptance just as a correctness defect does; name the
+missing or diminished product value and the choices or behavior that establish it.
 
-Judge, in context:
+Then judge the engineering that supports that outcome:
 
 - Correctness and robustness, including failure behavior and interactions.
 - Clear responsibilities, interfaces and state ownership.
@@ -35,13 +36,14 @@ abstractions prompt examination of their cause; they do not prove a defect alone
 
 ## Inputs
 
-Give the assessor required outcomes and supplied constraints separately from
-current choices and their rationale, the actual source or diff with base/head,
-check evidence, relevant consumers and existing coverage. Another worker may
-prepare this map, changed assumptions and candidate alternatives. The assessor
-inspects critical source itself; a prepared summary, test result or worker
-self-report is not its only view of reality. Give the assessor the absolute path
-of this reference to read.
+Give the assessor the product's purpose, craft standard and required outcome,
+supplied constraints separately from current choices and their rationale, the
+actual source or diff with base/head, relevant consumers and existing coverage.
+Supply results for the reviewed tree under the policy's
+[verification rules](../SKILL.md#verification). Another worker may prepare this
+map, changed assumptions and candidate alternatives. The assessor inspects the
+critical work itself and judges its substance. Give the assessor the absolute
+path of this reference to read.
 
 ## When to commission assessment
 
@@ -59,9 +61,10 @@ a reviewer role supplies no privileged tier, model or effort.
 
 ## Findings
 
-Return findings in the worker's ordinary response or review record, each with:
+Return the purpose verdict with its craft reasoning, followed by findings in the
+ordinary response or review discussion, each with:
 
-- The concrete behavioral or structural issue and the source evidence for it.
+- The concrete product, behavioral or structural issue and the source evidence for it.
 - The improvement, its rationale and the requirements it must preserve.
 - Verification that would establish the repair.
 - Whether it blocks acceptance, and limits of what was inspected.

@@ -32,16 +32,22 @@ coherent change only to shrink assignments.
 
 ## Ready assignment
 
-An assignment is ready when its brief carries:
+Begin a ready brief with the product's purpose and the tradition and standard
+the work answers to. Address a worker producing its substance as a practitioner
+of that craft, with the judgment and ambition the outcome deserves. The brief
+carries:
 
-- **Outcome and acceptance:** intended behavior and the observation that proves it.
+- **Outcome and acceptance:** what the work makes better in the product's own
+  terms, how that result will be judged and the checks that support the judgment.
 - **Supplied constraints:** binding requirements, authority and execution
   restrictions, kept separate from current design choices.
 - **Consequential decisions:** settled interfaces, failure behavior and their
   rationale, so their meaning survives local choices.
 - **Context guide:** relevant files and symbols with why they matter, consumers,
   representative conventions, dependencies and verification commands, tied to the
-  observed revision or working-tree state. Mark facts, inferences and unknowns.
+  observed source state. Supply existing results for the reviewed tree under the
+  policy's [verification rules](../SKILL.md#verification). Mark facts, inferences
+  and unknowns.
 - **Discretion and escalation:** which choices are the worker's, and which
   discoveries invalidate the assignment and must be reported instead of absorbed.
 
@@ -51,9 +57,14 @@ than copying it. Give the worker absolute paths for this reference and applicabl
 skills. The guide directs exploration without restricting repository access
 beyond supplied permissions.
 
-A coordinator checks that the information is present and current. A completed
-brief establishes neither the soundness of its approach nor readiness of work
-whose consequential choices remain unresolved.
+A coordinator checks that the information is current and that the brief's
+proportions match where the product's value lies. Settle consequential choices
+before treating the assignment as ready.
+
+For authored text, brief the writer to regenerate each affected section as a
+whole for a reader who knows nothing of its history. State the current design
+directly and positively, giving each detail the weight the subject deserves.
+Apply this to working documents as well as delivered prose.
 
 ## Discovery assignments
 

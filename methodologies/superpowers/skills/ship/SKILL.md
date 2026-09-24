@@ -55,13 +55,14 @@ Use recovery/rollback only under the project's procedure and existing authority.
 
 ## Report the release
 
-Report release identity, source revisions, target, relevant publication links,
-verification and remaining blockers from the actual results. Use existing release
-or review discussion without duplicating evidence into plans and summaries. Claim
-shipment only after target verification. When a project has multiple targets,
-report each separately; one target's success does not prove another's. For skill
-distributions, distinguish source checks, consumer integration, installed payloads
-and installed qualification; placing skills does not establish successful use.
+Report what the release makes better for the product, then its identity, source
+revisions, target, publication links, delivery verification and remaining blockers.
+Name any product-level evidence still owed separately from delivery evidence:
+verified arrival at the target establishes delivery, while product judgment depends on what
+the result does for those it serves. Use existing release or review discussion.
+Claim shipment after target verification and report each target separately. For
+skill distributions, distinguish source checks, consumer integration, installed
+payloads and qualification through actual use.
 
 If delivery is unfinished, explain what remains and what is needed to resume.
 Under orchestrate, return the result to the coordinator; do not start another

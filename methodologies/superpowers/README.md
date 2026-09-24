@@ -1,9 +1,14 @@
 # Superpowers integration
 
-WeForge composes independently installed upstream Superpowers skills through
-local adapters. Install upstream through the actual harness's supported plugin
-mechanism. Consult its installed instructions; this repository neither vendors
-upstream nor changes its files.
+WeForge Method helps agents build products that are good at their purpose. Its
+Superpowers integration puts that judgment into design, briefs, implementation,
+review and delivery, in the terms of each product's own craft and tradition.
+Correctness, simplicity and verification support the product outcome.
+
+The integration composes independently installed upstream Superpowers skills
+through local adapters. Install upstream through the actual harness's supported
+plugin mechanism and consult its installed instructions. Upstream stays
+independently installed and unmodified.
 
 The declared installation set is [skills.json](skills.json). Consumers place
 each declared directory under `skills/` recursively in both harnesses from a
@@ -16,11 +21,9 @@ home. It is not part of either skill-name manifest.
 
 The declaration contains nine method skills, including standalone `documentation`.
 Babbie Ops consumes its `vendor/weforge-method` Git submodule and also places
-`codex-worker`, making ten skills across the two sets. Delivery of this revision
-requires catalog support in both `host method` and `host skills`: each places the
-catalog before skills in both profiles; `host method` additionally retires old
-runtime payloads. Placement replaces a differing same-name skill tree. See
-[delivery](../../docs/delivery.md).
+`codex-worker`, making ten skills across the two sets. Both `host method` and
+`host skills` place the catalog before skills in both profiles. Placement
+reconciles managed payloads with the pinned source. See [delivery](../../docs/delivery.md).
 Installation paths, host access and toolchains belong to Babbie's recipe docs.
 
 ## Standalone documentation assessment and improvement
@@ -111,11 +114,17 @@ follow its proportionate development adaptations when upstream prescriptions
 differ. Upstream Superpowers stays independently installed and unmodified.
 ```
 
-Project instructions also supply build commands, interfaces, delivery targets and
-explicit constraints. No methodology tracking file or roadmap is required.
-Installation makes skills available; project instructions make the selection
-effective. No dispatcher intercepts upstream commands. Check in a fresh session
-that project instructions and policy are loaded before direct brainstorming.
+Project instructions state what the product is and whom it serves, its tradition
+and standard, what a win looks like for a change, the working culture contributors
+carry, and commands, interfaces, delivery targets and constraints. Contributors
+design, brief and review in that culture's terms. When a purpose statement is
+absent, agents infer it from maintained product material, state the inference,
+suggest adding it to project instructions and continue the work.
+
+Both harnesses can share one text by keeping the instructions in `AGENTS.md`
+and placing exactly `@AGENTS.md` in `CLAUDE.md`. Installation makes skills available;
+project instructions select the integration. Check in a fresh session that project
+instructions and policy are loaded before direct brainstorming.
 
 ## Orchestrate and direct practices
 
@@ -158,11 +167,12 @@ can proceed with a short explanation and focused checks; a consequential
 interface change still needs design and compatibility scrutiny. No methodology
 ID, plan file, record update or saved next command is required.
 
-Converge keeps substantive independent review, verified repairs, publication and
-verified integration within the request's endpoint. Review actual changes and
-interactions and reassess material repairs. Metadata changes and new commit IDs
-alone need no extra review round or coverage ledger. Ship verifies the delivered
-result at the target; a passing test or local merge is not shipment.
+Converge obtains independent review of whether the contribution makes the product
+better at its purpose, then of the engineering that supports it. Purpose defects
+block acceptance just as correctness defects do. Review actual changes and
+interactions, reassess material repairs and record the purpose verdict beside the
+check results. Ship verifies delivery at the target and separately names any
+product-level evidence still owed.
 
 `/progress` / `$progress` reports facts, uncertainty, blockers and a useful next
 action without writing files or starting work. It can use existing records but
@@ -199,64 +209,52 @@ override, environment expansion or source-checkout fallback.
 session's model.
 
 Shared [work preparation](skills/weforge-superpowers/references/preparation.md)
-helps assemble ready assignments with ordinary local discretion.
-[Solution assessment](skills/weforge-superpowers/references/assessment.md)
-supplies substantive criteria and findings. Commission additional assessment for
-a concrete unresolved question or material risk; no automatic boundary schedule
-or explanation of which boundaries apply is required. Independent acceptance
-review before integration remains part of converge.
+begins briefs with the product's purpose and tradition, addressing authors of its
+substance as practitioners. The coordinator checks that each brief's proportions
+match where product value lies. [Solution assessment](skills/weforge-superpowers/references/assessment.md)
+judges that value first, then engineering quality. Commission additional assessment
+for a concrete unresolved question or material risk; converge supplies independent
+acceptance review before integration.
 
 ## Proportionality and evidence
 
 Ordinary open-source contribution practice is the baseline. Use artifacts for
 the questions they answer: commits explain changes, issues frame work, review
-discussion holds findings, documentation explains software and roadmaps describe
-direction. Existing useful documents can remain, but their continuing purpose
-determines maintenance. Do not reproduce an inherited ledger merely because it
-is a local convention or preserve obsolete material because a process record
-cites it.
+discussion holds verdicts, documentation explains the product and roadmaps describe
+direction. Planning, delegation and review scale to the judgment the work needs.
+The policy's upstream adaptations apply to direct and composed invocations alike.
 
-The policy explicitly adapts upstream mandatory spec/plan files, exhaustive
-full-code plans, repeated approval gates, execution ledgers, per-task review
-rounds, model escalation, test quotas and finishing menus. These adaptations
-apply equally to direct and composed invocations. Upstream remains unmodified.
-No replacement ledger, archive or tracking runtime is introduced.
+The policy's [verification rules](skills/weforge-superpowers/SKILL.md#verification)
+bind results to Git trees and relevant environments. Practices share applicable
+results, including through fast-forward integration, and choose checks by the
+question and its cost. Complete output stays with open work outside the tracked
+tree; review discussion carries the verdict. Reviewers receive existing results
+and investigate their own questions. The policy distinguishes an isolated failure
+from a blocking one and requires claims to rest on applicable results.
 
-Verify changed behavior and concrete risks, reuse coverage and run required
-project checks. New harnesses and release matrices need a concrete purpose.
-Focused inspection or manual checks can cover reversible edits; significant
-behavior changes still need meaningful tests. Existing coverage is not a newly
-demonstrated regression failure. Planning may inspect source and run existing
-checks; drafting the planned implementation, even in a scratch copy, is
-implementation and remains outside a planning-only request.
+Reshape carries lasting explanation into maintained homes and deletes working
+material before delivery. Authors regenerate affected prose sections as wholes,
+stating the current design directly for readers who know nothing of its history.
+Examples, fixtures, test data and documentation express the product's culture.
 
-Use ordinary review discussion and existing tool results as evidence sufficient
-for conclusions, without reproducing them across summaries and files. Keep
-consequential limitations visible. Resume from source, Git, discussion and
-available results, checking uncertain effects before retrying. Protect concurrent
-work. Report planned, implemented, integrated and shipped facts distinctly;
-recording success does not perform an action.
+Planning may inspect source and existing results; drafting the intended
+implementation belongs to implementation authority. Resume from source, Git,
+discussion and available results, checking uncertain effects before retrying.
+Protect concurrent work and report planned, implemented, integrated and shipped
+facts distinctly.
 
 See [worked examples](references/workflow-examples.md) and
 [focused verification](checks/README.md) for scope, continuation and evidence.
 
 ## Why adapt
 
-Upstream supplies useful design, planning, execution, review and verification
-practices. The integration scales their use to the contribution while preserving
-engineering judgment and configurable delegation. Prompt composition is not a
-typed policy API: reassess changed upstream entry points, platform tools and
-review/finishing semantics on upgrades. Actual tool schemas are authoritative.
+Upstream supplies design, planning, execution, review and verification practices.
+The integration directs their judgment toward the product and scales their use
+to the contribution. Skill qualification judges whether agents make the product
+behave better through their choices, actions and artifacts. Packaging checks and
+individual scenarios each have limits; neither establishes general reliability
+or performance savings.
 
-Architectural feedback matters: in a seed deployment, an agent-proposed account
-split prompted permission repairs, a status bridge and an ownership catalogue.
-Passing task reviews did not establish that the split served the accepted outcome.
-Trace constraints to their role and rationale; revise unsupported choices while
-preserving separation or retry mechanisms justified by real requirements.
-
-[Import provenance](PROVENANCE.md) explains source attribution. Earlier samples
-sometimes lost operational rationale despite passing behavioral tests; substantive
-review remains necessary. Proportionate-development trials also exposed scope
-violations and unnecessary interface complexity. These individual observations
-establish neither general reliability, arbitrary-repository correctness nor
-performance savings.
+Reassess upstream entry points, platform tools and review/finishing semantics
+on upgrades. Actual tool schemas are authoritative.
+[Import provenance](PROVENANCE.md) explains source attribution.

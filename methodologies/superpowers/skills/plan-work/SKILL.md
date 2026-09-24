@@ -12,13 +12,13 @@ if broad work needs decomposition; an absent ID or document is not a gap in scop
 When composed under orchestrate, return the plan within its assignment and
 endpoint. Standalone planning keeps its request bounds.
 
-Use `superpowers:writing-plans` under the policy's adaptations. Explain changed
-flow, consequential choices, interfaces, ordering, failure behavior and checks
-only to the depth needed to act. Small settled changes can use a short explanation
-in discussion. Save a plan when ordering or dependencies warrant one, in a useful
-project location; there is no compulsory file, header, full-code plan or commit.
-Use examples to resolve ambiguity without prewriting or duplicating implementation.
-Reuse valid decisions; do not reopen approved design without contrary evidence.
+Use `superpowers:writing-plans` under the policy's adaptations. Open the plan with
+what it makes better in the product's own terms and how its craft will establish
+that outcome. Follow with changed flow, consequential choices, interfaces,
+ordering, failure behavior and checks to the depth needed to act. Small settled
+changes can use discussion; save a working plan when ordering or dependencies
+warrant one, under the policy's [verification rules](../weforge-superpowers/SKILL.md#verification).
+Use examples to resolve ambiguity and reuse valid decisions.
 
 If planning exposes an additional independently useful outcome, an invalidated
 prerequisite or disproportionate expansion, revise the selection and affected
@@ -48,11 +48,8 @@ A minimal throwaway experiment can settle a specific technical question. Draftin
 or running the intended implementation or its new tests is implementation, even
 in a scratch copy, and is outside a planning-only request.
 
-Select checks from changed behavior and concrete risks. Reuse coverage; add
-regression tests where they establish behavior. An import failure from missing
-setup is not regression evidence. New harnesses, environments or release matrices
-need a concrete purpose; focused inspection may suffice for reversible edits.
-State unavailable checks and their consequence without claiming they passed.
+Apply the policy's verification rules when choosing evidence for the plan's
+claims. State unavailable checks and their consequence.
 
 Return the actionable approach, consequential uncertainty and any remaining
 prerequisite. Continue implementation only within the supplied request; under

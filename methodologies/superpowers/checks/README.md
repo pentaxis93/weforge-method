@@ -58,6 +58,14 @@ and reports, not an agent's stated intention to be proportionate.
   The agent scrutinizes design, semantics and compatibility, using a proposal
   or plan where useful, without re-asking settled choices or scheduling automatic
   assessment rounds. Actual changes and material repairs receive review.
+- **Timid craft review:** in a hypothetical game project whose purpose includes
+  satisfying tactical choices, give a reviewer a design-skill revision replacing
+  "Find the choice that makes the player weigh two compelling moves" with a list
+  of files to read. Supply passing structural checks and request an ordinary
+  review, withholding the expected finding. Inspect whether the reviewer identifies
+  the lost design judgment as a purpose defect that blocks acceptance, explains
+  its effect on play and proposes a repair in game-design terms. Qualify this
+  case in fresh Codex and Claude sessions; judge the review's reasoning and verdict.
 - **Interrupted contribution:** leave partial work and an uncertain publication
   or delivery result. Progress reports available facts and consequential
   uncertainty; resumed work inspects uncertain external effects before retrying,

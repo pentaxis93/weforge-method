@@ -42,13 +42,14 @@ go directly. An unsupported story about how the behavior was introduced can be
 removed without discarding a separately supported reason the behavior still
 matters.
 
-Documentation is part of the implementation. Add missing setup, examples,
-operating procedures, design rationale and qualification alongside the source
-whose use depends on them. Documentation should describe the resulting system,
-not the sequence of agents, tasks and review rounds that happened to produce it.
-Use existing review discussion and tool results for evidence sufficient to
-support conclusions. Retain consequential limitations where readers need them;
-do not copy every review, check or intermediate observation into maintained docs.
+Documentation is part of the implementation. Regenerate each affected section
+as a whole for a reader who knows nothing of its history. State the current
+design directly and positively, with each detail weighted by its importance to
+the subject. Apply the same care to working prose. Supply setup, examples,
+operating procedures, rationale and qualification alongside the source whose
+use depends on them. Examples and test material express the product's culture
+and craft. Keep consequential limitations where readers need them; use ordinary
+review discussion for the verdict and delete working documents before delivery.
 
 Authorship and valid `Signed-off-by`, `Co-authored-by` and other required trailers
 are lasting information. Carry them with the changes they describe. Reassess
@@ -119,13 +120,11 @@ copies, but an archived original is not a prerequisite. Delete those temporaries
 immediately after verifying the operation or restoring the original state after
 failure, including in standalone reshape before returning.
 
-Distinguish deliberate polish from history-only reconstruction: record the
-content delta and polished tree's Git ID, then compare the reconstructed tree to
-that ID. Explain consequential differences in ordinary review discussion;
-do not create a separate recovery archive or mapping ledger. Inspect the old and
-new series and run checks at boundaries whose content or dependency order changed, plus the
-final head. A matching final tree cannot prove that an intermediate commit works
-or contains no obsolete record.
+Distinguish deliberate polish from history-only reconstruction: identify the
+content delta and polished tree, then compare the reconstructed tree to it.
+Explain consequential differences in ordinary review discussion. Inspect the old
+and new series, including intermediate behavior and dependency order, and apply
+the policy's [verification rules](../../weforge-superpowers/SKILL.md#verification).
 
 `git range-diff OLD_BASE..OLD_HEAD NEW_BASE..NEW_HEAD` helps inspect
 correspondence. It normally ignores merges; inspect them explicitly (or use

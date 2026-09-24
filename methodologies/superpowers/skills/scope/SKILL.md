@@ -15,11 +15,11 @@ boundaries alone do not define useful contributions. Keep changes needed for the
 same demonstration together, including across repositories. A foundation qualifies
 when it serves a concrete consumer.
 
-Select work from the request, dependencies and authority. Explain who benefits,
-what they can do when it is complete and how to demonstrate that result, with
-relevant requirements, exclusions and acceptance conditions. Future work needs
-only enough detail to understand purpose and dependencies. A description, issue,
-patch or existing ID suffices; assign no methodology ID.
+Select work from the request, dependencies and authority. Open the selection with
+what it makes better in the product's own terms: who benefits and what makes the
+result good in its craft. Follow with how to demonstrate it, relevant requirements,
+exclusions and engineering dependencies. Describe future work only far enough to
+understand its purpose and dependencies. A description, issue or existing ID suffices.
 
 Return the selection in ordinary discussion. Create or update no record by
 default. If a project keeps a roadmap or issue tracker, use that convention only

@@ -18,9 +18,9 @@ broader authority.
 Establish the requested result and how it serves the product in its own craft's
 terms, then the constraints, settled decisions, endpoint and delivery target.
 Put effort where the product's value lies. Inspect relevant source, Git,
-discussion, results and target state; use existing plans where helpful. After
-interruption, resume from these facts and verify uncertain effects before
-repeating them.
+discussion, results and target state; use existing plans where helpful, without
+making their presence a prerequisite for implementation. After interruption,
+resume from these facts and verify uncertain effects before repeating them.
 
 Use the practice needed by the work: upstream brainstorming for unresolved
 intent, [scope](../scope/SKILL.md) for broad or oversized work,
@@ -57,9 +57,9 @@ accepting a worker's completion claim alone.
 Use the shared [assessment criteria](../weforge-superpowers/references/assessment.md)
 to judge first whether the work makes the product better at its purpose, then
 the engineering that supports it. Commission additional assessment for a concrete
-question or material risk. Verify findings before repairs and reassess material
-repairs. Use converge for independent acceptance review and integration within
-the requested endpoint. Establish an earlier endpoint's result with the review
+question or material risk, not at automatic boundaries. Verify findings before
+repairs and reassess material repairs. Use converge for independent acceptance
+review and integration within the requested endpoint. Establish an earlier endpoint's result with the review
 and verification it needs.
 
 Apply the policy's [verification rules](../weforge-superpowers/SKILL.md#verification).

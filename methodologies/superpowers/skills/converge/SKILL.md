@@ -18,8 +18,9 @@ settle a required decision. Claude uses `/converge`; Codex uses `$converge`.
 
 Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and relevant project
 instructions. Establish the contribution from its description, issue, patch or
-existing ID and actual source and Git state. Carry the product's purpose, craft
-standard, required outcome and exclusions into preparation and independent review.
+existing ID and actual source and Git state; no planning document or tracking
+record is required. Carry the product's purpose, craft standard, required outcome
+and exclusions into preparation and independent review.
 Keep deferred product outcomes outside the selection. Apply the policy's
 [verification rules](../weforge-superpowers/SKILL.md#verification) throughout;
 existing authorization and applicable evidence carry forward.
@@ -96,8 +97,10 @@ or a coverage ledger.
 
 Verify findings before acting. Apply justified repairs and the policy's
 verification rules; explain disagreements with evidence. Reassess material repairs
-and their interactions through independent review. Review ends when the product
-outcome is supported and all acceptance-blocking findings are resolved.
+and their interactions through independent review; unchanged parts need no
+duplicate round. Review ends when the product outcome is supported and all
+acceptance-blocking findings are resolved, without a fixed round cap or an
+automatic extra round.
 
 If repairs leave source, explanation or unpublished commits unfinished, use
 [reshape](../reshape/SKILL.md) within the same selection and constraints. Establish

@@ -87,11 +87,15 @@ checklists, prompts and helper workflows:
 - **Brainstorming and writing-plans:** discover intent in the project's own
   terms: whom the product serves, what its craft values and what this work makes
   better. Reuse settled intent and clarify real uncertainty within the supplied
-  authority. Open a design or plan with that product outcome, then explain
-  consequential decisions, changed flow, ordering and checks at useful depth.
-  Use discussion or working documents as the work warrants; approval follows
-  unresolved intent or authority. Headers, full implementation code and a
-  spec-to-plan handoff are optional aids.
+  authority; do not require a new approval for choices already covered by the
+  request. Design-section approval, written-spec approval and a spec-to-plan
+  transition are not universal gates. Open a design or plan with that product
+  outcome, then explain consequential decisions, changed flow, ordering and checks
+  at useful depth. Use discussion or working documents as the work warrants; approval follows
+  unresolved intent or authority. Save or commit a design or plan only when it
+  serves the work; `docs/superpowers/specs` and `docs/superpowers/plans` are not
+  required locations. Compulsory headers, exhaustive task breakdowns, full
+  implementation code, duplicated code and mandatory code blocks do not apply.
 - **Executing-plans and subagent-driven-development:** a written plan, per-task
   status updates, SDD workspace, progress ledger, preflight tables and separate
   brief/report/review-package files are not prerequisites. Use ordinary discussion,
@@ -103,24 +107,30 @@ checklists, prompts and helper workflows:
   ask first, "Does this make the product better at what it is for?" Use the
   [assessment criteria](references/assessment.md) to judge the actual change in
   its craft, then its correctness, interactions and engineering quality. Purpose
-  defects block acceptance. Review suits the contribution, with independent
-  acceptance before integration in converge. Additional assessment answers a
-  concrete unresolved question or examines a material risk. Verify findings
+  defects block acceptance. Review suited to the contribution replaces automatic
+  per-task, multi-stage and final review rounds, with independent acceptance before
+  integration in converge. Additional assessment answers a concrete unresolved
+  question or examines a material risk. Verify findings
   before repairs, explain disagreements with evidence and reassess material
-  repairs. Review ends when blocking findings are resolved; routing below
-  governs model selection.
+  repairs. Review ends when blocking findings are resolved; neither fixed round
+  caps, automatic extra rounds nor a review-coverage ledger determine acceptance.
+  Do not park a blocking defect to satisfy a round limit. Routing below replaces
+  upstream role-based model selection and automatic escalation.
 - **Writing-skills:** select focused fresh-agent scenarios for changed behavior
   and unresolved risks. Judge whether the product behaves better in its craft
   through the agents' actual choices, actions and artifacts. Choose scenarios
-  and any baseline comparisons or repeats for the questions they answer. Assess
-  the coherent change together; publication follows the work's endpoint and
-  authority. Report the limits of static checks and individual observations.
+  and any baseline comparisons or repeats for the questions they answer; no fixed
+  trial quota, mandatory baseline failure or "bulletproof" claim follows from an
+  edit. Assess the coherent change together without a per-skill deployment cycle;
+  publication follows the work's endpoint and authority. Report the limits of
+  static checks and individual observations.
 - **Using-git-worktrees and finishing-a-development-branch:** reuse an existing
   suitable workspace and make routine branch/worktree choices within authority.
-  Setup follows project needs; checks and failures follow the verification rules
-  below. Supplied publication, integration and delivery authority carries
-  forward without another finishing menu. Converge's target verification and
-  ownership rules govern integration and cleanup; directory names do not prove
+  Setup follows project needs, not an automatic dependency installation recipe;
+  checks and failures follow the verification rules below. Supplied publication,
+  integration and delivery authority carries forward without another finishing
+  menu. Converge's target verification and ownership rules govern integration and
+  cleanup; directory names do not prove
   ownership. Protect concurrent and unmerged work. Retiring one's own obsolete
   notes or process state is ordinary deletion, without an archive or proof ritual.
 
@@ -130,8 +140,12 @@ For **test-driven-development and verification-before-completion**, a check
 answers a question. Choose the cheapest check that answers it and count its cost
 in time and resources. Run project-required checks. Use meaningful behavioral
 tests where the change and risk need them, reusing coverage; focused inspection
-or manual checks can verify reversible edits. Test order and new-test quotas
-do not determine validity. A missing-module failure is setup evidence.
+or manual checks can verify reversible edits. There is no compulsory new-test or
+artificial-failure quota, nor a requirement to discard working code merely because
+it preceded a test. A missing-module failure is setup evidence, not a demonstration
+of regression sensitivity. Reuse applicable results without rerunning unchanged
+checks merely to place output in the current message. New harnesses and release
+matrices need a concrete purpose.
 
 1. **Results belong to a tree.** Bind each result to the Git tree ID tested and
    the environment where it matters. Every practice, composed or standalone,

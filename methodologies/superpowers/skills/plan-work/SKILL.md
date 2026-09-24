@@ -18,7 +18,9 @@ that outcome. Follow with changed flow, consequential choices, interfaces,
 ordering, failure behavior and checks to the depth needed to act. Small settled
 changes can use discussion; save a working plan when ordering or dependencies
 warrant one, under the policy's [verification rules](../weforge-superpowers/SKILL.md#verification).
-Use examples to resolve ambiguity and reuse valid decisions.
+There is no compulsory file, header, full-code plan or commit. Use examples to
+resolve ambiguity without prewriting or duplicating implementation, and reuse
+valid decisions without reopening approved design absent contrary evidence.
 
 If planning exposes an additional independently useful outcome, an invalidated
 prerequisite or disproportionate expansion, revise the selection and affected

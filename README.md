@@ -1,17 +1,16 @@
 # WeForge Method
 
-WeForge’s adaptation layer between development methodologies and agentic
-development environments.
+A distribution of development methodologies for the WeForge ecosystem.
 
 WeForge provides an environment where humans and agents work effectively
-together. Projects can choose supported methodologies and receive guided
-workflows around them. These integrations make a methodology practical,
-proportionate and coherent across agent environments.
+together. Projects choose a supported methodology and receive it integrated with
+their agent harnesses, forge and delivery targets. Each integration adds entry
+points and adapters around an upstream methodology, which remains canonical,
+independently installed and unmodified.
 
 [Superpowers](methodologies/superpowers/README.md) is the first supported
-integration. Upstream Superpowers remains canonical and independently installed;
-this repository composes its skills and documents local adaptations without
-changing upstream files.
+integration. The [architecture decisions](docs/adr/) record how the distribution
+is built and the rules every change respects.
 
 ## Orchestrate work
 

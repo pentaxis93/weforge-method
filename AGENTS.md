@@ -8,9 +8,13 @@ write plain, compact guidance that puts that judgment at the step where agents
 act, with engineering and verification serving the product.
 
 This project selects the WeForge Superpowers integration. Before methodology
-work, including direct superpowers:brainstorming, load weforge-superpowers and
-follow its proportionate development adaptations when upstream prescriptions
-differ. Upstream Superpowers stays independently installed and unmodified.
+work, including direct superpowers:brainstorming, load weforge-superpowers.
+Where its text contradicts upstream Superpowers, upstream governs
+([ADR 0004](docs/adr/0004-upstream-methodologies-are-unmodified-dependencies.md)).
+
+Architecture decisions are recorded in [docs/adr/](docs/adr/). A change that
+meets [ADR 0001](docs/adr/0001-record-architecture-decisions.md)'s test adds an
+ADR in the same change.
 
 [docs/roadmap.md](docs/roadmap.md) describes the project's direction and history.
 

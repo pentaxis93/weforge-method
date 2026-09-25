@@ -1,50 +1,49 @@
 # WeForge Method
 
-A distribution of development methodologies for the WeForge ecosystem.
-
-WeForge is an environment where identities develop software together, whatever
-kind of entity each one is. Projects choose a supported methodology and receive it
-integrated with their agent harnesses, forge and delivery targets. The upstream
-methodology remains canonical, independently installed and unmodified. The
-WeForge package carries a methodology's work past the point where it stops:
-reshaping a patch for merge, forge operations, delivery and documentation.
+WeForge Method is a distribution of development methodologies for WeForge
+projects. A project chooses a methodology and gets it working with Claude Code
+and Codex, the Radicle forge and the project's delivery target. Each methodology
+comes from its own maintainers and installs through its own distribution;
+WeForge Method supplies what connects it to WeForge, and the practices that carry
+work from an open patch to delivery.
 
 [Superpowers](methodologies/superpowers/README.md) is the first supported
-integration. The [architecture decisions](docs/adr/) record how the distribution
-is built and the rules every change respects.
+methodology. The [architecture decisions](docs/adr/) explain how the
+distribution is put together.
 
-## Work with Superpowers
+## Working with Superpowers
 
-A project selects the integration by placing its standing answers in its
-instructions. Then:
+A project selects the integration by adding its standing answers to the
+project's instructions. Work then runs in two stages:
 
-1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) runs
-   upstream's chain: design, spec, plan and subagent-driven execution, or bounded
-   implementation, ending in finishing-a-development-branch, which opens a patch.
-2. `/ship` (`$ship`) on the patch reshapes it, reviews it where needed, merges it
-   on the forge and delivers it.
+1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) starts
+   Superpowers' own sequence: design, spec, plan and subagent-driven execution,
+   or a short design and direct implementation for a small change. It ends by
+   opening a patch.
+2. `/ship` (`$ship`) carries the patch the rest of the way: it tidies the
+   patch's history, has the change reviewed where needed, merges it on the forge
+   and delivers it.
 
 The [integration guide](methodologies/superpowers/README.md) explains the
-standing answers and the workflow.
+standing answers and each stage.
 
 ## Packages
 
 | Package | Contents |
 |---|---|
-| [Superpowers integration](methodologies/superpowers/README.md) | Standing answers to upstream's choice points and its capability catalog |
+| [Superpowers integration](methodologies/superpowers/README.md) | Standing answers to Superpowers' choice points and its capability catalog |
 | [WeForge package](weforge/README.md) | `ship`, `reshape`, `radicle`, `documentation` |
-| [Codex harness](harnesses/codex/README.md) | `codex-worker`: launch, observation and plugin-skill resolution |
-| [Claude harness](harnesses/claude/README.md) | `claude-worker`: launch and observation |
+| [Codex harness](harnesses/codex/README.md) | `codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
+| [Claude harness](harnesses/claude/README.md) | `claude-worker`: launching and observing Claude Code workers |
 
-Each methodology binds its model vocabulary to harnesses and models in its own
-capability catalog; the Superpowers integration's is
-[agent-types.toml](methodologies/superpowers/agent-types.toml). The harness
-worker skills launch the model and effort a caller selects, for the standing
-answers and for consumers such as weforge-gazette.
+A methodology's capability catalog binds the models it asks for to harnesses,
+models and efforts; the Superpowers integration's is
+[agent-types.toml](methodologies/superpowers/agent-types.toml), with a tier for
+each of Superpowers' cheap, standard and most capable models. The worker skills
+launch whatever model and effort their caller selects, so projects with their own
+selection policies, such as weforge-gazette, use them too.
 
-Babbie Ops consumes this repository as a Git submodule and places the catalog and
-the WeForge package's and both harness packages' skills in both harness profiles,
-provided its integrated revision supports the three package manifests named in
-the delivery prerequisite.
-The [delivery procedure](docs/delivery.md) describes placement and verification. The
-[roadmap](docs/roadmap.md) describes open direction and implemented capabilities.
+Babbie Ops installs this repository's skills and catalog in its Claude Code and
+Codex profiles; the [delivery procedure](docs/delivery.md) covers placement and
+verification. The [roadmap](docs/roadmap.md) describes where the project is
+heading.

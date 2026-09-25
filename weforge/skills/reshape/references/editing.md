@@ -18,44 +18,40 @@ information that still serves the finished work. Determine the continuing use of
 the information, then put it where its readers maintain it. A file's name does
 not determine its fate.
 
-For example, a stale runbook that describes a retired prototype should not remain
-an operational dependency merely because an architecture note links to it.
-Reassess the architecture note, carry forward any useful rationale, and remove
-obsolete citations. A runbook that still supplies the exact revision, recovery
-action and conditions needed to recover a deployed system has continuing
-operational use. Keep that exact evidence in an operational home until the
-procedure or deployed dependency changes. Consolidating the general rationale
-does not replace the actionable evidence.
+For example, a runbook for a retired prototype has no operational use left, even
+if an architecture note still links to it. Reassess the architecture note, carry
+forward any useful rationale, and remove the stale link. A runbook that still
+supplies the exact revision, recovery action and conditions needed to recover a
+deployed system keeps its operational use: keep that exact evidence in an
+operational home until the procedure or the deployed dependency changes.
+Consolidating the general rationale elsewhere does not replace it.
 
-A citation alone creates no retention obligation. Remove obsolete process
-material and its stale references within scope; retiring one's own state is plain
-deletion. Keep an exact historical source when a consequential current claim
-needs it, without an archive or proof ritual for material that no longer serves
-readers.
+Being cited is no reason by itself to keep material: remove obsolete process
+material within scope together with the references to it. Keep an exact
+historical source when a consequential current claim depends on it.
 
-When consolidating a compatibility record, first assess the original information
-while it remains available. A test can prove that old input still works while
-leaving maintainers unable to tell which consumers need it or when it can be
-retired. Write and verify that supported rationale in the final documentation,
-code or tests before removing its old home; material with no continuing use can
-go directly. An unsupported story about how the behavior was introduced can be
-removed without discarding a separately supported reason the behavior still
-matters.
+When consolidating a compatibility record, assess the original information while
+it is still available. A test can prove that old input still works and leave
+maintainers unable to tell which consumers need it or when it can be retired.
+Write and verify the supported rationale in the final documentation, code or
+tests before removing its old home; material with no continuing use can go
+directly. An unsupported story about how a behavior was introduced can go, while
+a separately supported reason the behavior still matters stays.
 
-Documentation is part of the implementation. Regenerate each affected section
-as a whole for a reader who knows nothing of its history. State the current
-design directly and positively, with each detail weighted by its importance to
-the subject. Apply the same care to working prose. Supply setup, examples,
-operating procedures, rationale and qualification alongside the source whose
-use depends on them. Examples and test material express the product's culture
-and craft. Keep consequential limitations where readers need them. Delete temporary
-working notes before merge; methodology records such as specs and plans stay.
+Documentation is part of the implementation. Regenerate each affected section as
+a whole for a reader who knows nothing of its history. State the current design
+directly and positively, with each detail weighted by its importance to the
+subject, and give working prose the same care. Supply setup, examples, operating
+procedures, rationale and qualification alongside the source whose use depends
+on them. Examples and test material express the product's culture and craft.
+Keep consequential limitations where readers need them. Temporary working notes
+are deleted before merge; methodology records such as specs and plans stay.
 
 Authorship and valid `Signed-off-by`, `Co-authored-by` and other required trailers
-are lasting information. Carry them with the changes they describe. Reassess
-review attestations against actual coverage; neither invent approval nor discard
-valid attribution. Preserve the distinction between a passing check, an
-unperformed check and an unavailable check.
+are lasting information; carry them with the changes they describe. Reassess
+review attestations against what the review actually covered: add none it did
+not earn, and keep valid attribution. Keep a passing check, a check not run and a
+check that could not run distinct.
 
 Keep trailers together in one final block, without blank lines between them.
 Verify with `git show -s --format='%(trailers)' COMMIT`: a credit line still
@@ -63,24 +59,23 @@ visible in the body may no longer be a [parsed Git trailer](https://git-scm.com/
 
 ## Complete source, checks and architecture together
 
-Preserve binding requirements while treating implementation plans as
-revisable choices. Neither excuses omissions within the selected outcome.
-Inspect consumers, adjacent configuration, deployment and recovery paths,
-including maintained files the original change did not touch. Repair omissions
-that belong to the selected outcome. Report, rather than make, a change that
-alters the intended outcome or expands the selected work.
+Keep binding requirements while treating implementation plans as revisable
+choices; neither excuses omissions within the selected outcome. Inspect
+consumers, adjacent configuration, deployment and recovery paths, including
+maintained files the original change did not touch, and repair omissions that
+belong to the selected outcome. Report, rather than make, a change that alters
+the intended outcome or expands the selected work.
 
 A workaround can be appropriate, or it can reveal a mistaken constraint. Trace
-the invariant before deciding. For example, preserve a renewal timer whose
-external credential contract requires periodic renewal; replace a permissions
-repair timer when correct ownership removes the need for recurring repair. Update
-the implementation, tests, operating instructions and rationale as one change.
+the invariant before deciding. For example, keep a renewal timer whose external
+credential contract requires periodic renewal; replace a permissions repair
+timer when correct ownership removes the need for recurring repair. Update the
+implementation, tests, operating instructions and rationale as one change.
 
 Tests should protect meaningful behavior, consumer contracts and consequential
 constraints. Verify judgment through representative behavior and evidence from
-actual use. Assertions that freeze wording or mirror one implementation provide
-weak evidence when equivalent expressions or designs can fulfill the same
-purpose.
+actual use. Assertions that freeze wording or mirror one implementation are weak
+evidence where equivalent expressions or designs can fulfill the same purpose.
 
 ## Commit boundaries and reach
 
@@ -94,52 +89,49 @@ experiment with no lasting contribution can disappear entirely.
 Walk the selected graph, not just first-parent history or the net diff. For a
 known base, `git rev-list --reverse --topo-order BASE..HEAD` enumerates outgoing
 commits, including merged side ancestry. Inspect full messages and trees as well
-as patches; inspect merge results relative to their parents, including conflict
-resolutions. For a wholly selected parentless repository, enumerate from HEAD
-without excluding the root and inspect its initial additions explicitly.
+as patches, and inspect merge results relative to their parents, including
+conflict resolutions. For a wholly selected parentless repository, enumerate from
+HEAD without excluding the root and inspect its initial additions explicitly.
 
 A record introduced on a merged side branch and deleted before the merge still
-exists in outgoing ancestry. A final cleanup commit retains both the record's
-introduction and a new account of cleanup. Edit the relevant unpublished commits
-themselves. Preserve excluded or published ancestry and report any residue that
-cannot be removed within authority.
+exists in outgoing ancestry, and a final cleanup commit only adds an account of
+the cleanup to it. Edit the unpublished commits that introduced the record.
+Leave excluded or published ancestry as it is, and report residue outside the
+selection.
 
-Keep commit references accurate when commits move, split or disappear. Update
-links and trailers to the corresponding resulting change when that relationship
-still holds; otherwise express the lasting technical relationship directly. Do
-not leave a reference pointing only to an abandoned backup commit or invent a
-self-referential commit hash.
+Keep commit references accurate when commits move, split or disappear. Point
+links and trailers at the corresponding resulting change when that relationship
+still holds; otherwise state the lasting technical relationship directly. A
+reference to an abandoned backup commit, or a commit hash that refers to itself,
+misleads the reader.
 
 ## Reconstruction evidence
 
-Choose Git mechanics to suit the graph and ownership. An interactive rebase or
-reconstruction in an isolated worktree or index can work; a blanket reset and
+Choose Git mechanics to suit the graph and ownership. An interactive rebase, or a
+reconstruction in an isolated worktree or index, can work; a blanket reset and
 stage of a dirty checkout can silently include unrelated work. Leave unrelated
-staged, unstaged and untracked work intact. An operation may need temporary
-copies, but an archived original is not a prerequisite. Delete those temporaries
-immediately after verifying the operation or restoring the original state after
-failure, including in standalone reshape before returning.
+staged, unstaged and untracked work intact. Delete any temporary copies an
+operation needs as soon as it is verified, or once the original state is restored
+after a failure.
 
 Distinguish deliberate polish from history-only reconstruction: identify the
-content delta and polished tree, then compare the reconstructed tree to it.
+content delta and the polished tree, then compare the reconstructed tree with it.
 Explain consequential differences in ordinary review discussion. Inspect the old
-and new series, including intermediate behavior and dependency order, and run
-the project's checks where that behavior matters.
+and new series, including intermediate behavior and dependency order, and run the
+project's checks where that behavior matters.
 
 `git range-diff OLD_BASE..OLD_HEAD NEW_BASE..NEW_HEAD` helps inspect
-correspondence. It normally ignores merges; inspect them explicitly (or use
-supported merge-diff options) and inspect parentless history directly. Its
-heuristic matching and human-readable output are comparison evidence rather than
-proof of semantic equivalence. Ship compares the patch's exact added and removed
-lines: reordering, rewording and a clean rebase leave the change the same;
-content edits and conflict resolution require review, with conflict resolution
-treated as new content regardless of the fingerprint; changed SHAs alone do not
-require a per-commit coverage mapping.
+correspondence. It normally ignores merges, so inspect merges explicitly (or use
+its merge-diff options) and inspect parentless history directly. Its heuristic
+matching and human-readable output are comparison evidence, not proof of
+semantic equivalence. Ship decides on review from the patch's exact added and
+removed lines: reordering, rewording and a clean rebase leave the change the
+same, while edited content and conflict resolution make it new.
 
 ## Source basis
 
-These projects' contribution practices inform the editing judgment; their
-publication policies do not grant permission to rewrite another repository.
+These projects' contribution practices inform the editing judgment; rewriting
+another repository's history follows that repository's own rules.
 
 - [Git's contribution guide](https://git-scm.com/docs/SubmittingPatches) expects
   early review corrections to be incorporated into replacement patches by

@@ -1,72 +1,69 @@
 # Delivering WeForge Method to Babbie
 
-The current delivery target is Babbie's Claude Code and Codex controller profiles.
-A release is the selected accepted Git revision, consumed through Babbie Ops'
-`vendor/weforge-method` submodule. A release contains the skills declared by
+WeForge Method is delivered to Babbie's Claude Code and Codex controller
+profiles. Babbie Ops pins a merged revision through its `vendor/weforge-method`
+submodule. The revision contains the skills declared by
 `weforge/skills.json`, `harnesses/codex/skills.json` and
-`harnesses/claude/skills.json`, and the Superpowers integration's
-`methodologies/superpowers/agent-types.toml` catalog. Babbie places the catalog
-once in the controller profile at `.config/weforge/superpowers/agent-types.toml`
-and deletes `.config/weforge/agent-types.toml`, then places the declared skills
-in both harness profiles and removes skills this repository no longer declares.
-No runtime or command is installed; unrelated `.config/weforge/routing.json` stays
-untouched.
+`harnesses/claude/skills.json`, and the Superpowers integration's capability
+catalog `methodologies/superpowers/agent-types.toml`.
 
-The host destination is
-`/var/mnt/stores/orca/controller-profile/.config/weforge/superpowers/agent-types.toml`, visible
-inside Orca as `/var/lib/orca/.config/weforge/superpowers/agent-types.toml`. Both harnesses
-expand `~/.config/weforge/superpowers/agent-types.toml` to that same controller-home file.
-The catalog is not a skill and belongs in neither skill-name manifest.
+Babbie's installer places the catalog once, in the controller profile at
+`.config/weforge/superpowers/agent-types.toml`, and deletes the earlier shared
+catalog `.config/weforge/agent-types.toml`. It then places the declared skills in
+both harness profiles, removing any skill the revision no longer declares. The
+catalog's host path is
+`/var/mnt/stores/orca/controller-profile/.config/weforge/superpowers/agent-types.toml`,
+which Orca sees as `/var/lib/orca/.config/weforge/superpowers/agent-types.toml`;
+both harnesses expand `~/.config/weforge/superpowers/agent-types.toml` to that
+file. Other files in `.config/weforge/`, such as `routing.json`, belong to other
+tools and stay as they are.
 
-Delivery of this revision onward requires a Babbie revision that places the
-skills declared by `weforge/skills.json`, `harnesses/codex/skills.json` and
-`harnesses/claude/skills.json`. This prerequisite is tracked as an issue in
-Babbie. Its current installer requires `methodologies/superpowers/skills.json`
-and rejects a pin without it. The same Babbie revision places the catalog from
-`methodologies/superpowers/agent-types.toml`. weforge-gazette reads
-`.config/weforge/agent-types.toml`, which delivery deletes; delivery waits until
-Gazette reads a catalog of its own.
+## Prerequisites
 
-## Delivery procedure
+Babbie's installer must place the three manifests above and the catalog from
+`methodologies/superpowers/agent-types.toml`. At Babbie revision `b221c0d` it
+still expects `methodologies/superpowers/skills.json` and rejects a pin without
+it; Babbie issue `4fb9daf` covers the change. weforge-gazette reads
+`.config/weforge/agent-types.toml`, the catalog delivery deletes. Deliver once
+the integrated Babbie revision includes the change and Gazette reads a catalog of
+its own.
 
-Delivery runs once the change is merged, through ship. It never activates or
-rebuilds the controller. Babbie's `recipes/orca/README.md`, `AGENTS.md` and
-`recipes/orca/SSH.md` own host access, profile paths, `host method` result fields
-and operational limitations.
+## Procedure
 
-1. Verify that the integrated Babbie revision supports these three manifests and
-   its `vendor/weforge-method` gitlink pins the merged Method revision. Confirm
-   the initialized submodule checkout is clean at that pin. Run
-   `python3 checks/check.py` from the merged Method worktree and `tests/run` from
-   the Babbie checkout.
-2. Before placement, fingerprint the state that must not change: unrelated
-   skills and upstream plugin files in both harness profiles, and controller
-   identity (the running image ID and start time from `podman inspect
-   orca-controller` on the host, and the installed unit bytes). Save them.
+Delivery follows the merge, as ship's final step, and leaves the controller
+running throughout. Babbie's `recipes/orca/README.md`, `AGENTS.md` and
+`recipes/orca/SSH.md` describe host access, profile paths, the fields of
+`host method` output and operational limits.
+
+1. Confirm that the integrated Babbie revision places the three manifests and
+   that its `vendor/weforge-method` gitlink pins the merged Method revision, with
+   the submodule checkout clean at that pin. Run `python3 checks/check.py` in the
+   merged Method revision and `tests/run` in the Babbie checkout.
+2. Record the state that placement must leave unchanged: unrelated skills and
+   upstream plugin files in both harness profiles, and the controller's identity
+   (the running image ID and start time from `podman inspect orca-controller` on
+   the host, and the installed unit bytes).
 3. From the Babbie checkout, run `recipes/orca/p93-orca host method --json`
-   through the documented host access path and save the emitted JSON, including
-   catalog path, SHA-256, format version and changed status. It places the
-   catalog first, then skills. A rerun completes anything an interruption left.
-4. Compare every declared skill file and mode in both harnesses with the pinned
-   source, and confirm that no skill this repository no longer declares remains.
-   Compare exact catalog bytes and SHA-256 with the pinned
-   `methodologies/superpowers/agent-types.toml`; verify catalog mode 0644, its
-   owned `weforge` and `weforge/superpowers` directories mode 0700, and that
-   `.config/weforge/agent-types.toml` is absent. Confirm unrelated `routing.json`
+   through the documented host access path and keep the JSON it prints,
+   including the catalog path, SHA-256, format version and changed status. It
+   places the catalog, then the skills; running it again completes anything an
+   interruption left.
+4. Compare every declared skill file and its mode in both profiles with the
+   pinned source, and confirm that no undeclared WeForge skill remains. Compare
+   the catalog's bytes and SHA-256 with the pinned
+   `methodologies/superpowers/agent-types.toml`, check its mode 0644 and the
+   0700 mode of its `weforge` and `weforge/superpowers` directories, and confirm
+   that `.config/weforge/agent-types.toml` is gone. Confirm that `routing.json`
    is unchanged.
-5. Repeat `host method --json`: expect `changed: false`. Repeat the step 2
-   fingerprints and confirm unrelated and upstream files and controller identity
-   are unchanged. A restart or activation is a failure of this procedure, not a
-   remedy.
-6. Start fresh Claude Code and Codex sessions in a project selecting the
-   integration, not the source checkout. In each, confirm discovery of the
-   declared skills, then run the integration's
+5. Run `host method --json` again and expect `changed: false`. Compare the state
+   recorded in step 2: unrelated and upstream files and the controller's identity
+   are unchanged. A restarted or reactivated controller means the delivery
+   failed.
+6. Start fresh Claude Code and Codex sessions in a project that selects the
+   integration, since running sessions keep the skills they loaded. In each,
+   confirm that the declared skills are discovered, then run the integration's
    [qualification scenarios](../methodologies/superpowers/README.md#qualification-scenarios).
-   Already running sessions are not evidence.
 
-A failed readback or qualification leaves delivery incomplete even when the
-change is merged. Inspect uncertain target effects before any retry.
-
-Other consumers define their own delivery procedures and revision mechanism.
-They install the home-relative catalog if they use it; delegation never falls
-back to a source checkout. Host paths and access mechanics remain consumer-owned.
+Delivery is complete when every readback and qualification step succeeds. If a
+step fails, inspect what the earlier steps changed on the target before running
+anything again.

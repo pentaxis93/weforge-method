@@ -23,10 +23,10 @@ own scope and return condition. New documentation and maintenance use the same
 writing practice.
 
 Infer the audience, purpose and allowed changes from the request and the project.
-Make routine editorial choices yourself; ask when meaning, authority or intended
-scope remains unresolved. Documentation work alone does not authorize code changes,
-normative amendments, commits or publication. In assessment, keep reports and
-artifact-producing checks outside the assessed tree.
+Make routine editorial choices yourself, and ask when meaning or intended scope
+is unresolved. Documentation work changes documentation; changes to code or to
+normative meaning, commits and publication belong to the work around it. In
+assessment, keep reports and checks that produce files outside the assessed tree.
 
 ## Learn enough to explain it
 
@@ -66,14 +66,14 @@ repetition in existing prose is not evidence of such a decision.
 
 For a repository-wide assignment, survey the authored documentation and its reader
 paths before choosing the depth each part needs. Include documentation in source.
-Do not quietly turn the assignment into a few easy edits. Keep a narrow request
-narrow, and disclose consequential material left unexamined.
+Give each part the depth it needs, keep a narrow request narrow, and report
+consequential material left unexamined.
 
 ## Build the reader's understanding
 
 Start from what the intended reader knows and wants to find out. Technical
-experience does not imply familiarity with this project. Human and agent readers
-both need explicit context, trustworthy distinctions and a way to find detail.
+experience does not imply familiarity with this project. Every reader needs
+explicit context, trustworthy distinctions and a way to find detail.
 
 For an introduction, establish a recognizable need and explain what the project
 provides before asking the reader to learn its machinery. Give enough substance
@@ -186,11 +186,12 @@ For normative material, establish the existing meaning before clarifying it.
 Check boundary cases, missing inputs, both outcomes of conditions, distinct senses
 of a term and precedence between rules. Read modal language in context; apply
 BCP 14 keywords only where that convention is declared. Choosing unresolved
-behavior or changing an obligation is an amendment for the contract owner.
-Changing pinned bytes also requires the owning release procedure, even when
-meaning is unchanged. Without that authority, leave the dependent material intact,
-return the specific decision or release action, and finish independent authorized
-improvements. Moving text elsewhere does not evade these constraints.
+behavior or changing an obligation amends the contract, which is its owner's
+decision, and changing pinned bytes goes through the owning release procedure
+even when the meaning stays the same. Where the assignment does not cover such a
+change, leave the dependent material intact, return the specific decision or
+release action, and finish the independent improvements. These constraints
+follow the text wherever it moves.
 
 Read the whole document from its intended entry point. Judge what the page itself
 explains for its reader and how that serves the project's purpose. Does the opening
@@ -205,7 +206,8 @@ differs. Inspect the diff for lost reasons, unsupported promises, changed normat
 force and accidental executable effects. Check relevant examples, links and
 commands in the documented environment, investigating snapshot expectations and
 recording actual results and unverified claims. Keep checks local and reversible;
-external, credentialed, costly or irreversible effects need assignment authority.
+a check with external, credentialed, costly or irreversible effects runs only
+when the assignment includes it.
 
 When a consequential uncertainty warrants a fresh-reader trial and participants
 are available, give an unfamiliar reader the task, entry point, expected prior
@@ -213,9 +215,9 @@ knowledge and execution bounds. Withhold the route, expected answer and authorin
 notes. Observe their explanation, choices, actions and confusion, then compare
 those results with technical sources. Retain the task, material revision and
 observations, including where outside knowledge or assistance filled a gap.
-Repair demonstrated obstacles. State whether the reader was a person or an agent;
-agent success does not establish human usability. An author's walkthrough is not
-a fresh-reader trial.
+Repair demonstrated obstacles. Record who the reader was, since a trial shows
+usability for readers like them; the author's own walkthrough cannot stand in for
+a fresh reader.
 
 ## Return the outcome
 
@@ -228,12 +230,9 @@ rather than implying that returning a finding resolved it.
 
 Keep the report proportionate to the assignment. Support conclusions with the
 relevant revision, diff, source comparisons, check results and reader observations
-when applicable, using existing tool results and ordinary review discussion.
-Do not duplicate them into process files or retain every intermediate artifact.
-Name consequential limits, unverified claims and work left to an owner. Report
-progress against the actual assignment;
-a successful set of checks or a few improved passages does not establish that a
-broader documentation assignment is complete.
+when applicable, drawn from existing tool results and ordinary review discussion.
+Name consequential limits, unverified claims and work left to an owner, and report
+progress against the whole assignment.
 
 ## Source basis and attribution
 
@@ -248,8 +247,7 @@ and [comment review](https://google.github.io/eng-practices/review/reviewer/look
 [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174.html),
 [rustdoc testing](https://doc.rust-lang.org/rustdoc/write-documentation/documentation-tests.html),
 and [Write the Docs on reader testing](https://www.writethedocs.org/blog/newsletter-december-2016/).
-These are background sources, not required dependencies. No text is copied from
-Diataxis (CC BY-SA) or Write the Docs (CC BY-NC-SA).
+No text is copied from Diataxis (CC BY-SA) or Write the Docs (CC BY-NC-SA).
 
 Checks for temporal residue, expected command output and definitions before use
 are paraphrased adaptations from Matthew Blode's

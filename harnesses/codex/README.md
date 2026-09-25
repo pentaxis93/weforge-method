@@ -1,45 +1,46 @@
 # Codex harness
 
-This package supplies `codex-worker` for launching and observing delegated Codex
-sessions with the model and effort its caller selects, and for resolving
-installed plugin skills. The Superpowers standing answers select the model and
-effort from the integration's
-[capability catalog](../../methodologies/superpowers/agent-types.toml); other
-consumers, such as weforge-gazette, bring their own selection.
+This package supplies [codex-worker](skills/codex-worker/SKILL.md), the skill for
+launching and observing a delegated `codex exec` session with the model and
+effort its caller selects, and for giving it the installed plugin skills it must
+read. Superpowers projects use it for tiers the integration's
+[capability catalog](../../methodologies/superpowers/agent-types.toml) binds to
+Codex, whenever the session's own subagent tool cannot set the tier's model and
+effort. Projects with their own selection policies, such as weforge-gazette, use
+it the same way.
 
-Install this package's manifest skills in both Claude and Codex profiles. Follow
-[codex-worker](skills/codex-worker/SKILL.md) for launch argv, prompt input,
-telemetry and result inspection. Run the package's [checks](checks/README.md)
-before delivery.
+Install the skills listed in [skills.json](skills.json) in both the Claude and
+Codex profiles. The package's [checks](checks/README.md) exercise the resolver;
+the repository check runs them.
 
 ## Launch evidence
 
-A `codex exec` probe using `--ask-for-approval` failed immediately with
-`unexpected argument`; the command also does not accept `--search`.
+`codex exec` rejects `--ask-for-approval` (a probe failed immediately with
+`unexpected argument`) and `--search`.
 
-On 2026-09-17, the local model cache (`codex-cli 0.154.0`) listed `low`,
-`medium`, `high` and `xhigh` for `gpt-6-astra`,
-`gpt-reserve`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna` and `gpt-5.5`.
-On 2026-09-24 (`codex-cli 0.156.1`) it also listed all four for `gpt-6-sol`,
-and a `medium` probe completed. The cache is undocumented, user-local evidence,
-not a guarantee.
+On 2026-09-17 the local model cache (`codex-cli 0.154.0`) listed `low`,
+`medium`, `high` and `xhigh` for `gpt-6-astra`, `gpt-reserve`, `gpt-5.6-sol`,
+`gpt-5.6-terra`, `gpt-5.6-luna` and `gpt-5.5`. On 2026-09-24
+(`codex-cli 0.156.1`) it listed all four for `gpt-6-sol` as well, and a `medium`
+probe completed. The cache is undocumented and local to the user, so it indicates
+support without guaranteeing it.
 
-Sandboxed modes have observed limits worth knowing if a restricted launch is
-ever reintroduced: under `workspace-write`, AF_UNIX sockets are refused without
-network access and `.git` is read-only (observed with Codex 0.154.0).
+Sandboxed modes restrict what a worker can do: under `workspace-write`, AF_UNIX
+sockets are refused without network access and `.git` is read-only (observed
+with Codex 0.154.0). Workers therefore run with the sandbox bypassed.
 
 ## Observation evidence
 
-The observed JSONL stream exposes `thread.started` with a session ID and
-`turn.completed` with token usage, but no served model or effort. Ambient
-`~/.codex/hooks.json` hooks and installed skills loaded without appearing in
-the events. The last message was written to the requested last-message file.
+The JSONL stream carries `thread.started` with a session ID and `turn.completed`
+with token usage; it reports no served model or effort. Hooks from
+`~/.codex/hooks.json` and installed skills load without appearing in the events.
+The last message is written to the requested last-message file.
 
 ## Plugin skills in `codex exec`
 
-A noninteractive `codex exec` worker does not reliably receive an installed
-plugin skill through prompt-level invocation. The active
-[workaround](workarounds/plugin-skills-in-exec.md) records the probes and
-retirement criteria. `codex-worker` supplies the resolver and explicit-read
-instructions. Interactive sessions and the session's own subagent tool keep
-normal `$skill` invocation.
+A `codex exec` worker does not reliably load an installed plugin skill that its
+prompt invokes. Interactive sessions and the session's own subagent tool load
+plugin skills normally. The [workaround record](workarounds/plugin-skills-in-exec.md)
+holds the probes and the criteria for retiring the workaround; `codex-worker`
+resolves each required skill to its installed path and tells the worker to read
+it.

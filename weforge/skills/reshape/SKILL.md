@@ -12,162 +12,146 @@ documentation and history should explain and support the work for a reader who
 knows nothing of the session that produced it.
 
 `/reshape [selected work]` (Claude) or `$reshape [selected work]` (Codex)
-authorizes local preparation, commits and rewriting of selected owned work that
-is not yet integrated. A whole repository is selected only when the supplied
-request says so. An open patch's commits may be rewritten; a new patch revision
-replaces them. Preserve integrated or shared history unless rewriting is
-explicitly authorized. Standalone invocation ends with prepared work; review,
-merge and delivery belong to [ship](../ship/SKILL.md).
+prepares selected work that is not yet integrated: local edits, commits, and
+rewriting its history. A whole repository is selected only when the request says
+so. An open patch's commits can be rewritten, because a new patch revision
+replaces them; integrated or shared history is rewritten only when the request
+explicitly covers it. Reshape ends with prepared work. Under ship it returns that
+work to ship, which reviews, merges and delivers it; invoked on its own it stops
+there.
 
-Read relevant project instructions. Establish selected requirements and
-exclusions from the request, source, Git and useful existing material; no
-planning or tracking record is required. Complete necessary coupled omissions
-without bringing deferred product outcomes into finishing. Retire obsolete
-material within the selection when it has no continuing purpose, even if
-another process record cites it.
-
-When composed under ship, work within its assignment and return the prepared
-work. Standalone reshape retains its preparation boundary.
-
-Reuse the caller's established scope, state and evidence without restarting
-completed design or planning. Read
-[editing guidance and examples](references/editing.md) when deciding where
-information belongs or reconstructing history.
+Read the relevant project instructions and the
+[editing guidance and examples](references/editing.md). Take the selected
+requirements and exclusions from the request, source, Git and the material
+already at hand, building on design and planning already done. Complete coupled
+omissions the selected outcome needs, keep deferred product outcomes out of it,
+and retire material within the selection that no longer serves a purpose.
 
 ## Understand the purpose and selection
 
-Establish the intended outcome, audience and consumers, actual requirements,
-constraints and selected work from the conversation, repository instructions,
-maintained product material and behavior. Distinguish these from inherited
-implementation choices and revisable plans by contract role and rationale,
-regardless of author. Preserve binding requirements; an earlier mechanism
-does not set a ceiling on the finished result.
+Establish the intended outcome, its audience and consumers, the actual
+requirements and constraints, and the selected work, from the conversation,
+repository instructions, maintained product material and behavior. Tell binding
+requirements apart from inherited implementation choices and revisable plans by
+the role each plays and the reason behind it. Keep the binding requirements; an
+earlier mechanism sets no ceiling on the finished result.
 
-Establish the complete range, target and current target SHA, ownership,
-uncommitted changes and publication boundary from the conversation and actual
-Git/publication state. No configured remotes is insufficient evidence that
-history is unpublished. Resolve uncertainty before rewriting affected history;
-continue safe preparation where the boundary is known. Preserve unrelated
-staged, unstaged and untracked work; stage only the selected work.
+Establish the complete range, the target and its current SHA, ownership,
+uncommitted changes and the publication boundary from the conversation and the
+actual Git and forge state. A repository without configured remotes may still be
+published elsewhere, so settle the boundary before rewriting history that it
+affects, and continue other preparation meanwhile. Stage only the selected work,
+leaving unrelated staged, unstaged and untracked changes as they are.
 
-Ordinary editing and history reshaping do not require an archived original.
-Create permanent bundles, backup refs or snapshot directories only when the
-caller explicitly requests an archive. If an operation needs temporary copies,
-delete them immediately after verifying success, or after restoring the original
-state on failure. Standalone reshape completes this cleanup before returning;
-do not defer it until integration. Preserve unrelated work throughout recovery.
-Use ordinary Git comparisons and review discussion when explaining a rewrite;
-no separate recovery archive or mapping ledger is required.
-Leave ordinary Git history, reflogs and garbage collection unchanged; add no
-retention service, expiry registry or routine aggressive pruning. Removing
-accumulated backups or published patch records is a separate task.
+Some operations need temporary copies, such as a backup ref or a bundle. Delete
+them once the operation is verified, or once the original state is restored
+after a failure, and in any case before reshape returns. Git's own history and
+reflogs record the rewrite, and ordinary comparisons in review explain it. Keep
+an archive only when the caller asks for one.
 
 ## Assess the complete work
 
 Read the implementation, architecture, tests, documentation and relevant history
-together, including surrounding deployment and lifecycle context. Trace behavior
-through its consumers and operational paths. Look beyond files already touched:
-repair an in-scope omission in another maintained file when the selected work
-needs that repair to be complete.
+together, with the deployment and lifecycle around them. Trace behavior through
+its consumers and operational paths. Look beyond the files already touched: when
+the selected work needs a repair in another maintained file to be complete, make
+it.
 
 Judge the result first by its completeness against its purpose, then by the
 correctness, clarity, architecture and economy that support it. Add, remove,
-rewrite or restructure source and documentation when that improves the selected
-work. Resolve routine in-scope improvements, checks, documentation and commits
-before returning. Report a change to the intended outcome or an expansion of
-scope instead of acting on it, and complete independent preparation meanwhile.
+rewrite or restructure source and documentation where that improves the selected
+work, and resolve routine in-scope improvements, checks, documentation and
+commits before returning. A change to the intended outcome, or an expansion of
+scope, is reported rather than made, while independent preparation continues.
 
 Inspect responsibility boundaries, state ownership, dependencies and failure
-recovery across the whole selected work. For example, a timer repeatedly repairing
-permissions, cleanup compensating for incorrect ownership, polling around native
-lifecycle support, duplicated protections, extra identities or stores, and
-operations that cannot change independently can reveal a mistaken constraint. Trace each consequential
-mechanism to the invariant it preserves and the source of that requirement.
-Retain mechanisms justified by an actual constraint; improve or remove those
-that exist only to compensate for a weaker design. Passing tests and conformance
-to an earlier plan do not settle this judgment.
+recovery across the whole selected work. A timer that keeps repairing
+permissions, cleanup that compensates for incorrect ownership, polling around
+native lifecycle support, duplicated protections, extra identities or stores, and
+operations that cannot change independently can each reveal a mistaken
+constraint. Trace each consequential mechanism to the invariant it preserves and
+the source of that requirement. Keep mechanisms an actual constraint justifies;
+improve or remove those that only compensate for a weaker design. Passing tests
+and conformance to an earlier plan leave this judgment open.
 
-Resolve justified architectural omissions and improvements before history
-construction, updating source, rationale and checks together. Return findings
-that would change the intended outcome, and any unresolved findings, with the
-prepared work.
+Resolve justified architectural omissions and improvements before constructing
+history, updating source, rationale and checks together. Findings that would
+change the intended outcome, and any left unresolved, return with the prepared
+work.
 
 ## Complete the maintained explanation
 
-Where selected work includes consequential documentation, invoke
-[documentation](../documentation/SKILL.md)
-with the selected material, reader or maintainer tasks, allowed changes, technical
-sources and return condition in ordinary language. Bare `$documentation` (Codex)
-or `/documentation` (Claude) improves the selection; `improve` makes that explicit.
-Pass `assess` or explicit read-only prose, including “assessment mode”, when only
-findings are authorized. Its omitted-target fallback must not expand reshape's
-selection. Judge whether the explanation helps readers understand relevance,
-reason about the system and accomplish their task; technical accuracy alone is
-insufficient. Consume its editorial findings, changed explanation and
-verification; reshape remains responsible for resolving or disclosing each
-consequential finding and its effect on completion. If the skill is unavailable,
-report that and proceed with reshape's own judgment; unavailability is never
-evidence that documentation is complete. Reuse valid assessment rather than repeating
-it; reshape retains its own continuing-use, consolidation and history judgments.
+Where the selected work includes consequential documentation, invoke
+[documentation](../documentation/SKILL.md) with the selected material, the reader
+or maintainer tasks, the changes allowed, the technical sources and what you need
+back, in ordinary language. `/documentation` (Claude) or `$documentation` (Codex)
+improves the selection, and `improve` says so explicitly; `assess`, or a request
+for findings only, returns findings without edits. Always give it a target, so
+its default target never widens reshape's selection. Judge whether the
+explanation helps readers see why the work matters, reason about the system and
+accomplish their tasks; accuracy is necessary but not enough. Reshape remains
+responsible for resolving or reporting each consequential finding it returns.
+When the documentation skill is unavailable, say so and apply reshape's own
+judgment to the explanation.
 
-Write for users and maintainers of the finished system. Regenerate each affected
-prose section as a whole, stating the current design directly and positively for
-a reader who knows nothing of its history. Give each detail the weight the subject
-deserves, in working documents as well as delivered text. Supply explanations,
-usage, operating instructions and qualification limits where readers need them.
+Write for the users and maintainers of the finished system. Regenerate each
+affected prose section as a whole, stating the current design directly and
+positively for a reader who knows nothing of its history, with each detail given
+the weight the subject deserves. Supply explanations, usage, operating
+instructions and qualification limits where readers need them.
 
 Examples, fixtures, test data and documentation carry the product's culture and
-standard of work. Judge their substance in its craft's terms. Tests protect
-useful behavior and risks while allowing equivalent wording and implementations.
+standard of work; judge their substance in its craft's terms. Tests protect
+useful behavior and real risks and accept equivalent wording and
+implementations.
 
 Carry lasting explanations, supported rationale and consequential evidence into
 their maintained homes, with limits beside the claims they qualify. Delete the
-selected work's temporary notes and check-output files. Keep the methodology's
-committed records, such as Superpowers specs and plans under
-`docs/superpowers/`; its ignored working directories, such as `.superpowers/`,
-stay out of history. Preserve maintained operational material whose current use
-depends on exact evidence and protect unrelated work. Remove obsolete material
-and its references within scope.
+selected work's temporary notes and check output. The methodology's committed
+records, such as Superpowers specs and plans under `docs/superpowers/`, stay;
+its ignored working directories, such as `.superpowers/`, stay out of history.
+Keep maintained operational material whose current use depends on exact
+evidence, and remove obsolete material and its references within scope.
 
-Preserve genuine authorship, required attribution and valid trailers. Reassess
-review attestations against their actual coverage, and preserve the distinction
-between a passing check, an unperformed check and an unavailable check.
+Keep genuine authorship, required attribution and valid trailers. Reassess review
+attestations against what they actually covered, and keep a passing check, a
+check not run and a check that could not run distinct.
 
 ## Construct coherent commits
 
-Choose boundaries by independently understandable changes and their dependencies.
-Fold corrections, tests and documentation into the changes whose purpose they
-complete; split independent work where useful. Write each message from the
-resulting patch, following repository conventions. Commit count, author count
-and a linear graph are not quality targets.
+Choose commit boundaries by independently understandable changes and their
+dependencies. Fold corrections, tests and documentation into the changes whose
+purpose they complete, and split independent work where that helps a reader.
+Write each message from the resulting patch, following the repository's
+conventions.
 
-Inspect subjects, bodies, trailers, diffs and intermediate trees across the
-whole outgoing history, including relevant merge ancestry and a parentless root.
-Cleanup and explanation must reach where material was introduced: a clean HEAD
-or final deletion commit is insufficient. Keep references to rewritten commits
-meaningful and valid. Preserve excluded or published ancestry, publication and
-history ownership, and report residue that cannot be changed within authority.
+Inspect subjects, bodies, trailers, diffs and intermediate trees across the whole
+outgoing history, including relevant merge ancestry and a parentless root.
+Cleanup and explanation reach the commits where material was introduced; a clean
+head or a final deletion commit leaves that material in history. Keep references
+to rewritten commits meaningful and valid. Leave excluded or published ancestry
+as it is, and report residue that lies outside the selection.
 
 ## Verify the settled result
 
 Account for deliberate content edits and identify the polished final tree before
-history reconstruction; verify that reconstruction preserves it. Compare old and
-new ranges and inspect every resulting commit, its parsed trailers and intermediate
-tree. Run the project's checks on the final tree, and on intermediate commits where
-their behavior matters. `git range-diff` supplies comparison evidence.
+reconstructing history, then verify that the reconstruction preserves it. Compare
+the old and new ranges and inspect every resulting commit, its parsed trailers
+and its intermediate tree. Run the project's checks on the final tree, and on
+intermediate commits where their behavior matters. `git range-diff` supplies
+comparison evidence.
 
-Finish when the selected work fulfills its purpose without a known material
+The work is finished when it fulfills its purpose with no known material
 omission, incoherence or unjustified residue. Support that judgment with the
-inspected scope, concrete findings and their disposition, retained tradeoffs,
-qualification limits and relevant verification. Report the resulting range and
-meaningful boundaries, and identify unresolved findings or assessment limits.
-Confirm unrelated work is intact and operation temporaries are removed. With
-unchanged purpose, constraints and evidence, a repeat invocation on settled work
+scope inspected, the concrete findings and what became of them, the trade-offs
+kept, qualification limits and the relevant verification. Report the resulting
+range and its meaningful boundaries, any unresolved findings or assessment
+limits, that unrelated work is intact and that temporary copies are gone. When
+run again on settled work with the same purpose, constraints and evidence, reshape
 makes no further edits.
 
 Report whether the patch's change differs from the change before reshape, with
-the changed substance and its interactions, relevant comparisons and limits. The
-change is the exact added and removed lines from the base to the head;
-reordering, rewording and a clean rebase leave it the same, while conflict
-resolution is new content. Ship uses this to decide whether the change needs
-review. Standalone reshape neither merges nor publishes.
+the changed substance, its interactions, relevant comparisons and limits. The
+change is its exact added and removed lines from base to head: reordering,
+rewording and a clean rebase leave it the same, and conflict resolution is new
+content. Ship uses this to decide whether the change needs review.

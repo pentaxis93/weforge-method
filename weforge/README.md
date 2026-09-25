@@ -1,43 +1,42 @@
 # WeForge package
 
-Practices that carry a methodology's work past the point where the methodology
-stops, and practices that need no methodology. They never restate a methodology's
-stages ([ADR 0008](../docs/adr/0008-weforge-practices-form-a-methodology-independent-package.md)).
+A methodology takes work as far as an open patch, or a finished branch. The
+WeForge package supplies the practices that follow from there in WeForge
+projects, and one that any documentation work can use
+([ADR 0008](../docs/adr/0008-weforge-practices-form-a-methodology-independent-package.md)).
 
 | Skill | Claude Code | Codex | Purpose |
 |---|---|---|---|
 | `ship` | `/ship <patch or release>` | `$ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
 | `reshape` | `/reshape [selected work]` | `$reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
-| `radicle` | discovered by description | discovered by description | Open, update, read back and merge Radicle patches |
+| `radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches |
 | `documentation` | `/documentation [assess\|improve] [target]` | `$documentation [assess\|improve] [target]` | Write, improve or assess documentation |
 
-Ship names no methodology: the project's instructions name the review practices
-it uses. The [Superpowers integration](../methodologies/superpowers/README.md)'s
-standing answers name them for Superpowers projects.
+Ship reviews with whatever practice the project's instructions name. For
+Superpowers projects, the [integration's standing answers](../methodologies/superpowers/README.md)
+name Superpowers' own code-review skills.
 
 ## Install
 
-Place each directory declared in [skills.json](skills.json) under `skills/`
-recursively in both harnesses' skill directories. Babbie's placement is described
-in [delivery](../docs/delivery.md).
+Place each directory declared in [skills.json](skills.json) under `skills/`,
+recursively, in both harnesses' skill directories. Babbie's placement is
+described in [delivery](../docs/delivery.md).
 
-## Standalone documentation assessment and improvement
+## Documentation on its own
 
-[Documentation](skills/documentation/SKILL.md) requires no other skill,
-upstream Superpowers installation or project integration. It improves documentation
-by default, judging explanation, organization and prose against the reader’s needs
-and checking consequential claims against technical sources. Assessment leaves
-the assessed material unchanged and returns findings;
-improvement assesses, edits within scope and returns a verified, reviewable diff
-with unresolved findings. New documentation uses improvement mode; maintenance
-is repeated use. Reshape composes it when documentation matters to selected work
-and remains accountable for its findings.
+[Documentation](skills/documentation/SKILL.md) stands alone: installed by itself,
+it works in any repository. By default it improves documentation, judging
+explanation, organization and prose against what the reader needs and checking
+consequential claims against technical sources, and returns a verified,
+reviewable diff with any unresolved findings. Asked for an assessment, it leaves
+the material unchanged and returns findings. Writing new documentation and
+maintaining existing documentation use the same practice. Reshape uses it when
+documentation matters to the work it prepares.
 
-To install it alone, obtain a local Git checkout of WeForge Method containing the
-desired committed revision. Set `documentation_revision` to its full commit SHA
-containing the skill, and retain that SHA with the installation. A base revision
-from before the skill was added cannot supply it. From Bash, replace the example
-paths and SHA below; choose the target for the consuming repository:
+To install it alone, take a local checkout of WeForge Method and choose a
+revision that contains `weforge/skills/documentation`; keep that commit's full
+SHA with the installation. From Bash, replace the example paths and SHA, and
+choose the target for the consuming repository:
 
 ```bash
 (
@@ -62,42 +61,40 @@ cp -R "$documentation_stage/weforge/skills/documentation" \
 )
 ```
 
-The destination must be absent; reconcile an existing installation deliberately.
-Repeat with the other target to install for both harnesses. Copy the complete
-directory, including any `references/` directory present at the selected revision.
-The current skill is one `SKILL.md`, including its source attribution and MIT
-notice. See [provenance](PROVENANCE.md#documentation-skill) for origin and reuse.
+The script stops if the destination already exists, so an earlier installation
+is replaced deliberately. Run it again with the other target to install for both
+harnesses. It copies the whole skill directory, including the source attribution
+and MIT notice inside `SKILL.md`; [provenance](PROVENANCE.md#documentation-skill)
+records the skill's origins.
 
-Start a fresh session in the consuming repository. Confirm the discovered
-`documentation` skill and the path actually loaded, then use either harness:
+Then start a fresh session in the consuming repository, confirm that the
+`documentation` skill loaded from the installed path, and use it in either
+harness:
 
 | Codex | Claude Code | Behavior |
 |---|---|---|
 | `$documentation [target or request]` | `/documentation [target or request]` | Improve documentation |
-| `$documentation improve [target or request]` | `/documentation improve [target or request]` | Explicit improvement |
-| `$documentation assess [target or request]` | `/documentation assess [target or request]` | Findings without editing assessed material |
+| `$documentation improve [target or request]` | `/documentation improve [target or request]` | Improve, stated explicitly |
+| `$documentation assess [target or request]` | `/documentation assess [target or request]` | Return findings and leave the material unchanged |
 
-Omit the brackets themselves. With no target, the skill uses material already
-selected in context, or otherwise authored documentation in the current repository.
-Describe audience, scope, constraints and desired outcome in ordinary language;
-there is no mandatory assignment form or executable parser. For example:
+Leave out the brackets. Without a target, the skill works on the material already
+in context, or else on the repository's authored documentation. Describe the
+audience, scope, constraints and desired outcome in ordinary language, for
+example:
 
 - `$documentation README.md for newcomers deciding whether to use this project`
 - `/documentation improve docs/guide.md; explain the choices before the commands`
-- `$documentation assess` (uses the contextual selection or repository default)
-- `/documentation README.md in assessment mode; return findings without edits`
+- `$documentation assess` (the material in context, or the repository's documentation)
+- `/documentation README.md; findings only, no edits`
 
-Explicit read-only instructions override the improvement default, including
-existing callers that request assessment mode in prose. Improvement authorizes
-documentation changes within scope, not executable behavior changes, normative
-amendments, commits or publication by itself. Reshape passes its selected material,
-constraints and return condition; it uses improvement for authorized repairs and
-`assess` or read-only prose when it needs findings alone.
-
-File placement alone does not demonstrate discovery or successful use; retain
-fresh-session loading and task evidence when qualifying an installation.
+A request that asks only for findings, in words or with `assess`, gets an
+assessment. Improvement edits documentation within the requested scope; changes
+to code or to normative meaning, commits and publication belong to the work that
+surrounds it. Reshape passes its selected material, constraints and what it needs
+back, and asks for improvement or assessment accordingly.
 
 ## Checks
 
-`python3 weforge/checks/check.py` checks the manifest, skill definitions and local
-links. [Provenance](PROVENANCE.md) records the package's origins.
+`python3 weforge/checks/check.py` checks the manifest, the skill definitions and
+local links; the repository check `python3 checks/check.py` runs it.
+[Provenance](PROVENANCE.md) records the package's origins.

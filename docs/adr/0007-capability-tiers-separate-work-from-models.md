@@ -4,7 +4,7 @@ Date: 2026-09-26
 
 ## Status
 
-Accepted
+Proposed
 
 ## Context
 
@@ -41,8 +41,9 @@ Superpowers asks for
 ([ADR 0009](0009-the-superpowers-integration-answers-upstream-through-project-instructions.md)).
 
 A methodology's selection policy resolves its tiers and launches each tier's
-harness, model and effort, through the session's own subagent tool when it
-honors all three and otherwise through the harness worker skills
+model and effort on its harness, through the session's own subagent tool when
+that tool runs the tier's harness and can set its model and effort, and otherwise
+through the harness worker skills
 ([ADR 0006](0006-harness-packages-are-separate-from-methodologies.md)).
 
 ## Consequences

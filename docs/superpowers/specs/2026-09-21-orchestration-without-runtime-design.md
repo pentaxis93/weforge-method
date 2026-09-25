@@ -50,7 +50,7 @@ resolved through normal integration.
 Read `routing.toml` alongside the orchestrate `SKILL.md`, then the installed
 catalog it names. Other delegating practices use the same pair. Routing owns
 development selection guidance and harness launch prefixes, including each
-harness's permission-bypass flag. The shared [agent catalog](../../config/agent-types.toml)
+harness's permission-bypass flag. The shared [agent catalog](../../../config/agent-types.toml)
 owns capability descriptions, harnesses, models and optional fixed effort.
 
 The catalog is installed at `~/.config/weforge/agent-types.toml` outside skill
@@ -92,7 +92,7 @@ Development orchestration does not make Gazette a caller of a software shipping
 skill.
 
 Babbie delivery places the shared catalog and declared skills, including routing
-policy, without installing a separate runtime. Its [delivery procedure](../delivery.md) checks placement,
+policy, without installing a separate runtime. Its [delivery procedure](../../delivery.md) checks placement,
 preservation and fresh-session behavior.
 
 ## Demonstrate the useful behavior

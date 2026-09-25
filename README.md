@@ -75,6 +75,6 @@ profiles resolve the same catalog. This requires Babbie's catalog placement
 support; skills-only placement is insufficient for this revision. The
 [delivery procedure](docs/delivery.md) describes placement and verification.
 
-The [orchestration design](docs/designs/orchestration-without-runtime.md)
+The [orchestration design](docs/superpowers/specs/2026-09-21-orchestration-without-runtime-design.md)
 explains coordination and delegation. The [roadmap](docs/roadmap.md) describes
 open direction and shipped outcomes.

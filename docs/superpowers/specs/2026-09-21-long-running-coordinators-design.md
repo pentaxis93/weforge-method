@@ -5,7 +5,7 @@ the judgment required by an individual task. The shared agent catalog
 therefore includes a `long_running` entry with a configured large-context Claude
 model and fixed high effort.
 
-The [orchestration design](orchestration-without-runtime.md) places coordination
+The [orchestration design](2026-09-21-orchestration-without-runtime-design.md) places coordination
 in the invoking session. The caller chooses that session's model; the
 `long_running` entry applies only to delegated work and never replaces or
 reconfigures the invoking session.
@@ -14,11 +14,11 @@ reconfigures the invoking session.
 
 Select this entry when the delegated assignment needs sustained work with a
 large context window. It is not a review tier: review remains at `general` or
-below under the [judgment-routing guidance](routing-adjustment.md). Workers do
+below under the [judgment-routing guidance](2026-09-21-routing-adjustment-design.md). Workers do
 not inherit a parent's route; each assignment receives its own selection.
 
 Model, harness and fixed effort live in
-the [agent catalog](../../config/agent-types.toml),
+the [agent catalog](../../../config/agent-types.toml),
 not in practice skills. An unavailable model or unsupported setting is reported
 without substitution. Caller restrictions continue to govern the launch.
 

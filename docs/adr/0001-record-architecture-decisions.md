@@ -1,0 +1,68 @@
+# 1. Record architecture decisions
+
+Date: 2026-09-25
+
+## Status
+
+Accepted
+
+## Context
+
+WeForge Method's foundational decisions existed only in code and in designs for
+individual pieces of work. Without a record of why they were made, a later change
+could reverse one without anyone deciding to. WM-20 set aside upstream
+Superpowers prescriptions while describing itself as a repair of WeForge's own
+process, and consumers began pinning revisions because the project never
+released versions, though nobody chose either outcome.
+
+Superpowers designs in `docs/superpowers/specs/` are working records of
+individual pieces of work. They show how one change was reasoned, not which
+decisions govern the project.
+
+Michael Nygard's Architecture Decision Records (2011) are the established
+open-source form for recording decisions. MADR adds decision drivers and option
+tables, detail that suits larger decision processes than this project's.
+
+## Decision
+
+Record architecturally significant decisions as ADRs in `docs/adr/`, in Nygard's
+format: title, date, status, context, decision and consequences. Rejected
+alternatives go in the context, where a reader tempted to reopen the decision
+will look.
+
+A decision is architecturally significant when it:
+
+- changes the public API or its compatibility promise
+  ([ADR 0002](0002-release-with-semantic-versioning.md));
+- adds, drops or changes the terms of a dependency, including an upstream
+  methodology;
+- changes how the repository's packages divide responsibility; or
+- adopts a convention that consumers or other repositories must follow.
+
+The test is whether someone who later finds the result would need the reason to
+avoid undoing it. A choice contained inside one package needs no ADR. An ADR
+records a positive decision; the absence of something is not a decision.
+
+Files are named `NNNN-kebab-title.md`, with four-digit numbers assigned in
+sequence and never reused. A number must be unique on `main`: when parallel
+changes choose the same number, the change integrated second renumbers before
+integration.
+
+An ADR lands with status Accepted in the change that adopts its decision; review
+of that change is its proposal. An accepted ADR is not edited except for its
+status. A reversed decision is recorded in a new ADR, and the old one's status
+becomes "Superseded by NNNN".
+
+When a Superpowers design makes an architecturally significant decision, the
+same change adds an ADR that stands on its own and links the design for detail.
+
+An ADR recording a decision already in effect says in its context when the
+decision was adopted. An ADR records a decision, not compliance: where the
+repository does not yet conform, its consequences name the work that brings it
+into line.
+
+## Consequences
+
+ADR tooling such as adr-tools and log4brains finds the records at their default
+location. A change that contradicts an accepted ADR supersedes it explicitly or
+does not land. ADRs 0002–0007 record the project's foundation.

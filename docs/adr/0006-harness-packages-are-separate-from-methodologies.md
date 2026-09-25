@@ -1,0 +1,28 @@
+# 6. Harness packages are separate from methodologies
+
+Date: 2026-09-25
+
+## Status
+
+Accepted
+
+## Context
+
+WeForge work runs in Claude Code and Codex. How an agent is launched, which flags
+it needs and what its output exposes differ by harness and change with harness
+releases, independently of any methodology. Harness packages have lived under
+`harnesses/` since the Codex worker adapter was added on 2026-09-15.
+
+## Decision
+
+A package under `harnesses/<harness>/` owns launching an agent in that harness,
+observing its output, and compatibility workarounds for that harness.
+Methodologies own roles, workflow and review. Claude Code and Codex are both
+first-class harnesses. Harness packages are usable without any methodology.
+
+## Consequences
+
+A change in a harness's flags, telemetry or workarounds touches only its package.
+Launch templates used by a methodology's selection policy stay with that policy
+([ADR 0007](0007-capability-tiers-separate-work-from-models.md)) and follow the
+harness package's documentation.

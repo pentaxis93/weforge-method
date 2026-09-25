@@ -16,7 +16,7 @@
 - Every ADR lands with status `Accepted`.
 - Cross-references between ADRs are relative Markdown links, e.g. `[ADR 0002](0002-release-with-semantic-versioning.md)`.
 - Plain, compact prose; state current decisions directly, without narrating this session.
-- Never write the phrase "authoritative work record" (a repository check rejects it).
+- Avoid retired workflow-record wording; `check_record_cleanup` in the check script rejects it.
 - Do not change `docs/designs/`, `docs/delivery.md`, skills or checks; those belong to sub-projects 2 and 3.
 - Check command: `python3 methodologies/superpowers/checks/check.py` (must pass).
 

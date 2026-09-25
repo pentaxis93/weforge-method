@@ -10,10 +10,11 @@ Accepted
 
 WeForge Method's foundational decisions existed only in code and in designs for
 individual pieces of work. Without a record of why they were made, a later change
-could reverse one without anyone deciding to. WM-20 set aside upstream
-Superpowers prescriptions while describing itself as a repair of WeForge's own
-process, and consumers began pinning revisions because the project never
-released versions, though nobody chose either outcome.
+could reverse one without anyone deciding to. WM-20 (2026-09-22) set aside
+upstream Superpowers prescriptions while describing itself as a repair of
+WeForge's own process, and consumers pinned revisions because the project
+released no versions. Neither was weighed as a decision about the project's
+architecture.
 
 Superpowers designs in `docs/superpowers/specs/` are working records of
 individual pieces of work. They show how one change was reasoned, not which
@@ -21,7 +22,8 @@ decisions govern the project.
 
 Michael Nygard's Architecture Decision Records (2011) are the established
 open-source form for recording decisions. MADR adds decision drivers and option
-tables, detail that suits larger decision processes than this project's.
+tables, detail that suits larger decision processes than this project's. The
+[design](../superpowers/specs/2026-09-25-foundational-adrs-design.md) gives the reasoning for this series in full.
 
 ## Decision
 
@@ -63,6 +65,5 @@ into line.
 
 ## Consequences
 
-ADR tooling such as adr-tools and log4brains finds the records at their default
-location. A change that contradicts an accepted ADR supersedes it explicitly or
+log4brains finds the records at its default location. A change that contradicts an accepted ADR supersedes it explicitly or
 does not land. ADRs 0002–0007 record the project's foundation.

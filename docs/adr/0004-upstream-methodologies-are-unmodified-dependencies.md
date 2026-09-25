@@ -18,7 +18,7 @@ in place of `docs/superpowers/`.
 
 An override in policy text is a fork carried in prose. WeForge would have to
 maintain it against every upstream change, losing the work it relies on upstream
-to do.
+to do. The [design](../superpowers/specs/2026-09-25-foundational-adrs-design.md) gives the reasoning in full.
 
 ## Decision
 
@@ -38,7 +38,9 @@ not work around it with an override.
 
 ## Consequences
 
-The Superpowers integration's overrides are retired, and it states its supported
-Superpowers major version. This repository's `docs/designs/` moves to
-`docs/superpowers/specs/`, and consumer repositories move their designs the same
-way.
+Work follows from this decision: retire the Superpowers integration's overrides,
+including selection rules that contradict upstream's model guidance, and state
+its supported Superpowers major version; move this repository's `docs/designs/`
+to `docs/superpowers/specs/`, and consumer repositories' designs the same way.
+Until that work lands, upstream governs wherever the integration's text
+contradicts it.

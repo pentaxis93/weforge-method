@@ -9,7 +9,8 @@ act, with engineering and verification serving the product.
 
 This project selects the WeForge Superpowers integration. Before methodology
 work, including direct superpowers:brainstorming, load weforge-superpowers.
-Where its text contradicts upstream Superpowers, upstream governs
+Where the integration's skills or policy contradict upstream Superpowers,
+upstream governs
 ([ADR 0004](docs/adr/0004-upstream-methodologies-are-unmodified-dependencies.md)).
 
 Architecture decisions are recorded in [docs/adr/](docs/adr/). A change that

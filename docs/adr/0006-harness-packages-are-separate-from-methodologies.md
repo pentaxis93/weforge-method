@@ -15,8 +15,9 @@ releases, independently of any methodology. Harness packages have lived under
 
 ## Decision
 
-A package under `harnesses/<harness>/` owns launching an agent in that harness,
-observing its output, and compatibility workarounds for that harness.
+A package under `harnesses/<harness>/` owns how an agent is launched and
+observed in that harness: its documented invocation, flags, telemetry and
+compatibility workarounds.
 Methodologies own roles, workflow and review. Claude Code and Codex are both
 first-class harnesses. Harness packages are usable without any methodology.
 

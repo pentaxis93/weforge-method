@@ -109,9 +109,9 @@ project instructions demonstrably loaded by both harnesses:
 
 ```text
 This project selects the WeForge Superpowers integration. Before methodology
-work, including direct superpowers:brainstorming, load weforge-superpowers and
-follow its proportionate development adaptations when upstream prescriptions
-differ. Upstream Superpowers stays independently installed and unmodified.
+work, including direct superpowers:brainstorming, load weforge-superpowers.
+Where the integration's skills or policy contradict upstream Superpowers,
+upstream governs (WeForge Method ADR 0004).
 ```
 
 Project instructions state what the product is and whom it serves, its tradition

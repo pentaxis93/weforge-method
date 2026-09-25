@@ -48,8 +48,8 @@ design directly and positively, with each detail weighted by its importance to
 the subject. Apply the same care to working prose. Supply setup, examples,
 operating procedures, rationale and qualification alongside the source whose
 use depends on them. Examples and test material express the product's culture
-and craft. Keep consequential limitations where readers need them; use ordinary
-review discussion for the verdict and delete working documents before delivery.
+and craft. Keep consequential limitations where readers need them. Delete temporary
+working notes before merge; methodology records such as specs and plans stay.
 
 Authorship and valid `Signed-off-by`, `Co-authored-by` and other required trailers
 are lasting information. Carry them with the changes they describe. Reassess
@@ -63,12 +63,12 @@ visible in the body may no longer be a [parsed Git trailer](https://git-scm.com/
 
 ## Complete source, checks and architecture together
 
-Preserve binding acceptance criteria while treating implementation plans as
+Preserve binding requirements while treating implementation plans as
 revisable choices. Neither excuses omissions within the selected outcome.
 Inspect consumers, adjacent configuration, deployment and recovery paths,
 including maintained files the original change did not touch. Repair omissions
-that belong to the selected outcome. Ask the user
-when the needed change alters their intent or expands the selected work.
+that belong to the selected outcome. Report, rather than make, a change that
+alters the intended outcome or expands the selected work.
 
 A workaround can be appropriate, or it can reveal a mistaken constraint. Trace
 the invariant before deciding. For example, preserve a renewal timer whose
@@ -123,17 +123,18 @@ failure, including in standalone reshape before returning.
 Distinguish deliberate polish from history-only reconstruction: identify the
 content delta and polished tree, then compare the reconstructed tree to it.
 Explain consequential differences in ordinary review discussion. Inspect the old
-and new series, including intermediate behavior and dependency order, and apply
-the policy's [verification rules](../../weforge-superpowers/SKILL.md#verification).
+and new series, including intermediate behavior and dependency order, and run
+the project's checks where that behavior matters.
 
 `git range-diff OLD_BASE..OLD_HEAD NEW_BASE..NEW_HEAD` helps inspect
 correspondence. It normally ignores merges; inspect them explicitly (or use
 supported merge-diff options) and inspect parentless history directly. Its
 heuristic matching and human-readable output are comparison evidence rather than
-proof of semantic equivalence. Use
-[converge's review guidance](../../converge/SKILL.md#review-the-settled-contribution)
-to review changed substance and its interactions. Changed SHAs alone do not call
-for another round or require a per-commit coverage mapping.
+proof of semantic equivalence. Ship compares the patch's exact added and removed
+lines: reordering, rewording and a clean rebase leave the change the same;
+content edits and conflict resolution require review, with conflict resolution
+treated as new content regardless of the fingerprint; changed SHAs alone do not
+require a per-commit coverage mapping.
 
 ## Source basis
 

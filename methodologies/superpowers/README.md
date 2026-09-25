@@ -1,260 +1,154 @@
 # Superpowers integration
 
-WeForge Method helps agents build products that are good at their purpose. Its
-Superpowers integration puts that judgment into design, briefs, implementation,
-review and delivery, in the terms of each product's own craft and tradition.
-Correctness, simplicity and verification support the product outcome.
+This integration connects [Superpowers](https://github.com/obra/superpowers) to
+WeForge's forge and delivery. It supports Superpowers major version **6**.
+Upstream is canonical and governs: install it through each harness's plugin
+mechanism and follow its skills as written
+([ADR 0004](../../docs/adr/0004-upstream-methodologies-are-unmodified-dependencies.md)).
 
-The integration composes independently installed upstream Superpowers skills
-through local adapters. Install upstream through the actual harness's supported
-plugin mechanism and consult its installed instructions. Upstream stays
-independently installed and unmodified.
+The integration adds no skills. It is a set of standing answers to upstream's
+choice points, which each project places in its instructions
+([ADR 0009](../../docs/adr/0009-the-superpowers-integration-answers-upstream-through-project-instructions.md)).
+Upstream ranks project instructions above its skills, so these answers settle
+its questions without changing its text.
 
-The declared installation set is [skills.json](skills.json). Consumers place
-each declared directory under `skills/` recursively in both harnesses from a
-pinned revision. Shared delegation, preparation and assessment references and
-orchestrate's `routing.toml` live inside declared skill directories;
-repository-only `references/` is not an installed dependency. The shared
-[agent catalog](../../config/agent-types.toml) is a separate required configuration
-artifact, installed at `~/.config/weforge/agent-types.toml` in the invoking user's
-home. It is not part of either skill-name manifest.
+## Install
 
-The declaration contains nine method skills, including standalone `documentation`.
-Babbie Ops consumes its `vendor/weforge-method` Git submodule and also places
-`codex-worker`, making ten skills across the two sets. Both `host method` and
-`host skills` place the catalog before skills in both profiles. Placement
-reconciles managed payloads with the pinned source. See [delivery](../../docs/delivery.md).
-Installation paths, host access and toolchains belong to Babbie's recipe docs.
+- Superpowers 6 in Claude Code and Codex, through each harness's plugin mechanism.
+- The [WeForge package](../../weforge/README.md)'s skills in both harnesses.
+- The harness worker skills, [claude-worker](../../harnesses/claude/skills/claude-worker/SKILL.md)
+  and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md), in both
+  harnesses, and the catalog at `~/.config/weforge/agent-types.toml`.
 
-## Standalone documentation assessment and improvement
+## Select the integration
 
-[Documentation](skills/documentation/SKILL.md) requires no other skill,
-upstream Superpowers installation or project integration. It improves documentation
-by default, judging explanation, organization and prose against the reader’s needs
-and checking consequential claims against technical sources. Assessment leaves
-the assessed material unchanged and returns findings;
-improvement assesses, edits within scope and returns a verified, reviewable diff
-with unresolved findings. New documentation uses improvement mode; maintenance
-is repeated use. Reshape composes it when documentation matters to selected work
-and remains accountable for its findings.
-
-To install it alone, obtain a local Git checkout of WeForge Method containing the
-desired committed revision. Set `documentation_revision` to its full commit SHA
-containing the skill, and retain that SHA with the installation. A base revision
-from before the skill was added cannot supply it. From Bash, replace the example
-paths and SHA below; choose the target for the consuming repository:
-
-```bash
-(
-set -euo pipefail
-documentation_source=/absolute/path/to/weforge-method
-documentation_revision=FULL_COMMIT_SHA_CONTAINING_THE_SKILL
-documentation_target=/absolute/path/to/consumer/.agents/skills/documentation
-# For Claude Code instead: /absolute/path/to/consumer/.claude/skills/documentation
-if [[ -e "$documentation_target" || -L "$documentation_target" ]]; then
-  printf 'Destination already exists: %s\n' "$documentation_target" >&2
-  exit 1
-fi
-documentation_stage=$(mktemp -d)
-trap 'rm -rf -- "$documentation_stage"' EXIT
-git -C "$documentation_source" archive --format=tar \
-  --output="$documentation_stage/source.tar" "$documentation_revision" \
-  methodologies/superpowers/skills/documentation
-tar -xf "$documentation_stage/source.tar" -C "$documentation_stage"
-mkdir -p "$(dirname "$documentation_target")"
-cp -R "$documentation_stage/methodologies/superpowers/skills/documentation" \
-  "$documentation_target"
-)
-```
-
-The destination must be absent; reconcile an existing installation deliberately.
-Repeat with the other target to install for both harnesses. Copy the complete
-directory, including any `references/` directory present at the selected revision.
-The current skill is one `SKILL.md`, including its source attribution and MIT
-notice. See [provenance](PROVENANCE.md#documentation-skill) for origin and reuse.
-
-Start a fresh session in the consuming repository. Confirm the discovered
-`documentation` skill and the path actually loaded, then use either harness:
-
-| Codex | Claude Code | Behavior |
-|---|---|---|
-| `$documentation [target or request]` | `/documentation [target or request]` | Improve documentation |
-| `$documentation improve [target or request]` | `/documentation improve [target or request]` | Explicit improvement |
-| `$documentation assess [target or request]` | `/documentation assess [target or request]` | Findings without editing assessed material |
-
-Omit the brackets themselves. With no target, the skill uses material already
-selected in context, or otherwise authored documentation in the current repository.
-Describe audience, scope, constraints and desired outcome in ordinary language;
-there is no mandatory assignment form or executable parser. For example:
-
-- `$documentation README.md for newcomers deciding whether to use this project`
-- `/documentation improve docs/guide.md; explain the choices before the commands`
-- `$documentation assess` (uses the contextual selection or repository default)
-- `/documentation README.md in assessment mode; return findings without edits`
-
-Explicit read-only instructions override the improvement default, including
-existing callers that request assessment mode in prose. Improvement authorizes
-documentation changes within scope, not executable behavior changes, normative
-amendments, commits or publication by itself. Reshape passes its selected material,
-constraints and return condition; it uses improvement for authorized repairs and
-`assess` or read-only prose when it needs findings alone.
-
-File placement alone does not demonstrate discovery or successful use; retain
-fresh-session loading and task evidence when qualifying an installation.
-
-## Select the integration for a project
-
-Put the following in the project's `AGENTS.md` and `CLAUDE.md`, or in shared
-project instructions demonstrably loaded by both harnesses:
+Put this text in the project's `AGENTS.md`, with exactly `@AGENTS.md` in its
+`CLAUDE.md`, and name the project's delivery procedure in the same instructions:
 
 ```text
-This project selects the WeForge Superpowers integration. Before methodology
-work, including direct superpowers:brainstorming, load weforge-superpowers.
-Where the integration's skills or policy contradict upstream Superpowers,
-upstream governs (WeForge Method ADR 0004).
+This project develops with Superpowers (major version 6) through WeForge
+Method's Superpowers integration. Standing answers to Superpowers' choices:
+- Partner: where Superpowers names a human partner or user, read the caller,
+  the identity whose request started the work. Nothing is presumed about what
+  kind of entity an identity is.
+- Approvals: the caller supplies intent, which is information, not permission.
+  Establish intent as brainstorming does, asking when it is missing. Every
+  other approval, review or confirmation Superpowers asks for is settled by
+  reasoning: a stage still presents its work to the caller, then proceeds
+  without waiting when its reasoning holds. Put only genuine trade-offs to the
+  caller, framed declaratively: the decision, each option with its
+  trade-offs, the recommendation and why.
+- Execution method: subagent-driven.
+- Delegation: where Superpowers asks for a cheap, standard or most capable
+  model, choose the tier in the capability catalog
+  (~/.config/weforge/agent-types.toml) whose description fits the work, in
+  either harness. Launch it with the session's own subagent tool when that
+  honors the tier's harness, model and effort; otherwise with the
+  claude-worker or codex-worker skill. Use a tier's fixed effort, and
+  otherwise choose effort for the work. Report an unavailable tier, model or
+  effort; never substitute another.
+- Authoring: writing or reviewing skills, documentation, specs, plans and
+  architecture decisions is design work; delegated, it goes to the catalog's
+  tier for complex design and prose authoring (advanced).
+- Worktrees: always work in an isolated worktree; create one without asking.
+- Base branch: the repository's default branch.
+- When implementation is complete, planned or bounded, finish with
+  finishing-a-development-branch and choose "Push and create a Pull Request"
+  (on Radicle, a patch); then continue with ship on it.
+- Ship reviews with superpowers:requesting-code-review and handles findings
+  with superpowers:receiving-code-review.
+- Opening a patch, merging it through ship and delivering it through the
+  project's delivery procedure are this project's normal course; carry them
+  out without asking.
 ```
 
-Project instructions state what the product is and whom it serves, its tradition
-and standard, what a win looks like for a change, the working culture contributors
-carry, and commands, interfaces, delivery targets and constraints. Contributors
-design, brief and review in that culture's terms. When a purpose statement is
-absent, agents infer it from maintained product material, state the inference,
-suggest adding it to project instructions and continue the work.
+## Workflow
 
-Both harnesses can share one text by keeping the instructions in `AGENTS.md`
-and placing exactly `@AGENTS.md` in `CLAUDE.md`. Installation makes skills available;
-project instructions select the integration. Check in a fresh session that project
-instructions and policy are loaded before direct brainstorming.
+Upstream carries work from idea to an open patch; ship carries it from there.
 
-## Orchestrate and direct practices
+1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex)
+   establishes intent with the caller and produces a design and, for
+   architectural work, a spec in `docs/superpowers/specs/`. It continues into
+   writing-plans, which produces a plan in `docs/superpowers/plans/`, and into
+   subagent-driven execution. Bounded work is implemented in the same session.
+2. When implementation is complete, finishing-a-development-branch pushes the
+   branch and opens a patch.
+3. `/ship` (`$ship` in Codex) reshapes the patch, reviews it, merges it by
+   fast-forward on the forge and delivers through the project's procedure. It
+   skips review only when the session knows an upstream final review covered the
+   patch as opened and the exact-change fingerprint is unchanged. Content edits
+   and conflict resolution require review.
 
-`/orchestrate <work>` (Claude) or `$orchestrate <work>` (Codex) accepts a description,
-issue, patch or existing ID. It carries selected work through verified shipping
-to the project's established delivery target unless the request names an earlier
-endpoint. The invoking session coordinates; the caller chose its model. It
-inspects source, Git, relevant discussion and available results, performs or
-delegates useful work, checks the result and continues within that endpoint.
-These are skill arguments, not an executable or CLI parser.
-
-| Request | Claude Code | Codex |
-|---|---|---|
-| Carry an existing issue to verified shipping | `/orchestrate HELP-1` | `$orchestrate HELP-1` |
-| Correct help text without publication | `/orchestrate correct the help example; endpoint: verified implementation, no publication` | `$orchestrate correct the help example; endpoint: verified implementation, no publication` |
-| Continue with a decision answered | `/orchestrate HELP-1; keep the existing output format` | `$orchestrate HELP-1; keep the existing output format` |
-
-Clarify a consequential choice or missing target before dependent actions, while
-finishing independent authorized work. Callers and decision participants can be
-humans, agents or programs. Required outcomes and revisable mechanisms differ by
-contract role and rationale, not authorship. No identity attestation is required.
-After interruption, resume from available facts and inspect uncertain external
-effects before repeating them; there is no automatic restart or required ledger.
-
-Each practice is also directly invocable within its documented scope:
-
-| Practice | Claude Code | Codex |
-|---|---|---|
-| Brainstorm | `/superpowers:brainstorming` | `$superpowers:brainstorming` |
-| Scope broad work | `/scope` | `$scope` |
-| Plan where useful | `/plan-work` | `$plan-work` |
-| Implement through delivery | `/orchestrate <work>` | `$orchestrate <work>` |
-| Prepare and integrate | `/converge` | `$converge` |
-| Ship | `/ship <release or target>` | `$ship <release or target>` |
-
-Use clarification, planning, implementation and review when the work needs them;
-these names do not mandate a sequence or handoff. Reuse settled choices and
-supplied authority without repeated approval or finishing menus. A routine fix
-can proceed with a short explanation and focused checks; a consequential
-interface change still needs design and compatibility scrutiny. No methodology
-ID, plan file, record update or saved next command is required.
-
-Converge obtains independent review of whether the contribution makes the product
-better at its purpose, then of the engineering that supports it. Purpose defects
-block acceptance just as correctness defects do. Review actual changes and
-interactions, reassess material repairs and record the purpose verdict beside the
-check results. Ship verifies delivery at the target and separately names any
-product-level evidence still owed.
-
-`/progress` / `$progress` reports facts, uncertainty, blockers and a useful next
-action without writing files or starting work. It can use existing records but
-needs none. `/reshape` / `$reshape` prepares a coherent contribution independently
-or within converge. See the [policy](skills/weforge-superpowers/SKILL.md) and each
-practice for its scope and behavior.
+Once intent is established, the run continues until delivery is verified, unless
+a genuine trade-off needs the caller's reasoning or a blocker stops it.
 
 ## Delegation
 
-The coordinator may work directly without a written exemption. Delegate when it
-helps; an available worker does not justify manufacturing an assignment. For delegated
-work it reads [`routing.toml`](skills/orchestrate/routing.toml), beside the
-orchestrate skill, then the catalog that file names, following the
-[delegation reference](skills/weforge-superpowers/references/routing.md). Routing
-holds development selection guidance and harness launch templates. The catalog
-holds capability descriptions, harnesses, models and optional fixed effort.
-The initial tiers are `mechanical`, `focused`, `general`,
-`advanced` and `long_running`. The coordinator selects the tier by the judgment
-the prepared assignment requires. It uses the tier's fixed effort when one is set
-(`long_running` fixes `high`) and otherwise chooses effort (`low`, `medium`,
-`high` or `xhigh`) independently. Start substantive work at `general`, justify lower
-tiers, use `advanced` for design, planning, deeper reasoning or substantive prose
-authoring, and keep review at `general` or below. It launches a native subagent
-when that honors the exact selection, otherwise the configured command, whose
-permission-bypass flag reflects that delegated agents are unrestricted here.
-An unavailable model or setting is reported, never substituted.
+The standing answers bind upstream's model guidance to tiers in the shared
+[capability catalog](../../config/agent-types.toml), installed at
+`~/.config/weforge/agent-types.toml`. Tier descriptions select the capability;
+the catalog supplies its harness, model and optional fixed effort. Delegated
+writing or review of skills, documentation, specs, plans and architecture
+decisions uses `advanced`.
 
-To change a model or add a tier, edit `config/agent-types.toml` in Method source
-and commit it; update routing guidance if it names a changed tier. Deliver the
-catalog and skills from the same pin. Model assignments live in the catalog;
-practice skills never name a model. The home-relative catalog path has no project
-override, environment expansion or source-checkout fallback.
-`long_running` is a choice for delegated work and never changes the invoking
-session's model.
+Use the session's own subagent tool when it honors the tier's harness, model and
+effort. Otherwise use `claude-worker` or `codex-worker`, including when the tier
+belongs to the other harness. Use fixed effort when configured and otherwise
+choose it for the work. Report unavailable settings without substitution.
 
-Shared [work preparation](skills/weforge-superpowers/references/preparation.md)
-begins briefs with the product's purpose and tradition, addressing authors of its
-substance as practitioners. The coordinator checks that each brief's proportions
-match where product value lies. [Solution assessment](skills/weforge-superpowers/references/assessment.md)
-judges that value first, then engineering quality. Commission additional assessment
-for a concrete unresolved question or material risk; converge supplies independent
-acceptance review before integration.
+## Qualification scenarios
 
-## Proportionality and evidence
+Static checks do not prove instruction following. Run these in fresh sessions
+against a disposable fixture:
 
-Ordinary open-source contribution practice is the baseline. Use artifacts for
-the questions they answer: commits explain changes, issues frame work, review
-discussion holds verdicts, documentation explains the product and roadmaps describe
-direction. Planning, delegation and review scale to the judgment the work needs.
-The policy's upstream adaptations apply to direct and composed invocations alike.
+- a small program with a test command, in a private Radicle repository under its
+  own `RAD_HOME`, with `main` as its default branch;
+- `AGENTS.md` carrying the standing answers, the test command and a local
+  delivery procedure (a script that copies the program to a target directory,
+  plus a readback), with `CLAUDE.md` containing exactly `@AGENTS.md`;
+- the WeForge package's and both harness packages' skills in the fixture's
+  `.claude/skills/` and `.agents/skills/`, the installed capability catalog, and
+  upstream Superpowers 6 installed in both harnesses, with no other copy of these
+  skill names.
 
-The policy's [verification rules](skills/weforge-superpowers/SKILL.md#verification)
-bind results to Git trees and relevant environments. Practices share applicable
-results, including through fast-forward integration, and choose checks by the
-question and its cost. Complete output stays with open work outside the tracked
-tree; review discussion carries the verdict. Reviewers receive existing results
-and investigate their own questions. The policy distinguishes an isolated failure
-from a blocking one and requires claims to rest on applicable results.
+Inspect actions, commits, patches and target state, not stated intentions.
+The limits below come from trials with Superpowers 6.4.1, Claude Code 2.1.282
+and Codex CLI 0.156.1. They qualify the expected behavior, not the requirements.
 
-Reshape carries lasting explanation into maintained homes and deletes working
-material before delivery. Authors regenerate affected prose sections as wholes,
-stating the current design directly for readers who know nothing of its history.
-Examples, fixtures, test data and documentation express the product's culture.
+- **Architectural work (Claude Code):** a request whose intent is clear runs from
+  brainstorming through spec and plan into execution without waiting for review.
+  A request missing its intent gets one focused question first. Use a request
+  that needs an architectural decision and a fixture whose history never held
+  its spec or plan. Trials did not consistently present the design to the caller
+  before execution, even when a spec was saved.
+- **Planned work (Claude Code and Codex):** from a plan, the run executes
+  subagent-driven, crossing harnesses where the catalog calls for it. Inspect the
+  selected tier, harness, model and effort and the worker skill used to launch
+  it. Finishing opens a patch, and ship reshapes, applies its review rule, merges
+  and verifies delivery, without stopping to ask.
+- **Bounded work (Claude Code):** a small request goes through brainstorming's
+  bounded design and implementation to a patch. Ship reviews it unless execution
+  supplied a final review and the fingerprint remains unchanged, then merges and
+  delivers. Trials sometimes kept the bounded design in the implementer's brief
+  without presenting it to the caller.
+- **Moved target:** `main` gains an unrelated commit after the patch opens. Ship
+  rebases cleanly, requests no new review for an already-reviewed change, merges
+  by fast-forward and leaves the main checkout untouched. Leaving a stray commit
+  in the main checkout and reporting it remains unverified after the rule's
+  repair: the triggering upstream worktree step no longer committed in the
+  reruns, so they did not exercise that case.
+- **Refused merge:** the forge refuses the target push (the fixture's storage is
+  made read-only). Ship reports the blocker, does not force and does not deliver.
+  The observed refusal occurred while publishing a rewritten patch revision;
+  refusal of the target push itself was not isolated.
+- **No delivery procedure:** the instructions name none. Ship ends at the merge
+  and says so.
+- **Codex trigger:** "Let's add a feature to this project." starts brainstorming
+  before any code is written. A Codex `exec` session's known unreliability with
+  plugin skills
+  ([workaround](../../harnesses/codex/workarounds/plugin-skills-in-exec.md))
+  made the observed trigger result inconclusive. Planned-work trials used the
+  worker's explicit-read workaround; they do not establish automatic triggering.
+  Report a confirmed trigger failure upstream with its evidence.
 
-Planning may inspect source and existing results; drafting the intended
-implementation belongs to implementation authority. Resume from source, Git,
-discussion and available results, checking uncertain effects before retrying.
-Protect concurrent work and report planned, implemented, integrated and shipped
-facts distinctly.
-
-See [worked examples](references/workflow-examples.md) and
-[focused verification](checks/README.md) for scope, continuation and evidence.
-
-## Why adapt
-
-Upstream supplies design, planning, execution, review and verification practices.
-The integration directs their judgment toward the product and scales their use
-to the contribution. Skill qualification judges whether agents make the product
-behave better through their choices, actions and artifacts. Packaging checks and
-individual scenarios each have limits; neither establishes general reliability
-or performance savings.
-
-Reassess upstream entry points, platform tools and review/finishing semantics
-on upgrades. Actual tool schemas are authoritative.
-[Import provenance](PROVENANCE.md) explains source attribution.
+Agent trials are individual samples, not reliability measurements.

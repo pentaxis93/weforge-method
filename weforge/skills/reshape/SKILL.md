@@ -1,6 +1,6 @@
 ---
 name: reshape
-description: Use when the caller invokes reshape, when converge prepares selected work, or when a contribution or explicitly selected repository needs to become a finished, coherent expression of its purpose.
+description: Use when the caller invokes reshape, when ship prepares an open patch for merge, or when a contribution or explicitly selected repository needs to become a finished, coherent expression of its purpose.
 ---
 
 # Reshape
@@ -12,32 +12,25 @@ documentation and history should explain and support the work for a reader who
 knows nothing of the session that produced it.
 
 `/reshape [selected work]` (Claude) or `$reshape [selected work]` (Codex)
-authorizes local preparation, commits and rewriting of selected owned, unpublished
-work. A whole repository is selected only when the supplied request says so.
-Preserve published or shared history unless rewriting is explicitly authorized.
-Standalone invocation ends with prepared work;
-publication and integration belong to `/converge`.
+authorizes local preparation, commits and rewriting of selected owned work that
+is not yet integrated. A whole repository is selected only when the supplied
+request says so. An open patch's commits may be rewritten; a new patch revision
+replaces them. Preserve integrated or shared history unless rewriting is
+explicitly authorized. Standalone invocation ends with prepared work; review,
+merge and delivery belong to [ship](../ship/SKILL.md).
 
-Read [weforge-superpowers](../weforge-superpowers/SKILL.md) and relevant project
-instructions. Establish selected requirements and exclusions from the request,
-source, Git and useful existing material; no planning or tracking record is
-required. Complete necessary coupled omissions without bringing deferred product
-outcomes into finishing. Retire obsolete material within the selection when it
-has no continuing purpose, even if another process record cites it. Keep evidence
-needed for consequential claims without preserving all plans or process history.
+Read relevant project instructions. Establish selected requirements and
+exclusions from the request, source, Git and useful existing material; no
+planning or tracking record is required. Complete necessary coupled omissions
+without bringing deferred product outcomes into finishing. Retire obsolete
+material within the selection when it has no continuing purpose, even if
+another process record cites it.
 
-When composed under orchestrate or converge, work within that assignment and
-endpoint and return the prepared work. Standalone reshape retains its
-preparation boundary.
+When composed under ship, work within its assignment and return the prepared
+work. Standalone reshape retains its preparation boundary.
 
-Reuse the caller's established scope, state and evidence. Use the policy's
-Superpowers entry point without restarting completed design or planning.
-Follow the [delegation reference](../weforge-superpowers/references/routing.md)
-for every delegated assignment: select by required judgment, use fixed effort
-where configured and choose effort independently otherwise. Reshape, repair and
-review roles imply no tier. Work directly when delegation is unnecessary, within
-the caller's authority and permissions. For substantive edits, use Superpowers
-testing, debugging and review practices. Read
+Reuse the caller's established scope, state and evidence without restarting
+completed design or planning. Read
 [editing guidance and examples](references/editing.md) when deciding where
 information belongs or reconstructing history.
 
@@ -47,7 +40,7 @@ Establish the intended outcome, audience and consumers, actual requirements,
 constraints and selected work from the conversation, repository instructions,
 maintained product material and behavior. Distinguish these from inherited
 implementation choices and revisable plans by contract role and rationale,
-regardless of author. Preserve binding acceptance criteria; an earlier mechanism
+regardless of author. Preserve binding requirements; an earlier mechanism
 does not set a ceiling on the finished result.
 
 Establish the complete range, target and current target SHA, ownership,
@@ -77,16 +70,12 @@ through its consumers and operational paths. Look beyond files already touched:
 repair an in-scope omission in another maintained file when the selected work
 needs that repair to be complete.
 
-Judge the result with the shared [assessment criteria](../weforge-superpowers/references/assessment.md),
-including completeness against its purpose. Reshape acts on that judgment as a
-finishing practice: its repairs are authorship and still need independent
-acceptance. An assessment commissioned during implementation does not start this
-lifecycle. Add, remove, rewrite or restructure source and
-documentation when that improves the selected work. Resolve routine in-scope
-improvements, checks, documentation and authorized commits before handoff. A
-planning-only assignment ends with its plan, before those implementation effects.
-Ask the specific question for changed intent or expanded scope; complete
-independent authorized preparation while dependent work remains unsettled.
+Judge the result first by its completeness against its purpose, then by the
+correctness, clarity, architecture and economy that support it. Add, remove,
+rewrite or restructure source and documentation when that improves the selected
+work. Resolve routine in-scope improvements, checks, documentation and commits
+before returning. Report a change to the intended outcome or an expansion of
+scope instead of acting on it, and complete independent preparation meanwhile.
 
 Inspect responsibility boundaries, state ownership, dependencies and failure
 recovery across the whole selected work. For example, a timer repeatedly repairing
@@ -99,9 +88,9 @@ that exist only to compensate for a weaker design. Passing tests and conformance
 to an earlier plan do not settle this judgment.
 
 Resolve justified architectural omissions and improvements before history
-construction, updating source, rationale and checks together. Surface decisions
-that change accepted intent through orchestrate's feedback rule. Standalone reshape
-reports unresolved findings; it does not grant patch acceptance.
+construction, updating source, rationale and checks together. Return findings
+that would change the intended outcome, and any unresolved findings, with the
+prepared work.
 
 ## Complete the maintained explanation
 
@@ -133,11 +122,12 @@ useful behavior and risks while allowing equivalent wording and implementations.
 
 Carry lasting explanations, supported rationale and consequential evidence into
 their maintained homes, with limits beside the claims they qualify. Delete the
-selected work's plans, briefs, review notes and check-output files before delivery;
-apply the policy's [verification rules](../weforge-superpowers/SKILL.md#verification)
-while that work remains open. Preserve maintained operational material whose
-current use depends on exact evidence and protect unrelated work. Remove obsolete
-material and its references within scope.
+selected work's temporary notes and check-output files. Keep the methodology's
+committed records, such as Superpowers specs and plans under
+`docs/superpowers/`; its ignored working directories, such as `.superpowers/`,
+stay out of history. Preserve maintained operational material whose current use
+depends on exact evidence and protect unrelated work. Remove obsolete material
+and its references within scope.
 
 Preserve genuine authorship, required attribution and valid trailers. Reassess
 review attestations against their actual coverage, and preserve the distinction
@@ -163,8 +153,8 @@ history ownership, and report residue that cannot be changed within authority.
 Account for deliberate content edits and identify the polished final tree before
 history reconstruction; verify that reconstruction preserves it. Compare old and
 new ranges and inspect every resulting commit, its parsed trailers and intermediate
-tree. Apply the policy's verification rules to the questions those comparisons
-raise. `git range-diff` supplies comparison evidence.
+tree. Run the project's checks on the final tree, and on intermediate commits where
+their behavior matters. `git range-diff` supplies comparison evidence.
 
 Finish when the selected work fulfills its purpose without a known material
 omission, incoherence or unjustified residue. Support that judgment with the
@@ -175,9 +165,9 @@ Confirm unrelated work is intact and operation temporaries are removed. With
 unchanged purpose, constraints and evidence, a repeat invocation on settled work
 makes no further edits.
 
-Use [converge's review guidance](../converge/SKILL.md#review-the-settled-contribution)
-for the settled work. Report changed substance, interactions, relevant comparisons
-and limits in ordinary review discussion; metadata edits or changed commit IDs
-alone need no extra round. When composed in converge, return the prepared work
-to its existing review lifecycle. Standalone reshape grants neither patch
-acceptance nor publication.
+Report whether the patch's change differs from the change before reshape, with
+the changed substance and its interactions, relevant comparisons and limits. The
+change is the exact added and removed lines from the base to the head;
+reordering, rewording and a clean rebase leave it the same, while conflict
+resolution is new content. Ship uses this to decide whether the change needs
+review. Standalone reshape neither merges nor publishes.

@@ -4,7 +4,7 @@ Date: 2026-09-25
 
 ## Status
 
-Accepted
+Accepted; amended by [ADR 0009](0009-the-superpowers-integration-answers-upstream-through-project-instructions.md)
 
 ## Context
 

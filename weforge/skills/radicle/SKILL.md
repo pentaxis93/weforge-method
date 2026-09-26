@@ -1,6 +1,6 @@
 ---
 name: radicle
-description: Use when opening, updating, reviewing, reading back or merging a Radicle patch, or pushing to a Radicle repository.
+description: Use when opening, updating, reviewing, reading back or merging a Radicle patch, pushing to a Radicle repository, or when work needs, starts from or resolves a Radicle issue, including a change requested of another repository.
 ---
 
 # Radicle
@@ -62,6 +62,14 @@ If the target has moved, rebase the patch onto it and publish a new revision
 first. Once the target contains the patch head, Radicle records the patch as
 merged; confirm with `rad patch show "$PATCH" -v`.
 
+Then resolve each issue the patch description says it resolves: comment on it
+with the patch and the merged commit, and mark it solved.
+
+```sh
+rad issue comment "$ISSUE" -m "Resolved by patch $PATCH, merged as $HEAD."
+rad issue state --solved "$ISSUE"
+```
+
 ## Read back
 
 Read back with `rad patch show "$PATCH" -v` and
@@ -92,12 +100,44 @@ without the `did:key:` prefix; each review's `author.id` is the full DID, with
 its `verdict` and its message in `summary`. `rad self` names the running
 identity's DID and `rad inspect --delegates` the repository's delegates.
 
+## Issues
+
+An issue asks a repository for a change. `ISSUE` is its ID: `rad issue show`
+reports the full ID and `rad issue list` its short form, and either resolves.
+`--repo "$RID"` runs an issue command against another repository from anywhere.
+
+Open an issue when work needs a change in another repository first, such as a
+delivery that waits on a consumer. Check `rad issue list --all --repo "$RID"`
+for one that already asks for it, then open it with its title and description
+in safely quoted variables:
+
+```sh
+rad issue open --repo "$RID" -t "$TITLE" -d "$DESCRIPTION"
+```
+
+The output names the issue ID. The description states what must change and why,
+and names the requesting repository's RID and the commit or patch that needs the
+change. Where the requesting repository states the dependency, such as a
+delivery prerequisite, it names the issue and its repository's RID;
+`rad issue show "$ISSUE" --repo "$RID"` tells whether it is solved, and the
+dependency is removed once it is.
+
+Work from an issue by reading it with its comments, `rad issue show "$ISSUE"`,
+and name it in the patch description: `Resolves issue <ISSUE>.` Close an issue
+left without a change with a comment saying why:
+
+```sh
+rad issue comment "$ISSUE" -m "$REASON"
+rad issue state --closed "$ISSUE"
+```
+
 ## Recover after interruption
 
 Compare the local branch, the patch head, the Radicle target ref and the patch's
 merge record before retrying. If the target already contains the patch head,
-confirm the merge record instead of pushing again. If the target contains it but
-the patch is still open, examine the canonical refs to find why the merge was not
-recorded; the patch stays as it is while you do. `rad patch cache` refreshes
-cached state, which is not evidence of a merge. Report a discrepancy that cannot
-be reconciled safely.
+confirm the merge record instead of pushing again, then resolve any issue the
+patch resolves that is still open. If the target contains it but the patch is
+still open, examine the canonical refs to find why the merge was not recorded;
+the patch stays as it is while you do. `rad patch cache` refreshes cached state,
+which is not evidence of a merge. Report a discrepancy that cannot be reconciled
+safely.

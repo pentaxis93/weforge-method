@@ -9,7 +9,7 @@ projects, and one that any documentation work can use
 |---|---|---|---|
 | `ship` | `/ship <patch or release>` | `$ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
 | `reshape` | `/reshape [selected work]` | `$reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
-| `radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches |
+| `radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches, and request and resolve changes through issues |
 | `documentation` | `/documentation [assess\|improve] [target]` | `$documentation [assess\|improve] [target]` | Write, improve or assess documentation |
 
 Ship reviews with whatever practice the project's instructions name. For

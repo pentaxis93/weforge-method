@@ -31,16 +31,16 @@ standing answers and the workflow.
 
 | Package | Contents |
 |---|---|
-| [Superpowers integration](methodologies/superpowers/README.md) | Standing answers to upstream's choice points |
+| [Superpowers integration](methodologies/superpowers/README.md) | Standing answers to upstream's choice points and its capability catalog |
 | [WeForge package](weforge/README.md) | `ship`, `reshape`, `radicle`, `documentation` |
 | [Codex harness](harnesses/codex/README.md) | `codex-worker`: launch, observation and plugin-skill resolution |
 | [Claude harness](harnesses/claude/README.md) | `claude-worker`: launch and observation |
 
-Agent types live in the shared [capability catalog](config/agent-types.toml),
-with capability descriptions, harnesses, models and optional fixed effort.
-The Superpowers standing answers bind upstream's model guidance to these tiers
-across harnesses; consumers such as weforge-gazette use their own selection
-policies and the harness worker skills.
+Each methodology binds its model vocabulary to harnesses and models in its own
+capability catalog; the Superpowers integration's is
+[agent-types.toml](methodologies/superpowers/agent-types.toml). The harness
+worker skills launch the model and effort a caller selects, for the standing
+answers and for consumers such as weforge-gazette.
 
 Babbie Ops consumes this repository as a Git submodule and places the catalog and
 the WeForge package's and both harness packages' skills in both harness profiles,

@@ -51,9 +51,10 @@ changes choose the same number, the change integrated second renumbers before
 integration.
 
 An ADR lands with status Accepted in the change that adopts its decision; review
-of that change is its proposal. An accepted ADR is not edited except for its
-status. A reversed decision is recorded in a new ADR, and the old one's status
-becomes "Superseded by NNNN".
+of that change is its proposal. Until a release contains it, an ADR is revised in
+place, so each release publishes one coherent set. A released ADR is not edited
+except for its status: reversing its decision takes a new ADR, and the released
+one's status becomes "Superseded by NNNN".
 
 When a Superpowers design makes an architecturally significant decision, the
 same change adds an ADR that stands on its own and links the design for detail.
@@ -65,5 +66,5 @@ into line.
 
 ## Consequences
 
-log4brains finds the records at its default location. A change that contradicts an accepted ADR supersedes it explicitly or
-does not land. ADRs 0002–0007 record the project's foundation.
+log4brains finds the records at its default location. A change that contradicts a released ADR supersedes it explicitly or
+does not land; one that contradicts an unreleased ADR revises it. ADRs 0002–0007 record the project's foundation.

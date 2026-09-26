@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Check the Superpowers integration's capability catalog and standing answers."""
+from copy import deepcopy
+from pathlib import Path
+import re
+import tomllib
+import unicodedata
+
+ROOT = Path(__file__).resolve().parents[1]
+INSTALLED = "~/.config/weforge/superpowers/agent-types.toml"
+TIERS = {"cheap", "standard", "most_capable"}
+HARNESSES = {"codex", "claude"}
+EFFORTS = {"low", "medium", "high", "xhigh"}
+VALID_TIER = {"description": "Fixture.", "harness": "codex", "model": "fixture"}
+
+
+def validate_catalog(catalog):
+    assert isinstance(catalog, dict) and set(catalog) == {"format_version", "tiers"}, \
+        "catalog needs only format_version and tiers"
+    assert type(catalog["format_version"]) is int and catalog["format_version"] == 1, \
+        "unsupported catalog format_version"
+    tiers = catalog["tiers"]
+    assert isinstance(tiers, dict) and set(tiers) == TIERS, \
+        "catalog tiers must be exactly cheap, standard and most_capable"
+    for name, tier in tiers.items():
+        assert isinstance(tier, dict), f"tier {name} must be a table"
+        assert {"description", "harness", "model"} <= set(tier), f"tier {name}: missing field"
+        assert set(tier) <= {"description", "harness", "model", "effort"}, f"tier {name}: unknown field"
+        for field in ("description", "harness", "model"):
+            assert isinstance(tier[field], str) and tier[field].strip(), f"tier {name} needs {field}"
+        assert tier["harness"] in HARNESSES, f"tier {name}: unsupported harness"
+        if "effort" in tier:
+            assert isinstance(tier["effort"], str) and tier["effort"] in EFFORTS, \
+                f"tier {name}: unsupported effort"
+        model = tier["model"]
+        assert not model.startswith("-") and not any(
+            c.isspace() or unicodedata.category(c) == "Cc" for c in model
+        ), f"tier {name}: unsafe model"
+    return tiers
+
+
+def check_catalog():
+    catalog = tomllib.loads((ROOT / "agent-types.toml").read_text())
+    tiers = validate_catalog(catalog)
+    # Small independent mutations exercise the schema; None removes the field.
+    cases = [
+        (("format_version",), 2),
+        (("format_version",), True),
+        (("extra",), "unknown"),
+        (("tiers",), {}),
+        (("tiers",), []),
+        (("tiers", "long_running"), VALID_TIER),
+        (("tiers", "cheap"), None),
+        (("tiers", "most_capable"), "not a table"),
+        (("tiers", "most_capable", "extra"), True),
+        (("tiers", "most_capable", "description"), "  "),
+        (("tiers", "most_capable", "harness"), "unknown"),
+        (("tiers", "most_capable", "model"), ""),
+        (("tiers", "most_capable", "model"), "-option"),
+        (("tiers", "most_capable", "model"), "two tokens"),
+        (("tiers", "most_capable", "model"), "model\x00"),
+        (("tiers", "most_capable", "effort"), "max"),
+        (("tiers", "most_capable", "effort"), []),
+        (("tiers", "most_capable", "model"), None),
+    ]
+    for path, value in cases:
+        bad = deepcopy(catalog)
+        target = bad
+        for key in path[:-1]:
+            target = target[key]
+        if value is None:
+            del target[path[-1]]
+        else:
+            target[path[-1]] = deepcopy(value)
+        try:
+            validate_catalog(bad)
+        except AssertionError:
+            continue
+        raise AssertionError(f"accepted invalid catalog: {path}")
+    print(f"Validated catalog with {len(tiers)} tiers and {len(cases)} negative fixtures")
+
+
+def check_answers():
+    readme = (ROOT / "README.md").read_text()
+    blocks = re.findall(r"^```text\n(.*?)^```", readme, re.S | re.M)
+    assert len(blocks) == 1, "README needs exactly one standing-answers block"
+    answer = re.search(r"^- Delegation:(.*?)(?=^- |\Z)", blocks[0], re.S | re.M)
+    assert answer, "standing answers need a Delegation answer"
+    words = " ".join(answer.group(1).split())
+    assert f"({INSTALLED})" in words, "Delegation answer must name the installed catalog"
+    listed = words.split(f"({INSTALLED})", 1)[1]
+    for tier in sorted(TIERS):
+        assert re.search(rf"\b{tier}\b", listed), f"Delegation answer must name {tier}"
+    print("Validated the Delegation answer against the catalog")
+
+
+if __name__ == "__main__":
+    check_catalog()
+    check_answers()

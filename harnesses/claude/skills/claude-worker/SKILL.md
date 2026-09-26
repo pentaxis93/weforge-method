@@ -6,10 +6,9 @@ description: Use when launching a Claude Code CLI worker (claude --print) for a 
 # Claude Worker
 
 Launch and observe a delegated assignment in a fresh Claude print-mode session.
-Read the selected tier from `~/.config/weforge/agent-types.toml` and use its
-harness and model exactly. Use its fixed effort when present; otherwise choose
-`low`, `medium`, `high` or `xhigh` for the work. Report an unavailable tier,
-model or effort; never substitute another. A Codex tier uses `codex-worker`.
+The caller supplies the model and an effort of `low`, `medium`, `high` or
+`xhigh`. Use both exactly; report a model or effort the harness refuses and
+never substitute another. A model served by Codex uses `codex-worker`.
 A Claude worker invokes installed plugin skills normally.
 
 ## Launch

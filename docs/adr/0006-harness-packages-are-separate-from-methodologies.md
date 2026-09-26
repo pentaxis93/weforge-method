@@ -4,7 +4,7 @@ Date: 2026-09-25
 
 ## Status
 
-Accepted; amended by [ADR 0009](0009-the-superpowers-integration-answers-upstream-through-project-instructions.md)
+Accepted
 
 ## Context
 
@@ -24,6 +24,7 @@ first-class harnesses. Harness packages are usable without any methodology.
 ## Consequences
 
 A change in a harness's flags, telemetry or workarounds touches only its package.
-Launch templates used by a methodology's selection policy stay with that policy
-([ADR 0007](0007-capability-tiers-separate-work-from-models.md)) and follow the
-harness package's documentation.
+Launch templates live in each harness package's worker skill, where consumers can
+install them. A worker launches the model and effort its caller supplies and
+reads no methodology's catalog; the caller's selection policy chooses them
+([ADR 0007](0007-capability-tiers-separate-work-from-models.md)).

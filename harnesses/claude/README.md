@@ -1,10 +1,10 @@
 # Claude harness
 
 This package supplies `claude-worker` for launching and observing delegated
-Claude Code sessions. The Superpowers standing answers and consumers such as
-weforge-gazette use this launch path. Capability descriptions, models and fixed
-effort live in the shared [agent catalog](../../config/agent-types.toml),
-installed at `~/.config/weforge/agent-types.toml` for both harness profiles.
+Claude Code sessions with the model and effort its caller selects. The
+Superpowers standing answers select them from the integration's
+[capability catalog](../../methodologies/superpowers/agent-types.toml); other
+consumers, such as weforge-gazette, bring their own selection.
 
 Install the skills in [skills.json](skills.json) in both Claude and Codex
 profiles. Follow [claude-worker](skills/claude-worker/SKILL.md) for launch argv,

@@ -1,11 +1,11 @@
 # Codex harness
 
 This package supplies `codex-worker` for launching and observing delegated Codex
-sessions and resolving installed plugin skills. The Superpowers standing answers
-and consumers such as weforge-gazette use this launch path. Capability
-descriptions, models and fixed effort live in the shared
-[agent catalog](../../config/agent-types.toml), installed at
-`~/.config/weforge/agent-types.toml` for both harness profiles.
+sessions with the model and effort its caller selects, and for resolving
+installed plugin skills. The Superpowers standing answers select the model and
+effort from the integration's
+[capability catalog](../../methodologies/superpowers/agent-types.toml); other
+consumers, such as weforge-gazette, bring their own selection.
 
 Install this package's manifest skills in both Claude and Codex profiles. Follow
 [codex-worker](skills/codex-worker/SKILL.md) for launch argv, prompt input,

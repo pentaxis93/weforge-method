@@ -44,8 +44,8 @@ integration adds only:
   and binding upstream's model guidance to concrete models
   ([ADR 0007](0007-capability-tiers-separate-work-from-models.md)).
 
-Upstream describes the capability each role needs; the capability catalog binds
-capability to concrete models. A selection rule that contradicts upstream's
+Upstream describes the capability each role needs; each integration's capability
+catalog binds that capability to concrete models. A selection rule that contradicts upstream's
 guidance falls under ADR 0004.
 
 An upstream skill that is already directly invocable needs no WeForge entry

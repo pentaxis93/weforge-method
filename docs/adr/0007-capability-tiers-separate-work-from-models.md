@@ -1,39 +1,55 @@
 # 7. Capability tiers separate work from models
 
-Date: 2026-09-25
+Date: 2026-09-26
 
 ## Status
 
-Accepted; amended by [ADR 0009](0009-the-superpowers-integration-answers-upstream-through-project-instructions.md)
+Accepted
 
 ## Context
 
 Delegated work needs a model suited to it, and suitable models change often: on
-2026-09-24 general and long-running work moved to Claude Opus 5.5 and focused work
-to gpt-6-sol. If methodology text named models, every model change would be a
-methodology change. The shared catalog was extracted from Superpowers routing on
-2026-09-22.
+2026-09-24 two of the models serving Superpowers moved to Claude Opus 5.5 and
+gpt-6-sol. If methodology text named models, every model change would be a
+methodology change.
+
+One catalog shared by every methodology and consumer was rejected. Its tiers
+would describe work in WeForge's terms, and each consumer would translate its own
+vocabulary into them. For Superpowers, whose delegation points ask for a cheap,
+standard or most capable model, that translation took rules of WeForge's own,
+including one sending delegated writing to a prose tier where upstream writes in
+the session. Tiers that no policy selects would remain public API, and
+weforge-gazette's newsroom roles need a vocabulary unlike any methodology's.
+
+Writing models into each project's standing answers was also rejected: one
+installed catalog lets a model change reach every project on a host with one
+edit. The [design](../superpowers/specs/2026-09-26-superpowers-owns-its-catalog-design.md)
+gives the reasoning in full.
 
 ## Decision
 
-The shared catalog `config/agent-types.toml`, installed at
-`~/.config/weforge/agent-types.toml`, defines capability tiers: `mechanical`,
-`focused`, `general`, `advanced` and `long_running`. Each tier is described by
-the kind of work it suits and bound to a harness, a model and optionally a fixed
-effort.
+Each methodology owns a capability catalog at
+`methodologies/<name>/agent-types.toml`, installed at
+`~/.config/weforge/<name>/agent-types.toml`. Its tiers are the methodology's own
+names for the models it asks for. Each tier is bound to a harness, a model and
+optionally a fixed effort. Methodology text names tiers, never models; a model
+change edits only the catalog.
 
-A methodology's selection policy speaks only in tier names. For Superpowers it is
-orchestrate's `routing.toml`, which also holds launch templates. At delegation
-the coordinator chooses a tier by what the work needs, resolves it through the
-catalog and launches with the template.
+The Superpowers integration's tiers are its model levels: `cheap`, `standard`
+and `most_capable`. Its standing answers select the tier named for the level
+Superpowers asks for
+([ADR 0009](0009-the-superpowers-integration-answers-upstream-through-project-instructions.md)).
 
-Tier names are the interface between the two. A model change edits only the
-catalog, and other methodologies and consumers can use the same vocabulary with
-their own policies.
+A methodology's selection policy resolves its tiers and launches each tier's
+harness, model and effort, through the session's own subagent tool when it
+honors all three and otherwise through the harness worker skills
+([ADR 0006](0006-harness-packages-are-separate-from-methodologies.md)).
 
 ## Consequences
 
-Tier names and the catalog format are public API
+Tier names, the catalog format and its installed placement are public API
 ([ADR 0002](0002-release-with-semantic-versioning.md)): renaming or removing a
-tier, or changing the catalog format incompatibly, is a breaking change. A
-missing catalog or unknown tier is reported, never substituted.
+tier, moving the catalog or changing its format incompatibly is a breaking
+change. Adding a methodology adds its catalog. Consumers outside Method, such as
+weforge-gazette, keep their own catalog and selection policy. A missing catalog
+or unknown tier is reported, never substituted.

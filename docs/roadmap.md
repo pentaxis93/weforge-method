@@ -27,9 +27,8 @@ they need a concrete consumer before implementation.
   integration reduced to standing answers in project instructions.
 - A methodology-independent WeForge package: ship, reshape, radicle and
   documentation.
-- A shared capability catalog with tiers that separate work from models, used by
-  the Superpowers standing answers and consumers with their own selection
-  policies.
+- The Superpowers integration's capability catalog, binding upstream's cheap,
+  standard and most capable models to harnesses and models.
 - A Babbie delivery procedure that preserves upstream plugins and places skills
   and the catalog without a controller restart. Delivery of the new package
   layout awaits Babbie's support for the three manifests named in that procedure.

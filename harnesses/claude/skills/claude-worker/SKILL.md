@@ -29,6 +29,12 @@ on stdin, and capture stdout, the stream of JSON events, to
 `OUTPUT_DIR/events.jsonl` in a directory created for this launch. The worker runs
 without permission prompts, like the session that launches it.
 
+A print-mode session ends when its turn ends, and nothing it leaves running
+wakes it again. Open the prompt by telling the worker that it runs in print
+mode, where nothing wakes it once its turn ends, and that before ending its turn
+it waits for, or stops, every process, background task and subagent it started
+and reads its result.
+
 Keep the coordinating session alive until every launched worker exits: wait for
 each process, in bounded stretches if it runs long, and read its result before
 ending the turn. Report any worker that exits without a result.

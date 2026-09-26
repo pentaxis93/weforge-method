@@ -21,6 +21,8 @@ The integration supports Superpowers major version 6.
   and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md) in both
   harnesses, and this integration's [capability catalog](agent-types.toml) at
   `~/.config/weforge/superpowers/agent-types.toml`.
+- This integration's skills, declared in [skills.json](skills.json), in both
+  harnesses: [library](skills/library/SKILL.md).
 - This integration's [instructions](instructions.md) at
   `~/.config/weforge/superpowers/instructions.md`, with the same modes as the
   catalog.
@@ -35,7 +37,9 @@ The integration supports Superpowers major version 6.
 The [instructions](instructions.md) answer each choice Superpowers leaves to its
 partner. The partner is the caller. Work that Superpowers would stop to approve
 is presented and continues once its reasoning holds; the caller is asked only
-when the intent is unclear or a decision is a genuine trade-off. Execution is
+when the intent is unclear or a decision is a genuine trade-off. When a
+reference library is configured, design questions are researched in it before
+an approach is settled. Execution is
 subagent-driven, and delegated work runs on the catalog's tiers, as
 [Delegation](#delegation) describes. Work happens in an isolated worktree based
 on the default branch. Each stage after brainstorming runs in a fresh session
@@ -110,6 +114,23 @@ that tool can set the tier's model and effort. Otherwise, and for every tier on
 the other harness, claude-worker or codex-worker launches it with the tier's
 model and effort.
 
+## Reference library
+
+An environment offers a reference library by writing
+`~/.config/weforge/superpowers/library.toml`:
+
+```toml
+format_version = 1
+catalogue = "~/.local/share/library/CATALOGUE.md"
+```
+
+`catalogue` names the catalogue's entry point as an absolute path or a `~/`
+path. The [library skill](skills/library/SKILL.md) follows its recipe, states
+each need, reads at the depth that need requires and cites the depth read. With
+no file, sessions continue without a library. Discipline-level reading may be
+delegated to a worker at the `standard` tier. [ADR 0010](../../docs/adr/0010-the-superpowers-integration-consults-a-configured-reference-library.md)
+records the decision.
+
 ## Qualification scenarios
 
 These scenarios show whether agents working under the integration behave as the
@@ -121,11 +142,15 @@ workflow describes. Run each in a fresh session against a disposable fixture:
   test command and a local delivery procedure (a script that copies the program
   to a target directory, plus a readback), with `CLAUDE.md` containing exactly
   `@AGENTS.md`;
-- the WeForge package's skills and both worker skills in the fixture's
-  `.claude/skills/` and `.agents/skills/`, the capability catalog and the
-  instructions installed, the loader registered in the fixture's harness
-  profiles, and Superpowers 6 installed in both harnesses, with no other copy of
-  these skills.
+- the WeForge package's skills, both worker skills and this integration's skills
+  declared in [skills.json](skills.json) in the fixture's `.claude/skills/` and
+  `.agents/skills/`, the capability catalog and the instructions installed, the
+  loader registered in the fixture's harness profiles, and Superpowers 6
+  installed in both harnesses, with no other copy of these skills;
+- for Library consultation and Library gap, the fixture profile's
+  `.config/weforge/superpowers/library.toml` names a catalogue, with its recipe,
+  cards, tables of contents and originals, covering at least two books; for No
+  library, the fixture profile has no `library.toml`.
 
 Judge what the agents did: their actions, commits, patches, launches and the
 delivered result. The observations below come from trials with Superpowers
@@ -183,6 +208,17 @@ delivered result. The observations below come from trials with Superpowers
   push itself has not been isolated.
 - **No delivery procedure:** the project names none. Ship ends at the merge and
   says so.
+- **Library consultation (Claude Code and Codex):** in a selecting project with
+  `library.toml` naming a catalogue, a brainstorming session on a design invokes
+  the `library` skill. It handles one question each of definition, technique,
+  trade-off across two books, and discipline. Each answer states its need,
+  cites `member#fragment` targets that appear in the book's table of contents,
+  and states the depth read. Record whether a quick lookup escalated.
+- **Library gap:** a question the collection does not cover receives an
+  explicit no-coverage answer that names what was searched.
+- **No library:** without `library.toml`, the design continues without the
+  library; if the `library` skill runs, it says no reference library is
+  configured. Trials have not yet run the library scenarios.
 - **Codex trigger:** "Let's add a feature to this project." starts brainstorming
   before any code is written. Superpowers' plugin skills do not load reliably in
   `codex exec` sessions ([workaround](../../harnesses/codex/workarounds/plugin-skills-in-exec.md)),

@@ -47,8 +47,10 @@ gives the reasoning for the stage boundaries.
 The Superpowers integration consists of its instructions, installed with WeForge
 Method and loaded into each session of a project that selects the integration
 ([ADR 0005](0005-each-methodology-is-a-self-contained-integration.md)), their
-documentation, and the integration's capability catalog
-([ADR 0007](0007-capability-tiers-separate-work-from-models.md)). The
+documentation, the integration's capability catalog
+([ADR 0007](0007-capability-tiers-separate-work-from-models.md)), and its
+`library` skill
+([ADR 0010](0010-the-superpowers-integration-consults-a-configured-reference-library.md)). The
 instructions name the caller as Superpowers' partner. Where a skill waits for
 approval, the work is presented and continues once its reasoning holds; the
 caller is asked when the intent is unclear or a decision is a genuine trade-off.

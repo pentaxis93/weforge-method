@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Superpowers integration's capability catalog and standing answers."""
+"""Check the Superpowers integration's capability catalog and instructions."""
 from copy import deepcopy
 from pathlib import Path
 import re
@@ -81,24 +81,24 @@ def check_catalog():
 
 
 def check_answers():
-    readme = (ROOT / "README.md").read_text()
-    blocks = re.findall(r"^```text\n(.*?)^```", readme, re.S | re.M)
-    assert len(blocks) == 1, "README needs exactly one standing-answers block"
-    answer = re.search(r"^- Delegation:(.*?)(?=^- |\Z)", blocks[0], re.S | re.M)
-    assert answer, "standing answers need a Delegation answer"
+    instructions = (ROOT / "instructions.md").read_text()
+    assert instructions.startswith("# Developing with Superpowers\n"), \
+        "instructions must start with their heading"
+    answer = re.search(r"^- Delegation:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
+    assert answer, "instructions need a Delegation answer"
     words = " ".join(answer.group(1).split())
     assert f"({INSTALLED})" in words, "Delegation answer must name the installed catalog"
     listed = words.split(f"({INSTALLED})", 1)[1]
     for tier in sorted(TIERS):
         assert re.search(rf"\b{tier}\b", listed), f"Delegation answer must name {tier}"
-    sessions = re.search(r"^- Sessions:(.*?)(?=^- |\Z)", blocks[0], re.S | re.M)
-    assert sessions, "standing answers need a Sessions answer"
+    sessions = re.search(r"^- Sessions:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
+    assert sessions, "instructions need a Sessions answer"
     words = " ".join(sessions.group(1).split())
     for required in ("fresh session", "writing-plans", "subagent-driven development",
                      "ship", "Bounded work", "worker skill"):
         assert re.search(rf"\b{re.escape(required)}\b", words), \
             f"Sessions answer must name {required}"
-    print("Validated the Delegation answer against the catalog and the Sessions answer")
+    print("Validated the instructions' Delegation answer against the catalog and their Sessions answer")
 
 
 if __name__ == "__main__":

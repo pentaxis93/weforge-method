@@ -21,7 +21,7 @@ including one sending delegated writing to a prose tier where upstream writes in
 the session. Tiers that no policy selects would remain public API, and
 weforge-gazette's newsroom roles need a vocabulary unlike any methodology's.
 
-Writing models into each project's standing answers was also rejected: one
+Writing models into the integration's instructions was also rejected: one
 installed catalog lets a model change reach every project on a host with one
 edit. The [design](../superpowers/specs/2026-09-26-superpowers-owns-its-catalog-design.md)
 gives the reasoning in full.
@@ -36,7 +36,7 @@ optionally a fixed effort. Methodology text names tiers, never models; a model
 change edits only the catalog.
 
 The Superpowers integration's tiers are its model levels: `cheap`, `standard`
-and `most_capable`. Its standing answers select the tier named for the level
+and `most_capable`. Its instructions select the tier named for the level
 Superpowers asks for
 ([ADR 0009](0009-the-superpowers-integration-answers-upstream-through-project-instructions.md)).
 

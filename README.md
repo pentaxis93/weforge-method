@@ -13,8 +13,9 @@ distribution is put together.
 
 ## Working with Superpowers
 
-A project selects the integration by adding its standing answers to the
-project's instructions. Work then runs in two stages:
+A project selects the integration by committing `.weforge/method.toml`, and
+WeForge Method's loader brings the integration's instructions into each session.
+Work then runs in two stages:
 
 1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) starts
    Superpowers' own sequence: design, spec, plan and subagent-driven execution,
@@ -25,16 +26,17 @@ project's instructions. Work then runs in two stages:
    and delivers it.
 
 The [integration guide](methodologies/superpowers/README.md) explains the
-standing answers and each stage.
+integration's instructions and each stage.
 
 ## Packages
 
 | Package | Contents |
 |---|---|
-| [Superpowers integration](methodologies/superpowers/README.md) | Standing answers to Superpowers' choice points and its capability catalog |
+| [Superpowers integration](methodologies/superpowers/README.md) | Instructions answering Superpowers' choice points, and its capability catalog |
 | [WeForge package](weforge/README.md) | `ship`, `reshape`, `radicle`, `documentation` |
 | [Codex harness](harnesses/codex/README.md) | `codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
 | [Claude harness](harnesses/claude/README.md) | `claude-worker`: launching and observing Claude Code workers |
+| [Instructions loader](loader/README.md) | `load-instructions`: loads the instructions of the methodology a project selects in `.weforge/method.toml` at session start |
 
 A methodology's capability catalog binds the models it asks for to harnesses,
 models and efforts; the Superpowers integration's is

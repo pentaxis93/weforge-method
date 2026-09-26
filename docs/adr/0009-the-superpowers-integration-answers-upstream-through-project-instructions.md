@@ -27,6 +27,11 @@ stages ([ADR 0003](0003-weforge-method-is-a-methodology-distribution.md),
 [design](../superpowers/specs/2026-09-25-upstream-conformance-design.md) gives
 the reasoning in full.
 
+Answers copied into each project's instructions drift from the installed skills
+that expect them. The
+[instructions design](../superpowers/specs/2026-09-26-methodology-instructions-design.md)
+gives the reasoning for installing them as a file that each session loads.
+
 Superpowers' stages each leave an artifact written to be read without their
 conversation: brainstorming a spec, writing-plans a plan for an engineer with
 no context, and subagent-driven development a ledger that outlives its
@@ -39,15 +44,17 @@ gives the reasoning for the stage boundaries.
 
 ## Decision
 
-The Superpowers integration consists of standing answers that each selecting
-project keeps in its instructions, their documentation, and the integration's
-capability catalog ([ADR 0007](0007-capability-tiers-separate-work-from-models.md)).
-The answers name the caller as Superpowers' partner. Where a skill waits for
+The Superpowers integration consists of its instructions, installed with WeForge
+Method and loaded into each session of a project that selects the integration
+([ADR 0005](0005-each-methodology-is-a-self-contained-integration.md)), their
+documentation, and the integration's capability catalog
+([ADR 0007](0007-capability-tiers-separate-work-from-models.md)). The
+instructions name the caller as Superpowers' partner. Where a skill waits for
 approval, the work is presented and continues once its reasoning holds; the
 caller is asked when the intent is unclear or a decision is a genuine trade-off.
 
-The answers choose subagent-driven execution and finish by opening a patch, which
-the WeForge package's ship carries through merge and delivery
+The instructions choose subagent-driven execution and finish by opening a patch,
+which the WeForge package's ship carries through merge and delivery
 ([ADR 0008](0008-weforge-practices-form-a-methodology-independent-package.md)).
 
 The session where brainstorming runs stays with the caller and supervises the
@@ -60,19 +67,19 @@ covered. Ship reviews a change unless its own Radicle identity or a repository
 delegate has accepted the same change and none of them has rejected it, and it
 records its own review.
 
-The answers are the integration's selection policy. Where Superpowers asks for a
-cheap, standard or most capable model, they use the catalog's tier of that name,
-whichever harness it runs on. They launch it through the session's own subagent
-tool when that tool runs the tier's harness and can set its model and effort, and
-otherwise pass the model and effort to the harness worker skill
+The instructions are the integration's selection policy. Where Superpowers asks
+for a cheap, standard or most capable model, they use the catalog's tier of
+that name, whichever harness it runs on. They launch it through the session's
+own subagent tool when that tool runs the tier's harness and can set its model
+and effort. Otherwise they pass the model and effort to the harness worker skill
 ([ADR 0006](0006-harness-packages-are-separate-from-methodologies.md)).
 
 ## Consequences
 
 Superpowers runs as its maintainers wrote it. When a new version changes its
-choice points, the standing answers change with it and reach projects through
-their instructions. Model bindings change in the catalog, and launch details in
-the worker skills.
+choice points, the instructions change with it and reach every selecting project
+when WeForge Method is installed. Model bindings change in the catalog, and
+launch details in the worker skills.
 
 Each stage works in an empty context, and its artifact is the whole of what the
 next stage receives. A stage's question reaches the caller through the

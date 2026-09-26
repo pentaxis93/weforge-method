@@ -146,8 +146,35 @@ def check_loader():
           f"{7 + len(fallbacks) + len(invalid) + unreadable_count} situations")
 
 
+CLAUDE_CODE_CHARACTERS = 10_000
+CODEX_TOKENS = 2_500
+CODEX_BYTES_PER_TOKEN = 4
+
+
+def check_fit():
+    """Each methodology's instructions, with their header, fit both harnesses' limits."""
+    sources = sorted((ROOT.parent / "methodologies").glob("*/instructions.md"))
+    assert sources, "no methodology instructions found"
+    for source in sources:
+        methodology = source.parent.name
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary).resolve()
+            installed = base / "home/.config/weforge" / methodology
+            installed.mkdir(parents=True)
+            (installed / "instructions.md").write_bytes(source.read_bytes())
+            select(base / "project", f'methodology = "{methodology}"\n')
+            text = context(run(base / "home", base, hook(base / "project")))
+            tokens = -(-len(text.encode()) // CODEX_BYTES_PER_TOKEN)
+            assert len(text) <= CLAUDE_CODE_CHARACTERS, \
+                f"{source}: {len(text)} characters exceed Claude Code's hook context limit"
+            assert tokens <= CODEX_TOKENS, \
+                f"{source}: about {tokens} tokens exceed Codex's default additionalContextLimit"
+            print(f"{methodology} instructions fit: {len(text)} characters, about {tokens} Codex tokens")
+
+
 def main():
     check_loader()
+    check_fit()
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ projects, and one that any documentation work can use
 | `documentation` | `/documentation [assess\|improve] [target]` | `$documentation [assess\|improve] [target]` | Write, improve or assess documentation |
 
 Ship reviews with whatever practice the project's instructions name. For
-Superpowers projects, the [integration's standing answers](../methodologies/superpowers/README.md)
+Superpowers projects, the [integration's instructions](../methodologies/superpowers/instructions.md)
 name Superpowers' own code-review skills.
 
 ## Install

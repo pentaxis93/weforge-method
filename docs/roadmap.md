@@ -12,14 +12,16 @@ delivery.
   each option with its trade-offs, and the recommended option with its reason.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
   describes, with its public API declared.
-- **Harness compatibility:** keeping the worker skills and the standing answers
-  current as Claude Code, Codex and Superpowers change.
+- **Harness compatibility:** keeping the worker skills, the integration's
+  instructions and the loader's registration current as Claude Code, Codex and
+  Superpowers change.
 - **Further methodologies:** new integrations join when a WeForge project calls
   for one.
 
 ## Current capabilities
 
-- The Superpowers integration: standing answers that let Superpowers run from
+- The Superpowers integration: instructions, loaded into every session of a
+  project that selects the integration, that let Superpowers run from
   brainstorming to an open patch in WeForge projects, each stage after
   brainstorming in a fresh session supervised by the caller's session.
 - The WeForge package: ship, reshape, radicle and documentation.

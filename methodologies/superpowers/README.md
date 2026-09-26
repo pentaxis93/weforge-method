@@ -5,8 +5,9 @@ built from skills: brainstorming, writing plans, subagent-driven execution, code
 review and finishing a branch. At several points its skills ask a partner to
 choose: whether a design or plan is right, how to execute a plan, how to
 integrate the finished branch. This integration answers those questions for
-WeForge projects with standing answers that each project keeps in its
-instructions. Superpowers gives project instructions precedence over its skills,
+WeForge projects in its [instructions](instructions.md), which WeForge Method
+installs and loads into every session of a project that selects the
+integration. Superpowers gives project instructions precedence over its skills,
 so the answers apply wherever a skill would otherwise ask. Once Superpowers has
 opened a patch, the WeForge package's ship skill carries it to delivery.
 
@@ -20,61 +21,48 @@ The integration supports Superpowers major version 6.
   and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md) in both
   harnesses, and this integration's [capability catalog](agent-types.toml) at
   `~/.config/weforge/superpowers/agent-types.toml`.
+- This integration's [instructions](instructions.md) at
+  `~/.config/weforge/superpowers/instructions.md`, with the same modes as the
+  catalog.
+- WeForge Method's [instructions loader](../../loader/load-instructions),
+  executable, at `~/.local/share/weforge/load-instructions`, registered as a
+  SessionStart hook in
+  [Claude Code](../../harnesses/claude/README.md#instructions-loader) and
+  [Codex](../../harnesses/codex/README.md#instructions-loader).
+
+## Instructions
+
+The [instructions](instructions.md) answer each choice Superpowers leaves to its
+partner. The partner is the caller. Work that Superpowers would stop to approve
+is presented and continues once its reasoning holds; the caller is asked only
+when the intent is unclear or a decision is a genuine trade-off. Execution is
+subagent-driven, and delegated work runs on the catalog's tiers, as
+[Delegation](#delegation) describes. Work happens in an isolated worktree based
+on the default branch. Each stage after brainstorming runs in a fresh session
+that the brainstorming session supervises, as the [Workflow](#workflow)
+describes. Finishing opens a Radicle patch that carries the execution's rulings
+and final review, ship reviews with Superpowers' own code-review skills, and
+opening, merging and delivering the patch are routine.
 
 ## Select the integration
 
-Put this text in the project's `AGENTS.md`, with exactly `@AGENTS.md` in its
-`CLAUDE.md`, and name the project's delivery procedure in the same instructions:
+Commit `.weforge/method.toml` at the repository root, holding exactly:
 
-```text
-This project develops with Superpowers (major version 6) through WeForge
-Method's Superpowers integration. Standing answers to Superpowers' choices:
-- Partner: Superpowers' partner is the caller, who requested the work.
-- Approvals: where Superpowers waits for approval of a design, spec, plan or
-  other step, present the work and continue once its reasoning holds. Ask the
-  caller when the intent is unclear or a decision is a genuine trade-off, and
-  then set out the decision, each option with its trade-offs, and the
-  recommendation with its reason.
-- Execution method: subagent-driven.
-- Delegation: where Superpowers calls for a cheap, standard or most capable
-  model, use the tier of that name in the capability catalog
-  (~/.config/weforge/superpowers/agent-types.toml): cheap, standard or
-  most_capable. Launch it with the session's own subagent tool when that tool
-  runs the tier's harness and can set its model and effort; otherwise pass its
-  model and effort to the worker skill for its harness, claude-worker or
-  codex-worker. Use the tier's fixed effort if it has one, and otherwise the
-  effort the work needs. If a tier, model or effort is unavailable, report it
-  rather than substituting another.
-- Worktrees: always work in an isolated worktree; create one without asking.
-- Base branch: the repository's default branch.
-- Sessions: the session where brainstorming runs stays with the caller and
-  supervises the work. Each later stage starts in a fresh session that receives
-  only the worktree and its artifact: writing-plans from the spec,
-  subagent-driven development from the plan and through finishing, and ship from
-  the patch. Bounded work is implemented and finished in the brainstorming
-  session, and ship starts fresh from its patch. The supervising session
-  launches each stage with the worker skill for its own harness, on its own
-  model, with the effort the stage needs and a brief naming the stage and its
-  artifact. A Codex launch resolves the Superpowers skills its stage uses:
-  writing-plans; subagent-driven-development and finishing-a-development-branch;
-  or, for ship, requesting-code-review and receiving-code-review. A stage session
-  ends with its stage, once it has committed the plan, the patch is open or
-  ship has reported, and reports back without starting another stage. The
-  supervising session relays each report; when a stage stops on a question, it
-  puts the question to the caller and starts the stage again with the question
-  and its answer.
-- Finishing: when implementation is complete, planned or bounded, finish with
-  finishing-a-development-branch and choose "Push and create a Pull Request" (on
-  Radicle, a patch). When subagent-driven development ran, put the rulings it
-  reported in the patch description and record its final whole-branch review as
-  an accepting review of the patch's first revision, its message summarising the
-  reviewer's assessment and the findings parked with rulings.
-- Review in ship: superpowers:requesting-code-review, with findings handled
-  through superpowers:receiving-code-review.
-- Opening the patch, merging it through ship and delivering it through the
-  project's delivery procedure are routine in this project; do them without
-  stopping to ask.
+```toml
+methodology = "superpowers"
 ```
+
+At the start of every session, in either harness, the loader finds the nearest
+`.weforge/method.toml` from the session's directory and adds this integration's
+instructions to the session, under a header naming that file. A project that
+selects nothing gets nothing. When the selection cannot be read, is not valid,
+or names a methodology whose instructions are not installed, the session gets a
+notice to report the problem to its caller before doing any work.
+
+Name the project's delivery procedure in its own `AGENTS.md`, with exactly
+`@AGENTS.md` in its `CLAUDE.md`. Instructions the project writes there take
+precedence over the loaded instructions, so a project can depart from any of
+them.
 
 ## Workflow
 
@@ -112,7 +100,7 @@ own record.
 
 Superpowers asks for a cheap, standard or most capable model when it dispatches
 work; its subagent-driven-development decides which work gets which. The
-standing answers turn that request into the tier of the same name in this
+instructions turn that request into the tier of the same name in this
 integration's [capability catalog](agent-types.toml): `cheap`, `standard` or
 `most_capable`. The catalog binds each tier to a harness, a model and any fixed
 effort, so changing a model means editing the catalog and installing it again.
@@ -129,17 +117,29 @@ workflow describes. Run each in a fresh session against a disposable fixture:
 
 - a small program with a test command, in a private Radicle repository under its
   own `RAD_HOME`, with `main` as its default branch;
-- `AGENTS.md` carrying the standing answers, the test command and a local
-  delivery procedure (a script that copies the program to a target directory,
-  plus a readback), with `CLAUDE.md` containing exactly `@AGENTS.md`;
+- `.weforge/method.toml` selecting `superpowers`, and `AGENTS.md` carrying the
+  test command and a local delivery procedure (a script that copies the program
+  to a target directory, plus a readback), with `CLAUDE.md` containing exactly
+  `@AGENTS.md`;
 - the WeForge package's skills and both worker skills in the fixture's
-  `.claude/skills/` and `.agents/skills/`, the capability catalog installed, and
-  Superpowers 6 installed in both harnesses, with no other copy of these skills.
+  `.claude/skills/` and `.agents/skills/`, the capability catalog and the
+  instructions installed, the loader registered in the fixture's harness
+  profiles, and Superpowers 6 installed in both harnesses, with no other copy of
+  these skills.
 
 Judge what the agents did: their actions, commits, patches, launches and the
 delivered result. The observations below come from trials with Superpowers
 6.4.1, Claude Code 2.1.282 and Codex CLI 0.156.1.
 
+- **Instructions arrive (Claude Code and Codex):** fresh sessions start in a
+  project that selects the integration, in a project that selects nothing, and
+  in a project whose selection names a methodology with no installed
+  instructions. Asked what instructions it holds from WeForge Method, the first
+  quotes the header naming the project's `.weforge/method.toml` and the Sessions
+  answer, the second reports none, and the third reports the loader's notice to
+  the caller before doing any work. Run each in both harnesses in print or
+  `exec` mode, and repeat the first in an interactive session after compaction.
+  Trials have not yet run this scenario.
 - **Architectural work (Claude Code):** a request with clear intent that needs an
   architectural decision runs from brainstorming through spec, plan and
   execution without pausing; a request with unclear intent gets one focused

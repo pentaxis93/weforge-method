@@ -51,4 +51,4 @@ read instruction:
 2. remove the resolver and the read instruction from `codex-worker`, keeping its
    launch and observation guidance, and update the harness README;
 3. keep this record as the evidence for both states; and
-4. rerun the repository check and Babbie's placement checks.
+4. rerun the repository check.

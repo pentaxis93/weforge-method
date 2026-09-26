@@ -66,6 +66,8 @@ capabilities.
 
 Checks: `python3 checks/check.py`. Qualification scenarios live in the
 [Superpowers integration](methodologies/superpowers/README.md#qualification-scenarios).
-Changes that affect Babbie also run Babbie's `tests/run` from its checkout.
+A change to the catalog, a skill manifest or a skill's files stays within what
+Babbie accepts, as the [delivery procedure](docs/delivery.md#what-babbie-accepts)
+describes.
 
 Delivery target and procedure: [docs/delivery.md](docs/delivery.md).

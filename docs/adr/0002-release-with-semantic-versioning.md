@@ -9,9 +9,9 @@ Proposed
 ## Context
 
 A consumer needs to know which revisions it can take without re-examining
-compatibility. WeForge Method has revisions but no versions: Babbie consumes the
-repository as a Git submodule, so each change reaches Babbie as a new pinned
-revision followed by full delivery verification.
+compatibility. WeForge Method has revisions but no versions: Babbie takes each
+merge to `main`, and nothing tells it whether a merge is compatible with what it
+installed before.
 
 Semantic Versioning is the open-source convention for stating compatibility, and
 it requires a project to declare its public API. Radicle can make tags canonical
@@ -51,5 +51,5 @@ new minor deliberately. From 1.0.0, consumers follow a major version.
 Consumers follow a version line rather than individual revisions. Before
 `v0.1.0` the public API receives an enumerated declaration, `CHANGELOG.md` and
 the canonical-tag rule are added, and the delivery procedure moves to following
-`0.MINOR`; until then, delivery pins a revision. A change to the public API
-states its compatibility in the changelog.
+`0.MINOR`; until then, Babbie takes each merge to `main`. A change to the public
+API states its compatibility in the changelog.

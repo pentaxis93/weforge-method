@@ -1,59 +1,96 @@
 # Delivering WeForge Method to Babbie
 
 WeForge Method is delivered to Babbie's Claude Code and Codex controller
-profiles. Babbie Ops pins a merged revision through its `vendor/weforge-method`
-submodule. The revision contains the skills declared by
-`weforge/skills.json`, `harnesses/codex/skills.json` and
-`harnesses/claude/skills.json`, and the Superpowers integration's capability
-catalog `methodologies/superpowers/agent-types.toml`.
+profiles. Babbie follows this repository's `main`, so a merge here reaches it
+without a change in Babbie, within the limits below. Babbie Ops names the
+repository in its `recipes/orca/sources.json`, and its `p93-orca host refresh`
+places whatever `main` holds. A user timer, `p93-refresh.timer`, runs the
+refresh hourly, so a merge reaches the controller within the hour on its own.
+Delivery runs the refresh at once and verifies what it placed.
 
-Babbie's installer places the catalog once, in the controller profile at
-`.config/weforge/superpowers/agent-types.toml`, and deletes the earlier shared
-catalog `.config/weforge/agent-types.toml`. It then places the declared skills in
-both harness profiles, removing any skill the revision no longer declares. The
-catalog's host path is
-`/var/mnt/stores/orca/controller-profile/.config/weforge/superpowers/agent-types.toml`,
+The refresh fetches `main` from the host's Radicle node storage,
+`~/.radicle/storage/z2LuffJQq988nTwt4xePkdaD8kpYE`, into a clone under
+`/var/mnt/stores/orca/sources/weforge-method`. From that clone it places the
+Superpowers integration's capability catalog,
+`methodologies/superpowers/agent-types.toml`, then the skills declared by
+`weforge/skills.json`, `harnesses/codex/skills.json` and
+`harnesses/claude/skills.json` in both harness profiles. The catalog's host
+path is `/var/mnt/stores/orca/controller-profile/.config/weforge/superpowers/agent-types.toml`,
 which Orca sees as `/var/lib/orca/.config/weforge/superpowers/agent-types.toml`;
 both harnesses expand `~/.config/weforge/superpowers/agent-types.toml` to that
 file. Other files in `.config/weforge/`, such as `routing.json`, belong to other
-tools and stay as they are.
+tools and stay as they are. The controller keeps running throughout, since its
+home is the profile mount.
+
+## What Babbie accepts
+
+Babbie validates a Method revision before placing any of it: the three
+manifests and the skills they declare, with their names, frontmatter and
+regular tracked files; the catalog's version 1, its exact fields, harnesses
+`claude` and `codex`, efforts `low`, `medium`, `high` and `xhigh`, and safe tier
+and model names; and every source and destination path. A revision it rejects
+leaves the profile exactly at the last revision it accepted, and the refresh
+reports the error. A Method change that Babbie's validator would reject, such as
+adding an effort level or a catalog field, therefore needs the matching Babbie
+change merged first and present in the host checkout the refresh runs from.
+Request it through a Radicle issue in Babbie Ops,
+`rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd`, as the radicle skill describes.
+
+Babbie deletes only the Method state it names as retired. The retired skill
+names are `RETIRED_SKILLS` in its `recipes/orca/p93_orca/placement.py`, and a
+manifest that declares one of them is rejected, so a new skill cannot reuse a
+retired name without a Babbie change. A skill this repository stops declaring
+stays installed in both profiles until Babbie adds its name there, so retiring
+a skill needs the same kind of request.
 
 ## Procedure
 
-Delivery follows the merge, as ship's final step, and leaves the controller
-running throughout. Babbie's `recipes/orca/README.md`, `AGENTS.md` and
-`recipes/orca/SSH.md` describe host access, profile paths, the fields of
-`host method` output and operational limits.
+Delivery follows the merge, as ship's final step. Babbie's
+`recipes/orca/README.md` and `recipes/orca/SSH.md` describe host access, the
+refresh and its output, and operational limits. The commands below run from
+inside the controller and reach the host through `ssh babbie-host`; Babbie's
+commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
 
-1. Confirm that the integrated Babbie revision places the three manifests and
-   that its `vendor/weforge-method` gitlink pins the merged Method revision, with
-   the submodule checkout clean at that pin. Run `python3 checks/check.py` in the
-   merged Method revision and `tests/run` in the Babbie checkout.
+1. Run `python3 checks/check.py` in the merged revision. Confirm that the
+   host's node storage holds the merged commit as `main`:
+
+       ssh babbie-host 'git --git-dir ~/.radicle/storage/z2LuffJQq988nTwt4xePkdaD8kpYE rev-parse refs/heads/main'
+
+   Confirm that the host checkout is clean and at Babbie's `main`, since the
+   refresh runs Babbie's validator and placement from it. The first command
+   prints nothing, and the other two print the same commit:
+
+       ssh babbie-host 'cd /var/home/core/src/pentaxis93-babbie-ops && git status --porcelain && git rev-parse HEAD && git --git-dir ~/.radicle/storage/z3JziWtUUNHnQpkWwN7dzXu8aeofd rev-parse refs/heads/main'
+
 2. Record the state that placement must leave unchanged: unrelated skills and
    upstream plugin files in both harness profiles, and the controller's identity
    (the running image ID and start time from `podman inspect orca-controller` on
-   the host, and the installed unit bytes).
-3. From the Babbie checkout, run `recipes/orca/p93-orca host method --json`
-   through the documented host access path and keep the JSON it prints,
-   including the catalog path, SHA-256, format version and changed status. It
-   places the catalog, then the skills; running it again completes anything an
-   interruption left.
+   the host).
+3. Run the refresh and keep the JSON it prints:
+
+       ssh babbie-host 'cd /var/home/core/src/pentaxis93-babbie-ops && recipes/orca/p93-orca host refresh --json'
+
+   Its `sources["weforge-method"]` entry must report the merged commit as
+   `revision` and no `error`. It may report `changed: false` if the timer has
+   already placed the merge. An error in another source fails the command
+   without affecting the Method; report it with the delivery.
 4. Compare every declared skill file and its mode in both profiles with the
-   pinned source, and confirm that no undeclared WeForge skill remains. Compare
-   the catalog's bytes and SHA-256 with the pinned
-   `methodologies/superpowers/agent-types.toml`, check its mode 0644 and the
+   merged revision. Compare the catalog's bytes and SHA-256 with its
+   `methodologies/superpowers/agent-types.toml`, and check its mode 0644 and the
    0700 mode of its `weforge` and `weforge/superpowers` directories, and confirm
-   that `.config/weforge/agent-types.toml` is gone. Confirm that `routing.json`
-   is unchanged.
-5. Run `host method --json` again and expect `changed: false`. Compare the state
-   recorded in step 2: unrelated and upstream files and the controller's identity
-   are unchanged. A restarted or reactivated controller means the delivery
-   failed.
+   that `routing.json` is unchanged. Each skill the merge stopped declaring is
+   gone, or a Babbie issue requests its retirement.
+5. Run the refresh again and expect `changed: false` for
+   `weforge-method`. Compare the state recorded in step 2: unrelated and upstream
+   files and the controller's identity are unchanged. A restarted controller
+   means the delivery failed.
 6. Start fresh Claude Code and Codex sessions in a project that selects the
    integration, since running sessions keep the skills they loaded. In each,
    confirm that the declared skills are discovered, then run the integration's
    [qualification scenarios](../methodologies/superpowers/README.md#qualification-scenarios).
 
-Delivery is complete when every readback and qualification step succeeds. If a
-step fails, inspect what the earlier steps changed on the target before running
-anything again.
+Delivery is complete when every readback and qualification step succeeds. If
+the refresh rejects the revision, the profile still holds the last accepted one:
+fix the Method, or request the Babbie change it needs, and deliver again. For any
+other failure, inspect what the earlier steps changed on the target before
+running anything again.

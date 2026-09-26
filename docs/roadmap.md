@@ -12,9 +12,6 @@ delivery.
   each option with its trade-offs, and the recommended option with its reason.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
   describes, with its public API declared.
-- **Babbie adoption:** Babbie places the WeForge and harness packages and the
-  Superpowers catalog, so the current layout reaches its Claude Code and Codex
-  profiles.
 - **Harness compatibility:** keeping the worker skills and the standing answers
   current as Claude Code, Codex and Superpowers change.
 - **Further methodologies:** new integrations join when a WeForge project calls
@@ -30,8 +27,9 @@ delivery.
   standard and most capable models to harnesses and models.
 - Worker skills that launch and observe Claude Code and Codex workers, including
   reading Codex plugin skills by path.
-- A Babbie delivery procedure that places skills in both profiles and the
-  catalog in the controller home while the controller keeps running.
+- A Babbie delivery procedure: Babbie follows this repository's `main` and
+  places skills in both profiles and the catalog in the controller home while
+  the controller keeps running.
 - Architecture decisions that explain how the distribution is built.
 
 The [integration guide](../methodologies/superpowers/README.md) explains how work

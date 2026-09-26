@@ -19,11 +19,20 @@ PACKAGE_CHECKS = (
 )
 
 
+def documents():
+    """Markdown files git tracks or would track, skipping what it ignores."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+         "--deduplicate", "--", "*.md"],
+        cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return sorted(Path(name) for name in listed.split("\0") if name)
+
+
 def check_links():
     count = 0
-    for path in sorted(ROOT.rglob("*.md")):
-        relative = path.relative_to(ROOT)
-        if {".git", ".superpowers"} & set(relative.parts) or \
+    for relative in documents():
+        path = ROOT / relative
+        if not path.exists() or \
                 any(relative.is_relative_to(s) for s in SKIPPED):
             continue
         for target in LINK.findall(CODE.sub("", FENCE.sub("", path.read_text()))):

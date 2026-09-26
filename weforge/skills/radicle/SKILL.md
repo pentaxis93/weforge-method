@@ -26,10 +26,14 @@ not already carry the same content.
 ## Open a patch
 
 `BASE` and `HEAD` are full commit IDs and `PATCH` is the full patch ID. Pass
-messages from safely quoted variables or files. Open a patch through the magic ref:
+messages from safely quoted variables. Git refuses a push option that contains a
+newline, so a message goes as one `patch.message` option per paragraph, each on
+a single line: the first is the title and each further one a paragraph of the
+description. Open a patch through the magic ref:
 
 ```sh
-git push -o no-sync -o "patch.base=$BASE" -o "patch.message=$MESSAGE" \
+git push -o no-sync -o "patch.base=$BASE" \
+  -o "patch.message=$TITLE" -o "patch.message=$PARAGRAPH" \
   rad "$HEAD:refs/patches"
 ```
 
@@ -39,11 +43,12 @@ current branch with it.
 ## Update a patch
 
 Publish a new revision of the same patch through its explicit ref. When the
-history was rewritten, lease the update on the head the patch had:
+history was rewritten, lease the update on the head the patch had. The revision
+message goes as one `patch.message` option per paragraph, as when opening:
 
 ```sh
 git push -o no-sync --force-with-lease="refs/heads/patches/$PATCH:$OLD_HEAD" \
-  -o "patch.message=$MESSAGE" rad "$HEAD:refs/heads/patches/$PATCH"
+  -o "patch.message=$PARAGRAPH" rad "$HEAD:refs/heads/patches/$PATCH"
 ```
 
 A fast-forward update needs no lease. `rad patch edit` changes the title and

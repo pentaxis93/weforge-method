@@ -12,15 +12,29 @@ The refresh fetches `main` from the host's Radicle node storage,
 `~/.radicle/storage/z2LuffJQq988nTwt4xePkdaD8kpYE`, into a clone under
 `/var/mnt/stores/orca/sources/weforge-method`. From that clone it places the
 Superpowers integration's capability catalog,
-`methodologies/superpowers/agent-types.toml`, then the skills declared by
+`methodologies/superpowers/agent-types.toml`, its instructions,
+`methodologies/superpowers/instructions.md`, and the
+[instructions loader](../loader/load-instructions), then the skills declared by
 `weforge/skills.json`, `harnesses/codex/skills.json` and
-`harnesses/claude/skills.json` in both harness profiles. The catalog's host
-path is `/var/mnt/stores/orca/controller-profile/.config/weforge/superpowers/agent-types.toml`,
+`harnesses/claude/skills.json` in both harness profiles. The catalog and
+instructions are mode 0644 in 0700 directories; the loader is mode 0755 in a
+0700 directory. The catalog's host path is
+`/var/mnt/stores/orca/controller-profile/.config/weforge/superpowers/agent-types.toml`,
 which Orca sees as `/var/lib/orca/.config/weforge/superpowers/agent-types.toml`;
 both harnesses expand `~/.config/weforge/superpowers/agent-types.toml` to that
-file. Other files in `.config/weforge/`, such as `routing.json`, belong to other
-tools and stay as they are. The controller keeps running throughout, since its
-home is the profile mount.
+file. The instructions are beside the catalog in
+`.config/weforge/superpowers/instructions.md`. The loader is at
+`.local/share/weforge/load-instructions` in the controller profile. The profile
+is `/var/mnt/stores/orca/controller-profile` on the host and `/var/lib/orca`
+inside the controller, so the hook command is
+`/var/lib/orca/.local/share/weforge/load-instructions`. Babbie registers that
+command as a SessionStart hook in `.claude/settings.json` and
+`.codex/hooks.json`, with the Codex trust entry in `.codex/config.toml`, as the
+[Claude](../harnesses/claude/README.md#instructions-loader) and
+[Codex](../harnesses/codex/README.md#instructions-loader) harness packages
+describe. Other files in `.config/weforge/`, such as `routing.json`, belong to
+other tools and stay as they are. The controller keeps running throughout,
+since its home is the profile mount.
 
 ## What Babbie accepts
 
@@ -43,6 +57,16 @@ retired name without a Babbie change. A skill this repository stops declaring
 stays installed in both profiles until Babbie adds its name there, so retiring
 a skill needs the same kind of request.
 
+## Prerequisite
+
+Babbie issue `ac622c448a04fdc7dc2b7bb3af342c64c19c3b8b` in
+`rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd` asks Babbie to place the instructions
+and loader and to register the hook. Check whether it is solved:
+
+    rad issue show ac622c448a04fdc7dc2b7bb3af342c64c19c3b8b --repo rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd
+
+Until it is, delivery cannot run, and ship ends at the merge and says so.
+
 ## Procedure
 
 Delivery follows the merge, as ship's final step. Babbie's
@@ -51,8 +75,9 @@ refresh and its output, and operational limits. The commands below run from
 inside the controller and reach the host through `ssh babbie-host`; Babbie's
 commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
 
-1. Run `python3 checks/check.py` in the merged revision. Confirm that the
-   host's node storage holds the merged commit as `main`:
+1. Confirm that the prerequisite is solved. Run `python3 checks/check.py` in
+   the merged revision. Confirm that the host's node storage holds the merged
+   commit as `main`:
 
        ssh babbie-host 'git --git-dir ~/.radicle/storage/z2LuffJQq988nTwt4xePkdaD8kpYE rev-parse refs/heads/main'
 
@@ -62,17 +87,28 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
 
        ssh babbie-host 'cd /var/home/core/src/pentaxis93-babbie-ops && git status --porcelain && git rev-parse HEAD && git --git-dir ~/.radicle/storage/z3JziWtUUNHnQpkWwN7dzXu8aeofd rev-parse refs/heads/main'
 
-2. Record the state that placement must leave unchanged. Inside the controller
-   the profile is the home directory, so this command lists the type, mode, path
-   and symlink target of everything under both harnesses' skills and plugins and
-   `.config/weforge`, then the SHA-256 of each file, and ends with a line holding
-   the controller's image ID and start time:
+2. Record the state before placement, including what must remain unchanged.
+   Inside the controller the profile is the home directory, so this command
+   lists the type, mode, path and symlink target of everything under both
+   harnesses' skills and plugins, `.config/weforge`, `.local/share/weforge`,
+   and the three hook and trust files, then the SHA-256 of each file. Missing
+   paths get an `absent` line. The record ends with the controller's image ID
+   and start time. The command also copies the hook and trust files into
+   `/tmp/weforge-delivery/before/`, for step 5 to compare entry by entry:
 
-       mkdir -p /tmp/weforge-delivery && (cd ~ && {
-         find .claude/skills .codex/skills .claude/plugins .codex/plugins .config/weforge -printf '%y %m %p %l\n' | sort
-         find .claude/skills .codex/skills .claude/plugins .codex/plugins .config/weforge -type f -print0 | sort -z | xargs -0 sha256sum
+       record=before && mkdir -p /tmp/weforge-delivery/$record && (cd ~ && {
+         paths=(.claude/skills .codex/skills .claude/plugins .codex/plugins .config/weforge .local/share/weforge .claude/settings.json .codex/hooks.json .codex/config.toml)
+         present=()
+         for path in "${paths[@]}"; do
+           if test -e "$path" || test -L "$path"; then present+=("$path"); else printf 'absent %s\n' "$path"; fi
+         done
+         find "${present[@]}" -printf '%y %m %p %l\n' | sort
+         find "${present[@]}" -type f -print0 | sort -z | xargs -0 sha256sum
          ssh babbie-host 'podman inspect orca-controller --format "{{.Image}} {{.State.StartedAt}}"'
-       } > /tmp/weforge-delivery/before.txt)
+       } > /tmp/weforge-delivery/$record.txt
+       for file in .claude/settings.json .codex/hooks.json .codex/config.toml; do
+         if test -f "$file"; then cp --parents "$file" /tmp/weforge-delivery/$record/; fi
+       done)
 
    If the last line is not the image ID and start time, run it again.
 
@@ -85,27 +121,85 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
    already placed the merge. An error in another source fails the command
    without affecting the Method; report it with the delivery.
 4. Compare every declared skill file and its mode in both profiles with the
-   merged revision. Compare the catalog's bytes and SHA-256 with its
-   `methodologies/superpowers/agent-types.toml`, and check its mode 0644 and the
-   0700 mode of its `weforge` and `weforge/superpowers` directories, and confirm
-   that `routing.json` is unchanged. Each skill the merge stopped declaring is
-   gone, or a Babbie issue requests its retirement.
+   merged revision. Compare the bytes and SHA-256 of the catalog, instructions
+   and loader with `methodologies/superpowers/agent-types.toml`,
+   `methodologies/superpowers/instructions.md` and `loader/load-instructions` in
+   that revision. Check their modes 0644, 0644 and 0755, and the 0700 mode of
+   the `.config/weforge`, `.config/weforge/superpowers` and
+   `.local/share/weforge` directories. Confirm that `routing.json` is unchanged.
+   Each skill the merge stopped declaring is gone, or a Babbie issue requests
+   its retirement. Read back `.claude/settings.json` and `.codex/hooks.json`:
+   each holds exactly one SessionStart group running
+   `/var/lib/orca/.local/share/weforge/load-instructions`, with no matcher and a
+   timeout of 10. Read back the
+   `hooks.state."/var/lib/orca/.codex/hooks.json:session_start:N:0"` trust entry
+   for that group's index in `.codex/config.toml` and verify its hash with the
+   Codex harness package's recipe.
 5. Run the refresh again and expect `changed: false` for `weforge-method`. Run
-   the step 2 command again, writing `/tmp/weforge-delivery/after.txt`, and
-   compare:
+   the step 2 command again with `record=after`, and compare the records:
 
        diff /tmp/weforge-delivery/before.txt /tmp/weforge-delivery/after.txt
 
    Lines for the declared skills and the catalog may differ only where the merge
    changed them, and lines for a skill Babbie retires only where the refresh
-   lists it as removed. Under `plugins/` the harnesses update their own
-   marketplaces and plugin caches, so differences there that the harnesses'
-   updates explain are expected, and placement writes nothing there. Any other
-   difference is a placement failure. A differing last line means the controller
-   restarted, and the delivery failed.
+   lists it as removed. Differences under `.config/weforge` and
+   `.local/share/weforge` may reflect placement of the catalog, instructions
+   and loader. Under `plugins/` the harnesses update their own marketplaces and
+   plugin caches, so differences there that the harnesses' updates explain are
+   expected, and placement writes nothing there. The lines for
+   `.claude/settings.json`, `.codex/hooks.json` and `.codex/config.toml` are
+   judged by comparing their copies instead. Placement may change only the
+   loader's SessionStart group and its trust entry, and Codex itself records
+   each project directory it trusts in `config.toml`'s `projects` tables, so
+   the comparison sets those aside and prints each file with any other change:
+
+       python3 - <<'EOF'
+       import json
+       from pathlib import Path
+       import tomllib
+
+       LOADER = "/var/lib/orca/.local/share/weforge/load-instructions"
+       TRUST = "/var/lib/orca/.codex/hooks.json:session_start:{}:0"
+
+       def remove_loader(settings):
+           """Remove the loader's SessionStart group and return its index."""
+           groups = settings.get("hooks", {}).get("SessionStart", [])
+           for index, group in enumerate(groups):
+               if any(hook.get("command") == LOADER for hook in group.get("hooks", [])):
+                   del groups[index]
+                   if not groups:
+                       del settings["hooks"]["SessionStart"]
+                   return index
+           return None
+
+       def entries(record):
+           def load(name, parse):
+               path = Path("/tmp/weforge-delivery", record, name)
+               return parse(path.read_bytes()) if path.exists() else {}
+           claude = load(".claude/settings.json", json.loads)
+           codex = load(".codex/hooks.json", json.loads)
+           config = load(".codex/config.toml", lambda data: tomllib.loads(data.decode()))
+           remove_loader(claude)
+           index = remove_loader(codex)
+           if index is not None:
+               config.get("hooks", {}).get("state", {}).pop(TRUST.format(index), None)
+           config.pop("projects", None)
+           return {"settings.json": claude, "hooks.json": codex, "config.toml": config}
+
+       before, after = entries("before"), entries("after")
+       for name in before:
+           if before[name] != after[name]:
+               print(f"{name} changed beyond the loader's entries")
+       EOF
+
+   Any other difference, and any file the comparison prints, is a placement
+   failure. A differing last line means the controller restarted, and the
+   delivery failed.
 6. Start fresh Claude Code and Codex sessions in a project that selects the
-   integration, since running sessions keep the skills they loaded. In each,
-   confirm that the declared skills are discovered, then run the integration's
+   integration, since running sessions keep the skills and context they loaded.
+   In each, first confirm that the session holds the instructions header naming
+   the project's `.weforge/method.toml`, then that the declared skills are
+   discovered, then run the integration's
    [qualification scenarios](../methodologies/superpowers/README.md#qualification-scenarios).
 
 Delivery is complete when every readback and qualification step succeeds. If

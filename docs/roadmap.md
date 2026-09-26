@@ -30,8 +30,8 @@ delivery.
 - Worker skills that launch and observe Claude Code and Codex workers, including
   reading Codex plugin skills by path.
 - A Babbie delivery procedure: Babbie follows this repository's `main` and
-  places skills in both profiles and the catalog in the controller home while
-  the controller keeps running.
+  places skills in both profiles and the catalog, instructions and loader in
+  the controller home while the controller keeps running.
 - Architecture decisions that explain how the distribution is built.
 
 The [integration guide](../methodologies/superpowers/README.md) explains how work

@@ -1,6 +1,6 @@
 ---
 name: radicle
-description: Use when opening, updating, reading back or merging a Radicle patch, or pushing to a Radicle repository.
+description: Use when opening, updating, reviewing, reading back or merging a Radicle patch, or pushing to a Radicle repository.
 ---
 
 # Radicle
@@ -68,6 +68,29 @@ Read back with `rad patch show "$PATCH" -v` and
 `rad patch diff "$PATCH" --revision "$REVISION"`, where `REVISION` is the
 revision ID Radicle reports rather than a Git commit. Report the revision and
 head the readback shows.
+
+## Record a review
+
+Record a review of one revision with its verdict and a message:
+
+```sh
+rad patch review "$PATCH" --revision "$REVISION" --accept -m "$MESSAGE"
+```
+
+`REVISION` is the revision ID Radicle reports; `--reject` records the opposite
+verdict. Radicle keeps one review per author and revision. `rad patch show
+"$PATCH" -v` lists each revision with its range, `BASE..HEAD`, and the verdicts
+recorded on it. For each review's author DID, verdict and message, read the
+patch object:
+
+```sh
+rad cob show --repo "$RID" --type xyz.radicle.patch --object "$PATCH"
+```
+
+Its `revisions` map gives each revision's `reviews`, keyed by the author's key
+without the `did:key:` prefix; each review's `author.id` is the full DID, with
+its `verdict` and its message in `summary`. `rad self` names the running
+identity's DID and `rad inspect --delegates` the repository's delegates.
 
 ## Recover after interruption
 

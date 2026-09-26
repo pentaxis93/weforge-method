@@ -38,12 +38,16 @@ branch, and publish any rewrite as a new revision of the same patch.
 
 Read back the base and head again after reshape and any rebase, and recompute the
 fingerprint. A clean rebase, reordering or rewording leaves it unchanged; edited
-content changes it. Review the change with the project's review practice unless
-this session knows that an upstream final review covered the patch as opened and
-the fingerprint is unchanged. A rebase that needed conflict resolution is new
-content and is always reviewed, as is work that arrives without an upstream
-review, such as a bounded change or a patch from another session. Handle
-findings with the receiving practice and publish fixes as a further revision.
+content changes it. Reviews count when they come from the running identity or a
+repository delegate. Review the change with the project's review practice unless
+the patch records a counting accepting review of a revision whose fingerprint,
+computed from the range the patch reports for that revision, equals the current
+one, and no counting rejecting review of such a revision. A rebase that needed
+conflict resolution is new content and is always reviewed, as is work that
+arrives without an accepting review, such as a bounded change or a patch opened
+outside a reviewing workflow. Handle findings with the receiving practice and
+publish fixes as a further revision. Then record an accepting review of the
+revision now published, its message summarising the review and the fixes.
 
 ## 3. Merge
 
@@ -70,6 +74,7 @@ belongs to the harness.
 
 ## Report
 
-Report the patch, whether review ran and why, the merged commit, and the delivery
-verified at its target, keeping merged and delivered distinct. When something
-stops the run, report what completed and what remains.
+Report the patch, whether review ran and why, naming the recorded review it
+relied on or recorded, the merged commit, and the delivery verified at its
+target, keeping merged and delivered distinct. When something stops the run,
+report what completed and what remains.

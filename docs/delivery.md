@@ -61,24 +61,6 @@ retired name without a Babbie change. A skill this repository stops declaring
 stays installed in both profiles until Babbie adds its name there, so retiring
 a skill needs the same kind of request.
 
-## Prerequisites
-
-Babbie issue `ac622c448a04fdc7dc2b7bb3af342c64c19c3b8b` in
-`rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd` asks Babbie to place the instructions
-and loader and to register the hook. Check whether it is solved:
-
-    rad issue show ac622c448a04fdc7dc2b7bb3af342c64c19c3b8b --repo rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd
-
-Babbie issue `6552b935625544ec46fbc0846c1a3ac49b0ca2ae` in
-`rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd` asks Babbie to place the Superpowers
-integration's skills and a reference library catalogue. Check whether it is
-solved:
-
-    rad issue show 6552b935625544ec46fbc0846c1a3ac49b0ca2ae --repo rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd
-
-Until both issues are solved, delivery cannot run, and ship ends at the merge
-and says so.
-
 ## Procedure
 
 Delivery follows the merge, as ship's final step. Babbie's
@@ -87,9 +69,8 @@ refresh and its output, and operational limits. The commands below run from
 inside the controller and reach the host through `ssh babbie-host`; Babbie's
 commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
 
-1. Confirm that the prerequisites are solved. Run `python3 checks/check.py` in
-   the merged revision. Confirm that the host's node storage holds the merged
-   commit as `main`:
+1. Run `python3 checks/check.py` in the merged revision. Confirm that the
+   host's node storage holds the merged commit as `main`:
 
        ssh babbie-host 'git --git-dir ~/.radicle/storage/z2LuffJQq988nTwt4xePkdaD8kpYE rev-parse refs/heads/main'
 

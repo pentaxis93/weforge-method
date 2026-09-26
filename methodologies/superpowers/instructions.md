@@ -9,6 +9,11 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
   caller when the intent is unclear or a decision is a genuine trade-off, and
   then set out the decision, each option with its trade-offs, and the
   recommendation with its reason.
+- Design research: when a reference library is configured
+  (~/.config/weforge/superpowers/library.toml), consult it with the library
+  skill once a design's question and constraints are clear and before settling
+  on an approach, in brainstorming and in planning. Carry its citations, with
+  the depth each records, into the spec or plan.
 - Execution method: subagent-driven.
 - Delegation: where Superpowers calls for a cheap, standard or most capable
   model, use the tier of that name in the capability catalog

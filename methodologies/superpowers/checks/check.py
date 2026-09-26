@@ -120,7 +120,12 @@ def check_answers():
                      "ship", "Bounded work", "worker skill"):
         assert re.search(rf"\b{re.escape(required)}\b", words), \
             f"Sessions answer must name {required}"
-    print("Validated the instructions' Delegation answer against the catalog and their Sessions answer")
+    research = re.search(r"^- Design research:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
+    assert research, "instructions need a Design research answer"
+    words = " ".join(research.group(1).split())
+    assert f"({LIBRARY_CONFIG})" in words, "Design research answer must name the library configuration"
+    assert "library skill" in words, "Design research answer must name the library skill"
+    print("Validated the instructions' Delegation, Sessions and Design research answers")
 
 
 def check_skills():

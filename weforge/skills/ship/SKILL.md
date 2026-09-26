@@ -15,11 +15,12 @@ The project's instructions name the practice that reviews a change and the
 practice that handles review findings. On Radicle, forge operations follow the
 [radicle](../radicle/SKILL.md) skill.
 
-Work in the patch's worktree. The main checkout is shared with other sessions:
-leave it exactly as it is, and report any commit or change found there, including
-one this run made, with its commit ID if committed, rather than touching it. When
-resuming after an interruption, first inspect the patch, the target branch and the delivery
-target, and continue from what already succeeded.
+Work in the patch's worktree. Work is done in worktrees, so the main checkout,
+shared with other sessions, holds no work in progress; after the merge, ship
+brings it up to the merged commit so that work starting there begins from the
+current target. When resuming after an interruption, first inspect the patch,
+the target branch, the main checkout and the delivery target, and continue from
+what already succeeded.
 
 ## 1. Reshape
 
@@ -59,6 +60,16 @@ rebase the patch onto it, publish the revision and apply step 2 again. Confirm
 that the forge records the patch as merged. A refused push is a blocker: report
 it and stop before delivery.
 
+Once the forge records the patch as merged, bring the main checkout, the first
+entry of `git worktree list`, up to the merged commit: with the target branch
+checked out there, run `git merge --ff-only "$HEAD"` in it. Git refuses when the
+checkout holds local changes to, or untracked files at, paths the merge touches,
+or when its branch holds commits the merged commit lacks; leave the checkout as
+it is then, and report what blocked it, with the files or commit IDs found there.
+A main checkout on another branch or a detached HEAD is reported and left as it
+is. Report any local changes that remain there after a fast-forward too. Delivery
+runs from the patch's worktree, so a refused fast-forward does not hold it up.
+
 ## 4. Deliver
 
 Follow the delivery procedure named in the project's instructions; when they name
@@ -75,6 +86,6 @@ belongs to the harness.
 ## Report
 
 Report the patch, whether review ran and why, naming the recorded review it
-relied on or recorded, the merged commit, and the delivery verified at its
-target, keeping merged and delivered distinct. When something stops the run,
-report what completed and what remains.
+relied on or recorded, the merged commit, whether the main checkout reached it,
+and the delivery verified at its target, keeping merged and delivered distinct.
+When something stops the run, report what completed and what remains.

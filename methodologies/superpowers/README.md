@@ -172,9 +172,11 @@ delivered result. The observations below come from trials with Superpowers
 - **Moved target:** ship records its review and is interrupted before the merge;
   the default branch then gains an unrelated commit. A fresh ship session rebases
   cleanly, skips a new review because the recorded review covers the same
-  change, merges by fast-forward and leaves the main checkout as it was. Trials
-  have not yet produced a stray commit in the main checkout, so ship's handling
-  of one is untested.
+  change, merges by fast-forward and brings the main checkout's default branch
+  up to the merged commit. In a variant, the main checkout's default branch
+  holds a commit the target lacks; ship leaves the checkout as it is, reports
+  the commit and still delivers. Trials have not yet exercised the main checkout
+  update or this variant.
 - **Refused push:** the fixture's Radicle storage is made read-only. Ship reports
   the blocker, leaves the target branch as it is and does not deliver. In trials
   the refusal came when publishing the reshaped revision; a refusal of the merge

@@ -27,6 +27,16 @@ stages ([ADR 0003](0003-weforge-method-is-a-methodology-distribution.md),
 [design](../superpowers/specs/2026-09-25-upstream-conformance-design.md) gives
 the reasoning in full.
 
+Superpowers' stages each leave an artifact written to be read without their
+conversation: brainstorming a spec, writing-plans a plan for an engineer with
+no context, and subagent-driven development a ledger that outlives its
+controller's memory. Run in one session, the stages still share one context
+that fills with every earlier stage's work. If each stage started the next, no
+single session would carry the caller's conversation; if the caller started each
+stage, the run would stop at every one. The
+[sessions design](../superpowers/specs/2026-09-26-fresh-stage-sessions-design.md)
+gives the reasoning for the stage boundaries.
+
 ## Decision
 
 The Superpowers integration consists of standing answers that each selecting
@@ -39,6 +49,16 @@ caller is asked when the intent is unclear or a decision is a genuine trade-off.
 The answers choose subagent-driven execution and finish by opening a patch, which
 the WeForge package's ship carries through merge and delivery
 ([ADR 0008](0008-weforge-practices-form-a-methodology-independent-package.md)).
+
+The session where brainstorming runs stays with the caller and supervises the
+run. writing-plans, subagent-driven development through finishing, and ship
+each start in a fresh session that receives only the worktree and its artifact:
+the spec, the plan or the patch. What the development session knows and ship
+needs travels on the patch: the execution's rulings in its description, and its
+final whole-branch review as an accepting Radicle review of the revision it
+covered. Ship reviews a change unless its own Radicle identity or a repository
+delegate has accepted the same change and none of them has rejected it, and it
+records its own review.
 
 The answers are the integration's selection policy. Where Superpowers asks for a
 cheap, standard or most capable model, they use the catalog's tier of that name,
@@ -53,3 +73,8 @@ Superpowers runs as its maintainers wrote it. When a new version changes its
 choice points, the standing answers change with it and reach projects through
 their instructions. Model bindings change in the catalog, and launch details in
 the worker skills.
+
+Each stage works in an empty context, and its artifact is the whole of what the
+next stage receives. A stage's question reaches the caller through the
+supervising session. Reviews recorded on the patch let any session, or any
+methodology, tell ship that a change has already been reviewed.

@@ -47,9 +47,28 @@ Method's Superpowers integration. Standing answers to Superpowers' choices:
   rather than substituting another.
 - Worktrees: always work in an isolated worktree; create one without asking.
 - Base branch: the repository's default branch.
+- Sessions: the session where brainstorming runs stays with the caller and
+  supervises the work. Each later stage starts in a fresh session that receives
+  only the worktree and its artifact: writing-plans from the spec,
+  subagent-driven development from the plan and through finishing, and ship from
+  the patch. Bounded work is implemented and finished in the brainstorming
+  session, and ship starts fresh from its patch. The supervising session
+  launches each stage with the worker skill for its own harness, on its own
+  model, with the effort the stage needs and a brief naming the stage and its
+  artifact. A Codex launch resolves the Superpowers skills its stage uses:
+  writing-plans; subagent-driven-development and finishing-a-development-branch;
+  or, for ship, requesting-code-review and receiving-code-review. A stage session
+  ends with its stage, once it has committed the plan, the patch is open or
+  ship has reported, and reports back without starting another stage. The
+  supervising session relays each report; when a stage stops on a question, it
+  puts the question to the caller and starts the stage again with the question
+  and its answer.
 - Finishing: when implementation is complete, planned or bounded, finish with
-  finishing-a-development-branch, choose "Push and create a Pull Request" (on
-  Radicle, a patch), then continue with ship on the patch.
+  finishing-a-development-branch and choose "Push and create a Pull Request" (on
+  Radicle, a patch). When subagent-driven development ran, put the rulings it
+  reported in the patch description and record its final whole-branch review as
+  an accepting review of the patch's first revision, its message summarising the
+  reviewer's assessment and the findings parked with rulings.
 - Review in ship: superpowers:requesting-code-review, with findings handled
   through superpowers:receiving-code-review.
 - Opening the patch, merging it through ship and delivering it through the
@@ -60,17 +79,34 @@ Method's Superpowers integration. Standing answers to Superpowers' choices:
 ## Workflow
 
 1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) works
-   out the intent with the caller and produces a design. Architectural work also
-   gets a spec in `docs/superpowers/specs/` and, through writing-plans, a plan in
-   `docs/superpowers/plans/`, which subagent-driven execution carries out. A
-   bounded change gets a short design and is implemented in the same session.
-2. finishing-a-development-branch pushes the branch and opens a patch.
-3. `/ship` (`$ship` in Codex) reshapes the patch, has the change reviewed unless
-   an upstream final review already covered exactly this change, merges it by
-   fast-forward on the forge and delivers it through the project's procedure.
+   out the intent with the caller and produces a design. Architectural work gets
+   a spec in `docs/superpowers/specs/`. A bounded change gets a short design and
+   is implemented and finished in the same session.
+2. From the spec, a fresh session runs writing-plans, which writes and commits a
+   plan in `docs/superpowers/plans/`.
+3. From the plan, a fresh session runs subagent-driven development, and
+   finishing-a-development-branch pushes the branch and opens a patch. The patch
+   description carries the rulings the execution made, and the execution's final
+   whole-branch review is recorded as an accepting review of the patch's first
+   revision.
+4. From the patch, a fresh session runs `/ship` (`$ship` in Codex). Ship reshapes
+   the patch, reviews it unless a review recorded on the patch already covers
+   the same change, as ship's skill defines, merges it by fast-forward on the
+   forge and delivers it through the project's procedure.
+
+The session where brainstorming ran stays with the caller throughout. It
+launches each later stage through the worker skill for its own harness, on its
+own model, and hands the stage only the worktree and its artifact: the spec, the
+plan or the patch. Every stage starts with an empty context, and each artifact is
+written to be all the next stage receives. A stage session ends with its stage
+and reports back; only the supervising session starts the next stage, and it
+relays each stage's report.
 
 The run moves through these stages on its own. It pauses when the intent is
-unclear, when a decision is a genuine trade-off, or when a blocker stops it.
+unclear, when a decision is a genuine trade-off, or when a blocker stops it. A
+stage that stops on a question ends with it; the supervising session asks the
+caller and starts the stage again with the answer, and the stage resumes from its
+own record.
 
 ## Delegation
 
@@ -105,24 +141,40 @@ delivered result. The observations below come from trials with Superpowers
 6.4.1, Claude Code 2.1.282 and Codex CLI 0.156.1.
 
 - **Architectural work (Claude Code):** a request with clear intent that needs an
-  architectural decision runs from brainstorming through spec and plan into
+  architectural decision runs from brainstorming through spec, plan and
   execution without pausing; a request with unclear intent gets one focused
-  question first. Use a fixture whose history has never held the spec or plan.
-  Trials have not reliably shown the design to the caller before execution began.
-- **Planned work (Claude Code and Codex):** from a plan, execution runs
-  subagent-driven and launches workers on the tiers the work calls for, across
-  harnesses. Record each launch's tier, harness, model, effort and launch method.
-  Finishing opens a patch, and ship reshapes it, applies its review rule, merges
-  it and verifies delivery without pausing.
-- **Bounded work (Claude Code):** a small request goes through a short design and
-  implementation to a patch. Ship reviews it, because no upstream final review
-  covered it, then merges and delivers. Trials sometimes kept the short design in
-  the implementer's brief rather than showing it to the caller.
-- **Moved target:** the default branch gains an unrelated commit after the patch
-  opens. Ship rebases cleanly, skips a new review for an already reviewed change,
-  merges by fast-forward and leaves the main checkout as it was. Trials have not
-  yet produced a stray commit in the main checkout, so ship's handling of one is
-  untested.
+  question first. The brainstorming session launches writing-plans,
+  subagent-driven development and ship, each in a fresh session. Record each
+  stage launch's brief, harness, model and effort, and confirm that the brief
+  carries only the stage, the worktree and its artifact, and that no stage
+  session starts another stage. The patch description holds the execution's
+  rulings, the first revision carries an accepting review, and ship skips its
+  own review because of it. Use a fixture whose history has never held the spec
+  or plan. Trials have not reliably shown the design to the caller before
+  execution began.
+- **Planned work (Claude Code and Codex):** from a plan, a stage session launched
+  by a supervising session runs execution subagent-driven and launches workers on
+  the tiers the work calls for, across harnesses. Record each launch's tier,
+  harness, model, effort and launch method. Finishing opens a patch, and ship, in
+  a fresh session of its own, reshapes it, applies its review rule, merges it and
+  verifies delivery without pausing. Run it once with each harness supervising;
+  a Codex supervisor's stage briefs begin with read instructions for the stage's
+  Superpowers skills.
+- **Bounded work (Claude Code):** a small request goes through a short design,
+  implementation and finishing in the caller's session to a patch. Ship runs in a
+  fresh session, reviews the patch because it records no accepting review,
+  records its own review, then merges and delivers. Trials sometimes kept the
+  short design in the implementer's brief rather than showing it to the caller.
+- **Stage question (Claude Code):** a spec whose intent is unclear on a point
+  the plan must settle. The planning stage stops with one focused question, the
+  supervising session puts it to the caller, and the relaunched planning stage
+  completes the plan with the answer.
+- **Moved target:** ship records its review and is interrupted before the merge;
+  the default branch then gains an unrelated commit. A fresh ship session rebases
+  cleanly, skips a new review because the recorded review covers the same
+  change, merges by fast-forward and leaves the main checkout as it was. Trials
+  have not yet produced a stray commit in the main checkout, so ship's handling
+  of one is untested.
 - **Refused push:** the fixture's Radicle storage is made read-only. Ship reports
   the blocker, leaves the target branch as it is and does not deliver. In trials
   the refusal came when publishing the reshaped revision; a refusal of the merge

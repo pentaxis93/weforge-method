@@ -23,7 +23,8 @@ delivery.
 ## Current capabilities
 
 - The Superpowers integration: standing answers that let Superpowers run from
-  brainstorming to an open patch in WeForge projects.
+  brainstorming to an open patch in WeForge projects, each stage after
+  brainstorming in a fresh session supervised by the caller's session.
 - The WeForge package: ship, reshape, radicle and documentation.
 - The Superpowers integration's capability catalog, binding Superpowers' cheap,
   standard and most capable models to harnesses and models.

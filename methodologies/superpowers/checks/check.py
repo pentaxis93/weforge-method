@@ -91,7 +91,14 @@ def check_answers():
     listed = words.split(f"({INSTALLED})", 1)[1]
     for tier in sorted(TIERS):
         assert re.search(rf"\b{tier}\b", listed), f"Delegation answer must name {tier}"
-    print("Validated the Delegation answer against the catalog")
+    sessions = re.search(r"^- Sessions:(.*?)(?=^- |\Z)", blocks[0], re.S | re.M)
+    assert sessions, "standing answers need a Sessions answer"
+    words = " ".join(sessions.group(1).split())
+    for required in ("fresh session", "writing-plans", "subagent-driven development",
+                     "ship", "Bounded work", "worker skill"):
+        assert re.search(rf"\b{re.escape(required)}\b", words), \
+            f"Sessions answer must name {required}"
+    print("Validated the Delegation answer against the catalog and the Sessions answer")
 
 
 if __name__ == "__main__":

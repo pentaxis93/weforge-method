@@ -12,6 +12,7 @@ CODE = re.compile(r"`[^`\n]*`")
 # Specs and plans record their time; files they cite may have moved since.
 SKIPPED = ("docs/superpowers/specs", "docs/superpowers/plans")
 PACKAGE_CHECKS = (
+    "loader/checks/check.py",
     "methodologies/superpowers/checks/check.py",
     "weforge/checks/check.py",
     "harnesses/codex/checks/check.py",

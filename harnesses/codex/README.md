@@ -44,3 +44,64 @@ plugin skills normally. The [workaround record](workarounds/plugin-skills-in-exe
 holds the probes and the criteria for retiring the workaround; `codex-worker`
 resolves each required skill to its installed path and tells the worker to read
 it.
+
+## Instructions loader
+
+WeForge Method's [instructions loader](../../loader/load-instructions)
+brings the instructions of the methodology a project selects into each session
+([integration guide](../../methodologies/superpowers/README.md#select-the-integration)).
+Codex runs it as a SessionStart hook. To register it, add this matcher group to
+`hooks.SessionStart` in `~/.codex/hooks.json`:
+
+```json
+{"hooks": [{"type": "command", "command": "/home/user/.local/share/weforge/load-instructions", "timeout": 10}]}
+```
+
+`command` is the absolute path of the installed loader as Codex sees it,
+`~/.local/share/weforge/load-instructions`. The group has no matcher, so it runs
+on startup, resume, clear and compaction. Registration leaves every other entry
+in `hooks.json` as it is. A group whose hook command is the loader's path is the
+loader's earlier registration: registration replaces it in place rather than
+adding a second, and otherwise appends the group. Keeping each group's index
+keeps every other hook's trust entry valid.
+
+Codex runs a hook from `hooks.json` only once `~/.codex/config.toml` records that
+it is trusted. For the loader group's index `N` in `hooks.SessionStart`,
+registration writes this entry, replacing any entry already under that key and
+leaving the rest of the file as it is:
+
+```toml
+[hooks.state."/home/user/.codex/hooks.json:session_start:N:0"]
+trusted_hash = "sha256:…"
+```
+
+The key holds the absolute path of `hooks.json` as Codex sees it (under
+`$CODEX_HOME`, `~/.codex` by default), the event, the group's index and the
+hook's index within the group. The hash is `sha256:` followed by the hex
+SHA-256 of the compact, key-sorted JSON of the group as Codex normalises it, with
+non-ASCII characters left unescaped:
+
+```python
+import hashlib
+import json
+
+def trusted_hash(command, timeout=10):
+    identity = {"event_name": "session_start",
+                "hooks": [{"type": "command", "command": command,
+                           "timeout": timeout, "async": False}]}
+    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(encoded.encode()).hexdigest()
+```
+
+The recipe follows Codex `rust-v0.157.1`, `codex-rs/hooks/src/engine/discovery.rs`
+and `codex-rs/config/src/fingerprint.rs`, and reproduces the hashes Codex 0.157.1
+stored for the hooks it trusted. It covers a group with one command hook, no
+matcher, no `statusMessage` and no `additionalContextLimit`. When a Codex release
+changes either source, re-derive the recipe and update this section.
+
+Codex limits a SessionStart hook's additional context to 2,500 tokens by default,
+estimating a token as four bytes, and replaces longer text with a truncated
+preview. The [loader check](../../loader/checks/check.py) confirms that
+each methodology's instructions, with their header, fit, so registration sets no
+`additionalContextLimit`.

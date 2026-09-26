@@ -33,3 +33,27 @@ and the literal `claude-opus-5-5[1m]` for the 2.1.282 probe, both with
 One probe also listed `claude-haiku-4-5-20251001` in `result.modelUsage`: usage
 can include auxiliary models, which is why the worker skill compares the session
 model from `init`.
+
+## Instructions loader
+
+WeForge Method's [instructions loader](../../loader/load-instructions)
+brings the instructions of the methodology a project selects into each session
+([integration guide](../../methodologies/superpowers/README.md#select-the-integration)).
+Claude Code runs it as a SessionStart hook. To register it, add this matcher
+group to `hooks.SessionStart` in `~/.claude/settings.json`:
+
+```json
+{"hooks": [{"type": "command", "command": "/home/user/.local/share/weforge/load-instructions", "timeout": 10}]}
+```
+
+`command` is the absolute path of the installed loader as Claude Code sees it,
+`~/.local/share/weforge/load-instructions`. The group has no matcher, so it runs
+on startup, resume, clear and compaction. Registration leaves every other entry
+in the settings as it is. A group whose hook command is the loader's path is the
+loader's earlier registration: registration replaces it rather than adding a
+second, so running it again changes nothing.
+
+Claude Code caps a hook's `additionalContext` at 10,000 characters and has no
+setting to raise the cap. The
+[loader check](../../loader/checks/check.py) confirms that each
+methodology's instructions, with their header, fit.

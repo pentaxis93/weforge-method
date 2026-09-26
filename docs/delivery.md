@@ -18,16 +18,6 @@ both harnesses expand `~/.config/weforge/superpowers/agent-types.toml` to that
 file. Other files in `.config/weforge/`, such as `routing.json`, belong to other
 tools and stay as they are.
 
-## Prerequisites
-
-Babbie's installer must place the three manifests above and the catalog from
-`methodologies/superpowers/agent-types.toml`. At Babbie revision `b221c0d` it
-still expects `methodologies/superpowers/skills.json` and rejects a pin without
-it; Babbie issue `4fb9daf` covers the change. weforge-gazette reads
-`.config/weforge/agent-types.toml`, the catalog delivery deletes. Deliver once
-the integrated Babbie revision includes the change and Gazette reads a catalog of
-its own.
-
 ## Procedure
 
 Delivery follows the merge, as ship's final step, and leaves the controller

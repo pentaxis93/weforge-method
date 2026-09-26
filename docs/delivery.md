@@ -62,15 +62,25 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
 
        ssh babbie-host 'cd /var/home/core/src/pentaxis93-babbie-ops && git status --porcelain && git rev-parse HEAD && git --git-dir ~/.radicle/storage/z3JziWtUUNHnQpkWwN7dzXu8aeofd rev-parse refs/heads/main'
 
-2. Record the state that placement must leave unchanged: unrelated skills and
-   upstream plugin files in both harness profiles, and the controller's identity
-   (the running image ID and start time from `podman inspect orca-controller` on
-   the host).
+2. Record the state that placement must leave unchanged. Inside the controller
+   the profile is the home directory, so this command lists the type, mode, path
+   and symlink target of everything under both harnesses' skills and plugins and
+   `.config/weforge`, then the SHA-256 of each file, and ends with a line holding
+   the controller's image ID and start time:
+
+       mkdir -p /tmp/weforge-delivery && (cd ~ && {
+         find .claude/skills .codex/skills .claude/plugins .codex/plugins .config/weforge -printf '%y %m %p %l\n' | sort
+         find .claude/skills .codex/skills .claude/plugins .codex/plugins .config/weforge -type f -print0 | sort -z | xargs -0 sha256sum
+         ssh babbie-host 'podman inspect orca-controller --format "{{.Image}} {{.State.StartedAt}}"'
+       } > /tmp/weforge-delivery/before.txt)
+
+   If the last line is not the image ID and start time, run it again.
+
 3. Run the refresh and keep the JSON it prints:
 
        ssh babbie-host 'cd /var/home/core/src/pentaxis93-babbie-ops && recipes/orca/p93-orca host refresh --json'
 
-   Its `sources["weforge-method"]` entry must report the merged commit as
+   Its `result.sources["weforge-method"]` entry must report the merged commit as
    `revision` and no `error`. It may report `changed: false` if the timer has
    already placed the merge. An error in another source fails the command
    without affecting the Method; report it with the delivery.
@@ -80,10 +90,19 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
    0700 mode of its `weforge` and `weforge/superpowers` directories, and confirm
    that `routing.json` is unchanged. Each skill the merge stopped declaring is
    gone, or a Babbie issue requests its retirement.
-5. Run the refresh again and expect `changed: false` for
-   `weforge-method`. Compare the state recorded in step 2: unrelated and upstream
-   files and the controller's identity are unchanged. A restarted controller
-   means the delivery failed.
+5. Run the refresh again and expect `changed: false` for `weforge-method`. Run
+   the step 2 command again, writing `/tmp/weforge-delivery/after.txt`, and
+   compare:
+
+       diff /tmp/weforge-delivery/before.txt /tmp/weforge-delivery/after.txt
+
+   Lines for the declared skills and the catalog may differ only where the merge
+   changed them, and lines for a skill Babbie retires only where the refresh
+   lists it as removed. Under `plugins/` the harnesses update their own
+   marketplaces and plugin caches, so differences there that the harnesses'
+   updates explain are expected, and placement writes nothing there. Any other
+   difference is a placement failure. A differing last line means the controller
+   restarted, and the delivery failed.
 6. Start fresh Claude Code and Codex sessions in a project that selects the
    integration, since running sessions keep the skills they loaded. In each,
    confirm that the declared skills are discovered, then run the integration's

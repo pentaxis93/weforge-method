@@ -50,6 +50,11 @@ decisions. The release that contains an ADR accepts it. A released ADR keeps its
 text; a later change of decision is recorded in a new ADR, and the released
 one's status becomes "Superseded by NNNN".
 
+An ADR's reasons hold whatever the date, so it names no model, version or other
+detail that routine change makes stale; it names the mechanism that holds such
+details instead. A released ADR is corrected in place when its text is wrong in
+this way and the correction leaves the decision and its reasoning as they were.
+
 When a Superpowers design makes an architecturally significant decision, the
 same change adds an ADR that stands on its own and links the design for detail.
 An ADR for a decision already in effect says in its context when the decision

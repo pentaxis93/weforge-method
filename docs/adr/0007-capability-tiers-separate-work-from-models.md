@@ -8,10 +8,9 @@ Proposed
 
 ## Context
 
-Delegated work needs a model suited to it, and suitable models change often: on
-2026-09-24 two of the models serving Superpowers moved to Claude Opus 5.5 and
-gpt-6-sol. If methodology text named models, every model change would be a
-methodology change.
+Delegated work needs a model suited to it, and suitable models change often. If
+methodology text named models, every model change would be a methodology
+change.
 
 One catalog shared by every methodology and consumer was rejected. Its tiers
 would describe work in WeForge's terms, and each consumer would translate its own

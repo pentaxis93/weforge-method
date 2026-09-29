@@ -10,7 +10,7 @@ effort = "high"
 [tiers.standard]
 description = "Superpowers' standard model."
 harness = "codex"
-model = "gpt-6-sol"
+model = "gpt-6.1-sol"
 effort = "high"
 
 [tiers.most_capable]

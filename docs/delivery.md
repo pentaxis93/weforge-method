@@ -26,13 +26,10 @@ both harnesses expand `~/.config/weforge/superpowers/agent-types.toml` to that
 file. The instructions are beside the catalog in
 `.config/weforge/superpowers/instructions.md`. The loader is at
 `.local/share/weforge/load-instructions` in the controller profile. The
-environment, not Method, writes `.config/weforge/superpowers/library.toml` when
-it offers a reference library, as
-[ADR 0010](adr/0010-the-superpowers-integration-consults-a-configured-reference-library.md)
-describes, and `.config/weforge/workspace.toml` when it names scratch and
-worktrees directories, as
+environment, not Method, writes `.config/weforge/workspace.toml` when it names
+scratch and worktrees directories, as
 [ADR 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md)
-describes. Delivery places neither. The profile is
+describes. Delivery does not place it. The profile is
 `/var/mnt/stores/orca/controller-profile` on the host and `/var/lib/orca` inside
 the controller, so the hook command is
 `/var/lib/orca/.local/share/weforge/load-instructions`. Babbie registers that
@@ -123,11 +120,8 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
    `methodologies/superpowers/instructions.md` and `loader/load-instructions` in
    that revision. Check their modes 0644, 0644 and 0755, and the 0700 mode of
    the `.config/weforge`, `.config/weforge/superpowers` and
-   `.local/share/weforge` directories. Read
-   `.config/weforge/superpowers/library.toml`: it holds exactly
-   `format_version = 1` and a `catalogue` naming an existing file, as the
-   [library skill](../methodologies/superpowers/skills/library/SKILL.md)
-   requires. When `.config/weforge/workspace.toml` exists, read it: it holds
+   `.local/share/weforge` directories. When
+   `.config/weforge/workspace.toml` exists, read it: it holds
    `format_version = 1` and at most `scratch` and `worktrees`, each an absolute
    path or a path beginning `~/`, as the
    [loader](../loader/README.md#workspace-configuration) requires. Confirm
@@ -150,8 +144,7 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
    changed them, and lines for a skill Babbie retires only where the refresh
    lists it as removed. Differences under `.config/weforge` and
    `.local/share/weforge` may reflect placement of the catalog, instructions
-   and loader, or Babbie's writing of the environment's `library.toml` and
-   `workspace.toml`. Under
+   and loader, or Babbie's writing of the environment's `workspace.toml`. Under
    `plugins/` the harnesses update their own marketplaces and plugin caches, so
    differences there that the harnesses' updates explain are expected, and
    placement writes nothing there. The lines for

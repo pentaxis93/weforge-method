@@ -30,9 +30,9 @@ delivery.
 - The WeForge package: ship, reshape, radicle and documentation.
 - The Superpowers integration's capability catalog, binding Superpowers' cheap,
   standard and most capable models to harnesses and models.
-- The library skill, which consults a reference library that the environment
-  configures, reading at the depth each design question needs and citing what
-  was read.
+- A place for a reference library in design work: a session that has a
+  `library` skill, which the environment installs, consults it in brainstorming
+  and planning and carries its citations into the spec or plan.
 - Worker skills that launch and observe Claude Code and Codex workers, including
   reading Codex plugin skills by path.
 - A Babbie delivery procedure: Babbie follows this repository's `main` and

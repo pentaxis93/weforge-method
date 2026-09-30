@@ -32,7 +32,7 @@ integration's instructions and each stage.
 
 | Package | Contents |
 |---|---|
-| [Superpowers integration](methodologies/superpowers/README.md) | Instructions answering Superpowers' choice points, its capability catalog, and the library consultation skill |
+| [Superpowers integration](methodologies/superpowers/README.md) | Instructions answering Superpowers' choice points, and its capability catalog |
 | [WeForge package](weforge/README.md) | `ship`, `reshape`, `radicle`, `documentation` |
 | [Codex harness](harnesses/codex/README.md) | `codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
 | [Claude harness](harnesses/claude/README.md) | `claude-worker`: launching and observing Claude Code workers |

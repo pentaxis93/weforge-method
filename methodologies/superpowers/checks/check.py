@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Check the Superpowers integration's capability catalog, instructions and skills."""
+"""Check the Superpowers integration's capability catalog and instructions."""
 from copy import deepcopy
 from pathlib import Path
-import json
 import re
 import tomllib
 import unicodedata
@@ -13,27 +12,6 @@ TIERS = {"cheap", "standard", "most_capable"}
 HARNESSES = {"codex", "claude"}
 EFFORTS = {"low", "medium", "high", "xhigh"}
 VALID_TIER = {"description": "Fixture.", "harness": "codex", "model": "fixture"}
-LIBRARY_CONFIG = "~/.config/weforge/superpowers/library.toml"
-LINK = re.compile(r"\[[^]\n]+\]\(([^)\s]+)\)")
-# What the library skill must keep saying; each line pins a behavior a
-# consulting agent relies on (see the skill's own sections).
-LIBRARY_RULES = (
-    LIBRARY_CONFIG,
-    "format_version = 1",
-    "catalogue = ",
-    "$HOME/",
-    "No reference library is configured",
-    "report the problem to the caller and continue without the library",
-    "Definition or fact",
-    "Technique",
-    "Decision or trade-off",
-    "Understanding the discipline",
-    "move up a row",
-    "Read the original passage before relying on it",
-    "state the depth actually read",
-    "nothing adequate",
-    "`standard` tier",
-)
 
 
 def validate_catalog(catalog):
@@ -123,8 +101,8 @@ def check_answers():
     research = re.search(r"^- Design research:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
     assert research, "instructions need a Design research answer"
     words = " ".join(research.group(1).split())
-    assert f"({LIBRARY_CONFIG})" in words, "Design research answer must name the library configuration"
-    assert "library skill" in words, "Design research answer must name the library skill"
+    assert "when a skill named `library` is available" in words, \
+        "Design research answer must apply when a skill named library is available"
     worktrees = re.search(r"^- Worktrees:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
     assert worktrees, "instructions need a Worktrees answer"
     words = " ".join(worktrees.group(1).split())
@@ -134,37 +112,6 @@ def check_answers():
     print("Validated the instructions' Delegation, Sessions, Design research and Worktrees answers")
 
 
-def check_skills():
-    names = json.loads((ROOT / "skills.json").read_text())
-    assert isinstance(names, list) and names and all(isinstance(n, str) for n in names), \
-        "skills.json must be a nonempty list of names"
-    assert names == sorted(set(names)), "skills.json must be sorted and unique"
-    assert set(names) == {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}, \
-        "skills.json must name exactly the skill directories"
-    for name in names:
-        assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name), f"unsafe skill name {name}"
-        text = (ROOT / "skills" / name / "SKILL.md").read_text()
-        parts = text.split("---", 2)
-        assert len(parts) == 3 and not parts[0], f"{name}: missing frontmatter"
-        front, body = parts[1:]
-        assert re.search(rf"^name: {re.escape(name)}$", front, re.M), f"{name}: wrong name"
-        description = re.search(r"^description: (.+)$", front, re.M)
-        assert description and description.group(1).startswith("Use when "), \
-            f"{name}: description must start 'Use when '"
-        assert ": " not in description.group(1), f"{name}: description must not contain ': '"
-        assert body.strip(), f"{name}: empty body"
-        for target in LINK.findall(body):
-            if "://" in target or target.startswith("#"):
-                continue
-            assert (ROOT / "skills" / name / target.split("#", 1)[0]).exists(), \
-                f"{name}: missing {target}"
-    library = " ".join((ROOT / "skills/library/SKILL.md").read_text().split())
-    for rule in LIBRARY_RULES:
-        assert rule in library, f"library skill must say: {rule}"
-    print(f"Validated {len(names)} integration skill(s) and the library skill's rules")
-
-
 if __name__ == "__main__":
     check_catalog()
     check_answers()
-    check_skills()

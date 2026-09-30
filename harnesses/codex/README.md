@@ -9,9 +9,9 @@ Codex, whenever the session's own subagent tool cannot set the tier's model and
 effort. Projects with their own selection policies, such as weforge-gazette, use
 it the same way.
 
-Install the skills listed in [skills.json](skills.json) in both the Claude and
-Codex profiles. The package's [checks](checks/README.md) exercise the resolver;
-the repository check runs them.
+The skill is part of the `weforge` plugin, which both harnesses install;
+[Install](#install) covers Codex. The package's [checks](checks/README.md)
+exercise the resolver; the repository check runs them.
 
 ## Launch evidence
 
@@ -55,6 +55,24 @@ tool the worktree as its working directory and `apply_patch` absolute paths
 inside it. `pwd` and `git rev-parse --show-toplevel` printed the worktree, and
 the clone gained no file. A Codex session therefore works in a configured
 worktree by its path.
+
+## Install
+
+An environment keeps a Git checkout of this repository at one absolute path,
+`<checkout>` below; `~/.local/share/weforge/method` is the conventional one. The
+checkout is a marketplace, `weforge-method`, that offers one plugin, `weforge`,
+with this repository's skills. Install it once:
+
+```sh
+codex plugin marketplace add <checkout>
+codex plugin add weforge@weforge-method
+```
+
+Codex copies the plugin into `plugins/cache/weforge-method/weforge/local` under
+`$CODEX_HOME`, and sessions read the copy. After the checkout moves to another
+commit, run `codex plugin add weforge@weforge-method` again to replace the copy.
+Running sessions keep the skills they loaded. The skills are invoked under the
+plugin's name, as `$weforge:ship`.
 
 ## Instructions loader
 

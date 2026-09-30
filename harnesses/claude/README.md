@@ -9,9 +9,9 @@ Claude, whenever the session's own subagent tool cannot set the tier's model and
 effort. Projects with their own selection policies, such as weforge-gazette, use
 it the same way.
 
-Install the skills listed in [skills.json](skills.json) in both the Claude and
-Codex profiles. `python3 harnesses/claude/checks/check.py` checks the manifest,
-the skill definition and its links; the repository check runs it.
+The skill is part of the `weforge` plugin, which both harnesses install;
+[Install](#install) covers Claude Code. `python3 harnesses/claude/checks/check.py`
+checks the skill definition and its links; the repository check runs it.
 
 ## Launch evidence
 
@@ -53,6 +53,35 @@ same repository; such a session works in a configured worktree by its path.
 While entered, the session refuses git commands that redirect to the main
 checkout with `-C`, so work that must touch the main checkout, such as ship's
 update of its default branch, first leaves with ExitWorktree and `keep`.
+
+## Install
+
+An environment keeps a Git checkout of this repository at one absolute path,
+`<checkout>` below; `~/.local/share/weforge/method` is the conventional one. The
+checkout is a marketplace, `weforge-method`, that offers one plugin, `weforge`,
+with this repository's skills. Install it once:
+
+```sh
+claude plugin marketplace add <checkout>
+claude plugin install weforge@weforge-method
+```
+
+After the checkout moves to another commit:
+
+```sh
+claude plugin marketplace update weforge-method
+claude plugin update weforge@weforge-method
+```
+
+`claude plugin list --json` then reports `weforge@weforge-method` at the first
+12 characters of the checkout's commit. The skills are invoked under the
+plugin's name, as `/weforge:ship`.
+
+Observed on 2026-09-30 with Claude Code 2.1.285: a session reads the plugin's
+skills from the checkout itself, not from the copy the install caches. A new
+session therefore has the checkout's skills as soon as the checkout moves, and
+the update commands bring the installation record to the same commit. Running
+sessions keep the skills they loaded.
 
 ## Instructions loader
 

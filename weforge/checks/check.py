@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Check the WeForge package's manifest, skill definitions and local links."""
+"""Check the WeForge package's skill definitions and local links."""
 from pathlib import Path
-import json
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +20,8 @@ def check_links(root):
 
 
 def check_skills():
-    names = json.loads((ROOT / "skills.json").read_text())
-    assert isinstance(names, list) and names and all(isinstance(n, str) for n in names)
-    assert names == sorted(set(names)), "Manifest must be sorted and unique"
-    assert set(names) == {p.name for p in (ROOT / "skills").iterdir() if p.is_dir()}
+    names = sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir())
+    assert names, "the package must hold skills"
     for name in names:
         assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name), name
         path = ROOT / "skills" / name / "SKILL.md"

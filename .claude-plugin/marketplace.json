@@ -1,0 +1,7 @@
+{
+  "name": "weforge-method",
+  "owner": {"name": "pentaxis93"},
+  "plugins": [
+    {"name": "weforge", "source": "./"}
+  ]
+}

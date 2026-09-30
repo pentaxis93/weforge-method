@@ -78,8 +78,8 @@ def check_resolver():
 
 
 def main():
-    names = json.loads((ROOT / "skills.json").read_text())
-    assert names == ["codex-worker"]
+    names = sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir())
+    assert names == ["codex-worker"], "expected only the codex-worker skill"
     definition = (ROOT / "skills/codex-worker/SKILL.md").read_text()
     frontmatter = definition.split("---", 2)[1]
     assert re.search(r"^name: codex-worker$", frontmatter, re.M)

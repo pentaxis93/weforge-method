@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the Claude harness manifest, skill definition and local links."""
-import json
+"""Validate the Claude harness skill definition and local links."""
 from pathlib import Path
 import re
 
@@ -9,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    names = json.loads((ROOT / "skills.json").read_text())
-    assert names == ["claude-worker"], "expected only claude-worker in skills.json"
+    names = sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir())
+    assert names == ["claude-worker"], "expected only the claude-worker skill"
     definition = (ROOT / "skills/claude-worker/SKILL.md").read_text()
     parts = definition.split("---", 2)
     assert len(parts) == 3 and not parts[0].strip(), "missing skill front matter"

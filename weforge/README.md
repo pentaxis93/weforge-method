@@ -18,9 +18,9 @@ name Superpowers' own code-review skills.
 
 ## Install
 
-Place each directory declared in [skills.json](skills.json) under `skills/`,
-recursively, in both harnesses' skill directories. Babbie's placement is
-described in [delivery](../docs/delivery.md).
+The skills are part of the `weforge` plugin, which each harness installs from a
+checkout of this repository: [Claude Code](../harnesses/claude/README.md#install)
+and [Codex](../harnesses/codex/README.md#install).
 
 ## Documentation on its own
 
@@ -95,6 +95,6 @@ back, and asks for improvement or assessment accordingly.
 
 ## Checks
 
-`python3 weforge/checks/check.py` checks the manifest, the skill definitions and
-local links; the repository check `python3 checks/check.py` runs it.
+`python3 weforge/checks/check.py` checks the skill definitions and local links;
+the repository check `python3 checks/check.py` runs it.
 [Provenance](PROVENANCE.md) records the package's origins.

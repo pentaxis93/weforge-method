@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the repository: documentation links, the plugin manifests and each package."""
+"""Check the repository: documentation links, the plugin, each package and the installation check."""
 import json
 from pathlib import Path
 import re
@@ -14,12 +14,13 @@ CODE = re.compile(r"`[^`\n]*`")
 SKIPPED = ("docs/superpowers/specs", "docs/superpowers/plans")
 PLUGIN = "weforge"
 MARKETPLACE = "weforge-method"
-PACKAGE_CHECKS = (
+CHECKS = (
     "loader/checks/check.py",
     "methodologies/superpowers/checks/check.py",
     "weforge/checks/check.py",
     "harnesses/codex/checks/check.py",
     "harnesses/claude/checks/check.py",
+    "checks/check_installation.py",
 )
 
 
@@ -88,7 +89,7 @@ def check_plugin():
 def main():
     check_links()
     check_plugin()
-    for relative in PACKAGE_CHECKS:
+    for relative in CHECKS:
         subprocess.run([sys.executable, str(ROOT / relative)], check=True)
 
 

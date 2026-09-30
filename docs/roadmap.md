@@ -24,6 +24,9 @@ delivery.
   project that selects the integration, that let Superpowers run from
   brainstorming to an open patch in WeForge projects, each stage after
   brainstorming in a fresh session supervised by the caller's session.
+- The workspace configuration: an environment names its scratch and worktrees
+  directories once, and every session of a selecting project is told them, so
+  worktrees and temporary files land where the environment wants them.
 - The WeForge package: ship, reshape, radicle and documentation.
 - The Superpowers integration's capability catalog, binding Superpowers' cheap,
   standard and most capable models to harnesses and models.

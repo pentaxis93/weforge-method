@@ -13,13 +13,12 @@ The refresh fetches `main` from the host's Radicle node storage,
 `/var/mnt/stores/orca/sources/weforge-method`. From that clone it places the
 Superpowers integration's capability catalog,
 `methodologies/superpowers/agent-types.toml`, its instructions,
-`methodologies/superpowers/instructions.md`, and the
-[instructions loader](../loader/load-instructions), then the skills declared by
-`weforge/skills.json`, `harnesses/codex/skills.json`,
+`methodologies/superpowers/instructions.md`, and the [instructions loader](../loader/load-instructions), then
+the skills declared by `weforge/skills.json`, `harnesses/codex/skills.json`,
 `harnesses/claude/skills.json` and `methodologies/superpowers/skills.json` in
 both harness profiles. The catalog and instructions are mode 0644 in 0700
-directories; the loader is mode 0755 in a
-0700 directory. The catalog's host path is
+directories; the loader is mode 0755 in a 0700 directory. The catalog's host
+path is
 `/var/mnt/stores/orca/controller-profile/.config/weforge/superpowers/agent-types.toml`,
 which Orca sees as `/var/lib/orca/.config/weforge/superpowers/agent-types.toml`;
 both harnesses expand `~/.config/weforge/superpowers/agent-types.toml` to that
@@ -27,18 +26,18 @@ file. The instructions are beside the catalog in
 `.config/weforge/superpowers/instructions.md`. The loader is at
 `.local/share/weforge/load-instructions` in the controller profile. The
 environment, not Method, writes `.config/weforge/superpowers/library.toml` when
-it offers a reference library, as
-[ADR 0010](adr/0010-the-superpowers-integration-consults-a-configured-reference-library.md)
-describes. The profile is `/var/mnt/stores/orca/controller-profile` on the host
-and `/var/lib/orca` inside the controller, so the hook command is
+it offers a reference library, as [ADR 0010](adr/0010-the-superpowers-integration-consults-a-configured-reference-library.md) describes, and
+`.config/weforge/workspace.toml` when it names scratch and worktrees
+directories, as [ADR 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md) describes. Delivery places neither. The
+profile is `/var/mnt/stores/orca/controller-profile` on the host and
+`/var/lib/orca` inside the controller, so the hook command is
 `/var/lib/orca/.local/share/weforge/load-instructions`. Babbie registers that
 command as a SessionStart hook in `.claude/settings.json` and
 `.codex/hooks.json`, with the Codex trust entry in `.codex/config.toml`, as the
-[Claude](../harnesses/claude/README.md#instructions-loader) and
-[Codex](../harnesses/codex/README.md#instructions-loader) harness packages
-describe. Other files in `.config/weforge/`, such as `routing.json`, belong to
-other tools and stay as they are. The controller keeps running throughout,
-since its home is the profile mount.
+[Claude](../harnesses/claude/README.md#instructions-loader) and [Codex](../harnesses/codex/README.md#instructions-loader) harness packages describe. Other files
+in `.config/weforge/`, such as `routing.json`, belong to other tools and stay as
+they are. The controller keeps running throughout, since its home is the profile
+mount.
 
 ## What Babbie accepts
 
@@ -123,7 +122,12 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
    `.config/weforge/superpowers/library.toml`: it holds exactly
    `format_version = 1` and a `catalogue` naming an existing file, as the
    [library skill](../methodologies/superpowers/skills/library/SKILL.md)
-   requires. Confirm that `routing.json` is unchanged.
+   requires. When `.config/weforge/workspace.toml` exists, read it: it holds
+   `format_version = 1` and at most `scratch` and `worktrees`, each an absolute
+   path or a path beginning `~/`, as the
+   [loader](../loader/README.md#workspace-configuration) requires. Confirm
+   separately that each named directory exists, and that `routing.json` is
+   unchanged.
    Each skill the merge stopped declaring is gone, or a Babbie issue requests
    its retirement. Read back `.claude/settings.json` and `.codex/hooks.json`:
    each holds exactly one SessionStart group running
@@ -141,7 +145,8 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
    changed them, and lines for a skill Babbie retires only where the refresh
    lists it as removed. Differences under `.config/weforge` and
    `.local/share/weforge` may reflect placement of the catalog, instructions
-   and loader, or Babbie's writing of the environment's `library.toml`. Under
+   and loader, or Babbie's writing of the environment's `library.toml` and
+   `workspace.toml`. Under
    `plugins/` the harnesses update their own marketplaces and plugin caches, so
    differences there that the harnesses' updates explain are expected, and
    placement writes nothing there. The lines for
@@ -196,8 +201,9 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
 6. Start fresh Claude Code and Codex sessions in a project that selects the
    integration, since running sessions keep the skills and context they loaded.
    In each, first confirm that the session holds the instructions header naming
-   the project's `.weforge/method.toml`, then that the declared skills are
-   discovered, including `library`, then run the integration's
+   the project's `.weforge/method.toml`, and, when `workspace.toml` names a
+   directory, the Workspace section with its paths, then that the declared
+   skills are discovered, including `library`, then run the integration's
    [qualification scenarios](../methodologies/superpowers/README.md#qualification-scenarios),
    including the three library scenarios.
 

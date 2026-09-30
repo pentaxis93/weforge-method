@@ -25,13 +25,16 @@ gives the reasoning in full.
 
 `weforge/` is a methodology-independent package. Like an integration
 ([ADR 0005](0005-each-methodology-is-a-self-contained-integration.md)), it owns
-its skills, references, documentation, checks and declared installation set
-(`skills.json`). Its practices begin where a methodology's workflow ends, or stand
-on their own. Where a practice needs the methodology, as ship needs review, the
-project's instructions name the methodology's own practice.
+its skills, references, documentation and checks, and the plugin manifests list
+its skill directory
+([ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md)).
+Its practices begin where a methodology's workflow ends, or stand on their own.
+Where a practice needs the methodology, as ship needs review, the project's
+instructions name the methodology's own practice.
 
 ## Consequences
 
 Integrations hand finished work to the package, and a new integration reuses it
-as it is. Consumers install the package's manifest. The package's skill names are
-public API ([ADR 0002](0002-release-with-semantic-versioning.md)).
+as it is. Consumers get the package's skills by installing the plugin. The
+package's skill names are public API
+([ADR 0002](0002-release-with-semantic-versioning.md)).

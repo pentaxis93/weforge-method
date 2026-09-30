@@ -17,11 +17,12 @@ removed without disturbing the others.
 
 An integration lives under `methodologies/<name>/` and owns everything specific
 to its methodology: its instructions or skills, references, documentation,
-checks, capability catalog
-([ADR 0007](0007-capability-tiers-separate-work-from-models.md)) and, when it
-installs skills, its declared installation set (`skills.json`). Integrations may
-differ in internal structure. A project selects an integration in
-`.weforge/method.toml`, and WeForge Method's loader brings that integration's
+checks and capability catalog
+([ADR 0007](0007-capability-tiers-separate-work-from-models.md)). When it
+supplies skills, the plugin manifests list their directory
+([ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md)).
+Integrations may differ in internal structure. A project selects an integration
+in `.weforge/method.toml`, and WeForge Method's loader brings that integration's
 instructions into each session.
 
 ## Consequences

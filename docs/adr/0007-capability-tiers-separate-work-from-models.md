@@ -21,18 +21,19 @@ the session. Tiers that no policy selects would remain public API, and
 weforge-gazette's newsroom roles need a vocabulary unlike any methodology's.
 
 Writing models into the integration's instructions was also rejected: one
-installed catalog lets a model change reach every project on a host with one
-edit. The [design](../superpowers/specs/2026-09-26-superpowers-owns-its-catalog-design.md)
+catalog lets a model change reach every project on a host with one edit. The
+[design](../superpowers/specs/2026-09-26-superpowers-owns-its-catalog-design.md)
 gives the reasoning in full.
 
 ## Decision
 
 Each methodology owns a capability catalog at
-`methodologies/<name>/agent-types.toml`, installed at
-`~/.config/weforge/<name>/agent-types.toml`. Its tiers are the methodology's own
-names for the models it asks for. Each tier is bound to a harness, a model and
-optionally a fixed effort. Methodology text names tiers, never models; a model
-change edits only the catalog.
+`methodologies/<name>/agent-types.toml`, which sessions read from the
+environment's checkout of this repository
+([ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md)).
+Its tiers are the methodology's own names for the models it asks for. Each tier
+is bound to a harness, a model and optionally a fixed effort. Methodology text
+names tiers, never models; a model change edits only the catalog.
 
 The Superpowers integration's tiers are its model levels: `cheap`, `standard`
 and `most_capable`. Its instructions select the tier named for the level
@@ -47,9 +48,9 @@ through the harness worker skills
 
 ## Consequences
 
-Tier names, the catalog format and its installed placement are public API
-([ADR 0002](0002-release-with-semantic-versioning.md)): renaming or removing a
-tier, moving the catalog or changing its format incompatibly is a breaking
-change. Adding a methodology adds its catalog. Consumers outside Method, such as
-weforge-gazette, keep their own catalog and selection policy. A missing catalog
-or unknown tier is reported, never substituted.
+Tier names, the catalog format and its place in the integration's directory are
+public API ([ADR 0002](0002-release-with-semantic-versioning.md)): renaming or
+removing a tier, moving the catalog or changing its format incompatibly is a
+breaking change. Adding a methodology adds its catalog. Consumers outside
+Method, such as weforge-gazette, keep their own catalog and selection policy. A
+missing catalog or unknown tier is reported, never substituted.

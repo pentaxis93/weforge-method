@@ -45,7 +45,32 @@ each of Superpowers' cheap, standard and most capable models. The worker skills
 launch whatever model and effort their caller selects, so projects with their own
 selection policies, such as weforge-gazette, use them too.
 
-Babbie Ops installs this repository's skills and catalog in its Claude Code and
-Codex profiles; the [delivery procedure](docs/delivery.md) covers placement and
-verification. The [roadmap](docs/roadmap.md) describes where the project is
-heading.
+## Install
+
+WeForge Method installs from a Git checkout of this repository, kept at one
+absolute path that both harnesses can read; `~/.local/share/weforge/method` is
+the conventional one. The checkout serves three purposes:
+
+- It is the marketplace `weforge-method`, which offers one plugin, `weforge`,
+  holding the skills above. Each harness installs and updates the plugin with
+  its own plugin commands.
+- It holds the instructions loader, which the environment registers as a
+  SessionStart hook in each harness's managed configuration, the root-owned
+  files under `/etc` that the harness treats as policy.
+- It holds each integration's instructions and capability catalog, which the
+  loader and the sessions read where they are.
+
+The [Claude](harnesses/claude/README.md#install) and
+[Codex](harnesses/codex/README.md#install) harness packages give the commands
+and the managed files. After every install and update,
+`python3 checks/installation.py`, run from the checkout, confirms that both
+harnesses have the plugin installed from the checkout (Claude Code at its
+revision, Codex with skills that match the checkout's), each registers the
+checkout's loader once in its managed configuration, and no skill in the user
+skill directories shares a name with the plugin's. The qualification scenario
+[Instructions arrive](methodologies/superpowers/README.md#qualification-scenarios)
+shows the instructions arriving in a live session.
+
+Babbie Ops runs the first such environment; the
+[delivery procedure](docs/delivery.md) covers it. The [roadmap](docs/roadmap.md)
+describes where the project is heading.

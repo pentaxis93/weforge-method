@@ -88,19 +88,49 @@ sessions keep the skills they loaded.
 WeForge Method's [instructions loader](../../loader/load-instructions)
 brings the instructions of the methodology a project selects into each session
 ([integration guide](../../methodologies/superpowers/README.md#select-the-integration)).
-Claude Code runs it as a SessionStart hook. To register it, add this matcher
-group to `hooks.SessionStart` in `~/.claude/settings.json`:
+Claude Code runs it as a SessionStart hook. The environment registers it in
+Claude Code's managed settings, the root-owned files under `/etc/claude-code`
+that Claude Code treats as policy, in a file of its own,
+`/etc/claude-code/managed-settings.d/weforge-method.json`:
 
 ```json
-{"hooks": [{"type": "command", "command": "/home/user/.local/share/weforge/load-instructions", "timeout": 10}]}
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command",
+                  "command": "<checkout>/loader/load-instructions",
+                  "timeout": 10}]}
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "weforge-method": {"source": {"source": "directory", "path": "<checkout>"}}
+  },
+  "enabledPlugins": {"weforge@weforge-method": true}
+}
 ```
 
-`command` is the absolute path of the installed loader as Claude Code sees it,
-`~/.local/share/weforge/load-instructions`. The group has no matcher, so it runs
-on startup, resume, clear and compaction. Registration leaves every other entry
-in the settings as it is. A group whose hook command is the loader's path is the
-loader's earlier registration: registration replaces it rather than adding a
-second, so running it again changes nothing.
+`<checkout>` is the checkout's absolute path as Claude Code sees it. Claude Code
+hands the command to a shell, so the path holds no spaces. The group has no
+matcher, so the hook runs on startup, resume, clear and compaction. Claude Code
+merges the file with its other managed settings, so the registration shares no
+file with settings that Claude Code or other tools rewrite. The file also
+declares the marketplace and enables the plugin. The plugin commands do not read
+that declaration (observed with Claude Code 2.1.285), which is why
+[Install](#install) adds the marketplace itself.
+
+A machine whose operator cannot write under `/etc` adds the same group to
+`hooks.SessionStart` in `~/.claude/settings.json` instead. The installation
+check does not pass: the lines for the managed loader, marketplace declaration
+and plugin enablement fail, as does "Claude Code's user settings run no loader".
+
+`python3 checks/installation.py`, run from the checkout after every install and
+update, reads the managed settings and `claude plugin list --json`. It reports a
+registration that is missing, points elsewhere or is doubled, a plugin that is
+missing or at another commit, and a skill in `~/.claude/skills` that shares a
+name with one of the plugin's. Claude Code has no command that shows a hook's
+attachment without a model call, so the qualification scenario
+[Instructions arrive](../../methodologies/superpowers/README.md#qualification-scenarios)
+shows the loaded instructions in a live session.
 
 Claude Code caps a hook's `additionalContext` at 10,000 characters and has no
 setting to raise the cap. The

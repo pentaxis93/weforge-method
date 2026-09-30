@@ -80,58 +80,53 @@ plugin's name, as `$weforge:ship`.
 WeForge Method's [instructions loader](../../loader/load-instructions)
 brings the instructions of the methodology a project selects into each session
 ([integration guide](../../methodologies/superpowers/README.md#select-the-integration)).
-Codex runs it as a SessionStart hook. To register it, add this matcher group to
-`hooks.SessionStart` in `~/.codex/hooks.json`:
-
-```json
-{"hooks": [{"type": "command", "command": "/home/user/.local/share/weforge/load-instructions", "timeout": 10}]}
-```
-
-`command` is the absolute path of the installed loader as Codex sees it,
-`~/.local/share/weforge/load-instructions`. The group has no matcher, so it runs
-on startup, resume, clear and compaction. Registration leaves every other entry
-in `hooks.json` as it is. A group whose hook command is the loader's path is the
-loader's earlier registration: registration replaces it in place rather than
-adding a second, and otherwise appends the group. Keeping each group's index
-keeps every other hook's trust entry valid.
-
-Codex runs a hook from `hooks.json` only once `~/.codex/config.toml` records that
-it is trusted. For the loader group's index `N` in `hooks.SessionStart`,
-registration writes this entry, replacing any entry already under that key and
-leaving the rest of the file as it is:
+Codex runs it as a SessionStart hook. The environment registers it in Codex's
+managed configuration, the root-owned `/etc/codex/requirements.toml` that Codex
+treats as policy, by adding this group:
 
 ```toml
-[hooks.state."/home/user/.codex/hooks.json:session_start:N:0"]
-trusted_hash = "sha256:…"
+[[hooks.SessionStart]]
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "<checkout>/loader/load-instructions"
+timeout = 10
 ```
 
-The key holds the absolute path of `hooks.json` as Codex sees it (under
-`$CODEX_HOME`, `~/.codex` by default), the event, the group's index and the
-hook's index within the group. The hash is `sha256:` followed by the hex
-SHA-256 of the compact, key-sorted JSON of the group as Codex normalises it, with
-non-ASCII characters left unescaped:
+`<checkout>` is the checkout's absolute path as Codex sees it. Codex hands the
+command to a shell, so the path holds no spaces. The group has no matcher, so
+the hook runs on startup, resume, clear and compaction. Codex runs a managed
+hook without a trust entry, beside the user hooks in `~/.codex/hooks.json`,
+which keep their own trust. A `requirements.toml` that does not parse, or that
+holds a hook with an empty command, stops every Codex session from starting, so
+the environment validates the file before it installs it.
 
-```python
-import hashlib
-import json
+Observed on 2026-09-30 with Codex CLI 0.159.2: `codex exec` and the interactive
+TUI ran the managed hook with no `hooks.state` entry, and `hooks/list` from
+`codex app-server` reported it with `trustStatus` `managed` and `timeoutSec` 10.
 
-def trusted_hash(command, timeout=10):
-    identity = {"event_name": "session_start",
-                "hooks": [{"type": "command", "command": command,
-                           "timeout": timeout, "async": False}]}
-    encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"),
-                         ensure_ascii=False)
-    return "sha256:" + hashlib.sha256(encoded.encode()).hexdigest()
+A machine whose operator cannot write under `/etc` adds the same hook to
+`hooks.SessionStart` in `~/.codex/hooks.json` instead and trusts it through
+`/hooks` in an interactive session:
+
+```json
+{"hooks": {"SessionStart": [{"hooks": [
+  {"type": "command", "command": "<checkout>/loader/load-instructions", "timeout": 10}]}]}}
 ```
 
-The recipe follows Codex `rust-v0.157.1`, `codex-rs/hooks/src/engine/discovery.rs`
-and `codex-rs/config/src/fingerprint.rs`, and reproduces the hashes Codex 0.157.1
-stored for the hooks it trusted. It covers a group with one command hook, no
-matcher, no `statusMessage` and no `additionalContextLimit`. When a Codex release
-changes either source, re-derive the recipe and update this section.
+The installation check verifies the managed registration, so it does not pass
+there. The "Codex runs the checkout's loader as a managed hook" line fails
+because the hook's `trustStatus` is `trusted`, not `managed`.
+
+`python3 checks/installation.py`, run from the checkout after every install and
+update, asks `codex app-server` for `hooks/list` and reads
+`codex plugin list --json`. It reports a loader hook that is missing, points
+elsewhere, is doubled or is not `managed`, any hook that is `untrusted`, a
+plugin that is missing or whose copied skills differ from the checkout's, and a
+skill in `~/.codex/skills` or `~/.agents/skills` that shares a name with one of
+the plugin's.
 
 Codex limits a SessionStart hook's additional context to 2,500 tokens by default,
 estimating a token as four bytes, and replaces longer text with a truncated
 preview. The [loader check](../../loader/checks/check.py) confirms that
 each methodology's instructions, with their header and the Workspace section,
-fit, so registration sets no `additionalContextLimit`.
+fit, so the registration sets no `additionalContextLimit`.

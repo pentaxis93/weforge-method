@@ -31,8 +31,10 @@ An environment names its directories in `~/.config/weforge/workspace.toml`,
 format version 1, with `format_version` and the optional keys `scratch` and
 `worktrees`, each an absolute path or a path beginning `~/`. The environment
 writes this file; WeForge Method ships none and knows no paths of its own. The
-file sits beside the methodology directories, not inside one, because where
-files go does not depend on the methodology a project selects
+file is in the home directory, outside the checkout an environment installs from
+([ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md)),
+and belongs to no methodology, because where files go does not depend on the
+methodology a project selects
 ([ADR 0008](0008-weforge-practices-form-a-methodology-independent-package.md)).
 
 The instructions loader reads the file in every session of a project with a

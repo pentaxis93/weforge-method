@@ -13,8 +13,8 @@ delivery.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
   describes, with its public API declared.
 - **Harness compatibility:** keeping the worker skills, the integration's
-  instructions and the loader's registration current as Claude Code, Codex and
-  Superpowers change.
+  instructions, the loader's managed registration and the installation check
+  current as Claude Code, Codex and Superpowers change.
 - **Further methodologies:** new integrations join when a WeForge project calls
   for one.
 
@@ -27,14 +27,22 @@ delivery.
 - The workspace configuration: an environment names its scratch and worktrees
   directories once, and every session of a selecting project is told them, so
   worktrees and temporary files land where the environment wants them.
-- The WeForge package: ship, reshape, radicle and documentation.
+- The `weforge` plugin for Claude Code and Codex, which this repository offers
+  as its own marketplace. It holds the WeForge package's `weforge:ship`,
+  `weforge:reshape`, `weforge:radicle` and `weforge:documentation`, and the
+  worker skills `weforge:claude-worker` and `weforge:codex-worker`, which launch
+  and observe Claude Code and Codex workers, including reading Codex plugin
+  skills by path.
 - The Superpowers integration's capability catalog, binding Superpowers' cheap,
   standard and most capable models to harnesses and models.
 - A place for a reference library in design work: a session that has a
   `library` skill, which the environment installs, consults it in brainstorming
   and planning and carries its citations into the spec or plan.
-- Worker skills that launch and observe Claude Code and Codex workers, including
-  reading Codex plugin skills by path.
+- The instructions loader, run from an environment's checkout of this
+  repository and attached to each harness through its managed configuration.
+- An installation check that an environment runs after every install and
+  update. It reports a missing, untrusted or doubled attachment and an
+  out-of-date plugin.
 - A Babbie delivery procedure: Babbie follows this repository's `main` and
   places skills in both profiles and the catalog, instructions and loader in
   the controller home while the controller keeps running.

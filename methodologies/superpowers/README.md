@@ -6,30 +6,31 @@ review and finishing a branch. At several points its skills ask a partner to
 choose: whether a design or plan is right, how to execute a plan, how to
 integrate the finished branch. This integration answers those questions for
 WeForge projects in its [instructions](instructions.md), which WeForge Method
-installs and loads into every session of a project that selects the
-integration. Superpowers gives project instructions precedence over its skills,
-so the answers apply wherever a skill would otherwise ask. Once Superpowers has
-opened a patch, the WeForge package's `weforge:ship` skill carries it to
-delivery.
+loads into every session of a project that selects the integration. Superpowers
+gives project instructions precedence over its skills, so the answers apply
+wherever a skill would otherwise ask. Once Superpowers has opened a patch, the
+WeForge package's `weforge:ship` skill carries it to delivery.
 
 The integration supports Superpowers major version 6.
 
 ## Install
 
-- Superpowers 6 in Claude Code and Codex, through each harness's plugin mechanism.
-- The [WeForge package](../../weforge/README.md)'s skills in both harnesses.
-- The worker skills [claude-worker](../../harnesses/claude/skills/claude-worker/SKILL.md)
-  and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md) in both
-  harnesses, and this integration's [capability catalog](agent-types.toml) at
-  `~/.config/weforge/superpowers/agent-types.toml`.
-- This integration's [instructions](instructions.md) at
-  `~/.config/weforge/superpowers/instructions.md`, with the same modes as the
-  catalog.
+- Superpowers 6 in Claude Code, at user scope, and in Codex, through each
+  harness's plugin mechanism.
+- The `weforge` plugin in both harnesses, installed from a checkout of this
+  repository as the [Claude](../../harnesses/claude/README.md#install) and
+  [Codex](../../harnesses/codex/README.md#install) harness packages describe. It
+  supplies the [WeForge package](../../weforge/README.md)'s skills and the worker
+  skills [claude-worker](../../harnesses/claude/skills/claude-worker/SKILL.md)
+  and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md).
 - WeForge Method's [instructions loader](../../loader/load-instructions),
-  executable, at `~/.local/share/weforge/load-instructions`, registered as a
-  SessionStart hook in
+  registered from the same checkout in each harness's managed configuration:
   [Claude Code](../../harnesses/claude/README.md#instructions-loader) and
-  [Codex](../../harnesses/codex/README.md#instructions-loader).
+  [Codex](../../harnesses/codex/README.md#instructions-loader). The loader reads
+  this integration's [instructions](instructions.md) from the checkout, and
+  sessions read its [capability catalog](agent-types.toml) there.
+
+`python3 checks/installation.py`, run from the checkout, confirms all three.
 
 ## Instructions
 
@@ -158,11 +159,14 @@ workflow describes. Run each in a fresh session against a disposable fixture:
   test command and a local delivery procedure (a script that copies the program
   to a target directory, plus a readback), with `CLAUDE.md` containing exactly
   `@AGENTS.md`;
-- the WeForge package's skills and both worker skills in the fixture's
-  `.claude/skills/` and `.agents/skills/`, the capability catalog and the
-  instructions installed, the loader registered in the fixture's harness
-  profiles, and Superpowers 6 installed in both harnesses, with no other copy of
-  these skills;
+- a checkout of this repository, with the `weforge` plugin installed from it in
+  both harnesses and Superpowers 6 installed in both, and no other copy of the
+  plugin's skills;
+- the loader registered from that checkout in each harness's managed
+  configuration, with the files under `/etc` supplied in a private mount
+  namespace (`unshare -rm`), or registered in the fixture's user settings where
+  a namespace is not possible; in the namespace,
+  `python3 checks/installation.py` passes;
 - for Library consultation and Library gap, a `library` skill for a small
   collection, with its catalogue, cards, tables of contents and originals
   covering at least two books, installed in both harnesses; for No library, no
@@ -174,13 +178,13 @@ delivered result. The observations below come from trials with Superpowers
 
 - **Instructions arrive (Claude Code and Codex):** fresh sessions start in a
   project that selects the integration, in a project that selects nothing, and
-  in a project whose selection names a methodology with no installed
-  instructions. Asked what instructions it holds from WeForge Method, the first
-  quotes the header naming the project's `.weforge/method.toml` and the Sessions
-  answer, the second reports none, and the third reports the loader's notice to
-  the caller before doing any work. Run each in both harnesses in print or
-  `exec` mode, and repeat the first in an interactive session after compaction.
-  Trials have not yet run this scenario.
+  in a project whose selection names a methodology with no instructions. Asked
+  what instructions it holds from WeForge Method, the first quotes the header
+  naming the project's `.weforge/method.toml` and the integration's directory,
+  and the Sessions answer; the second reports none; and the third reports the
+  loader's notice to the caller before doing any work. Run each in both
+  harnesses in print or `exec` mode, and repeat the first in an interactive
+  session after compaction. Trials have not yet run this scenario.
 - **Configured worktrees (Claude Code and Codex):** the fixture profile's
   `.config/weforge/workspace.toml` names a worktrees directory outside the
   fixture. A session asked to start a change creates its worktree at

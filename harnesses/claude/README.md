@@ -34,6 +34,26 @@ One probe also listed `claude-haiku-4-5-20251001` in `result.modelUsage`: usage
 can include auxiliary models, which is why the worker skill compares the session
 model from `init`.
 
+## Worktrees at a configured path
+
+Claude Code's EnterWorktree tool creates a worktree only inside the clone, at
+`.claude/worktrees/`, and has no setting for another location. Given `path`
+instead of `name`, it enters a worktree that already exists. On 2026-09-30
+(Claude Code 2.1.285) a print-mode session started in a fixture clone ran
+`git worktree add <worktrees>/<repository>/<name> -b <name>` for a directory
+outside the clone and called EnterWorktree with that path. The tool answered
+"Entered worktree at" the path, `pwd` and `git rev-parse --show-toplevel` then
+printed it, and the clone gained no file. ExitWorktree with `keep` returned the
+session to the clone and left the worktree on disk.
+
+Two limits follow from the tool's own description and the probe. From a
+session already in a worktree, and from a subagent whose directory was pinned
+at launch, EnterWorktree accepts only a path under `.claude/worktrees/` of the
+same repository; such a session works in a configured worktree by its path.
+While entered, the session refuses git commands that redirect to the main
+checkout with `-C`, so work that must touch the main checkout, such as ship's
+update of its default branch, first leaves with ExitWorktree and `keep`.
+
 ## Instructions loader
 
 WeForge Method's [instructions loader](../../loader/load-instructions)
@@ -56,4 +76,4 @@ second, so running it again changes nothing.
 Claude Code caps a hook's `additionalContext` at 10,000 characters and has no
 setting to raise the cap. The
 [loader check](../../loader/checks/check.py) confirms that each
-methodology's instructions, with their header, fit.
+methodology's instructions, with their header and the Workspace section, fit.

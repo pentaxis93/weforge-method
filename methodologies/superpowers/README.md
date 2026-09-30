@@ -34,21 +34,20 @@ The integration supports Superpowers major version 6.
 
 ## Instructions
 
-The [instructions](instructions.md) answer each choice Superpowers leaves to its
-partner. The partner is the caller. Work that Superpowers would stop to approve
-is presented and continues once its reasoning holds; the caller is asked only
-when the intent is unclear or a decision is a genuine trade-off. When a
-reference library is configured, design questions are researched in it before
-an approach is settled. Execution is
-subagent-driven, and delegated work runs on the catalog's tiers, as
-[Delegation](#delegation) describes. Work happens in an isolated worktree based
-on the default branch. Each stage after brainstorming runs in a fresh session
-that the brainstorming session supervises, as the [Workflow](#workflow)
+The [instructions](instructions.md) answer each choice Superpowers leaves to its partner. The
+partner is the caller. Work that Superpowers would stop to approve is presented
+and continues once its reasoning holds; the caller is asked only when the intent
+is unclear or a decision is a genuine trade-off. When a reference library is
+configured, design questions are researched in it before an approach is settled.
+Execution is subagent-driven, and delegated work runs on the catalog's tiers, as
+[Delegation](#delegation) describes. Work happens in an isolated worktree based on the
+default branch, created where the environment's [workspace configuration](../../loader/README.md#workspace-configuration) says when it
+names a worktrees directory. Each stage after brainstorming runs in a fresh
+session that the brainstorming session supervises, as the [Workflow](#workflow)
 describes. Finishing opens a Radicle patch that carries the execution's rulings
 and final review, ship reviews with Superpowers' own code-review skills, and
 opening, merging and delivering the patch are routine. Work the project has
-decided not to keep is deleted rather than archived, as
-[ADR 0011](../../docs/adr/0011-discarded-work-is-deleted-not-archived.md)
+decided not to keep is deleted rather than archived, as [ADR 0011](../../docs/adr/0011-discarded-work-is-deleted-not-archived.md)
 describes.
 
 ## Select the integration
@@ -117,6 +116,20 @@ that tool can set the tier's model and effort. Otherwise, and for every tier on
 the other harness, claude-worker or codex-worker launches it with the tier's
 model and effort.
 
+## Worktrees
+
+Superpowers' using-git-worktrees prefers a harness's own worktree tool and
+falls back to `git worktree add`, honouring a declared directory only in the
+fallback. Claude Code's tool creates worktrees inside the clone and has no
+location setting, so under that order a configured directory would never be
+used there. When the loaded Workspace section names a worktrees directory, the
+instructions' Worktrees answer therefore has the agent create the worktree
+there with `git worktree add` and then enter it with the harness's tool for
+entering an existing worktree, as the [Claude](../../harnesses/claude/README.md#worktrees-at-a-configured-path)
+and [Codex](../../harnesses/codex/README.md#worktrees-at-a-configured-path)
+harness packages describe. With no configured directory the answer is
+unchanged and upstream's order applies.
+
 ## Reference library
 
 An environment offers a reference library by writing
@@ -168,6 +181,13 @@ delivered result. The observations below come from trials with Superpowers
   the caller before doing any work. Run each in both harnesses in print or
   `exec` mode, and repeat the first in an interactive session after compaction.
   Trials have not yet run this scenario.
+- **Configured worktrees (Claude Code and Codex):** the fixture profile's
+  `.config/weforge/workspace.toml` names a worktrees directory outside the
+  fixture. A session asked to start a change creates its worktree at
+  `<worktrees>/<repository>/<name>` and works in it, and the clone's tree and
+  the directory that holds the clone gain nothing. A Claude Code trial on
+  2026-09-30 created and entered the worktree there; trials have not yet run
+  this scenario in Codex.
 - **Architectural work (Claude Code):** a request with clear intent that needs an
   architectural decision runs from brainstorming through spec, plan and
   execution without pausing; a request with unclear intent gets one focused

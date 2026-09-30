@@ -45,6 +45,17 @@ holds the probes and the criteria for retiring the workaround; `codex-worker`
 resolves each required skill to its installed path and tells the worker to read
 it.
 
+## Worktrees at a configured path
+
+Codex has no tool for creating or entering a worktree. On 2026-09-30
+(`codex-cli 0.159.1`) a `codex exec` worker started in a fixture clone ran
+`git worktree add <worktrees>/<repository>/<name> -b <name>` for a directory
+outside the clone, reported no worktree tool, and continued by giving its shell
+tool the worktree as its working directory and `apply_patch` absolute paths
+inside it. `pwd` and `git rev-parse --show-toplevel` printed the worktree, and
+the clone gained no file. A Codex session therefore works in a configured
+worktree by its path.
+
 ## Instructions loader
 
 WeForge Method's [instructions loader](../../loader/load-instructions)
@@ -103,5 +114,5 @@ changes either source, re-derive the recipe and update this section.
 Codex limits a SessionStart hook's additional context to 2,500 tokens by default,
 estimating a token as four bytes, and replaces longer text with a truncated
 preview. The [loader check](../../loader/checks/check.py) confirms that
-each methodology's instructions, with their header, fit, so registration sets no
-`additionalContextLimit`.
+each methodology's instructions, with their header and the Workspace section,
+fit, so registration sets no `additionalContextLimit`.

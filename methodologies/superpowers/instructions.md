@@ -25,6 +25,12 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
   effort the work needs. If a tier, model or effort is unavailable, report it
   rather than substituting another.
 - Worktrees: always work in an isolated worktree; create one without asking.
+  When the Workspace section below names a worktrees directory, create the
+  worktree there with `git worktree add`, at the path that section gives, then
+  enter it with the harness's tool for entering an existing worktree (in
+  Claude Code, EnterWorktree with `path`). Where the harness has no such tool,
+  or the tool refuses the path, work in the worktree by its path. Do not
+  create the worktree with a harness tool that places it inside the clone.
 - Base branch: the repository's default branch.
 - Sessions: the session where brainstorming runs stays with the caller and
   supervises the work. Each later stage starts in a fresh session that receives

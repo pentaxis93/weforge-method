@@ -125,7 +125,13 @@ def check_answers():
     words = " ".join(research.group(1).split())
     assert f"({LIBRARY_CONFIG})" in words, "Design research answer must name the library configuration"
     assert "library skill" in words, "Design research answer must name the library skill"
-    print("Validated the instructions' Delegation, Sessions and Design research answers")
+    worktrees = re.search(r"^- Worktrees:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
+    assert worktrees, "instructions need a Worktrees answer"
+    words = " ".join(worktrees.group(1).split())
+    for required in ("isolated worktree", "without asking", "Workspace section", "`git worktree add`",
+                     "EnterWorktree with `path`", "by its path", "inside the clone"):
+        assert required in words, f"Worktrees answer must say: {required}"
+    print("Validated the instructions' Delegation, Sessions, Design research and Worktrees answers")
 
 
 def check_skills():

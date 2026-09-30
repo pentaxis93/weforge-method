@@ -3,9 +3,10 @@
 
 Claude Code and Codex run this as a SessionStart hook. It reads the hook input
 from stdin, finds the nearest .weforge/method.toml from the session's directory
-and prints the selected methodology's installed instructions as additional
-context, followed by where the environment's workspace configuration says
-scratch files and worktrees go. It always exits 0.
+and prints the selected methodology's instructions as additional context,
+followed by where the environment's workspace configuration says scratch files
+and worktrees go. The instructions are methodologies/<name>/instructions.md in
+the checkout that holds this script. It always exits 0.
 """
 import errno
 import json
@@ -76,21 +77,23 @@ def methodology(selection):
     return name
 
 
-def instructions(selection, home):
+def instructions(selection, methodologies):
     """The selected methodology's instructions under their header, or a notice."""
     try:
         name = methodology(selection)
-        installed = home / ".config/weforge" / name / "instructions.md"
-        text, reason = read(installed)
+        integration = methodologies / name
+        text, reason = read(integration / "instructions.md")
         if reason:
-            raise Problem(f"selects {name}, but {installed} cannot be read ({reason})")
+            raise Problem(f"selects {name}, but {integration / 'instructions.md'} cannot be "
+                          f"read ({reason})")
     except Problem as problem:
         return ("WeForge Method could not load this project's methodology instructions: "
                 f"{selection} {problem}. The project's methodology instructions are "
                 "missing: report this problem to your caller before doing any work.")
     return (f"The following are this project's instructions, loaded because {selection} "
-            f"selects WeForge Method's {name} integration. Instructions in the project's "
-            f"AGENTS.md take precedence over them.\n\n{text}")
+            f"selects WeForge Method's {name} integration. The integration's files are in "
+            f"{integration}. Instructions in the project's AGENTS.md take precedence over "
+            f"them.\n\n{text}")
 
 
 def directories(configuration, home):
@@ -156,18 +159,20 @@ def workspace(home):
     return "\n".join(lines) + "\n"
 
 
-def context(directory, home):
+def context(directory, methodologies, home):
     selection = find_selection(directory)
     if selection is None:
         return None
-    loaded = instructions(selection, home)
+    loaded = instructions(selection, methodologies)
     section = workspace(home)
     return loaded if section is None else f"{loaded.rstrip()}\n\n{section}"
 
 
 def main():
     try:
-        text = context(session_directory(sys.stdin.buffer.read()), Path.home())
+        # The real path, so a symlink to the loader still finds its checkout.
+        methodologies = Path(__file__).resolve().parents[1] / "methodologies"
+        text = context(session_directory(sys.stdin.buffer.read()), methodologies, Path.home())
     except Exception as error:
         text = (f"WeForge Method's instructions loader failed ({error}). The project's "
                 "methodology instructions may be missing: report this problem to your "

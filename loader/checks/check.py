@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Run the methodology instructions loader against disposable projects and homes."""
+"""Run the methodology instructions loader from disposable checkouts and projects."""
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-LOADER = ROOT / "load-instructions"
+SOURCE = ROOT / "load-instructions"
 HEADER = ("The following are this project's instructions, loaded because {selection} "
-          "selects WeForge Method's {methodology} integration. Instructions in the "
-          "project's AGENTS.md take precedence over them.\n\n")
+          "selects WeForge Method's {methodology} integration. The integration's files are "
+          "in {directory}. Instructions in the project's AGENTS.md take precedence over "
+          "them.\n\n")
 NOTICE_START = "WeForge Method could not load this project's methodology instructions: {selection} "
 NOTICE_END = (". The project's methodology instructions are missing: report this problem "
               "to your caller before doing any work.")
@@ -19,8 +21,19 @@ INVALID_NAME = ("must name the methodology in lowercase letters, digits and hyph
                 "starting with a letter")
 
 
-def run(home, directory, stdin):
-    result = subprocess.run([str(LOADER)], input=stdin, cwd=directory, capture_output=True,
+def checkout(directory, methodologies):
+    """Copy the loader into a directory laid out as a checkout, beside the given instructions."""
+    (directory / "loader").mkdir(parents=True)
+    loader = directory / "loader/load-instructions"
+    shutil.copy(SOURCE, loader)
+    for name, content in methodologies.items():
+        (directory / "methodologies" / name).mkdir(parents=True)
+        (directory / "methodologies" / name / "instructions.md").write_bytes(content)
+    return loader
+
+
+def run(loader, home, directory, stdin):
+    result = subprocess.run([str(loader)], input=stdin, cwd=directory, capture_output=True,
                             env=os.environ | {"HOME": str(home)})
     assert result.returncode == 0, result
     assert not result.stderr, result.stderr
@@ -50,9 +63,10 @@ def context(output):
     return specific["additionalContext"]
 
 
-def expect_instructions(output, project, methodology, instructions):
+def expect_instructions(output, project, directory, instructions):
     selection = project / ".weforge/method.toml"
-    expected = HEADER.format(selection=selection, methodology=methodology) + instructions
+    expected = HEADER.format(selection=selection, methodology=directory.name,
+                             directory=directory) + instructions
     assert context(output) == expected, context(output)
 
 
@@ -64,43 +78,55 @@ def expect_notice(output, project, problem):
 
 
 def check_loader():
-    assert LOADER.stat().st_mode & 0o111, f"{LOADER} must be executable"
+    assert SOURCE.stat().st_mode & 0o111, f"{SOURCE} must be executable"
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary).resolve()
+        loader = checkout(base / "checkout", {"superpowers": FIXTURE.encode(),
+                                              "other": b"# Other\n",
+                                              "binary": b"\xff\xfe\x00"})
+        methodologies = base / "checkout/methodologies"
+        (methodologies / "folder/instructions.md").mkdir(parents=True)
+        # Instructions under the home directory are not the checkout's and stay unread.
         home = base / "home"
-        installed = home / ".config/weforge"
-        for name, content in (("superpowers", FIXTURE.encode()), ("other", b"# Other\n"),
-                              ("binary", b"\xff\xfe\x00")):
-            (installed / name).mkdir(parents=True)
-            (installed / name / "instructions.md").write_bytes(content)
-        (installed / "folder/instructions.md").mkdir(parents=True)
+        for name in ("superpowers", "home-only"):
+            (home / ".config/weforge" / name).mkdir(parents=True)
+            (home / ".config/weforge" / name / "instructions.md").write_text("# Home\n")
         project = base / "project"
         (project / "src/deep").mkdir(parents=True)
 
-        assert run(home, base, hook(project)) == b"", "no selection must load nothing"
+        assert run(loader, home, base, hook(project)) == b"", "no selection must load nothing"
 
         select(project, 'methodology = "superpowers"\n')
         for directory in (project, project / "src/deep"):
-            expect_instructions(run(home, base, hook(directory)), project, "superpowers", FIXTURE)
+            expect_instructions(run(loader, home, base, hook(directory)), project,
+                                methodologies / "superpowers", FIXTURE)
         fallbacks = (b"{}", b"", b"not json", b"[]", json.dumps({"cwd": 7}).encode(), b"\xff")
         for stdin in fallbacks:
-            expect_instructions(run(home, project / "src/deep", stdin),
-                                project, "superpowers", FIXTURE)
+            expect_instructions(run(loader, home, project / "src/deep", stdin), project,
+                                methodologies / "superpowers", FIXTURE)
 
         # A harness may run the hook from a directory that has since been removed.
         removed = base / "removed"
         removed.mkdir()
-        result = subprocess.run(["sh", "-c", 'rmdir "$PWD" && exec "$0"', str(LOADER)],
+        result = subprocess.run(["sh", "-c", 'rmdir "$PWD" && exec "$0"', str(loader)],
                                 input=hook(project), cwd=removed, capture_output=True,
                                 env=os.environ | {"HOME": str(home)})
         assert result.returncode == 0 and not result.stderr, result
-        expect_instructions(result.stdout, project, "superpowers", FIXTURE)
+        expect_instructions(result.stdout, project, methodologies / "superpowers", FIXTURE)
+
+        # A symlink to the loader reads the checkout that holds the loader itself.
+        (base / "bin").mkdir()
+        link = base / "bin/load-instructions"
+        link.symlink_to(loader)
+        expect_instructions(run(link, home, base, hook(project)), project,
+                            methodologies / "superpowers", FIXTURE)
 
         nested = project / "src/nested"
         (nested / "lib").mkdir(parents=True)
         select(nested, 'methodology = "other"\n')
         for directory in (nested, nested / "lib"):
-            expect_instructions(run(home, base, hook(directory)), nested, "other", "# Other\n")
+            expect_instructions(run(loader, home, base, hook(directory)), nested,
+                                methodologies / "other", "# Other\n")
 
         invalid = [
             ('methodology = "superpowers', "is not valid TOML ("),
@@ -112,20 +138,22 @@ def check_loader():
             ("methodology = 7\n", INVALID_NAME),
             (b"\xff", "cannot be read (not UTF-8)"),
             ('methodology = "missing"\n',
-             f"selects missing, but {installed / 'missing/instructions.md'} cannot be read ("),
+             f"selects missing, but {methodologies / 'missing/instructions.md'} cannot be read ("),
+            ('methodology = "home-only"\n',
+             f"selects home-only, but {methodologies / 'home-only/instructions.md'} cannot be read ("),
             ('methodology = "binary"\n',
-             f"selects binary, but {installed / 'binary/instructions.md'} cannot be read (not UTF-8)"),
+             f"selects binary, but {methodologies / 'binary/instructions.md'} cannot be read (not UTF-8)"),
             ('methodology = "folder"\n',
-             f"selects folder, but {installed / 'folder/instructions.md'} cannot be read ("),
+             f"selects folder, but {methodologies / 'folder/instructions.md'} cannot be read ("),
         ]
         for index, (text, problem) in enumerate(invalid):
             invalid_project = base / f"invalid-{index}"
             select(invalid_project, text)
-            expect_notice(run(home, base, hook(invalid_project)), invalid_project, problem)
+            expect_notice(run(loader, home, base, hook(invalid_project)), invalid_project, problem)
 
         directory_project = base / "directory-selection"
         (directory_project / ".weforge/method.toml").mkdir(parents=True)
-        expect_notice(run(home, base, hook(directory_project)), directory_project,
+        expect_notice(run(loader, home, base, hook(directory_project)), directory_project,
                       "cannot be read (")
 
         unreadable_count = 0
@@ -137,13 +165,13 @@ def check_loader():
             weforge.mkdir(parents=True)
             weforge.chmod(0o000)
             try:
-                expect_notice(run(home, base, hook(unreadable_project)), unreadable_project,
-                              "cannot be read (")
+                expect_notice(run(loader, home, base, hook(unreadable_project)),
+                              unreadable_project, "cannot be read (")
                 unreadable_count = 1
             finally:
                 weforge.chmod(0o700)
     print(f"Validated the instructions loader in "
-          f"{7 + len(fallbacks) + len(invalid) + unreadable_count} situations")
+          f"{8 + len(fallbacks) + len(invalid) + unreadable_count} situations")
 
 
 WORKSPACE_NOTICE_START = ("WeForge Method could not load this environment's workspace "
@@ -166,18 +194,20 @@ def check_workspace():
     """The loader states the environment's scratch and worktrees directories, or says why not."""
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary).resolve()
+        loader = checkout(base / "checkout", {"superpowers": FIXTURE.encode()})
+        directory = base / "checkout/methodologies/superpowers"
         home = base / "home"
-        (home / ".config/weforge/superpowers").mkdir(parents=True)
-        (home / ".config/weforge/superpowers/instructions.md").write_text(FIXTURE)
         configuration = home / ".config/weforge/workspace.toml"
+        configuration.parent.mkdir(parents=True)
         project = base / "project"
         select(project, 'methodology = "superpowers"\n')
         selection = project / ".weforge/method.toml"
-        loaded = HEADER.format(selection=selection, methodology="superpowers") + FIXTURE
+        loaded = HEADER.format(selection=selection, methodology="superpowers",
+                               directory=directory) + FIXTURE
         start = WORKSPACE_START.format(configuration=configuration)
 
         def text():
-            return context(run(home, base, hook(project)))
+            return context(run(loader, home, base, hook(project)))
 
         assert text() == loaded, "no configuration must leave the output as it was"
 
@@ -258,17 +288,17 @@ def check_workspace():
         configuration.write_text('format_version = 1\nworktrees = "/srv/worktrees"\n')
         broken = base / "broken"
         select(broken, 'methodology = "missing"\n')
-        got = context(run(home, base, hook(broken)))
+        got = context(run(loader, home, base, hook(broken)))
         assert got.startswith(NOTICE_START.format(selection=broken / ".weforge/method.toml")), got
         assert got.endswith("\n\n" + start + WORKTREES.format(worktrees="/srv/worktrees")
                             + CLONES.format(kept_out="worktree")), got
         configuration.write_text("format_version = 2\n")
-        got = context(run(home, base, hook(broken)))
+        got = context(run(loader, home, base, hook(broken)))
         assert got.startswith(NOTICE_START.format(selection=broken / ".weforge/method.toml")), got
         assert WORKSPACE_NOTICE_START.format(configuration=configuration) in got, got
         assert got.endswith(WORKSPACE_NOTICE_END), got
         (base / "unselected").mkdir()
-        assert run(home, base, hook(base / "unselected")) == b"", \
+        assert run(loader, home, base, hook(base / "unselected")) == b"", \
             "a project without a selection must load nothing"
     print(f"Validated the workspace configuration in "
           f"{7 + len(sections) + len(invalid) + unreadable_count} situations")
@@ -281,6 +311,8 @@ FIT_WORKSPACE = ('format_version = 1\n'
 CLAUDE_CODE_CHARACTERS = 10_000
 CODEX_TOKENS = 2_500
 CODEX_BYTES_PER_TOKEN = 4
+# The header names the integration's directory; the fit is measured with a path this long.
+DIRECTORY_CHARACTERS = 200
 
 
 def check_fit():
@@ -291,12 +323,18 @@ def check_fit():
         methodology = source.parent.name
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary).resolve()
-            installed = base / "home/.config/weforge" / methodology
-            installed.mkdir(parents=True)
-            (installed / "instructions.md").write_bytes(source.read_bytes())
-            (installed.parent / "workspace.toml").write_text(FIT_WORKSPACE)
+            padding = DIRECTORY_CHARACTERS - len(str(base / "methodologies" / methodology)) - 1
+            assert padding >= 1, f"{base} is too long to pad to {DIRECTORY_CHARACTERS} characters"
+            root = base / ("c" * padding)
+            loader = checkout(root, {methodology: source.read_bytes()})
+            directory = root / "methodologies" / methodology
+            assert len(str(directory)) == DIRECTORY_CHARACTERS, directory
+            home = base / "home"
+            (home / ".config/weforge").mkdir(parents=True)
+            (home / ".config/weforge/workspace.toml").write_text(FIT_WORKSPACE)
             select(base / "project", f'methodology = "{methodology}"\n')
-            text = context(run(base / "home", base, hook(base / "project")))
+            text = context(run(loader, home, base, hook(base / "project")))
+            assert str(directory) in text, text
             assert "\n# Workspace\n" in text, f"{source}: the fit was measured without the Workspace section"
             tokens = -(-len(text.encode()) // CODEX_BYTES_PER_TOKEN)
             assert len(text) <= CLAUDE_CODE_CHARACTERS, \

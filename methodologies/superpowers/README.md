@@ -62,10 +62,11 @@ methodology = "superpowers"
 
 At the start of every session, in either harness, the loader finds the nearest
 `.weforge/method.toml` from the session's directory and adds this integration's
-instructions to the session, under a header naming that file. A project that
-selects nothing gets nothing. When the selection cannot be read, is not valid,
-or names a methodology whose instructions are not installed, the session gets a
-notice to report the problem to its caller before doing any work.
+instructions to the session, under a header naming that file and the
+integration's directory. A project that selects nothing gets nothing. When the
+selection cannot be read, is not valid, or names a methodology that has no
+instructions, the session gets a notice to report the problem to its caller
+before doing any work.
 
 Name the project's delivery procedure in its own `AGENTS.md`, with exactly
 `@AGENTS.md` in its `CLAUDE.md`. Instructions the project writes there take
@@ -111,7 +112,9 @@ work; its subagent-driven-development decides which work gets which. The
 instructions turn that request into the tier of the same name in this
 integration's [capability catalog](agent-types.toml): `cheap`, `standard` or
 `most_capable`. The catalog binds each tier to a harness, a model and any fixed
-effort, so changing a model means editing the catalog and installing it again.
+effort. Sessions read it from the integration's directory, which the
+instructions' header names, so a model change is an edit to the catalog that
+reaches sessions when the environment's checkout moves.
 
 A tier on the session's own harness runs through the session's subagent tool when
 that tool can set the tier's model and effort. Otherwise, and for every tier on

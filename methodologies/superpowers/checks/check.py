@@ -8,7 +8,7 @@ import tomllib
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
-INSTALLED = "~/.config/weforge/superpowers/agent-types.toml"
+CATALOG = "agent-types.toml in the integration's directory, which the header above names"
 TIERS = {"cheap", "standard", "most_capable"}
 HARNESSES = {"codex", "claude"}
 EFFORTS = {"low", "medium", "high", "xhigh"}
@@ -109,8 +109,8 @@ def check_answers():
     answer = re.search(r"^- Delegation:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
     assert answer, "instructions need a Delegation answer"
     words = " ".join(answer.group(1).split())
-    assert f"({INSTALLED})" in words, "Delegation answer must name the installed catalog"
-    listed = words.split(f"({INSTALLED})", 1)[1]
+    assert CATALOG in words, "Delegation answer must place the catalog in the integration's directory"
+    listed = words.split(CATALOG, 1)[1]
     for tier in sorted(TIERS):
         assert re.search(rf"\b{tier}\b", listed), f"Delegation answer must name {tier}"
     sessions = re.search(r"^- Sessions:(.*?)(?=^- |\Z)", instructions, re.S | re.M)

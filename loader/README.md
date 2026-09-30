@@ -6,12 +6,13 @@ repository root:
     methodology = "superpowers"
 
 The file holds that one key. Its value names a methodology whose instructions
-WeForge Method installs at `~/.config/weforge/<methodology>/instructions.md`.
+are `methodologies/<methodology>/instructions.md` in this repository.
 
 [load-instructions](load-instructions) runs as a SessionStart hook in Claude
 Code and Codex. It finds the nearest `.weforge/method.toml` above the session's
-directory and adds the selected methodology's instructions to the session. It
-adds nothing for a project without a selection. When the selection or the
+directory and adds the selected methodology's instructions to the session, under
+a header that names the selection file and the integration's directory. It adds
+nothing for a project without a selection. When the selection or the
 instructions cannot be read, it adds a notice that tells the agent to report the
 problem before doing any work. Instructions in the project's `AGENTS.md` take
 precedence over the loaded ones.
@@ -58,15 +59,21 @@ records the decision.
 
 ## Install
 
-The loader needs Python 3.11 or later, for `tomllib`. Place `load-instructions`
-at `~/.local/share/weforge/load-instructions`, mode 0755, and register it in
-each harness as the harness packages describe:
+The loader needs Python 3.11 or later, for `tomllib`. It runs from a Git
+checkout of this repository and reads the instructions from the checkout its own
+real path is in, so a change to the checkout reaches the next session that
+starts. The workspace configuration is the one file it reads from the home
+directory. An environment keeps the checkout at one absolute path that both
+harnesses can read; `~/.local/share/weforge/method` is the conventional one.
+Register `<checkout>/loader/load-instructions` in each harness as the harness
+packages describe:
 [Claude Code](../harnesses/claude/README.md#instructions-loader) and
 [Codex](../harnesses/codex/README.md#instructions-loader).
 
 ## Checks
 
-`python3 loader/checks/check.py` exercises the loader against fixture
-installations, with and without a workspace configuration, and confirms that
-each methodology's instructions fit both harnesses' limits with the Workspace
-section added; the repository check `python3 checks/check.py` runs it.
+`python3 loader/checks/check.py` runs the loader from fixture checkouts, with
+and without a workspace configuration, and confirms that each methodology's
+instructions, under their header and with the Workspace section added, fit both
+harnesses' limits on hook context; the repository check
+`python3 checks/check.py` runs it.

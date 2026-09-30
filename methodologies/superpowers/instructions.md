@@ -16,9 +16,9 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
   the depth each records, into the spec or plan.
 - Execution method: subagent-driven.
 - Delegation: where Superpowers calls for a cheap, standard or most capable
-  model, use the tier of that name in the capability catalog
-  (~/.config/weforge/superpowers/agent-types.toml): cheap, standard or
-  most_capable. Launch it with the session's own subagent tool when that tool
+  model, use the tier of that name in the capability catalog, agent-types.toml
+  in the integration's directory, which the header above names: cheap, standard
+  or most_capable. Launch it with the session's own subagent tool when that tool
   runs the tier's harness and can set its model and effort; otherwise pass its
   model and effort to the worker skill for its harness, claude-worker or
   codex-worker. Use the tier's fixed effort if it has one, and otherwise the

@@ -16,6 +16,46 @@ instructions cannot be read, it adds a notice that tells the agent to report the
 problem before doing any work. Instructions in the project's `AGENTS.md` take
 precedence over the loaded ones.
 
+## Workspace configuration
+
+An environment says where scratch files and worktrees go by writing
+`~/.config/weforge/workspace.toml`:
+
+```toml
+format_version = 1
+scratch = "/var/mnt/scratch/work"
+worktrees = "/var/mnt/scratch/worktrees"
+```
+
+`format_version` is required and is 1. `scratch` and `worktrees` are each
+optional, and each is an absolute path or a path beginning `~/`, on one line.
+The file holds no other key. The environment writes it; WeForge Method ships
+none and knows no paths of its own.
+
+In a project with a selection, the loader adds a Workspace section after the
+methodology's instructions, with `~/` resolved:
+
+- **Scratch**, when `scratch` is set: temporary files, throwaway clones, build
+  output and experiments go in the session's own scratch directory when the
+  harness provides one, and otherwise in a directory of the agent's own under
+  the configured directory. Nothing there is kept or backed up.
+- **Worktrees**, when `worktrees` is set: every worktree is created at
+  `<worktrees>/<repository>/<name>`, where `<repository>` is the clone's
+  directory name.
+- **Clones**: a clone and the directory that holds it are left as they are. The
+  statement names only what the configuration gives a place: no worktree in or
+  beside a clone when `worktrees` is set, and no scratch or hidden directory
+  there when `scratch` is set.
+
+With no file, or a file that sets neither directory, the loader adds no
+section, and sessions behave as they do without the configuration. When the
+file cannot be read or breaks this format, the loader still delivers the
+methodology's instructions and adds a notice that tells the agent to report
+the problem before doing any work. A project without a selection gets nothing,
+as before. The loader says where files go; removing them is the environment's
+business. [ADR 0012](../docs/adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md)
+records the decision.
+
 ## Install
 
 The loader needs Python 3.11 or later, for `tomllib`. Place `load-instructions`
@@ -27,4 +67,6 @@ each harness as the harness packages describe:
 ## Checks
 
 `python3 loader/checks/check.py` exercises the loader against fixture
-installations; the repository check `python3 checks/check.py` runs it.
+installations, with and without a workspace configuration, and confirms that
+each methodology's instructions fit both harnesses' limits with the Workspace
+section added; the repository check `python3 checks/check.py` runs it.

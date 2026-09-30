@@ -13,8 +13,9 @@ The refresh fetches `main` from the host's Radicle node storage,
 `/var/mnt/stores/orca/sources/weforge-method`. From that clone it places the
 Superpowers integration's capability catalog,
 `methodologies/superpowers/agent-types.toml`, its instructions,
-`methodologies/superpowers/instructions.md`, and the [instructions loader](../loader/load-instructions), then
-the skills declared by `weforge/skills.json`, `harnesses/codex/skills.json`,
+`methodologies/superpowers/instructions.md`, and the
+[instructions loader](../loader/load-instructions), then the skills declared by
+`weforge/skills.json`, `harnesses/codex/skills.json`,
 `harnesses/claude/skills.json` and `methodologies/superpowers/skills.json` in
 both harness profiles. The catalog and instructions are mode 0644 in 0700
 directories; the loader is mode 0755 in a 0700 directory. The catalog's host
@@ -26,18 +27,22 @@ file. The instructions are beside the catalog in
 `.config/weforge/superpowers/instructions.md`. The loader is at
 `.local/share/weforge/load-instructions` in the controller profile. The
 environment, not Method, writes `.config/weforge/superpowers/library.toml` when
-it offers a reference library, as [ADR 0010](adr/0010-the-superpowers-integration-consults-a-configured-reference-library.md) describes, and
-`.config/weforge/workspace.toml` when it names scratch and worktrees
-directories, as [ADR 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md) describes. Delivery places neither. The
-profile is `/var/mnt/stores/orca/controller-profile` on the host and
-`/var/lib/orca` inside the controller, so the hook command is
+it offers a reference library, as
+[ADR 0010](adr/0010-the-superpowers-integration-consults-a-configured-reference-library.md)
+describes, and `.config/weforge/workspace.toml` when it names scratch and
+worktrees directories, as
+[ADR 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md)
+describes. Delivery places neither. The profile is
+`/var/mnt/stores/orca/controller-profile` on the host and `/var/lib/orca` inside
+the controller, so the hook command is
 `/var/lib/orca/.local/share/weforge/load-instructions`. Babbie registers that
 command as a SessionStart hook in `.claude/settings.json` and
 `.codex/hooks.json`, with the Codex trust entry in `.codex/config.toml`, as the
-[Claude](../harnesses/claude/README.md#instructions-loader) and [Codex](../harnesses/codex/README.md#instructions-loader) harness packages describe. Other files
-in `.config/weforge/`, such as `routing.json`, belong to other tools and stay as
-they are. The controller keeps running throughout, since its home is the profile
-mount.
+[Claude](../harnesses/claude/README.md#instructions-loader) and
+[Codex](../harnesses/codex/README.md#instructions-loader) harness packages
+describe. Other files in `.config/weforge/`, such as `routing.json`, belong to
+other tools and stay as they are. The controller keeps running throughout, since
+its home is the profile mount.
 
 ## What Babbie accepts
 

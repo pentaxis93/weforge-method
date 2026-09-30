@@ -43,11 +43,11 @@ delivery.
 - An installation check that an environment runs after every install and
   update. It reports a missing, untrusted or doubled attachment and an
   out-of-date plugin.
-- A Babbie delivery procedure: Babbie follows this repository's `main` and
-  places skills in both profiles and the catalog, instructions and loader in
-  the controller home while the controller keeps running.
+- A Babbie delivery procedure: Babbie's checkout follows this repository's
+  `main`, both harnesses update the plugin from it, and the installation check
+  and fresh sessions verify the result while the controller keeps running.
 - Architecture decisions that explain how the distribution is built.
 
 The [integration guide](../methodologies/superpowers/README.md) explains how work
-runs. The [delivery procedure](delivery.md) describes placement and verification
-for Babbie.
+runs. The [delivery procedure](delivery.md) describes delivery to Babbie and its
+verification.

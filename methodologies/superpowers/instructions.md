@@ -50,6 +50,15 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
   the reviewer's assessment and the findings parked with rulings.
 - Review in ship: superpowers:requesting-code-review, with findings handled
   through superpowers:receiving-code-review.
+- Discarded work: what the project has decided not to keep is deleted, not
+  archived or parked. That covers a branch or worktree whose work is merged or
+  abandoned, a patch that will not be merged, a methodology's ignored working
+  files, and backups and copies made along the way. Keep such a thing only
+  while something named still depends on it, record what depends on it on the
+  thing itself, and delete it when that ends. Delete without asking: the
+  decision was made when the work was discarded. When it is unclear whether
+  something was discarded, such as a worktree another session may still be
+  using, leave it and report it.
 - Opening the patch, merging it through ship and delivering it through the
   project's delivery procedure are routine in this project; do them without
   stopping to ask.

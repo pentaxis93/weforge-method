@@ -46,7 +46,10 @@ on the default branch. Each stage after brainstorming runs in a fresh session
 that the brainstorming session supervises, as the [Workflow](#workflow)
 describes. Finishing opens a Radicle patch that carries the execution's rulings
 and final review, ship reviews with Superpowers' own code-review skills, and
-opening, merging and delivering the patch are routine.
+opening, merging and delivering the patch are routine. Work the project has
+decided not to keep is deleted rather than archived, as
+[ADR 0011](../../docs/adr/0011-discarded-work-is-deleted-not-archived.md)
+describes.
 
 ## Select the integration
 

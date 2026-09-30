@@ -1,6 +1,6 @@
 ---
 name: radicle
-description: Use when opening, updating, reviewing, reading back or merging a Radicle patch, pushing to a Radicle repository, or when work needs, starts from or resolves a Radicle issue, including a change requested of another repository.
+description: Use when opening, updating, reviewing, reading back, merging or deleting a Radicle patch, pushing to a Radicle repository, or when work needs, starts from or resolves a Radicle issue, including a change requested of another repository.
 ---
 
 # Radicle
@@ -74,6 +74,38 @@ with the patch and the merged commit, and mark it solved.
 rad issue comment "$ISSUE" -m "Resolved by patch $PATCH, merged as $HEAD."
 rad issue state --solved "$ISSUE"
 ```
+
+## Patches that will not be merged
+
+A patch has three lasting states that matter here: open, merged and archived.
+An archived patch is still stored and listed with `--archived`, so archiving
+tidies the list of open patches without removing anything. When the project has
+decided against a patch, or its content reached the target branch by another
+route, delete it:
+
+```sh
+rad patch delete "$PATCH"
+git push -o no-sync rad ":refs/heads/patches/$PATCH"
+```
+
+The first command removes the running identity's part of the patch: its
+revisions and its own reviews and comments. Parts that other identities wrote
+stay until they delete them. The second removes the patch's head from the
+running identity's refs in storage, which otherwise keeps the discarded commits
+there, and the local `rad/patches/$PATCH` tracking ref with it. Delete without
+asking; the decision against the patch is the authority.
+
+A patch can be what keeps commits retrievable. A fetch from the repository
+receives the head of each open patch, and stops receiving it once the patch is
+archived or deleted. When another repository pins a commit that only a patch
+still reaches, keep that patch open, say so in a comment on it that names the
+dependant, and delete it when the dependant has moved.
+
+Merged patches stay merged because the target branch is only ever
+fast-forwarded. If the target's history is replaced anyway, Radicle reports
+every patch merged into the old history as reverted and open. Delete those
+whose content the new history carries, and those the project has decided
+against; one that will be merged again stays open.
 
 ## Read back
 

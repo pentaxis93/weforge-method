@@ -17,18 +17,24 @@ def check_resolver():
     assert helper.stat().st_mode & 0o111, helper
 
     def run(record=None, *, manifest=None, skill="brainstorming", version="6.3.0",
-            plugin_list=None, create_skill=True, escape_skills=False):
+            plugin_list=None, create_skill=True, escape_skills=False,
+            plugin_id="superpowers@market", directories=("skills",),
+            definition_directories=("skills",)):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             home = base / "codex-home"
-            plugin = home / "plugins/cache/market/superpowers" / version
+            name, marketplace = plugin_id.split("@")
+            plugin = home / "plugins/cache" / marketplace / name / version
             plugin.mkdir(parents=True)
             if manifest is not None:
                 (plugin / ".codex-plugin").mkdir()
                 (plugin / ".codex-plugin/plugin.json").write_text(json.dumps(manifest))
+                for directory in directories:
+                    (plugin / directory).mkdir(parents=True, exist_ok=True)
                 if create_skill:
-                    (plugin / "skills" / skill).mkdir(parents=True, exist_ok=True)
-                    (plugin / "skills" / skill / "SKILL.md").write_text("---\nname: brainstorming\n---\n")
+                    for directory in definition_directories:
+                        (plugin / directory / skill).mkdir(parents=True, exist_ok=True)
+                        (plugin / directory / skill / "SKILL.md").write_text(f"---\nname: {skill}\n---\n")
             if escape_skills:
                 shutil.rmtree(plugin / "skills", ignore_errors=True)
                 outside = base / "outside"
@@ -44,7 +50,7 @@ def check_resolver():
                 "PLUGIN_LIST": plugin_list if plugin_list is not None else json.dumps({"installed": [record]}),
             }
             return subprocess.run(
-                [str(helper), "--plugin-id", "superpowers@market", "--skill", skill],
+                [str(helper), "--plugin-id", plugin_id, "--skill", skill],
                 text=True, capture_output=True, env=environment,
             )
 
@@ -59,11 +65,27 @@ def check_resolver():
     assert Path(result.stdout.strip()).is_absolute()
     assert result.stdout.strip().endswith("/skills/brainstorming/SKILL.md")
 
+    weforge_record = {
+        "pluginId": "weforge@weforge-method", "name": "weforge",
+        "marketplaceName": "weforge-method", "version": "local",
+        "installed": True, "enabled": True,
+    }
+    weforge_manifest = {"name": "weforge", "skills": [
+        "./weforge/skills", "./harnesses/claude/skills", "./harnesses/codex/skills"]}
+    weforge = {"manifest": weforge_manifest, "skill": "ship", "version": "local",
+               "plugin_id": "weforge@weforge-method", "directories": weforge_manifest["skills"],
+               "definition_directories": ("weforge/skills",)}
+    result = run(weforge_record, **weforge)
+    assert result.returncode == 0, result.stderr
+    assert Path(result.stdout.strip()).is_absolute()
+    assert result.stdout.strip().endswith("/weforge/skills/ship/SKILL.md")
+
     cases = {
         "disabled": run(record | {"enabled": False}, manifest=manifest),
         "not installed": run(record | {"installed": False}, manifest=manifest),
         "unsafe version": run(record | {"version": "../escape"}, manifest=manifest),
         "mismatched manifest": run(record, manifest=manifest | {"name": "wrong"}),
+        "mismatched manifest version": run(record, manifest=manifest | {"version": "6.4.0"}),
         "missing skill": run(record, manifest=manifest, create_skill=False),
         "malformed plugin list": run(plugin_list="not json"),
         "missing plugin": run(plugin_list=json.dumps({"installed": []})),
@@ -71,6 +93,10 @@ def check_resolver():
         "absolute skills root": run(record, manifest=manifest | {"skills": "/tmp"}),
         "traversing skills root": run(record, manifest=manifest | {"skills": "../skills"}),
         "symlink cache escape": run(record, manifest=manifest, escape_skills=True),
+        "skill outside listed roots": run(weforge_record, **weforge | {
+            "definition_directories": ("skills",)}),
+        "skill under multiple listed roots": run(weforge_record, **weforge | {
+            "definition_directories": ("weforge/skills", "harnesses/codex/skills")}),
     }
     for label, result in cases.items():
         assert result.returncode != 0, label

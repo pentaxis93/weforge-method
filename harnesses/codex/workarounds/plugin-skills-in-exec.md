@@ -17,9 +17,9 @@ however, does not reliably load an installed plugin skill that its prompt
 invokes.
 
 While this holds, a coordinator launching a `codex exec` worker resolves each
-required skill to its installed `SKILL.md` with the `codex-worker` resolver and
-tells the worker to read that file completely before acting. The worker reads
-the skill where it is installed.
+required skill to its installed `SKILL.md` with the `weforge:codex-worker`
+resolver and tells the worker to read that file completely before acting. The
+worker reads the skill where it is installed.
 
 ## Reproduction and qualification
 
@@ -48,7 +48,7 @@ When the noninteractive probe loads and follows the plugin skill without a
 read instruction:
 
 1. mark this record `Status: retired`, with the version, date, command and result;
-2. remove the resolver and the read instruction from `codex-worker`, keeping its
-   launch and observation guidance, and update the harness README;
+2. remove the resolver and the read instruction from `weforge:codex-worker`,
+   keeping its launch and observation guidance, and update the harness README;
 3. keep this record as the evidence for both states; and
 4. rerun the repository check.

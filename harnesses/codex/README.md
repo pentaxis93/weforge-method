@@ -1,9 +1,10 @@
 # Codex harness
 
-This package supplies [codex-worker](skills/codex-worker/SKILL.md), the skill for
-launching and observing a delegated `codex exec` session with the model and
-effort its caller selects, and for giving it the installed plugin skills it must
-read. Superpowers projects use it for tiers the integration's
+This package supplies [codex-worker](skills/codex-worker/SKILL.md), installed as
+`weforge:codex-worker`: the skill for launching and observing a delegated
+`codex exec` session with the model and effort its caller selects, and for
+giving it the installed plugin skills it must read. Superpowers projects use it
+for tiers the integration's
 [capability catalog](../../methodologies/superpowers/agent-types.toml) binds to
 Codex, whenever the session's own subagent tool cannot set the tier's model and
 effort. Projects with their own selection policies, such as weforge-gazette, use
@@ -41,9 +42,9 @@ The last message is written to the requested last-message file.
 A `codex exec` worker does not reliably load an installed plugin skill that its
 prompt invokes. Interactive sessions and the session's own subagent tool load
 plugin skills normally. The [workaround record](workarounds/plugin-skills-in-exec.md)
-holds the probes and the criteria for retiring the workaround; `codex-worker`
-resolves each required skill to its installed path and tells the worker to read
-it.
+holds the probes and the criteria for retiring the workaround;
+`weforge:codex-worker` resolves each required skill to its installed path and
+tells the worker to read it.
 
 ## Worktrees at a configured path
 

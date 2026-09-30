@@ -19,10 +19,10 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
   in the integration's directory, which the header above names: cheap, standard
   or most_capable. Launch it with the session's own subagent tool when that tool
   runs the tier's harness and can set its model and effort; otherwise pass its
-  model and effort to the worker skill for its harness, claude-worker or
-  codex-worker. Use the tier's fixed effort if it has one, and otherwise the
-  effort the work needs. If a tier, model or effort is unavailable, report it
-  rather than substituting another.
+  model and effort to the worker skill for its harness, weforge:claude-worker or
+  weforge:codex-worker. Use the tier's fixed effort if it has one, and otherwise
+  the effort the work needs. If a tier, model or effort is unavailable, report
+  it rather than substituting another.
 - Worktrees: always work in an isolated worktree; create one without asking.
   When the Workspace section below names a worktrees directory, create the
   worktree there with `git worktree add`, at the path that section gives, then
@@ -34,19 +34,19 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
 - Sessions: the session where brainstorming runs stays with the caller and
   supervises the work. Each later stage starts in a fresh session that receives
   only the worktree and its artifact: writing-plans from the spec,
-  subagent-driven development from the plan and through finishing, and ship from
-  the patch. Bounded work is implemented and finished in the brainstorming
-  session, and ship starts fresh from its patch. The supervising session
-  launches each stage with the worker skill for its own harness, on its own
-  model, with the effort the stage needs and a brief naming the stage and its
-  artifact. A Codex launch resolves the Superpowers skills its stage uses:
-  writing-plans; subagent-driven-development and finishing-a-development-branch;
-  or, for ship, requesting-code-review and receiving-code-review. A stage session
-  ends with its stage, once it has committed the plan, the patch is open or
-  ship has reported, and reports back without starting another stage. The
-  supervising session relays each report; when a stage stops on a question, it
-  puts the question to the caller and starts the stage again with the question
-  and its answer.
+  subagent-driven development from the plan and through finishing, and ship, the
+  weforge:ship skill, from the patch. Bounded work is implemented and finished
+  in the brainstorming session, and ship starts fresh from its patch. The
+  supervising session launches each stage with the worker skill for its own
+  harness, on its own model, with the effort the stage needs and a brief naming
+  the stage and its artifact. A Codex launch resolves the plugin skills its
+  stage uses: writing-plans; subagent-driven-development and
+  finishing-a-development-branch; or, for ship, weforge:ship, requesting-code-review
+  and receiving-code-review. A stage session ends with its stage, once it has
+  committed the plan, the patch is open or ship has reported, and reports back
+  without starting another stage. The supervising session relays each report;
+  when a stage stops on a question, it puts the question to the caller and
+  starts the stage again with the question and its answer.
 - Finishing: when implementation is complete, planned or bounded, finish with
   finishing-a-development-branch and choose "Push and create a Pull Request" (on
   Radicle, a patch). When subagent-driven development ran, put the rulings it

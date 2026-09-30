@@ -11,14 +11,14 @@ clarity, architecture and economy that support it. The finished source, tests,
 documentation and history should explain and support the work for a reader who
 knows nothing of the session that produced it.
 
-`/reshape [selected work]` (Claude) or `$reshape [selected work]` (Codex)
-prepares selected work that is not yet integrated: local edits, commits, and
-rewriting its history. A whole repository is selected only when the request says
-so. An open patch's commits can be rewritten, because a new patch revision
-replaces them; integrated or shared history is rewritten only when the request
-explicitly covers it. Reshape ends with prepared work. Under ship it returns that
-work to ship, which reviews, merges and delivers it; invoked on its own it stops
-there.
+`/weforge:reshape [selected work]` (Claude) or
+`$weforge:reshape [selected work]` (Codex) prepares selected work that is not
+yet integrated: local edits, commits, and rewriting its history. A whole
+repository is selected only when the request says so. An open patch's commits
+can be rewritten, because a new patch revision replaces them; integrated or
+shared history is rewritten only when the request explicitly covers it. Reshape
+ends with prepared work. Under ship it returns that work to ship, which reviews,
+merges and delivers it; invoked on its own it stops there.
 
 Read the relevant project instructions and the
 [editing guidance and examples](references/editing.md). Take the selected
@@ -82,17 +82,17 @@ work.
 ## Complete the maintained explanation
 
 Where the selected work includes consequential documentation, invoke
-[documentation](../documentation/SKILL.md) with the selected material, the reader
-or maintainer tasks, the changes allowed, the technical sources and what you need
-back, in ordinary language. `/documentation` (Claude) or `$documentation` (Codex)
-improves the selection, and `improve` says so explicitly; `assess`, or a request
-for findings only, returns findings without edits. Always give it a target, so
-its default target never widens reshape's selection. Judge whether the
-explanation helps readers see why the work matters, reason about the system and
-accomplish their tasks; accuracy is necessary but not enough. Reshape remains
-responsible for resolving or reporting each consequential finding it returns.
-When the documentation skill is unavailable, say so and apply reshape's own
-judgment to the explanation.
+[weforge:documentation](../documentation/SKILL.md) with the selected material,
+the reader or maintainer tasks, the changes allowed, the technical sources and
+what you need back, in ordinary language. `/weforge:documentation` (Claude) or
+`$weforge:documentation` (Codex) improves the selection, and `improve` says so
+explicitly; `assess`, or a request for findings only, returns findings without
+edits. Always give it a target, so its default target never widens reshape's
+selection. Judge whether the explanation helps readers see why the work matters,
+reason about the system and accomplish their tasks; accuracy is necessary but
+not enough. Reshape remains responsible for resolving or reporting each
+consequential finding it returns. When the documentation skill is unavailable,
+say so and apply reshape's own judgment to the explanation.
 
 Write for the users and maintainers of the finished system. Regenerate each
 affected prose section as a whole, stating the current design directly and

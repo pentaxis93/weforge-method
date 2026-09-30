@@ -8,7 +8,7 @@ description: Use when launching a Codex CLI worker (codex exec) for a delegated 
 Launch and observe a delegated assignment in a fresh `codex exec` session. The
 caller supplies the model and an effort of `low`, `medium`, `high` or `xhigh`;
 use both exactly. If the harness refuses either, report it rather than
-substituting another. Models served by Claude use `claude-worker`.
+substituting another. Models served by Claude use `weforge:claude-worker`.
 
 ## Launch
 

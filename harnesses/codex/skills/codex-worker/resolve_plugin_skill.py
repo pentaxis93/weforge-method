@@ -83,27 +83,38 @@ def resolve(plugin_id: str, skill: str) -> Path:
         fail(f"plugin manifest is invalid: {exc}")
     if not isinstance(manifest, dict):
         fail("plugin manifest must be an object")
-    if manifest.get("name") != name or manifest.get("version") != version:
+    if manifest.get("name") != name or ("version" in manifest and manifest["version"] != version):
         fail("plugin manifest does not match the installed plugin record")
     skills_value = manifest.get("skills")
-    if not isinstance(skills_value, str):
+    skills_values = [skills_value] if isinstance(skills_value, str) else skills_value
+    if not isinstance(skills_values, list) or not skills_values:
         fail("plugin manifest has no skills root")
-    skills_relative = Path(skills_value)
-    if skills_relative.is_absolute() or ".." in skills_relative.parts:
-        fail("plugin manifest skills root is unsafe")
-    skills_candidate = plugin / skills_relative
-    if skills_candidate.is_symlink():
-        fail("plugin skills root must not be a symlink")
-    skills_root = contained(skills_candidate, plugin, "plugin skills root")
-    if not skills_root.is_dir():
-        fail("plugin skills root is not a directory")
-    definition_candidate = skills_root / skill / "SKILL.md"
-    if definition_candidate.is_symlink():
-        fail("plugin skill definition must not be a symlink")
-    definition = contained(definition_candidate, skills_root, "plugin skill definition")
-    if not definition.is_file():
-        fail("plugin skill definition must be a regular file")
-    return definition
+    definitions = []
+    for skills_value in skills_values:
+        if not isinstance(skills_value, str):
+            fail("plugin manifest has no skills root")
+        skills_relative = Path(skills_value)
+        if skills_relative.is_absolute() or ".." in skills_relative.parts:
+            fail("plugin manifest skills root is unsafe")
+        skills_candidate = plugin / skills_relative
+        if skills_candidate.is_symlink():
+            fail("plugin skills root must not be a symlink")
+        skills_root = contained(skills_candidate, plugin, "plugin skills root")
+        if not skills_root.is_dir():
+            fail("plugin skills root is not a directory")
+        definition_candidate = skills_root / skill / "SKILL.md"
+        if definition_candidate.is_symlink():
+            fail("plugin skill definition must not be a symlink")
+        if isinstance(manifest["skills"], list) and not definition_candidate.exists() \
+                and not definition_candidate.parent.is_symlink():
+            continue
+        definition = contained(definition_candidate, skills_root, "plugin skill definition")
+        if not definition.is_file():
+            fail("plugin skill definition must be a regular file")
+        definitions.append(definition)
+    if len(definitions) != 1:
+        fail("plugin skill must be under exactly one listed skills root")
+    return definitions[0]
 
 
 def main() -> int:

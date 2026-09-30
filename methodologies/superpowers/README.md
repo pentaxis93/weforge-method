@@ -9,7 +9,8 @@ WeForge projects in its [instructions](instructions.md), which WeForge Method
 installs and loads into every session of a project that selects the
 integration. Superpowers gives project instructions precedence over its skills,
 so the answers apply wherever a skill would otherwise ask. Once Superpowers has
-opened a patch, the WeForge package's ship skill carries it to delivery.
+opened a patch, the WeForge package's `weforge:ship` skill carries it to
+delivery.
 
 The integration supports Superpowers major version 6.
 
@@ -85,10 +86,10 @@ them.
    description carries the rulings the execution made, and the execution's final
    whole-branch review is recorded as an accepting review of the patch's first
    revision.
-4. From the patch, a fresh session runs `/ship` (`$ship` in Codex). Ship reshapes
-   the patch, reviews it unless a review recorded on the patch already covers
-   the same change, as ship's skill defines, merges it by fast-forward on the
-   forge and delivers it through the project's procedure.
+4. From the patch, a fresh session runs `/weforge:ship` (`$weforge:ship` in
+   Codex). Ship reshapes the patch, reviews it unless a review recorded on the
+   patch already covers the same change, as ship's skill defines, merges it by
+   fast-forward on the forge and delivers it through the project's procedure.
 
 The session where brainstorming ran stays with the caller throughout. It
 launches each later stage through the worker skill for its own harness, on its
@@ -117,8 +118,8 @@ reaches sessions when the environment's checkout moves.
 
 A tier on the session's own harness runs through the session's subagent tool when
 that tool can set the tier's model and effort. Otherwise, and for every tier on
-the other harness, claude-worker or codex-worker launches it with the tier's
-model and effort.
+the other harness, `weforge:claude-worker` or `weforge:codex-worker` launches it
+with the tier's model and effort.
 
 ## Worktrees
 

@@ -7,10 +7,10 @@ projects, and one that any documentation work can use
 
 | Skill | Claude Code | Codex | Purpose |
 |---|---|---|---|
-| `ship` | `/ship <patch or release>` | `$ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
-| `reshape` | `/reshape [selected work]` | `$reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
-| `radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
-| `documentation` | `/documentation [assess\|improve] [target]` | `$documentation [assess\|improve] [target]` | Write, improve or assess documentation |
+| `weforge:ship` | `/weforge:ship <patch or release>` | `$weforge:ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
+| `weforge:reshape` | `/weforge:reshape [selected work]` | `$weforge:reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
+| `weforge:radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
+| `weforge:documentation` | `/weforge:documentation [assess\|improve] [target]` | `$weforge:documentation [assess\|improve] [target]` | Write, improve or assess documentation |
 
 Ship reviews with whatever practice the project's instructions name. For
 Superpowers projects, the [integration's instructions](../methodologies/superpowers/instructions.md)
@@ -67,9 +67,9 @@ harnesses. It copies the whole skill directory, including the source attribution
 and MIT notice inside `SKILL.md`; [provenance](PROVENANCE.md#documentation-skill)
 records the skill's origins.
 
-Then start a fresh session in the consuming repository, confirm that the
-`documentation` skill loaded from the installed path, and use it in either
-harness:
+Then start a fresh session in the consuming repository and confirm that the
+`documentation` skill loaded from the installed path. A copy installed this way
+is named `documentation`, without the plugin's prefix, in either harness:
 
 | Codex | Claude Code | Behavior |
 |---|---|---|

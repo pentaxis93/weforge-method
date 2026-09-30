@@ -21,9 +21,9 @@ Work then runs in two stages:
    Superpowers' own sequence: design, spec, plan and subagent-driven execution,
    or a short design and direct implementation for a small change. It ends by
    opening a patch.
-2. `/ship` (`$ship`) carries the patch the rest of the way: it tidies the
-   patch's history, has the change reviewed where needed, merges it on the forge
-   and delivers it.
+2. `/weforge:ship` (`$weforge:ship`) carries the patch the rest of the way: it
+   tidies the patch's history, has the change reviewed where needed, merges it
+   on the forge and delivers it.
 
 The [integration guide](methodologies/superpowers/README.md) explains the
 integration's instructions and each stage.
@@ -33,9 +33,9 @@ integration's instructions and each stage.
 | Package | Contents |
 |---|---|
 | [Superpowers integration](methodologies/superpowers/README.md) | Instructions answering Superpowers' choice points, and its capability catalog |
-| [WeForge package](weforge/README.md) | `ship`, `reshape`, `radicle`, `documentation` |
-| [Codex harness](harnesses/codex/README.md) | `codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
-| [Claude harness](harnesses/claude/README.md) | `claude-worker`: launching and observing Claude Code workers |
+| [WeForge package](weforge/README.md) | `weforge:ship`, `weforge:reshape`, `weforge:radicle`, `weforge:documentation` |
+| [Codex harness](harnesses/codex/README.md) | `weforge:codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
+| [Claude harness](harnesses/claude/README.md) | `weforge:claude-worker`: launching and observing Claude Code workers |
 | [Instructions loader](loader/README.md) | `load-instructions`: loads the instructions of the methodology a project selects in `.weforge/method.toml` at session start |
 
 A methodology's capability catalog binds the models it asks for to harnesses,

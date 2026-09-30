@@ -1,9 +1,9 @@
 # Claude harness
 
-This package supplies [claude-worker](skills/claude-worker/SKILL.md), the skill
-for launching and observing a delegated Claude Code session from the command
-line, with the model and effort its caller selects. Superpowers projects use it
-for tiers the integration's
+This package supplies [claude-worker](skills/claude-worker/SKILL.md), installed
+as `weforge:claude-worker`: the skill for launching and observing a delegated
+Claude Code session from the command line, with the model and effort its caller
+selects. Superpowers projects use it for tiers the integration's
 [capability catalog](../../methodologies/superpowers/agent-types.toml) binds to
 Claude, whenever the session's own subagent tool cannot set the tier's model and
 effort. Projects with their own selection policies, such as weforge-gazette, use

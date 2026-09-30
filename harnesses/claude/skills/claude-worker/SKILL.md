@@ -8,8 +8,8 @@ description: Use when launching a Claude Code CLI worker (claude --print) for a 
 Launch and observe a delegated assignment in a fresh Claude Code print-mode
 session. The caller supplies the model and an effort of `low`, `medium`, `high`
 or `xhigh`; use both exactly. If the harness refuses either, report it rather
-than substituting another. Models served by Codex use `codex-worker`. A Claude
-worker invokes installed plugin skills as any Claude Code session does.
+than substituting another. Models served by Codex use `weforge:codex-worker`. A
+Claude worker invokes installed plugin skills as any Claude Code session does.
 
 ## Launch
 

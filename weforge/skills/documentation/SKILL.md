@@ -14,13 +14,15 @@ prose, thoughtful selection and a useful order support it.
 
 ## Take the assignment
 
-`$documentation [target or request]` in Codex and `/documentation [target or request]`
-in Claude improve documentation. `improve` makes that intent explicit; `assess`
-returns findings without editing the assessed material. Explicit read-only prose
-also takes precedence. Without a target, use the contextual selection or the
-current repository's authored documentation. A composing workflow supplies its
-own scope and return condition. New documentation and maintenance use the same
-writing practice.
+`$weforge:documentation [target or request]` in Codex and
+`/weforge:documentation [target or request]` in Claude improve documentation.
+A copy installed on its own is invoked as `$documentation` in Codex and
+`/documentation` in Claude.
+`improve` makes that intent explicit; `assess` returns findings without editing
+the assessed material. Explicit read-only prose also takes precedence. Without a
+target, use the contextual selection or the current repository's authored
+documentation. A composing workflow supplies its own scope and return condition.
+New documentation and maintenance use the same writing practice.
 
 Infer the audience, purpose and allowed changes from the request and the project.
 Make routine editorial choices yourself, and ask when meaning or intended scope

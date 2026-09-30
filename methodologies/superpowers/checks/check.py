@@ -91,11 +91,13 @@ def check_answers():
     listed = words.split(CATALOG, 1)[1]
     for tier in sorted(TIERS):
         assert re.search(rf"\b{tier}\b", listed), f"Delegation answer must name {tier}"
+    for worker in ("weforge:claude-worker", "weforge:codex-worker"):
+        assert worker in words, f"Delegation answer must name {worker}"
     sessions = re.search(r"^- Sessions:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
     assert sessions, "instructions need a Sessions answer"
     words = " ".join(sessions.group(1).split())
     for required in ("fresh session", "writing-plans", "subagent-driven development",
-                     "ship", "Bounded work", "worker skill"):
+                     "ship, the weforge:ship skill", "Bounded work", "worker skill"):
         assert re.search(rf"\b{re.escape(required)}\b", words), \
             f"Sessions answer must name {required}"
     research = re.search(r"^- Design research:(.*?)(?=^- |\Z)", instructions, re.S | re.M)

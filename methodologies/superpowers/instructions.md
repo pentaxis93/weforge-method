@@ -5,10 +5,15 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
 
 - Partner: Superpowers' partner is the caller, who requested the work.
 - Approvals: where Superpowers waits for approval of a design, spec, plan or
-  other step, present the work and continue once its reasoning holds. Ask the
-  caller when the intent is unclear or a decision is a genuine trade-off, and
-  then set out the decision, each option with its trade-offs, and the
-  recommendation with its reason.
+  other step, present the work and continue once its reasoning holds, except at
+  two checkpoints where the caller confirms that the work carries their intent:
+  the end of design, at the committed spec or a bounded change's short design,
+  and the end of planning, at the committed plan. At a checkpoint, present the
+  artifact to the caller and wait for the reply: answer a question and keep
+  waiting, revise the artifact a correction concerns and present it again, and
+  continue once the caller confirms it. Ask the caller when the intent is
+  unclear or a decision is a genuine trade-off, and then set out the decision,
+  each option with its trade-offs, and the recommendation with its reason.
 - Design research: when a skill named `library` is available, consult it once a
   design's question and constraints are clear and before settling on an
   approach, in brainstorming and in planning. Carry its citations into the spec
@@ -44,8 +49,11 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
   finishing-a-development-branch; or, for ship, weforge:ship, requesting-code-review
   and receiving-code-review. A stage session ends with its stage, once it has
   committed the plan, the patch is open or ship has reported, and reports back
-  without starting another stage. The supervising session relays each report;
-  when a stage stops on a question, it puts the question to the caller and
+  without starting another stage. The supervising session relays each report.
+  It holds the design checkpoint before launching writing-plans, and the
+  planning checkpoint before launching subagent-driven development, starting
+  the planning stage again from the committed plan with any correction to it.
+  When a stage stops on a question, it puts the question to the caller and
   starts the stage again with the question and its answer.
 - Finishing: when implementation is complete, planned or bounded, finish with
   finishing-a-development-branch and choose "Push and create a Pull Request" (on

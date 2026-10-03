@@ -42,6 +42,14 @@ stage, the run would stop at every one. The
 [sessions design](../superpowers/specs/2026-09-26-fresh-stage-sessions-design.md)
 gives the reasoning for the stage boundaries.
 
+The spec and the plan fix the caller's intent before execution spends effort on
+it. A misreading found in either costs a revision; found after implementation,
+it costs the implementation. Runs that continued past every approval did not
+reliably show the design to the caller before execution began. After
+implementation, a review checks the change against what was designed: the
+execution's final whole-branch review, or ship's own when no recorded review
+covers the change.
+
 ## Decision
 
 The Superpowers integration consists of its instructions, installed with WeForge
@@ -50,8 +58,11 @@ Method and loaded into each session of a project that selects the integration
 documentation, and the integration's capability catalog
 ([ADR 0007](0007-capability-tiers-separate-work-from-models.md)). The
 instructions name the caller as Superpowers' partner. Where a skill waits for
-approval, the work is presented and continues once its reasoning holds; the
-caller is asked when the intent is unclear or a decision is a genuine trade-off.
+approval, the work is presented and continues once its reasoning holds, except
+at two checkpoints where the run waits for the caller to confirm that the work
+carries their intent: the end of design, at the spec or a bounded change's short
+design, and the end of planning, at the plan. The caller is otherwise asked when
+the intent is unclear or a decision is a genuine trade-off.
 
 The instructions choose subagent-driven execution and finish by opening a patch,
 which the WeForge package's ship carries through merge and delivery
@@ -82,6 +93,8 @@ when WeForge Method is installed. Model bindings change in the catalog, and
 launch details in the worker skills.
 
 Each stage works in an empty context, and its artifact is the whole of what the
-next stage receives. A stage's question reaches the caller through the
-supervising session. Reviews recorded on the patch let any session, or any
-methodology, tell ship that a change has already been reviewed.
+next stage receives. A run stops for its caller at its design and, when it has
+one, at its plan, and otherwise only on a question or a blocker. A stage's
+question reaches the caller through the supervising session. Reviews recorded on
+the patch let any session, or any methodology, tell ship that a change has
+already been reviewed.

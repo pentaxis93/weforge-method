@@ -97,7 +97,8 @@ def check_answers():
     assert sessions, "instructions need a Sessions answer"
     words = " ".join(sessions.group(1).split())
     for required in ("fresh session", "writing-plans", "subagent-driven development",
-                     "ship, the weforge:ship skill", "Bounded work", "worker skill"):
+                     "ship, the weforge:ship skill", "Bounded work", "worker skill",
+                     "design checkpoint", "planning checkpoint"):
         assert re.search(rf"\b{re.escape(required)}\b", words), \
             f"Sessions answer must name {required}"
     research = re.search(r"^- Design research:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
@@ -111,7 +112,12 @@ def check_answers():
     for required in ("isolated worktree", "without asking", "Workspace section", "`git worktree add`",
                      "EnterWorktree with `path`", "by its path", "inside the clone"):
         assert required in words, f"Worktrees answer must say: {required}"
-    print("Validated the instructions' Delegation, Sessions, Design research and Worktrees answers")
+    approvals = re.search(r"^- Approvals:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
+    assert approvals, "instructions need an Approvals answer"
+    words = " ".join(approvals.group(1).split())
+    for required in ("two checkpoints", "the end of design", "the end of planning", "wait for the reply"):
+        assert required in words, f"Approvals answer must say: {required}"
+    print("Validated the instructions' Delegation, Sessions, Design research, Worktrees and Approvals answers")
 
 
 if __name__ == "__main__":

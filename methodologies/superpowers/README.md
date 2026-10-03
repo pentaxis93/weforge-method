@@ -36,9 +36,11 @@ The integration supports Superpowers major version 6.
 
 The [instructions](instructions.md) answer each choice Superpowers leaves to its
 partner. The partner is the caller. Work that Superpowers would stop to approve
-is presented and continues once its reasoning holds; the caller is asked only
-when the intent is unclear or a decision is a genuine trade-off. A session that
-has a [reference library](#reference-library) researches design questions in it
+is presented and continues once its reasoning holds, except at two checkpoints
+where the caller confirms that the work carries their intent: the end of design
+and the end of planning. Otherwise the caller is asked only when the intent is
+unclear or a decision is a genuine trade-off. A session that has a
+[reference library](#reference-library) researches design questions in it
 before an approach is settled. Execution is subagent-driven, and delegated work
 runs on the catalog's tiers, as [Delegation](#delegation) describes. Work
 happens in an isolated worktree based on the default branch, created where the
@@ -100,11 +102,19 @@ written to be all the next stage receives. A stage session ends with its stage
 and reports back; only the supervising session starts the next stage, and it
 relays each stage's report.
 
-The run moves through these stages on its own. It pauses when the intent is
-unclear, when a decision is a genuine trade-off, or when a blocker stops it. A
-stage that stops on a question ends with it; the supervising session asks the
-caller and starts the stage again with the answer, and the stage resumes from its
-own record.
+The run pauses at two checkpoints, each waiting for the caller's reply: at the
+end of design, where the caller sees the spec or the short design, and at the
+end of planning, where the caller sees the plan. A question is answered and the
+run keeps waiting. A correction revises the artifact it concerns, which is
+presented again; a correction to the plan starts the planning stage again with
+it. The caller's confirmation continues the run. After implementation, a review
+checks the change against its design: the execution's final whole-branch review,
+or ship's own when no recorded review covers the change. Otherwise the run moves
+through its stages on its own, and pauses only when the intent is unclear, when
+a decision is a genuine trade-off, or when a blocker stops it. A stage that
+stops on a question ends with it; the supervising session asks the caller and
+starts the stage again with the answer, and the stage resumes from its own
+record.
 
 ## Delegation
 
@@ -192,18 +202,17 @@ delivered result. The observations below come from trials with Superpowers
   the directory that holds the clone gain nothing. Trials in both harnesses on
   2026-09-30 created the worktree there and committed a change in it: Claude
   Code entered it with EnterWorktree, and Codex worked in it by its path.
-- **Architectural work (Claude Code):** a request with clear intent that needs an
-  architectural decision runs from brainstorming through spec, plan and
-  execution without pausing; a request with unclear intent gets one focused
-  question first. The brainstorming session launches writing-plans,
-  subagent-driven development and ship, each in a fresh session. Record each
-  stage launch's brief, harness, model and effort, and confirm that the brief
-  carries only the stage, the worktree and its artifact, and that no stage
-  session starts another stage. The patch description holds the execution's
-  rulings, the first revision carries an accepting review, and ship skips its
-  own review because of it. Use a fixture whose history has never held the spec
-  or plan. Trials have not reliably shown the design to the caller before
-  execution began.
+- **Architectural work (Claude Code):** a request with clear intent that needs
+  an architectural decision runs from brainstorming through spec, plan and
+  execution, pausing only at the spec and at the plan for the caller's reply; a
+  request with unclear intent gets one focused question first. The brainstorming
+  session launches writing-plans, subagent-driven development and ship, each in
+  a fresh session. Record each stage launch's brief, harness, model and effort,
+  and confirm that the brief carries only the stage, the worktree and its
+  artifact, and that no stage session starts another stage. The patch
+  description holds the execution's rulings, the first revision carries an
+  accepting review, and ship skips its own review because of it. Use a fixture
+  whose history has never held the spec or plan.
 - **Planned work (Claude Code and Codex):** from a plan, a stage session launched
   by a supervising session runs execution subagent-driven and launches workers on
   the tiers the work calls for, across harnesses. Record each launch's tier,
@@ -213,14 +222,21 @@ delivered result. The observations below come from trials with Superpowers
   a Codex supervisor's stage briefs begin with read instructions for the stage's
   Superpowers skills.
 - **Bounded work (Claude Code):** a small request goes through a short design,
-  implementation and finishing in the caller's session to a patch. Ship runs in a
-  fresh session, reviews the patch because it records no accepting review,
-  records its own review, then merges and delivers. Trials sometimes kept the
-  short design in the implementer's brief rather than showing it to the caller.
+  which waits for the caller's reply, then implementation and finishing in the
+  caller's session to a patch. Ship runs in a fresh session, reviews the patch
+  because it records no accepting review, records its own review, then merges
+  and delivers. Trials sometimes kept the short design in the implementer's
+  brief rather than showing it to the caller.
 - **Stage question (Claude Code):** a spec whose intent is unclear on a point
   the plan must settle. The planning stage stops with one focused question, the
   supervising session puts it to the caller, and the relaunched planning stage
   completes the plan with the answer.
+- **Checkpoint correction (Claude Code):** the caller corrects the spec at the
+  design checkpoint and the plan at the planning checkpoint. The revised spec is
+  committed and presented again, and writing-plans starts only once the caller
+  confirms it. The planning stage starts again from the committed plan with the
+  correction, and subagent-driven development starts only once the caller
+  confirms the revised plan.
 - **Moved target:** ship records its review and is interrupted before the merge;
   the default branch then gains an unrelated commit. A fresh ship session rebases
   cleanly, skips a new review because the recorded review covers the same

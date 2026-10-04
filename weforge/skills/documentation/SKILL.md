@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: Use when documentation is the object of an assessment, writing, improvement or maintenance assignment, independently or within a larger workflow, including READMEs, guides, reference, specifications, contributor or agent guidance, docstrings and comments.
+description: Use when documentation is the object of an assessment, writing, improvement or maintenance assignment, independently or within a larger workflow, including READMEs, guides, reference, specifications, contributor or agent guidance, docstrings and comments, and when deciding where a document goes or whether it should exist.
 ---
 
 # Documentation
@@ -127,6 +127,48 @@ Harbor with Beacon would need that relationship and its concrete consequences.
 The introduction promises only the capability supplied in the example; claims
 about speed or supported file formats would need evidence.
 
+## Place each document and keep it current
+
+Readers find a project's documentation by where it sits. By default, put each
+document where its reader will look:
+
+- The repository root holds what a visitor meets first. `README.md` says what
+  the project is, whom it serves, how to start and where the rest of the
+  documentation is. `AGENTS.md` holds guidance for agents. `CONTRIBUTING.md`
+  exists when the project takes contributions from outside.
+- `docs/` holds documentation a reader would look for: guides, explanation and
+  reference, including maintained specifications such as a protocol
+  specification, an API contract or a schema. While there are few documents
+  they sit directly in `docs/`.
+- `docs/adr/` holds architecture decision records.
+- A component's README sits in the component's directory and documents that
+  component.
+- Source carries docstrings and comments.
+
+Other maintained material sits where its own convention places it, such as a
+changelog at the root. A change's own working files are not part of the
+delivered tree: the design and the execution plan written for one change, notes,
+progress logs and evidence of past runs serve the work while it is under way.
+Before they go, what lasts in them moves to where a reader will look: a decision
+into a decision record, a contract or exact behavior into reference, a procedure
+into a guide, and rationale into the explanation or the decision record it
+supports. Evidence a lasting claim rests on, such as a trial record or an
+observed result, stays beside the claim.
+
+Keep the smallest set of documents that serves the project's readers; a document
+earns its place by a reader who needs it. Change documentation in the same
+change as the code or decision it describes. Correct a document that still
+serves a reader when part of it stops being true. Delete a document whose
+purpose has ended or that another document already covers. A stale document is
+worse than none, because a reader, and an agent above all, has no cue to doubt
+it. Keep decision records as history: mark a superseded record as superseded
+and link the record that replaces it.
+
+A flat `docs/` serves while a reader can pick their document from the file
+names, up to about seven documents outside `adr/`. Beyond that, sort `docs/` by
+the reader's need, as the [larger layout](references/larger-layout.md)
+describes.
+
 ## Write connected, concrete prose
 
 Use the language you would use to explain the subject to a capable colleague
@@ -242,6 +284,7 @@ The guidance uses independently worded judgments informed by
 [Diataxis](https://diataxis.fr/start-here/) (Daniele Procida; purpose distinctions)
 and [quality](https://diataxis.fr/quality/),
 [Google's audience guidance](https://developers.google.com/tech-writing/one/audience),
+[documentation best practices](https://google.github.io/styleguide/docguide/best_practices.html),
 [voice and tone](https://developers.google.com/style/tone)
 and [comment review](https://google.github.io/eng-practices/review/reviewer/looking-for.html#comments),
 [PEP 257](https://peps.python.org/pep-0257/),

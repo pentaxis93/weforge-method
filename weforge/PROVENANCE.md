@@ -41,6 +41,11 @@ its attribution and expresses their ideas in its own words:
   [engineering comment review](https://google.github.io/eng-practices/review/reviewer/looking-for.html#comments),
   CC BY 3.0: inform attention to what readers know and to useful rationale in
   source, paraphrased with attribution.
+- Google's [documentation best practices](https://google.github.io/styleguide/docguide/best_practices.html),
+  CC BY 3.0, read on 2026-10-04: informs keeping a small, current set of
+  documents, updating what still serves and deleting dead material, paraphrased
+  with attribution. The layout of `docs/` and its larger, Diátaxis-sorted form
+  follow GitHub's and Diátaxis' conventions without copied text.
 - [PEP 257](https://peps.python.org/pep-0257/), public domain: informs what a
   docstring's contract contains; formatting follows each repository's
   conventions.

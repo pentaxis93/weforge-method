@@ -23,8 +23,8 @@ content had already reached `main` by another route.
 
 The alternative considered was to archive by default and delete on request,
 which keeps every record. It was rejected because the project's history, its
-merged patches and its designs already record what was kept, and nothing needs a
-record of what was not.
+merged patches and its decision records already record what was kept, and
+nothing needs a record of what was not.
 
 [Reshape](../../weforge/skills/reshape/SKILL.md) already deletes its own
 temporary copies and keeps an archive only when the caller asks for one. This
@@ -34,8 +34,10 @@ decision gives every practice the same rule.
 
 What a project has decided not to keep is deleted, not archived or parked. The
 rule covers branches, worktrees, patches, a methodology's ignored working
-files, backups and copies. A methodology's committed records, such as specs and
-plans, are part of what the project keeps.
+files, backups and copies. A methodology's change-specific working files, such
+as specs and plans, are of the same kind: once what lasts in them has a
+maintained home, they are removed from the patch before it merges
+([ADR 0014](0014-specs-and-plans-are-working-files-and-docs-holds-documentation.md)).
 
 A thing that is no longer wanted for itself may still be needed: a patch can be
 the only route to a commit that another repository pins. It is kept while a

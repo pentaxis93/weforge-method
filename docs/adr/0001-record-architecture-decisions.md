@@ -10,15 +10,15 @@ Proposed
 
 Decisions about WeForge Method's structure, dependencies and interfaces shape
 every later change. When the reason for a decision is written down nowhere, a
-later change can undo it without anyone deciding to. Superpowers designs in
-`docs/superpowers/specs/` record how individual pieces of work were reasoned;
-they are not where a reader looks for the decisions that govern the project.
+later change can undo it without anyone deciding to. A methodology's spec
+records how one piece of work is reasoned while the work is under way, and it
+does not reach the default branch
+([ADR 0014](0014-specs-and-plans-are-working-files-and-docs-holds-documentation.md)),
+so the decisions that govern the project need a record of their own.
 
 Michael Nygard's Architecture Decision Records (2011) are the established
 open-source form for such decisions. MADR adds decision drivers and option
-tables, detail that suits larger decision processes than this project's. The
-[design](../superpowers/specs/2026-09-25-foundational-adrs-design.md) gives the
-reasoning for this series in full.
+tables, detail that suits larger decision processes than this project's.
 
 ## Decision
 
@@ -55,8 +55,9 @@ detail that routine change makes stale; it names the mechanism that holds such
 details instead. A released ADR is corrected in place when its text is wrong in
 this way and the correction leaves the decision and its reasoning as they were.
 
-When a Superpowers design makes an architecturally significant decision, the
-same change adds an ADR that stands on its own and links the design for detail.
+When a design makes an architecturally significant decision, the same change
+adds an ADR that stands on its own and carries the decision's reasoning, since
+the design does not reach the default branch.
 An ADR for a decision already in effect says in its context when the decision
 was adopted. Where the repository does not yet follow a decision, the ADR's
 consequences name the work that brings it into line.

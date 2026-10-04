@@ -33,6 +33,12 @@ delivery.
   worker skills `weforge:claude-worker` and `weforge:codex-worker`, which launch
   and observe Claude Code and Codex workers, including reading Codex plugin
   skills by path.
+- Documentation conventions: the documentation skill says where each document
+  goes, how a project keeps it current and when `docs/` grows into a tree sorted
+  by the reader's need. Ship's reshape carries a methodology's working files,
+  such as Superpowers' specs and plans, off each patch once what lasts in them
+  has a maintained home, and keeps them retrievable from the patch's earlier
+  revision.
 - The Superpowers integration's capability catalog, binding Superpowers' cheap,
   standard and most capable models to harnesses and models.
 - A place for a reference library in design work: a session that has a

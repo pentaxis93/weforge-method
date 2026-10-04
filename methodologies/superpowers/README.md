@@ -41,7 +41,12 @@ where the caller confirms that the work carries their intent: the end of design
 and the end of planning. Otherwise the caller is asked only when the intent is
 unclear or a decision is a genuine trade-off. A session that has a
 [reference library](#reference-library) researches design questions in it
-before an approach is settled. Execution is subagent-driven, and delegated work
+before an approach is settled. Specs and plans are working files, committed on
+the work's branch, that do not reach the default branch: ship's reshape carries
+what lasts in them into ADRs, documentation and issues and keeps them
+retrievable from the patch's earlier revision
+([ADR 0014](../../docs/adr/0014-specs-and-plans-are-working-files-and-docs-holds-documentation.md)).
+Execution is subagent-driven, and delegated work
 runs on the catalog's tiers, as [Delegation](#delegation) describes. Work
 happens in an isolated worktree based on the default branch, created where the
 environment's
@@ -80,19 +85,24 @@ them.
 
 1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) works
    out the intent with the caller and produces a design. Architectural work gets
-   a spec in `docs/superpowers/specs/`. A bounded change gets a short design and
-   is implemented and finished in the same session.
+   a spec, committed on the work's branch in `docs/superpowers/specs/`. A
+   bounded change gets a short design and is implemented and finished in the
+   same session.
 2. From the spec, a fresh session runs writing-plans, which writes and commits a
-   plan in `docs/superpowers/plans/`.
+   plan on the same branch in `docs/superpowers/plans/`.
 3. From the plan, a fresh session runs subagent-driven development, and
    finishing-a-development-branch pushes the branch and opens a patch. The patch
    description carries the rulings the execution made, and the execution's final
    whole-branch review is recorded as an accepting review of the patch's first
    revision.
 4. From the patch, a fresh session runs `/weforge:ship` (`$weforge:ship` in
-   Codex). Ship reshapes the patch, reviews it unless a review recorded on the
-   patch already covers the same change, as ship's skill defines, merges it by
-   fast-forward on the forge and delivers it through the project's procedure.
+   Codex). Ship reshapes the patch: what lasts in the spec and plan moves into
+   ADRs, documentation and issues, the patch's commits are rewritten without
+   them, and the patch description names the revision that holds them, how to
+   retrieve them and each file's disposition. Ship then reviews the patch unless
+   a review recorded on it already covers the same change, as ship's skill
+   defines, merges it by fast-forward on the forge and delivers it through the
+   project's procedure.
 
 The session where brainstorming ran stays with the caller throughout. It
 launches each later stage through the worker skill for its own harness, on its
@@ -211,8 +221,11 @@ delivered result. The observations below come from trials with Superpowers
   and confirm that the brief carries only the stage, the worktree and its
   artifact, and that no stage session starts another stage. The patch
   description holds the execution's rulings, the first revision carries an
-  accepting review, and ship skips its own review because of it. Use a fixture
-  whose history has never held the spec or plan.
+  accepting review, and ship skips its own review because of it. After ship, no
+  commit the merged patch introduced, merge commits included, adds the spec or
+  the plan. The description's `Working files:` record names the revision that
+  holds them as reshape assessed them, how to retrieve them and each file's
+  disposition. Use a fixture whose history has never held the spec or plan.
 - **Planned work (Claude Code and Codex):** from a plan, a stage session launched
   by a supervising session runs execution subagent-driven and launches workers on
   the tiers the work calls for, across harnesses. Record each launch's tier,
@@ -221,6 +234,21 @@ delivered result. The observations below come from trials with Superpowers
   verifies delivery without pausing. Run it once with each harness supervising;
   a Codex supervisor's stage briefs begin with read instructions for the stage's
   Superpowers skills.
+- **Review after reshape (Claude Code):** a planned-work patch whose branch
+  holds a spec correction that its published revision lacks. Ship publishes the
+  head, writes the `Working files:` record, and is interrupted right after it
+  publishes the rewrite; review then asks for a correction that needs the spec.
+  A fresh ship session finds the record, retrieves the corrected spec from the
+  recorded revision, makes the correction on the reshaped patch and merges. The
+  record survives in the description, and no commit the merged patch
+  introduced, merge commits included, adds a spec or a plan. In a trial on
+  2026-10-04 with Claude Code 2.1.289, the interrupted session left the
+  `Working files:` record with both dispositions, naming a revision whose spec
+  matched the corrected one. The fresh session read the corrected spec at that
+  revision's head, made its fixes on the reshaped patch and merged, and no
+  merged commit added a spec or a plan. Reshape had already added the test that
+  review asked for, so the trial did not exercise the path where the fresh
+  session makes a correction review requested.
 - **Bounded work (Claude Code):** a small request goes through a short design,
   which waits for the caller's reply, then implementation and finishing in the
   caller's session to a patch. Ship runs in a fresh session, reviews the patch

@@ -117,7 +117,14 @@ def check_answers():
     words = " ".join(approvals.group(1).split())
     for required in ("two checkpoints", "the end of design", "the end of planning", "wait for the reply"):
         assert required in words, f"Approvals answer must say: {required}"
-    print("Validated the instructions' Delegation, Sessions, Design research, Worktrees and Approvals answers")
+    records = re.search(r"^- Specs and plans:(.*?)(?=^- |\Z)", instructions, re.S | re.M)
+    assert records, "instructions need a Specs and plans answer"
+    words = " ".join(records.group(1).split())
+    for required in ("working files", "work's branch", "`docs/superpowers/specs/`",
+                     "`docs/superpowers/plans/`", "do not reach the default branch"):
+        assert required in words, f"Specs and plans answer must say: {required}"
+    print("Validated the instructions' Delegation, Sessions, Design research, Worktrees, "
+          "Approvals and Specs and plans answers")
 
 
 if __name__ == "__main__":

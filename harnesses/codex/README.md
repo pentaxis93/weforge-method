@@ -100,6 +100,11 @@ which keep their own trust. A `requirements.toml` that does not parse, or that
 holds a hook with an empty command, stops every Codex session from starting, so
 the environment validates the file before it installs it.
 
+Setting `allow_managed_hooks_only` in Codex's configuration would stop those
+user hooks; it is unset by default. An untrusted hook in `~/.codex/hooks.json`
+stops the interactive TUI at a review screen, which is why the installation
+check reports any hook that is `untrusted`.
+
 Observed on 2026-09-30 with Codex CLI 0.159.2: `codex exec` and the interactive
 TUI ran the managed hook with no `hooks.state` entry, and `hooks/list` from
 `codex app-server` reported it with `trustStatus` `managed` and `timeoutSec` 10.

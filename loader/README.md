@@ -46,7 +46,9 @@ methodology's instructions, with `~/` resolved:
 - **Clones**: a clone and the directory that holds it are left as they are. The
   statement names only what the configuration gives a place: no worktree in or
   beside a clone when `worktrees` is set, and no scratch or hidden directory
-  there when `scratch` is set.
+  there when `scratch` is set. With only `scratch` set, a harness tool that
+  places worktrees inside the clone stays usable, since nothing names anywhere
+  else for them.
 
 With no file, or a file that sets neither directory, the loader adds no
 section, and sessions behave as they do without the configuration. When the

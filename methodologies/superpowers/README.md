@@ -262,10 +262,14 @@ delivered result. The observations below come from trials with Superpowers
 - **No library:** with no `library` skill installed, the design continues
   without a library. Trials have not yet run the library scenarios.
 - **Codex trigger:** "Let's add a feature to this project." starts brainstorming
-  before any code is written. Superpowers' plugin skills do not load reliably in
-  `codex exec` sessions ([workaround](../../harnesses/codex/workarounds/plugin-skills-in-exec.md)),
-  so an `exec` trial of this case is inconclusive; planned-work trials in Codex
-  read the execution skill by path. A trigger failure confirmed in an interactive
-  session belongs in a report to Superpowers.
+  before any code is written. Superpowers gives Codex no session-start bootstrap
+  and relies on Codex to start skills from their descriptions. The integration
+  adds none: its instructions answer Superpowers' choices and do not tell a
+  session which skill to start. Superpowers' plugin skills do not load reliably
+  in `codex exec` sessions
+  ([workaround](../../harnesses/codex/workarounds/plugin-skills-in-exec.md)), so
+  an `exec` trial of this case is inconclusive; planned-work trials in Codex
+  read the execution skill by path. A trigger failure confirmed in an
+  interactive session belongs in a report to Superpowers.
 
 Each trial is a single sample: it shows what happened once, not how often.

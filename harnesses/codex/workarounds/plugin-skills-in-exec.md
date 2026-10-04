@@ -37,6 +37,11 @@ worked. The workaround was then verified: resolving the installed path and
 prepending a complete-read instruction led the `codex exec` worker to read and
 follow the installed skill.
 
+On 2026-09-30, with Codex 0.159.2 and a stand-in model endpoint, a `codex exec`
+prompt that named `$weforge:ship` carried the skill's whole text in the request,
+as it does for a user skill. That shows the skill loaded, not that the worker
+followed it; the noninteractive probe above still decides retirement.
+
 ## Lifecycle
 
 On every Codex upgrade, rerun the noninteractive probe above in a fresh context;

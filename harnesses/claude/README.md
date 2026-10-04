@@ -118,6 +118,9 @@ declares the marketplace and enables the plugin. The plugin commands do not read
 that declaration (observed with Claude Code 2.1.285), which is why
 [Install](#install) adds the marketplace itself.
 
+Observed on 2026-09-30 with Claude Code 2.1.285: a print-mode session ran the
+hook from the drop-in file with no approval.
+
 A machine whose operator cannot write under `/etc` adds the same group to
 `hooks.SessionStart` in `~/.claude/settings.json` instead. The installation
 check does not pass: the lines for the managed loader, marketplace declaration

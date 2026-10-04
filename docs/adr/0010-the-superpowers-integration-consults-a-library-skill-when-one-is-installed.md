@@ -18,8 +18,7 @@ search recipe and the form of its citations. A consulting skill and a
 configuration format kept in this repository were rejected. WeForge Method would
 ship and version a reader for a catalogue whose format the library's own
 repository defines, and an environment would still write a file to point the one
-at the other. The [design](../superpowers/specs/2026-09-30-plugin-install-design.md)
-gives the reasoning in full.
+at the other.
 
 ## Decision
 

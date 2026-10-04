@@ -12,13 +12,11 @@ reference. Ship was written in WeForge Method.
 
 The [documentation skill](skills/documentation/SKILL.md) was written for the
 WeForge Work objective DOC-1 (2026-09-16). It combines task-based assessment,
-scoped improvement and evidence-based editorial judgment. Its accepted design
-and comparative research belong to `weforge-work`:
-`docs/superpowers/specs/2026-09-16-documentation-capability-design.md`,
-`docs/superpowers/evidence/DOC-1/task1/research.md` and the adjudicated
-comparison `docs/superpowers/evidence/DOC-1/task1/comparison.md`. They establish
-the source basis and the gaps the skill addresses. Qualifying the skill's
-behavior in use belongs to DOC-1's acceptance evidence.
+scoped improvement and evidence-based editorial judgment. DOC-1's design and its
+comparative research, adjudicated against the sources below, established the
+skill's source basis and the gaps it addresses; they were working records of the
+objective and are not published. Qualifying the skill's behavior in use belongs
+to DOC-1's acceptance evidence.
 
 Reshape's guidance on maintained explanation and on tracing consumers and
 rationale informed the skill's preservation and scope judgment. Three short
@@ -27,12 +25,12 @@ checks are paraphrased adaptations from
 revision `e64f58dd4a611c151f0e2f7b584e46ef8ceb408c`: temporal residue, expected
 command output, and definitions before use. Copyright (c) 2026 Matthew Blode;
 MIT. Copies or substantial portions must retain the copyright and permission
-notice, which the skill carries in full so that any installation of it, including
-a standalone one, keeps it. The guidance on waiting times and on process and
-conversational residue comes from DOC-1's own research findings.
+notice, which the skill carries in full so that any installation of it,
+including a standalone one, keeps it. The guidance on waiting times and on
+process and conversational residue comes from DOC-1's own research findings.
 
-Background sources were researched on 2026-09-16. The skill cites them beside its
-attribution and expresses their ideas in its own words:
+Background sources were researched on 2026-09-16. The skill cites them beside
+its attribution and expresses their ideas in its own words:
 
 - Daniele Procida's [Diataxis purpose distinctions](https://diataxis.fr/start-here/)
   and [quality discussion](https://diataxis.fr/quality/), CC BY-SA 4.0: inform
@@ -44,15 +42,18 @@ attribution and expresses their ideas in its own words:
   CC BY 3.0: inform attention to what readers know and to useful rationale in
   source, paraphrased with attribution.
 - [PEP 257](https://peps.python.org/pep-0257/), public domain: informs what a
-  docstring's contract contains; formatting follows each repository's conventions.
+  docstring's contract contains; formatting follows each repository's
+  conventions.
 - [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119.html) and
   [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174.html): referenced for the
   meaning of declared normative keywords, without copied text.
 - [Rustdoc documentation tests](https://doc.rust-lang.org/rustdoc/write-documentation/documentation-tests.html):
   inform the verification of executable examples, without copied text or code.
-  The page's license was not established, so the skill relies on no grant from it.
+  The page's license was not established, so the skill relies on no grant from
+  it.
 - [Write the Docs on usability testing](https://www.writethedocs.org/blog/newsletter-december-2016/),
-  CC BY-NC-SA 4.0: informs observing readers at their tasks, without copied text.
+  CC BY-NC-SA 4.0: informs observing readers at their tasks, without copied
+  text.
   The fresh-reader procedure and its evidence limits are the skill's own.
 
 The Good Docs Project templates, Vale and the Plone documentation skill were

@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"\[[^]\n]+\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^(`{3}|~{3}).*?^\1", re.M | re.S)
 CODE = re.compile(r"`[^`\n]*`")
-# Specs and plans record their time; files they cite may have moved since.
+# Specs and plans are working files that exist only on a work's branch
+# (ADR 0014): their own links go unchecked, and no other file may link to them.
 SKIPPED = ("docs/superpowers/specs", "docs/superpowers/plans")
 PLUGIN = "weforge"
 MARKETPLACE = "weforge-method"
@@ -34,17 +35,24 @@ def documents():
 
 
 def check_links():
+    def links(text):
+        return LINK.findall(CODE.sub("code", FENCE.sub("", text)))
+
+    assert "../superpowers/specs/example.md" in links(
+        "[`design`](../superpowers/specs/example.md)")
     count = 0
     for relative in documents():
         path = ROOT / relative
         if not path.exists() or \
                 any(relative.is_relative_to(s) for s in SKIPPED):
             continue
-        for target in LINK.findall(CODE.sub("", FENCE.sub("", path.read_text()))):
+        for target in links(path.read_text()):
             if "://" in target or target.startswith(("#", "mailto:")):
                 continue
-            assert (path.parent / target.split("#", 1)[0]).exists(), \
-                f"{relative}: missing {target}"
+            resolved = (path.parent / target.split("#", 1)[0]).resolve()
+            assert not any(resolved.is_relative_to(ROOT / s) for s in SKIPPED), \
+                f"{relative}: links to {target}, which never reaches the default branch"
+            assert resolved.exists(), f"{relative}: missing {target}"
             count += 1
     print(f"Validated {count} documentation links")
 

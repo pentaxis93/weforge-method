@@ -13,8 +13,8 @@ request. At several points its skills ask a partner to decide: whether a design,
 spec or plan is right, how to execute a plan and on which models, whether to
 create a worktree, and how to integrate the finished branch. Its
 `using-superpowers` gives project instructions precedence over skills;
-writing-plans keeps an execution method already supplied, and using-git-worktrees
-honors a declared preference.
+writing-plans keeps an execution method already supplied, and
+using-git-worktrees honors a declared preference.
 
 WeForge projects carry work from a request to delivery, continuing wherever the
 reasoning settles a question, delegating across Claude Code and Codex, and
@@ -23,14 +23,17 @@ publishing through Radicle patches.
 WeForge skills that wrap or restate Superpowers' stages could supply these
 answers too, but they give agents a second set of instructions for the same
 stages ([ADR 0003](0003-weforge-method-is-a-methodology-distribution.md),
-[ADR 0004](0004-upstream-methodologies-are-dependencies.md)). The
-[design](../superpowers/specs/2026-09-25-upstream-conformance-design.md) gives
-the reasoning in full.
+[ADR 0004](0004-upstream-methodologies-are-dependencies.md)).
 
 Answers copied into each project's instructions drift from the installed skills
-that expect them. The
-[instructions design](../superpowers/specs/2026-09-26-methodology-instructions-design.md)
-gives the reasoning for installing them as a file that each session loads.
+that expect them, so the answers are a file installed with WeForge Method that
+each session loads. A session holds a file's text whatever its model only when
+the text is in the project's `AGENTS.md` or in a session-start hook's output. In
+probes, Codex offered no import syntax, Claude Code dropped an `@` import of a
+file outside the project in print mode, and smaller models ignored an
+instruction to read a file first. Both harnesses run session-start hooks on
+startup, resume, clear and compaction, so the instructions return after
+compaction.
 
 Superpowers' stages each leave an artifact written to be read without their
 conversation: brainstorming a spec, writing-plans a plan for an engineer with
@@ -38,9 +41,16 @@ no context, and subagent-driven development a ledger that outlives its
 controller's memory. Run in one session, the stages still share one context
 that fills with every earlier stage's work. If each stage started the next, no
 single session would carry the caller's conversation; if the caller started each
-stage, the run would stop at every one. The
-[sessions design](../superpowers/specs/2026-09-26-fresh-stage-sessions-design.md)
-gives the reasoning for the stage boundaries.
+stage, the run would stop at every one.
+
+The boundaries fall where an artifact is complete. Subagent-driven development's
+final whole-branch review and its fixes belong to the execution, and finishing
+needs the base branch and the rulings that the execution's session holds, so
+finishing runs in that session. Ship returns to its review whenever the target
+has moved, and merging and delivering need only the patch, its recorded reviews
+and the project's delivery procedure, so ship runs in one session. A fresh ship
+session cannot know that the execution's final review ran unless the patch
+records it.
 
 The spec and the plan fix the caller's intent before execution spends effort on
 it. A misreading found in either costs a revision; found after implementation,

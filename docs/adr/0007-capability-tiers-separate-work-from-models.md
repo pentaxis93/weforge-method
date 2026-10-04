@@ -13,17 +13,16 @@ methodology text named models, every model change would be a methodology
 change.
 
 One catalog shared by every methodology and consumer was rejected. Its tiers
-would describe work in WeForge's terms, and each consumer would translate its own
-vocabulary into them. For Superpowers, whose delegation points ask for a cheap,
-standard or most capable model, that translation took rules of WeForge's own,
-including one sending delegated writing to a prose tier where upstream writes in
-the session. Tiers that no policy selects would remain public API, and
-weforge-gazette's newsroom roles need a vocabulary unlike any methodology's.
+would describe work in WeForge's terms, and each consumer would translate its
+own vocabulary into them. For Superpowers, whose delegation points ask for
+a cheap, standard or most capable model, that translation took rules of
+WeForge's own, including one sending delegated writing to a prose tier where
+upstream writes in the session. Tiers that no policy selects would remain
+public API, and weforge-gazette's newsroom roles need a vocabulary unlike any
+methodology's.
 
 Writing models into the integration's instructions was also rejected: one
-catalog lets a model change reach every project on a host with one edit. The
-[design](../superpowers/specs/2026-09-26-superpowers-owns-its-catalog-design.md)
-gives the reasoning in full.
+catalog lets a model change reach every project on a host with one edit.
 
 ## Decision
 
@@ -42,8 +41,8 @@ Superpowers asks for
 
 A methodology's selection policy resolves its tiers and launches each tier's
 model and effort on its harness, through the session's own subagent tool when
-that tool runs the tier's harness and can set its model and effort, and otherwise
-through the harness worker skills
+that tool runs the tier's harness and can set its model and effort, and
+otherwise through the harness worker skills
 ([ADR 0006](0006-harness-packages-are-separate-from-methodologies.md)).
 
 ## Consequences

@@ -22,9 +22,7 @@ them.
 The alternative was an adaptation layer that reshapes each methodology to
 WeForge's needs. Its skills restate the methodology's stages with WeForge's own
 rules, and together they become a second methodology over the first, which
-WeForge then has to maintain against every upstream change. The
-[design](../superpowers/specs/2026-09-25-foundational-adrs-design.md) gives the
-reasoning in full.
+WeForge then has to maintain against every upstream change.
 
 ## Decision
 
@@ -32,7 +30,8 @@ WeForge Method is a distribution of development methodologies for the WeForge
 ecosystem. It selects methodologies, integrates them with the ecosystem's
 harnesses, forge and delivery, and releases them
 ([ADR 0002](0002-release-with-semantic-versioning.md)); the methodologies remain
-their maintainers' ([ADR 0004](0004-upstream-methodologies-are-dependencies.md)).
+their maintainers'
+([ADR 0004](0004-upstream-methodologies-are-dependencies.md)).
 
 Each methodology is supplied as an integration
 ([ADR 0005](0005-each-methodology-is-a-self-contained-integration.md)). An

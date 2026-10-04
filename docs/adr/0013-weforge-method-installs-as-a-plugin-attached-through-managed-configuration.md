@@ -15,6 +15,18 @@ session starts
 Code and Codex each have a plugin mechanism that installs and updates skills,
 and each reads root-owned managed configuration that it treats as policy.
 
+The loader is a sidecar in the sense of *Software Architecture: The Hard Parts*
+(chapter 8, "Reuse Patterns"): one cross-cutting concern, owned in one place and
+attached the same way to every session, with one attachment per harness. The
+book warns that services can be assumed to carry a sidecar only when fitness
+functions govern it, and a hook that fails to attach does so quietly, so the
+installation needs a check that an environment runs. Codex's plugin manifest has
+no field for depending on another plugin, so the plugin declares no dependency
+on Superpowers and the check verifies the supported major version instead.
+*Building Microservices* (second edition, "DRY and the Perils of Code Reuse")
+asks that consumers stay in charge of when they upgrade, which versioned
+releases provide ([ADR 0002](0002-release-with-semantic-versioning.md)).
+
 Three other arrangements were considered.
 
 In the first, the environment places and registers files. An installer copies
@@ -36,8 +48,9 @@ In the third, per-project plugin settings replace `.weforge/method.toml`. Every
 project would need a settings file for each harness, and nothing else that
 starts sessions for a project could read its selection.
 
-The [design](../superpowers/specs/2026-09-30-plugin-install-design.md) gives the
-probes and the reasoning in full.
+Probes found that a SessionStart hook in managed configuration runs without
+approval in both harnesses: in Claude Code's print mode, and in Codex's `exec`
+mode and interactive sessions.
 
 ## Decision
 

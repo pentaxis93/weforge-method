@@ -17,9 +17,8 @@ merging a branch or opening a pull request.
 
 Kept inside an integration, these practices would be tied to one methodology,
 and each new integration would need its own copy. A `methodologies/weforge/`
-directory would present them as a methodology maintained upstream, which they are
-not. The [design](../superpowers/specs/2026-09-25-upstream-conformance-design.md)
-gives the reasoning in full.
+directory would present them as a methodology maintained upstream, which they
+are not.
 
 ## Decision
 

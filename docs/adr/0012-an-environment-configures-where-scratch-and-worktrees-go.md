@@ -22,8 +22,6 @@ Environment variables were rejected: a harness session does not reliably
 inherit them, and an agent would have to go and look instead of being told. An
 instruction to read the file was rejected for the same reason: stating the
 paths in the session's context costs the agent nothing and cannot be skipped.
-The design is
-[`docs/superpowers/specs/2026-09-30-workspace-configuration-design.md`](../superpowers/specs/2026-09-30-workspace-configuration-design.md).
 
 ## Decision
 

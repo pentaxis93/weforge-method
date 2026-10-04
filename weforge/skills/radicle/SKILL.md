@@ -144,7 +144,9 @@ reports the full ID and `rad issue list` its short form, and either resolves.
 `--repo "$RID"` runs an issue command against another repository from anywhere.
 
 Open an issue when work needs a change in another repository first, such as a
-delivery that waits on a consumer. Check `rad issue list --all --repo "$RID"`
+delivery that waits on a consumer, or when work is deferred by agreement, such
+as part of a plan that a patch leaves for later. Check
+`rad issue list --all --repo "$RID"`
 for one that already asks for it, then open it with its title and description
 in safely quoted variables:
 

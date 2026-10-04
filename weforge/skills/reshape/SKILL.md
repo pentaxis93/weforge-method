@@ -107,11 +107,42 @@ implementations.
 
 Carry lasting explanations, supported rationale and consequential evidence into
 their maintained homes, with limits beside the claims they qualify. Delete the
-selected work's temporary notes and check output. The methodology's committed
-records, such as Superpowers specs and plans under `docs/superpowers/`, stay;
-its ignored working directories, such as `.superpowers/`, stay out of history.
-Keep maintained operational material whose current use depends on exact
-evidence, and remove obsolete material and its references within scope.
+selected work's temporary notes and check output. A methodology's ignored
+working directories, such as `.superpowers/`, stay out of history. Keep
+maintained operational material whose current use depends on exact evidence,
+and remove obsolete material and its references within scope.
+
+A methodology's change-specific working files, such as Superpowers' specs and
+plans under `docs/superpowers/`, design or execute one change and never reach
+the target branch; the project's instructions name them. A maintained
+specification, such as a protocol specification, an API contract or a schema,
+is reference documentation and stays. Inspect each working file the selected
+work adds, whether or not anything links to it, and carry what lasts before
+removing it:
+
+- a decision that meets the project's test for an architecture decision record
+  goes into a new or revised ADR, with its reasoning;
+- a contract or exact behavior in effect goes into reference documentation;
+- a procedure someone will follow goes into a guide;
+- rationale a reader of the finished work needs goes into the documentation, or
+  into the ADR whose decision it supports.
+
+Work the files describe that the selected work does not contain is a scope
+question; preserve the decisions already made and make none. A requirement
+within the agreed scope that is unmet blocks completion: report it, since it
+holds until it is implemented or the caller removes it from scope. Work the
+files defer, or that the caller has agreed to defer, becomes an issue, opened or
+reused as [weforge:radicle](../radicle/SKILL.md) describes. Work rejected or
+superseded during the change needs nothing.
+
+Rewrite only once a published revision holds the working files exactly as you
+assessed them. Under ship, the patch description's `Working files:` record
+names it. Invoked on your own, compare each file's blob ID at the head of the
+patch's latest revision with its blob ID at the head you start from, and report
+the revision that matches; when none does, report that and leave the files in
+history. Once a revision holds them, remove the files from every commit that
+holds them, merge commits included. Working files already on the target branch
+lie outside the selection.
 
 Keep genuine authorship, required attribution and valid trailers. Reassess review
 attestations against what they actually covered, and keep a passing check, a
@@ -147,8 +178,11 @@ scope inspected, the concrete findings and what became of them, the trade-offs
 kept, qualification limits and the relevant verification. Report the resulting
 range and its meaningful boundaries, any unresolved findings or assessment
 limits, that unrelated work is intact and that temporary copies are gone. When
-run again on settled work with the same purpose, constraints and evidence, reshape
-makes no further edits.
+reshape removed working files, report each one's path and disposition (where
+its lasting content went, already covered and where, or obsolete), any unmet
+requirement and any issue opened or reused, and the revision that holds them.
+When run again on settled work with the same purpose, constraints and evidence,
+reshape makes no further edits.
 
 Report whether the patch's change differs from the change before reshape, with
 the changed substance, its interactions, relevant comparisons and limits. The

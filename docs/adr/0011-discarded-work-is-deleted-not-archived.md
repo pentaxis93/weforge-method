@@ -35,9 +35,8 @@ decision gives every practice the same rule.
 What a project has decided not to keep is deleted, not archived or parked. The
 rule covers branches, worktrees, patches, a methodology's ignored working
 files, backups and copies. A methodology's change-specific working files, such
-as specs and plans, are of the same kind: once what lasts in them has a
-maintained home, they are removed from the patch before it merges
-([ADR 0014](0014-specs-and-plans-are-working-files-and-docs-holds-documentation.md)).
+as specs and plans, are of the same kind: they are removed from the patch
+before it merges.
 
 A thing that is no longer wanted for itself may still be needed: a patch can be
 the only route to a commit that another repository pins. It is kept while a

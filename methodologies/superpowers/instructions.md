@@ -21,10 +21,9 @@ Method's Superpowers integration. These instructions answer Superpowers' choices
 - Specs and plans: they are the working files of one change. Commit them on the
   work's branch at Superpowers' default locations, `docs/superpowers/specs/` and
   `docs/superpowers/plans/`, where each stage reads them. They do not reach the
-  default branch: when ship reshapes the patch, what lasts in them moves into
-  ADRs and documentation, and deferred work into issues, the patch's commits are
-  rewritten without them, and the patch description names the revision that
-  holds them.
+  default branch: when ship reshapes the patch, deferred work they name becomes
+  issues, the patch's commits are rewritten without them, and the patch
+  description names the revision that holds them.
 - Execution method: subagent-driven.
 - Delegation: where Superpowers calls for a cheap, standard or most capable
   model, use the tier of that name in the capability catalog, agent-types.toml

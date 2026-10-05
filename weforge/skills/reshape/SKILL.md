@@ -116,16 +116,10 @@ A methodology's change-specific working files, such as Superpowers' specs and
 plans under `docs/superpowers/`, design or execute one change and never reach
 the target branch; the project's instructions name them. A maintained
 specification, such as a protocol specification, an API contract or a schema,
-is reference documentation and stays. Inspect each working file the selected
-work adds, whether or not anything links to it, and carry what lasts before
-removing it:
-
-- a decision that meets the project's test for an architecture decision record
-  goes into a new or revised ADR, with its reasoning;
-- a contract or exact behavior in effect goes into reference documentation;
-- a procedure someone will follow goes into a guide;
-- rationale a reader of the finished work needs goes into the documentation, or
-  into the ADR whose decision it supports.
+is reference documentation and stays. The work a spec and plan lay out carries
+its own explanation in the code, comments and documentation it delivers, so
+remove each working file the selected work adds as it is, whether or not
+anything links to it.
 
 Work the files describe that the selected work does not contain is a scope
 question; preserve the decisions already made and make none. A requirement
@@ -178,9 +172,8 @@ scope inspected, the concrete findings and what became of them, the trade-offs
 kept, qualification limits and the relevant verification. Report the resulting
 range and its meaningful boundaries, any unresolved findings or assessment
 limits, that unrelated work is intact and that temporary copies are gone. When
-reshape removed working files, report each one's path and disposition (where
-its lasting content went, already covered and where, or obsolete), any unmet
-requirement and any issue opened or reused, and the revision that holds them.
+reshape removed working files, report each one's path, any unmet requirement
+and any issue opened or reused, and the revision that holds them.
 When run again on settled work with the same purpose, constraints and evidence,
 reshape makes no further edits.
 

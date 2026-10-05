@@ -63,19 +63,13 @@ git diff -U0 --no-color --no-ext-diff "$BASE" "$HEAD" -- . ':(exclude)PATH' | gr
 Without working files, the pathspec after `"$HEAD"` is left out.
 
 Invoke [weforge:reshape](../reshape/SKILL.md) on the patch's range, on the
-current target branch. Add each removed file's disposition to the record, then
-publish any rewrite as a new revision of the same patch, so that a rewrite on
-the forge always comes with a complete record. When the worktree's head no
-longer holds the files the record names, reshape has run: derive each
-disposition the record lacks from the files at the recorded revision and the
-reshaped change, add them, then publish. When reshape reports a requirement
-within the agreed scope that the patch does not meet, stop and report it: the
-patch merges once the requirement is implemented or the caller removes it from
-scope. A reviewer or a resuming session reads the working files from the
-recorded revision. A correction that review asks for is made on the reshaped
-patch and never takes them back, and a change of scope approved in review goes
-into the patch description beside the dispositions, with a decision in it going
-into an ADR.
+current target branch, then publish any rewrite as a new revision of the same
+patch. When reshape reports a requirement within the agreed scope that the patch
+does not meet, stop and report it: the patch merges once the requirement is
+implemented or the caller removes it from scope. A reviewer or a resuming
+session reads the working files from the recorded revision. A correction that
+review asks for is made on the reshaped patch and never takes them back, and a
+change of scope approved in review goes into the patch description.
 
 ## 2. Review
 
@@ -144,6 +138,7 @@ belongs to the harness.
 ## Report
 
 Report the patch, whether review ran and why, naming the recorded review it
-relied on or recorded, the merged commit, whether the main checkout reached it,
-and the delivery verified at its target, keeping merged and delivered distinct.
+relied on or recorded, the issues reshape opened or reused for deferred work,
+the merged commit, whether the main checkout reached it, and the delivery
+verified at its target, keeping merged and delivered distinct.
 When something stops the run, report what completed and what remains.

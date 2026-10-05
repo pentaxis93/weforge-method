@@ -10,11 +10,7 @@ Proposed
 
 Decisions about WeForge Method's structure, dependencies and interfaces shape
 every later change. When the reason for a decision is written down nowhere, a
-later change can undo it without anyone deciding to. A methodology's spec
-records how one piece of work is reasoned while the work is under way, and it
-does not reach the default branch
-([ADR 0014](0014-specs-and-plans-are-working-files-and-docs-holds-documentation.md)),
-so the decisions that govern the project need a record of their own.
+later change can undo it without anyone deciding to.
 
 Michael Nygard's Architecture Decision Records (2011) are the established
 open-source form for such decisions. MADR adds decision drivers and option
@@ -55,9 +51,8 @@ detail that routine change makes stale; it names the mechanism that holds such
 details instead. A released ADR is corrected in place when its text is wrong in
 this way and the correction leaves the decision and its reasoning as they were.
 
-When a design makes an architecturally significant decision, the same change
-adds an ADR that stands on its own and carries the decision's reasoning, since
-the design does not reach the default branch.
+A change that makes an architecturally significant decision adds its ADR in
+the same change, and the ADR stands on its own with the decision's reasoning.
 An ADR for a decision already in effect says in its context when the decision
 was adopted. Where the repository does not yet follow a decision, the ADR's
 consequences name the work that brings it into line.

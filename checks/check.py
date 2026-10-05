@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"\[[^]\n]+\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^(`{3}|~{3}).*?^\1", re.M | re.S)
 CODE = re.compile(r"`[^`\n]*`")
-# Specs and plans are working files that exist only on a work's branch
-# (ADR 0014): their own links go unchecked, and no other file may link to them.
+# Specs and plans exist only on a work's branch: their own links go unchecked,
+# and no other file may link to them.
 SKIPPED = ("docs/superpowers/specs", "docs/superpowers/plans")
 PLUGIN = "weforge"
 MARKETPLACE = "weforge-method"

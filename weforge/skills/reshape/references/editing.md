@@ -13,10 +13,10 @@ claims and change it safely from the maintained source.
 | “This sandbox session could not reach the production backend.” | “Production-backend integration remains unverified; the fixture checks cover local behavior.” |
 | A prototype note contains the only explanation of a compatibility constraint. | Put the supported compatibility contract in user documentation and the implementation reason next to the code that enforces it. |
 
-Plans, reviews, runbooks and design records can each mix temporary narration with
-information that still serves the finished work. Determine the continuing use of
-the information, then put it where its readers maintain it. A file's name does
-not determine its fate.
+Notes, review discussion, runbooks and commit messages within the selected work
+can each mix temporary narration with information that still serves the finished
+work. Determine the continuing use of the information, then put it where its
+readers maintain it.
 
 For example, a runbook for a retired prototype has no operational use left, even
 if an architecture note still links to it. Reassess the architecture note, carry
@@ -46,7 +46,7 @@ procedures, rationale and qualification alongside the source whose use depends
 on them. Examples and test material express the product's culture and craft.
 Keep consequential limitations where readers need them. Temporary working notes
 are deleted before merge, and so are a methodology's change-specific working
-files once what lasts in them has a maintained home.
+files.
 
 Authorship and valid `Signed-off-by`, `Co-authored-by` and other required trailers
 are lasting information; carry them with the changes they describe. Reassess

@@ -29,9 +29,8 @@ Integrations follow the methodology's conventions, including its artifact
 locations. For Superpowers, specs are committed to `docs/superpowers/specs/` and
 plans to `docs/superpowers/plans/` on the work's branch, and `.superpowers/`
 holds its scratch files and is ignored by Git. Superpowers does not say how long
-a spec or plan is kept;
-[ADR 0014](0014-specs-and-plans-are-working-files-and-docs-holds-documentation.md)
-treats both as working files that do not reach the default branch.
+a spec or plan is kept; they are working files that do not reach the default
+branch ([ADR 0011](0011-discarded-work-is-deleted-not-archived.md)).
 
 Where the methodology asks a question, the integration answers it through the
 mechanism the methodology provides for that

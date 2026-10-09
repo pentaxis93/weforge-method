@@ -1,21 +1,99 @@
-# Instructions loader
+# Loader
 
-A project selects its methodology in `.weforge/method.toml`, committed at the
-repository root:
+The loader connects a project's sessions to the WeForge Method integration the
+project selects. It is one skill, [`weforge:method`](skills/method/SKILL.md),
+and the [route](skills/method/route) beside it.
+
+## Connecting a project
+
+A project connects with two committed things. `.weforge/method.toml`, at the
+repository root, selects the methodology:
 
     methodology = "superpowers"
 
-The file holds that one key. Its value names a methodology whose instructions
-are `methodologies/<methodology>/instructions.md` in this repository.
+The file holds that one key. Its value names an integration in
+`methodologies/<methodology>/` of this repository. The project's `AGENTS.md`
+carries a pointer to the skill, in the project's own words, to this effect:
 
-[load-instructions](load-instructions) runs as a SessionStart hook in Claude
-Code and Codex. It finds the nearest `.weforge/method.toml` above the session's
-directory and adds the selected methodology's instructions to the session, under
-a header that names the selection file and the integration's directory. It adds
-nothing for a project without a selection. When the selection or the
-instructions cannot be read, it adds a notice that tells the agent to report the
-problem before doing any work. Instructions in the project's `AGENTS.md` take
-precedence over the loaded ones.
+```markdown
+## WeForge Method
+
+This project works under WeForge Method. Before acting on a request, use the
+`weforge:method` skill (`/weforge:method` in Claude Code, `$weforge:method` in
+Codex) and follow what it gives you.
+```
+
+The pointer names no methodology, so it reads the same in every project. A
+project without the pointer receives nothing from WeForge Method.
+
+## The skill and the route
+
+The skill's name and its contract are public API: invoked before acting on a
+request, it tells the session what to read and when, for the project's
+selection and the environment's configuration. It has the session run
+`python3 <the skill's directory>/route` from the project's directory, read each
+file the route names now, read each other file when its moment comes, and
+report any notice the route prints to its caller before doing any work.
+
+The route finds the nearest `.weforge/method.toml` above the working directory
+and reads the selected integration's [routing](#routing) from the plugin that
+holds the route, which it finds from its own real path, so a session reads the
+files of the plugin version it has installed. It prints:
+
+```text
+This project selects WeForge Method's superpowers integration in <selection>. The integration's files are in <integration directory>. Instructions in the project's AGENTS.md take precedence over them.
+
+# Workspace
+
+<the Workspace section>
+
+# Reading
+
+Read now: <integration directory>/working.md
+When you use superpowers:brainstorming, first read <integration directory>/brainstorming.md
+When you use superpowers:writing-plans, first read <integration directory>/planning.md
+When you use superpowers:subagent-driven-development, first read <integration directory>/execution.md
+When you use superpowers:finishing-a-development-branch, first read <integration directory>/finishing.md
+When you use weforge:ship, first read <integration directory>/ship.md
+```
+
+Every path is absolute. The Workspace section appears only when the
+environment's [workspace configuration](#workspace-configuration) names a
+directory. The route always exits 0.
+
+## Routing
+
+An integration's routing is `methodologies/<name>/routes.toml`, which belongs to
+the integration:
+
+```toml
+format_version = 1
+now = "working.md"
+
+[skills]
+"superpowers:brainstorming" = "brainstorming.md"
+```
+
+`format_version` is 1. `now` names the file every session reads at once.
+`[skills]` maps a skill's invoked name, `<plugin>:<skill>`, to the file read
+when that skill is used, in the order the route lists them. Each value is a
+file name in the integration's directory. The route knows nothing about a
+methodology beyond its routing.
+
+## Notices
+
+The route prints a notice in place of its output when:
+
+- no `.weforge/method.toml` is found above the working directory;
+- the selection cannot be read, is not valid TOML, holds a key other than
+  `methodology`, or does not name the methodology in lowercase letters, digits
+  and hyphens, starting with a letter;
+- the selected integration has no `routes.toml`, or its routing cannot be read
+  or breaks the format above;
+- a file the routing names is missing.
+
+Each notice says what is wrong and ends "Report this problem to your caller
+before doing any work."
 
 ## Workspace configuration
 
@@ -33,8 +111,8 @@ optional, and each is an absolute path or a path beginning `~/`, on one line.
 The file holds no other key. The environment writes it; WeForge Method ships
 none and knows no paths of its own.
 
-In a project with a selection, the loader adds a Workspace section after the
-methodology's instructions, with `~/` resolved:
+In a project with a selection, the route prints a Workspace section after its
+header, with `~/` resolved:
 
 - **Scratch**, when `scratch` is set: temporary files, throwaway clones, build
   output and experiments go in the session's own scratch directory when the
@@ -50,32 +128,25 @@ methodology's instructions, with `~/` resolved:
   places worktrees inside the clone stays usable, since nothing names anywhere
   else for them.
 
-With no file, or a file that sets neither directory, the loader adds no
+With no file, or a file that sets neither directory, the route prints no
 section, and sessions behave as they do without the configuration. When the
-file cannot be read or breaks this format, the loader still delivers the
-methodology's instructions and adds a notice that tells the agent to report
-the problem before doing any work. A project without a selection gets nothing,
-as before. The loader says where files go; removing them is the environment's
-business. [ADR 0012](../docs/adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md)
+file cannot be read or breaks this format, the route still prints the routing
+and adds a notice after it that tells the agent to report the problem before
+doing any work. The route says where files go; removing them is the
+environment's business.
+[ADR 0012](../docs/adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md)
 records the decision.
 
 ## Install
 
-The loader needs Python 3.11 or later, for `tomllib`. It runs from a Git
-checkout of this repository and reads the instructions from the checkout its own
-real path is in, so a change to the checkout reaches the next session that
-starts. The workspace configuration is the one file it reads from the home
-directory. An environment keeps the checkout at one absolute path that both
-harnesses can read; `~/.local/share/weforge/method` is the conventional one.
-Register `<checkout>/loader/load-instructions` in each harness as the harness
-packages describe:
-[Claude Code](../harnesses/claude/README.md#instructions-loader) and
-[Codex](../harnesses/codex/README.md#instructions-loader).
+The route needs Python 3.11 or later, for `tomllib`, as `python3`. It is part of
+the `weforge` plugin, which each harness installs from a checkout of this
+repository: [Claude Code](../harnesses/claude/README.md#install) and
+[Codex](../harnesses/codex/README.md#install). The workspace configuration is
+the one file it reads from the home directory.
 
 ## Checks
 
-`python3 loader/checks/check.py` runs the loader from fixture checkouts, with
-and without a workspace configuration, and confirms that each methodology's
-instructions, under their header and with the Workspace section added, fit both
-harnesses' limits on hook context; the repository check
-`python3 checks/check.py` runs it.
+`python3 loader/checks/check.py` runs the route from fixture plugin trees
+against fixture projects, with and without a workspace configuration, through
+every notice; the repository check `python3 checks/check.py` runs it.

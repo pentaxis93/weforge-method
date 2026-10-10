@@ -20,17 +20,15 @@ The integration supports Superpowers major version 6.
 - The `weforge` plugin in both harnesses, installed from a checkout of this
   repository as the [Claude](../../harnesses/claude/README.md#install) and
   [Codex](../../harnesses/codex/README.md#install) harness packages describe. It
-  supplies the [WeForge package](../../weforge/README.md)'s skills and the worker
+  supplies the [WeForge package](../../weforge/README.md)'s skills, the worker
   skills [claude-worker](../../harnesses/claude/skills/claude-worker/SKILL.md)
-  and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md).
-- WeForge Method's [instructions loader](../../loader/load-instructions),
-  registered from the same checkout in each harness's managed configuration:
-  [Claude Code](../../harnesses/claude/README.md#instructions-loader) and
-  [Codex](../../harnesses/codex/README.md#instructions-loader). The loader reads
-  this integration's [instructions](instructions.md) from the checkout, and
-  sessions read its [capability catalog](agent-types.toml) there.
+  and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md), and
+  [`weforge:method`](../../loader/skills/method/SKILL.md), whose route reads
+  this integration's [routing](routes.toml) and files from the installed plugin.
+  Sessions read the integration's [capability catalog](agent-types.toml) there
+  too.
 
-`python3 checks/installation.py`, run from the checkout, confirms all three.
+`python3 checks/installation.py`, run from the checkout, confirms both.
 
 ## Instructions
 

@@ -2,11 +2,12 @@
 """Check an environment's installation of WeForge Method.
 
 Run it from the checkout the environment installed from, after every install
-and update. It confirms that Claude Code has the weforge plugin at the
-checkout's revision and Codex has one whose skills match the checkout's, that
-each registers the checkout's instructions loader in its managed configuration,
-once, and that no skill in the user skill directories shares a name with the
-plugin's.
+and update. It confirms that Claude Code's managed settings declare the
+checkout as the marketplace and enable the weforge plugin, that Claude Code has
+the plugin at the checkout's revision and Codex has one whose skills and
+integration files match the checkout's, that the route in each harness's copy
+prints each integration's routing, and that no skill in the user skill
+directories shares a name with the plugin's.
 It makes no model call, prints one line for each thing it checked and exits
 non-zero when any of them fails.
 """
@@ -18,10 +19,10 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import threading
+import tomllib
 
 CHECKOUT = Path(__file__).resolve().parents[1]
-LOADER = CHECKOUT / "loader/load-instructions"
+ROUTE = Path("loader/skills/method/route")
 PLUGIN = "weforge@weforge-method"
 MARKETPLACE = "weforge-method"
 SUPERPOWERS_MAJOR = "6"
@@ -55,25 +56,6 @@ def run_json(command, environment):
         raise Problem(f"{' '.join(command)} did not print JSON") from None
 
 
-def loader_commands(settings):
-    """The command of each SessionStart hook that runs a load-instructions, with its group."""
-    groups = settings.get("hooks", {}).get("SessionStart", [])
-    return [(hook.get("command", ""), group) for group in groups
-            for hook in group.get("hooks", []) if "load-instructions" in hook.get("command", "")]
-
-
-def is_loader(command):
-    """Whether a registered command names the checkout's loader by an absolute path."""
-    path = Path(command)
-    return path.is_absolute() and path.resolve() == LOADER
-
-
-def not_absolute(commands):
-    """The reason to add when the one registered command only lacks an absolute path."""
-    relative = len(commands) == 1 and not Path(commands[0]).is_absolute()
-    return "; the registered command must be an absolute path" if relative else ""
-
-
 def plugin_skills(harness):
     """Each skill the plugin supplies, by name, with its directory in the checkout."""
     manifest = read_json(CHECKOUT / f".{harness}-plugin/plugin.json")
@@ -99,29 +81,43 @@ def files(directory):
             if path.is_file() and "__pycache__" not in path.parts}
 
 
-def loads(methodology):
-    """The loader, run as a harness runs it, prints the header and then the instructions."""
-    directory = CHECKOUT / "methodologies" / methodology
-    instructions = (directory / "instructions.md").read_text(encoding="utf-8")
+def routes(methodology, copy):
+    """The route in an installed copy of the plugin, run in a fixture project, prints the
+    header naming the copy's integration directory and the checkout's routing for it."""
+    routing = CHECKOUT / "methodologies" / methodology / "routes.toml"
+    directory = copy.resolve() / "methodologies" / methodology
+    try:
+        data = tomllib.loads(routing.read_text(encoding="utf-8"))
+        lines = [f"Read now: {directory / data['now']}"]
+        lines += [f"When you use {skill}, first read {directory / file}"
+                  for skill, file in data["skills"].items()]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise Problem(f"{routing} cannot be read ({error!r})") from None
+    route = copy / ROUTE
     with tempfile.TemporaryDirectory() as temporary:
         project = Path(temporary).resolve()
         selection = project / ".weforge/method.toml"
         selection.parent.mkdir()
         selection.write_text(f'methodology = "{methodology}"\n')
-        stdin = json.dumps({"hook_event_name": "SessionStart", "cwd": str(project)})
         try:
-            # Both harnesses hand the registered command to a shell.
-            result = subprocess.run(str(LOADER), shell=True, input=stdin, capture_output=True,
-                                    text=True, timeout=TIMEOUT, cwd=project)
-            context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
-        except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as error:
-            raise Problem(f"{LOADER} did not print hook output ({error!r})") from None
-    header, _, body = context.partition("\n\n")
-    # The environment's Workspace section, or a notice about it, may follow the instructions.
-    loaded = body == instructions or body.startswith(instructions.rstrip() + "\n\n")
-    if str(selection) not in header or f"in {directory}." not in header or not loaded:
-        raise Problem(f"{LOADER} printed something other than the header naming {directory} "
-                      "and the instructions")
+            # Sessions run the route as the skill says, with python3 and the path as one argument.
+            result = subprocess.run(["python3", str(route)], capture_output=True, text=True,
+                                    timeout=TIMEOUT, cwd=project)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise Problem(f"{route} did not run ({error})") from None
+    if result.returncode:
+        raise Problem(f"{route} exited {result.returncode}")
+    if result.stderr:
+        raise Problem(f"{route} wrote to stderr: {result.stderr.splitlines()[0]}")
+    header = (f"This project selects WeForge Method's {methodology} integration in "
+              f"{selection}. The integration's files are in {directory}.")
+    # The environment's Workspace section may precede the routing, and a notice about it follow.
+    _, found, tail = result.stdout.partition("\n\n# Reading\n\n")
+    body = "\n".join(lines) + "\n"
+    if not (result.stdout.startswith(header) and found
+            and (tail == body or tail.startswith(body + "\n"))):
+        raise Problem(f"{route} printed something other than the header naming {directory} "
+                      f"and the {methodology} routing")
 
 
 def merge(base, over, whole=False):
@@ -147,18 +143,6 @@ def claude_managed(arguments):
         if source.is_file():
             settings = merge(settings, read_json(source))
     return settings
-
-
-def claude_registers(arguments):
-    commands = loader_commands(claude_managed(arguments))
-    if not commands:
-        raise Problem(f"the managed settings in {arguments.claude_managed} run no loader")
-    if not (len(commands) == 1 and is_loader(commands[0][0])):
-        raise Problem(f"the managed settings in {arguments.claude_managed} run "
-                      f"{', '.join(command for command, _ in commands)}, not {LOADER} alone"
-                      f"{not_absolute([command for command, _ in commands])}")
-    if commands[0][1].get("matcher"):
-        raise Problem("the loader's SessionStart group has a matcher")
 
 
 def claude_declares(arguments):
@@ -217,97 +201,20 @@ def claude_has_superpowers(arguments):
                       f"{SUPERPOWERS_MAJOR}")
 
 
-def claude_user_settings(arguments):
-    settings = arguments.claude_home / "settings.json"
-    if settings.exists():
-        commands = [command for command, _ in loader_commands(read_json(settings))]
-        if commands:
-            raise Problem(f"{settings} also runs {', '.join(commands)}")
+def claude_routes(methodology, arguments):
+    records = [record for record in claude_plugins(arguments.claude, arguments.claude_home)
+               if record.get("id") == PLUGIN]
+    if not records:
+        raise Problem(f"{PLUGIN} is not installed")
+    paths = {record.get("installPath") for record in records}
+    if not all(isinstance(path, str) for path in paths):
+        raise Problem(f"claude plugin list --json gives {PLUGIN} no installPath")
+    for path in sorted(paths):
+        routes(methodology, Path(path))
 
 
 def claude_skill_names(arguments):
     shared_names("claude", [arguments.claude_home / "skills"])
-
-
-@functools.cache
-def codex_hooks(codex, home):
-    """Every hook Codex reports for a temporary project, from hooks/list of codex app-server."""
-    with tempfile.TemporaryDirectory() as project:
-        messages = [
-            {"id": 1, "method": "initialize",
-             "params": {"clientInfo": {"name": "weforge-installation-check",
-                                       "title": "WeForge Method installation check",
-                                       "version": "1"}}},
-            {"method": "initialized"},
-            {"id": 2, "method": "hooks/list", "params": {"cwds": [project]}},
-        ]
-        command = [codex, "app-server"]
-        try:
-            server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                      stderr=subprocess.DEVNULL, text=True,
-                                      env=os.environ | {"CODEX_HOME": str(home)})
-        except OSError as error:
-            raise Problem(f"{' '.join(command)} did not run ({error})") from None
-        timer = threading.Timer(TIMEOUT, server.kill)
-        timer.start()
-        reply = None
-        try:
-            # The server stops at the end of its input, so the input stays open until it answers.
-            server.stdin.write("".join(json.dumps(message) + "\n" for message in messages))
-            server.stdin.flush()
-            for line in server.stdout:
-                try:
-                    message = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(message, dict) and message.get("id") == 2:
-                    reply = message
-                    break
-        except OSError:
-            pass
-        finally:
-            timer.cancel()
-            server.kill()
-            for stream in (server.stdin, server.stdout):
-                try:
-                    stream.close()
-                except OSError:
-                    pass
-            server.wait()
-    if reply is None:
-        raise Problem(f"{' '.join(command)} ended without answering hooks/list")
-    try:
-        errors = [error for entry in reply["result"]["data"] for error in entry.get("errors", [])]
-        if errors:
-            raise Problem(f"hooks/list reported errors: {errors}")
-        return [hook for entry in reply["result"]["data"] for hook in entry["hooks"]]
-    except (KeyError, TypeError):
-        raise Problem(f"{' '.join(command)} answered hooks/list with {reply}") from None
-
-
-def codex_runs_loader(arguments):
-    loaders = [hook for hook in codex_hooks(arguments.codex, arguments.codex_home)
-               if "load-instructions" in str(hook.get("command"))]
-    if not loaders:
-        raise Problem("Codex reports no hook that runs a loader")
-    if not (len(loaders) == 1 and is_loader(loaders[0].get("command", ""))):
-        commands = [str(hook.get("command")) for hook in loaders]
-        raise Problem(f"Codex runs {', '.join(commands)}, not {LOADER} alone{not_absolute(commands)}")
-    hook = loaders[0]
-    if hook.get("enabled") is not True:
-        raise Problem("the loader's hook is not enabled")
-    if hook.get("eventName") != "sessionStart" or hook.get("matcher"):
-        raise Problem(f"the loader's hook is {hook.get('eventName')} with matcher "
-                      f"{hook.get('matcher')}, not sessionStart without one")
-    if hook.get("trustStatus") != "managed":
-        raise Problem(f"the loader's hook has trustStatus {hook.get('trustStatus')}, not managed")
-
-
-def codex_trusts(arguments):
-    untrusted = [str(hook.get("key")) for hook in codex_hooks(arguments.codex, arguments.codex_home)
-                 if hook.get("trustStatus") == "untrusted"]
-    if untrusted:
-        raise Problem(f"Codex reports untrusted hooks: {', '.join(untrusted)}")
 
 
 @functools.cache
@@ -348,9 +255,13 @@ def codex_has_superpowers(arguments):
                           f"{manifest.get('version')}, not major version {SUPERPOWERS_MAJOR}")
 
 
+def codex_copy(arguments):
+    return (arguments.codex_home / "plugins/cache" / MARKETPLACE / "weforge"
+            / str(codex_plugin(arguments).get("version")))
+
+
 def codex_cache_is_current(arguments):
-    cache = (arguments.codex_home / "plugins/cache" / MARKETPLACE / "weforge"
-             / str(codex_plugin(arguments).get("version")))
+    cache = codex_copy(arguments)
     manifest = read_json(CHECKOUT / ".codex-plugin/plugin.json")
     stale = set()
     for directory in manifest["skills"]:
@@ -361,8 +272,14 @@ def codex_cache_is_current(arguments):
         stale.update(str(skill) for skill in checkout_skills ^ cached_skills)
         stale.update(str(skill) for skill in checkout_skills & cached_skills
                      if files(cache / skill) != files(CHECKOUT / skill))
+    if files(cache / "methodologies") != files(CHECKOUT / "methodologies"):
+        stale.add("methodologies")
     if stale:
         raise Problem(f"{cache} differs from the checkout in {', '.join(sorted(stale))}")
+
+
+def codex_routes(methodology, arguments):
+    routes(methodology, codex_copy(arguments))
 
 
 def codex_skill_names(arguments):
@@ -389,24 +306,23 @@ def options():
 def main():
     arguments = options()
     methodologies = sorted(path.parent.name
-                           for path in (CHECKOUT / "methodologies").glob("*/instructions.md"))
-    things = [(f"the loader loads the {name} instructions from the checkout",
-               functools.partial(loads, name)) for name in methodologies]
-    things += [(thing, functools.partial(check, arguments)) for thing, check in (
-        ("Claude Code's managed settings run the checkout's loader", claude_registers),
+                           for path in (CHECKOUT / "methodologies").glob("*/routes.toml"))
+    claude = [
         ("Claude Code's managed settings declare the marketplace", claude_declares),
         ("Claude Code's managed settings enable the plugin", claude_enables),
         ("Claude Code has the plugin at the checkout's commit", claude_has_plugin),
         (f"Claude Code has Superpowers {SUPERPOWERS_MAJOR}", claude_has_superpowers),
-        ("Claude Code's user settings run no loader", claude_user_settings),
         ("Claude Code's own skills leave the plugin's names free", claude_skill_names),
-        ("Codex runs the checkout's loader as a managed hook", codex_runs_loader),
-        ("Codex has no untrusted hook", codex_trusts),
+    ] + [(f"Claude Code's copy of the plugin routes the {name} integration",
+          functools.partial(claude_routes, name)) for name in methodologies]
+    codex = [
         ("Codex has the plugin", codex_has_plugin),
         (f"Codex has Superpowers {SUPERPOWERS_MAJOR}", codex_has_superpowers),
-        ("Codex's copy of the plugin's skills equals the checkout's", codex_cache_is_current),
+        ("Codex's copy of the plugin equals the checkout's", codex_cache_is_current),
         ("Codex's own skills leave the plugin's names free", codex_skill_names),
-    )]
+    ] + [(f"Codex's copy of the plugin routes the {name} integration",
+          functools.partial(codex_routes, name)) for name in methodologies]
+    things = [(thing, functools.partial(check, arguments)) for thing, check in claude + codex]
     failed = False
     for thing, check in things:
         try:

@@ -21,44 +21,27 @@ if sys.argv[1:] != ["plugin", "list", "--json"]:
 sys.stdout.write(Path(__file__).with_name("claude-plugins.json").read_text())
 '''
 CODEX = '''#!/usr/bin/env python3
-import json
 import sys
 from pathlib import Path
-here = Path(__file__).parent
-if sys.argv[1:] == ["plugin", "list", "--json"]:
-    sys.stdout.write((here / "codex-plugins.json").read_text())
-elif sys.argv[1:] == ["app-server"]:
-    for line in sys.stdin:
-        message = json.loads(line)
-        if message.get("method") == "initialize":
-            print(json.dumps({"id": message["id"], "result": {"userAgent": "stand-in"}}), flush=True)
-            print(json.dumps({"method": "remoteControl/status/changed", "params": {}}), flush=True)
-        elif message.get("method") == "hooks/list":
-            hooks = json.loads((here / "codex-hooks.json").read_text())
-            errors = json.loads((here / "codex-hook-errors.json").read_text())
-            data = [{"cwd": cwd, "hooks": hooks, "warnings": [], "errors": errors}
-                    for cwd in message["params"]["cwds"]]
-            print(json.dumps({"id": message["id"], "result": {"data": data}}), flush=True)
-else:
+if sys.argv[1:] != ["plugin", "list", "--json"]:
     sys.exit(f"stand-in codex: unexpected arguments {sys.argv[1:]}")
+sys.stdout.write((Path(__file__).parent / "codex-plugins.json").read_text())
 '''
-LOADS = "the loader loads the superpowers instructions from the checkout"
-CLAUDE_REGISTERS = "Claude Code's managed settings run the checkout's loader"
 CLAUDE_DECLARES = "Claude Code's managed settings declare the marketplace"
 CLAUDE_ENABLES = "Claude Code's managed settings enable the plugin"
 CLAUDE_PLUGIN = "Claude Code has the plugin at the checkout's commit"
 CLAUDE_SUPERPOWERS = "Claude Code has Superpowers 6"
-CLAUDE_USER = "Claude Code's user settings run no loader"
 CLAUDE_NAMES = "Claude Code's own skills leave the plugin's names free"
-CODEX_LOADER = "Codex runs the checkout's loader as a managed hook"
-CODEX_TRUST = "Codex has no untrusted hook"
+CLAUDE_ROUTES = "Claude Code's copy of the plugin routes the superpowers integration"
 CODEX_PLUGIN = "Codex has the plugin"
 CODEX_SUPERPOWERS = "Codex has Superpowers 6"
-CODEX_COPY = "Codex's copy of the plugin's skills equals the checkout's"
+CODEX_COPY = "Codex's copy of the plugin equals the checkout's"
 CODEX_NAMES = "Codex's own skills leave the plugin's names free"
-THINGS = [LOADS, CLAUDE_REGISTERS, CLAUDE_DECLARES, CLAUDE_ENABLES, CLAUDE_PLUGIN,
-          CLAUDE_SUPERPOWERS, CLAUDE_USER, CLAUDE_NAMES, CODEX_LOADER, CODEX_TRUST, CODEX_PLUGIN,
-          CODEX_SUPERPOWERS, CODEX_COPY, CODEX_NAMES]
+CODEX_ROUTES = "Codex's copy of the plugin routes the superpowers integration"
+THINGS = [CLAUDE_DECLARES, CLAUDE_ENABLES, CLAUDE_PLUGIN, CLAUDE_SUPERPOWERS, CLAUDE_NAMES,
+          CLAUDE_ROUTES, CODEX_PLUGIN, CODEX_SUPERPOWERS, CODEX_COPY, CODEX_NAMES, CODEX_ROUTES]
+MANAGED = Path("etc/claude-code/managed-settings.d/weforge-method.json")
+ROUTED = "printed something other than the header naming"
 
 
 def write_json(path, value):
@@ -70,22 +53,6 @@ def rewrite(path, change):
     value = json.loads(path.read_text())
     change(value)
     write_json(path, value)
-
-
-def hook(command, **fields):
-    """A hook as Codex's hooks/list reports it; the default is the managed loader hook."""
-    return {"key": "/etc/codex/requirements.toml:session_start:0:0", "eventName": "sessionStart",
-            "handlerType": "command", "command": command, "async": False, "matcher": None,
-            "timeoutSec": 10, "statusMessage": None, "additionalContextLimit": None,
-            "sourcePath": "/etc/codex/requirements.toml", "source": "system", "pluginId": None,
-            "displayOrder": 0, "enabled": True, "isManaged": True,
-            "currentHash": "sha256:0", "trustStatus": "managed"} | fields
-
-
-def user_hook(command, event="sessionStart", trust="trusted"):
-    return hook(command, key=f"/home/.codex/hooks.json:{event}:0:0", eventName=event,
-                sourcePath="/home/.codex/hooks.json", source="user", isManaged=False,
-                trustStatus=trust)
 
 
 def make_checkout(directory):
@@ -104,33 +71,36 @@ def make_checkout(directory):
                           text=True).stdout.strip()
 
 
+def claude_copy(base, commit):
+    return base / "home/.claude/plugins/cache/weforge-method/weforge" / commit[:12]
+
+
+def codex_copy(base):
+    return base / "home/.codex/plugins/cache/weforge-method/weforge/local"
+
+
 def install(base, checkout, commit):
     """Lay out a complete installation of the checkout under base."""
-    loader = str(checkout / "loader/load-instructions")
-    write_json(base / "etc/claude-code/managed-settings.d/weforge-method.json", {
-        "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": loader, "timeout": 10}]}]},
+    write_json(base / MANAGED, {
         "extraKnownMarketplaces": {
             "weforge-method": {"source": {"source": "directory", "path": str(checkout)}}},
         "enabledPlugins": {"weforge@weforge-method": True}})
-    # Settings, hooks and skills of other tools stand beside the installation. The drop-in's
-    # marketplace entry replaces the earlier one whole, and a hidden drop-in is not read.
+    # Settings and skills of other tools stand beside the installation. The drop-in's
+    # marketplace entry replaces the earlier one whole.
     write_json(base / "etc/claude-code/managed-settings.json", {
         "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "/opt/other/managed"}]}]},
         "extraKnownMarketplaces": {
             "weforge-method": {"source": {"source": "github", "repo": "example/other"}}},
         "enabledPlugins": {"other@example": True}})
-    write_json(base / "etc/claude-code/managed-settings.d/.hidden.json", {
-        "hooks": {"SessionStart": [{"hooks": [{"type": "command",
-                                               "command": "/opt/hidden/load-instructions"}]}]}})
     write_json(base / "home/.claude/settings.json", {
         "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "/opt/other/hook"}]}]},
         "enabledPlugins": {"superpowers@claude-plugins-official": True}})
     for skills in (".claude/skills", ".codex/skills", ".agents/skills"):
         (base / "home" / skills / "other-skill").mkdir(parents=True)
-    cache = base / "home/.codex/plugins/cache"
-    shutil.copytree(checkout, cache / "weforge-method/weforge/local",
-                    ignore=shutil.ignore_patterns(".git"))
-    write_json(cache / "openai-curated-remote/superpowers/6.4.2/.codex-plugin/plugin.json",
+    for copy in (claude_copy(base, commit), codex_copy(base)):
+        shutil.copytree(checkout, copy, ignore=shutil.ignore_patterns(".git"))
+    write_json(base / "home/.codex/plugins/cache/openai-curated-remote/superpowers/6.4.2"
+               "/.codex-plugin/plugin.json",
                {"name": "superpowers", "version": "6.4.2", "skills": "./skills/"})
     write_json(base / "bin/claude-plugins.json", [
         # Another project's own installations are not this environment's.
@@ -140,8 +110,8 @@ def install(base, checkout, commit):
          "enabled": True, "installPath": "/cache/weforge/0123456789ab", "projectPath": "/elsewhere"},
         {"id": "superpowers@claude-plugins-official", "version": "6.4.1", "scope": "user",
          "enabled": True, "installPath": "/cache/superpowers/6.4.1"},
-        {"id": "weforge@weforge-method", "version": commit[:12], "scope": "user", "enabled": True,
-         "installPath": f"/cache/weforge-method/weforge/{commit[:12]}"}])
+        {"id": "weforge@weforge-method", "version": commit[:12], "scope": "managed",
+         "enabled": True, "installPath": str(claude_copy(base, commit))}])
     write_json(base / "bin/codex-plugins.json", {"installed": [
         {"pluginId": "superpowers@openai-curated-remote", "name": "superpowers",
          "marketplaceName": "openai-curated-remote", "version": "6.4.2", "installed": True,
@@ -150,9 +120,6 @@ def install(base, checkout, commit):
          "marketplaceName": "weforge-method", "version": "local", "installed": True,
          "enabled": True, "source": {"source": "local", "path": str(checkout)}}],
         "available": []})
-    write_json(base / "bin/codex-hooks.json",
-               [hook(loader), user_hook("/opt/other/hook"), user_hook("/opt/other/stop", "stop")])
-    write_json(base / "bin/codex-hook-errors.json", [])
     for name, script in (("claude", CLAUDE), ("codex", CODEX)):
         (base / "bin" / name).write_text(script)
         (base / "bin" / name).chmod(0o755)
@@ -176,16 +143,13 @@ def run(base, checkout):
     return failures
 
 
-def defects(checkout):
+def drop_line(path, prefix):
+    path.write_text("".join(line for line in path.read_text().splitlines(keepends=True)
+                            if not line.startswith(prefix)))
+
+
+def defects(checkout, commit):
     """Each defect the check exists to catch: what breaks it, and what the check then reports."""
-    loader = str(checkout / "loader/load-instructions")
-    elsewhere = "/opt/elsewhere/loader/load-instructions"
-    managed = Path("etc/claude-code/managed-settings.d/weforge-method.json")
-    codex_hooks = Path("bin/codex-hooks.json")
-
-    def group(settings):
-        return settings["hooks"]["SessionStart"][0]
-
     def record(plugin):
         return lambda records: next(r for r in records if r["id"].startswith(plugin)
                                     and "projectPath" not in r)
@@ -193,36 +157,16 @@ def defects(checkout):
     def codex_record(payload, name):
         return next(r for r in payload["installed"] if r["name"] == name)
 
+    unmanaged = {CLAUDE_DECLARES: "not the directory",
+                 CLAUDE_ENABLES: "do not enable weforge@weforge-method"}
     return [
-        ("no Claude Code registration", lambda base: (base / managed).unlink(),
-         {CLAUDE_REGISTERS: "run no loader", CLAUDE_DECLARES: "not the directory",
-          CLAUDE_ENABLES: "do not enable weforge@weforge-method"}),
-        ("a Claude Code registration pointing elsewhere",
-         lambda base: rewrite(base / managed,
-                              lambda s: group(s)["hooks"][0].update(command=elsewhere)),
-         {CLAUDE_REGISTERS: f"run {elsewhere}, not {loader} alone"}),
-        ("a Claude Code registration by a relative path",
-         lambda base: rewrite(base / managed,
-                              lambda s: group(s)["hooks"][0].update(command="loader/load-instructions")),
-         {CLAUDE_REGISTERS: f"run loader/load-instructions, not {loader} alone; "
-                            "the registered command must be an absolute path"}),
-        ("a Claude Code registration with a matcher",
-         lambda base: rewrite(base / managed, lambda s: group(s).update(matcher="startup")),
-         {CLAUDE_REGISTERS: "has a matcher"}),
-        ("a second Claude Code loader hook in the managed settings",
-         lambda base: rewrite(base / "etc/claude-code/managed-settings.json",
-                              lambda s: group(s)["hooks"].append({"type": "command", "command": elsewhere})),
-         {CLAUDE_REGISTERS: f"run {elsewhere}, {loader}, not {loader} alone"}),
-        ("a second Claude Code loader hook in the user settings",
-         lambda base: rewrite(base / "home/.claude/settings.json",
-                              lambda s: group(s)["hooks"].append(
-                                  {"type": "command", "command": "/home/user/load-instructions"})),
-         {CLAUDE_USER: "also runs /home/user/load-instructions"}),
-        ("Claude Code user settings that are not JSON",
-         lambda base: (base / "home/.claude/settings.json").write_text("not json"),
-         {CLAUDE_USER: "settings.json cannot be read"}),
+        ("no Claude Code managed file", lambda base: (base / MANAGED).unlink(), unmanaged),
+        # Claude Code reads no drop-in whose name begins with a dot.
+        ("a hidden Claude Code managed file",
+         lambda base: (base / MANAGED).rename(base / MANAGED.with_name(".weforge-method.json")),
+         unmanaged),
         ("a Claude Code marketplace declared elsewhere",
-         lambda base: rewrite(base / managed, lambda s: s["extraKnownMarketplaces"][
+         lambda base: rewrite(base / MANAGED, lambda s: s["extraKnownMarketplaces"][
              "weforge-method"]["source"].update(path="/opt/elsewhere")),
          {CLAUDE_DECLARES: "not the directory"}),
         ("the Claude Code plugin at another commit",
@@ -232,11 +176,20 @@ def defects(checkout):
         ("the Claude Code plugin missing",
          lambda base: rewrite(base / "bin/claude-plugins.json",
                               lambda r: r.remove(record("weforge@")(r))),
-         {CLAUDE_PLUGIN: "weforge@weforge-method is not installed"}),
+         {CLAUDE_PLUGIN: "weforge@weforge-method is not installed",
+          CLAUDE_ROUTES: "weforge@weforge-method is not installed"}),
         ("the Claude Code plugin disabled",
          lambda base: rewrite(base / "bin/claude-plugins.json",
                               lambda r: record("weforge@")(r).update(enabled=False)),
          {CLAUDE_PLUGIN: "weforge@weforge-method is not enabled"}),
+        ("a Claude Code copy missing a routed file",
+         lambda base: (claude_copy(base, commit) / "methodologies/superpowers/working.md").unlink(),
+         {CLAUDE_ROUTES: ROUTED}),
+        ("a Claude Code copy whose route writes to stderr",
+         lambda base: (claude_copy(base, commit) / "loader/skills/method/route").write_text(
+             (claude_copy(base, commit) / "loader/skills/method/route").read_text()
+             + "\nimport sys; sys.stderr.write('warning\\n')\n"),
+         {CLAUDE_ROUTES: "wrote to stderr"}),
         ("Superpowers absent from Claude Code's user scope",
          lambda base: rewrite(base / "bin/claude-plugins.json",
                               lambda r: r.remove(record("superpowers@")(r))),
@@ -250,58 +203,33 @@ def defects(checkout):
          {CLAUDE_NAMES: "home/.claude/skills/ship"}),
         ("a claude executable that fails",
          lambda base: (base / "bin/claude").write_text("#!/bin/sh\nexit 3\n"),
-         {CLAUDE_PLUGIN: "exited 3", CLAUDE_SUPERPOWERS: "exited 3"}),
-        ("no Codex registration",
-         lambda base: rewrite(base / codex_hooks, lambda hooks: hooks.pop(0)),
-         {CODEX_LOADER: "reports no hook that runs a loader"}),
-        ("a Codex registration pointing elsewhere",
-         lambda base: rewrite(base / codex_hooks, lambda hooks: hooks[0].update(command=elsewhere)),
-         {CODEX_LOADER: f"runs {elsewhere}, not {loader} alone"}),
-        ("a Codex registration by a relative path",
-         lambda base: rewrite(base / codex_hooks,
-                              lambda hooks: hooks[0].update(command="loader/load-instructions")),
-         {CODEX_LOADER: f"runs loader/load-instructions, not {loader} alone; "
-                        "the registered command must be an absolute path"}),
-        ("a disabled managed Codex loader hook",
-         lambda base: rewrite(base / codex_hooks, lambda hooks: hooks[0].update(enabled=False)),
-         {CODEX_LOADER: "the loader's hook is not enabled"}),
-        ("a partial Codex hooks/list reply with a hook-loading error",
-         lambda base: write_json(base / "bin/codex-hook-errors.json", ["cannot load user hooks"]),
-         {CODEX_LOADER: "hooks/list reported errors: ['cannot load user hooks']",
-          CODEX_TRUST: "hooks/list reported errors: ['cannot load user hooks']"}),
-        ("an untrusted Codex loader hook",
-         lambda base: rewrite(base / codex_hooks, lambda hooks: hooks.__setitem__(
-             0, user_hook(loader, trust="untrusted"))),
-         {CODEX_LOADER: "has trustStatus untrusted, not managed",
-          CODEX_TRUST: "hooks.json:sessionStart:0:0"}),
-        ("an untrusted Codex hook of another tool",
-         lambda base: rewrite(base / codex_hooks, lambda hooks: hooks[2].update(trustStatus="untrusted")),
-         {CODEX_TRUST: "hooks.json:stop:0:0"}),
-        ("a second Codex loader hook",
-         lambda base: rewrite(base / codex_hooks, lambda hooks: hooks.append(
-             user_hook("/home/user/load-instructions"))),
-         {CODEX_LOADER: f"runs {loader}, /home/user/load-instructions, not {loader} alone"}),
+         {CLAUDE_PLUGIN: "exited 3", CLAUDE_SUPERPOWERS: "exited 3", CLAUDE_ROUTES: "exited 3"}),
         ("a codex executable that fails",
          lambda base: (base / "bin/codex").write_text("#!/bin/sh\nexit 3\n"),
-         {CODEX_LOADER: "ended without answering hooks/list",
-          CODEX_TRUST: "ended without answering hooks/list",
-          CODEX_PLUGIN: "exited 3", CODEX_SUPERPOWERS: "exited 3", CODEX_COPY: "exited 3"}),
+         {CODEX_PLUGIN: "exited 3", CODEX_SUPERPOWERS: "exited 3", CODEX_COPY: "exited 3",
+          CODEX_ROUTES: "exited 3"}),
         ("the Codex plugin's copy at another revision",
-         lambda base: (base / "home/.codex/plugins/cache/weforge-method/weforge/local"
-                       / "weforge/skills/ship/SKILL.md").write_text("stale\n"),
+         lambda base: (codex_copy(base) / "weforge/skills/ship/SKILL.md").write_text("stale\n"),
          {CODEX_COPY: "differs from the checkout in weforge/skills/ship"}),
         ("an extra retired skill in the Codex plugin's copy",
          lambda base: (
-             (base / "home/.codex/plugins/cache/weforge-method/weforge/local"
-              / "weforge/skills/retired").mkdir(),
-             (base / "home/.codex/plugins/cache/weforge-method/weforge/local"
-              / "weforge/skills/retired/SKILL.md").write_text("retired\n")),
+             (codex_copy(base) / "weforge/skills/retired").mkdir(),
+             (codex_copy(base) / "weforge/skills/retired/SKILL.md").write_text("retired\n")),
          {CODEX_COPY: "differs from the checkout in weforge/skills/retired"}),
+        ("a Codex copy with a stale working.md",
+         lambda base: (codex_copy(base) / "methodologies/superpowers/working.md").write_text(
+             "stale\n"),
+         {CODEX_COPY: "differs from the checkout in methodologies"}),
+        ("a Codex copy whose routing is stale",
+         lambda base: drop_line(codex_copy(base) / "methodologies/superpowers/routes.toml",
+                                '"weforge:ship"'),
+         {CODEX_COPY: "differs from the checkout in methodologies", CODEX_ROUTES: ROUTED}),
         ("the Codex plugin missing",
          lambda base: rewrite(base / "bin/codex-plugins.json", lambda payload: payload[
              "installed"].remove(codex_record(payload, "weforge"))),
          {CODEX_PLUGIN: "weforge@weforge-method is not installed",
-          CODEX_COPY: "weforge@weforge-method is not installed"}),
+          CODEX_COPY: "weforge@weforge-method is not installed",
+          CODEX_ROUTES: "weforge@weforge-method is not installed"}),
         ("Superpowers absent from Codex",
          lambda base: rewrite(base / "bin/codex-plugins.json", lambda payload: payload[
              "installed"].remove(codex_record(payload, "superpowers"))),
@@ -330,12 +258,16 @@ def main():
         install(root / "complete", checkout, commit)
         assert run(root / "complete", checkout) == {}, "a complete installation must pass"
 
-        # The environment's workspace configuration adds its section after the instructions.
+        # The environment's Workspace section sits between the header and the routing, and a
+        # notice about a broken configuration follows the routing.
         workspace = root / "complete/home/.config/weforge/workspace.toml"
         workspace.parent.mkdir(parents=True)
         workspace.write_text('format_version = 1\nworktrees = "/srv/worktrees"\n')
         assert run(root / "complete", checkout) == {}, \
             "a complete installation with a workspace configuration must pass"
+        workspace.write_text("format_version = 2\n")
+        assert run(root / "complete", checkout) == {}, \
+            "a complete installation with a broken workspace configuration must pass"
 
         linked = root / "linked-checkout"
         linked.symlink_to(checkout, target_is_directory=True)
@@ -343,7 +275,7 @@ def main():
         failures = run(root / "linked", checkout)
         assert failures == {}, f"an installation registered through a symlink must pass: {failures}"
 
-        cases = defects(checkout)
+        cases = defects(checkout, commit)
         for index, (label, breakage, expected) in enumerate(cases):
             base = root / f"defect-{index}"
             install(base, checkout, commit)
@@ -353,18 +285,19 @@ def main():
             for thing, problem in expected.items():
                 assert problem in failures[thing], f"{label}: {failures[thing]}"
 
-        # Both harnesses hand the hook's command to a shell, which splits a path at a space.
+        # The route runs as an argument list, so a space in the checkout's path, or in the
+        # path of an installed copy, is harmless.
         spaced = root / "check out"
         spaced.mkdir()
-        install(root / "spaced", spaced, make_checkout(spaced))
-        failures = run(root / "spaced", spaced)
-        assert set(failures) == {LOADS} and "did not print hook output" in failures[LOADS], failures
+        install(root / "spaced install", spaced, make_checkout(spaced))
+        failures = run(root / "spaced install", spaced)
+        assert failures == {}, f"paths that hold a space must pass: {failures}"
 
-        # The loader is run where it stands: instructions it cannot read fail the check.
-        (checkout / "methodologies/superpowers/instructions.md").write_bytes(b"\xff")
+        # Routing that the checkout cannot read fails both harnesses' route lines.
+        (checkout / "methodologies/superpowers/routes.toml").write_bytes(b"\xff")
         install(root / "unreadable", checkout, commit)
         failures = run(root / "unreadable", checkout)
-        assert set(failures) == {LOADS}, failures
+        assert set(failures) == {CLAUDE_ROUTES, CODEX_ROUTES}, failures
     print(f"Validated the installation check against a complete installation and "
           f"{len(cases) + 2} defects")
 

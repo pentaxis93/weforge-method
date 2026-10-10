@@ -75,63 +75,9 @@ commit, run `codex plugin add weforge@weforge-method` again to replace the copy.
 Running sessions keep the skills they loaded. The skills are invoked under the
 plugin's name, as `$weforge:ship`.
 
-## Instructions loader
-
-WeForge Method's [instructions loader](../../loader/load-instructions)
-brings the instructions of the methodology a project selects into each session
-([integration guide](../../methodologies/superpowers/README.md#select-the-integration)).
-Codex runs it as a SessionStart hook. The environment registers it in Codex's
-managed configuration, the root-owned `/etc/codex/requirements.toml` that Codex
-treats as policy, by adding this group:
-
-```toml
-[[hooks.SessionStart]]
-[[hooks.SessionStart.hooks]]
-type = "command"
-command = "<checkout>/loader/load-instructions"
-timeout = 10
-```
-
-`<checkout>` is the checkout's absolute path as Codex sees it. Codex hands the
-command to a shell, so the path holds no spaces. The group has no matcher, so
-the hook runs on startup, resume, clear and compaction. Codex runs a managed
-hook without a trust entry, beside the user hooks in `~/.codex/hooks.json`,
-which keep their own trust. A `requirements.toml` that does not parse, or that
-holds a hook with an empty command, stops every Codex session from starting, so
-the environment validates the file before it installs it.
-
-Setting `allow_managed_hooks_only` in Codex's configuration would stop those
-user hooks; it is unset by default. An untrusted hook in `~/.codex/hooks.json`
-stops the interactive TUI at a review screen, which is why the installation
-check reports any hook that is `untrusted`.
-
-Observed on 2026-09-30 with Codex CLI 0.159.2: `codex exec` and the interactive
-TUI ran the managed hook with no `hooks.state` entry, and `hooks/list` from
-`codex app-server` reported it with `trustStatus` `managed` and `timeoutSec` 10.
-
-A machine whose operator cannot write under `/etc` adds the same hook to
-`hooks.SessionStart` in `~/.codex/hooks.json` instead and trusts it through
-`/hooks` in an interactive session:
-
-```json
-{"hooks": {"SessionStart": [{"hooks": [
-  {"type": "command", "command": "<checkout>/loader/load-instructions", "timeout": 10}]}]}}
-```
-
-The installation check verifies the managed registration, so it does not pass
-there. The "Codex runs the checkout's loader as a managed hook" line fails
-because the hook's `trustStatus` is `trusted`, not `managed`.
-
 `python3 checks/installation.py`, run from the checkout after every install and
-update, asks `codex app-server` for `hooks/list` and reads
-`codex plugin list --json`. It reports a loader hook that is missing, points
-elsewhere, is doubled or is not `managed`, any hook that is `untrusted`, a
-plugin that is missing or whose copied skills differ from the checkout's, and a
+update, reads `codex plugin list --json` and the copy. It reports a plugin that
+is missing, whose copied skills and integration files differ from the
+checkout's or whose copy's route does not print an integration's routing, and a
 skill in `~/.codex/skills` or `~/.agents/skills` that shares a name with one of
 the plugin's.
-
-Codex limits a SessionStart hook's additional context to 2,500 tokens by default,
-estimating a token as four bytes, and replaces longer text with a truncated
-preview. The [loader check](../../loader/checks/check.py) confirms that
-each methodology's instructions, with their header and the Workspace section,
-fit, so the registration sets no `additionalContextLimit`.

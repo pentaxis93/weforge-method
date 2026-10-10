@@ -3,13 +3,10 @@
 WeForge Method is delivered to the Orca controller that Babbie Ops runs, where
 Claude Code and Codex sessions start. Babbie keeps a Git checkout of this
 repository's `main` at one path inside the controller, and the controller image
-holds the two managed files that register the
-[instructions loader](../loader/README.md) from that checkout:
-`/etc/claude-code/managed-settings.d/weforge-method.json` and
-`/etc/codex/requirements.toml`, as the
-[Claude](../harnesses/claude/README.md#instructions-loader) and
-[Codex](../harnesses/codex/README.md#instructions-loader) harness packages
-describe. Both harnesses have the `weforge` plugin installed from the checkout.
+holds `/etc/claude-code/managed-settings.d/weforge-method.json`, which declares
+the checkout as the `weforge-method` marketplace and enables the `weforge`
+plugin, as the [Claude](../harnesses/claude/README.md#install) harness package
+describes. Both harnesses have the `weforge` plugin installed from the checkout.
 Babbie also writes the environment's `~/.config/weforge/workspace.toml`, which
 names its scratch and worktrees directories
 ([ADR 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md));
@@ -21,19 +18,31 @@ harnesses' plugins are updated from it and the
 `p93-orca host refresh`, which a user timer also runs hourly, moves the checkout
 and runs each harness's update commands, so a merge reaches the controller
 within the hour on its own. Delivery runs the refresh at once and verifies the
-result. The loader, the instructions and the capability catalog are read from
-the checkout, so they change when it moves; the managed files change only with
-the controller image. The controller keeps running throughout.
+result. Sessions read the skills, the integrations' files and the capability
+catalog from the installed plugin, so they change when the plugins are updated;
+the managed file changes only with the controller image. The controller keeps
+running throughout.
 
 ## Prerequisite
 
-Babbie issue `a0ac0640a501e13aee3a39f37c4d3e98ef3c3e64` in `rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd` asks Babbie
-for this arrangement: the checkout, the two managed files, the plugin installed
-and updated in both harnesses, the `library` skill placed from
-`pentaxis93-library`, and the earlier placement removed.
-`rad issue show a0ac0640a501e13aee3a39f37c4d3e98ef3c3e64 --repo rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd` tells
-whether it is solved. Until it is, delivery cannot run: ship ends at the merge
-and says so, and Babbie's controller keeps the last revision it placed.
+Babbie issue `855cd6555312c57e1f2b67e69a18811a08c7c2ce` in
+`rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd` asks Babbie to remove the SessionStart hook
+entries from `/etc/claude-code/managed-settings.d/weforge-method.json` and
+`/etc/codex/requirements.toml`, keeping the drop-in's marketplace and plugin
+entries, and to add the WeForge Method pointer to Babbie's own `AGENTS.md`.
+The following command tells whether it is solved:
+
+```sh
+rad issue show 855cd6555312c57e1f2b67e69a18811a08c7c2ce \
+  --repo rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd
+```
+
+Until it is solved, ship ends at the merge and says so; delivery's procedure and
+verification wait for the issue. The hourly refresh moves the checkout
+and updates both plugins on its own, so the merged revision reaches the
+controller regardless. In that window, the managed SessionStart hooks run a
+command absent from the checkout, and Babbie's own sessions read no methodology
+instructions because its `AGENTS.md` has no WeForge Method pointer yet.
 
 ## Procedure
 
@@ -56,8 +65,8 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
    `revision` and no `error`. It may report `changed: false` if the timer has
    already moved the checkout. An error in another source fails the command
    without affecting the Method; report it with the delivery.
-3. Read the checkout's path from the loader's registration, and confirm that the
-   checkout is at the merged commit:
+3. Read the checkout's path from the managed file's marketplace entry, and
+   confirm that the checkout is at the merged commit:
 
        checkout=$(python3 -c 'import json; print(json.load(open("/etc/claude-code/managed-settings.d/weforge-method.json"))["extraKnownMarketplaces"]["weforge-method"]["source"]["path"])')
        git -C "$checkout" rev-parse HEAD
@@ -72,23 +81,24 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
        python3 "$checkout/checks/installation.py"
 
    Every line begins `ok:` and the command exits 0. A `FAIL:` line names what is
-   wrong. A plugin behind the checkout is brought up to date with its harness's
-   update commands ([Claude Code](../harnesses/claude/README.md#install),
-   [Codex](../harnesses/codex/README.md#install)). A registration that is
-   missing, doubled or points elsewhere, an untrusted hook, or a skill that
-   shares a name with one of the plugin's is Babbie's to correct: request it
-   through a Radicle issue in Babbie Ops, `rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd`,
-   as the [weforge:radicle](../weforge/skills/radicle/SKILL.md) skill
-   describes.
-5. Start fresh Claude Code and Codex sessions in a project that selects the
-   integration, since running sessions keep the skills and context they loaded.
-   In each, first confirm that the session holds the instructions header naming
-   the project's `.weforge/method.toml` and the integration's directory in the
-   checkout, and, when `workspace.toml` names a directory, the Workspace section
-   with its paths, then that the plugin's skills are listed under `weforge:`,
-   then run the integration's
+   wrong. A plugin behind the checkout, or an installed copy that does not
+   route an integration, is brought up to date with its harness's update
+   commands ([Claude Code](../harnesses/claude/README.md#install),
+   [Codex](../harnesses/codex/README.md#install)). A managed declaration that is
+   missing or points elsewhere, or a skill that shares a name with one of the
+   plugin's, is Babbie's to correct: request it through a Radicle issue in
+   Babbie Ops, `rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd`, as the
+   [weforge:radicle](../weforge/skills/radicle/SKILL.md) skill describes.
+5. Start fresh Claude Code and Codex sessions in a project connected to the
+   integration, since running sessions keep the skills they loaded. In each,
+   give a request and confirm that the session uses `weforge:method`, and that
+   the route's output names the project's `.weforge/method.toml` and the
+   integration's directory in the installed plugin, and, when `workspace.toml`
+   names a directory, holds the Workspace section with its paths. Then confirm
+   that the plugin's skills are listed under `weforge:`, and run the
+   integration's
    [qualification scenarios](../methodologies/superpowers/README.md#qualification-scenarios),
-   starting with **Instructions arrive**.
+   starting with **Pointer followed**.
 
 Delivery is complete when the installation check passes and every qualification
 step succeeds. If a step fails, inspect what the earlier steps changed on the

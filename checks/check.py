@@ -23,6 +23,11 @@ CHECKS = (
     "harnesses/claude/checks/check.py",
     "checks/check_installation.py",
 )
+POINTER = ("## WeForge Method\n\nThis project works under WeForge Method. Before acting on a "
+           "request, use the `weforge:method` skill (`/weforge:method` in Claude Code, "
+           "`$weforge:method` in Codex) and follow what it gives you.")
+# Method's own sessions follow the pointer that the documents give every project.
+POINTER_DOCUMENTS = ("AGENTS.md", "loader/README.md", "methodologies/superpowers/README.md")
 
 
 def documents():
@@ -94,9 +99,18 @@ def check_plugin():
     print(f"Validated the plugin and marketplace manifests and {len(names)} plugin skills")
 
 
+def check_pointer():
+    wanted = " ".join(POINTER.split())
+    for relative in POINTER_DOCUMENTS:
+        assert wanted in " ".join((ROOT / relative).read_text().split()), \
+            f"{relative} must carry the WeForge Method pointer"
+    print(f"Validated the WeForge Method pointer in {len(POINTER_DOCUMENTS)} documents")
+
+
 def main():
     check_links()
     check_plugin()
+    check_pointer()
     for relative in CHECKS:
         subprocess.run([sys.executable, str(ROOT / relative)], check=True)
 

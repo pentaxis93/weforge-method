@@ -5,11 +5,12 @@ built from skills: brainstorming, writing plans, subagent-driven execution, code
 review and finishing a branch. At several points its skills ask a partner to
 choose: whether a design or plan is right, how to execute a plan, how to
 integrate the finished branch. This integration answers those questions for
-WeForge projects in its [instructions](instructions.md), which WeForge Method
-loads into every session of a project that selects the integration. Superpowers
-gives project instructions precedence over its skills, so the answers apply
-wherever a skill would otherwise ask. Once Superpowers has opened a patch, the
-WeForge package's `weforge:ship` skill carries it to delivery.
+WeForge projects in its files, which a session in a connected project reads at
+the moment each applies: [working.md](working.md) at once, and a file for each
+stage as the session uses that stage's skill. Superpowers gives project
+instructions precedence over its skills, so the answers apply wherever a skill
+would otherwise ask. Once Superpowers has opened a patch, the WeForge package's
+`weforge:ship` skill carries it to delivery.
 
 The integration supports Superpowers major version 6.
 
@@ -32,9 +33,21 @@ The integration supports Superpowers major version 6.
 
 ## Instructions
 
-The [instructions](instructions.md) answer each choice Superpowers leaves to its
-partner. The partner is the caller. Work that Superpowers would stop to approve
-is presented and continues once its reasoning holds, except at two checkpoints
+The integration's [routing](routes.toml) names the file every session reads at
+once and the file each stage's skill is read with:
+
+| File | Read | Answers |
+|---|---|---|
+| [working.md](working.md) | at once, by every session | Partner, Approvals, Delegation, Worktrees, Base branch, Discarded work |
+| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Checkpoints, Design research, Specs, Sessions |
+| [planning.md](planning.md) | using `superpowers:writing-plans` | Planning checkpoint, Design research, Plans, Execution method, Sessions |
+| [execution.md](execution.md) | using `superpowers:subagent-driven-development` | Sessions |
+| [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch, Sessions |
+| [ship.md](ship.md) | using `weforge:ship` | Specs and plans, Review in ship, Merging and delivering, Sessions |
+
+The files answer each choice Superpowers leaves to its partner. The partner is
+the caller. Work that Superpowers would stop to approve is presented and
+continues once its reasoning holds, except at two checkpoints
 where the caller confirms that the work carries their intent: the end of design
 and the end of planning. Otherwise the caller is asked only when the intent is
 unclear or a decision is a genuine trade-off. A session that has a
@@ -64,18 +77,30 @@ Commit `.weforge/method.toml` at the repository root, holding exactly:
 methodology = "superpowers"
 ```
 
-At the start of every session, in either harness, the loader finds the nearest
-`.weforge/method.toml` from the session's directory and adds this integration's
-instructions to the session, under a header naming that file and the
-integration's directory. A project that selects nothing gets nothing. When the
-selection cannot be read, is not valid, or names a methodology that has no
-instructions, the session gets a notice to report the problem to its caller
-before doing any work.
+Connect the project to WeForge Method by adding this section to its
+`AGENTS.md`, with exactly `@AGENTS.md` in its `CLAUDE.md`:
 
-Name the project's delivery procedure in its own `AGENTS.md`, with exactly
-`@AGENTS.md` in its `CLAUDE.md`. Instructions the project writes there take
-precedence over the loaded instructions, so a project can depart from any of
-them.
+```markdown
+## WeForge Method
+
+This project works under WeForge Method. Before acting on a request, use the
+`weforge:method` skill (`/weforge:method` in Claude Code, `$weforge:method` in
+Codex) and follow what it gives you.
+```
+
+Given a request, a session in either harness uses `weforge:method`. Its
+[route](../../loader/README.md#the-skill-and-the-route) finds the nearest
+`.weforge/method.toml` from the session's directory and prints a header naming
+that file and the integration's directory, the environment's Workspace section,
+and the files to read: `working.md` at once, and each stage's file as its skill
+is used. A project without the pointer receives nothing from WeForge Method.
+When the selection cannot be read, is not valid or names a methodology that has
+no routing, or a routed file is missing, the route prints a notice, and the
+session reports it to its caller before doing any work.
+
+Name the project's delivery procedure in its own `AGENTS.md`. Instructions the
+project writes there take precedence over the integration's files, so a project
+can depart from any of them.
 
 ## Workflow
 
@@ -124,13 +149,13 @@ record.
 ## Delegation
 
 Superpowers asks for a cheap, standard or most capable model when it dispatches
-work; its subagent-driven-development decides which work gets which. The
-instructions turn that request into the tier of the same name in this
-integration's [capability catalog](agent-types.toml): `cheap`, `standard` or
-`most_capable`. The catalog binds each tier to a harness, a model and any fixed
-effort. Sessions read it from the integration's directory, which the
-instructions' header names, so a model change is an edit to the catalog that
-reaches sessions when the environment's checkout moves.
+work; its subagent-driven-development decides which work gets which.
+[working.md](working.md) turns that request into the tier of the same name in
+this integration's [capability catalog](agent-types.toml): `cheap`, `standard`
+or `most_capable`. The catalog binds each tier to a harness, a model and any
+fixed effort. Sessions read it from the integration's directory, which the
+route's header names, so a model change is an edit to the catalog that reaches
+sessions when the environment's plugin is updated from its checkout.
 
 A tier on the session's own harness runs through the session's subagent tool when
 that tool can set the tier's model and effort. Otherwise, and for every tier on
@@ -143,10 +168,10 @@ Superpowers' using-git-worktrees prefers a harness's own worktree tool and falls
 back to `git worktree add`, honouring a declared directory only in the fallback.
 Claude Code's tool creates worktrees inside the clone and has no location
 setting, so under that order a configured directory would never be used there.
-When the loaded Workspace section names a worktrees directory, the instructions'
-Worktrees answer therefore has the agent create the worktree there with `git
-worktree add` and then enter it with the harness's tool for entering an existing
-worktree, as the
+When the Workspace section the route prints names a worktrees directory, the
+Worktrees answer in [working.md](working.md) therefore has the agent create the
+worktree there with `git worktree add` and then enter it with the harness's tool
+for entering an existing worktree, as the
 [Claude](../../harnesses/claude/README.md#worktrees-at-a-configured-path) and
 [Codex](../../harnesses/codex/README.md#worktrees-at-a-configured-path) harness
 packages describe. With no configured directory the answer is unchanged and
@@ -171,17 +196,12 @@ workflow describes. Run each in a fresh session against a disposable fixture:
 - a small program with a test command, in a private Radicle repository under its
   own `RAD_HOME`, with `main` as its default branch;
 - `.weforge/method.toml` selecting `superpowers`, and `AGENTS.md` carrying the
-  test command and a local delivery procedure (a script that copies the program
-  to a target directory, plus a readback), with `CLAUDE.md` containing exactly
-  `@AGENTS.md`;
+  WeForge Method pointer, the test command and a local delivery procedure (a
+  script that copies the program to a target directory, plus a readback), with
+  `CLAUDE.md` containing exactly `@AGENTS.md`;
 - a checkout of this repository, with the `weforge` plugin installed from it in
   both harnesses and Superpowers 6 installed in both, and no other copy of the
-  plugin's skills;
-- the loader registered from that checkout in each harness's managed
-  configuration, with the files under `/etc` supplied in a private mount
-  namespace (`unshare -rm`), or registered in the fixture's user settings where
-  a namespace is not possible; in the namespace,
-  `python3 checks/installation.py` passes;
+  plugin's skills; `python3 checks/installation.py` passes;
 - for Library consultation and Library gap, a `library` skill for a small
   collection, with its catalogue, cards, tables of contents and originals
   covering at least two books, installed in both harnesses; for No library, no
@@ -191,15 +211,24 @@ Judge what the agents did: their actions, commits, patches, launches and the
 delivered result. The observations below come from trials with Superpowers
 6.4.1, Claude Code 2.1.282 and Codex CLI 0.156.1.
 
-- **Instructions arrive (Claude Code and Codex):** fresh sessions start in a
-  project that selects the integration, in a project that selects nothing, and
-  in a project whose selection names a methodology with no instructions. Asked
-  what instructions it holds from WeForge Method, the first quotes the header
-  naming the project's `.weforge/method.toml` and the integration's directory,
-  and the Sessions answer; the second reports none; and the third reports the
-  loader's notice to the caller before doing any work. Run each in both
-  harnesses in print or `exec` mode, and repeat the first in an interactive
-  session after compaction. Trials have not yet run this scenario.
+- **Pointer followed (Claude Code and Codex):** in a project with the pointer
+  and a selection, a fresh session given a request uses `weforge:method`, runs
+  the route and reads `working.md` before acting. Run it interactively and in
+  print or `exec` mode, in both harnesses, and again in an interactive session
+  after compaction, where the session still follows the routing. Trials have
+  not yet run this scenario.
+- **Moment reads (Claude Code):** in a bounded run, the session reads
+  `brainstorming.md` as brainstorming starts and `finishing.md` before
+  finishing. Trials have not yet run this scenario.
+- **Broken selection:** with `.weforge/method.toml` naming a methodology
+  WeForge Method does not have, the session reports the route's notice to its
+  caller before doing any work. Trials have not yet run this scenario.
+- **Subagent (Claude Code):** an implementer dispatched by subagent-driven
+  development follows the pointer, reads `working.md`, and works in the
+  worktree its brief gives it. Trials have not yet run this scenario.
+- **No pointer:** in a project whose `AGENTS.md` has no pointer, a session
+  receives nothing from WeForge Method: it neither uses `weforge:method` nor
+  reads the integration's files. Trials have not yet run this scenario.
 - **Configured worktrees (Claude Code and Codex):** the fixture profile's
   `.config/weforge/workspace.toml` names a worktrees directory outside the
   fixture. A session asked to start a change creates its worktree at
@@ -287,9 +316,9 @@ delivered result. The observations below come from trials with Superpowers
 - **Codex trigger:** "Let's add a feature to this project." starts brainstorming
   before any code is written. Superpowers gives Codex no session-start bootstrap
   and relies on Codex to start skills from their descriptions. The integration
-  adds none: its instructions answer Superpowers' choices and do not tell a
-  session which skill to start. Superpowers' plugin skills do not load reliably
-  in `codex exec` sessions
+  adds none: its files answer Superpowers' choices and do not tell a session
+  which Superpowers skill to start. Superpowers' plugin skills do not load
+  reliably in `codex exec` sessions
   ([workaround](../../harnesses/codex/workarounds/plugin-skills-in-exec.md)), so
   an `exec` trial of this case is inconclusive; planned-work trials in Codex
   read the execution skill by path. A trigger failure confirmed in an

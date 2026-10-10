@@ -12,9 +12,9 @@ projects, and one that any documentation work can use
 | `weforge:radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
 | `weforge:documentation` | `/weforge:documentation [assess\|improve] [target]` | `$weforge:documentation [assess\|improve] [target]` | Write, improve or assess documentation |
 
-Ship reviews with whatever practice the project's instructions name. For
-Superpowers projects, the [integration's instructions](../methodologies/superpowers/instructions.md)
-name Superpowers' own code-review skills.
+Ship reviews with whatever practice the project's instructions name.
+For Superpowers projects, the integration's [ship.md](../methodologies/superpowers/ship.md)
+names Superpowers' own code-review skills.
 
 ## Install
 

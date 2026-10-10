@@ -20,3 +20,9 @@ Checks: `python3 checks/check.py`. Qualification scenarios live in the
 [Superpowers integration](methodologies/superpowers/README.md#qualification-scenarios).
 
 Delivery target and procedure: [docs/delivery.md](docs/delivery.md).
+
+## WeForge Method
+
+This project works under WeForge Method. Before acting on a request, use the
+`weforge:method` skill (`/weforge:method` in Claude Code, `$weforge:method` in
+Codex) and follow what it gives you.

@@ -50,6 +50,10 @@ A `codex exec` worker does not reliably load an installed plugin skill that its
 prompt invokes, so it reads each required skill by path instead. Interactive
 sessions and the session's own subagent tool load plugin skills normally.
 
+When the worker works in a project whose `AGENTS.md` carries the WeForge Method
+pointer, always include `weforge:method` among the required skills: plugin ID
+`weforge@weforge-method`, skill `method`.
+
 Identify each required skill by its plugin ID, in the form `NAME@MARKETPLACE`,
 and its skill name. The resolver, `resolve_plugin_skill.py`, sits beside this
 `SKILL.md`; invoke it by its absolute helper path for each skill:

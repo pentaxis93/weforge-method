@@ -49,8 +49,8 @@ leftovers. When it is unclear whether something was discarded, such as a
 worktree another session may still be using, the session leaves it and reports
 it.
 
-The integration's [instructions](../../methodologies/superpowers/instructions.md)
-carry the rule into every session, and the
+The integration's [working.md](../../methodologies/superpowers/working.md)
+carries the rule into every session, and the
 [radicle](../../weforge/skills/radicle/SKILL.md) skill applies it to patches.
 
 ## Consequences
@@ -58,6 +58,6 @@ carry the rule into every session, and the
 Repositories hold what their projects keep, and the list of archived patches in
 a WeForge repository stays empty unless its owner chose otherwise. A project
 that wants a different retention rule states it in its own `AGENTS.md`, which
-takes precedence over the loaded instructions. Deleting a patch removes only
+takes precedence over the integration's files. Deleting a patch removes only
 what the deleting identity wrote, so the rule cannot remove another person's
 review or comment.

@@ -13,19 +13,19 @@ delivery.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
   describes, with its public API declared.
 - **Harness compatibility:** keeping the worker skills, the integration's
-  instructions, the loader's managed registration and the installation check
+  files, the route and the installation check
   current as Claude Code, Codex and Superpowers change.
 - **Further methodologies:** new integrations join when a WeForge project calls
   for one.
 
 ## Current capabilities
 
-- The Superpowers integration: instructions, loaded into every session of a
-  project that selects the integration, that let Superpowers run from
+- The Superpowers integration: files, each read by a session of a connected
+  project at the moment it governs, that let Superpowers run from
   brainstorming to an open patch in WeForge projects, each stage after
   brainstorming in a fresh session supervised by the caller's session.
 - The workspace configuration: an environment names its scratch and worktrees
-  directories once, and every session of a selecting project is told them, so
+  directories once, and every session of a connected project is told them, so
   worktrees and temporary files land where the environment wants them.
 - The `weforge` plugin for Claude Code and Codex, which this repository offers
   as its own marketplace. It holds the WeForge package's `weforge:ship`,
@@ -43,11 +43,14 @@ delivery.
 - A place for a reference library in design work: a session that has a
   `library` skill, which the environment installs, consults it in brainstorming
   and planning and carries its citations into the spec or plan.
-- The instructions loader, run from an environment's checkout of this
-  repository and attached to each harness through its managed configuration.
+- The `weforge:method` skill: a project connects by committing its selection
+  and a pointer in its `AGENTS.md`, and the skill's route tells each session
+  which of the integration's files to read, and when, from the installed
+  plugin.
 - An installation check that an environment runs after every install and
-  update. It reports a missing, untrusted or doubled attachment and an
-  out-of-date plugin.
+  update. It reports a plugin that is missing or out of date, an installed copy
+  that does not route an integration, and a skill that shares a name with the
+  plugin's.
 - A Babbie delivery procedure: Babbie's checkout follows this repository's
   `main`, both harnesses update the plugin from it, and the installation check
   and fresh sessions verify the result while the controller keeps running.

@@ -14,8 +14,9 @@ distribution is put together.
 ## Working with Superpowers
 
 A project selects the integration by committing `.weforge/method.toml`, and
-WeForge Method's loader brings the integration's instructions into each session.
-Work then runs in two stages:
+connects to WeForge Method with a pointer in its `AGENTS.md` to the
+`weforge:method` skill, which tells each session which of the integration's
+files to read, and when. Work then runs in two stages:
 
 1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) starts
    Superpowers' own sequence: design, spec, plan and subagent-driven execution,
@@ -36,7 +37,7 @@ integration's instructions and each stage.
 | [WeForge package](weforge/README.md) | `weforge:ship`, `weforge:reshape`, `weforge:radicle`, `weforge:documentation` |
 | [Codex harness](harnesses/codex/README.md) | `weforge:codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
 | [Claude harness](harnesses/claude/README.md) | `weforge:claude-worker`: launching and observing Claude Code workers |
-| [Instructions loader](loader/README.md) | `load-instructions`: loads the instructions of the methodology a project selects in `.weforge/method.toml` at session start |
+| [Loader](loader/README.md) | `weforge:method`: tells a session in a connected project which of its integration's files to read, and when |
 
 A methodology's capability catalog binds the models it asks for to harnesses,
 models and efforts; the Superpowers integration's is
@@ -49,27 +50,24 @@ selection policies, such as weforge-gazette, use them too.
 
 WeForge Method installs from a Git checkout of this repository, kept at one
 absolute path that both harnesses can read; `~/.local/share/weforge/method` is
-the conventional one. The checkout serves three purposes:
-
-- It is the marketplace `weforge-method`, which offers one plugin, `weforge`,
-  holding the skills above. Each harness installs and updates the plugin with
-  its own plugin commands.
-- It holds the instructions loader, which the environment registers as a
-  SessionStart hook in each harness's managed configuration, the root-owned
-  files under `/etc` that the harness treats as policy.
-- It holds each integration's instructions and capability catalog, which the
-  loader and the sessions read where they are.
+the conventional one. The checkout is the marketplace `weforge-method`, which
+offers one plugin, `weforge`, holding the skills above and each integration's
+routing, files and capability catalog. Each harness installs and updates the
+plugin with its own plugin commands, and Claude Code's managed settings, the
+root-owned files under `/etc/claude-code` that it treats as policy, declare the
+marketplace and enable the plugin.
 
 The [Claude](harnesses/claude/README.md#install) and
 [Codex](harnesses/codex/README.md#install) harness packages give the commands
-and the managed files. After every install and update,
+and the managed file. After every install and update,
 `python3 checks/installation.py`, run from the checkout, confirms that both
 harnesses have the plugin installed from the checkout (Claude Code at its
-revision, Codex with skills that match the checkout's), each registers the
-checkout's loader once in its managed configuration, and no skill in the user
-skill directories shares a name with the plugin's. The qualification scenario
-[Instructions arrive](methodologies/superpowers/README.md#qualification-scenarios)
-shows the instructions arriving in a live session.
+revision, Codex with skills and integration files that match the checkout's),
+that the route in each installed copy prints each integration's routing, and
+that no skill in the user skill directories shares a name with the plugin's.
+The qualification scenario
+[Pointer followed](methodologies/superpowers/README.md#qualification-scenarios)
+shows a live session following the pointer.
 
 Babbie Ops runs the first such environment; the
 [delivery procedure](docs/delivery.md) covers it. The [roadmap](docs/roadmap.md)

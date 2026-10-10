@@ -16,14 +16,18 @@ removed without disturbing the others.
 ## Decision
 
 An integration lives under `methodologies/<name>/` and owns everything specific
-to its methodology: its instructions or skills, references, documentation,
-checks and capability catalog
+to its methodology: its files or skills, its routing, references,
+documentation, checks and capability catalog
 ([ADR 0007](0007-capability-tiers-separate-work-from-models.md)). When it
 supplies skills, the plugin manifests list their directory
 ([ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md)).
-Integrations may differ in internal structure. A project selects an integration
-in `.weforge/method.toml`, and WeForge Method's loader brings that integration's
-instructions into each session.
+Integrations may differ in internal structure.
+
+A project connects through two committed things: its selection of an
+integration in `.weforge/method.toml`, and a pointer in its `AGENTS.md` to the
+`weforge:method` skill. The skill's route reads the selected integration's
+routing, `routes.toml`, and its files from the installed plugin, and tells the
+session which file to read at once and which to read as it uses each skill.
 
 ## Consequences
 
@@ -33,7 +37,7 @@ as the WeForge package
 ([ADR 0008](0008-weforge-practices-form-a-methodology-independent-package.md)),
 the harness packages
 ([ADR 0006](0006-harness-packages-are-separate-from-methodologies.md)) and the
-instructions loader do.
+loader, which holds `weforge:method`, do.
 
-Installing WeForge Method updates the instructions of every project that selects
-an integration, and a project's own instructions hold only what the project owns.
+Installing WeForge Method updates what every connected project's sessions read,
+and a project's own instructions hold only what the project owns.

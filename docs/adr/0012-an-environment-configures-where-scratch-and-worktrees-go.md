@@ -21,7 +21,7 @@ is worked on from machines with different disks, and the file is committed.
 Environment variables were rejected: a harness session does not reliably
 inherit them, and an agent would have to go and look instead of being told. An
 instruction to read the file was rejected for the same reason: stating the
-paths in the session's context costs the agent nothing and cannot be skipped.
+resolved paths in the session's context costs the agent nothing.
 
 ## Decision
 
@@ -35,23 +35,21 @@ and belongs to no methodology, because where files go does not depend on the
 methodology a project selects
 ([ADR 0008](0008-weforge-practices-form-a-methodology-independent-package.md)).
 
-The instructions loader reads the file in every session of a project with a
-selection and states the resolved paths after the methodology's instructions:
-scratch under the scratch directory, worktrees at
+The `weforge:method` route reads the file whenever a session in a connected
+project follows the pointer, and states the resolved paths in the session's
+context after its header: scratch under the scratch directory, worktrees at
 `<worktrees>/<repository>/<name>`, and nothing of either kind inside or beside
 a clone. With no file, sessions behave as they do without the configuration. A
-file that cannot be read or breaks the format yields a notice to report the
-problem before doing any work.
+file that cannot be read or breaks the format yields a notice, after the
+routing, to report the problem before doing any work.
 
 An integration whose methodology creates worktrees defers to the configured
-directory in its instructions.
+directory in its files.
 
 ## Consequences
 
 The configuration's path and format are public API
-([ADR 0002](0002-release-with-semantic-versioning.md)). The loader's output
-grows by the section, so the check that each methodology's instructions fit
-the harnesses' limits measures them with it. The Method says where worktrees
-and scratch go and does not remove them: an environment that configures the
-directories decides their retention, and the finishing and ship practices keep
-removing the worktrees they create.
+([ADR 0002](0002-release-with-semantic-versioning.md)). The Method says where
+worktrees and scratch go and does not remove them: an environment that
+configures the directories decides their retention, and the finishing and ship
+practices keep removing the worktrees they create.

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 CLAUDE = '''#!/usr/bin/env python3
@@ -30,11 +31,11 @@ sys.stdout.write((Path(__file__).parent / "codex-plugins.json").read_text())
 CLAUDE_DECLARES = "Claude Code's managed settings declare the marketplace"
 CLAUDE_ENABLES = "Claude Code's managed settings enable the plugin"
 CLAUDE_PLUGIN = "Claude Code has the plugin at the checkout's commit"
-CLAUDE_SUPERPOWERS = "Claude Code has Superpowers 6"
+CLAUDE_SUPERPOWERS = "Claude Code has Superpowers"
 CLAUDE_NAMES = "Claude Code's own skills leave the plugin's names free"
 CLAUDE_ROUTES = "Claude Code's copy of the plugin routes the superpowers integration"
 CODEX_PLUGIN = "Codex has the plugin"
-CODEX_SUPERPOWERS = "Codex has Superpowers 6"
+CODEX_SUPERPOWERS = "Codex has Superpowers"
 CODEX_COPY = "Codex's copy of the plugin equals the checkout's"
 CODEX_NAMES = "Codex's own skills leave the plugin's names free"
 CODEX_ROUTES = "Codex's copy of the plugin routes the superpowers integration"
@@ -42,6 +43,7 @@ THINGS = [CLAUDE_DECLARES, CLAUDE_ENABLES, CLAUDE_PLUGIN, CLAUDE_SUPERPOWERS, CL
           CLAUDE_ROUTES, CODEX_PLUGIN, CODEX_SUPERPOWERS, CODEX_COPY, CODEX_NAMES, CODEX_ROUTES]
 MANAGED = Path("etc/claude-code/managed-settings.d/weforge-method.json")
 ROUTED = "printed something other than the header naming"
+UNMET = "does not meet the superpowers integration's contract"
 
 
 def write_json(path, value):
@@ -79,6 +81,28 @@ def codex_copy(base):
     return base / "home/.codex/plugins/cache/weforge-method/weforge/local"
 
 
+def claude_superpowers(base):
+    return base / "home/.claude/plugins/cache/superpowers-marketplace/superpowers/7.0.0"
+
+
+def codex_superpowers(base):
+    return base / "home/.codex/plugins/cache/superpowers-dev/superpowers/7.0.0"
+
+
+def superpowers(copy, checkout):
+    """Lay out a copy of Superpowers holding what the checkout's contract lists."""
+    contract = tomllib.loads((checkout / "methodologies/superpowers/contract.toml").read_text())
+    for name, entry in contract["skills"].items():
+        (copy / "skills" / name).mkdir(parents=True)
+        (copy / "skills" / name / "SKILL.md").write_text(
+            "".join(f"{phrase}\n" for phrase in entry["phrases"]))
+
+
+def lose_phrase(copy):
+    (copy / "skills/finishing-a-development-branch/SKILL.md").write_text(
+        "2. Open a merge request\n")
+
+
 def install(base, checkout, commit):
     """Lay out a complete installation of the checkout under base."""
     write_json(base / MANAGED, {
@@ -94,27 +118,32 @@ def install(base, checkout, commit):
         "enabledPlugins": {"other@example": True}})
     write_json(base / "home/.claude/settings.json", {
         "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "/opt/other/hook"}]}]},
-        "enabledPlugins": {"superpowers@claude-plugins-official": True}})
+        "enabledPlugins": {"superpowers@superpowers-marketplace": True}})
     for skills in (".claude/skills", ".codex/skills", ".agents/skills"):
         (base / "home" / skills / "other-skill").mkdir(parents=True)
     for copy in (claude_copy(base, commit), codex_copy(base)):
         shutil.copytree(checkout, copy, ignore=shutil.ignore_patterns(".git"))
-    write_json(base / "home/.codex/plugins/cache/openai-curated-remote/superpowers/6.4.2"
-               "/.codex-plugin/plugin.json",
-               {"name": "superpowers", "version": "6.4.2", "skills": "./skills/"})
+    for copy in (claude_superpowers(base), codex_superpowers(base)):
+        superpowers(copy, checkout)
+    write_json(base / "home/.claude/plugins/installed_plugins.json", {"version": 2, "plugins": {
+        "superpowers@superpowers-marketplace": [
+            {"scope": "user", "installPath": str(claude_superpowers(base))}],
+        "superpowers@claude-plugins-official": [
+            {"scope": "project", "projectPath": "/elsewhere",
+             "installPath": "/cache/superpowers/5.0.0"}]}})
     write_json(base / "bin/claude-plugins.json", [
         # Another project's own installations are not this environment's.
         {"id": "superpowers@claude-plugins-official", "version": "5.0.0", "scope": "project",
          "enabled": True, "installPath": "/cache/superpowers/5.0.0", "projectPath": "/elsewhere"},
         {"id": "weforge@weforge-method", "version": "0123456789ab", "scope": "project",
          "enabled": True, "installPath": "/cache/weforge/0123456789ab", "projectPath": "/elsewhere"},
-        {"id": "superpowers@claude-plugins-official", "version": "6.4.1", "scope": "user",
-         "enabled": True, "installPath": "/cache/superpowers/6.4.1"},
+        {"id": "superpowers@superpowers-marketplace", "version": "7.0.0", "scope": "user",
+         "enabled": True, "installPath": str(claude_superpowers(base))},
         {"id": "weforge@weforge-method", "version": commit[:12], "scope": "managed",
          "enabled": True, "installPath": str(claude_copy(base, commit))}])
     write_json(base / "bin/codex-plugins.json", {"installed": [
-        {"pluginId": "superpowers@openai-curated-remote", "name": "superpowers",
-         "marketplaceName": "openai-curated-remote", "version": "6.4.2", "installed": True,
+        {"pluginId": "superpowers@superpowers-dev", "name": "superpowers",
+         "marketplaceName": "superpowers-dev", "version": "7.0.0", "installed": True,
          "enabled": True},
         {"pluginId": "weforge@weforge-method", "name": "weforge",
          "marketplaceName": "weforge-method", "version": "local", "installed": True,
@@ -194,10 +223,14 @@ def defects(checkout, commit):
          lambda base: rewrite(base / "bin/claude-plugins.json",
                               lambda r: r.remove(record("superpowers@")(r))),
          {CLAUDE_SUPERPOWERS: "superpowers is not installed at user scope"}),
-        ("Superpowers at another major version in Claude Code",
-         lambda base: rewrite(base / "bin/claude-plugins.json",
-                              lambda r: record("superpowers@")(r).update(version="7.0.0")),
-         {CLAUDE_SUPERPOWERS: "installed at 7.0.0, not major version 6"}),
+        ("Superpowers in Claude Code missing a contract phrase",
+         lambda base: lose_phrase(claude_superpowers(base)),
+         {CLAUDE_ROUTES: UNMET}),
+        # Claude Code runs the plugin in place from the checkout, where only its environment
+        # names the harness; its cache copy alone would read this registry-less home as Codex's.
+        ("Claude Code without a plugin registry",
+         lambda base: (base / "home/.claude/plugins/installed_plugins.json").unlink(),
+         {CLAUDE_ROUTES: "found no superpowers plugin installed"}),
         ("a Claude Code skill that shares a plugin skill's name",
          lambda base: (base / "home/.claude/skills/ship").mkdir(),
          {CLAUDE_NAMES: "home/.claude/skills/ship"}),
@@ -234,11 +267,9 @@ def defects(checkout, commit):
          lambda base: rewrite(base / "bin/codex-plugins.json", lambda payload: payload[
              "installed"].remove(codex_record(payload, "superpowers"))),
          {CODEX_SUPERPOWERS: "superpowers is not installed"}),
-        ("Superpowers at another major version in Codex",
-         lambda base: rewrite(base / "home/.codex/plugins/cache/openai-curated-remote/superpowers"
-                              / "6.4.2/.codex-plugin/plugin.json",
-                              lambda manifest: manifest.update(version="7.0.0")),
-         {CODEX_SUPERPOWERS: "gives version 7.0.0, not major version 6"}),
+        ("Superpowers in Codex missing a contract phrase",
+         lambda base: lose_phrase(codex_superpowers(base)),
+         {CODEX_ROUTES: UNMET}),
         ("a Codex skill that shares a plugin skill's name",
          lambda base: (base / "home/.codex/skills/codex-worker").mkdir(),
          {CODEX_NAMES: "home/.codex/skills/codex-worker"}),

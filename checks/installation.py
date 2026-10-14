@@ -5,9 +5,11 @@ Run it from the checkout the environment installed from, after every install
 and update. It confirms that Claude Code's managed settings declare the
 checkout as the marketplace and enable the weforge plugin, that Claude Code has
 the plugin at the checkout's revision and Codex has one whose skills and
-integration files match the checkout's, that the route in each harness's copy
-prints each integration's routing, and that no skill in the user skill
-directories shares a name with the plugin's.
+integration files match the checkout's, that Superpowers is installed in both
+harnesses, that the route in each harness's copy, and in the checkout as Claude
+Code runs it in place, prints each integration's routing and finds the
+integration's contract met, and that no skill in the user skill directories
+shares a name with the plugin's.
 It makes no model call, prints one line for each thing it checked and exits
 non-zero when any of them fails.
 """
@@ -25,7 +27,6 @@ CHECKOUT = Path(__file__).resolve().parents[1]
 ROUTE = Path("loader/skills/method/route")
 PLUGIN = "weforge@weforge-method"
 MARKETPLACE = "weforge-method"
-SUPERPOWERS_MAJOR = "6"
 TIMEOUT = 30
 
 
@@ -72,18 +73,15 @@ def shared_names(harness, directories):
         raise Problem(f"the plugin's skill names are also used by {', '.join(shared)}")
 
 
-def major(version):
-    return str(version).split(".")[0]
-
-
 def files(directory):
     return {path.relative_to(directory): path.read_bytes() for path in sorted(directory.rglob("*"))
             if path.is_file() and "__pycache__" not in path.parts}
 
 
-def routes(methodology, copy):
-    """The route in an installed copy of the plugin, run in a fixture project, prints the
-    header naming the copy's integration directory and the checkout's routing for it."""
+def routes(methodology, copy, environment=None):
+    """The route in an installed copy of the plugin, run in a fixture project with the given
+    environment, prints the header naming the copy's integration directory and the checkout's
+    routing for it, and no notice that the integration's contract is unmet."""
     routing = CHECKOUT / "methodologies" / methodology / "routes.toml"
     directory = copy.resolve() / "methodologies" / methodology
     try:
@@ -102,7 +100,8 @@ def routes(methodology, copy):
         try:
             # Sessions run the route as the skill says, with python3 and the path as one argument.
             result = subprocess.run(["python3", str(route)], capture_output=True, text=True,
-                                    timeout=TIMEOUT, cwd=project)
+                                    timeout=TIMEOUT, cwd=project,
+                                    env=os.environ | (environment or {}))
         except (OSError, subprocess.TimeoutExpired) as error:
             raise Problem(f"{route} did not run ({error})") from None
     if result.returncode:
@@ -118,6 +117,9 @@ def routes(methodology, copy):
             and (tail == body or tail.startswith(body + "\n"))):
         raise Problem(f"{route} printed something other than the header naming {directory} "
                       f"and the {methodology} routing")
+    for line in result.stdout.splitlines():
+        if "integration's contract" in line:
+            raise Problem(f"{route} reports: {line}")
 
 
 def merge(base, over, whole=False):
@@ -190,15 +192,10 @@ def claude_has_plugin(arguments):
 
 
 def claude_has_superpowers(arguments):
-    versions = sorted(str(record.get("version"))
-                      for record in claude_plugins(arguments.claude, arguments.claude_home)
-                      if str(record.get("id", "")).startswith("superpowers@")
-                      and record.get("scope") == "user")
-    if not versions:
+    if not any(str(record.get("id", "")).startswith("superpowers@")
+               and record.get("scope") == "user"
+               for record in claude_plugins(arguments.claude, arguments.claude_home)):
         raise Problem("superpowers is not installed at user scope")
-    if any(major(version) != SUPERPOWERS_MAJOR for version in versions):
-        raise Problem(f"superpowers is installed at {', '.join(versions)}, not major version "
-                      f"{SUPERPOWERS_MAJOR}")
 
 
 def claude_routes(methodology, arguments):
@@ -211,6 +208,9 @@ def claude_routes(methodology, arguments):
         raise Problem(f"claude plugin list --json gives {PLUGIN} no installPath")
     for path in sorted(paths):
         routes(methodology, Path(path))
+    # Claude Code runs the plugin in place from the checkout its marketplace declares.
+    routes(methodology, CHECKOUT,
+           {"CLAUDECODE": "1", "CLAUDE_CONFIG_DIR": str(arguments.claude_home)})
 
 
 def claude_skill_names(arguments):
@@ -242,17 +242,9 @@ def codex_has_plugin(arguments):
 
 
 def codex_has_superpowers(arguments):
-    records = [record for record in codex_plugins(arguments.codex, arguments.codex_home)
-               if record.get("name") == "superpowers"]
-    if not records:
+    if not any(record.get("name") == "superpowers"
+               for record in codex_plugins(arguments.codex, arguments.codex_home)):
         raise Problem("superpowers is not installed")
-    for record in records:
-        installed = (arguments.codex_home / "plugins/cache" / str(record.get("marketplaceName"))
-                     / "superpowers" / str(record.get("version")))
-        manifest = read_json(installed / ".codex-plugin/plugin.json")
-        if major(manifest.get("version")) != SUPERPOWERS_MAJOR:
-            raise Problem(f"the installed superpowers manifest gives version "
-                          f"{manifest.get('version')}, not major version {SUPERPOWERS_MAJOR}")
 
 
 def codex_copy(arguments):
@@ -311,13 +303,13 @@ def main():
         ("Claude Code's managed settings declare the marketplace", claude_declares),
         ("Claude Code's managed settings enable the plugin", claude_enables),
         ("Claude Code has the plugin at the checkout's commit", claude_has_plugin),
-        (f"Claude Code has Superpowers {SUPERPOWERS_MAJOR}", claude_has_superpowers),
+        ("Claude Code has Superpowers", claude_has_superpowers),
         ("Claude Code's own skills leave the plugin's names free", claude_skill_names),
     ] + [(f"Claude Code's copy of the plugin routes the {name} integration",
           functools.partial(claude_routes, name)) for name in methodologies]
     codex = [
         ("Codex has the plugin", codex_has_plugin),
-        (f"Codex has Superpowers {SUPERPOWERS_MAJOR}", codex_has_superpowers),
+        ("Codex has Superpowers", codex_has_superpowers),
         ("Codex's copy of the plugin equals the checkout's", codex_cache_is_current),
         ("Codex's own skills leave the plugin's names free", codex_skill_names),
     ] + [(f"Codex's copy of the plugin routes the {name} integration",

@@ -52,7 +52,6 @@ This project selects WeForge Method's superpowers integration in <selection>. Th
 Read now: <integration directory>/working.md
 When you use superpowers:brainstorming, first read <integration directory>/brainstorming.md
 When you use superpowers:writing-plans, first read <integration directory>/planning.md
-When you use superpowers:subagent-driven-development, first read <integration directory>/execution.md
 When you use superpowers:finishing-a-development-branch, first read <integration directory>/finishing.md
 When you use weforge:ship, first read <integration directory>/ship.md
 ```
@@ -60,6 +59,21 @@ When you use weforge:ship, first read <integration directory>/ship.md
 Every path is absolute. The Workspace section appears only when the
 environment's [workspace configuration](#workspace-configuration) names a
 directory. The route always exits 0.
+
+When the selected integration has a `contract.toml`, the route also checks that
+the copy of the upstream plugin installed in the harness running it holds each
+skill and phrase the contract lists. It finds that harness from its own path
+when it sits in a harness's plugin cache, and otherwise recognises Claude Code,
+which loads a plugin from a directory marketplace in place, by `CLAUDECODE=1`
+in its environment. In Claude Code, it checks each user-scope or managed-scope
+entry of `plugins/installed_plugins.json` under `CLAUDE_CONFIG_DIR` or
+`~/.claude`; in Codex, each copy of the plugin in its plugin cache. A copy that
+the harness's settings disable (`enabledPlugins` in Claude Code's
+`settings.json`, `enabled = false` in Codex's `config.toml`) is not checked. A
+phrase matches however upstream wraps it. For each copy that falls short, and
+when no copy is installed, the route prints a notice after the routing, which
+the session reports to its caller before doing any work. Run from anywhere
+else, the route checks no contract.
 
 ## Routing
 

@@ -8,9 +8,12 @@ this script. It prints a header naming the integration's directory, where the
 environment's workspace configuration says scratch files and worktrees go, and
 the file the session reads now and the file it reads as it uses each skill.
 When it cannot, it prints a notice telling the session to report the problem.
-It always exits 0.
+It also checks the selected integration's contract, methodologies/<name>/contract.toml,
+against the copy of the upstream plugin that the harness running it has installed, and
+prints a notice for each copy that does not meet it. It always exits 0.
 """
 import errno
+import json
 import os
 from pathlib import Path
 import re
@@ -27,6 +30,8 @@ NAME = re.compile(r"[a-z][a-z0-9-]*")
 WORKSPACE = Path(".config/weforge/workspace.toml")
 DIRECTORIES = ("scratch", "worktrees")
 ROUTES = "routes.toml"
+CONTRACT = "contract.toml"
+REGISTRY = Path("plugins/installed_plugins.json")
 FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 SKILL = re.compile(r"[a-z][a-z0-9-]*:[a-z][a-z0-9-]*")
 REPORT = "Report this problem to your caller before doing any work."
@@ -105,6 +110,172 @@ def routing(integration):
     return integration / now, {skill: integration / file for skill, file in skills.items()}
 
 
+def single_line(text):
+    return not any(unicodedata.category(character) in {"Cc", "Zl", "Zp"} for character in text)
+
+
+def contract(integration):
+    """The upstream plugin's name and the skills the integration's contract lists, or None
+    when the integration has no contract."""
+    path = integration / CONTRACT
+    try:
+        os.lstat(path)
+    except OSError as error:
+        if error.errno in (errno.ENOENT, errno.ENOTDIR):
+            return None
+    try:
+        data = toml(path)
+        if set(data) != {"format_version", "plugin", "skills"}:
+            raise Problem("must hold format_version, plugin and skills, and nothing else")
+        if type(data["format_version"]) is not int or data["format_version"] != 1:
+            raise Problem("must set format_version = 1")
+        plugin, skills = data["plugin"], data["skills"]
+        if not isinstance(plugin, str) or not NAME.fullmatch(plugin):
+            raise Problem("must name the plugin in lowercase letters, digits and hyphens, "
+                          "starting with a letter")
+        if not isinstance(skills, dict) or not skills:
+            raise Problem("must list at least one skill")
+        # Names, answers and phrases are quoted into the session's context, so each stays
+        # on one line.
+        for name, entry in skills.items():
+            if (not NAME.fullmatch(name) or not isinstance(entry, dict)
+                    or set(entry) != {"answer", "phrases"}
+                    or not isinstance(entry["answer"], str) or not entry["answer"].strip()
+                    or not single_line(entry["answer"])
+                    or not isinstance(entry["phrases"], list)
+                    or not all(isinstance(phrase, str) and phrase.strip() and single_line(phrase)
+                               for phrase in entry["phrases"])):
+                raise Problem("must give each skill a one-line answer and a list of one-line "
+                              "phrases")
+    except Problem as problem:
+        raise Problem(f"{path} {problem}") from None
+    return plugin, skills
+
+
+def harness(plugin_root, environment, home):
+    """The kind and configuration directory of the harness running the route, or None when
+    unknown."""
+    parents = plugin_root.parents
+    if len(parents) > 4 and parents[2].name == "cache" and parents[3].name == "plugins":
+        # Claude Code keeps a registry beside its plugin cache; Codex keeps none.
+        return ("claude" if (parents[4] / REGISTRY).exists() else "codex"), parents[4]
+    # Claude Code loads a plugin from a directory marketplace in place, and says it runs.
+    if environment.get("CLAUDECODE") == "1":
+        configured = environment.get("CLAUDE_CONFIG_DIR")
+        return "claude", Path(configured) if configured else home / ".claude"
+    return None
+
+
+def disabled(path, load):
+    """The plugins a harness's settings file turns off; none when the file says nothing usable."""
+    text, reason = read(path)
+    if reason:
+        return set()
+    try:
+        data = load(text)
+    except ValueError:
+        return set()
+    if not isinstance(data, dict):
+        return set()
+    if path.suffix == ".json":
+        enabled = data.get("enabledPlugins")
+        return {key for key, value in enabled.items() if value is False} \
+            if isinstance(enabled, dict) else set()
+    plugins = data.get("plugins")
+    return {key for key, value in plugins.items()
+            if isinstance(value, dict) and value.get("enabled") is False} \
+        if isinstance(plugins, dict) else set()
+
+
+def codex_copies(home, plugin):
+    """Codex keeps each installed plugin in its cache, under its marketplace."""
+    off = disabled(home / "config.toml", tomllib.loads)
+    copies = sorted(path for path in home.glob(f"plugins/cache/*/{plugin}/*")
+                    if path.is_dir() and f"{plugin}@{path.parents[1].name}" not in off)
+    # A copy's path is quoted into the session's context, so it stays on one line.
+    if not all(single_line(str(path)) for path in copies):
+        raise Problem(f"{home / 'plugins/cache'} holds a {plugin} copy whose path spans lines")
+    return copies
+
+
+def claude_copies(home, plugin):
+    """Claude Code's registry lists each installation of a plugin, with its scope."""
+    registry = home / REGISTRY
+    if not registry.exists():
+        return []
+    text, reason = read(registry)
+    if reason:
+        raise Problem(f"{registry} cannot be read ({reason})")
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise Problem(f"{registry} is not valid JSON ({error})") from None
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    if not isinstance(plugins, dict):
+        raise Problem(f"{registry} does not list plugins")
+    off = disabled(home / "settings.json", json.loads)
+    copies = []
+    for key, entries in plugins.items():
+        if not key.startswith(f"{plugin}@") or key in off:
+            continue
+        if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+            raise Problem(f"{registry} does not list {key}'s installations")
+        for entry in entries:
+            # Project and local installations belong to one project's own settings.
+            if entry.get("scope") not in ("user", "managed"):
+                continue
+            path = entry.get("installPath")
+            if not isinstance(path, str) or not path or not single_line(path):
+                raise Problem(f"{registry} gives {key} no installPath")
+            if Path(path) not in copies:
+                copies.append(Path(path))
+    return copies
+
+
+def unmet(copy, skills):
+    """What a copy of the upstream plugin lacks of the contract's skills and phrases."""
+    problems = []
+    for name, entry in skills.items():
+        answer = entry["answer"]
+        text, reason = read(copy / "skills" / name / "SKILL.md")
+        if reason:
+            problems.append(f"skill {name} is missing ({answer})")
+            continue
+        # Upstream may rewrap a sentence, so line breaks and indentation do not count.
+        words = " ".join(text.split())
+        problems += [f'skill {name} lacks "{phrase}" ({answer})' for phrase in entry["phrases"]
+                     if " ".join(phrase.split()) not in words]
+    return problems
+
+
+def contract_notices(name, integration, plugin_root, environment, home):
+    """Notices about the integration's contract, joined by a blank line, or None."""
+    try:
+        listed = contract(integration)
+    except Problem as problem:
+        return (f"WeForge Method could not load the {name} integration's contract: "
+                f"{problem}. {REPORT}")
+    if listed is None:
+        return None
+    running = harness(plugin_root, environment, home)
+    if running is None:
+        return None
+    kind, configuration = running
+    plugin, skills = listed
+    try:
+        copies = (claude_copies if kind == "claude" else codex_copies)(configuration, plugin)
+    except Problem as problem:
+        return (f"WeForge Method could not check the {name} integration's contract: "
+                f"{problem}. {REPORT}")
+    if not copies:
+        return (f"WeForge Method found no {plugin} plugin installed in {configuration}, which "
+                f"the {name} integration's contract requires. {REPORT}")
+    notices = [f"WeForge Method found that {plugin} at {copy} does not meet the {name} "
+               f"integration's contract: {'; '.join(problems)}. {REPORT}"
+               for copy in copies for problems in [unmet(copy, skills)] if problems]
+    return "\n\n".join(notices) or None
+
+
 def directories(configuration, home):
     """The directories a workspace configuration names, by key, with ~/ resolved."""
     data = toml(configuration)
@@ -169,8 +340,10 @@ def notice(problem):
             f"{problem}. {REPORT}")
 
 
-def route(directory, methodologies, home):
-    """The header, the Workspace section and the routing, or a notice in their place."""
+def route(directory, plugin_root, home, environment):
+    """The header, the Workspace section, the routing and any notices about them, or a notice
+    in their place."""
+    methodologies = plugin_root / "methodologies"
     selection = find_selection(directory)
     if selection is None:
         return (f"WeForge Method found no {SELECTION} in {directory} or any directory above "
@@ -191,7 +364,9 @@ def route(directory, methodologies, home):
     reading = "\n".join([f"# Reading\n\nRead now: {now}",
                          *(f"When you use {skill}, first read {path}"
                            for skill, path in skills.items())])
-    return "\n\n".join(part for part in (header, section, reading, warning) if part)
+    unmet_contract = contract_notices(name, integration, plugin_root, environment, home)
+    return "\n\n".join(part for part in (header, section, reading, warning, unmet_contract)
+                       if part)
 
 
 def main():
@@ -199,8 +374,8 @@ def main():
         if tomllib is None:
             raise Problem("needs Python 3.11 or later, for tomllib")
         # The real path, so a symlink to the route still reads the plugin that holds it.
-        methodologies = Path(__file__).resolve().parents[3] / "methodologies"
-        text = route(Path.cwd(), methodologies, Path.home())
+        plugin_root = Path(__file__).resolve().parents[3]
+        text = route(Path.cwd(), plugin_root, Path.home(), os.environ)
     except Exception as error:
         text = f"WeForge Method's route failed ({error}). {REPORT}"
     # UTF-8 whatever encoding the harness gives stdout; preserve path bytes.

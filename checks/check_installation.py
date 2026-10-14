@@ -2,7 +2,7 @@
 """Run the installation check against disposable installations with stand-in harnesses.
 
 The stand-in claude and codex executables answer with canned replies in the shapes
-the real ones gave on 2026-09-30 (Claude Code 2.1.285, Codex CLI 0.159.2).
+Claude Code 2.1.299 gave on 2026-10-14 and Codex CLI 0.159.2 on 2026-09-30.
 """
 import json
 import os
@@ -33,7 +33,7 @@ CLAUDE_ENABLES = "Claude Code's managed settings enable the plugin"
 CLAUDE_PLUGIN = "Claude Code has the plugin at the checkout's commit"
 CLAUDE_SUPERPOWERS = "Claude Code has Superpowers"
 CLAUDE_NAMES = "Claude Code's own skills leave the plugin's names free"
-CLAUDE_ROUTES = "Claude Code's copy of the plugin routes the superpowers integration"
+CLAUDE_ROUTES = "The checkout routes the superpowers integration as Claude Code runs it"
 CODEX_PLUGIN = "Codex has the plugin"
 CODEX_SUPERPOWERS = "Codex has Superpowers"
 CODEX_COPY = "Codex's copy of the plugin equals the checkout's"
@@ -71,10 +71,6 @@ def make_checkout(directory):
         subprocess.run(git + arguments, check=True)
     return subprocess.run(git + ["rev-parse", "HEAD"], check=True, stdout=subprocess.PIPE,
                           text=True).stdout.strip()
-
-
-def claude_copy(base, commit):
-    return base / "home/.claude/plugins/cache/weforge-method/weforge" / commit[:12]
 
 
 def codex_copy(base):
@@ -121,8 +117,12 @@ def install(base, checkout, commit):
         "enabledPlugins": {"superpowers@superpowers-marketplace": True}})
     for skills in (".claude/skills", ".codex/skills", ".agents/skills"):
         (base / "home" / skills / "other-skill").mkdir(parents=True)
-    for copy in (claude_copy(base, commit), codex_copy(base)):
-        shutil.copytree(checkout, copy, ignore=shutil.ignore_patterns(".git"))
+    shutil.copytree(checkout, codex_copy(base),
+                    ignore=shutil.ignore_patterns(".git"))
+    # A session start creates the managed record with no installPath directory.
+    claude_install_path = (base / "home/.claude/plugins/cache/weforge-method"
+                           / "weforge" / commit[:12])
+    assert not claude_install_path.exists()
     for copy in (claude_superpowers(base), codex_superpowers(base)):
         superpowers(copy, checkout)
     write_json(base / "home/.claude/plugins/installed_plugins.json", {"version": 2, "plugins": {
@@ -140,7 +140,7 @@ def install(base, checkout, commit):
         {"id": "superpowers@superpowers-marketplace", "version": "7.0.0", "scope": "user",
          "enabled": True, "installPath": str(claude_superpowers(base))},
         {"id": "weforge@weforge-method", "version": commit[:12], "scope": "managed",
-         "enabled": True, "installPath": str(claude_copy(base, commit))}])
+         "enabled": True, "installPath": str(claude_install_path)}])
     write_json(base / "bin/codex-plugins.json", {"installed": [
         {"pluginId": "superpowers@superpowers-dev", "name": "superpowers",
          "marketplaceName": "superpowers-dev", "version": "7.0.0", "installed": True,
@@ -211,14 +211,24 @@ def defects(checkout, commit):
          lambda base: rewrite(base / "bin/claude-plugins.json",
                               lambda r: record("weforge@")(r).update(enabled=False)),
          {CLAUDE_PLUGIN: "weforge@weforge-method is not enabled"}),
-        ("a Claude Code copy missing a routed file",
-         lambda base: (claude_copy(base, commit) / "methodologies/superpowers/working.md").unlink(),
-         {CLAUDE_ROUTES: ROUTED}),
-        ("a Claude Code copy whose route writes to stderr",
-         lambda base: (claude_copy(base, commit) / "loader/skills/method/route").write_text(
-             (claude_copy(base, commit) / "loader/skills/method/route").read_text()
-             + "\nimport sys; sys.stderr.write('warning\\n')\n"),
-         {CLAUDE_ROUTES: "wrote to stderr"}),
+        ("a user-scope Claude Code record beside the managed one",
+         lambda base: rewrite(base / "bin/claude-plugins.json",
+                              lambda r: r.append(record("weforge@")(r) | {"scope": "user"})),
+         {CLAUDE_PLUGIN: "also installed at user scope"}),
+        ("a stale managed Claude Code record beside a current user-scope one",
+         lambda base: rewrite(base / "bin/claude-plugins.json", lambda r: r.append(
+             record("weforge@")(r) | {"scope": "user"}) or record("weforge@")(r).update(
+             version="0123456789ab")),
+         {CLAUDE_PLUGIN: f"is installed at 0123456789ab, and the checkout is at {commit[:12]}; "
+                         "weforge@weforge-method is also installed at user scope"}),
+        ("two managed Claude Code records",
+         lambda base: rewrite(base / "bin/claude-plugins.json",
+                              lambda r: r.append(dict(record("weforge@")(r)))),
+         {CLAUDE_PLUGIN: "has 2 managed installation records"}),
+        ("the Claude Code plugin at user scope only",
+         lambda base: rewrite(base / "bin/claude-plugins.json",
+                              lambda r: record("weforge@")(r).update(scope="user")),
+         {CLAUDE_PLUGIN: "installed at user scope, not managed"}),
         ("Superpowers absent from Claude Code's user scope",
          lambda base: rewrite(base / "bin/claude-plugins.json",
                               lambda r: r.remove(record("superpowers@")(r))),
@@ -226,8 +236,8 @@ def defects(checkout, commit):
         ("Superpowers in Claude Code missing a contract phrase",
          lambda base: lose_phrase(claude_superpowers(base)),
          {CLAUDE_ROUTES: UNMET}),
-        # Claude Code runs the plugin in place from the checkout, where only its environment
-        # names the harness; its cache copy alone would read this registry-less home as Codex's.
+        # With CLAUDECODE=1, the route run from the checkout reads Claude Code's
+        # plugin registry to find Superpowers, so an absent registry must fail.
         ("Claude Code without a plugin registry",
          lambda base: (base / "home/.claude/plugins/installed_plugins.json").unlink(),
          {CLAUDE_ROUTES: "found no superpowers plugin installed"}),
@@ -257,6 +267,11 @@ def defects(checkout, commit):
          lambda base: drop_line(codex_copy(base) / "methodologies/superpowers/routes.toml",
                                 '"weforge:ship"'),
          {CODEX_COPY: "differs from the checkout in methodologies", CODEX_ROUTES: ROUTED}),
+        ("a Codex copy whose route writes to stderr",
+         lambda base: (codex_copy(base) / "loader/skills/method/route").write_text(
+             (codex_copy(base) / "loader/skills/method/route").read_text()
+             + "\nimport sys; sys.stderr.write('warning\\n')\n"),
+         {CODEX_COPY: "differs from the checkout in loader", CODEX_ROUTES: "wrote to stderr"}),
         ("the Codex plugin missing",
          lambda base: rewrite(base / "bin/codex-plugins.json", lambda payload: payload[
              "installed"].remove(codex_record(payload, "weforge"))),

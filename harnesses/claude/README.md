@@ -59,29 +59,8 @@ update of its default branch, first leaves with ExitWorktree and `keep`.
 An environment keeps a Git checkout of this repository at one absolute path,
 `<checkout>` below; `~/.local/share/weforge/method` is the conventional one. The
 checkout is a marketplace, `weforge-method`, that offers one plugin, `weforge`,
-with this repository's skills. Install it once:
-
-```sh
-claude plugin marketplace add <checkout>
-claude plugin install weforge@weforge-method
-```
-
-After the checkout moves to another commit:
-
-```sh
-claude plugin marketplace update weforge-method
-claude plugin update weforge@weforge-method
-```
-
-`claude plugin list --json` then reports `weforge@weforge-method` at the first
-12 characters of the checkout's commit. The skills are invoked under the
-plugin's name, as `/weforge:ship`.
-
-Observed on 2026-09-30 with Claude Code 2.1.285: a session reads the plugin's
-skills from the checkout itself, not from the copy the install caches. A new
-session therefore has the checkout's skills as soon as the checkout moves, and
-the update commands bring the installation record to the same commit. Running
-sessions keep the skills they loaded.
+with this repository's skills. The skills are invoked under the plugin's name,
+as `/weforge:ship`.
 
 The environment declares the marketplace and enables the plugin in Claude
 Code's managed settings, the root-owned files under `/etc/claude-code` that
@@ -99,13 +78,60 @@ Claude Code treats as policy, in a file of its own,
 
 `<checkout>` is the checkout's absolute path as Claude Code sees it. Claude Code
 merges the file with its other managed settings, so the entries share no file
-with settings that Claude Code or other tools rewrite. The plugin commands do
-not read the declaration (observed with Claude Code 2.1.285), which is why the
-commands above add the marketplace themselves.
+with settings that Claude Code or other tools rewrite.
+
+Claude Code installs the plugin from that declaration itself, at session start:
+one session start records the marketplace, and the next adds a managed-scope
+record for the plugin to `plugins/installed_plugins.json` under the
+configuration directory (observed on 2026-10-14 with Claude Code 2.1.299; a
+`claude -p` run that stops at the login prompt counts as a session start). No
+plugin command installs at the managed scope: `claude plugin install` and
+`claude plugin uninstall` accept only `user`, `project` and `local`, and
+`claude plugin update --scope managed` fails until the record exists.
+`claude plugin list --json` then reports one entry for `weforge@weforge-method`,
+with `"scope": "managed"` and the first 12 characters of the checkout's commit
+as `version`.
+
+After the checkout moves to another commit:
+
+```sh
+claude plugin update weforge@weforge-method --scope managed
+```
+
+The command moves the managed record to the checkout's commit, reports both
+versions, and exits 0 when the record is already current. It needs no
+`claude plugin marketplace add` or `marketplace update` before it. Without
+`--scope`, `update` serves a user-scope record when one exists and leaves the
+managed record where it was.
+
+A session reads the plugin's skills from the checkout itself, which
+`claude plugin list --json` reports as `readFromFolder`, and never from the
+copy under `installPath`, which a record a session start created does not even
+have on disk. A new session therefore has the checkout's skills as soon as the
+checkout moves, and the update brings the installation record to the same
+commit. Running sessions keep the skills they loaded.
+
+`claude plugin install weforge@weforge-method` adds a user-scope record beside
+the managed one. The record diverts the unscoped `update`, and the next session
+start drops it while the managed record keeps its version, so a checkout move
+followed by the unscoped update leaves the managed record stale. Remove such a
+record with:
+
+```sh
+claude plugin uninstall weforge@weforge-method --scope user
+```
+
+It leaves the managed record and its directory in place, and exits 1 when there
+is no user-scope record.
+
+A lone user-scope record, as `claude plugin install` leaves in an environment
+whose managed settings arrived later, becomes the managed record at the next
+session start.
 
 `python3 checks/installation.py`, run from the checkout after every install and
 update, reads the managed settings and `claude plugin list --json`. It reports a
-marketplace declared elsewhere, a plugin that is not enabled, missing or at
-another commit, an installed copy whose route does not print an integration's
+marketplace declared elsewhere, a plugin that is not enabled, missing, at
+another commit or recorded at a scope other than managed, a checkout whose
+route, run as Claude Code runs it in place, does not print an integration's
 routing, and a skill in `~/.claude/skills` that shares a name with one of the
 plugin's.

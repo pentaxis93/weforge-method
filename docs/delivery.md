@@ -18,10 +18,11 @@ harnesses' plugins are updated from it and the
 `p93-orca host refresh`, which a user timer also runs hourly, moves the checkout
 and runs each harness's update commands, so a merge reaches the controller
 within the hour on its own. Delivery runs the refresh at once and verifies the
-result. Sessions read the skills, the integrations' files and the capability
-catalog from the installed plugin, so they change when the plugins are updated;
-the managed file changes only with the controller image. The controller keeps
-running throughout.
+result. Claude Code sessions read the skills, the integrations' files and the
+capability catalog from the checkout, so fresh sessions read them when the
+checkout moves. Codex sessions read its installed copy, which
+`codex plugin add weforge@weforge-method` replaces. The managed file changes
+only with the controller image. The controller keeps running throughout.
 
 ## Prerequisite
 
@@ -81,21 +82,23 @@ commands run in its host checkout, `/var/home/core/src/pentaxis93-babbie-ops`.
        python3 "$checkout/checks/installation.py"
 
    Every line begins `ok:` and the command exits 0. A `FAIL:` line names what is
-   wrong. A plugin behind the checkout, or an installed copy that does not
-   route an integration, is brought up to date with its harness's update
-   commands ([Claude Code](../harnesses/claude/README.md#install),
-   [Codex](../harnesses/codex/README.md#install)). A managed declaration that is
-   missing or points elsewhere, or a skill that shares a name with one of the
-   plugin's, is Babbie's to correct: request it through a Radicle issue in
-   Babbie Ops, `rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd`, as the
+   wrong. A plugin behind the checkout is brought up to date with its harness's
+   update command ([Claude Code](../harnesses/claude/README.md#install),
+   [Codex](../harnesses/codex/README.md#install)), and a user-scope Claude Code
+   record beside the managed one is removed as the Claude Code package
+   describes. A managed declaration that is missing or points elsewhere, or a
+   skill that shares a name with one of the plugin's, is Babbie's to correct:
+   request it through a Radicle issue in Babbie Ops,
+   `rad:z3JziWtUUNHnQpkWwN7dzXu8aeofd`, as the
    [weforge:radicle](../weforge/skills/radicle/SKILL.md) skill describes.
 5. Start fresh Claude Code and Codex sessions in a project connected to the
    integration, since running sessions keep the skills they loaded. In each,
    give a request and confirm that the session uses `weforge:method`, and that
    the route's output names the project's `.weforge/method.toml` and the
-   integration's directory in the installed plugin, and, when `workspace.toml`
-   names a directory, holds the Workspace section with its paths. Then confirm
-   that the plugin's skills are listed under `weforge:`, and run the
+   integration's directory in the checkout for Claude Code and in the installed
+   copy for Codex, and, when `workspace.toml` names a directory, holds the
+   Workspace section with its paths. Then confirm that the plugin's skills are
+   listed under `weforge:`, and run the
    integration's
    [qualification scenarios](../methodologies/superpowers/README.md#qualification-scenarios),
    starting with **Pointer followed**.

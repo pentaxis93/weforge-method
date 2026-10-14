@@ -50,10 +50,13 @@ WeForge Method installs from a Git checkout of this repository, kept at one
 absolute path that both harnesses can read; `~/.local/share/weforge/method` is
 the conventional one. The checkout is the marketplace `weforge-method`, which
 offers one plugin, `weforge`, holding the skills above and each integration's
-routing, files and capability catalog. Each harness installs and updates the
-plugin with its own plugin commands, and Claude Code's managed settings, the
+routing, files and capability catalog. Claude Code's managed settings, the
 root-owned files under `/etc/claude-code` that it treats as policy, declare the
-marketplace and enable the plugin.
+marketplace and enable the plugin. Claude Code installs it at session start
+from that declaration;
+`claude plugin update weforge@weforge-method --scope managed` brings its record
+to the checkout's commit. Codex installs and updates it with its plugin
+commands.
 
 The [Claude](harnesses/claude/README.md#install) and
 [Codex](harnesses/codex/README.md#install) harness packages give the commands
@@ -61,8 +64,9 @@ and the managed file. After every install and update,
 `python3 checks/installation.py`, run from the checkout, confirms that both
 harnesses have the plugin installed from the checkout (Claude Code at its
 revision, Codex with skills and integration files that match the checkout's),
-that the route in each installed copy prints each integration's routing, and
-that no skill in the user skill directories shares a name with the plugin's.
+that the route prints each integration's routing from the checkout for Claude
+Code and from the installed copy for Codex, and that no skill in the user skill
+directories shares a name with the plugin's.
 The qualification scenario
 [Pointer followed](methodologies/superpowers/README.md#qualification-scenarios)
 shows a live session following the pointer.

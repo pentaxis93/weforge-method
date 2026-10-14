@@ -4,12 +4,12 @@
 Run it from the checkout the environment installed from, after every install
 and update. It confirms that Claude Code's managed settings declare the
 checkout as the marketplace and enable the weforge plugin, that Claude Code has
-the plugin at the checkout's revision and Codex has one whose skills and
-integration files match the checkout's, that Superpowers is installed in both
-harnesses, that the route in each harness's copy, and in the checkout as Claude
-Code runs it in place, prints each integration's routing and finds the
-integration's contract met, and that no skill in the user skill directories
-shares a name with the plugin's.
+the plugin at the checkout's revision at managed scope and no other, and Codex
+has one whose skills and integration files match the checkout's, that Superpowers
+is installed in both harnesses, that the route in Codex's copy and in the checkout
+as Claude Code runs it in place prints each integration's routing and finds the
+integration's contract met, and that no skill in the user skill directories shares
+a name with the plugin's.
 It makes no model call, prints one line for each thing it checked and exits
 non-zero when any of them fails.
 """
@@ -183,12 +183,27 @@ def claude_has_plugin(arguments):
                if record.get("id") == PLUGIN]
     if not records:
         raise Problem(f"{PLUGIN} is not installed")
-    if not any(record.get("enabled") is True for record in records):
-        raise Problem(f"{PLUGIN} is not enabled")
-    versions = sorted({str(record.get("version")) for record in records})
-    if versions != [commit[:12]]:
-        raise Problem(f"{PLUGIN} is installed at {', '.join(versions)}, and the checkout is at "
-                      f"{commit[:12]}")
+    managed = [record for record in records if record.get("scope") == "managed"]
+    other = [record for record in records if record.get("scope") != "managed"]
+    if not managed:
+        raise Problem(f"{PLUGIN} is installed at {other[0].get('scope')} scope, not managed")
+    if len(managed) != 1:
+        raise Problem(f"{PLUGIN} has {len(managed)} managed installation records; expected one")
+    record = managed[0]
+    problems = []
+    if record.get("enabled") is not True:
+        problems.append(f"{PLUGIN} is not enabled")
+    version = str(record.get("version"))
+    if version != commit[:12]:
+        problems.append(f"{PLUGIN} is installed at {version}, and the checkout is at "
+                        f"{commit[:12]}")
+    # A record beside the managed one diverts an unscoped update, so it often comes
+    # with a stale managed record; name both, since each has its own command.
+    for scope in sorted({str(entry.get("scope")) for entry in other}):
+        problems.append(f"{PLUGIN} is also installed at {scope} scope; remove it with "
+                        f"claude plugin uninstall {PLUGIN} --scope {scope}")
+    if problems:
+        raise Problem("; ".join(problems))
 
 
 def claude_has_superpowers(arguments):
@@ -203,11 +218,6 @@ def claude_routes(methodology, arguments):
                if record.get("id") == PLUGIN]
     if not records:
         raise Problem(f"{PLUGIN} is not installed")
-    paths = {record.get("installPath") for record in records}
-    if not all(isinstance(path, str) for path in paths):
-        raise Problem(f"claude plugin list --json gives {PLUGIN} no installPath")
-    for path in sorted(paths):
-        routes(methodology, Path(path))
     # Claude Code runs the plugin in place from the checkout its marketplace declares.
     routes(methodology, CHECKOUT,
            {"CLAUDECODE": "1", "CLAUDE_CONFIG_DIR": str(arguments.claude_home)})
@@ -305,7 +315,7 @@ def main():
         ("Claude Code has the plugin at the checkout's commit", claude_has_plugin),
         ("Claude Code has Superpowers", claude_has_superpowers),
         ("Claude Code's own skills leave the plugin's names free", claude_skill_names),
-    ] + [(f"Claude Code's copy of the plugin routes the {name} integration",
+    ] + [(f"The checkout routes the {name} integration as Claude Code runs it",
           functools.partial(claude_routes, name)) for name in methodologies]
     codex = [
         ("Codex has the plugin", codex_has_plugin),

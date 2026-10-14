@@ -21,9 +21,12 @@ delivery.
 ## Current capabilities
 
 - The Superpowers integration: files, each read by a session of a connected
-  project at the moment it governs, that let Superpowers run from
-  brainstorming to an open patch in WeForge projects, each stage after
-  brainstorming in a fresh session supervised by the caller's session.
+  project at the moment it applies, that answer the questions Superpowers
+  leaves open, so that Superpowers runs as published from brainstorming to an
+  open patch in WeForge projects.
+- The Superpowers integration's contract: the Superpowers instructions its
+  answers depend on, which the route checks against each harness's installed
+  Superpowers in every session, reporting an update that drops one.
 - The workspace configuration: an environment names its scratch and worktrees
   directories once, and every session of a connected project is told them, so
   worktrees and temporary files land where the environment wants them.
@@ -35,9 +38,7 @@ delivery.
   skills by path.
 - Documentation conventions: the documentation skill says where each document
   goes, how a project keeps it current and when `docs/` grows into a tree sorted
-  by the reader's need. Ship's reshape removes a methodology's working files,
-  such as Superpowers' specs and plans, from each patch before it merges and
-  keeps them retrievable from the patch's earlier revision.
+  by the reader's need.
 - The Superpowers integration's capability catalog, binding Superpowers' cheap,
   standard and most capable models to harnesses and models.
 - A place for a reference library in design work: a session that has a

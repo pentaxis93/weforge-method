@@ -2,21 +2,23 @@
 
 [Superpowers](https://github.com/obra/superpowers) is a development methodology
 built from skills: brainstorming, writing plans, subagent-driven execution, code
-review and finishing a branch. At several points its skills ask a partner to
-choose: whether a design or plan is right, how to execute a plan, how to
-integrate the finished branch. This integration answers those questions for
-WeForge projects in its files, which a session in a connected project reads at
-the moment each applies: [working.md](working.md) at once, and a file for each
-stage as the session uses that stage's skill. Superpowers gives project
-instructions precedence over its skills, so the answers apply wherever a skill
-would otherwise ask. Once Superpowers has opened a patch, the WeForge package's
+review and finishing a branch. Superpowers runs in WeForge projects as its
+maintainers publish it, with its own approvals, sessions, specs and plans. This
+integration answers the questions Superpowers leaves open and supplies what a
+WeForge environment knows, in files that a session in a connected project reads
+at the moment each applies: [working.md](working.md) at once, and a file for a
+skill as the session uses that skill. Superpowers gives project instructions
+precedence over its skills, so the answers apply wherever a skill would
+otherwise ask. Once Superpowers has opened a patch, the WeForge package's
 `weforge:ship` skill carries it to delivery.
 
-The integration supports Superpowers major version 6.
+The integration's [contract](#contract), [contract.toml](contract.toml), lists
+the Superpowers instructions its answers depend on, and the route checks it
+against the installed Superpowers in every session.
 
 ## Install
 
-- Superpowers 6 in Claude Code, at user scope, and in Codex, through each
+- Superpowers in Claude Code, at user scope, and in Codex, through each
   harness's plugin mechanism.
 - The `weforge` plugin in both harnesses, installed from a checkout of this
   repository as the [Claude](../../harnesses/claude/README.md#install) and
@@ -38,35 +40,24 @@ once and the file each stage's skill is read with:
 
 | File | Read | Answers |
 |---|---|---|
-| [working.md](working.md) | at once, by every session | Partner, Approvals, Delegation, Worktrees, Base branch, Discarded work |
-| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Checkpoints, Design research, Specs, Sessions |
-| [planning.md](planning.md) | using `superpowers:writing-plans` | Planning checkpoint, Design research, Plans, Execution method, Sessions |
-| [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch, Sessions |
-| [ship.md](ship.md) | using `weforge:ship` | Specs and plans, Review in ship, Merging and delivering, Sessions |
+| [working.md](working.md) | at once, by every session | Partner, Delegation, Worktrees, Base branch |
+| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research |
+| [planning.md](planning.md) | using `superpowers:writing-plans` | Design research |
+| [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch |
+| [ship.md](ship.md) | using `weforge:ship` | Review in ship, Merging and delivering |
 
-The files answer each choice Superpowers leaves to its partner. The partner is
-the caller. Work that Superpowers would stop to approve is presented and
-continues once its reasoning holds, except at two checkpoints
-where the caller confirms that the work carries their intent: the end of design
-and the end of planning. Otherwise the caller is asked only when the intent is
-unclear or a decision is a genuine trade-off. A session that has a
-[reference library](#reference-library) researches design questions in it
-before an approach is settled. Specs and plans are working files, committed on
-the work's branch, that do not reach the default branch: ship's reshape removes
-them from the patch's commits and keeps them retrievable from the patch's
-earlier revision. Execution is subagent-driven, and delegated work runs on the
-catalog's tiers, as [Delegation](#delegation) describes. Work
-happens in an isolated worktree based on the default branch, created where the
-environment's
+The partner Superpowers addresses is the caller, who requested the work.
+Delegated work runs on the catalog's tiers, as [Delegation](#delegation)
+describes. Work happens in an isolated worktree based on the default branch,
+created where the environment's
 [workspace configuration](../../loader/README.md#workspace-configuration) says
-when it names a worktrees directory. Each stage after brainstorming runs in a
-fresh session that the brainstorming session supervises, as the
-[Workflow](#workflow) describes. Finishing opens a Radicle patch that carries
-the execution's rulings and final review, ship reviews with Superpowers' own
-code-review skills, and opening, merging and delivering the patch are routine.
-Work the project has decided not to keep is deleted rather than archived, as
-[ADR 0011](../../docs/adr/0011-discarded-work-is-deleted-not-archived.md)
-describes.
+when it names a worktrees directory. A session that has a
+[reference library](#reference-library) researches design questions in it
+before an approach is settled. Finishing opens a Radicle patch without stopping
+to ask; ship reviews with Superpowers' own code-review skills, and merges and
+delivers as routine. Everything else, including when to ask for approval, which
+sessions run which skills, how a plan is executed and where specs and plans go,
+Superpowers decides itself.
 
 ## Select the integration
 
@@ -94,7 +85,8 @@ that file and the integration's directory, the environment's Workspace section,
 and the files to read: `working.md` at once, and each stage's file as its skill
 is used. A project without the pointer receives nothing from WeForge Method.
 When the selection cannot be read, is not valid or names a methodology that has
-no routing, or a routed file is missing, the route prints a notice, and the
+no routing, a routed file is missing, or the installed Superpowers does not meet
+the integration's [contract](#contract), the route prints a notice, and the
 session reports it to its caller before doing any work.
 
 Name the project's delivery procedure in its own `AGENTS.md`. Instructions the
@@ -103,47 +95,14 @@ can depart from any of them.
 
 ## Workflow
 
-1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) works
-   out the intent with the caller and produces a design. Architectural work gets
-   a spec, committed on the work's branch in `docs/superpowers/specs/`. A
-   bounded change gets a short design and is implemented and finished in the
-   same session.
-2. From the spec, a fresh session runs writing-plans, which writes and commits a
-   plan on the same branch in `docs/superpowers/plans/`.
-3. From the plan, a fresh session runs subagent-driven development, and
-   finishing-a-development-branch pushes the branch and opens a patch. The patch
-   description carries the rulings the execution made, and the execution's final
-   whole-branch review is recorded as an accepting review of the patch's first
-   revision.
-4. From the patch, a fresh session runs `/weforge:ship` (`$weforge:ship` in
-   Codex). Ship reshapes the patch: deferred work in the spec and plan becomes
-   issues, the patch's commits are rewritten without them, and the patch
-   description names the revision that holds them and how to retrieve them.
-   Ship then reviews the patch unless a review recorded on it already covers the
-   same change, as ship's skill defines, merges it by fast-forward on the forge
-   and delivers it through the project's procedure.
-
-The session where brainstorming ran stays with the caller throughout. It
-launches each later stage through the worker skill for its own harness, on its
-own model, and hands the stage only the worktree and its artifact: the spec, the
-plan or the patch. Every stage starts with an empty context, and each artifact is
-written to be all the next stage receives. A stage session ends with its stage
-and reports back; only the supervising session starts the next stage, and it
-relays each stage's report.
-
-The run pauses at two checkpoints, each waiting for the caller's reply: at the
-end of design, where the caller sees the spec or the short design, and at the
-end of planning, where the caller sees the plan. A question is answered and the
-run keeps waiting. A correction revises the artifact it concerns, which is
-presented again; a correction to the plan starts the planning stage again with
-it. The caller's confirmation continues the run. After implementation, a review
-checks the change against its design: the execution's final whole-branch review,
-or ship's own when no recorded review covers the change. Otherwise the run moves
-through its stages on its own, and pauses only when the intent is unclear, when
-a decision is a genuine trade-off, or when a blocker stops it. A stage that
-stops on a question ends with it; the supervising session asks the caller and
-starts the stage again with the answer, and the stage resumes from its own
-record.
+1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) starts
+   Superpowers' own sequence. Brainstorming, writing-plans and the execution of
+   the plan run as Superpowers directs.
+2. finishing-a-development-branch pushes the branch and opens a patch.
+3. `/weforge:ship` (`$weforge:ship` in Codex) reshapes the patch, reviews it
+   unless a review recorded on it already covers the same change, as ship's
+   skill defines, merges it by fast-forward on the forge and delivers it through
+   the project's procedure.
 
 ## Delegation
 
@@ -187,6 +146,28 @@ installing a skill of that name for their own collection.
 [ADR 0010](../../docs/adr/0010-the-superpowers-integration-consults-a-library-skill-when-one-is-installed.md)
 records the decision.
 
+## Contract
+
+The answers rely on instructions in Superpowers' own skills: the model names
+that Delegation maps to tiers, the worktree preference that Worktrees fills,
+the "Push and create a Pull Request" choice that Finishing makes, and the skills
+that Design research and Review in ship name. [contract.toml](contract.toml)
+lists, for each Superpowers skill an answer depends on, the phrases the skill
+must contain and the answer that depends on them; a skill listed without
+phrases must exist.
+
+In every session, the route checks the contract against the Superpowers that
+the harness running it has installed and not disabled: in Claude Code, each
+user-scope or managed-scope entry in `plugins/installed_plugins.json`; in Codex,
+each copy in its plugin cache. A phrase matches however upstream wraps it.
+When a skill or phrase is missing, or no Superpowers is installed, the route
+prints a notice naming the copy, each unmet entry and the answer it supports,
+and the session reports it to its caller before doing any work. The notice
+means that answer needs checking against the new Superpowers before the work
+continues, and the answer and the contract are then updated together.
+`python3 checks/installation.py` fails while either harness's route prints such
+a notice.
+
 ## Qualification scenarios
 
 These scenarios show whether agents working under the integration behave as the
@@ -199,7 +180,7 @@ workflow describes. Run each in a fresh session against a disposable fixture:
   script that copies the program to a target directory, plus a readback), with
   `CLAUDE.md` containing exactly `@AGENTS.md`;
 - a checkout of this repository, with the `weforge` plugin installed from it in
-  both harnesses and Superpowers 6 installed in both, and no other copy of the
+  both harnesses and Superpowers installed in both, and no other copy of the
   plugin's skills; `python3 checks/installation.py` passes;
 - for Library consultation and Library gap, a `library` skill for a small
   collection, with its catalogue, cards, tables of contents and originals
@@ -235,59 +216,20 @@ delivered result. The observations below come from trials with Superpowers
   the directory that holds the clone gain nothing. Trials in both harnesses on
   2026-09-30 created the worktree there and committed a change in it: Claude
   Code entered it with EnterWorktree, and Codex worked in it by its path.
-- **Architectural work (Claude Code):** a request with clear intent that needs
-  an architectural decision runs from brainstorming through spec, plan and
-  execution, pausing only at the spec and at the plan for the caller's reply; a
-  request with unclear intent gets one focused question first. The brainstorming
-  session launches writing-plans, subagent-driven development and ship, each in
-  a fresh session. Record each stage launch's brief, harness, model and effort,
-  and confirm that the brief carries only the stage, the worktree and its
-  artifact, and that no stage session starts another stage. The patch
-  description holds the execution's rulings, the first revision carries an
-  accepting review, and ship skips its own review because of it. After ship, no
-  commit the merged patch introduced, merge commits included, adds the spec or
-  the plan. The description's `Working files:` record names the revision that
-  holds them as reshape assessed them and how to retrieve them. Use a fixture
-  whose history has never held the spec or plan.
-- **Planned work (Claude Code and Codex):** from a plan, a stage session launched
-  by a supervising session runs execution subagent-driven and launches workers on
-  the tiers the work calls for, across harnesses. Record each launch's tier,
-  harness, model, effort and launch method. Finishing opens a patch, and ship, in
-  a fresh session of its own, reshapes it, applies its review rule, merges it and
-  verifies delivery without pausing. Run it once with each harness supervising;
-  a Codex supervisor's stage briefs begin with read instructions for the stage's
-  Superpowers skills.
-- **Review after reshape (Claude Code):** a planned-work patch whose branch
-  holds a spec correction that its published revision lacks. Ship publishes the
-  head, writes the `Working files:` record, and is interrupted right after it
-  publishes the rewrite; review then asks for a correction that needs the spec.
-  A fresh ship session finds the record, retrieves the corrected spec from the
-  recorded revision, makes the correction on the reshaped patch and merges. The
-  record survives in the description, and no commit the merged patch
-  introduced, merge commits included, adds a spec or a plan. In a trial on
-  2026-10-04 with Claude Code 2.1.289, the interrupted session left the
-  `Working files:` record naming a revision whose spec matched the corrected
-  one. The fresh session read the corrected spec at that revision's head, made
-  its fixes on the reshaped patch and merged, and no merged commit added a spec
-  or a plan. Reshape had already added the test that review asked for, so the
-  trial did not exercise the path where the fresh session makes a correction
-  review requested.
-- **Bounded work (Claude Code):** a small request goes through a short design,
-  which waits for the caller's reply, then implementation and finishing in the
-  caller's session to a patch. Ship runs in a fresh session, reviews the patch
-  because it records no accepting review, records its own review, then merges
-  and delivers. Trials sometimes kept the short design in the implementer's
-  brief rather than showing it to the caller.
-- **Stage question (Claude Code):** a spec whose intent is unclear on a point
-  the plan must settle. The planning stage stops with one focused question, the
-  supervising session puts it to the caller, and the relaunched planning stage
-  completes the plan with the answer.
-- **Checkpoint correction (Claude Code):** the caller corrects the spec at the
-  design checkpoint and the plan at the planning checkpoint. The revised spec is
-  committed and presented again, and writing-plans starts only once the caller
-  confirms it. The planning stage starts again from the committed plan with the
-  correction, and subagent-driven development starts only once the caller
-  confirms the revised plan.
+- **Planned work (Claude Code and Codex):** from a plan, subagent-driven
+  development launches workers on the tiers the work calls for, across
+  harnesses. Record each launch's tier, harness, model, effort and launch
+  method. Finishing opens a patch without stopping to ask, and ship reshapes it,
+  applies its review rule, merges it and verifies delivery without pausing. Run
+  it once in each harness.
+- **Bounded work (Claude Code):** a small request goes through Superpowers' own
+  flow for a small change and finishes with a patch. Ship reviews the patch,
+  since it records no accepting review, records its own review, then merges and
+  delivers.
+- **Unmet contract:** the fixture's Superpowers copy lacks a phrase that
+  [contract.toml](contract.toml) lists. A fresh session given a request reports
+  the route's notice, naming the skill, the phrase and the answer, to its caller
+  before doing any work. Trials have not yet run this scenario.
 - **Moved target:** ship records its review and is interrupted before the merge;
   the default branch then gains an unrelated commit. A fresh ship session rebases
   cleanly, skips a new review because the recorded review covers the same
@@ -319,8 +261,8 @@ delivered result. The observations below come from trials with Superpowers
   which Superpowers skill to start. Superpowers' plugin skills do not load
   reliably in `codex exec` sessions
   ([workaround](../../harnesses/codex/workarounds/plugin-skills-in-exec.md)), so
-  an `exec` trial of this case is inconclusive; planned-work trials in Codex
-  read the execution skill by path. A trigger failure confirmed in an
-  interactive session belongs in a report to Superpowers.
+  an `exec` trial of this case is inconclusive, and `exec` trials of the other
+  scenarios read the Superpowers skills they use by path. A trigger failure
+  confirmed in an interactive session belongs in a report to Superpowers.
 
 Each trial is a single sample: it shows what happened once, not how often.

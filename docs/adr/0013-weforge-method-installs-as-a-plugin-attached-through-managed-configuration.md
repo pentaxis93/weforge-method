@@ -19,10 +19,11 @@ An incomplete installation fails quietly: a session without the plugin, or with
 a stale copy of it, finds no skill or reads the wrong files, and nothing reports
 it, so the installation needs a check that an environment runs. Codex's plugin
 manifest has no field for depending on another plugin, so the plugin declares
-no dependency on Superpowers and the check verifies the supported major version
-instead. *Building Microservices* (second edition, "DRY and the Perils of Code
-Reuse") asks that consumers stay in charge of when they upgrade, which versioned
-releases provide ([ADR 0002](0002-release-with-semantic-versioning.md)).
+no dependency on Superpowers, and the route and the check verify the
+integration's contract instead. *Building Microservices* (second edition, "DRY
+and the Perils of Code Reuse") asks that consumers stay in charge of when they
+upgrade, which versioned releases provide
+([ADR 0002](0002-release-with-semantic-versioning.md)).
 
 Two other arrangements were considered.
 
@@ -59,8 +60,8 @@ verifies the installation without a model call: the managed declaration, the
 plugin installed from the checkout in both harnesses (Claude Code at its
 revision, Codex with skills and integration files that match the checkout's),
 the route in each installed copy printing each integration's routing, the
-Superpowers major version the integration supports, and no skill in the user
-skill directories that shares a name with the plugin's.
+integration's contract met by each harness's Superpowers, and no skill in the
+user skill directories that shares a name with the plugin's.
 
 A project selects its methodology in `.weforge/method.toml`, which names no
 harness.

@@ -19,9 +19,7 @@ connects to WeForge Method with a pointer in its `AGENTS.md` to the
 files to read, and when. Work then runs in two stages:
 
 1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) starts
-   Superpowers' own sequence: design, spec, plan and subagent-driven execution,
-   or a short design and direct implementation for a small change. It ends by
-   opening a patch.
+   Superpowers' own sequence, which ends by opening a patch.
 2. `/weforge:ship` (`$weforge:ship`) carries the patch the rest of the way: it
    tidies the patch's history, has the change reviewed where needed, merges it
    on the forge and delivers it.

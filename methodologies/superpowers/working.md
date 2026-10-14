@@ -1,17 +1,10 @@
 # Working with Superpowers
 
-This project develops with Superpowers (major version 6) through WeForge
-Method's Superpowers integration. These answers to Superpowers' choices hold
-for every session in the project, including a subagent working inside someone
-else's run:
+This project develops with Superpowers through WeForge Method's Superpowers
+integration. These answers to Superpowers' choices hold for every session in
+the project, including a subagent working inside someone else's run:
 
 - Partner: Superpowers' partner is the caller, who requested the work.
-- Approvals: where Superpowers waits for approval of a design, spec, plan or
-  other step, present the work and continue once its reasoning holds, except
-  at the two checkpoints set out in the files the route has you read for
-  brainstorming and writing-plans. Ask the caller when the intent is unclear or
-  a decision is a genuine trade-off, and then set out the decision, each option
-  with its trade-offs, and the recommendation with its reason.
 - Delegation: where Superpowers calls for a cheap, standard or most capable
   model, use the tier of that name in the capability catalog, agent-types.toml
   in the integration's directory, which the header the route prints names:
@@ -31,12 +24,3 @@ else's run:
   by its path. Do not create the worktree with a harness tool that places it
   inside the clone.
 - Base branch: the repository's default branch.
-- Discarded work: what the project has decided not to keep is deleted, not
-  archived or parked. That covers a branch or worktree whose work is merged or
-  abandoned, a patch that will not be merged, a methodology's ignored working
-  files, and backups and copies made along the way. Keep such a thing only
-  while something named still depends on it, record what depends on it on the
-  thing itself, and delete it when that ends. Delete without asking: the
-  decision was made when the work was discarded. When it is unclear whether
-  something was discarded, such as a worktree another session may still be
-  using, leave it and report it.

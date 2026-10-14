@@ -4,6 +4,5 @@ now = "working.md"
 [skills]
 "superpowers:brainstorming" = "brainstorming.md"
 "superpowers:writing-plans" = "planning.md"
-"superpowers:subagent-driven-development" = "execution.md"
 "superpowers:finishing-a-development-branch" = "finishing.md"
 "weforge:ship" = "ship.md"

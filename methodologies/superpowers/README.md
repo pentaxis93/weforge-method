@@ -41,7 +41,6 @@ once and the file each stage's skill is read with:
 | [working.md](working.md) | at once, by every session | Partner, Approvals, Delegation, Worktrees, Base branch, Discarded work |
 | [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Checkpoints, Design research, Specs, Sessions |
 | [planning.md](planning.md) | using `superpowers:writing-plans` | Planning checkpoint, Design research, Plans, Execution method, Sessions |
-| [execution.md](execution.md) | using `superpowers:subagent-driven-development` | Sessions |
 | [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch, Sessions |
 | [ship.md](ship.md) | using `weforge:ship` | Specs and plans, Review in ship, Merging and delivering, Sessions |
 

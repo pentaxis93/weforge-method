@@ -17,7 +17,6 @@ ROUTING = {
     "skills": {
         "superpowers:brainstorming": "brainstorming.md",
         "superpowers:writing-plans": "planning.md",
-        "superpowers:subagent-driven-development": "execution.md",
         "superpowers:finishing-a-development-branch": "finishing.md",
         "weforge:ship": "ship.md",
     },
@@ -26,53 +25,30 @@ ROUTING = {
 ANSWERS = {
     "working.md": {
         "Partner": ("the caller",),
-        "Approvals": ("present the work and continue once its reasoning holds",
-                      "the intent is unclear", "a genuine trade-off",
-                      "the recommendation with its reason"),
         "Worktrees": ("isolated worktree", "worktree you were given", "without asking",
                       "Workspace section the route prints", "`git worktree add`",
                       "EnterWorktree with `path`", "by its path", "inside the clone"),
         "Base branch": ("default branch",),
-        "Discarded work": ("deleted, not archived", "Delete without asking"),
     },
     "brainstorming.md": {
-        "Checkpoints": ("the end of design", "the end of planning", "wait for the reply"),
         "Design research": ("when a skill named `library` is available", "into the spec"),
-        "Specs": ("working file", "work's branch", "`docs/superpowers/specs/`",
-                  "does not reach the default branch"),
-        "Sessions": ("stays with the caller", "fresh session", "writing-plans",
-                     "subagent-driven development", "ship, the weforge:ship skill",
-                     "Bounded work", "worker skill", "design checkpoint", "planning checkpoint"),
     },
     "planning.md": {
-        "Planning checkpoint": ("the end of planning", "wait for the reply"),
         "Design research": ("when a skill named `library` is available", "into the plan"),
-        "Plans": ("working file", "work's branch", "`docs/superpowers/plans/`",
-                  "does not reach the default branch"),
-        "Execution method": ("subagent-driven",),
-        "Sessions": ("fresh session", "the spec", "committed the plan", "planning checkpoint",
-                     "without starting another stage"),
-    },
-    "execution.md": {
-        "Sessions": ("fresh session", "the plan", "finishing-a-development-branch",
-                     "the patch is open", "without starting another stage"),
     },
     "finishing.md": {
-        "Finishing": ("finishing-a-development-branch", "Push and create a Pull Request",
-                      "rulings", "accepting review"),
+        "Finishing": ("finishing-a-development-branch", "Push and create a Pull Request"),
         "Opening the patch": ("routine", "without stopping to ask"),
-        "Sessions": ("subagent-driven development", "brainstorming", "the patch is open",
-                     "without starting another stage"),
     },
     "ship.md": {
-        "Specs and plans": ("`docs/superpowers/specs/`", "`docs/superpowers/plans/`",
-                            "rewritten without them"),
         "Review in ship": ("superpowers:requesting-code-review",
                            "superpowers:receiving-code-review"),
         "Merging and delivering": ("routine", "without stopping to ask"),
-        "Sessions": ("fresh session", "the patch", "without starting another stage"),
     },
 }
+# Labels of answers the integration does not give: Superpowers decides these itself.
+ABSENT = ("Approvals", "Checkpoints", "Planning checkpoint", "Sessions", "Specs", "Plans",
+          "Specs and plans", "Execution method", "Discarded work")
 TIERS = {"cheap", "standard", "most_capable"}
 HARNESSES = {"codex", "claude"}
 EFFORTS = {"low", "medium", "high", "xhigh"}
@@ -205,6 +181,12 @@ def check_answers():
             words = answer(file, label)
             for phrase in phrases:
                 assert phrase in words, f"{file}: the {label} answer must say: {phrase}"
+    for file in [ROUTING["now"], *ROUTING["skills"].values()]:
+        text = (ROOT / file).read_text()
+        for label in ABSENT:
+            assert not re.search(rf"^- {re.escape(label)}:", text, re.M), \
+                f"{file} gives a {label} answer, which Superpowers decides itself"
+        assert "major version" not in text, f"{file} names a Superpowers major version"
     words = answer("working.md", "Delegation")
     assert CATALOG in words, "Delegation answer must place the catalog in the integration's directory"
     listed = words.split(CATALOG, 1)[1]

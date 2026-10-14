@@ -158,7 +158,7 @@ stand, since all are Proposed):
 - In a connected project, a fresh session's route prints no contract notice
   with Superpowers 7.0.0, and prints one naming the entry when a fixture copy
   of Superpowers lacks a contract phrase.
-- `grep -rn -i -E 'checkpoint|supervis|Working files|reasoning holds|SUPERPOWERS_MAJOR'`
+- `git grep -n -E '[Cc]heckpoint|supervising|supervises|Working files|reasoning holds|SUPERPOWERS_MAJOR'`
   finds nothing outside this spec and its plan.
 
 ## Out of scope

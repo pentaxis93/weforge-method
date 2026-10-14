@@ -95,6 +95,11 @@ running identity's refs in storage, which otherwise keeps the discarded commits
 there, and the local `rad/patches/$PATCH` tracking ref with it. Delete without
 asking; the decision against the patch is the authority.
 
+The patch's local branch and its worktree are discarded with it. Remove the
+worktree with `git worktree remove` and delete the branch with `git branch -D`,
+without asking. When it is unclear whether something was discarded, such as a
+worktree another session may still be using, leave it and report it.
+
 A patch can be what keeps commits retrievable. A fetch from the repository
 receives the head of each open patch, and stops receiving it once the patch is
 archived or deleted. When another repository pins a commit that only a patch

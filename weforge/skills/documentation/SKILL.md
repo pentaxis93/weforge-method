@@ -146,13 +146,12 @@ document where its reader will look:
 - Source carries docstrings and comments.
 
 Other maintained material sits where its own convention places it, such as a
-changelog at the root. A change's own working files, such as the design and the
-execution plan written for it, notes, progress logs and evidence of past runs,
-serve the work while it is under way and are not part of the delivered tree. The
-change writes what its readers need into the code, comments and documentation
-it delivers, each reason beside the step or code it explains, and its design
-and plan are then deleted as they are. Evidence a lasting claim rests on, such
-as a trial record or an observed result, stays beside the claim.
+changelog at the root. A change's own working files, such as notes, progress
+logs and evidence of past runs, serve the work while it is under way and are not
+part of the delivered tree. The change writes what its readers need into the
+code, comments and documentation it delivers, each reason beside the step or
+code it explains. Evidence a lasting claim rests on, such as a trial record or
+an observed result, stays beside the claim.
 
 Keep the smallest set of documents that serves the project's readers; a document
 earns its place by a reader who needs it. Change documentation in the same

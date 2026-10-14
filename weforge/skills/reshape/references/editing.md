@@ -45,8 +45,7 @@ subject, and give working prose the same care. Supply setup, examples, operating
 procedures, rationale and qualification alongside the source whose use depends
 on them. Examples and test material express the product's culture and craft.
 Keep consequential limitations where readers need them. Temporary working notes
-are deleted before merge, and so are a methodology's change-specific working
-files.
+are deleted before merge.
 
 Authorship and valid `Signed-off-by`, `Co-authored-by` and other required trailers
 are lasting information; carry them with the changes they describe. Reassess

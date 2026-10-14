@@ -34,5 +34,15 @@ def check_skills():
     print(f"Validated {len(names)} skill definitions and {check_links(ROOT)} local links")
 
 
+def check_artifacts():
+    """Reshape keeps a methodology's committed artifacts, which merge like any other file."""
+    text = " ".join((ROOT / "skills/reshape/SKILL.md").read_text().split())
+    required = ("A methodology's committed artifacts, such as Superpowers' specs and plans, are "
+                "part of the selected work and stay where the methodology puts them.")
+    assert required in text, f"reshape must say: {required}"
+    print("Validated that reshape keeps a methodology's committed artifacts")
+
+
 if __name__ == "__main__":
     check_skills()
+    check_artifacts()

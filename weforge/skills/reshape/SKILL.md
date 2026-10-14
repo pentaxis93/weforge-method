@@ -108,35 +108,11 @@ implementations.
 Carry lasting explanations, supported rationale and consequential evidence into
 their maintained homes, with limits beside the claims they qualify. Delete the
 selected work's temporary notes and check output. A methodology's ignored
-working directories, such as `.superpowers/`, stay out of history. Keep
+working directories, such as `.superpowers/`, stay out of history. A
+methodology's committed artifacts, such as Superpowers' specs and plans, are
+part of the selected work and stay where the methodology puts them. Keep
 maintained operational material whose current use depends on exact evidence,
 and remove obsolete material and its references within scope.
-
-A methodology's change-specific working files, such as Superpowers' specs and
-plans under `docs/superpowers/`, design or execute one change and never reach
-the target branch; the project's instructions name them. A maintained
-specification, such as a protocol specification, an API contract or a schema,
-is reference documentation and stays. The work a spec and plan lay out carries
-its own explanation in the code, comments and documentation it delivers, so
-remove each working file the selected work adds as it is, whether or not
-anything links to it.
-
-Work the files describe that the selected work does not contain is a scope
-question; preserve the decisions already made and make none. A requirement
-within the agreed scope that is unmet blocks completion: report it, since it
-holds until it is implemented or the caller removes it from scope. Work the
-files defer, or that the caller has agreed to defer, becomes an issue, opened or
-reused as [weforge:radicle](../radicle/SKILL.md) describes. Work rejected or
-superseded during the change needs nothing.
-
-Rewrite only once a published revision holds the working files exactly as you
-assessed them. Under ship, the patch description's `Working files:` record
-names it. Invoked on your own, compare each file's blob ID at the head of the
-patch's latest revision with its blob ID at the head you start from, and report
-the revision that matches; when none does, report that and leave the files in
-history. Once a revision holds them, remove the files from every commit that
-holds them, merge commits included. Working files already on the target branch
-lie outside the selection.
 
 Keep genuine authorship, required attribution and valid trailers. Reassess review
 attestations against what they actually covered, and keep a passing check, a
@@ -171,9 +147,7 @@ omission, incoherence or unjustified residue. Support that judgment with the
 scope inspected, the concrete findings and what became of them, the trade-offs
 kept, qualification limits and the relevant verification. Report the resulting
 range and its meaningful boundaries, any unresolved findings or assessment
-limits, that unrelated work is intact and that temporary copies are gone. When
-reshape removed working files, report each one's path, any unmet requirement
-and any issue opened or reused, and the revision that holds them.
+limits, that unrelated work is intact and that temporary copies are gone.
 When run again on settled work with the same purpose, constraints and evidence,
 reshape makes no further edits.
 

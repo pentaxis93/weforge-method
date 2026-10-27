@@ -195,10 +195,10 @@ Part of <home repository name> (<home RID>) issue <full home issue ID>.
 The rest of the description states the local change and its completion in
 full, so that someone who cannot read the home can work the part and judge it.
 
-An issue labelled `sub-issue` is never started on its own: read the home issue
-first and work the part as it directs. An unattended loop skips the issue. When
-the home wants the repository's own session or loop to take the part, it
-releases the part by removing the label:
+A sub-issue is worked from its home: read the home issue first and work the
+part as it directs. An unattended loop skips it. When the home wants the
+repository's own session or loop to take the part, it releases the part by
+removing the label:
 
 ```sh
 rad issue label "$ISSUE" --delete sub-issue --repo "$RID"

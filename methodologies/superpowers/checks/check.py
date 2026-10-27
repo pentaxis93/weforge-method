@@ -33,8 +33,6 @@ ANSWERS = {
     },
     "brainstorming.md": {
         "Design research": ("when a skill named `library` is available", "into the spec"),
-        "Routing": ("before writing the design", "home repository",
-                    "where the project's planning lives"),
     },
     "planning.md": {
         "Design research": ("when a skill named `library` is available", "into the plan"),

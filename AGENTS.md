@@ -13,6 +13,8 @@ Architecture decisions are recorded in [docs/adr/](docs/adr/). A change that
 meets [ADR 0001](docs/adr/0001-record-architecture-decisions.md)'s test adds an
 ADR in the same change.
 
+Decisions that bind more than one WeForge repository are recorded in weforge-ecosystem (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), a private repository; a change that touches such a decision cites the record there or proposes one.
+
 [docs/roadmap.md](docs/roadmap.md) describes the project's direction and current
 capabilities.
 

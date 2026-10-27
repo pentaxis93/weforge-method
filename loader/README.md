@@ -26,6 +26,11 @@ Codex) and follow what it gives you.
 The pointer names no methodology, so it reads the same in every project. A
 project without the pointer receives nothing from WeForge Method.
 
+A repository that WeForge's delegates own also adds this sentence to its
+`AGENTS.md`:
+
+> Decisions that bind more than one WeForge repository are recorded in weforge-ecosystem (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), a private repository; a change that touches such a decision cites the record there or proposes one.
+
 ## The skill and the route
 
 The skill's name and its contract are public API: invoked before acting on a

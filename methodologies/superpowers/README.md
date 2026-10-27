@@ -41,7 +41,7 @@ once and the file each stage's skill is read with:
 | File | Read | Answers |
 |---|---|---|
 | [working.md](working.md) | at once, by every session | Partner, Delegation, Worktrees, Base branch |
-| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research |
+| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research, Routing |
 | [planning.md](planning.md) | using `superpowers:writing-plans` | Design research |
 | [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch |
 | [ship.md](ship.md) | using `weforge:ship` | Review in ship, Merging and delivering |
@@ -53,11 +53,13 @@ created where the environment's
 [workspace configuration](../../loader/README.md#workspace-configuration) says
 when it names a worktrees directory. A session that has a
 [reference library](#reference-library) researches design questions in it
-before an approach is settled. Finishing opens a Radicle patch without stopping
-to ask; ship reviews with Superpowers' own code-review skills, and merges and
-delivers as routine. Everything else, including when to ask for approval, which
-sessions run which skills, how a plan is executed and where specs and plans go,
-Superpowers decides itself.
+before an approach is settled. Before writing the design, a session confirms or
+moves the change's home repository and records it where the project's planning
+lives. Finishing opens a Radicle patch without stopping to ask; ship reviews
+with Superpowers' own code-review skills, and merges and delivers as routine.
+Everything else, including when to ask for approval, which sessions run which
+skills, how a plan is executed and where specs and plans go, Superpowers decides
+itself.
 
 ## Select the integration
 
@@ -77,6 +79,11 @@ This project works under WeForge Method. Before acting on a request, use the
 `weforge:method` skill (`/weforge:method` in Claude Code, `$weforge:method` in
 Codex) and follow what it gives you.
 ```
+
+A repository that WeForge's delegates own also adds this sentence to its
+`AGENTS.md`:
+
+> Decisions that bind more than one WeForge repository are recorded in weforge-ecosystem (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), a private repository; a change that touches such a decision cites the record there or proposes one.
 
 Given a request, a session in either harness uses `weforge:method`. Its
 [route](../../loader/README.md#the-skill-and-the-route) finds the nearest

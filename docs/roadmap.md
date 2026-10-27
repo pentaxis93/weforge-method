@@ -44,6 +44,12 @@ delivery.
 - A place for a reference library in design work: a session that has a
   `library` skill, which the environment installs, consults it in brainstorming
   and planning and carries its citations into the spec or plan.
+- One home repository per change: before writing a design, a session confirms
+  or moves the change's home repository, which holds its spec, plan, evidence
+  and home issue, and records it where the project's planning lives.
+- Sub-issues: a change's request issue in another repository carries the
+  `sub-issue` label and names its home issue, and is worked from the home, as
+  the `weforge:radicle` skill describes.
 - The `weforge:method` skill: a project connects by committing its selection
   and a pointer in its `AGENTS.md`, and the skill's route tells each session
   which of the integration's files to read, and when, from the installed

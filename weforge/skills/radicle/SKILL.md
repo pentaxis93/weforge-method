@@ -175,6 +175,38 @@ rad issue comment "$ISSUE" -m "$REASON"
 rad issue state --closed "$ISSUE"
 ```
 
+### Sub-issues
+
+A change that spans repositories has one home repository, which holds its spec,
+plan, evidence and home issue. When such a change needs a change in another
+repository, the request issue there is a sub-issue. Open it with the
+`sub-issue` label:
+
+```sh
+rad issue open --repo "$RID" -t "$TITLE" -d "$DESCRIPTION" --labels sub-issue
+```
+
+The description's first line names the home issue by its full ID:
+
+```text
+Part of <home repository name> (<home RID>) issue <full home issue ID>.
+```
+
+The rest of the description states the local change and its completion in
+full, so that someone who cannot read the home can work the part and judge it.
+
+An issue labelled `sub-issue` is never started on its own: read the home issue
+first and work the part as it directs. An unattended loop skips the issue. When
+the home wants the repository's own session or loop to take the part, it
+releases the part by removing the label:
+
+```sh
+rad issue label "$ISSUE" --delete sub-issue --repo "$RID"
+```
+
+The "Part of" line stays. Whoever closes the last part checks the home issue's
+listed parts and completion condition before closing the home issue.
+
 ## Recover after interruption
 
 Compare the local branch, the patch head, the Radicle target ref and the patch's

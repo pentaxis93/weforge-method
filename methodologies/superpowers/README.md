@@ -81,7 +81,7 @@ Codex) and follow what it gives you.
 A repository that WeForge's delegates own also adds this sentence to its
 `AGENTS.md`:
 
-> Decisions that bind more than one WeForge repository are recorded in weforge-ecosystem (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), a private repository; a change that touches such a decision cites the record there or proposes one.
+> Decisions that bind more than one WeForge repository are recorded in weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), a public repository; a change that touches such a decision cites the record there or proposes one.
 
 Given a request, a session in either harness uses `weforge:method`. Its
 [route](../../loader/README.md#the-skill-and-the-route) finds the nearest

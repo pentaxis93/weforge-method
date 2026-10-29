@@ -179,21 +179,42 @@ rad issue state --closed "$ISSUE"
 
 A change that spans repositories has one home repository, which holds its spec,
 plan, evidence and home issue. When such a change needs a change in another
-repository, the request issue there is a sub-issue. Open it with the
-`sub-issue` label:
+repository, the request issue there is a sub-issue. Every change has a slug,
+two or three words in kebab case that name it in every tool; the home issue
+carries it as a label and as its first body line, `Slug: <slug>`. Read the
+slug, `$SLUG`, from the home issue, and open the sub-issue with the
+`sub-issue` label and the slug as a second label:
 
 ```sh
-rad issue open --repo "$RID" -t "$TITLE" -d "$DESCRIPTION" --labels sub-issue
+rad issue open --repo "$RID" -t "$TITLE" -d "$DESCRIPTION" \
+  --labels sub-issue --labels "$SLUG"
 ```
 
-The description's first line names the home issue by its full ID:
+The description's first line names the home issue by its full ID, and its
+second line gives the change's slug:
 
 ```text
 Part of <home repository name> (<home RID>) issue <full home issue ID>.
+Slug: <slug>
 ```
 
 The rest of the description states the local change and its completion in
 full, so that someone who cannot read the home can work the part and judge it.
+A session that starts on a sub-issue reads the slug from its `Slug:` line and
+names its branch and worktree with it, so that the part carries the change's
+name in this repository too.
+
+To give an issue that already exists its slug, add the label and insert the
+`Slug:` line into its description. `rad issue edit -d` replaces the whole
+description, so pass the current description with the line inserted. The
+issue object holds the description unwrapped, as the body of the first
+comment in its `thread`; `rad issue show` prints it reflowed in a box:
+
+```sh
+rad cob show --repo "$RID" --type xyz.radicle.issue --object "$ISSUE" --format json
+rad issue label "$ISSUE" --add "$SLUG" --repo "$RID"
+rad issue edit "$ISSUE" -d "$DESCRIPTION" --repo "$RID"
+```
 
 A sub-issue is worked from its home: read the home issue first and work the
 part as it directs. An unattended loop skips it. When the home wants the

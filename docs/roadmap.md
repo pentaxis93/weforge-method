@@ -46,7 +46,9 @@ delivery.
   and planning and carries its citations into the spec or plan.
 - Sub-issues: a change's request issue in another repository carries the
   `sub-issue` label and names its home issue, and is worked from the home, as
-  the `weforge:radicle` skill describes.
+  the `weforge:radicle` skill describes. A change's slug, as weforge-commons'
+  `CONTRIBUTING.md` defines it, names its branch, worktree, spec, plan and
+  issues, and the integration's answers and the radicle skill carry it.
 - The `weforge:method` skill: a project connects by committing its selection
   and a pointer in its `AGENTS.md`, and the skill's route tells each session
   which of the integration's files to read, and when, from the installed

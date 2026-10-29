@@ -22,5 +22,8 @@ the project, including a subagent working inside someone else's run:
   existing worktree (in Claude Code, EnterWorktree with `path`). Where the
   harness has no such tool, or the tool refuses the path, work in the worktree
   by its path. Do not create the worktree with a harness tool that places it
-  inside the clone.
+  inside the clone. The worktree's name is the change's slug, read from the
+  spec's `Slug:` header line or from the `Slug:` body line of the issue the
+  work starts from. A change with no slug yet gets one when it is first named:
+  two or three words in kebab case that name the change, not a step of it.
 - Base branch: the repository's default branch.

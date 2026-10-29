@@ -41,8 +41,8 @@ once and the file each stage's skill is read with:
 | File | Read | Answers |
 |---|---|---|
 | [working.md](working.md) | at once, by every session | Partner, Delegation, Worktrees, Base branch |
-| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research |
-| [planning.md](planning.md) | using `superpowers:writing-plans` | Design research |
+| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research, Slug |
+| [planning.md](planning.md) | using `superpowers:writing-plans` | Design research, Slug |
 | [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch |
 | [ship.md](ship.md) | using `weforge:ship` | Review in ship, Merging and delivering |
 
@@ -51,7 +51,10 @@ Delegated work runs on the catalog's tiers, as [Delegation](#delegation)
 describes. Work happens in an isolated worktree based on the default branch,
 created where the environment's
 [workspace configuration](../../loader/README.md#workspace-configuration) says
-when it names a worktrees directory. A session that has a
+when it names a worktrees directory. A change's slug, chosen when the change
+is first named and at the latest in its brainstorm, names its spec, plan,
+branch and worktree and labels its issues. A
+session that has a
 [reference library](#reference-library) researches design questions in it
 before an approach is settled. Finishing opens a Radicle patch without stopping
 to ask; ship reviews with Superpowers' own code-review skills, and merges and

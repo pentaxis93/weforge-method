@@ -28,14 +28,18 @@ ANSWERS = {
         "Partner": ("the caller",),
         "Worktrees": ("isolated worktree", "worktree you were given", "without asking",
                       "Workspace section the route prints", "`git worktree add`",
-                      "EnterWorktree with `path`", "by its path", "inside the clone"),
+                      "EnterWorktree with `path`", "by its path", "inside the clone",
+                      "the change's slug", "`Slug:`", "no slug yet"),
         "Base branch": ("default branch",),
     },
     "brainstorming.md": {
         "Design research": ("when a skill named `library` is available", "into the spec"),
+        "Slug": ("kebab case", "not its state", "`Slug:`", "stem", "branch named for", "label",
+                 "first body line", "does not change"),
     },
     "planning.md": {
         "Design research": ("when a skill named `library` is available", "into the plan"),
+        "Slug": ("stem", "`Slug:`"),
     },
     "finishing.md": {
         "Finishing": ("finishing-a-development-branch", "Push and create a Pull Request"),

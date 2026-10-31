@@ -6,6 +6,8 @@ Date: 2026-10-29
 
 Proposed
 
+Amended 2026-10-31 by [ADR 0017](0017-the-superpowers-integration-runs-a-change-s-loop-from-the-planning-store.md): the slug labels the issue a change answers; the home issue and the sub-issue retired.
+
 ## Context
 
 [ADR 0014](0014-a-sub-issue-is-worked-from-its-home.md) adopted the WeForge

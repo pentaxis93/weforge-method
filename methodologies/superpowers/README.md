@@ -187,7 +187,9 @@ priority means there. Without one, the answers do not
 apply and the session continues as before. The spec and the plan stay
 documents.
 [ADR 0016](../../docs/adr/0016-the-superpowers-integration-plans-in-a-beads-store-when-the-environment-provides-one.md)
-records the decision.
+records the decision to plan in a store, and
+[ADR 0017](../../docs/adr/0017-the-superpowers-integration-runs-a-change-s-loop-from-the-planning-store.md)
+the loop from finding work to the epic's close.
 
 ## Contract
 

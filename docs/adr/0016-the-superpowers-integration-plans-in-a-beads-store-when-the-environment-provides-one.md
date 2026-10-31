@@ -6,6 +6,8 @@ Date: 2026-10-31
 
 Proposed
 
+Amended 2026-10-31 by [ADR 0017](0017-the-superpowers-integration-runs-a-change-s-loop-from-the-planning-store.md): the brief is on the epic alone, and the answers carry the change from a session's start to the epic's close.
+
 ## Context
 
 Superpowers hands a change from stage to stage through documents: the brief,

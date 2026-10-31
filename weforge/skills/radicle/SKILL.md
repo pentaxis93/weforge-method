@@ -148,11 +148,11 @@ An issue asks a repository for a change. `ISSUE` is its ID: `rad issue show`
 reports the full ID and `rad issue list` its short form, and either resolves.
 `--repo "$RID"` runs an issue command against another repository from anywhere.
 
-Open an issue when work needs a change in another repository first, such as a
-delivery that waits on a consumer, or when work is deferred by agreement, such
-as part of a plan that a patch leaves for later. Check
-`rad issue list --all --repo "$RID"`
-for one that already asks for it, then open it with its title and description
+Without a planning store, or for a repository outside it, open an issue when
+work needs a change in another repository first, such as a delivery that waits
+on a consumer, or when work is deferred by agreement, such as part of a plan
+that a patch leaves for later. Check `rad issue list --all --repo "$RID"` for
+one that already asks for it, then open it with its title and description
 in safely quoted variables:
 
 ```sh
@@ -175,58 +175,34 @@ rad issue comment "$ISSUE" -m "$REASON"
 rad issue state --closed "$ISSUE"
 ```
 
-### Sub-issues
+### Issues and beads
 
-A change that spans repositories has one home repository, which holds its spec,
-plan, evidence and home issue. When such a change needs a change in another
-repository, the request issue there is a sub-issue. Every change has a slug,
-two or three words in kebab case that name it in every tool; the home issue
-carries it as a label and as its first body line, `Slug: <slug>`. Read the
-slug, `$SLUG`, from the home issue, and open the sub-issue with the
-`sub-issue` label and the slug as a second label:
+When the environment provides a planning store by setting `BEADS_DIR`, an
+issue is a door into the store: the work that answers it is a bead there. A
+session that takes an issue files the bead for its work with the issue as its
+external reference, `--external-ref "<repository> issue <full id>"`, leaves one
+comment on the issue, and works the bead:
 
 ```sh
-rad issue open --repo "$RID" -t "$TITLE" -d "$DESCRIPTION" \
-  --labels sub-issue --labels "$SLUG"
+rad issue comment "$ISSUE" -m "Taken up as \`$SLUG\`; it closes when the work lands." --repo "$RID"
 ```
 
-The description's first line names the home issue by its full ID, and its
-second line gives the change's slug:
+With a store, work a session needs in a repository whose work the store
+plans, or defers there by agreement, is likewise a bead, filed in the store
+rather than as a new issue; issues stay the door for everyone else, and for
+work in repositories outside the store.
 
-```text
-Part of <home repository name> (<home RID>) issue <full home issue ID>.
-Slug: <slug>
-```
+The issue stays open until the work that answers it is merged, and the merge
+resolves it with `--solved`, as "Merge a patch" describes. An issue answered
+by a decision or a comment is closed at once with `--closed`, as above.
 
-The rest of the description states the local change and its completion in
-full, so that someone who cannot read the home can work the part and judge it.
-A session that starts on a sub-issue reads the slug from its `Slug:` line and
-names its branch and worktree with it, so that the part carries the change's
-name in this repository too.
-
-To give an issue that already exists its slug, add the label and insert the
-`Slug:` line into its description. `rad issue edit -d` replaces the whole
-description, so pass the current description with the line inserted. The
-issue object holds the description unwrapped, as the body of the first
-comment in its `thread`; `rad issue show` prints it reflowed in a box:
+An issue that a change answers carries the change's slug, two or three words
+in kebab case that name the change in every tool, as a label, and the
+reporter's description stays as written:
 
 ```sh
-rad cob show --repo "$RID" --type xyz.radicle.issue --object "$ISSUE" --format json
 rad issue label "$ISSUE" --add "$SLUG" --repo "$RID"
-rad issue edit "$ISSUE" -d "$DESCRIPTION" --repo "$RID"
 ```
-
-A sub-issue is worked from its home: read the home issue first and work the
-part as it directs. An unattended loop skips it. When the home wants the
-repository's own session or loop to take the part, it releases the part by
-removing the label:
-
-```sh
-rad issue label "$ISSUE" --delete sub-issue --repo "$RID"
-```
-
-The "Part of" line stays. Whoever closes the last part checks the home issue's
-listed parts and completion condition before closing the home issue.
 
 ## Recover after interruption
 

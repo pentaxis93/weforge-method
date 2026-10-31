@@ -6,6 +6,8 @@ Date: 2026-10-27
 
 Proposed
 
+Superseded in its sub-issue rule by [ADR 0017](0017-the-superpowers-integration-runs-a-change-s-loop-from-the-planning-store.md) on 2026-10-31; its pointer to weforge-commons stands.
+
 ## Context
 
 A WeForge project often spans several repositories, and one change can need

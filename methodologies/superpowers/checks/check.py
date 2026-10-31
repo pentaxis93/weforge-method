@@ -18,6 +18,8 @@ ROUTING = {
     "skills": {
         "superpowers:brainstorming": "brainstorming.md",
         "superpowers:writing-plans": "planning.md",
+        "superpowers:executing-plans": "executing.md",
+        "superpowers:subagent-driven-development": "executing.md",
         "superpowers:finishing-a-development-branch": "finishing.md",
         "weforge:ship": "ship.md",
     },
@@ -31,15 +33,29 @@ ANSWERS = {
                       "EnterWorktree with `path`", "by its path", "inside the clone",
                       "the change's slug", "`Slug:`", "no slug yet"),
         "Base branch": ("default branch",),
+        "Planning store": ("when the environment sets `BEADS_DIR`", "`bd sync`",
+                           "before and after claiming", "after decomposing", "after closing",
+                           "before the session ends"),
     },
     "brainstorming.md": {
         "Design research": ("when a skill named `library` is available", "into the spec"),
         "Slug": ("kebab case", "not its state", "`Slug:`", "stem", "branch named for", "label",
                  "first body line", "does not change"),
+        "Planning store": ("when the environment sets `BEADS_DIR`", "epic", "bare label",
+                           "`bd list --label <slug> -t epic`", "home issue", "spec's path",
+                           "never by a bead ID"),
     },
     "planning.md": {
         "Design research": ("when a skill named `library` is available", "into the plan"),
         "Slug": ("stem", "`Slug:`"),
+        "Planning store": ("when the environment sets `BEADS_DIR`", "approved",
+                           "before execution starts", "`--parent`", "blocks",
+                           "`member:<repository>`", "never by a bead ID"),
+    },
+    "executing.md": {
+        "Planning store": ("when the environment sets `BEADS_DIR`", "`bd ready --parent",
+                           "--claim`", "the controller", "implementer's brief", "`bd close <id>",
+                           "`discovered-from`", "change the beads"),
     },
     "finishing.md": {
         "Finishing": ("finishing-a-development-branch", "Push and create a Pull Request"),

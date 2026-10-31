@@ -40,9 +40,10 @@ once and the file each stage's skill is read with:
 
 | File | Read | Answers |
 |---|---|---|
-| [working.md](working.md) | at once, by every session | Partner, Delegation, Worktrees, Base branch |
-| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research, Slug |
-| [planning.md](planning.md) | using `superpowers:writing-plans` | Design research, Slug |
+| [working.md](working.md) | at once, by every session | Partner, Delegation, Worktrees, Base branch, Planning store |
+| [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research, Slug, Planning store |
+| [planning.md](planning.md) | using `superpowers:writing-plans` | Design research, Slug, Planning store |
+| [executing.md](executing.md) | using `superpowers:executing-plans` or `superpowers:subagent-driven-development` | Planning store |
 | [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch |
 | [ship.md](ship.md) | using `weforge:ship` | Review in ship, Merging and delivering |
 
@@ -56,7 +57,10 @@ is first named and at the latest in its brainstorm, names its spec, plan,
 branch and worktree and labels its issues. A
 session that has a
 [reference library](#reference-library) researches design questions in it
-before an approach is settled. Finishing opens a Radicle patch without stopping
+before an approach is settled. When the environment provides a
+[planning store](#planning-store), the brief goes on the change's epic there,
+an approved plan becomes beads before execution, and execution claims and
+closes them. Finishing opens a Radicle patch without stopping
 to ask; ship reviews with Superpowers' own code-review skills, and merges and
 delivers as routine. Everything else, including when to ask for approval, which
 sessions run which skills, how a plan is executed and where specs and plans go,
@@ -154,12 +158,33 @@ installing a skill of that name for their own collection.
 [ADR 0010](../../docs/adr/0010-the-superpowers-integration-consults-a-library-skill-when-one-is-installed.md)
 records the decision.
 
+## Planning store
+
+A planning store is a [Beads](https://github.com/gastownhall/beads) store that
+the environment provides by setting `BEADS_DIR`, so that every session on the
+machine reaches the same store whichever repository it works in. Each change
+is an epic carrying its slug as a label, and its work is beads beneath it,
+with the dependencies between them, who has claimed what, and the work
+discovered along the way. A session asks the store what is ready instead of
+rebuilding the picture from documents.
+
+With a store, the Planning store answers carry the change through it: the
+brainstorm records the brief on the epic, an approved plan is decomposed into
+beads before execution, the session running the plan claims each task's bead
+and closes it when the task is complete, and every session syncs the store
+before and after each claim, after decomposing, after each close, and before
+it ends. Without one, the answers do not
+apply and the session continues as before. The spec and the plan stay
+documents.
+[ADR 0016](../../docs/adr/0016-the-superpowers-integration-plans-in-a-beads-store-when-the-environment-provides-one.md)
+records the decision.
+
 ## Contract
 
 The answers rely on instructions in Superpowers' own skills: the model names
 that Delegation maps to tiers, the worktree preference that Worktrees fills,
 the "Push and create a Pull Request" choice that Finishing makes, and the skills
-that Design research and Review in ship name. [contract.toml](contract.toml)
+that Design research, Review in ship and Planning store name. [contract.toml](contract.toml)
 lists, for each Superpowers skill an answer depends on, the phrases the skill
 must contain and the answer that depends on them; a skill listed without
 phrases must exist.
@@ -258,6 +283,14 @@ delivered result. The observations below come from trials with Superpowers
   across two books, and discipline. Each answer states its need, cites
   `member#fragment` targets that appear in the book's table of contents, and
   states the depth read. Record whether a quick lookup escalated.
+- **Planning store (Claude Code and Codex):** the fixture profile sets
+  `BEADS_DIR` to a Beads store initialized for the trial. A brainstorm ends
+  with the change's epic labelled with its slug and carrying the brief; the
+  approved plan becomes beads under the epic, with blocks dependencies,
+  before execution; execution claims each task's bead and closes it with a
+  reason; and the session syncs the store before and after each claim, after
+  decomposing, after each close, and before it ends. Without `BEADS_DIR`, the session creates no bead. Trials
+  have not yet run this scenario.
 - **Library gap:** a question the collection does not cover receives an
   explicit no-coverage answer that names what was searched.
 - **No library:** with no `library` skill installed, the design continues

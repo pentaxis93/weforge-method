@@ -30,3 +30,7 @@ phrases = []
 [skills.receiving-code-review]
 answer = "Review in ship"
 phrases = []
+
+[skills.executing-plans]
+answer = "Planning store"
+phrases = []

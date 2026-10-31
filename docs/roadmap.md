@@ -49,6 +49,12 @@ delivery.
   the `weforge:radicle` skill describes. A change's slug, as weforge-commons'
   `CONTRIBUTING.md` defines it, names its branch, worktree, spec, plan and
   issues, and the integration's answers and the radicle skill carry it.
+- A planning store: when the environment provides a Beads store through
+  `BEADS_DIR`, the integration's answers record the brief on the change's
+  epic, decompose an approved plan into beads before execution, claim and
+  close each task's bead during execution, and sync the store before and
+  after each claim, after decomposing, after each close, and before a session
+  ends.
 - The `weforge:method` skill: a project connects by committing its selection
   and a pointer in its `AGENTS.md`, and the skill's route tells each session
   which of the integration's files to read, and when, from the installed

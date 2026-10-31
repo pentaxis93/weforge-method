@@ -27,3 +27,9 @@ the project, including a subagent working inside someone else's run:
   work starts from. A change with no slug yet gets one when it is first named:
   two or three words in kebab case that name the change, not a step of it.
 - Base branch: the repository's default branch.
+- Planning store: when the environment sets `BEADS_DIR`, the project's work is
+  planned in that Beads store, where each change is an epic and its work is
+  beads. A claim or a close made on one machine reaches the others only when
+  the store syncs, so run `bd sync` before and after claiming a bead, after
+  decomposing a plan into beads, after closing a bead, and before the session
+  ends.

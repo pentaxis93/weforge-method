@@ -17,3 +17,12 @@ These answers apply in this project while you use superpowers:brainstorming:
   label and as its first body line, `Slug: <slug>`. Once the slug is in Git it
   does not change. weforge-commons' `CONTRIBUTING.md` states the convention in
   full.
+- Planning store: when the environment sets `BEADS_DIR`, record the brief at
+  the brainstorm's end on the change's epic in that Beads store, carrying the
+  slug as a bare label. `bd list --label <slug> -t epic` finds the epic, and
+  `bd create "<title>" -t epic -l <slug> -d "<brief>"` makes it when there is
+  none. The brief is the problem or request, the home, the parts in each
+  repository and their order, the completion condition, and the spec's path on
+  its branch. When the change has a home issue, write the brief there too and
+  name the issue in the epic. The issue, like every other public text, names
+  the change by its slug, never by a bead ID.

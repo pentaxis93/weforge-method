@@ -40,12 +40,12 @@ once and the file each stage's skill is read with:
 
 | File | Read | Answers |
 |---|---|---|
-| [working.md](working.md) | at once, by every session | Partner, Delegation, Worktrees, Base branch, Planning store |
+| [working.md](working.md) | at once, by every session | Partner, Delegation, Worktrees, Base branch, Planning store, Finding work |
 | [brainstorming.md](brainstorming.md) | using `superpowers:brainstorming` | Design research, Slug, Planning store |
 | [planning.md](planning.md) | using `superpowers:writing-plans` | Design research, Slug, Planning store |
 | [executing.md](executing.md) | using `superpowers:executing-plans` or `superpowers:subagent-driven-development` | Planning store |
 | [finishing.md](finishing.md) | using `superpowers:finishing-a-development-branch` | Finishing, Opening the patch |
-| [ship.md](ship.md) | using `weforge:ship` | Review in ship, Merging and delivering |
+| [ship.md](ship.md) | using `weforge:ship` | Review in ship, Merging and delivering, Planning store |
 
 The partner Superpowers addresses is the caller, who requested the work.
 Delegated work runs on the catalog's tiers, as [Delegation](#delegation)
@@ -58,9 +58,10 @@ branch and worktree and labels its issues. A
 session that has a
 [reference library](#reference-library) researches design questions in it
 before an approach is settled. When the environment provides a
-[planning store](#planning-store), the brief goes on the change's epic there,
-an approved plan becomes beads before execution, and execution claims and
-closes them. Finishing opens a Radicle patch without stopping
+[planning store](#planning-store), a session finds its work there, the brief
+goes on the change's epic, an approved plan becomes a part per repository with
+its tasks beneath, execution claims and closes the tasks, and the ship closes
+each part at its merge and the epic after the last. Finishing opens a Radicle patch without stopping
 to ask; ship reviews with Superpowers' own code-review skills, and merges and
 delivers as routine. Everything else, including when to ask for approval, which
 sessions run which skills, how a plan is executed and where specs and plans go,
@@ -168,12 +169,21 @@ with the dependencies between them, who has claimed what, and the work
 discovered along the way. A session asks the store what is ready instead of
 rebuilding the picture from documents.
 
-With a store, the Planning store answers carry the change through it: the
-brainstorm records the brief on the epic, an approved plan is decomposed into
-beads before execution, the session running the plan claims each task's bead
-and closes it when the task is complete, and every session syncs the store
-before and after each claim, after decomposing, after each close, and before
-it ends. Without one, the answers do not
+With a store, the Planning store and Finding work answers carry the change
+through it. A session told a change's slug finds its epic; a session told
+nothing reads the store's ready list and proposes what it would take. The
+brainstorm records the brief on the epic at the caller's priority, naming the
+issue it started from. An approved plan is decomposed before execution into one
+part per repository the change lands in, each an epic of its own, with a task
+bead beneath it for each plan task, every bead at the epic's priority. The
+session running the plan claims each task's bead and closes it when the task is
+complete. When a part's patch merges, the ship closes the part and resolves the
+issues its beads answer, and after the last part it closes the epic against its
+completion condition and recommends the next change for the freed slot. Every
+session syncs the store before and after each claim, after decomposing, after
+each close, and before it ends. Priority is capacity, and the store's own
+`PRIME.md`, which `bd prime` prints at a session's start, says what each
+priority means there. Without one, the answers do not
 apply and the session continues as before. The spec and the plan stay
 documents.
 [ADR 0016](../../docs/adr/0016-the-superpowers-integration-plans-in-a-beads-store-when-the-environment-provides-one.md)

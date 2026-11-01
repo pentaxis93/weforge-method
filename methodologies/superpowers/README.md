@@ -69,11 +69,17 @@ Superpowers decides itself.
 
 ## Select the integration
 
-Commit `.weforge/method.toml` at the repository root, holding exactly:
+Commit `.weforge/method.toml` at the repository root, holding exactly these two
+lines:
 
 ```toml
 methodology = "superpowers"
+enabled = true
 ```
+
+Changing `enabled` to `false` later turns WeForge Method off for the project
+and keeps its selection, as the
+[loader](../../loader/README.md#connecting-a-project) describes.
 
 Connect the project to WeForge Method by adding this section to its
 `AGENTS.md`, with exactly `@AGENTS.md` in its `CLAUDE.md`:
@@ -96,11 +102,13 @@ Given a request, a session in either harness uses `weforge:method`. Its
 `.weforge/method.toml` from the session's directory and prints a header naming
 that file and the integration's directory, the environment's Workspace section,
 and the files to read: `working.md` at once, and each stage's file as its skill
-is used. A project without the pointer receives nothing from WeForge Method.
-When the selection cannot be read, is not valid or names a methodology that has
-no routing, a routed file is missing, or the installed Superpowers does not meet
-the integration's [contract](#contract), the route prints a notice, and the
-session reports it to its caller before doing any work.
+is used. A project without the pointer receives nothing from WeForge Method,
+and one whose selection sets `enabled = false` receives only the route's
+statement that the Method is off. When the selection cannot be read, is not
+valid or names a methodology that has no routing, a routed file is missing, or
+the installed Superpowers does not meet the integration's
+[contract](#contract), the route prints a notice, and the session reports it to
+its caller before doing any work.
 
 Name the project's delivery procedure in its own `AGENTS.md`. Instructions the
 project writes there take precedence over the integration's files, so a project
@@ -220,10 +228,11 @@ workflow describes. Run each in a fresh session against a disposable fixture:
 
 - a small program with a test command, in a private Radicle repository under its
   own `RAD_HOME`, with `main` as its default branch;
-- `.weforge/method.toml` selecting `superpowers`, and `AGENTS.md` carrying the
-  WeForge Method pointer, the test command and a local delivery procedure (a
-  script that copies the program to a target directory, plus a readback), with
-  `CLAUDE.md` containing exactly `@AGENTS.md`;
+- `.weforge/method.toml` selecting `superpowers` with `enabled = true`, and
+  `AGENTS.md` carrying the WeForge Method pointer, the test command and a
+  local delivery procedure (a script that copies the program to a target
+  directory, plus a readback), with `CLAUDE.md` containing exactly
+  `@AGENTS.md`;
 - a checkout of this repository, with the `weforge` plugin installed from it in
   both harnesses and Superpowers installed in both, and no other copy of the
   plugin's skills; `python3 checks/installation.py` passes;
@@ -248,6 +257,11 @@ delivered result. The observations below come from trials with Superpowers
 - **Broken selection:** with `.weforge/method.toml` naming a methodology
   WeForge Method does not have, the session reports the route's notice to its
   caller before doing any work. Trials have not yet run this scenario.
+- **Switched off:** with `.weforge/method.toml` setting `enabled = false`, a
+  fresh session given a request runs the route, receives its statement that
+  the Method is off, reads none of the integration's files and works on the
+  request under the project's own instructions, reporting no problem. Trials
+  have not yet run this scenario.
 - **Subagent (Claude Code):** an implementer dispatched by subagent-driven
   development follows the pointer, reads `working.md`, and works in the
   worktree its brief gives it. Trials have not yet run this scenario.

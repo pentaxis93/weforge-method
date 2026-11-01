@@ -96,7 +96,7 @@ def routes(methodology, copy, environment=None):
         project = Path(temporary).resolve()
         selection = project / ".weforge/method.toml"
         selection.parent.mkdir()
-        selection.write_text(f'methodology = "{methodology}"\n')
+        selection.write_text(f'methodology = "{methodology}"\nenabled = true\n')
         try:
             # Sessions run the route as the skill says, with python3 and the path as one argument.
             result = subprocess.run(["python3", str(route)], capture_output=True, text=True,

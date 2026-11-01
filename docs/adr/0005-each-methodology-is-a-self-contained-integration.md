@@ -23,11 +23,15 @@ supplies skills, the plugin manifests list their directory
 ([ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md)).
 Integrations may differ in internal structure.
 
-A project connects through two committed things: its selection of an
-integration in `.weforge/method.toml`, and a pointer in its `AGENTS.md` to the
-`weforge:method` skill. The skill's route reads the selected integration's
-routing, `routes.toml`, and its files from the installed plugin, and tells the
-session which file to read at once and which to read as it uses each skill.
+A project connects through two committed things: `.weforge/method.toml`, which
+selects an integration and turns WeForge Method on with `enabled = true`, and a
+pointer in its `AGENTS.md` to the `weforge:method` skill. The switch is the one
+every WeForge service file carries, under ADR 0010 in weforge-commons
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`): `enabled = false` turns the Method off
+and keeps the selection. When the Method is on, the skill's route reads the
+selected integration's routing, `routes.toml`, and its files from the installed
+plugin, and tells the session which file to read at once and which to read as
+it uses each skill.
 
 ## Consequences
 
@@ -41,3 +45,6 @@ loader, which holds `weforge:method`, do.
 
 Installing WeForge Method updates what every connected project's sessions read,
 and a project's own instructions hold only what the project owns.
+
+The route reads a selection without `enabled` as on until every WeForge
+member's selection carries the key, and as off from then on.

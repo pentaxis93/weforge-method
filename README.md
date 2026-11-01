@@ -13,10 +13,11 @@ distribution is put together.
 
 ## Working with Superpowers
 
-A project selects the integration by committing `.weforge/method.toml`, and
-connects to WeForge Method with a pointer in its `AGENTS.md` to the
-`weforge:method` skill, which tells each session which of the integration's
-files to read, and when. Work then runs in two stages:
+A project selects the integration and turns it on by committing
+`.weforge/method.toml` with `enabled = true`, and connects to WeForge Method
+with a pointer in its `AGENTS.md` to the `weforge:method` skill, which tells
+each session which of the integration's files to read, and when. Work then runs
+in two stages:
 
 1. `/superpowers:brainstorming` (`$superpowers:brainstorming` in Codex) starts
    Superpowers' own sequence, which ends by opening a patch.

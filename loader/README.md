@@ -7,13 +7,23 @@ and the [route](skills/method/route) beside it.
 ## Connecting a project
 
 A project connects with two committed things. `.weforge/method.toml`, at the
-repository root, selects the methodology:
+repository root, selects the methodology and turns WeForge Method on:
 
     methodology = "superpowers"
+    enabled = true
 
-The file holds that one key. Its value names an integration in
-`methodologies/<methodology>/` of this repository. The project's `AGENTS.md`
-carries a pointer to the skill, in the project's own words, to this effect:
+`methodology` names an integration in `methodologies/<methodology>/` of this
+repository. `enabled` switches the Method on or off for the project: with
+`enabled = false` the route says the Method is off, and the file keeps its
+selection for when the project turns it back on. The file holds no other key.
+Every WeForge service file carries the same switch, under ADR 0010 in
+weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`).
+
+Write `enabled` explicitly. The route reads a selection without it as on while
+WeForge's own repositories add the key, and will read it as off once they have.
+
+The project's `AGENTS.md` carries a pointer to the skill, in the project's own
+words, to this effect:
 
 ```markdown
 ## WeForge Method
@@ -40,10 +50,11 @@ selection and the environment's configuration. It has the session run
 file the route names now, read each other file when its moment comes, and
 report any notice the route prints to its caller before doing any work.
 
-The route finds the nearest `.weforge/method.toml` above the working directory
-and reads the selected integration's [routing](#routing) from the plugin that
-holds the route, which it finds from its own real path, so a session reads the
-files of the plugin version it has installed. It prints:
+The route finds the nearest `.weforge/method.toml` above the working directory.
+When that selection turns the Method on, the route reads the selected
+integration's [routing](#routing) from the plugin that holds the route, which
+it finds from its own real path, so a session reads the files of the plugin
+version it has installed. It prints:
 
 ```text
 This project selects WeForge Method's superpowers integration in <selection>. The integration's files are in <integration directory>. Instructions in the project's AGENTS.md take precedence over them.
@@ -64,6 +75,13 @@ When you use weforge:ship, first read <integration directory>/ship.md
 Every path is absolute. The Workspace section appears only when the
 environment's [workspace configuration](#workspace-configuration) names a
 directory. The route always exits 0.
+
+When the selection sets `enabled = false`, the route reads no integration and
+prints only:
+
+```text
+WeForge Method is off in this project, since <selection> does not set enabled = true, and gives it no methodology instructions.
+```
 
 When the selected integration has a `contract.toml`, the route also checks that
 the copy of the upstream plugin installed in the harness running it holds each
@@ -104,9 +122,15 @@ methodology beyond its routing.
 The route prints a notice in place of its output when:
 
 - no `.weforge/method.toml` is found above the working directory;
-- the selection cannot be read, is not valid TOML, holds a key other than
-  `methodology`, or does not name the methodology in lowercase letters, digits
-  and hyphens, starting with a letter;
+- the selection cannot be read, is not valid TOML, lacks `methodology` or holds
+  a key other than `methodology` and `enabled`, sets `enabled` to anything but
+  `true` or `false`, or does not name the methodology in lowercase letters,
+  digits and hyphens, starting with a letter.
+
+These checks apply whether the selection turns the Method on or off. When it
+turns the Method on, the route also prints a notice in place of its output
+when:
+
 - the selected integration has no `routes.toml`, or its routing cannot be read
   or breaks the format above;
 - a file the routing names is missing.

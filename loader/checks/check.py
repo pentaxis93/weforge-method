@@ -18,9 +18,13 @@ REPORT = "Report this problem to your caller before doing any work."
 HEADER = ("This project selects WeForge Method's {methodology} integration in {selection}. "
           "The integration's files are in {directory}. Instructions in the project's "
           "AGENTS.md take precedence over them.\n\n")
+OFF = ("WeForge Method is off in this project, since {selection} does not set enabled = true, "
+       "and gives it no methodology instructions.\n")
 NOTICE_START = "WeForge Method could not load this project's methodology instructions: {selection} "
 NOTICE_END = f". {REPORT}\n"
 FAILED_START = "WeForge Method's route failed ("
+KEYS = "must hold methodology and enabled, and nothing else"
+SWITCH = "must set enabled = true or enabled = false"
 INVALID_NAME = ("must name the methodology in lowercase letters, digits and hyphens, "
                 "starting with a letter")
 ROUTES = ('format_version = 1\nnow = "working.md"\n\n[skills]\n'
@@ -167,6 +171,27 @@ def check_route():
                 methodology="other", selection=nested / ".weforge/method.toml",
                 directory=other) + f"# Reading\n\nRead now: {other}/other.md\n"
 
+        # enabled = true turns the Method on; enabled = false turns it off, and the route
+        # then consults no integration.
+        switched = base / "switched"
+        for text, output in (
+                ('methodology = "superpowers"\nenabled = true\n',
+                 HEADER.format(methodology="superpowers",
+                               selection=switched / ".weforge/method.toml",
+                               directory=superpowers) + reading(superpowers)),
+                ('methodology = "superpowers"\nenabled = false\n',
+                 OFF.format(selection=switched / ".weforge/method.toml")),
+                ('methodology = "missing"\nenabled = false\n',
+                 OFF.format(selection=switched / ".weforge/method.toml"))):
+            select(switched, text)
+            assert run(route, home, switched) == output, run(route, home, switched)
+
+        # The nearest selection decides, even beneath one that turns the Method on.
+        off_nested = project / "src/off"
+        select(off_nested, 'methodology = "superpowers"\nenabled = false\n')
+        assert run(route, home, off_nested) == OFF.format(
+            selection=off_nested / ".weforge/method.toml")
+
         # A harness may run the route from a directory that has since been removed.
         removed = base / "removed"
         removed.mkdir()
@@ -206,8 +231,16 @@ def check_route():
 
         invalid = [
             ('methodology = "superpowers', "is not valid TOML ("),
-            ("", "must hold exactly one key, methodology"),
-            ('methodology = "superpowers"\nextra = 1\n', "must hold exactly one key, methodology"),
+            ("", KEYS),
+            ('methodology = "superpowers"\nextra = 1\n', KEYS),
+            ("enabled = true\n", KEYS),
+            ('methodology = "superpowers"\nenabled = true\nextra = 1\n', KEYS),
+            ('methodology = "superpowers"\nenabled = false\nextra = 1\n', KEYS),
+            ('methodology = "superpowers"\nenabled = "true"\n', SWITCH),
+            ('methodology = "superpowers"\nenabled = 1\n', SWITCH),
+            ('methodology = "superpowers"\n\n[enabled]\non = true\n', SWITCH),
+            # The file keeps its settings while the Method is off, so they are still checked.
+            ('methodology = "Superpowers"\nenabled = false\n', INVALID_NAME),
             ('methodology = "Superpowers"\n', INVALID_NAME),
             ('methodology = "../superpowers"\n', INVALID_NAME),
             ('methodology = ""\n', INVALID_NAME),
@@ -250,7 +283,7 @@ def check_route():
                 unreadable_count = 1
             finally:
                 weforge.chmod(0o700)
-    print(f"Validated the route in {10 + len(invalid) + unreadable_count} situations")
+    print(f"Validated the route in {14 + len(invalid) + unreadable_count} situations")
 
 
 WORKSPACE_NOTICE_START = ("WeForge Method could not load this environment's workspace "
@@ -371,11 +404,19 @@ def check_workspace():
         got = run(route, home, broken)
         expect_notice(got, broken, "selects missing, but ")
         assert "# Workspace" not in got, got
+        # A project with the Method off receives nothing from it, the workspace included.
+        off = base / "off"
+        select(off, 'methodology = "superpowers"\nenabled = false\n')
+        assert run(route, home, off) == OFF.format(selection=off / ".weforge/method.toml")
+        configuration.unlink()
+        configuration.mkdir()
+        assert run(route, home, off) == OFF.format(selection=off / ".weforge/method.toml")
+        configuration.rmdir()
         (base / "unselected").mkdir()
         assert run(route, home, base / "unselected").startswith("WeForge Method found no "), \
             "a project without a selection must get only its notice"
     print(f"Validated the workspace configuration in "
-          f"{6 + len(sections) + len(invalid) + unreadable_count} situations")
+          f"{8 + len(sections) + len(invalid) + unreadable_count} situations")
 
 
 CONTRACT = ('format_version = 1\nplugin = "superpowers"\n\n'

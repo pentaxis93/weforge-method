@@ -2,12 +2,15 @@
 """Tell a session which of its integration's files to read, and when.
 
 The weforge:method skill runs this from a project's directory. It finds the
-nearest .weforge/method.toml above the working directory and reads the selected
-integration's routing, methodologies/<name>/routes.toml in the plugin that holds
-this script. It prints a header naming the integration's directory, where the
-environment's workspace configuration says scratch files and worktrees go, and
-the file the session reads now and the file it reads as it uses each skill.
-When it cannot, it prints a notice telling the session to report the problem.
+nearest .weforge/method.toml above the working directory, which turns WeForge
+Method on with enabled = true or off with enabled = false, and when it is on
+reads the selected integration's routing, methodologies/<name>/routes.toml in
+the plugin that holds this script. It prints a header naming the integration's
+directory, where the environment's workspace configuration says scratch files
+and worktrees go, and the file the session reads now and the file it reads as
+it uses each skill.
+When the Method is off, it says so and prints nothing else. When it cannot read
+what it needs, it prints a notice telling the session to report the problem.
 It also checks the selected integration's contract, methodologies/<name>/contract.toml,
 against the copy of the upstream plugin that the harness running it has installed, and
 prints a notice for each copy that does not meet it. It always exits 0.
@@ -74,14 +77,19 @@ def toml(path):
 
 
 def methodology(selection):
+    """The methodology a selection names, and whether it turns WeForge Method on."""
     data = toml(selection)
-    if set(data) != {"methodology"}:
-        raise Problem("must hold exactly one key, methodology")
+    if "methodology" not in data or set(data) - {"methodology", "enabled"}:
+        raise Problem("must hold methodology and enabled, and nothing else")
+    # Until every WeForge member's selection carries enabled, a selection without it is on.
+    enabled = data.get("enabled", True)
+    if type(enabled) is not bool:
+        raise Problem("must set enabled = true or enabled = false")
     name = data["methodology"]
     if not isinstance(name, str) or not NAME.fullmatch(name):
         raise Problem("must name the methodology in lowercase letters, digits and "
                       "hyphens, starting with a letter")
-    return name
+    return name, enabled
 
 
 def routing(integration):
@@ -349,9 +357,12 @@ def route(directory, plugin_root, home, environment):
         return (f"WeForge Method found no {SELECTION} in {directory} or any directory above "
                 f"it. {REPORT}")
     try:
-        name = methodology(selection)
+        name, enabled = methodology(selection)
     except Problem as problem:
         return notice(f"{selection} {problem}")
+    if not enabled:
+        return (f"WeForge Method is off in this project, since {selection} does not set "
+                "enabled = true, and gives it no methodology instructions.")
     integration = methodologies / name
     try:
         now, skills = routing(integration)

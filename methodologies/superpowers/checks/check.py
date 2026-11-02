@@ -82,7 +82,9 @@ ANSWERS = {
                            "merge commit", "external reference", "last open child",
                            "completion condition", "evidence", "recommend",
                            "blockers are closed", "unblocks the most", "oldest first",
-                           "tasks beneath it remain open", "the epic carries as an external reference",
+                           "tasks beneath it remain open", "whoever closes that task closes the part",
+                           "no patch delivers", "whoever closes the last part",
+                           "the epic carries as an external reference",
                            "<entering slug>", "-p <N>"),
     },
 }

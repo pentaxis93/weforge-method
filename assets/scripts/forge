@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""The weforge-method pack's forge boundary (gascity-pilot).
+
+Radicle 1.10 uses `cob show` for machine-readable patch state. Git pushes
+use no-sync, so a push never waits on the network; each verb that writes to
+the forge then announces the repository's refs to its seeds, and reports in
+`announced` whether they took it. A failed announcement leaves the write
+standing: it is reported, never an error, and the next announcement of the
+repository carries it.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import subprocess
+import sys
+from typing import Protocol
+
+
+class Adapter(Protocol):
+    def default_branch(self) -> dict: ...
+    def propose(self, head: str, base: str, title: str, body_file: str,
+                patch_id: str | None = None) -> dict: ...
+    def state(self, patch_id: str) -> dict: ...
+    def merge(self, patch_id: str) -> dict: ...
+    def delete(self, patch_id: str) -> dict: ...
+    def push_ref(self, ref: str) -> dict: ...
+
+
+class Refused(Exception):
+    """A forge decision the caller must resolve before trying again."""
+
+
+class CommandError(Exception):
+    def __init__(self, result: subprocess.CompletedProcess):
+        self.output = result.stdout + result.stderr
+        super().__init__(f"{result.args[0]} exited {result.returncode}: {self.output.strip()}")
+
+
+def check_ref(ref: str) -> str:
+    """Require one fully qualified ref, never a refspec or push option."""
+    if (not ref.startswith("refs/") or ref.endswith(("/", "."))
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in ref)
+            or any(c in ref for c in "~^:?*[\\") or ".." in ref or "@{" in ref
+            or any(not part or part.startswith(".") or part.endswith(".lock")
+                   for part in ref.split("/"))):
+        raise ValueError(f"invalid ref: {ref}")
+    return ref
+
+
+class Radicle:
+    def __init__(self, repo: str):
+        self.repo = repo
+        # Exec checks replace HOME with the city and strip the login PATH.
+        # Restore only an absent/city HOME; keep an explicit non-city HOME.
+        # These changes apply to this adapter's children only.
+        user = pwd.getpwuid(os.getuid())
+        self.env = os.environ.copy()
+        home = self.env.get("HOME")
+        if not home or home == self.env.get("GC_CITY_PATH"):
+            self.env["HOME"] = user.pw_dir
+        if not self.env.get("RAD_HOME"):
+            self.env["RAD_HOME"] = str(Path(self.env["HOME"]) / ".radicle")
+        # WEFORGE_NIX_PROFILE_BINS replaces the fallback search directories
+        # (os.pathsep-separated); useful for tests and nonstandard profiles.
+        profiles = self.env.get("WEFORGE_NIX_PROFILE_BINS")
+        if profiles is None:
+            profiles = os.pathsep.join(str(path) for path in (
+                Path(self.env["HOME"]) / ".radicle/bin",
+                Path(self.env["HOME"]) / ".local/bin",
+                Path(user.pw_dir) / ".nix-profile/bin",
+                Path(user.pw_dir) / ".local/state/nix/profiles/profile/bin",
+                Path("/etc/profiles/per-user") / user.pw_name / "bin",
+                Path("/nix/var/nix/profiles/default/bin"),
+                Path("/run/current-system/sw/bin"),
+            ))
+        self.env["PATH"] = os.pathsep.join(filter(None, (self.env.get("PATH"), profiles)))
+
+    def run(self, *args: str, allowed: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess:
+        result = subprocess.run(args, cwd=self.repo, env=self.env, capture_output=True, text=True)
+        if result.returncode not in allowed:
+            raise CommandError(result)
+        return result
+
+    def push(self, *args: str) -> subprocess.CompletedProcess:
+        """Classify explicit push refusals uniformly, without retrying."""
+        try:
+            return self.run("git", "push", *args)
+        except CommandError as exc:
+            if re.search(r"\[(?:remote )?rejected\]", exc.output, re.IGNORECASE):
+                reason = ("target-moved" if re.search(
+                    r"non-fast-forward|\(fetch first\)", exc.output, re.IGNORECASE)
+                    else "rejected")
+                raise Refused(reason) from exc
+            raise
+
+    def announce(self) -> bool:
+        """Ask the seeds to fetch this repository; True when they did."""
+        try:
+            result = self.run("rad", "sync", "--announce", "--replicas", "1",
+                              allowed=tuple(range(256)))
+        except (CommandError, OSError):
+            return False
+        return result.returncode == 0
+
+    def read_json(self, *args: str) -> dict:
+        return json.loads(self.run(*args).stdout)
+
+    def default_branch(self) -> dict:
+        identity = self.read_json("rad", "inspect", "--identity")
+        branch = identity["payload"]["xyz.radicle.project"]["defaultBranch"]
+        check_ref(f"refs/heads/{branch}")
+        # Keep the canonical tip separate from branches used by callers.
+        ref = f"refs/weforge/default-branch/{branch}"
+        self.run("git", "fetch", "--no-tags", "rad", f"refs/heads/{branch}:{ref}")
+        head = self.run("git", "rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", head):
+            raise ValueError("canonical default branch has no full head commit SHA")
+        return {"branch": branch, "head": head}
+
+    def patch(self, patch_id: str) -> dict:
+        if not re.fullmatch(r"[0-9a-f]{40}", patch_id):
+            raise ValueError("a full patch ID is required")
+        rid = self.run("rad", "inspect", "--rid").stdout.strip()
+        return self.read_json("rad", "cob", "show", "--repo", rid,
+                              "--type", "xyz.radicle.patch", "--object", patch_id)
+
+    def state(self, patch_id: str) -> dict:
+        patch = self.patch(patch_id)
+        # Radicle's latest() uses the author's last non-redacted revision in
+        # timeline order, not JSON map order or a wall-clock timestamp.
+        revisions = patch["revisions"]
+        latest = next((revisions[entry] for entry in reversed(patch["timeline"])
+                       if revisions.get(entry) is not None
+                       and revisions[entry]["author"] == patch["author"]), None)
+        if latest is None:
+            raise ValueError("patch has no revision by its author")
+        status = patch["state"]["status"]
+        if status == "draft":
+            status = "open"
+        if status not in ("open", "merged", "archived"):
+            raise ValueError(f"unknown patch status: {status}")
+        return {"status": status, "head": latest["oid"],
+                "merged_commit": patch["state"]["commit"] if status == "merged" else None,
+                "ci": "none"}
+
+    def propose(self, head: str, base: str, title: str, body_file: str,
+                patch_id: str | None = None) -> dict:
+        if not re.fullmatch(r"[0-9a-f]{40}", head):
+            raise ValueError("a full head commit SHA is required")
+        if not re.fullmatch(r"[0-9a-f]{40}", base):
+            raise ValueError("a full base commit SHA is required")
+        if not title.strip() or "\n" in title or "\r" in title:
+            raise ValueError("patch title must be a nonempty single line")
+        # Git push options cannot contain newlines. Preserve paragraph breaks
+        # with repeated options and fold wrapped lines within each paragraph.
+        body = Path(body_file).read_text()
+        paragraphs = [" ".join(part.splitlines()).strip()
+                      for part in re.split(r"\n\s*\n", body.strip()) if part.strip()]
+        messages = [title, *paragraphs]
+        options = [item for message in messages for item in ("-o", f"patch.message={message}")]
+        push = ["-o", "no-sync"]
+        if patch_id:
+            old = self.state(patch_id)
+            if old["status"] != "open":
+                raise Refused(old["status"])
+            ancestor = self.run("git", "merge-base", "--is-ancestor", old["head"], head,
+                                allowed=(0, 1))
+            if ancestor.returncode == 1:
+                push.append(f"--force-with-lease=refs/heads/patches/{patch_id}:{old['head']}")
+            self.push(*push, *options, "rad", f"{head}:refs/heads/patches/{patch_id}")
+            self.run("rad", "patch", "edit", patch_id,
+                     *(item for message in messages for item in ("-m", message)))
+        else:
+            base_oid = self.run("git", "rev-parse", "--verify", f"{base}^{{commit}}").stdout.strip()
+            result = self.push(*push, "-o", f"patch.base={base_oid}", *options,
+                              "rad", f"{head}:refs/patches")
+            output = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", result.stdout + result.stderr)
+            match = re.search(r"\bPatch\s+([0-9a-f]{40})\b", output)
+            if not match:
+                raise ValueError("patch push succeeded but did not report a full patch ID")
+            patch_id = match.group(1)
+            self.run("rad", "patch", "set", patch_id)
+        return {"id": patch_id, "revision": head, "announced": self.announce()}
+
+    def merge(self, patch_id: str) -> dict:
+        state = self.state(patch_id)
+        if state["status"] == "merged":
+            return {"merged_commit": state["merged_commit"]}
+        if state["status"] != "open":
+            raise Refused(state["status"])
+        target = self.default_branch()["branch"]
+        # Never force or retry this push. A rejected target needs a new
+        # proposal revision, which is a separate caller action.
+        self.push("-o", "no-sync", "rad", f"{state['head']}:refs/heads/{target}")
+        merged = self.state(patch_id)
+        if merged["status"] != "merged" or merged["merged_commit"] != state["head"]:
+            raise ValueError("push succeeded but the forge did not confirm the expected merge")
+        return {"merged_commit": merged["merged_commit"], "announced": self.announce()}
+
+    def delete(self, patch_id: str) -> dict:
+        if not re.fullmatch(r"[0-9a-f]{40}", patch_id):
+            raise ValueError("a full patch ID is required")
+        self.run("rad", "patch", "delete", patch_id)
+        self.push("-o", "no-sync", "rad", f":refs/heads/patches/{patch_id}")
+        return {"announced": self.announce()}
+
+    def push_ref(self, ref: str) -> dict:
+        check_ref(ref)
+        self.push("-o", "no-sync", "rad", f"{ref}:{ref}")
+        return {"announced": self.announce()}
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise ValueError(message)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = Parser(description=__doc__)
+    parser.add_argument("--forge", default=os.environ.get("WEFORGE_FORGE", "radicle"))
+    parser.add_argument("--repo", default=".")
+    verbs = parser.add_subparsers(dest="verb", required=True)
+    verbs.add_parser("default-branch")
+    propose = verbs.add_parser("propose")
+    for name in ("head", "base", "title", "body-file"):
+        propose.add_argument(f"--{name}", required=True)
+    propose.add_argument("--id")
+    for name in ("state", "merge", "delete"):
+        verbs.add_parser(name).add_argument("id")
+    verbs.add_parser("push-ref").add_argument("ref")
+    try:
+        args = parser.parse_args(argv)
+        if args.forge != "radicle":
+            raise ValueError(f"no adapter for forge {args.forge}")
+        adapter: Adapter = Radicle(args.repo)
+        if args.verb == "propose":
+            result = adapter.propose(args.head, args.base, args.title, args.body_file, args.id)
+        elif args.verb == "push-ref":
+            result = adapter.push_ref(args.ref)
+        elif args.verb == "default-branch":
+            result = adapter.default_branch()
+        else:
+            result = getattr(adapter, args.verb)(args.id)
+    except Refused as exc:
+        print(json.dumps({"refused": str(exc)}))
+        return 3
+    except (CommandError, OSError, ValueError, KeyError, TypeError) as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

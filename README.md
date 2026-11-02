@@ -48,6 +48,9 @@ The version is required even for a local source. From the city directory,
 Gas City records the pin in `packs.lock` and loads a cache copy at that commit;
 checkout edits need a new commit and pin to take effect.
 
+Every forge operation in the pack goes through
+[`assets/scripts/forge`](assets/scripts/forge).
+
 ## Packages
 
 | Package | Contents |

@@ -28,6 +28,26 @@ in two stages:
 The [integration guide](methodologies/superpowers/README.md) explains the
 integration's instructions and each stage.
 
+## The WeForge pack
+
+The `weforge-method` pack is the WeForge methodology for Gas City cities,
+being built in `gascity-pilot` as the successor to the Method's directories.
+Those directories continue to serve hand sessions until adoption.
+
+A city imports a committed checkout through its `pack.toml`:
+
+```toml
+[imports.weforge-method]
+source = "file://<absolute path of the weforge-method checkout>"
+version = "sha:<40-hex commit>"
+```
+
+Replace the placeholders with the checkout's absolute path and full commit ID.
+The version is required even for a local source. From the city directory,
+`gc import add <checkout> --name weforge-method` writes the same import.
+Gas City records the pin in `packs.lock` and loads a cache copy at that commit;
+checkout edits need a new commit and pin to take effect.
+
 ## Packages
 
 | Package | Contents |

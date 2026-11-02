@@ -19,6 +19,7 @@ CHECKS = (
     "harnesses/codex/checks/check.py",
     "harnesses/claude/checks/check.py",
     "checks/check_installation.py",
+    "tests/check.py",
 )
 POINTER = ("## WeForge Method\n\nThis project works under WeForge Method. Before acting on a "
            "request, use the `weforge:method` skill (`/weforge:method` in Claude Code, "

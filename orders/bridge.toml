@@ -1,0 +1,13 @@
+# gascity-pilot: the city sets the push allowlist in city.toml:
+# [[orders.overrides]]
+# name = "bridge"
+# [orders.overrides.env]
+# WEFORGE_BRIDGE_PUSH = "weforge"
+# An empty allowlist pushes nothing; every scope still syncs to its own hub.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "10m"
+timeout = "10m"
+exec = 'python3 "$ORDER_DIR/../assets/scripts/bridge.py"'

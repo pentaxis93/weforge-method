@@ -8,7 +8,10 @@ or superpowers:subagent-driven-development:
   --exclude-type epic` shows the change's tasks that nothing blocks, and
   `--parent <part>` in its place shows those of one repository's part. A part
   is a container: execution claims and closes the tasks beneath it, and the
-  ship closes the part when its patch merges. The session running the plan claims
+  ship closes the part when its patch merges. When the part's last task is
+  work no patch delivers, such as a step on a machine, the session that closes
+  that task closes the part, and the epic after it when that part was the
+  last, as the ship answer describes. The session running the plan claims
   each task's bead with `bd update <id> --claim` as the task starts, and
   closes it with `bd close <id> --reason "<what was done>"` once the task is
   complete as the skill defines it. Under subagent-driven development that

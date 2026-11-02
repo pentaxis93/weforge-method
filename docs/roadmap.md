@@ -55,9 +55,10 @@ delivery.
   record the brief on the change's epic, decompose an approved plan into a
   part per repository with its tasks beneath before execution, claim and
   close each task's bead during execution, close each part at its patch's
-  merge and the epic after the last with a recommendation for the next
-  change, and sync the store before and after each claim, after decomposing,
-  after each close, and before a session ends.
+  merge, or with its last task when no patch delivers that task, and the epic
+  after the last part with a recommendation for the next change, and sync the
+  store before and after each claim, after decomposing, after each close, and
+  before a session ends.
 - The `weforge:method` skill: a project connects by committing its selection
   and a pointer in its `AGENTS.md`, and the skill's route tells each session
   which of the integration's files to read, and when, from the installed

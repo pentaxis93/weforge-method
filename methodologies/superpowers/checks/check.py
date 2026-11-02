@@ -68,6 +68,7 @@ ANSWERS = {
                            "--claim`", "the controller", "implementer's brief", "`bd close <id>",
                            "`discovered-from`", "change the beads", "--exclude-type epic",
                            "part is a container", "the tasks beneath it",
+                           "no patch delivers", "closes the part",
                            "--parent <part> --no-inherit-labels -l <slug>"),
     },
     "finishing.md": {

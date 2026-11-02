@@ -1,0 +1,99 @@
+# 18. The WeForge pack is founded at the repository's root
+
+Date: 2026-11-01
+
+## Status
+
+Proposed
+
+## Context
+
+WeForge Method connects upstream methodologies to WeForge's harnesses, forge
+and delivery. Gas City runs that work as a graph of formula steps, supplied
+by packs that a city imports. Its `superpowers` pack supplies the methodology,
+but its inherited publishing path assumes GitHub. WeForge needs delivery on
+Radicle and the commands and orders that operate a city working the WeForge
+way.
+
+The `gascity-pilot` design in weforge-commons
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`,
+`docs/superpowers/specs/2026-11-01-gascity-pilot-design.md`) adopted the
+WeForge pack on 2026-11-01 as the Method's successor in Gas City. The pilot
+starts with the functions it uses; completing the replacement belongs to
+adoption, informed by the pilot's findings.
+
+Building these functions in the city's own pack and extracting them later
+would tie reusable methodology to one city and postpone working out its pack
+boundary. A pack directory inside the city's repository has the same ownership
+problem when another city needs it. A separate repository would give the pack
+a new home even though it is to replace the Method. Founding it here keeps
+that home and lets the pack grow beside the directories that still serve
+sessions started by hand.
+
+## Decision
+
+The WeForge pack is a reusable Gas City methodology pack at the root of the
+weforge-method repository. A city working the WeForge way imports it; the
+city's own root pack holds that city's configuration and imports. The WeForge
+pack's `pack.toml` sits beside `loader/`, `methodologies/`, `weforge/` and
+`harnesses/`, which the pilot leaves unchanged. Its assets, formulas, orders
+and commands use Gas City's pack directories without colliding with those
+of the Method.
+
+The manifest's `[pack] name` and a city's import binding are both
+`weforge-method`, matching the repository's name. Commands are invoked as
+`gc weforge-method <words>`; the pilot's migration command is
+`gc weforge-method move-parts`.
+
+The pack imports gascity-packs' `superpowers` pack at a commit pinned in
+`pack.toml`, inheriting its gascity dependency. A city imports a committed
+checkout of this repository with a `file://` source and
+`version = "sha:<commit>"`, and Gas City records the resolved pin in
+`packs.lock`. A local source still requires a version: checkout edits take
+effect only after committing them and updating the pin.
+
+Customization of the inherited workflow uses the gascity pack's stable
+override points for the `publish` helper's steps and
+`assets/workflows/publish/preflight.md`. Two pointer prompts reach that helper:
+one at `build-base`'s publish step, a listed override contract, and one at
+`build-from-review-base`'s publish step, which upstream does not list as stable.
+The pack keeps both because upstream's publish stages do not reach the
+`publish` helper. The unlisted pointer is a pilot exception to the stable
+override boundary, to be raised with upstream. The helper retains its inputs,
+step identities and output contracts while proposing and merging through the
+forge contract. Review and merge remain visible in the graph; the merge
+step's executable check requires a confirmed merge. The pilot does not
+replace the other methodology stages or run the Method's ship inside a step.
+
+Every forge operation goes through `assets/scripts/forge`. Its neutral verbs
+separate the publishing steps and bridge from a forge's commands, with
+Radicle as the first adapter. The bridge runs as an order, and moving parts
+runs as a pack command. The pack's tests run through `tests/check.py`, invoked
+by the repository's `checks/check.py`.
+
+## Consequences
+
+The pack is available to any city working the WeForge way without taking that
+city's configuration with it. A second forge can be supplied behind the forge
+contract. Upstream workflow changes are assessed against the stable override
+interface and the unlisted publish pointer, which needs reassessment at each
+pin update. The other stage prompts remain upstream's.
+
+The Method's directories continue serving hand sessions until adoption
+retires them. [ADR 0003](0003-weforge-method-is-a-methodology-distribution.md)
+through [ADR 0008](0008-weforge-practices-form-a-methodology-independent-package.md)
+continue to describe that distribution: upstream dependencies, integrations,
+harness packages, capability tiers and the independent WeForge practices.
+[ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md)
+continues to govern its plugin installation. This record adds the pack's
+boundary and import surface; it amends none of those records. Adoption must
+record the decisions that change their responsibilities or retire them.
+
+The pack ships with this repository, so a release includes it alongside the
+Method's existing packages under
+[ADR 0002](0002-release-with-semantic-versioning.md). Its import name, command
+invocations and behavioral contracts become part of the compatibility surface
+consumers rely on. A city chooses when to take a new commit by updating its
+pin; releasing or editing the checkout alone does not update the city's
+cached pack. The repository check covers the pack together with the existing
+distribution.

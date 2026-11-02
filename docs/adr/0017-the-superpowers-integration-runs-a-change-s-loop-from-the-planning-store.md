@@ -28,8 +28,10 @@ weforge-commons ADR 0013, "WeForge's work runs on its beads"
 side. Its beads are the whole planning surface, and issues are the door through
 which anyone else asks for work. A change's epic is its home record, with one
 part beneath it per repository the change lands in, itself an epic holding that
-repository's tasks. The ship closes a part when its patch merges, and whoever
-closes the last part closes the epic and recommends the next change. Priority
+repository's tasks. The ship closes a part when its patch merges, or, when
+the part's last task is work no patch delivers, whoever closes that task closes
+the part; whoever closes the last part closes the epic and recommends the next
+change. Priority
 is the operator's capacity, and the store's own `PRIME.md` gives its scale. The
 home issue and the sub-issue retire.
 
@@ -67,10 +69,13 @@ conventions for what is the project's own.
 - `executing.md`: execution claims and closes the tasks beneath a part, with
   `--exclude-type epic` keeping parts and epics out of its ready list, files
   the change's own discovered work as a task beneath its part, and leaves the
-  part to the ship.
+  part to the ship, unless the part's last task is work no patch delivers:
+  then the session that closes that task after the merge closes the part, and
+  the epic after it when it was the last part.
 - `ship.md` gains a Planning store answer. The merge closes the delivered part
   with the merge commit once its tasks are closed, and resolves the issues its
-  beads answer. When that part was the epic's last open child, the ship checks
+  beads answer; a part whose last task no patch delivers closes with that task.
+  When that part was the epic's last open child, the ship checks
   the completion condition against the evidence, resolves the issues the epic
   answers, closes the epic, recommends the next change for the capacity the
   close frees by its blockers, by what it unblocks and then by age, and on the

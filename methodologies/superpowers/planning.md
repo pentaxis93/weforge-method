@@ -21,5 +21,6 @@ These answers apply in this project while you use superpowers:writing-plans:
   wait for another. Every bead is created with the epic's priority, `-p <N>`,
   since `bd` carries neither priority nor labels down after creation.
   Execution closes the tasks, and the ship closes a part when its patch
-  merges. Bead descriptions and every other public text name the change by
+  merges, or, when its last task is work no patch delivers, whoever closes
+  that task after the merge closes the part. Bead descriptions and every other public text name the change by
   its slug, never by a bead ID.

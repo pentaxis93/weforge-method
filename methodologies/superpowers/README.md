@@ -60,13 +60,13 @@ session that has a
 before an approach is settled. When the environment provides a
 [planning store](#planning-store), a session finds its work there, the brief
 goes on the change's epic, an approved plan becomes a part per repository with
-its tasks beneath, execution claims and closes the tasks, each part closes at
-its patch's merge, or with its last task when no patch delivers that task, and
-the epic closes after the last part. Finishing opens a Radicle patch without
-stopping to ask; ship reviews with Superpowers' own code-review skills, and
-merges and delivers as routine. Everything else, including when to ask for approval, which
-sessions run which skills, how a plan is executed and where specs and plans go,
-Superpowers decides itself.
+its tasks beneath, and execution claims and closes the tasks; each part closes
+at its patch's merge, or after it with its last task when no patch delivers
+that task, and the epic closes after the last part. Finishing opens a Radicle
+patch without stopping to ask; ship reviews with Superpowers' own code-review
+skills, and merges and delivers as routine. Everything else, including when to
+ask for approval, which sessions run which skills, how a plan is executed and
+where specs and plans go, Superpowers decides itself.
 
 ## Select the integration
 
@@ -188,9 +188,9 @@ bead beneath it for each plan task, every bead at the epic's priority. The
 session running the plan claims each task's bead and closes it when the task is
 complete. When a part's patch merges, the ship closes the part and resolves the
 issues its beads answer. When the part's last task is work no patch delivers,
-such as a step on a machine, whoever closes that task closes the part instead.
-Whoever closes the last part closes the epic against its completion condition
-and recommends the next change for the freed slot. Every
+such as a step on a machine, whoever closes that task after the merge closes
+the part instead. Whoever closes the last part closes the epic against its
+completion condition and recommends the next change for the freed slot. Every
 session syncs the store before and after each claim, after decomposing, after
 each close, and before it ends. Priority is capacity, and the store's own
 `PRIME.md`, which `bd prime` prints at a session's start, says what each

@@ -11,14 +11,16 @@ These answers apply in this project while you use weforge:ship:
   part the patch delivered: the bead beneath the change's epic labelled
   `member:<repository>` for the patch's repository. The patch's branch is the
   change's slug, so `bd list --label <slug> --label member:<repository>`
-  resolves the part. Close it with the merge commit in the reason once the
-  tasks beneath it are closed. When tasks beneath it remain open, the part
+  resolves the part. When the slug resolves to no part, such as a patch whose
+  change has no epic in the store, the merge closes no part, and the report
+  says so. Otherwise close the part with the merge commit in the reason once
+  the tasks beneath it are closed. When tasks beneath it remain open, the part
   stays open, since `bd` refuses to close a bead with open children, and
   closes with the last of them: the ship closes it at the merge of the later
-  patch that delivers that task, or, when that task is work no patch
-  delivers, such as a step on a machine, whoever closes that task closes the
-  part. Then resolve each issue the part's beads carry as an external
-  reference, as the project's conventions and the forge's skill describe.
+  patch that delivers that task, or, when that task is work no patch delivers,
+  such as a step on a machine, whoever closes that task closes the part. Then
+  resolve each issue the part's beads carry as an external reference, as the
+  project's conventions and the forge's skill describe.
   When the part the ship closed was the epic's last open child, close the
   epic; whoever closes the last part, here or elsewhere, closes the epic the
   same way: check the brief's completion condition against the evidence,

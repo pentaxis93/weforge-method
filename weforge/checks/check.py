@@ -43,6 +43,16 @@ def check_artifacts():
     print("Validated that reshape keeps a methodology's committed artifacts")
 
 
+def check_merge_comment():
+    """The merge comment on an issue names the slug and the merge commit."""
+    text = " ".join((ROOT / "skills/radicle/SKILL.md").read_text().split())
+    required = ('rad issue comment "$ISSUE" -m "Resolved as \\`$SLUG\\` by patch $PATCH, '
+                'merged as $HEAD."')
+    assert required in text, f"radicle must say: {required}"
+    print("Validated that radicle's merge comment names the slug")
+
+
 if __name__ == "__main__":
     check_skills()
     check_artifacts()
+    check_merge_comment()

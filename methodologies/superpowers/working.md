@@ -33,10 +33,12 @@ the project, including a subagent working inside someone else's run:
   the store syncs, so run `bd sync` before and after claiming a bead, after
   decomposing a plan into beads, after closing a bead, and before the session
   ends. A session's `BEADS_ACTOR` is the session's name, so the store shows
-  who holds what. In the store, priority is capacity: the store's own
-  `PRIME.md`, which `bd prime` prints at a session's start, says what each
-  priority means there, and every bead is created with its priority named,
-  since `bd` gives a new bead P2 otherwise.
+  who holds what. When `BEADS_ACTOR` is unset, give every `bd` command that
+  name with `--actor`, since `bd` otherwise records the git user's name, which
+  every session of that user shares. In the store, priority is capacity: the
+  store's own `PRIME.md`, which `bd prime` prints at a session's start, says
+  what each priority means there, and every bead is created with its priority
+  named, since `bd` gives a new bead P2 otherwise.
 - Finding work: when the environment sets `BEADS_DIR`, a session told a slug
   resolves it with `bd list --label <slug> -t epic --no-parent`, reads the
   epic's description, which is the change's brief, and works as its stage

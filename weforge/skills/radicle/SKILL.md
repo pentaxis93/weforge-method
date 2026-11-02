@@ -68,10 +68,11 @@ first. Once the target contains the patch head, Radicle records the patch as
 merged; confirm with `rad patch show "$PATCH" -v`.
 
 Then resolve each issue the patch description says it resolves: comment on it
-with the patch and the merged commit, and mark it solved.
+with the change's slug, the label the issue carries, the patch and the merged
+commit, and mark it solved.
 
 ```sh
-rad issue comment "$ISSUE" -m "Resolved by patch $PATCH, merged as $HEAD."
+rad issue comment "$ISSUE" -m "Resolved as \`$SLUG\` by patch $PATCH, merged as $HEAD."
 rad issue state --solved "$ISSUE"
 ```
 

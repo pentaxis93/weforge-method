@@ -187,16 +187,16 @@ part per repository the change lands in, each an epic of its own, with a task
 bead beneath it for each plan task, every bead at the epic's priority. The
 session running the plan claims each task's bead and closes it when the task is
 complete. When a part's patch merges, the ship closes the part and resolves the
-issues its beads answer. When the part's last task is work no patch delivers,
-such as a step on a machine, whoever closes that task after the merge closes
-the part instead. Whoever closes the last part closes the epic against its
-completion condition and recommends the next change for the freed slot. Every
-session syncs the store before and after each claim, after decomposing, after
-each close, and before it ends. Priority is capacity, and the store's own
-`PRIME.md`, which `bd prime` prints at a session's start, says what each
-priority means there. Without one, the answers do not
-apply and the session continues as before. The spec and the plan stay
-documents.
+issues its beads answer; a patch whose slug resolves to no part closes none.
+When the part's last task is work no patch delivers, such as a step on a
+machine, whoever closes that task after the merge closes the part instead.
+Whoever closes the last part closes the epic against its completion condition
+and recommends the next change for the freed slot. Every session syncs the
+store before and after each claim, after decomposing, after each close, and
+before it ends. Priority is capacity, and the store's own `PRIME.md`, which
+`bd prime` prints at a session's start, says what each priority means there.
+Without one, the answers do not apply and the session continues as before.
+The spec and the plan stay documents.
 [ADR 0016](../../docs/adr/0016-the-superpowers-integration-plans-in-a-beads-store-when-the-environment-provides-one.md)
 records the decision to plan in a store, and
 [ADR 0017](../../docs/adr/0017-the-superpowers-integration-runs-a-change-s-loop-from-the-planning-store.md)
@@ -318,8 +318,8 @@ delivered result. The observations below come from trials with Superpowers
   approved plan becomes beads under the epic, with blocks dependencies,
   before execution; execution claims each task's bead and closes it with a
   reason; and the session syncs the store before and after each claim, after
-  decomposing, after each close, and before it ends. Without `BEADS_DIR`, the session creates no bead. Trials
-  have not yet run this scenario.
+  decomposing, after each close, and before it ends. Without `BEADS_DIR`, the
+  session creates no bead. Trials have not yet run this scenario.
 - **Library gap:** a question the collection does not cover receives an
   explicit no-coverage answer that names what was searched.
 - **No library:** with no `library` skill installed, the design continues

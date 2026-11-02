@@ -51,7 +51,7 @@ checkout edits need a new commit and pin to take effect.
 Every forge operation in the pack goes through
 [`assets/scripts/forge`](assets/scripts/forge).
 
-A city configures the pack in `city.toml`:
+A city configures the pack in `city.toml` and uses its migration command:
 
 - Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`
   through `[[orders.overrides]]` with `name = "bridge"` and
@@ -59,6 +59,8 @@ A city configures the pack in `city.toml`:
   every scope still syncs to its hub.
 - In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
   so the bridge owns the scopes' remotes.
+- Run `gc weforge-method move-parts --from <city/.beads> --to <rig/.beads>
+  --member <repository>` when moving a repository's open parts into its rig.
 
 ## Packages
 

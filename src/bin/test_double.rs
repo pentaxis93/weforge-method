@@ -173,7 +173,7 @@ fn bridge(program: &str, args: &[String]) {
                 .unwrap_or_else(|error| die(&format!("cannot write stub.json: {error}")));
         }
         "git" => bridge_git(&root, args),
-        "forge" => {
+        "forge" | "weforge-forge" => {
             check(
                 args.first().map(String::as_str) == Some("--repo")
                     && args.len() == 4

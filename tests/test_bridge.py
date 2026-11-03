@@ -331,6 +331,25 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.calls("forge"), [])
         self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
 
+    def test_refuses_a_hub_that_is_not_a_local_repository(self):
+        # Catches a DOLT_PUSH to a forge when origin and sync.remote both name it.
+        forge = "git+https://forge.example/weforge.git"
+        self.set_remote(self.city, forge, forge)
+        result = self.run_bridge("--push", "weforge")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("git+file://", result.stderr)
+        self.assertNotIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.city)])
+        self.assertEqual(self.calls("forge"), [])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
+
+    def test_a_malformed_scope_does_not_stop_the_next(self):
+        # Catches an unexpected exception type aborting every later scope.
+        (self.rig1 / ".beads/metadata.json").write_text("[]")
+        result = self.run_bridge()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("rig1", result.stderr)
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
+
     def test_a_refused_hub_push_is_neither_forced_nor_forwarded(self):
         # Catches a retry, a fetch of a stale ref, or a forge push after a refusal.
         result = self.run_bridge("--push", "weforge", failures={"weforge": {f"sql {PUSH}": 1}},

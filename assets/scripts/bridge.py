@@ -109,6 +109,8 @@ def sync_scope(name: str, root: Path, push: bool) -> int:
         raise ValueError("sync.remote is unset")
     if current != remote:
         raise ValueError(f"origin {current!r} is not sync.remote {remote!r}")
+    if not remote.startswith("git+file://"):
+        raise ValueError(f"sync.remote {remote!r} is not a git+file:// hub")
     pushed = sql(root, PUSH, check=False, capture_output=True, text=True)
     if pushed.returncode != OK:
         print(pushed.stderr, file=sys.stderr, end="", flush=True)
@@ -149,7 +151,8 @@ def main(argv: list[str]) -> int:
             if index:
                 ensure_hub(name, root, hubs)
             status = sync_scope(name, root, name in push)
-        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError,
+                subprocess.CalledProcessError) as exc:
             print(f"{name}: {exc}", file=sys.stderr, flush=True)
             if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
                 print(exc.stderr, file=sys.stderr, end="", flush=True)

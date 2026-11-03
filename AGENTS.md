@@ -18,7 +18,7 @@ Decisions that bind more than one WeForge repository are recorded in weforge-com
 [docs/roadmap.md](docs/roadmap.md) describes the project's direction and current
 capabilities.
 
-Checks: `python3 checks/check.py`. Qualification scenarios live in the
+Checks: `python3 checks/check.py && nix flake check`. Qualification scenarios live in the
 [Superpowers integration](methodologies/superpowers/README.md#qualification-scenarios).
 
 Delivery target and procedure: [docs/delivery.md](docs/delivery.md).

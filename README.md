@@ -51,6 +51,14 @@ checkout edits need a new commit and pin to take effect.
 Every forge operation in the pack goes through
 [`assets/scripts/forge`](assets/scripts/forge).
 
+The pack's programs are also written in Rust, beside that Python:
+`weforge-forge`, `weforge-bridge`, `weforge-merged-check` and
+`weforge-move-parts`, built from the crate at the repository root. The flake's
+package `weforge-method` installs the four, and `nix flake check` builds the
+crate and runs its tests, including those that need `bd` and Dolt. The pack
+still calls its Python until the city's pin moves to a commit that calls the
+programs by name.
+
 A city configures the pack in `city.toml` and uses its migration command:
 
 - Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`

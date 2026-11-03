@@ -70,6 +70,10 @@ delivery.
 - A Babbie delivery procedure: Babbie's checkout follows this repository's
   `main`, both harnesses update the plugin from it, and the installation check
   and fresh sessions verify the result while the controller keeps running.
+- The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
+  `weforge-merged-check` and `weforge-move-parts`, installed by the flake's
+  package `weforge-method` and tested by `nix flake check`, beside the Python
+  the pack still calls.
 - Architecture decisions that explain how the distribution is built.
 
 The [integration guide](../methodologies/superpowers/README.md) explains how work

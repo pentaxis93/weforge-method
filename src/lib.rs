@@ -1,4 +1,5 @@
 pub mod bridge;
 pub mod forge;
 pub mod merged;
+pub mod move_parts;
 pub mod process;

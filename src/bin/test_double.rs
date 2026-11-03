@@ -1,0 +1,340 @@
+//! One executable that stands in for the external tools the pack's programs
+//! call (`rad`, `git`, `bd`, `gc`, `forge`), chosen by the name it is linked as
+//! and by the environment of the test that runs it:
+//!
+//! - `STUB_FIXTURE` set: answers mode. Strict canned answers popped per call.
+//! - `STUB_RIGS` set: bridge mode. A stateful model of `bd`, `gc`, `git`, `forge`.
+//! - `FIXTURE` set: publish mode. `gc bd show` and `forge state` answers.
+//!
+//! Unknown commands fail so that a misspelled or unsafe operation cannot pass.
+
+use std::env;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::exit;
+
+use serde_json::{Map, Value, json};
+
+fn main() {
+    let argv: Vec<String> = env::args().collect();
+    let program = Path::new(&argv[0])
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let args = &argv[1..];
+    if env::var_os("STUB_FIXTURE").is_some() {
+        answers(&program, args);
+    } else if env::var_os("STUB_RIGS").is_some() {
+        bridge(&program, args);
+    } else if env::var_os("FIXTURE").is_some() {
+        publish(&program, args);
+    } else {
+        eprintln!("test double: none of STUB_FIXTURE, STUB_RIGS or FIXTURE is set");
+        exit(99);
+    }
+}
+
+fn var(name: &str) -> Option<String> {
+    env::var(name).ok()
+}
+
+fn append_line(path: &str, line: &Value) {
+    let mut log = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(path)
+        .unwrap_or_else(|error| die(&format!("cannot open {path}: {error}")));
+    writeln!(log, "{line}").unwrap_or_else(|error| die(&format!("cannot write {path}: {error}")));
+}
+
+/// A failed assertion of the double: message on stderr, status 1.
+fn die(message: &str) -> ! {
+    eprintln!("{message}");
+    exit(1);
+}
+
+fn check(condition: bool, message: impl FnOnce() -> String) {
+    if !condition {
+        die(&format!("AssertionError: {}", message()));
+    }
+}
+
+fn cwd() -> PathBuf {
+    env::current_dir().unwrap_or_else(|error| die(&format!("no working directory: {error}")))
+}
+
+fn read_json(path: &Path) -> Value {
+    let text = fs::read_to_string(path)
+        .unwrap_or_else(|error| die(&format!("cannot read {}: {error}", path.display())));
+    serde_json::from_str(&text)
+        .unwrap_or_else(|error| die(&format!("cannot parse {}: {error}", path.display())))
+}
+
+fn exit_with(code: i64) -> ! {
+    exit(code as i32)
+}
+
+// Answers mode.
+
+fn answers(tool: &str, args: &[String]) {
+    let path = PathBuf::from(var("STUB_FIXTURE").unwrap_or_default());
+    let mut fixture = read_json(&path);
+    let log = var("STUB_LOG").unwrap_or_else(|| die("STUB_LOG is not set"));
+    append_line(
+        &log,
+        &json!({
+            "tool": tool,
+            "argv": args,
+            "cwd": cwd().display().to_string(),
+            "home": var("HOME"),
+            "rad_home": var("RAD_HOME"),
+        }),
+    );
+    let key = serde_json::to_string(&(tool, args)).expect("a key");
+    let answer = fixture
+        .get_mut(&key)
+        .and_then(Value::as_array_mut)
+        .filter(|answers| !answers.is_empty())
+        .map(|answers| answers.remove(0));
+    let Some(answer) = answer else {
+        eprintln!("Unexpected command: {key}");
+        exit(99);
+    };
+    fs::write(&path, fixture.to_string())
+        .unwrap_or_else(|error| die(&format!("cannot write {}: {error}", path.display())));
+    print!(
+        "{}",
+        answer.get("stdout").and_then(Value::as_str).unwrap_or("")
+    );
+    eprint!(
+        "{}",
+        answer.get("stderr").and_then(Value::as_str).unwrap_or("")
+    );
+    let _ = std::io::stdout().flush();
+    exit_with(answer.get("code").and_then(Value::as_i64).unwrap_or(0));
+}
+
+// Bridge mode.
+
+fn bridge(program: &str, args: &[String]) {
+    let root = cwd();
+    let state_file = root.join(".beads/stub.json");
+    let mut state: Map<String, Value> = if state_file.exists() {
+        match read_json(&state_file) {
+            Value::Object(map) => map,
+            _ => die("stub.json is not an object"),
+        }
+    } else {
+        Map::new()
+    };
+    let log = var("STUB_LOG").unwrap_or_else(|| die("STUB_LOG is not set"));
+    append_line(
+        &log,
+        &json!({
+            "program": program,
+            "args": args,
+            "cwd": root.display().to_string(),
+            "beads": var("BEADS_DIR"),
+            "origin": state.get("origin").cloned().unwrap_or(Value::Null),
+        }),
+    );
+    let failures: Value =
+        serde_json::from_str(&var("STUB_FAILURES").unwrap_or_else(|| "{}".into()))
+            .unwrap_or_else(|error| die(&format!("STUB_FAILURES: {error}")));
+    let root_name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let status = failures
+        .get(&root_name)
+        .and_then(|per_root| per_root.get(args.join(" ")))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    if status != 0 {
+        eprintln!(
+            "{}",
+            var("STUB_ERROR").unwrap_or_else(|| "injected failure".into())
+        );
+        exit_with(status);
+    }
+    match program {
+        "gc" => {
+            let city = var("GC_CITY").unwrap_or_default();
+            check(
+                args == ["--city", city.as_str(), "rig", "list", "--json"],
+                || format!("{args:?}"),
+            );
+            println!("{}", var("STUB_RIGS").unwrap_or_default());
+        }
+        "bd" => {
+            bridge_bd(&root, args, &mut state);
+            fs::write(&state_file, Value::Object(state).to_string())
+                .unwrap_or_else(|error| die(&format!("cannot write stub.json: {error}")));
+        }
+        "git" => bridge_git(&root, args),
+        "forge" => {
+            check(
+                args.first().map(String::as_str) == Some("--repo")
+                    && args.len() == 4
+                    && args[2] == "push-ref"
+                    && args[3] == "refs/dolt/data",
+                || format!("{args:?}"),
+            );
+            check(args[1] == root.display().to_string(), || {
+                format!("{args:?}")
+            });
+            println!("{{\"pushed\": true}}");
+        }
+        other => die(&format!("AssertionError: {other}")),
+    }
+}
+
+fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
+    let beads = var("BEADS_DIR");
+    check(
+        beads.as_deref() == Some(&*root.join(".beads").display().to_string()),
+        || format!("BEADS_DIR is {beads:?}"),
+    );
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    const ORIGIN_QUERY: &str = "SELECT url FROM dolt_remotes WHERE name = 'origin'";
+    const ADD: &str = "CALL DOLT_REMOTE('add', 'origin', '";
+    let origin = state
+        .get("origin")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    match a.as_slice() {
+        ["config", "get", "sync.remote"] => {
+            println!(
+                "{}",
+                state
+                    .get("sync.remote")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+            );
+        }
+        ["config", "set", "sync.remote", value, ..] => {
+            state.insert("sync.remote".into(), json!(value));
+        }
+        ["sql", "--json", query] if *query == ORIGIN_QUERY => match origin {
+            Some(url) => println!("{}", json!([{"url": url}])),
+            None => println!("[]"),
+        },
+        ["sql", "CALL DOLT_REMOTE('remove', 'origin')"] => {
+            check(state.remove("origin").is_some(), || {
+                "no origin to remove".into()
+            });
+        }
+        ["sql", statement, ..] if statement.starts_with(ADD) => {
+            check(statement.ends_with("')"), || format!("{args:?}"));
+            check(origin.is_none(), || "origin already exists".into());
+            let url = &statement[ADD.len()..statement.len() - 2];
+            state.insert("origin".into(), json!(url.replace("''", "'")));
+        }
+        ["dolt", "commit", "-m", "Commit gc's configuration"] => {}
+        ["sql", "CALL DOLT_PUSH('origin', 'main')"] => {
+            // The fixture's preset hubs are not created; a hub the bridge made must be seeded.
+            let url = origin.unwrap_or_else(|| die("KeyError: 'origin'"));
+            let hub = PathBuf::from(url.strip_prefix("git+file://").unwrap_or(url));
+            if hub.exists() {
+                check(hub.join("refs/heads/main").exists(), || {
+                    "hub has no seed branch".into()
+                });
+                fs::create_dir_all(hub.join("refs/dolt")).expect("refs/dolt");
+                fs::write(hub.join("refs/dolt/data"), "dolt-history").expect("refs/dolt/data");
+            }
+        }
+        ["reclaim", "--older-than", "16h"] => {}
+        _ => die(&format!("AssertionError: {args:?}")),
+    }
+}
+
+fn bridge_git(root: &Path, args: &[String]) {
+    let mut work = root.to_path_buf();
+    let mut a: Vec<&str> = args.iter().map(String::as_str).collect();
+    if a.first() == Some(&"-C") && a.len() >= 2 {
+        work = PathBuf::from(a[1]);
+        a.drain(..2);
+    }
+    match a.as_slice() {
+        ["init", "--bare", "-b", "main", hub, ..] => {
+            let hub = PathBuf::from(hub);
+            check(!hub.exists(), || {
+                format!("FileExistsError: {}", hub.display())
+            });
+            fs::create_dir_all(&hub).expect("hub directory");
+            fs::write(hub.join("HEAD"), "ref: refs/heads/main\n").expect("HEAD");
+            fs::create_dir_all(hub.join("refs/heads")).expect("refs/heads");
+        }
+        ["init", "-q", "-b", "main"] => {
+            fs::create_dir(work.join(".git"))
+                .unwrap_or_else(|error| die(&format!("FileExistsError: {error}")));
+        }
+        [
+            "-c",
+            "user.name=WeForge beads bridge",
+            "-c",
+            "user.email=git@pentaxis93.dev",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "Start the planning hub",
+        ] => {
+            fs::write(work.join(".git/seed"), "seed")
+                .unwrap_or_else(|error| die(&format!("cannot seed: {error}")));
+        }
+        ["push", "-q", hub, "main"] => {
+            check(work.join(".git/seed").exists(), || "no seed commit".into());
+            let hub = PathBuf::from(hub);
+            let failed = hub.join(".stub-seed-failed");
+            if var("STUB_FAIL_SEED_ONCE").as_deref() == Some(&*hub.display().to_string())
+                && !failed.exists()
+            {
+                fs::write(&failed, "").expect("seed marker");
+                eprintln!("injected seed push failure");
+                exit(1);
+            }
+            check(!hub.join("refs/heads/main").exists(), || {
+                "seed push would replace existing main".into()
+            });
+            fs::write(hub.join("refs/heads/main"), "seed").expect("seed branch");
+        }
+        ["show-ref", "--verify", "--quiet", "refs/heads/main"] => {
+            exit(if work.join("refs/heads/main").is_file() {
+                0
+            } else {
+                1
+            });
+        }
+        ["fetch", _, "+refs/dolt/data:refs/dolt/data"] => {}
+        _ => die(&format!("AssertionError: {args:?}")),
+    }
+}
+
+// Publish mode.
+
+fn publish(name: &str, args: &[String]) {
+    const PROPOSAL: &str = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
+    let calls = var("CALLS").unwrap_or_else(|| die("CALLS is not set"));
+    append_line(&calls, &json!([name, args, cwd().display().to_string()]));
+    let data = read_json(Path::new(&var("FIXTURE").unwrap_or_default()));
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    if name == "gc" {
+        let result = match a.as_slice() {
+            ["bd", "show", "iteration", "--json"] => &data["iteration"],
+            ["bd", "show", "workflow", "--json"] => &data["root"],
+            _ => exit(99),
+        };
+        println!("{result}");
+        exit_with(data.get("gc_code").and_then(Value::as_i64).unwrap_or(0));
+    }
+    if !matches!(a.as_slice(), ["--repo", _, "state", arg] if *arg == PROPOSAL) {
+        exit(99);
+    }
+    match data.get("raw_state").and_then(Value::as_str) {
+        Some(raw) => println!("{raw}"),
+        None => println!("{}", data["state"]),
+    }
+    exit_with(data.get("forge_code").and_then(Value::as_i64).unwrap_or(0));
+}

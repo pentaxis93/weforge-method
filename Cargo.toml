@@ -1,0 +1,41 @@
+[package]
+name = "weforge-method"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "WeForge Method's programs for the WeForge pack"
+publish = false
+
+[lib]
+name = "weforge_method"
+path = "src/lib.rs"
+
+[[bin]]
+name = "weforge-forge"
+path = "src/bin/forge.rs"
+
+[[bin]]
+name = "weforge-bridge"
+path = "src/bin/bridge.rs"
+
+[[bin]]
+name = "weforge-move-parts"
+path = "src/bin/move_parts.rs"
+
+[[bin]]
+name = "weforge-merged-check"
+path = "src/bin/merged_check.rs"
+
+[[bin]]
+name = "weforge-test-double"
+path = "src/bin/test_double.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

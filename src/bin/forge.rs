@@ -1,1 +1,166 @@
-fn main() {}
+//! The weforge-method pack's forge boundary (gascity-pilot).
+//!
+//! Prints one JSON line and exits 0 (a result), 1 (`{"error"}`) or 3
+//! (`{"refused"}`).
+
+use std::io::Write;
+use std::path::Path;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use serde_json::Value;
+use serde_json::ser::{Formatter, Serializer};
+use weforge_method::forge::{ForgeError, Radicle};
+
+#[derive(Parser)]
+#[command(
+    name = "weforge-forge",
+    about = "The weforge-method pack's forge boundary (gascity-pilot).",
+    disable_help_subcommand = true
+)]
+struct Cli {
+    #[arg(long, default_value_t = default_forge())]
+    forge: String,
+    #[arg(long, default_value = ".")]
+    repo: String,
+    #[command(subcommand)]
+    verb: Verb,
+}
+
+fn default_forge() -> String {
+    std::env::var("WEFORGE_FORGE").unwrap_or_else(|_| "radicle".into())
+}
+
+#[derive(Subcommand)]
+enum Verb {
+    DefaultBranch,
+    Propose {
+        #[arg(long, required = true)]
+        head: String,
+        #[arg(long, required = true)]
+        base: String,
+        #[arg(long, required = true)]
+        title: String,
+        #[arg(long, required = true)]
+        body_file: String,
+        #[arg(long)]
+        id: Option<String>,
+    },
+    State {
+        id: String,
+    },
+    Merge {
+        id: String,
+    },
+    Delete {
+        id: String,
+    },
+    PushRef {
+        r#ref: String,
+    },
+}
+
+/// Python's `json.dumps` layout: `", "` and `": "` separators, ASCII only.
+struct PythonStyle;
+
+impl Formatter for PythonStyle {
+    fn begin_array_value<W: ?Sized + Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+    fn begin_object_key<W: ?Sized + Write>(
+        &mut self,
+        w: &mut W,
+        first: bool,
+    ) -> std::io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+    fn begin_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        w.write_all(b": ")
+    }
+    fn write_string_fragment<W: ?Sized + Write>(
+        &mut self,
+        w: &mut W,
+        fragment: &str,
+    ) -> std::io::Result<()> {
+        for c in fragment.chars() {
+            if c.is_ascii() {
+                w.write_all(&[c as u8])?;
+            } else {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    write!(w, "\\u{unit:04x}")?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn dumps(value: &Value) -> String {
+    let mut out = Vec::new();
+    serde::Serialize::serialize(
+        value,
+        &mut Serializer::with_formatter(&mut out, PythonStyle),
+    )
+    .expect("a JSON value serializes");
+    String::from_utf8(out).expect("ASCII")
+}
+
+fn execute(cli: &Cli) -> Result<Value, ForgeError> {
+    if cli.forge != "radicle" {
+        return Err(ForgeError::Failed(format!(
+            "no adapter for forge {}",
+            cli.forge
+        )));
+    }
+    let adapter = Radicle::new(Path::new(&cli.repo));
+    match &cli.verb {
+        Verb::Propose {
+            head,
+            base,
+            title,
+            body_file,
+            id,
+        } => adapter.propose(head, base, title, body_file, id.as_deref()),
+        Verb::PushRef { r#ref } => adapter.push_ref(r#ref),
+        Verb::DefaultBranch => adapter.default_branch(),
+        Verb::State { id } => adapter.state(id),
+        Verb::Merge { id } => adapter.merge(id),
+        Verb::Delete { id } => adapter.delete(id),
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) if !error.use_stderr() => {
+            let _ = error.print();
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => {
+            println!(
+                "{}",
+                dumps(&serde_json::json!({"error": error.to_string().trim()}))
+            );
+            return ExitCode::from(1);
+        }
+    };
+    match execute(&cli) {
+        Ok(result) => {
+            println!("{}", dumps(&result));
+            ExitCode::SUCCESS
+        }
+        Err(ForgeError::Refused(reason)) => {
+            println!("{}", dumps(&serde_json::json!({"refused": reason})));
+            ExitCode::from(3)
+        }
+        Err(ForgeError::Failed(message)) => {
+            println!("{}", dumps(&serde_json::json!({"error": message})));
+            ExitCode::from(1)
+        }
+    }
+}

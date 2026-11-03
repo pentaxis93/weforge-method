@@ -1,0 +1,1222 @@
+//! The forge contract, exercised through strict rad/git subprocess fixtures.
+mod support;
+
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::{CStr, OsString};
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{Value, json};
+use support::Harness;
+use weforge_method::process::{Output, run};
+
+const PATCH: &str = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
+const HEAD: &str = "a4c3816ef06bb1aa03250bb7a97b8634a417b2de";
+const OLD: &str = "815eb8f4e8c099c7568aed070c71a6f234b85e78";
+const BASE: &str = "9cf9a7ebe2728cd36886d3735051ec63fb72330a";
+const REVISION: &str = "0d3904ce81d970a12daecca702b9eeca6de02a93";
+const RID: &str = "rad:z2LuffJQq988nTwt4xePkdaD8kpYE";
+const AUTHOR: &str = "did:key:z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD";
+
+macro_rules! vv {
+    ($($x:expr),* $(,)?) => { vec![$(($x).to_string()),*] };
+}
+
+macro_rules! v {
+    ($($x:expr),* $(,)?) => { [$(($x).to_string()),*] };
+}
+
+/// Shapes captured with rad 1.10.3: inspect --identity and cob show on patch 33dc1b7.
+fn identity() -> Value {
+    json!({
+        "payload": {"xyz.radicle.project": {"defaultBranch": "main",
+            "description": "Methodology adapters for agent harnesses", "name": "weforge-method"}},
+        "delegates": [AUTHOR], "threshold": 1, "visibility": {"type": "private"},
+    })
+}
+
+fn revision(revision_id: &str, oid: &str, timestamp: u64) -> Value {
+    json!({"id": revision_id, "author": {"id": AUTHOR}, "description": [],
+        "base": BASE, "oid": oid, "discussion": {"comments": {}, "timeline": []},
+        "reviews": {}, "timestamp": timestamp, "resolves": [], "reactions": []})
+}
+
+fn patch_object() -> Value {
+    json!({
+        "title": "Read the service enabled switch in method.toml", "author": {"id": AUTHOR},
+        "state": {"status": "open", "conflicts": []}, "target": "delegates", "labels": [],
+        "merges": {}, "revisions": {REVISION: revision(REVISION, HEAD, 1793511322000_u64),
+                                    PATCH: revision(PATCH, OLD, 1793510782000_u64)},
+        "assignees": [], "timeline": [PATCH, REVISION, "0fea3671b2f4503a8e6786f7364fe8c4aac43cf8"],
+        "reviews": {},
+    })
+}
+
+fn merged_object() -> Value {
+    let mut obj = patch_object();
+    obj["state"] = json!({"status": "merged", "revision": REVISION, "commit": HEAD});
+    obj["merges"] = json!({AUTHOR.strip_prefix("did:key:").unwrap(): {
+        "revision": REVISION, "commit": HEAD, "timestamp": 1793511334000_u64}});
+    obj
+}
+
+fn passwd_home() -> String {
+    let mut buffer = vec![0 as libc::c_char; 16384];
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    let status = unsafe {
+        libc::getpwuid_r(
+            libc::getuid(),
+            &mut entry,
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        )
+    };
+    assert!(status == 0 && !found.is_null(), "no passwd entry");
+    unsafe { CStr::from_ptr(entry.pw_dir) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn key(tool: &str, args: &[String]) -> String {
+    serde_json::to_string(&(tool, args)).unwrap()
+}
+
+/// Where `--repo` points.
+enum Repo {
+    Default,
+    Omitted,
+    At(PathBuf),
+}
+
+struct Forge {
+    h: Harness,
+    repo: PathBuf,
+    fixtures: PathBuf,
+    answers: BTreeMap<String, Vec<Value>>,
+    env: HashMap<String, String>,
+    body: PathBuf,
+}
+
+impl Forge {
+    fn new() -> Forge {
+        let h = Harness::new();
+        let root = h.root.path().canonicalize().unwrap();
+        let repo = root.join("repo with spaces");
+        fs::create_dir(&repo).unwrap();
+        h.link("rad");
+        h.link("git");
+        let fixtures = root.join("fixtures.json");
+        let mut env = h.env();
+        env.insert("STUB_LOG".into(), h.log.display().to_string());
+        env.insert("STUB_FIXTURE".into(), fixtures.display().to_string());
+        let body = root.join("body.txt");
+        fs::write(
+            &body,
+            "First paragraph with\na wrapped line.\n\nSecond $(literal) `paragraph`.\n",
+        )
+        .unwrap();
+        Forge {
+            h,
+            repo,
+            fixtures,
+            answers: BTreeMap::new(),
+            env,
+            body,
+        }
+    }
+
+    fn root(&self) -> PathBuf {
+        self.h.root.path().canonicalize().unwrap()
+    }
+
+    fn answer_full(&mut self, tool: &str, args: &[String], stdout: &str, stderr: &str, code: i64) {
+        self.answers
+            .entry(key(tool, args))
+            .or_default()
+            .push(json!({"stdout": stdout, "stderr": stderr, "code": code}));
+    }
+
+    fn answer(&mut self, tool: &str, args: &[String], stdout: &str) {
+        self.answer_full(tool, args, stdout, "", 0);
+    }
+
+    fn object_answer(&mut self, obj: Option<Value>) {
+        self.answer("rad", &v!["inspect", "--rid"], &format!("{RID}\n"));
+        self.answer(
+            "rad",
+            &v![
+                "cob",
+                "show",
+                "--repo",
+                RID,
+                "--type",
+                "xyz.radicle.patch",
+                "--object",
+                PATCH
+            ],
+            &obj.unwrap_or_else(patch_object).to_string(),
+        );
+    }
+
+    fn announce_answer(&mut self, code: i64) {
+        self.answer_full(
+            "rad",
+            &v!["sync", "--announce", "--replicas", "1"],
+            "",
+            "",
+            code,
+        );
+    }
+
+    fn identity_answer(&mut self) {
+        self.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
+        self.answer(
+            "git",
+            &v![
+                "fetch",
+                "--no-tags",
+                "rad",
+                "refs/heads/main:refs/weforge/default-branch/main"
+            ],
+            "",
+        );
+        self.answer(
+            "git",
+            &v![
+                "rev-parse",
+                "--verify",
+                "refs/weforge/default-branch/main^{commit}"
+            ],
+            &format!("{BASE}\n"),
+        );
+    }
+
+    /// Run the forge; returns the process output and its one JSON line.
+    fn run_forge(&mut self, args: &[&str], env: &[(&str, &str)], repo: Repo) -> (Output, Value) {
+        fs::write(
+            &self.fixtures,
+            serde_json::to_string(&self.answers).unwrap(),
+        )
+        .unwrap();
+        let mut argv: Vec<OsString> = Vec::new();
+        match &repo {
+            Repo::Default => {
+                argv.push("--repo".into());
+                argv.push(self.repo.clone().into());
+            }
+            Repo::At(path) => {
+                argv.push("--repo".into());
+                argv.push(path.clone().into());
+            }
+            Repo::Omitted => {}
+        }
+        argv.extend(args.iter().map(OsString::from));
+        let mut full: HashMap<OsString, OsString> =
+            self.env.iter().map(|(k, v)| (k.into(), v.into())).collect();
+        for (k, v) in env {
+            full.insert((*k).into(), (*v).into());
+        }
+        let all: Vec<i32> = (1..=255).collect();
+        let result = run(
+            env!("CARGO_BIN_EXE_weforge-forge").as_ref(),
+            &argv,
+            &self.repo,
+            &full,
+            &all,
+        )
+        .expect("the forge ran");
+        assert_eq!(
+            result.stdout.lines().count(),
+            1,
+            "stdout {:?} stderr {:?}",
+            result.stdout,
+            result.stderr
+        );
+        let payload: Value = serde_json::from_str(&result.stdout).expect("a JSON line");
+        for call in self.calls() {
+            assert_eq!(call["cwd"], self.repo.display().to_string());
+        }
+        (result, payload)
+    }
+
+    fn calls(&self) -> Vec<Value> {
+        self.h.calls()
+    }
+
+    fn git_calls(&self) -> Vec<Value> {
+        self.calls()
+            .iter()
+            .filter(|c| c["tool"] == "git")
+            .map(|c| c["argv"].clone())
+            .collect()
+    }
+
+    fn pushes(&self) -> Vec<Value> {
+        self.git_calls()
+            .into_iter()
+            .filter(|c| c[0] == "push")
+            .collect()
+    }
+
+    fn propose_args(&self, extra: &[&str]) -> Vec<String> {
+        let mut args = vv![
+            "propose",
+            "--head",
+            HEAD,
+            "--base",
+            BASE,
+            "--title",
+            "gascity-pilot: Forge",
+            "--body-file",
+            self.body.display()
+        ];
+        args.extend(extra.iter().map(|s| s.to_string()));
+        args
+    }
+
+    fn whitelist_environment(&mut self, home: Option<&Path>) -> Vec<(String, String)> {
+        // A fake Nix profile is the only place either tool can be found.
+        let root = self.root();
+        let runtime = root.join("runtime");
+        fs::create_dir_all(&runtime).unwrap();
+        self.env.remove("RAD_HOME");
+        self.env.remove("HOME");
+        let profile = root.join("fake-nix-profile/bin");
+        fs::create_dir_all(&profile).unwrap();
+        for tool in ["rad", "git"] {
+            symlink(self.h.bin.join(tool), profile.join(tool)).unwrap();
+        }
+        let mut env = vec![
+            ("PATH".to_string(), runtime.display().to_string()),
+            (
+                "WEFORGE_NIX_PROFILE_BINS".to_string(),
+                profile.display().to_string(),
+            ),
+        ];
+        if let Some(home) = home {
+            env.push(("HOME".to_string(), home.display().to_string()));
+        }
+        env
+    }
+}
+
+fn message_options() -> Vec<String> {
+    vv![
+        "-o",
+        "patch.message=gascity-pilot: Forge",
+        "-o",
+        "patch.message=First paragraph with a wrapped line.",
+        "-o",
+        "patch.message=Second $(literal) `paragraph`."
+    ]
+}
+
+/// Run with a list of owned arguments and environment pairs.
+fn go(f: &mut Forge, args: &[String], env: &[(String, String)], repo: Repo) -> (Output, Value) {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    f.run_forge(&args, &env, repo)
+}
+
+fn run_args(f: &mut Forge, args: &[&str]) -> (Output, Value) {
+    f.run_forge(args, &[], Repo::Default)
+}
+
+#[test]
+fn default_branch_reads_the_repository_identity() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let (result, payload) = run_args(&mut f, &["default-branch"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"branch": "main", "head": BASE}));
+    assert_eq!(
+        f.git_calls(),
+        vec![
+            json!([
+                "fetch",
+                "--no-tags",
+                "rad",
+                "refs/heads/main:refs/weforge/default-branch/main"
+            ]),
+            json!([
+                "rev-parse",
+                "--verify",
+                "refs/weforge/default-branch/main^{commit}"
+            ]),
+        ]
+    );
+}
+
+#[test]
+fn output_is_printed_as_python_printed_it() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let (result, _) = run_args(&mut f, &["default-branch"]);
+    assert_eq!(
+        result.stdout,
+        format!("{{\"branch\": \"main\", \"head\": \"{BASE}\"}}\n")
+    );
+    let (result, _) = run_args(&mut f, &["--forge", "gîthub", "default-branch"]);
+    assert_eq!(
+        result.stdout,
+        "{\"error\": \"no adapter for forge g\\u00eethub\"}\n"
+    );
+}
+
+#[test]
+fn default_branch_fails_closed_when_canonical_fetch_fails() {
+    let mut f = Forge::new();
+    f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
+    f.answer_full(
+        "git",
+        &v![
+            "fetch",
+            "--no-tags",
+            "rad",
+            "refs/heads/main:refs/weforge/default-branch/main"
+        ],
+        "",
+        "canonical fetch failed",
+        1,
+    );
+    let (result, payload) = run_args(&mut f, &["default-branch"]);
+    assert_eq!(result.status, 1);
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("canonical fetch failed")
+    );
+    assert!(payload.get("head").is_none());
+}
+
+#[test]
+fn default_branch_fetches_the_commit_without_moving_the_callers_branch() {
+    // Real local Git repositories prove the fetch preserves a stale main.
+    let mut f = Forge::new();
+    let root = f.root();
+    let upstream = root.join("upstream");
+    fs::create_dir(&upstream).unwrap();
+    let local_git = |repo: &Path, args: &[&str]| -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .env("HOME", &root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    for (repo, message) in [(&upstream, "canonical"), (&f.repo, "stale local")] {
+        local_git(repo, &["init", "-b", "main"]);
+        local_git(
+            repo,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+        );
+    }
+    let canonical = local_git(&upstream, &["rev-parse", "HEAD"]);
+    let stale = local_git(&f.repo, &["rev-parse", "HEAD"]);
+    assert_ne!(stale, canonical);
+    local_git(
+        &f.repo,
+        &["remote", "add", "rad", upstream.to_str().unwrap()],
+    );
+    let rad_bin = root.join("only-rad");
+    fs::create_dir(&rad_bin).unwrap();
+    symlink(f.h.bin.join("rad"), rad_bin.join("rad")).unwrap();
+    f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
+    let path = format!("{}:{}", rad_bin.display(), std::env::var("PATH").unwrap());
+    let home = root.display().to_string();
+    let (result, payload) = f.run_forge(
+        &["default-branch"],
+        &[("HOME", &home), ("PATH", &path)],
+        Repo::Default,
+    );
+    assert_eq!(result.status, 0, "{}", result.stdout);
+    assert_eq!(payload, json!({"branch": "main", "head": canonical}));
+    assert_eq!(local_git(&f.repo, &["rev-parse", "main"]), stale);
+    assert_eq!(
+        local_git(&f.repo, &["cat-file", "-t", &canonical]),
+        "commit"
+    );
+}
+
+#[test]
+fn default_branch_rejects_a_malformed_canonical_head() {
+    let mut f = Forge::new();
+    f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
+    f.answer(
+        "git",
+        &v![
+            "fetch",
+            "--no-tags",
+            "rad",
+            "refs/heads/main:refs/weforge/default-branch/main"
+        ],
+        "",
+    );
+    f.answer(
+        "git",
+        &v![
+            "rev-parse",
+            "--verify",
+            "refs/weforge/default-branch/main^{commit}"
+        ],
+        "not-a-commit\n",
+    );
+    let (result, payload) = run_args(&mut f, &["default-branch"]);
+    assert_eq!(result.status, 1);
+    assert!(payload.get("error").is_some());
+}
+
+#[test]
+fn adapter_finds_tools_in_radicle_and_local_bin() {
+    for directory in [".radicle/bin", ".local/bin"] {
+        let mut f = Forge::new();
+        f.identity_answer();
+        let home = f.root().join(directory.replace('/', "-"));
+        let fallback = home.join(directory);
+        fs::create_dir_all(&fallback).unwrap();
+        for tool in ["rad", "git"] {
+            symlink(f.h.bin.join(tool), fallback.join(tool)).unwrap();
+        }
+        f.env.remove("RAD_HOME");
+        let no_tools = f.root().join("no-tools");
+        fs::create_dir(&no_tools).unwrap();
+        let (home, path) = (home.display().to_string(), no_tools.display().to_string());
+        let (result, payload) = f.run_forge(
+            &["default-branch"],
+            &[("HOME", &home), ("PATH", &path)],
+            Repo::Default,
+        );
+        assert_eq!(
+            result.status, 0,
+            "installed tools were not found in {directory}: {}",
+            result.stdout
+        );
+        assert_eq!(payload, json!({"branch": "main", "head": BASE}));
+    }
+}
+
+#[test]
+fn propose_rejects_a_local_branch_as_its_base() {
+    let mut f = Forge::new();
+    let mut args = f.propose_args(&[]);
+    let at = args.iter().position(|a| a == "--base").unwrap();
+    args[at + 1] = "main".into();
+    let (result, _) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 1);
+    assert_eq!(
+        f.calls(),
+        Vec::<Value>::new(),
+        "a branch must not be resolved from the local checkout"
+    );
+}
+
+#[test]
+fn adapter_restores_passwd_home_and_nix_tools_under_check_whitelist() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    f.identity_answer();
+    f.answer(
+        "git",
+        &v![
+            "push",
+            "-o",
+            "no-sync",
+            "rad",
+            format!("{HEAD}:refs/heads/main")
+        ],
+        "",
+    );
+    f.object_answer(Some(merged_object()));
+    f.announce_answer(0);
+    let city = f.root().join("city");
+    fs::create_dir(&city).unwrap();
+    let mut env = f.whitelist_environment(Some(&city));
+    env.push(("GC_CITY_PATH".into(), city.display().to_string()));
+    let (result, payload) = go(&mut f, &v!["merge", PATCH], &env, Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stdout);
+    let home = passwd_home();
+    assert_eq!(payload, json!({"merged_commit": HEAD, "announced": true}));
+    let tools: std::collections::BTreeSet<String> = f
+        .calls()
+        .iter()
+        .map(|c| c["tool"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        tools,
+        ["git", "rad"].iter().map(|s| s.to_string()).collect()
+    );
+    assert!(f.calls().iter().all(|c| c["home"] == home.as_str()));
+    assert!(
+        f.calls()
+            .iter()
+            .all(|c| c["rad_home"] == format!("{home}/.radicle").as_str())
+    );
+}
+
+#[test]
+fn adapter_restores_home_when_it_is_unset() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let env = f.whitelist_environment(None);
+    let (result, _) = go(&mut f, &v!["default-branch"], &env, Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stdout);
+    assert_eq!(f.calls()[0]["home"], passwd_home().as_str());
+}
+
+#[test]
+fn adapter_preserves_non_city_home() {
+    // Replacing an explicit non-city HOME would select the wrong Git config.
+    let mut f = Forge::new();
+    f.identity_answer();
+    let home = f.root().join("explicit home");
+    let mut env = f.whitelist_environment(Some(&home));
+    env.push((
+        "GC_CITY_PATH".into(),
+        f.root().join("city").display().to_string(),
+    ));
+    let (result, _) = go(&mut f, &v!["default-branch"], &env, Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stdout);
+    assert_eq!(f.calls()[0]["home"], home.display().to_string());
+}
+
+#[test]
+fn adapter_defaults_rad_home_to_preserved_home() {
+    // Identity lookup must follow the retained HOME, rather than passwd HOME.
+    let mut f = Forge::new();
+    f.identity_answer();
+    let home = f.root().join("explicit home");
+    let env = f.whitelist_environment(Some(&home));
+    let (result, _) = go(&mut f, &v!["default-branch"], &env, Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stdout);
+    assert_eq!(
+        f.calls()[0]["rad_home"],
+        home.join(".radicle").display().to_string()
+    );
+}
+
+#[test]
+fn adapter_preserves_explicit_rad_home() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let root = f.root();
+    let mut env = f.whitelist_environment(Some(&root));
+    let rad_home = root.join("explicit identity").display().to_string();
+    env.push(("RAD_HOME".into(), rad_home.clone()));
+    let (result, _) = go(&mut f, &v!["default-branch"], &env, Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stdout);
+    assert_eq!(f.calls()[0]["rad_home"], rad_home.as_str());
+}
+
+#[test]
+fn adapter_prefers_tools_already_on_path() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let missing = f.root().join("nonexistent-profile").display().to_string();
+    let (result, payload) = f.run_forge(
+        &["default-branch"],
+        &[("WEFORGE_NIX_PROFILE_BINS", &missing)],
+        Repo::Default,
+    );
+    assert_eq!(result.status, 0, "{}", result.stdout);
+    assert_eq!(payload, json!({"branch": "main", "head": BASE}));
+}
+
+#[test]
+fn propose_opens_a_patch_and_returns_its_id() {
+    let mut f = Forge::new();
+    f.answer(
+        "git",
+        &v!["rev-parse", "--verify", format!("{BASE}^{{commit}}")],
+        &format!("{BASE}\n"),
+    );
+    let push = [
+        vv!["push", "-o", "no-sync", "-o", format!("patch.base={BASE}")],
+        message_options(),
+        vv!["rad", format!("{HEAD}:refs/patches")],
+    ]
+    .concat();
+    f.answer_full(
+        "git",
+        &push,
+        "",
+        &format!("\x1b[32m✓\x1b[0m Patch {PATCH} opened\n"),
+        0,
+    );
+    f.answer("rad", &v!["patch", "set", PATCH], "");
+    f.announce_answer(0);
+    let args = f.propose_args(&[]);
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"id": PATCH, "revision": HEAD, "announced": true})
+    );
+    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    let calls = f.calls();
+    let tail: Vec<&Value> = calls[calls.len() - 2..]
+        .iter()
+        .map(|c| &c["argv"])
+        .collect();
+    assert_eq!(
+        tail,
+        vec![
+            &json!(["patch", "set", PATCH]),
+            &json!(["sync", "--announce", "--replicas", "1"])
+        ]
+    );
+}
+
+fn update_answers(f: &mut Forge, ancestor: i64) -> Vec<String> {
+    let mut obj = patch_object();
+    obj["revisions"][REVISION]["oid"] = json!(OLD);
+    f.object_answer(Some(obj));
+    f.answer_full(
+        "git",
+        &v!["merge-base", "--is-ancestor", OLD, HEAD],
+        "",
+        "",
+        ancestor,
+    );
+    let mut push = vv!["push", "-o", "no-sync"];
+    if ancestor == 1 {
+        push.push(format!(
+            "--force-with-lease=refs/heads/patches/{PATCH}:{OLD}"
+        ));
+    }
+    push.extend(message_options());
+    push.extend(v!["rad", format!("{HEAD}:refs/heads/patches/{PATCH}")]);
+    f.answer("git", &push, "");
+    f.answer(
+        "rad",
+        &v![
+            "patch",
+            "edit",
+            PATCH,
+            "-m",
+            "gascity-pilot: Forge",
+            "-m",
+            "First paragraph with a wrapped line.",
+            "-m",
+            "Second $(literal) `paragraph`."
+        ],
+        "",
+    );
+    f.announce_answer(0);
+    push
+}
+
+#[test]
+fn propose_with_an_id_updates_that_patch() {
+    let mut f = Forge::new();
+    let push = update_answers(&mut f, 0);
+    let args = f.propose_args(&["--id", PATCH]);
+    let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"id": PATCH, "revision": HEAD, "announced": true})
+    );
+    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    let calls = f.calls();
+    assert_eq!(
+        calls[calls.len() - 2]["argv"],
+        json!([
+            "patch",
+            "edit",
+            PATCH,
+            "-m",
+            "gascity-pilot: Forge",
+            "-m",
+            "First paragraph with a wrapped line.",
+            "-m",
+            "Second $(literal) `paragraph`."
+        ])
+    );
+}
+
+#[test]
+fn rewritten_update_leases_the_previous_patch_head() {
+    let mut f = Forge::new();
+    let push = update_answers(&mut f, 1);
+    let args = f.propose_args(&["--id", PATCH]);
+    let (result, _) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+}
+
+#[test]
+fn state_reports_merged_with_the_merged_commit() {
+    let mut f = Forge::new();
+    let mut obj = merged_object();
+    // A merge commit need not equal the revision's head.
+    obj["state"]["commit"] = json!(BASE);
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"status": "merged", "head": HEAD, "merged_commit": BASE, "ci": "none"})
+    );
+}
+
+#[test]
+fn state_uses_author_timeline_not_map_order_or_timestamps() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    obj["revisions"][PATCH]["timestamp"] = json!(1999999999999_u64);
+    let mut outsider = revision(&"b".repeat(40), BASE, 1999999999999);
+    outsider["author"] = json!({"id": "did:key:other"});
+    obj["revisions"][&"b".repeat(40)] = outsider;
+    obj["revisions"][&"c".repeat(40)] = Value::Null; // Redacted revision.
+    let timeline = obj["timeline"].as_array_mut().unwrap();
+    timeline.push(json!("b".repeat(40)));
+    timeline.push(json!("c".repeat(40)));
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["head"], HEAD);
+    assert!(payload["merged_commit"].is_null());
+}
+
+#[test]
+fn a_missing_repository_is_an_error_not_a_state() {
+    // Publish removes its delivery worktree after a confirmed merge, which
+    // is why its merge step reads the forge from the rig's repository.
+    let mut f = Forge::new();
+    let gone = f.root().join("removed-worktree");
+    let (result, payload) = f.run_forge(&["state", PATCH], &[], Repo::At(gone));
+    assert_eq!(result.status, 1);
+    assert!(payload.get("error").is_some());
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn state_reports_archived() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    obj["state"] = json!({"status": "archived"});
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"status": "archived", "head": HEAD, "merged_commit": null, "ci": "none"})
+    );
+}
+
+fn main_push() -> Vec<String> {
+    vv![
+        "push",
+        "-o",
+        "no-sync",
+        "rad",
+        format!("{HEAD}:refs/heads/main")
+    ]
+}
+
+#[test]
+fn merge_fast_forwards_the_base_without_force() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    f.identity_answer();
+    let push = main_push();
+    f.answer("git", &push, "");
+    f.object_answer(Some(merged_object()));
+    f.announce_answer(0);
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"merged_commit": HEAD, "announced": true}));
+    assert_eq!(
+        f.calls().last().unwrap()["argv"],
+        json!(["sync", "--announce", "--replicas", "1"])
+    );
+    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+    assert_eq!(f.pushes().len(), 1);
+    assert!(
+        !push
+            .iter()
+            .any(|arg| arg.starts_with('+') || arg.starts_with("--force"))
+    );
+}
+
+#[test]
+fn merge_refuses_when_the_target_moved() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    f.identity_answer();
+    f.answer_full(
+        "git",
+        &main_push(),
+        "",
+        " ! [rejected] head -> main (non-fast-forward)\n",
+        1,
+    );
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 3, "{}", result.stderr);
+    assert_eq!(payload, json!({"refused": "target-moved"}));
+    assert_eq!(
+        f.pushes().len(),
+        1,
+        "a refusal must never trigger another push"
+    );
+}
+
+#[test]
+fn merge_fetch_first_refusal_does_not_retry() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    f.identity_answer();
+    f.answer_full(
+        "git",
+        &main_push(),
+        "",
+        " ! [rejected] head -> main (fetch first)\n",
+        1,
+    );
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 3, "{}", result.stderr);
+    assert_eq!(payload, json!({"refused": "target-moved"}));
+    assert_eq!(f.pushes().len(), 1);
+}
+
+#[test]
+fn merge_authentication_error_is_not_target_moved() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    f.identity_answer();
+    f.answer_full("git", &main_push(), "", "fatal: authentication failed\n", 1);
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 1);
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("authentication failed")
+    );
+    assert_eq!(f.pushes().len(), 1);
+}
+
+/// Each operation reaches one push through its normal prerequisites.
+fn push_case(f: &mut Forge, operation: &str) -> (Vec<String>, Vec<String>) {
+    f.answers = BTreeMap::new();
+    let _ = fs::remove_file(&f.h.log);
+    match operation {
+        "merge" => {
+            f.object_answer(None);
+            f.identity_answer();
+            (vv!["merge", PATCH], main_push())
+        }
+        "open" => {
+            f.answer(
+                "git",
+                &v!["rev-parse", "--verify", format!("{BASE}^{{commit}}")],
+                &format!("{BASE}\n"),
+            );
+            let push = [
+                vv!["push", "-o", "no-sync", "-o", format!("patch.base={BASE}")],
+                message_options(),
+                vv!["rad", format!("{HEAD}:refs/patches")],
+            ]
+            .concat();
+            (f.propose_args(&[]), push)
+        }
+        "update" => {
+            f.object_answer(None);
+            f.answer("git", &v!["merge-base", "--is-ancestor", HEAD, HEAD], "");
+            let push = [
+                vv!["push", "-o", "no-sync"],
+                message_options(),
+                vv!["rad", format!("{HEAD}:refs/heads/patches/{PATCH}")],
+            ]
+            .concat();
+            (f.propose_args(&["--id", PATCH]), push)
+        }
+        "delete" => {
+            f.answer("rad", &v!["patch", "delete", PATCH], "");
+            (
+                vv!["delete", PATCH],
+                vv![
+                    "push",
+                    "-o",
+                    "no-sync",
+                    "rad",
+                    format!(":refs/heads/patches/{PATCH}")
+                ],
+            )
+        }
+        _ => (
+            vv!["push-ref", "refs/dolt/data"],
+            vv![
+                "push",
+                "-o",
+                "no-sync",
+                "rad",
+                "refs/dolt/data:refs/dolt/data"
+            ],
+        ),
+    }
+}
+
+const OPERATIONS: [&str; 5] = ["merge", "open", "update", "delete", "push-ref"];
+
+#[test]
+fn explicit_push_rejections_are_refusals_without_retry() {
+    // Losing the shared classification must fail for every writing verb.
+    for operation in OPERATIONS {
+        for (status, detail) in [
+            ("remote rejected", "pre-receive hook declined"),
+            ("rejected", "stale info"),
+        ] {
+            let mut f = Forge::new();
+            let (args, push) = push_case(&mut f, operation);
+            f.answer_full(
+                "git",
+                &push,
+                "",
+                &format!(" ! [{status}] head -> main ({detail})\n"),
+                1,
+            );
+            let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+            assert_eq!(f.pushes(), vec![json!(push)], "{operation} {status}");
+            assert_eq!(
+                f.calls().last().unwrap()["argv"],
+                json!(push),
+                "a refusal must stop before later writes or readback"
+            );
+            assert_eq!(result.status, 3, "{}", result.stdout);
+            assert_eq!(payload, json!({"refused": "rejected"}));
+        }
+    }
+}
+
+#[test]
+fn moved_ref_rejections_are_refusals_for_all_push_verbs() {
+    for operation in OPERATIONS {
+        let mut f = Forge::new();
+        let (args, push) = push_case(&mut f, operation);
+        f.answer_full(
+            "git",
+            &push,
+            " ! [rejected] head -> main (non-fast-forward)\n",
+            "",
+            1,
+        );
+        let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+        assert_eq!(f.pushes(), vec![json!(push)], "{operation}");
+        assert_eq!(result.status, 3, "{}", result.stdout);
+        assert_eq!(payload, json!({"refused": "target-moved"}));
+    }
+}
+
+#[test]
+fn push_execution_failures_remain_errors_without_retry() {
+    for operation in OPERATIONS {
+        for message in [
+            "fatal: authentication failed",
+            "fatal: unable to access remote: connection refused",
+        ] {
+            let mut f = Forge::new();
+            let (args, push) = push_case(&mut f, operation);
+            f.answer_full("git", &push, "", &format!("{message}\n"), 1);
+            let (result, payload) = go(&mut f, &args, &[], Repo::Default);
+            assert_eq!(f.pushes(), vec![json!(push)], "{operation} {message}");
+            assert_eq!(result.status, 1, "{}", result.stdout);
+            assert!(payload["error"].as_str().unwrap().contains(message));
+            assert!(payload.get("refused").is_none());
+        }
+    }
+}
+
+#[test]
+fn merge_reads_back_before_reporting_success() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    f.identity_answer();
+    f.answer("git", &main_push(), "");
+    f.object_answer(None);
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 1);
+    assert!(payload["error"].as_str().unwrap().contains("merge"));
+    assert_eq!(f.pushes().len(), 1);
+}
+
+#[test]
+fn already_merged_patch_returns_record_without_pushing() {
+    let mut f = Forge::new();
+    f.object_answer(Some(merged_object()));
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"merged_commit": HEAD}));
+    assert_eq!(f.git_calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn delete_removes_patch_and_its_head_ref() {
+    let mut f = Forge::new();
+    f.answer("rad", &v!["patch", "delete", PATCH], "");
+    f.answer(
+        "git",
+        &v![
+            "push",
+            "-o",
+            "no-sync",
+            "rad",
+            format!(":refs/heads/patches/{PATCH}")
+        ],
+        "",
+    );
+    f.announce_answer(0);
+    let (result, payload) = run_args(&mut f, &["delete", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"announced": true}));
+    let tools: Vec<Value> = f.calls().iter().map(|c| c["tool"].clone()).collect();
+    assert_eq!(tools, vec![json!("rad"), json!("git"), json!("rad")]);
+}
+
+#[test]
+fn push_ref_pushes_exactly_that_ref() {
+    let mut f = Forge::new();
+    let push = v![
+        "push",
+        "-o",
+        "no-sync",
+        "rad",
+        "refs/dolt/data:refs/dolt/data"
+    ];
+    f.answer("git", &push, "");
+    f.announce_answer(0);
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"announced": true}));
+    assert_eq!(f.git_calls(), vec![json!(push)]);
+}
+
+#[test]
+fn a_failed_announcement_leaves_the_write_standing() {
+    // The seeds may be unreachable; the push already happened and stands.
+    let mut f = Forge::new();
+    f.answer(
+        "git",
+        &v![
+            "push",
+            "-o",
+            "no-sync",
+            "rad",
+            "refs/dolt/data:refs/dolt/data"
+        ],
+        "",
+    );
+    f.announce_answer(1);
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"announced": false}));
+    f.object_answer(None);
+    f.identity_answer();
+    f.answer("git", &main_push(), "");
+    f.object_answer(Some(merged_object()));
+    let (result, payload) = run_args(&mut f, &["merge", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"merged_commit": HEAD, "announced": false}));
+    assert_eq!(f.pushes().len(), 2);
+}
+
+#[test]
+fn push_ref_rejects_refspecs_and_options() {
+    for r in [
+        "+refs/heads/main",
+        "refs/a:refs/b",
+        "--all",
+        "refs/heads/a..b",
+    ] {
+        let mut f = Forge::new();
+        let (result, _) = run_args(&mut f, &["push-ref", "--", r]);
+        assert_eq!(result.status, 1, "{r}");
+        assert_eq!(f.calls(), Vec::<Value>::new(), "{r}");
+    }
+}
+
+#[test]
+fn an_unknown_forge_is_an_error() {
+    let mut f = Forge::new();
+    let (result, payload) = run_args(&mut f, &["--forge", "github", "default-branch"]);
+    assert_eq!(result.status, 1);
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("no adapter for forge github")
+    );
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn forge_environment_default_and_explicit_override() {
+    let mut f = Forge::new();
+    let (result, _) = f.run_forge(
+        &["default-branch"],
+        &[("WEFORGE_FORGE", "github")],
+        Repo::Default,
+    );
+    assert_eq!(result.status, 1);
+    f.identity_answer();
+    let (result, payload) = f.run_forge(
+        &["--forge", "radicle", "default-branch"],
+        &[("WEFORGE_FORGE", "github")],
+        Repo::Default,
+    );
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"branch": "main", "head": BASE}));
+}
+
+#[test]
+fn ci_is_none_until_the_forge_reports_it() {
+    let mut f = Forge::new();
+    f.object_answer(None);
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload["ci"], "none");
+}
+
+#[test]
+fn invalid_json_is_a_json_error() {
+    let mut f = Forge::new();
+    f.answer("rad", &v!["inspect", "--identity"], "not json");
+    let (result, payload) = run_args(&mut f, &["default-branch"]);
+    assert_eq!(result.status, 1);
+    assert!(payload.get("error").is_some());
+}
+
+#[test]
+fn missing_arguments_are_a_json_error() {
+    let mut f = Forge::new();
+    let (result, payload) = run_args(&mut f, &["propose"]);
+    assert_eq!(result.status, 1);
+    assert!(payload.get("error").is_some());
+}
+
+#[test]
+fn repository_defaults_to_current_directory() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let (result, payload) = f.run_forge(&["default-branch"], &[], Repo::Omitted);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"branch": "main", "head": BASE}));
+}

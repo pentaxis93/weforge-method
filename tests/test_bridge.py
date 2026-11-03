@@ -10,6 +10,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "assets/scripts/bridge.py"
+ORIGIN_QUERY = "SELECT url FROM dolt_remotes WHERE name = 'origin'"
+PUSH = "CALL DOLT_PUSH('origin', 'main')"
 
 # Model the external boundaries, including remote changes and a seeded bare hub.
 # Unknown commands fail so a misspelled or unsafe operation cannot pass silently.
@@ -37,21 +39,24 @@ elif program == "bd":
         print(state.get("sync.remote", ""))
     elif args[:3] == ["config", "set", "sync.remote"]:
         state["sync.remote"] = args[3]
-    elif args == ["dolt", "remote", "list"]:
-        print("origin " + state["origin"] if state.get("origin") else "No remotes configured.")
-    elif args == ["dolt", "remote", "remove", "origin"]:
+    elif args == ["sql", "--json", "SELECT url FROM dolt_remotes WHERE name = 'origin'"]:
+        print(json.dumps([{"url": state["origin"]}] if state.get("origin") else []))
+    elif args == ["sql", "CALL DOLT_REMOTE('remove', 'origin')"]:
         del state["origin"]
-    elif args[:4] == ["dolt", "remote", "add", "origin"]:
+    elif args[:1] == ["sql"] and args[1].startswith("CALL DOLT_REMOTE('add', 'origin', '"):
+        assert args[1].endswith("')"), args
         assert not state.get("origin")
-        state["origin"] = args[4]
+        state["origin"] = args[1][len("CALL DOLT_REMOTE('add', 'origin', '"):-2].replace("''", "'")
     elif args == ["dolt", "commit", "-m", "Commit gc's configuration"]:
         pass
-    elif args == ["dolt", "push"]:
+    elif args == ["sql", "CALL DOLT_PUSH('origin', 'main')"]:
+        # The fixture's preset hubs are not created; a hub the bridge made must be seeded.
         hub = Path(state["origin"].removeprefix("git+file://"))
-        assert (hub / "refs/heads/main").exists(), "hub has no seed branch"
-        (hub / "refs/dolt").mkdir(exist_ok=True)
-        (hub / "refs/dolt/data").write_text("dolt-history")
-    elif args not in (["sync"], ["reclaim", "--older-than", "16h"]):
+        if hub.exists():
+            assert (hub / "refs/heads/main").exists(), "hub has no seed branch"
+            (hub / "refs/dolt").mkdir(exist_ok=True)
+            (hub / "refs/dolt/data").write_text("dolt-history")
+    elif args != ["reclaim", "--older-than", "16h"]:
         raise AssertionError(args)
     state_file.write_text(json.dumps(state))
 elif program == "git":
@@ -123,7 +128,11 @@ class BridgeTest(unittest.TestCase):
             dict(name="rig2", path=str(self.rig2), prefix="r2", hq=False)]})
         for root in (self.city, self.rig1, self.rig2):
             (root / ".beads").mkdir(parents=True)
+            self.set_mode(root, "proxied-server")
             self.set_remote(root, f"git+file://{self.hubs / (root.name + '.git')}")
+
+    def set_mode(self, root, mode):
+        (root / ".beads/metadata.json").write_text(json.dumps({"dolt_mode": mode}))
 
     def set_remote(self, root, remote, origin=None):
         (root / ".beads/stub.json").write_text(json.dumps({
@@ -145,18 +154,18 @@ class BridgeTest(unittest.TestCase):
     def assert_ok(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_syncs_the_city_then_each_rig_in_order(self):
+    def test_publishes_the_city_then_each_rig_in_order(self):
         # Catches a duplicate HQ, wrong iteration order, inherited store, or lost grace.
         self.assert_ok(self.run_bridge())
-        syncs = [c for c in self.calls("bd") if c["args"] == ["sync"]]
+        syncs = [c for c in self.calls("bd") if c["args"] == ["sql", PUSH]]
         self.assertEqual([c["cwd"] for c in syncs], list(map(str, (self.city, self.rig1, self.rig2))))
         for root in (self.city, self.rig1, self.rig2):
             calls = self.calls("bd", root)
             self.assertTrue(all(c["beads"] == str(root / ".beads") for c in calls))
             args = [c["args"] for c in calls]
             self.assertLess(args.index(["dolt", "commit", "-m", "Commit gc's configuration"]),
-                            args.index(["sync"]))
-            self.assertLess(args.index(["sync"]), args.index(["reclaim", "--older-than", "16h"]))
+                            args.index(["sql", PUSH]))
+            self.assertLess(args.index(["sql", PUSH]), args.index(["reclaim", "--older-than", "16h"]))
             self.assertEqual(self.calls("git", root)[0]["args"], [
                 "-C", str(root), "fetch", f"file://{self.hubs / (root.name + '.git')}",
                 "+refs/dolt/data:refs/dolt/data"])
@@ -169,23 +178,16 @@ class BridgeTest(unittest.TestCase):
             ["--repo", str(self.city), "push-ref", "refs/dolt/data"]])
 
     def test_a_failing_scope_does_not_stop_the_next(self):
-        result = self.run_bridge(failures={"rig1": {"sync": 1}})
+        result = self.run_bridge(failures={"rig1": {f"sql {PUSH}": 1}})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn(["sync"], [c["args"] for c in self.calls("bd", self.rig2)])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
         self.assertEqual(self.calls("git", self.rig1), [])
         self.assertIn("rig1", result.stderr)
 
-    def test_returns_the_first_failing_sync_status(self):
-        result = self.run_bridge(failures={"weforge": {"sync": 4}, "rig1": {"sync": 2}})
+    def test_returns_the_first_failing_push_status(self):
+        result = self.run_bridge(failures={"weforge": {f"sql {PUSH}": 4}, "rig1": {f"sql {PUSH}": 2}})
         self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
-        self.assertIn(["sync"], [c["args"] for c in self.calls("bd", self.rig2)])
-
-    def test_a_transient_sync_still_fetches_and_pushes(self):
-        result = self.run_bridge("--push", "weforge", failures={"weforge": {"sync": 3}})
-        self.assert_ok(result)
-        self.assertIn("transient", result.stdout)
-        self.assertEqual(len(self.calls("forge", self.city)), 1)
-        self.assertIn("fetch", self.calls("git", self.city)[0]["args"])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
 
     def test_creates_a_rig_hub_when_sync_remote_is_unset(self):
         self.set_remote(self.rig1, "", "git+file:///repository-forge")
@@ -213,14 +215,14 @@ class BridgeTest(unittest.TestCase):
         self.assertIn("injected seed push failure", first.stderr)
         self.assertTrue(hub.is_dir())
         self.assertFalse((hub / "refs/heads/main").exists())
-        self.assertNotIn(["sync"], [c["args"] for c in self.calls("bd", self.rig1)])
-        self.assertIn(["sync"], [c["args"] for c in self.calls("bd", self.rig2)])
+        self.assertNotIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig1)])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
 
         self.log.unlink()
         self.assert_ok(self.run_bridge("--push", "weforge", STUB_FAIL_SEED_ONCE=str(hub)))
         self.assertEqual((hub / "refs/heads/main").read_text(), "seed")
         self.assertTrue((hub / "refs/dolt/data").is_file())
-        self.assertIn(["sync"], [c["args"] for c in self.calls("bd", self.rig1)])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig1)])
         state = json.loads((self.rig1 / ".beads/stub.json").read_text())
         self.assertEqual(state["sync.remote"], f"git+file://{hub}")
         self.assertEqual((established / "refs/heads/main").read_text(), "existing-main-history")
@@ -235,22 +237,24 @@ class BridgeTest(unittest.TestCase):
         calls = self.calls("bd", self.rig1)
         args = [c["args"] for c in calls]
         hub = f"git+file://{self.hubs / 'rig1.git'}"
-        sequence = [["dolt", "remote", "remove", "origin"],
-                    ["dolt", "remote", "add", "origin", hub],
+        sequence = [["sql", "CALL DOLT_REMOTE('remove', 'origin')"],
+                    ["sql", f"CALL DOLT_REMOTE('add', 'origin', '{hub}')"],
                     ["dolt", "commit", "-m", "Commit gc's configuration"],
-                    ["dolt", "push"], ["config", "set", "sync.remote", hub], ["sync"]]
+                    ["sql", PUSH], ["config", "set", "sync.remote", hub]]
         indexes = [args.index(command) for command in sequence]
         self.assertEqual(indexes, sorted(indexes))
+        pushes = [i for i, a in enumerate(args) if a == ["sql", PUSH]]
+        self.assertEqual(len(pushes), 2)
+        self.assertGreater(pushes[1], indexes[-1])
         for call in calls:
-            if call["args"] in (["dolt", "push"], ["sync"]):
+            if call["args"] == ["sql", PUSH]:
                 self.assertEqual(call["origin"], hub)
         self.assertEqual(self.calls("forge", self.rig1), [])
 
     def test_leaves_a_set_sync_remote_alone(self):
         self.assert_ok(self.run_bridge())
         self.assertFalse(any(c["args"][:2] == ["config", "set"]
-                             or c["args"][:3] in (["dolt", "remote", "add"],
-                                                  ["dolt", "remote", "remove"])
+                             or "DOLT_REMOTE" in " ".join(c["args"])
                              for c in self.calls("bd")))
         self.assertFalse(self.hubs.exists())
 
@@ -260,14 +264,14 @@ class BridgeTest(unittest.TestCase):
         self.assert_ok(self.run_bridge())
         state = json.loads((self.rig1 / ".beads/stub.json").read_text())
         self.assertEqual(state["origin"], hub)
-        syncs = [c for c in self.calls("bd", self.rig1) if c["args"] == ["sync"]]
-        self.assertEqual([c["origin"] for c in syncs], [hub])
+        syncs = [c for c in self.calls("bd", self.rig1) if c["args"] == ["sql", PUSH]]
+        self.assertEqual([c["origin"] for c in syncs], [hub, hub])
         self.assertTrue((self.hubs / "rig1.git/refs/dolt/data").is_file())
 
     def test_can_add_an_origin_when_the_rig_has_no_remote(self):
         self.set_remote(self.rig1, "", "")
         self.assert_ok(self.run_bridge())
-        self.assertNotIn(["dolt", "remote", "remove", "origin"],
+        self.assertNotIn(["sql", "CALL DOLT_REMOTE('remove', 'origin')"],
                          [c["args"] for c in self.calls("bd", self.rig1)])
 
     def test_a_refused_forge_push_fails_the_scope_and_continues(self):
@@ -277,22 +281,22 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("refused", result.stderr)
         self.assertIn("weforge", result.stderr)
-        self.assertIn(["sync"], [c["args"] for c in self.calls("bd", self.rig2)])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
         self.assertEqual(len(self.calls("forge")), 1)
 
     def test_other_failing_steps_return_one_and_continue(self):
-        # Catches treating non-sync status 3 as transient, or aborting the loop.
+        # Catches treating a step's status 3 as special, or aborting the loop.
         for command in ("dolt commit -m Commit gc's configuration", "reclaim --older-than 16h"):
             with self.subTest(command=command):
                 self.log.unlink(missing_ok=True)
-                result = self.run_bridge(failures={"rig1": {command: 3}, "rig2": {"sync": 4}})
+                result = self.run_bridge(failures={"rig1": {command: 3}, "rig2": {f"sql {PUSH}": 4}})
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn(["sync"], [c["args"] for c in self.calls("bd", self.rig2)])
+                self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
 
     def test_tolerates_nothing_to_commit(self):
         self.assert_ok(self.run_bridge(failures={"rig1": {
             "dolt commit -m Commit gc's configuration": 1}}, STUB_ERROR="nothing to commit"))
-        self.assertIn(["sync"], [c["args"] for c in self.calls("bd", self.rig1)])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig1)])
 
     def test_defaults_to_the_city_hubs_and_push_environment(self):
         default_hubs = self.base / ".local/share/weforge/beads/hubs"
@@ -304,6 +308,56 @@ class BridgeTest(unittest.TestCase):
     def test_explicit_empty_push_overrides_the_environment(self):
         self.assert_ok(self.run_bridge("--push", WEFORGE_BRIDGE_PUSH="weforge"))
         self.assertEqual(self.calls("forge"), [])
+
+    def test_refuses_a_scope_that_is_not_proxied(self):
+        # Catches falling back to bd sync, or committing in a direct-transport scope.
+        self.set_mode(self.rig1, "server")
+        result = self.run_bridge()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("proxied-server", result.stderr)
+        self.assertEqual(self.calls("bd", self.rig1), [])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
+
+    def test_refuses_the_city_when_its_origin_is_not_its_hub(self):
+        # Catches a DOLT_PUSH to a forge, or the bridge rewiring the city's remote.
+        hub = f"git+file://{self.hubs / 'weforge.git'}"
+        self.set_remote(self.city, hub, "git+file:///repository-forge")
+        result = self.run_bridge("--push", "weforge")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("origin", result.stderr)
+        city_args = [c["args"] for c in self.calls("bd", self.city)]
+        self.assertNotIn(["sql", PUSH], city_args)
+        self.assertFalse(any("DOLT_REMOTE" in " ".join(a) for a in city_args))
+        self.assertEqual(self.calls("forge"), [])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
+
+    def test_a_refused_hub_push_is_neither_forced_nor_forwarded(self):
+        # Catches a retry, a fetch of a stale ref, or a forge push after a refusal.
+        result = self.run_bridge("--push", "weforge", failures={"weforge": {f"sql {PUSH}": 1}},
+                                 STUB_ERROR="unknown push error; no common ancestor")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("no common ancestor", result.stderr)
+        self.assertEqual([c["args"] for c in self.calls("bd", self.city)].count(["sql", PUSH]), 1)
+        self.assertEqual(self.calls("git", self.city), [])
+        self.assertEqual(self.calls("forge"), [])
+        self.assertIn(["sql", PUSH], [c["args"] for c in self.calls("bd", self.rig2)])
+
+    def test_never_uses_the_commands_proxied_mode_refuses(self):
+        self.set_remote(self.rig1, "", "git+file:///repository-forge")
+        self.assert_ok(self.run_bridge("--push", "weforge"))
+        for call in self.calls("bd"):
+            self.assertNotEqual(call["args"][:1], ["sync"])
+            self.assertNotIn(call["args"][:2], (["dolt", "push"], ["dolt", "remote"], ["dolt", "pull"]))
+        self.assertFalse(any("--force" in c["args"] for c in self.calls()))
+        self.assertEqual([c["args"] for c in self.calls("forge")],
+                         [["--repo", str(self.city), "push-ref", "refs/dolt/data"]])
+
+    def test_quotes_a_hub_path_in_sql(self):
+        hubs = self.base / "o'hubs"
+        self.set_remote(self.rig1, "", "")
+        self.assert_ok(self.bridge("--city", str(self.city), "--hubs", str(hubs)))
+        self.assertIn(["sql", f"CALL DOLT_REMOTE('add', 'origin', 'git+file://{self.base}/o%27hubs/rig1.git')"],
+                      [c["args"] for c in self.calls("bd", self.rig1)])
 
     def test_the_order_runs_the_bridge_on_a_cooldown(self):
         # Catches unusable cached-pack paths as well as wrong scheduling fields.
@@ -318,7 +372,7 @@ class BridgeTest(unittest.TestCase):
         self.assert_ok(subprocess.run(["sh", "-c", order["exec"]], cwd=self.city,
                        env={**self.env, "ORDER_DIR": str(ROOT / "orders")},
                        text=True, capture_output=True, timeout=20))
-        self.assertEqual(len([c for c in self.calls("bd") if c["args"] == ["sync"]]), 3)
+        self.assertEqual(len({c["cwd"] for c in self.calls("bd") if c["args"] == ["sql", PUSH]}), 3)
 
 
 if __name__ == "__main__":

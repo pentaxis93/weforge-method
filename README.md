@@ -56,7 +56,10 @@ A city configures the pack in `city.toml` and uses its migration command:
 - Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`
   through `[[orders.overrides]]` with `name = "bridge"` and
   `[orders.overrides.env]`. During the pilot only the city's scope publishes;
-  every scope still syncs to its hub.
+  every scope still publishes to its hub.
+- Keep every scope on Gas City's default proxied transport. The bridge
+  publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,
+  and refuses any other.
 - In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
   so the bridge owns the scopes' remotes.
 - Run `gc weforge-method move-parts --from <city/.beads> --to <rig/.beads>

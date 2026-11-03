@@ -3,7 +3,7 @@
 # name = "bridge"
 # [orders.overrides.env]
 # WEFORGE_BRIDGE_PUSH = "weforge"
-# An empty allowlist pushes nothing; every scope still syncs to its own hub.
+# An empty allowlist pushes nothing; every scope still publishes to its own hub.
 [order]
 scope = "city"
 no_work_gate = true

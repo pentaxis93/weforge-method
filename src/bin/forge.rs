@@ -117,7 +117,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             cli.forge
         )));
     }
-    let adapter = Radicle::new(Path::new(&cli.repo));
+    let adapter = Radicle::new(Path::new(&cli.repo))?;
     match &cli.verb {
         Verb::Propose {
             head,

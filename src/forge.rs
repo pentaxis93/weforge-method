@@ -141,11 +141,22 @@ pub struct Radicle {
 }
 
 impl Radicle {
-    pub fn new(repo: &Path) -> Radicle {
+    pub fn new(repo: &Path) -> Result<Radicle> {
+        Radicle::with_passwd(repo, passwd())
+    }
+
+    /// `new` with the passwd entry given. The Python looked it up before
+    /// anything else, so a missing entry stops every verb.
+    fn with_passwd(repo: &Path, entry: Option<(String, String)>) -> Result<Radicle> {
         // Exec checks replace HOME with the city and strip the login PATH.
         // Restore only an absent/city HOME; keep an explicit non-city HOME.
         // These changes apply to this adapter's children only.
-        let (pw_dir, pw_name) = passwd().unwrap_or_default();
+        let Some((pw_dir, pw_name)) = entry else {
+            // SAFETY: getuid has no preconditions.
+            return failed(format!("getpwuid(): uid not found: {}", unsafe {
+                libc::getuid()
+            }));
+        };
         let mut env: HashMap<OsString, OsString> = std::env::vars_os().collect();
         let get =
             |env: &HashMap<OsString, OsString>, name: &str| env.get(&OsString::from(name)).cloned();
@@ -183,10 +194,10 @@ impl Radicle {
             .filter(|part| !part.is_empty())
             .collect();
         env.insert("PATH".into(), path.join(&OsString::from(":")));
-        Radicle {
+        Ok(Radicle {
             repo: repo.to_path_buf(),
             env,
-        }
+        })
     }
 
     fn run(
@@ -508,5 +519,21 @@ impl Radicle {
             format!("{r}:{r}"),
         ])?;
         Ok(json!({"announced": self.announce()}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_passwd_entry_stops_the_adapter() {
+        let error = Radicle::with_passwd(Path::new("."), None)
+            .err()
+            .expect("an error");
+        assert!(
+            matches!(error, ForgeError::Failed(m) if m.starts_with("getpwuid(): uid not found"))
+        );
+        assert!(Radicle::with_passwd(Path::new("."), Some(("/h".into(), "u".into()))).is_ok());
     }
 }

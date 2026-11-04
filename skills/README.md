@@ -5,12 +5,12 @@ WeForge package supplies the practices that follow from there in WeForge
 projects, and one that any documentation work can use
 ([ADR 0008](../docs/adr/0008-weforge-practices-form-a-methodology-independent-package.md)).
 
-| Skill | Claude Code | Codex | Purpose |
-|---|---|---|---|
-| `weforge-method:ship` | `/weforge-method:ship <patch or release>` | `$weforge-method:ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
-| `weforge-method:reshape` | `/weforge-method:reshape [selected work]` | `$weforge-method:reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
-| `weforge-method:radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
-| `weforge-method:documentation` | `/weforge-method:documentation [assess\|improve] [target]` | `$weforge-method:documentation [assess\|improve] [target]` | Write, improve or assess documentation |
+| Skill | Invocation | Purpose |
+|---|---|---|
+| `weforge-method.ship` | `/weforge-method.ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
+| `weforge-method.reshape` | `/weforge-method.reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
+| `weforge-method.radicle` | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
+| `weforge-method.documentation` | `/weforge-method.documentation [assess\|improve] [target]` | Write, improve or assess documentation |
 
 Ship reviews with whatever practice the project's instructions name.
 For Superpowers projects, the integration's [ship.md](../methodologies/superpowers/ship.md)
@@ -18,9 +18,9 @@ names Superpowers' own code-review skills.
 
 ## Install
 
-Gas City installs the skills from the pack: a city that imports `weforge-method`
-gives its sessions `weforge-method:ship`, `weforge-method:reshape`,
-`weforge-method:radicle` and `weforge-method:documentation`.
+Gas City installs the skills from the pack, under the import name; the Codex harness is not served: a city that imports `weforge-method`
+gives its sessions `weforge-method.ship`, `weforge-method.reshape`,
+`weforge-method.radicle` and `weforge-method.documentation`.
 
 ## Documentation on its own
 

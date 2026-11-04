@@ -14,10 +14,8 @@ prose, thoughtful selection and a useful order support it.
 
 ## Take the assignment
 
-`$weforge-method:documentation [target or request]` in Codex and
-`/weforge-method:documentation [target or request]` in Claude improve documentation.
-A copy installed on its own is invoked as `$documentation` in Codex and
-`/documentation` in Claude.
+`/weforge-method.documentation [target or request]` improves documentation.
+A copy installed on its own is invoked as `/documentation`.
 `improve` makes that intent explicit; `assess` returns findings without editing
 the assessed material. Explicit read-only prose also takes precedence. Without a
 target, use the contextual selection or the current repository's authored

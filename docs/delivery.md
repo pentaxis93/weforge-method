@@ -27,12 +27,25 @@ checkout it names.
        nix flake lock --update-input weforge-method
 
    Commit and deliver that change as the repository's own procedure directs.
-2. In weforge-infra, bump the nix-config input and deploy Babbie with
-   `bin/deploy`. Run it detached on the remote, since the deploy restarts
-   Babbie.
-3. In the weforge city, edit the `version = "sha:<commit>"` of
-   `[imports.weforge-method]` in `pack.toml` to the merged commit, and install
-   it:
+2. In weforge-infra, edit the `rev` of the `pentaxis93-nix-config` input to
+   the commit from step 1 and update the pin:
+
+       bin/nix flake lock --update-input pentaxis93-nix-config
+
+   Check the result with `tests/run --check guest-babbie`. Then deploy the
+   target `.#metal-1`, of which Babbie is a guest. A deploy that restarts Babbie
+   runs from Oreb or Mani, not from inside the guest, because deploy-guard
+   refuses it there:
+
+       bin/deploy --skip-checks .#metal-1
+
+   Run it detached on that machine. weforge-infra's `docs/operations.md`
+   describes the procedure.
+3. In the weforge city's repository, edit the `version = "sha:<commit>"` of
+   `[imports.weforge-method]` in `pack.toml` to the merged commit, run
+   `gc import install` to update `packs.lock`, and commit both files and merge
+   them as a patch. Then pull the merge into `~/cities/weforge` and install it
+   there:
 
        gc import install
 
@@ -46,6 +59,9 @@ On Babbie, confirm that the programs are installed:
     command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts
 
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
-names the merged commit, and the next bridge run appears in the journal without
-an error. If a step fails, inspect what the earlier steps changed on the target
-before running anything again.
+names the merged commit. Read the next bridge run with
+`journalctl --user -u gascity` and look for the `order exec bridge` lines: each
+scope's `DOLT_PUSH` or forge push succeeds. A scope whose Radicle ref has
+diverged is refused with `target-moved` by design; that refusal is not a
+failed delivery. If a step fails, inspect what the earlier steps changed on the
+target before running anything again.

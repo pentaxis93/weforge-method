@@ -43,7 +43,10 @@
       };
     in
     {
-      packages.${system}.default = package;
+      packages.${system} = {
+        default = package;
+        weforge-method = package;
+      };
       checks.${system}.programs = self.packages.${system}.default;
       devShells.${system}.default = pkgs.mkShell {
         packages = [

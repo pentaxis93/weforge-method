@@ -13,7 +13,8 @@ records that the pack is the Method.
 
 ## Working with Superpowers
 
-A city imports both packs: Superpowers' own, as `superpowers`, and this one, as
+A city's sessions have Superpowers' skills from the Superpowers pack that this
+pack's `pack.toml` imports through `gc`, and this pack's own as
 `weforge-method`. Gas City exposes each pack's skills under its import name.
 Work then runs in two stages:
 

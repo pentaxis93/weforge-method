@@ -63,20 +63,30 @@ fn radicles_merge_comment_names_the_slug() {
     assert!(text.contains(required), "radicle must say: {required}");
 }
 
+fn markdown_files(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            markdown_files(&path, found);
+        } else if path.extension().is_some_and(|e| e == "md") {
+            found.push(path);
+        }
+    }
+}
+
 #[test]
 fn no_skill_names_the_plugin() {
-    for name in skill_directories() {
-        let dir = Path::new(ROOT).join("skills").join(&name);
-        for entry in fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "md") {
-                let text = fs::read_to_string(&path).unwrap();
-                assert!(
-                    !text.contains("weforge:"),
-                    "{} names the plugin",
-                    path.display()
-                );
-            }
+    let mut files = Vec::new();
+    markdown_files(&Path::new(ROOT).join("skills"), &mut files);
+    assert!(!files.is_empty());
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap();
+        for form in ["weforge:", "weforge-method:"] {
+            assert!(
+                !text.contains(form),
+                "{} names a skill as {form}",
+                path.display()
+            );
         }
     }
 }

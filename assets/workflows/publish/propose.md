@@ -1,6 +1,6 @@
 This is `publish` step `push`, which proposes the delivered change using the forge
-contract. Use the pack's `assets/scripts/forge` for every forge operation.
-`forge default-branch` runs with the rig's repository as `--repo`, since the
+contract. Use the `weforge-forge` command for every forge operation.
+`weforge-forge default-branch` runs with the rig's repository as `--repo`, since the
 delivery worktree is made from its result; every later forge operation here
 runs with the delivery worktree as `--repo`. Delivery is autonomous after the
 preflight policy passes. Do not ask for the operator's word.
@@ -11,7 +11,7 @@ helper root; it is the delivered change part's slug label, verified by
 preflight. Missing or ambiguous slug evidence blocks publication.
 The qualified `one-proposal` value is `assemble`:
 
-1. Ask `forge default-branch` for `branch` and `head`, with the rig's
+1. Ask `weforge-forge default-branch` for `branch` and `head`, with the rig's
    repository, its checkout at `<rig>`, as `--repo`. The adapter fetches the
    canonical default-branch commit into that repository. Make a fresh Git
    worktree of the rig's repository from the returned `head`, on a new
@@ -42,14 +42,14 @@ The qualified `one-proposal` value is `assemble`:
    its part's slug label from `weforge.publish.slug`, with tests, remaining
    risk, and rollback notes where relevant. Include that slug in the title (for example, `<slug>: <summary>`);
    keep planning-store identifiers out of public text. Run
-   `forge propose --head <full-head> --base <base-head> --title <title>
+   `weforge-forge propose --head <full-head> --base <base-head> --title <title>
    --body-file <body-file>` with the delivery worktree as `--repo`. The body
    argument is a real file path; quote all arguments safely.
 
 Record the returned `id` and `revision` on the helper workflow root as
 `weforge.forge.propose.id` and `weforge.forge.propose.revision`, and record the
 rig's repository, assembly worktree, delivery branch and tested commit for
-`open-pr`. If an id is already recorded, use `forge state` to reconcile it and
+`open-pr`. If an id is already recorded, use `weforge-forge state` to reconcile it and
 reuse the same proposal when its head matches the tested assembly; do not
 create a duplicate or silently update a different revision. Any refusal or
 error fails the iteration with its reason.

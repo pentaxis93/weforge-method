@@ -1,6 +1,6 @@
 //! Repository parts move between independent, embedded bd 1.3.2 stores.
 //! Carried from `tests/test_move_parts.py`. Each scenario runs through the
-//! launcher `commands/move-parts/run.sh` and directly as the binary.
+//! launcher `commands/move-parts/run.sh`, which finds the program by name.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -11,13 +11,6 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 const MEMBER: &str = "weforge-method";
-const BIN: &str = env!("CARGO_BIN_EXE_weforge-move-parts");
-
-#[derive(Clone, Copy, Debug)]
-enum Launcher {
-    Script,
-    Binary,
-}
 
 fn store_environment(store: &Path) -> HashMap<String, String> {
     let mut env: HashMap<String, String> = std::env::vars().collect();
@@ -58,11 +51,10 @@ struct Fixture {
     root: PathBuf,
     source: PathBuf,
     target: PathBuf,
-    launcher: Launcher,
 }
 
 impl Fixture {
-    fn new(launcher: Launcher) -> Fixture {
+    fn new() -> Fixture {
         let tmp = tempfile::Builder::new()
             .prefix("move-parts-")
             .tempdir()
@@ -73,7 +65,6 @@ impl Fixture {
             target: root.join("wc/.beads"),
             root,
             _tmp: tmp,
-            launcher,
         };
         for (store, prefix) in [(&fixture.source, "wf"), (&fixture.target, "wc")] {
             let repository = store.parent().unwrap();
@@ -188,14 +179,18 @@ impl Fixture {
             env.insert("MOVE_PARTS_STOP_AFTER_CREATES".into(), stop.to_string());
         }
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut command = match self.launcher {
-            Launcher::Script => {
-                let mut command = Command::new("sh");
-                command.arg(manifest.join("commands/move-parts/run.sh"));
-                command
-            }
-            Launcher::Binary => Command::new(BIN),
-        };
+        // The launcher finds the program by name: the built one, never the profile's.
+        let built = Path::new(env!("CARGO_BIN_EXE_weforge-move-parts"))
+            .parent()
+            .unwrap();
+        let path = format!(
+            "{}:{}",
+            built.display(),
+            env.get("PATH").map(String::as_str).unwrap_or_default()
+        );
+        env.insert("PATH".into(), path);
+        let mut command = Command::new("sh");
+        command.arg(manifest.join("commands/move-parts/run.sh"));
         // The launcher runs from outside the checkout.
         command
             .args(["--from", &self.source.display().to_string()])
@@ -244,12 +239,9 @@ impl Fixture {
     }
 }
 
-/// Run `scenario` against a fresh fixture for each way of launching the command.
-fn each_launcher(scenario: impl Fn(&Fixture)) {
-    for launcher in [Launcher::Script, Launcher::Binary] {
-        eprintln!("launcher: {launcher:?}");
-        scenario(&Fixture::new(launcher));
-    }
+/// Run `scenario` against a fresh fixture, through the launcher.
+fn in_fixture(scenario: impl Fn(&Fixture)) {
+    scenario(&Fixture::new());
 }
 
 fn ok(output: &Output) {
@@ -272,7 +264,7 @@ fn pair(row: &Value) -> (String, String, String) {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn moves_an_open_part_with_its_open_tasks_and_their_edges() {
     // Catches omitted metadata, reversed blocks, missing parents and per-part preflight.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (epic, part, first, second) = t.graph();
         let other = t.create(
             "Second part",
@@ -352,7 +344,7 @@ fn moves_an_open_part_with_its_open_tasks_and_their_edges() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn leaves_closed_tasks_in_place_and_drops_edges_to_them() {
     // Catches migrating closed work or retaining references to it.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (_epic, part, first, second) = t.graph();
         t.bd(&t.source, &["close", &second, "--reason", "Already done"]);
         let related = t.create(
@@ -397,7 +389,7 @@ fn leaves_closed_tasks_in_place_and_drops_edges_to_them() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn refuses_an_open_edge_leaving_the_part() {
     // Catches partial writes, missed incoming blockers and stopping at the first refusal.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (_epic, _part, first, second) = t.graph();
         let outside = t.create("Outside blocker", &[]);
         let incoming = t.create("Outside dependent", &["--status", "deferred"]);
@@ -430,7 +422,7 @@ fn refuses_an_open_edge_leaving_the_part() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn a_rerun_after_an_interruption_creates_nothing_twice() {
     // Catches duplicate creates, duplicate edges and duplicate epic notes on replay.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (epic, part, first, second) = t.graph();
         let before = t.rows(&t.source);
         code(&t.mv(&[], Some(2)), 1);
@@ -458,7 +450,7 @@ fn a_rerun_after_an_interruption_creates_nothing_twice() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn releases_claims() {
     // Catches copying an assignee or in_progress status into the rig.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (_epic, part, first, second) = t.graph();
         for bead in [&part, &first, &second] {
             t.bd(&t.source, &["update", bead, "--claim"]);
@@ -472,7 +464,7 @@ fn releases_claims() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn dry_run_writes_nothing() {
     // Catches creates, closes or note appends before the dry-run boundary.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (_epic, part, first, second) = t.graph();
         let before = t.rows(&t.source);
         let result = t.mv(&["--dry-run"], None);
@@ -489,7 +481,7 @@ fn dry_run_writes_nothing() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn nothing_to_move_exits_zero() {
     // Catches selecting other repositories, closed parts or blocked parts.
-    each_launcher(|t| {
+    in_fixture(|t| {
         t.create(
             "Other repository",
             &["--type", "epic", "--labels", "member:other"],
@@ -527,7 +519,7 @@ fn nothing_to_move_exits_zero() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn records_other_external_edges_in_the_moved_description() {
     // Catches silently losing either direction of nonblocking external relationships.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (_epic, part, first, second) = t.graph();
         let outside = t.create("Related open work", &[]);
         t.bd(
@@ -552,7 +544,7 @@ fn records_other_external_edges_in_the_moved_description() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn does_not_append_an_epic_note_that_already_exists() {
     // Catches a substring check mistaking a similar note, or an unconditional append.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (epic, part, first, second) = t.graph();
         let target_part = t.create_in(
             &t.target,
@@ -579,7 +571,7 @@ fn does_not_append_an_epic_note_that_already_exists() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn finishes_the_epic_note_after_the_original_part_was_closed() {
     // Catches losing the final note if interrupted between closing and appending.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (epic, part, first, second) = t.graph();
         code(&t.mv(&[], Some(3)), 1);
         let moved = t.migrated();
@@ -604,7 +596,7 @@ fn finishes_the_epic_note_after_the_original_part_was_closed() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn migration_markers_match_whole_lines() {
     // Catches reusing a different bead whose marker only shares an ID prefix.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (_epic, part, first, _second) = t.graph();
         let decoy = t.create_in(
             &t.target,
@@ -623,7 +615,7 @@ fn migration_markers_match_whole_lines() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn refuses_the_same_store_without_writing() {
     // Catches a mistaken path copying and closing work in its original scope.
-    each_launcher(|t| {
+    in_fixture(|t| {
         t.graph();
         let before = t.rows(&t.source);
         let alias = t.root.join("same-store");
@@ -637,7 +629,7 @@ fn refuses_the_same_store_without_writing() {
 #[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
 fn refuses_duplicate_migration_markers_before_writing() {
     // Catches guessing which copy to use and closing originals against the wrong one.
-    each_launcher(|t| {
+    in_fixture(|t| {
         let (_epic, part, _first, _second) = t.graph();
         for title in ["One possible copy", "Another possible copy"] {
             t.create_in(

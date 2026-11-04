@@ -1,0 +1,300 @@
+//! The publish formula and its prompts, and the shim that runs the merged gate.
+//! Carried from the formula and prompt tests of `tests/test_publish.py`.
+
+mod support;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use regex::Regex;
+use serde_json::json;
+use support::Harness;
+use toml::Table;
+
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+const PROPOSAL: &str = "33dc1b7f45f58baa0f809156acb2c6cf745c73d0";
+const COMMIT: &str = "a4c3816ef06bb1aa03250bb7a97b8634a417b2de";
+
+fn root() -> PathBuf {
+    PathBuf::from(ROOT)
+}
+
+fn squash(path: &Path) -> String {
+    fs::read_to_string(path)
+        .unwrap_or_else(|_| panic!("{} is missing", path.display()))
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn prompt(relative: &str) -> String {
+    squash(&root().join("assets/workflows").join(relative))
+}
+
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files_under(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
+}
+
+#[test]
+fn the_formula_keeps_upstreams_step_ids_and_vars() {
+    let path = root().join("formulas/publish.toml");
+    assert!(path.is_file(), "publish override is missing");
+    let data: Table = fs::read_to_string(&path).unwrap().parse().unwrap();
+    assert_eq!(data["formula"].as_str(), Some("publish"));
+    assert_eq!(data["version"].as_integer(), Some(1));
+    assert_eq!(data["contract"].as_str(), Some("graph.v2"));
+    assert_eq!(data["internal"].as_bool(), Some(true));
+    assert_eq!(data["target_required"].as_bool(), Some(false));
+
+    let vars = data["vars"].as_table().unwrap();
+    assert_eq!(
+        vars.keys().collect::<Vec<_>>(),
+        ["final_report", "open_pr", "push"]
+    );
+    let report = vars["final_report"].as_table().unwrap();
+    assert_eq!(report.len(), 2);
+    assert_eq!(
+        report["description"].as_str(),
+        Some("Final report path to publish from.")
+    );
+    assert_eq!(report["required"].as_bool(), Some(true));
+    let push = vars["push"].as_table().unwrap();
+    assert_eq!(push.len(), 2);
+    assert_eq!(
+        push["description"].as_str(),
+        Some("Positive authorization to push.")
+    );
+    assert_eq!(push["default"].as_str(), Some("false"));
+    let open_pr = vars["open_pr"].as_table().unwrap();
+    assert_eq!(open_pr.len(), 2);
+    assert_eq!(
+        open_pr["description"].as_str(),
+        Some("Positive authorization to open a PR.")
+    );
+    assert_eq!(open_pr["default"].as_str(), Some("false"));
+
+    let steps = data["steps"].as_array().unwrap();
+    let ids: Vec<&str> = steps.iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["preflight", "push", "open-pr"]);
+    let needs: Vec<Vec<&str>> = steps
+        .iter()
+        .map(|s| {
+            s.get("needs")
+                .map(|n| {
+                    n.as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|v| v.as_str().unwrap())
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .collect();
+    assert_eq!(needs, [vec![], vec!["preflight"], vec!["push"]]);
+    let targets: Vec<(usize, &str)> = steps
+        .iter()
+        .map(|s| {
+            let metadata = s["metadata"].as_table().unwrap();
+            (metadata.len(), metadata["gc.run_target"].as_str().unwrap())
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            (1, "gc.run-operator"),
+            (1, "gc.publisher"),
+            (1, "gc.publisher")
+        ]
+    );
+    let files: Vec<&str> = steps
+        .iter()
+        .map(|s| s["description_file"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        files,
+        [
+            "../assets/workflows/publish/preflight.md",
+            "../assets/workflows/publish/propose.md",
+            "../assets/workflows/publish/merge.md",
+        ]
+    );
+    for file in files {
+        assert!(path.parent().unwrap().join(file).is_file(), "{file}");
+    }
+    let check = steps[2]["check"].as_table().unwrap();
+    assert_eq!(check["max_attempts"].as_integer(), Some(1));
+    let inner = check["check"].as_table().unwrap();
+    assert_eq!(inner["mode"].as_str(), Some("exec"));
+    assert_eq!(
+        path.parent()
+            .unwrap()
+            .join(inner["path"].as_str().unwrap())
+            .canonicalize()
+            .unwrap(),
+        root().join("assets/scripts/checks/merged.sh")
+    );
+    assert_eq!(inner["timeout"].as_str(), Some("2m"));
+}
+
+#[test]
+fn no_prompt_names_a_forge_command() {
+    let prompts = files_under(&root().join("assets/workflows"));
+    assert!(!prompts.is_empty(), "publish prompts are missing");
+    let forbidden = Regex::new(r"\b(?:rad|gh)\s|refs/|git push").unwrap();
+    for path in prompts {
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!forbidden.is_match(&text), "{}", path.display());
+    }
+}
+
+#[test]
+fn no_prompt_names_the_python_forge() {
+    for path in files_under(&root().join("assets/workflows")) {
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("assets/scripts/forge"), "{}", path.display());
+    }
+}
+
+#[test]
+fn slug_is_derived_from_the_part_and_city_epic_is_optional() {
+    for relative in [
+        "publish/preflight.md",
+        "build-base/publish.md",
+        "build-from-review-base/publish.md",
+    ] {
+        let text = prompt(relative);
+        for rule in [
+            "part's own labels",
+            "one label other than `member:*`",
+            "none or several",
+            "city epic only when one exists",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+    }
+}
+
+#[test]
+fn pointer_slings_name_the_city() {
+    let sling = Regex::new(r#"gc --city "\$GC_CITY" sling "#).unwrap();
+    for base in ["build-base", "build-from-review-base"] {
+        let text = fs::read_to_string(
+            root()
+                .join("assets/workflows")
+                .join(base)
+                .join("publish.md"),
+        )
+        .unwrap();
+        assert!(sling.is_match(&text), "{base}");
+    }
+}
+
+#[test]
+fn delivery_worktree_uses_the_canonical_head_and_is_cleaned_after_merge() {
+    let propose = prompt("publish/propose.md");
+    let merge = prompt("publish/merge.md");
+    for rule in [
+        "`branch` and `head`",
+        "<rig>/worktrees/publish-<helper root id>",
+        "from the returned `head`",
+        "--base <base-head>",
+    ] {
+        assert!(propose.contains(rule), "{rule}");
+    }
+    assert!(merge.contains("remove it and its delivery branch from the rig's repository"));
+    // The rig's local default branch never advances, so only -D deletes it,
+    // and only a branch still at the tested commit is deleted.
+    assert!(merge.contains("branch `weforge.publish.branch`, `publish-<helper root id>`"));
+    assert!(merge.contains("Delete the branch only while its tip is the tested commit"));
+    assert!(merge.contains("then use `git branch -D`"));
+    assert!(propose.contains("branch as `weforge.publish.branch`"));
+}
+
+#[test]
+fn merge_reads_the_forge_from_the_rig_repository_that_outlives_cleanup() {
+    // Cleanup removes the delivery worktree before the iteration closes, so
+    // a recovered session's forge state must not depend on it.
+    let propose = prompt("publish/propose.md");
+    let merge = prompt("publish/merge.md");
+    assert!(propose.contains("Record the rig's repository as `weforge.publish.repository`"));
+    assert!(
+        propose
+            .contains("`weforge-forge default-branch` runs with the rig's repository as `--repo`")
+    );
+    assert!(merge.contains("set `--repo` to the rig's repository, `weforge.publish.repository`"));
+    let worktree = Regex::new(r"--repo` (?:to|set to) the delivery worktree").unwrap();
+    assert!(!worktree.is_match(&merge));
+    assert!(merge.contains("A missing `weforge.publish.repository` is missing evidence"));
+    assert!(merge.contains("or absent because the merge was found during recovery"));
+    assert!(
+        merge.find("set `--repo` to the rig's repository").unwrap()
+            < merge.find("## Recover before considering a merge").unwrap()
+    );
+}
+
+#[test]
+fn the_shim_runs_the_merged_check_by_name() {
+    let shim = root().join("assets/scripts/checks/merged.sh");
+    let text = fs::read_to_string(&shim).unwrap();
+    assert!(text.starts_with("#!/bin/sh\n"), "{text}");
+    assert!(text.contains("exec weforge-merged-check \"$@\""), "{text}");
+
+    let harness = Harness::new();
+    harness.link("gc");
+    harness.link("forge stub");
+    let dir = root_of_binary();
+    let base = harness.root.path();
+    fs::write(
+        base.join("fixture.json"),
+        json!({
+            "iteration": [{"id": "iteration", "metadata": {"gc.root_bead_id": "workflow"}}],
+            "root": [{"id": "workflow", "metadata": {
+                "weforge.forge.propose.id": PROPOSAL,
+                "weforge.publish.tested_commit": COMMIT}}],
+            "state": {"status": "merged", "head": COMMIT,
+                      "merged_commit": COMMIT, "ci": "none"},
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let output = Command::new(&shim)
+        .current_dir(base)
+        .env_clear()
+        .env(
+            "PATH",
+            format!("{}:{}:/usr/bin:/bin", harness.bin.display(), dir.display()),
+        )
+        .env("HOME", base)
+        .env("GC_BEAD_ID", "iteration")
+        .env("WEFORGE_FORGE_CMD", harness.bin.join("forge stub"))
+        .env("CALLS", &harness.log)
+        .env("FIXTURE", base.join("fixture.json"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("publish gate passed"));
+    assert_eq!(harness.calls().len(), 3);
+}
+
+/// The directory holding the built programs.
+fn root_of_binary() -> PathBuf {
+    Path::new(env!("CARGO_BIN_EXE_weforge-merged-check"))
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}

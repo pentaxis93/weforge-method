@@ -65,11 +65,12 @@ forge contract. Review and merge remain visible in the graph; the merge
 step's executable check requires a confirmed merge. The pilot does not
 replace the other methodology stages or run the Method's ship inside a step.
 
-Every forge operation goes through `assets/scripts/forge`. Its neutral verbs
+Every forge operation goes through the `weforge-forge` command, which the
+environment installs from this repository's flake. Its neutral verbs
 separate the publishing steps and bridge from a forge's commands, with
 Radicle as the first adapter. The bridge runs as an order, and moving parts
-runs as a pack command. The pack's tests run through `tests/check.py`, invoked
-by the repository's `checks/check.py`.
+runs as a pack command. The pack's tests run through `cargo test`, which the
+repository's flake runs as a check.
 
 ## Consequences
 

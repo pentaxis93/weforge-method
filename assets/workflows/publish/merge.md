@@ -6,7 +6,7 @@ helper root's `weforge.forge.propose.id`, `weforge.publish.tested_commit`,
 by preflight; public text uses that slug, never a fixed change name or a bead
 ID. Delivery runs without waiting for the operator's word.
 
-Use the pack's `assets/scripts/forge` for every forge operation and set
+Use the `weforge-forge` command for every forge operation and set
 `--repo` to the rig's repository, `weforge.publish.repository`, which the
 exec check reads too. The delivery worktree shares that repository's objects and
 remotes, and this step removes it after a confirmed merge, so a recovered
@@ -20,8 +20,8 @@ delivery worktree, which holds the exact final tree.
 Read `weforge.forge.merge.attempted` on the helper root before doing any merge
 work. Once recorded, this marker must never be cleared or reset. Its presence
 means a merge may already have run, including when no result was recorded.
-A recovered session must never run `forge merge` again when this marker is set.
-Instead, read `forge state <id>` only:
+A recovered session must never run `weforge-forge merge` again when this marker is set.
+Instead, read `weforge-forge state <id>` only:
 
 - If it confirms `merged`, a nonempty `merged_commit`, the tested proposal head,
   and CI `pass` or `none`, use that confirmed merge in the success path below.
@@ -30,7 +30,7 @@ Instead, read `forge state <id>` only:
   any earlier refusal or error as evidence. Do not attempt another merge even
   when the earlier session might have died before executing it.
 
-If no attempt marker is present, confirm with `forge state <id>` that the
+If no attempt marker is present, confirm with `weforge-forge state <id>` that the
 proposal still names the tested head and CI is `pass` or `none`. A matching
 already merged proposal goes directly to the success path without another
 merge. Missing proposal evidence, changed content, a mismatched head, pending
@@ -44,19 +44,19 @@ terminal failure handler.
 
 For an eligible proposal with no previous attempt, persist
 `weforge.forge.merge.attempted=true` on the helper workflow root before running
-`forge merge <id>`. Read the root back to confirm the marker was saved; if the
+`weforge-forge merge <id>`. Read the root back to confirm the marker was saved; if the
 write or readback fails, do not run the merge and use the failure handler.
 The marker and all later merge records belong on the helper root, not just
 this iteration. Never clear the marker on an error or refusal.
 
-Run `forge merge <id>` once and inspect its exit status:
+Run `weforge-forge merge <id>` once and inspect its exit status:
 
 - On exit 3, read the JSON `refused` reason, record
   `weforge.forge.merge.refused=<reason>`, and use the terminal failure handler.
 - On exit 1, any other nonzero exit, invalid output, or a missing
   `merged_commit`, record the error and use the terminal failure handler.
   This includes a successful push whose merge the forge could not confirm.
-- On exit 0 with a merged commit, confirm with `forge state <id>` that status
+- On exit 0 with a merged commit, confirm with `weforge-forge state <id>` that status
   is `merged`, its commit agrees, its head is the tested head, and CI is `pass`
   or `none`. A state error or any unconfirmed result uses the failure handler.
   Do not run the merge again to obtain confirmation. Record the result's
@@ -92,7 +92,7 @@ After a confirmed merge, including one found during recovery, record
 `gc.build.publish_reason=merged` on the helper root and iteration. Write the
 publish result under the workflow artifact root, including proposal, merged
 commit, check evidence, and remote status, for the waiting build pointer.
-`forge merge` announces the merge to the forge's seeds. When
+`weforge-forge merge` announces the merge to the forge's seeds. When
 `weforge.forge.merge.announced` is `false`, or absent because the merge was
 found during recovery, the merge still stands: record that the seeds may not
 yet carry it for the briefing, and treat it as no failure.

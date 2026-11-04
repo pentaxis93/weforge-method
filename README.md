@@ -48,16 +48,17 @@ The version is required even for a local source. From the city directory,
 Gas City records the pin in `packs.lock` and loads a cache copy at that commit;
 checkout edits need a new commit and pin to take effect.
 
-Every forge operation in the pack goes through
-[`assets/scripts/forge`](assets/scripts/forge).
+Every forge operation in the pack goes through the `weforge-forge` command,
+which the environment installs from this repository's flake.
 
-The pack's programs are also written in Rust, beside that Python:
-`weforge-forge`, `weforge-bridge`, `weforge-merged-check` and
-`weforge-move-parts`, built from the crate at the repository root. The flake's
-package `weforge-method` installs the four, and `nix flake check` builds the
-crate and runs its tests, including those that need `bd` and Dolt. The pack
-still calls its Python until the city's pin moves to a commit that calls the
-programs by name.
+The pack's programs are written in Rust: `weforge-forge`, `weforge-bridge`,
+`weforge-merged-check` and `weforge-move-parts`, built from the crate at the
+repository root. The flake's package `weforge-method` installs the four, and
+`nix flake check` builds the crate and runs its tests, including those that
+need `bd` and Dolt. The pack's order, command and gate call the programs by
+name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the forge. The
+Python programs stay in `assets/scripts` and `commands/move-parts` until they
+are removed.
 
 A city configures the pack in `city.toml` and uses its migration command:
 

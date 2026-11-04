@@ -95,8 +95,8 @@ Use the approved artifact paths if their filenames differ from these examples.
 Keep the inherited `drain_policy=separate`; the pack's publish assembles the
 tasks' traced commits in convoy order. Both `push=true` and `open_pr=true` are
 required to let publish propose and merge the part after its checks and review.
-Disabled flags prevent delivery. Every forge operation goes through the pack's
-`assets/scripts/forge` alone. Let the workflow perform delivery and report its
+Disabled flags prevent delivery. Every forge operation goes through the
+`weforge-forge` command alone. Let the workflow perform delivery and report its
 result; a refusal parks the work and mails `human`, without a forced retry.
 
 ### File observations and brief the operator

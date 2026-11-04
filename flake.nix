@@ -31,7 +31,6 @@
         cargoLock.lockFile = ./Cargo.lock;
         nativeCheckInputs = [
           pkgs.git
-          pkgs.python3
           beads.bd
           beads.dolt
         ];

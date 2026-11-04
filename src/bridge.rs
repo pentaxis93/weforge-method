@@ -157,7 +157,13 @@ fn scopes(env: &Env, city: &Path) -> Result<Vec<(String, PathBuf)>> {
             rig.get(key)
                 .ok_or_else(|| BridgeError::Failed(format!("rig has no {key:?}")))
         };
-        if field("hq")?.as_bool().unwrap_or(true) {
+        // A null `hq` is not the city's alias, as `not None` was for the Python.
+        let hq = match field("hq")? {
+            Value::Null => false,
+            Value::Bool(flag) => *flag,
+            _ => true,
+        };
+        if hq {
             continue;
         }
         let name = field("name")?

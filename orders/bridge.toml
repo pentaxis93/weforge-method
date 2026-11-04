@@ -10,4 +10,4 @@ no_work_gate = true
 trigger = "cooldown"
 interval = "10m"
 timeout = "10m"
-exec = 'python3 "$ORDER_DIR/../assets/scripts/bridge.py"'
+exec = 'weforge-bridge'

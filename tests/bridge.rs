@@ -673,3 +673,21 @@ fn uses_the_forge_on_path_by_name_and_reports_a_missing_one() {
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
     assert!(b.calls(Some("weforge-forge"), None).is_empty());
 }
+
+#[test]
+fn a_rig_whose_hq_is_null_is_a_rig() {
+    // gc may list `"hq": null`; only a true value marks the city's alias.
+    let mut b = Bridge::new();
+    b.env.insert(
+        "STUB_RIGS".into(),
+        json!({"rigs": [
+            {"name": "rig1", "path": b.rig1, "prefix": "r1", "hq": null},
+            {"name": "rig2", "path": b.rig2, "prefix": "r2", "hq": false},
+        ]})
+        .to_string(),
+    );
+    b.ok(&[]);
+    for root in [&b.city, &b.rig1, &b.rig2] {
+        assert!(b.has("bd", root, &["sql", PUSH]), "{root:?} was skipped");
+    }
+}

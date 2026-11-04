@@ -1,0 +1,99 @@
+//! The bridge order runs the installed bridge by name on a cooldown.
+//! Carried from `tests/test_bridge.py`.
+
+mod support;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::json;
+use support::Harness;
+use toml::Table;
+
+const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
+
+#[test]
+fn the_order_runs_the_bridge_on_a_cooldown() {
+    // Catches unusable cached-pack paths as well as wrong scheduling fields.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/bridge.toml");
+    assert!(path.is_file(), "bridge order is missing");
+    let data: Table = fs::read_to_string(&path).unwrap().parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
+    assert_eq!(order["interval"].as_str(), Some("10m"));
+    assert_eq!(order["timeout"].as_str(), Some("10m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-bridge"));
+
+    let harness = Harness::new();
+    for name in ["bd", "gc", "git", "forge"] {
+        harness.link(name);
+    }
+    let base = fs::canonicalize(harness.root.path()).unwrap();
+    let city = base.join("weforge");
+    let rigs: Vec<PathBuf> = ["rig1", "rig2"].iter().map(|n| base.join(n)).collect();
+    let hubs = base.join(".local/share/weforge/beads/hubs");
+    for root in std::iter::once(&city).chain(&rigs) {
+        let name = root.file_name().unwrap().to_string_lossy().into_owned();
+        let remote = format!("git+file://{}", hubs.join(format!("{name}.git")).display());
+        fs::create_dir_all(root.join(".beads")).unwrap();
+        fs::write(
+            root.join(".beads/metadata.json"),
+            json!({"dolt_mode": "proxied-server"}).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            root.join(".beads/stub.json"),
+            json!({"sync.remote": remote, "origin": remote}).to_string(),
+        )
+        .unwrap();
+    }
+    let mut env = harness.env();
+    let built = Path::new(env!("CARGO_BIN_EXE_weforge-bridge"))
+        .parent()
+        .unwrap();
+    // The doubles come first; the built bridge is found by name after them.
+    let path = format!(
+        "{}:{}:{}",
+        harness.bin.display(),
+        built.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    env.insert("PATH".into(), path);
+    env.insert("HOME".into(), base.display().to_string());
+    env.insert("GC_CITY".into(), city.display().to_string());
+    env.insert("STUB_LOG".into(), harness.log.display().to_string());
+    env.insert(
+        "STUB_RIGS".into(),
+        json!({"rigs": [
+            {"name": "rig1", "path": rigs[0], "prefix": "r1", "hq": false},
+            {"name": "hq-alias", "path": city, "prefix": "wf", "hq": true},
+            {"name": "rig2", "path": rigs[1], "prefix": "r2", "hq": false},
+        ]})
+        .to_string(),
+    );
+    env.insert("STUB_FAILURES".into(), "{}".into());
+    let output = Command::new("sh")
+        .args(["-c", order["exec"].as_str().unwrap()])
+        .current_dir(&city)
+        .env_clear()
+        .envs(&env)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let pushed: std::collections::BTreeSet<String> = harness
+        .calls()
+        .iter()
+        .filter(|c| c["program"] == "bd" && c["args"] == json!(["sql", PUSH]))
+        .map(|c| c["cwd"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(pushed.len(), 3, "{pushed:?}");
+}

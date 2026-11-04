@@ -26,20 +26,20 @@ success. A blocked, failed, or repairable continuation stays failed: preserve
 `gc.outcome=fail`, `gc.build.status=blocked`, `gc.failure_class`, and `gc.restart.*`.
 Missing or contradictory evidence fails preflight; do not manufacture approval.
 
-Every forge operation uses `assets/scripts/forge` from this pack, with `--repo`
-pointing at the repository being delivered. Use `forge default-branch` to learn
+Every forge operation uses the `weforge-forge` command, with `--repo`
+pointing at the repository being delivered. Use `weforge-forge default-branch` to learn
 the target, and validate repository identity, credentials, branch policy,
 collisions, and sanitized title/body before publication. Public text names the
 delivered change by its part's slug label, carried as `weforge.publish.slug`;
 store identifiers stay in internal metadata. Never substitute a fixed change
 name, the pack name, or a bead ID for that slug.
 Never publish implementation work directly to the default branch. Only the
-later `forge merge` may advance that target, by fast-forwarding a proposal.
+later `weforge-forge merge` may advance that target, by fast-forwarding a proposal.
 A refused forge operation is a blocker, never permission to bypass the contract.
 
 The final assembled tree must pass the project's checks from its `AGENTS.md`
 `Checks:` line, with their commands, results, and exact commit recorded. Run
-these checks after assembly in `push`, before `forge propose`; rerun them in
+these checks after assembly in `push`, before `weforge-forge propose`; rerun them in
 `open-pr` if the tree changed. Missing checks, a failure, an unresolved assembly
 conflict, or a diff containing unrelated work refuses delivery. Read the final
 diff against the default branch and verify it contains only this change.

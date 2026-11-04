@@ -18,13 +18,15 @@ Decisions that bind more than one WeForge repository are recorded in weforge-com
 [docs/roadmap.md](docs/roadmap.md) describes the project's direction and current
 capabilities.
 
-Checks: `python3 checks/check.py && nix flake check`. Qualification scenarios live in the
+Checks: `nix flake check`. Qualification scenarios live in the
 [Superpowers integration](methodologies/superpowers/README.md#qualification-scenarios).
 
 Delivery target and procedure: [docs/delivery.md](docs/delivery.md).
 
-## WeForge Method
+## Sessions
 
-This project works under WeForge Method. Before acting on a request, use the
-`weforge:method` skill (`/weforge:method` in Claude Code, `$weforge:method` in
-Codex) and follow what it gives you.
+WeForge's sessions start through the weforge city on Babbie: `gc session new
+claude` in `~/cities/weforge`, or `gc session new <rig>/claude` for a session in
+a rig's scope. The city gives a session the WeForge pack's skills and its scope
+in the planning store; weforge-commons' CONTRIBUTING.md
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) says how the work runs.

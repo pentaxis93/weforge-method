@@ -10,7 +10,7 @@ reference. Ship was written in WeForge Method.
 
 ## Documentation skill
 
-The [documentation skill](skills/documentation/SKILL.md) was written for the
+The [documentation skill](documentation/SKILL.md) was written for the
 WeForge Work objective DOC-1 (2026-09-16). It combines task-based assessment,
 scoped improvement and evidence-based editorial judgment. DOC-1's design and its
 comparative research, adjudicated against the sources below, established the

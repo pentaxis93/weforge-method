@@ -11,8 +11,8 @@ clarity, architecture and economy that support it. The finished source, tests,
 documentation and history should explain and support the work for a reader who
 knows nothing of the session that produced it.
 
-`/weforge:reshape [selected work]` (Claude) or
-`$weforge:reshape [selected work]` (Codex) prepares selected work that is not
+`/weforge-method:reshape [selected work]` (Claude) or
+`$weforge-method:reshape [selected work]` (Codex) prepares selected work that is not
 yet integrated: local edits, commits, and rewriting its history. A whole
 repository is selected only when the request says so. An open patch's commits
 can be rewritten, because a new patch revision replaces them; integrated or
@@ -82,10 +82,10 @@ work.
 ## Complete the maintained explanation
 
 Where the selected work includes consequential documentation, invoke
-[weforge:documentation](../documentation/SKILL.md) with the selected material,
+[weforge-method:documentation](../documentation/SKILL.md) with the selected material,
 the reader or maintainer tasks, the changes allowed, the technical sources and
-what you need back, in ordinary language. `/weforge:documentation` (Claude) or
-`$weforge:documentation` (Codex) improves the selection, and `improve` says so
+what you need back, in ordinary language. `/weforge-method:documentation` (Claude) or
+`$weforge-method:documentation` (Codex) improves the selection, and `improve` says so
 explicitly; `assess`, or a request for findings only, returns findings without
 edits. Always give it a target, so its default target never widens reshape's
 selection. Judge whether the explanation helps readers see why the work matters,

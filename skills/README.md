@@ -7,10 +7,10 @@ projects, and one that any documentation work can use
 
 | Skill | Claude Code | Codex | Purpose |
 |---|---|---|---|
-| `weforge:ship` | `/weforge:ship <patch or release>` | `$weforge:ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
-| `weforge:reshape` | `/weforge:reshape [selected work]` | `$weforge:reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
-| `weforge:radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
-| `weforge:documentation` | `/weforge:documentation [assess\|improve] [target]` | `$weforge:documentation [assess\|improve] [target]` | Write, improve or assess documentation |
+| `weforge-method:ship` | `/weforge-method:ship <patch or release>` | `$weforge-method:ship <patch or release>` | Carry an open patch through reshape, review, merge and delivery |
+| `weforge-method:reshape` | `/weforge-method:reshape [selected work]` | `$weforge-method:reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
+| `weforge-method:radicle` | found by its description | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
+| `weforge-method:documentation` | `/weforge-method:documentation [assess\|improve] [target]` | `$weforge-method:documentation [assess\|improve] [target]` | Write, improve or assess documentation |
 
 Ship reviews with whatever practice the project's instructions name.
 For Superpowers projects, the integration's [ship.md](../methodologies/superpowers/ship.md)
@@ -18,13 +18,13 @@ names Superpowers' own code-review skills.
 
 ## Install
 
-The skills are part of the `weforge` plugin, which each harness installs from a
-checkout of this repository: [Claude Code](../harnesses/claude/README.md#install)
-and [Codex](../harnesses/codex/README.md#install).
+Gas City installs the skills from the pack: a city that imports `weforge-method`
+gives its sessions `weforge-method:ship`, `weforge-method:reshape`,
+`weforge-method:radicle` and `weforge-method:documentation`.
 
 ## Documentation on its own
 
-[Documentation](skills/documentation/SKILL.md) stands alone: installed by itself,
+[Documentation](documentation/SKILL.md) stands alone: installed by itself,
 it works in any repository. By default it improves documentation, judging
 explanation, organization and prose against what the reader needs and checking
 consequential claims against technical sources, and returns a verified,
@@ -34,7 +34,7 @@ maintaining existing documentation use the same practice. Reshape uses it when
 documentation matters to the work it prepares.
 
 To install it alone, take a local checkout of WeForge Method and choose a
-revision that contains `weforge/skills/documentation`; keep that commit's full
+revision that contains `skills/documentation`; keep that commit's full
 SHA with the installation. From Bash, replace the example paths and SHA, and
 choose the target for the consuming repository:
 
@@ -53,10 +53,10 @@ documentation_stage=$(mktemp -d)
 trap 'rm -rf -- "$documentation_stage"' EXIT
 git -C "$documentation_source" archive --format=tar \
   --output="$documentation_stage/source.tar" "$documentation_revision" \
-  weforge/skills/documentation
+  skills/documentation
 tar -xf "$documentation_stage/source.tar" -C "$documentation_stage"
 mkdir -p "$(dirname "$documentation_target")"
-cp -R "$documentation_stage/weforge/skills/documentation" \
+cp -R "$documentation_stage/skills/documentation" \
   "$documentation_target"
 )
 ```
@@ -69,7 +69,7 @@ records the skill's origins.
 
 Then start a fresh session in the consuming repository and confirm that the
 `documentation` skill loaded from the installed path. A copy installed this way
-is named `documentation`, without the plugin's prefix, in either harness:
+is named `documentation`, without the pack's prefix, in either harness:
 
 | Codex | Claude Code | Behavior |
 |---|---|---|
@@ -95,6 +95,6 @@ back, and asks for improvement or assessment accordingly.
 
 ## Checks
 
-`python3 weforge/checks/check.py` checks the skill definitions and local links;
-the repository check `python3 checks/check.py` runs it.
+`cargo test --test skills --test links` checks the skill definitions and the
+repository's local links; `nix flake check` runs them.
 [Provenance](PROVENANCE.md) records the package's origins.

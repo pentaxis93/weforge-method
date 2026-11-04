@@ -1,5 +1,0 @@
-{
-  "name": "weforge",
-  "description": "WeForge practices that carry an open patch through review, merge and delivery, and worker skills that launch Claude Code and Codex workers.",
-  "skills": ["./weforge/skills", "./harnesses/claude/skills", "./harnesses/codex/skills", "./loader/skills"]
-}

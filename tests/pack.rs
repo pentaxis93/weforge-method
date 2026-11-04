@@ -57,7 +57,6 @@ fn the_pack_imports_superpowers_pinned() {
 
 #[test]
 fn no_pack_directory_shadows_a_method_directory() {
-    // Task 16 fills `skills`.
     let owned = [
         "assets",
         "commands",

@@ -26,7 +26,7 @@ which keeps every record. It was rejected because the project's history, its
 merged patches and its decision records already record what was kept, and
 nothing needs a record of what was not.
 
-[Reshape](../../weforge/skills/reshape/SKILL.md) already deletes its own
+[Reshape](../../skills/reshape/SKILL.md) already deletes its own
 temporary copies and keeps an archive only when the caller asks for one. This
 decision gives every practice the same rule.
 
@@ -48,10 +48,10 @@ worktree another session may still be using, the session leaves it and reports
 it.
 
 The WeForge package's skills state the rule where they discard something:
-[reshape](../../weforge/skills/reshape/SKILL.md) for its temporary copies,
-[radicle](../../weforge/skills/radicle/SKILL.md) for patches that will not be
+[reshape](../../skills/reshape/SKILL.md) for its temporary copies,
+[radicle](../../skills/radicle/SKILL.md) for patches that will not be
 merged and their branches and worktrees, and
-[ship](../../weforge/skills/ship/SKILL.md) for the patch's worktree and
+[ship](../../skills/ship/SKILL.md) for the patch's worktree and
 branch after delivery.
 
 ## Consequences

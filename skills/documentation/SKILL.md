@@ -14,8 +14,8 @@ prose, thoughtful selection and a useful order support it.
 
 ## Take the assignment
 
-`$weforge:documentation [target or request]` in Codex and
-`/weforge:documentation [target or request]` in Claude improve documentation.
+`$weforge-method:documentation [target or request]` in Codex and
+`/weforge-method:documentation [target or request]` in Claude improve documentation.
 A copy installed on its own is invoked as `$documentation` in Codex and
 `/documentation` in Claude.
 `improve` makes that intent explicit; `assess` returns findings without editing

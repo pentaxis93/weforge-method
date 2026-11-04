@@ -1,0 +1,82 @@
+//! The pack's skills. Carried from `weforge/checks/check.py`.
+
+use std::fs;
+use std::path::Path;
+
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+
+fn skill_directories() -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(Path::new(ROOT).join("skills"))
+        .expect("the pack must hold skills")
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn skill(name: &str) -> String {
+    fs::read_to_string(Path::new(ROOT).join("skills").join(name).join("SKILL.md")).unwrap()
+}
+
+fn squashed(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn every_skill_has_a_front_matter_naming_it() {
+    let names = skill_directories();
+    assert!(!names.is_empty(), "the pack must hold skills");
+    for name in names {
+        let text = skill(&name);
+        assert!(text.starts_with("---\n"), "{name}");
+        let mut parts = text.splitn(3, "---");
+        parts.next();
+        let front = parts.next().unwrap();
+        let body = parts.next().unwrap_or("");
+        let named = format!("name: {name}");
+        assert!(front.lines().any(|line| line == named), "{name}: name");
+        assert!(
+            front
+                .lines()
+                .any(|line| line.starts_with("description: ") && line.len() > 13),
+            "{name}: description"
+        );
+        assert!(!body.trim().is_empty(), "{name}: body");
+    }
+}
+
+#[test]
+fn reshape_keeps_a_methodologys_committed_artifacts() {
+    let text = squashed(&skill("reshape"));
+    let required = "A methodology's committed artifacts, such as Superpowers' specs and plans, are \
+                    part of the selected work and stay where the methodology puts them.";
+    assert!(text.contains(required), "reshape must say: {required}");
+}
+
+#[test]
+fn radicles_merge_comment_names_the_slug() {
+    let text = squashed(&skill("radicle"));
+    let required = "rad issue comment \"$ISSUE\" -m \"Resolved as \\`$SLUG\\` by patch $PATCH, \
+                    merged as $HEAD.\"";
+    assert!(text.contains(required), "radicle must say: {required}");
+}
+
+#[test]
+fn no_skill_names_the_plugin() {
+    for name in skill_directories() {
+        let dir = Path::new(ROOT).join("skills").join(&name);
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "md") {
+                let text = fs::read_to_string(&path).unwrap();
+                assert!(
+                    !text.contains("weforge:"),
+                    "{} names the plugin",
+                    path.display()
+                );
+            }
+        }
+    }
+}

@@ -1,5 +1,10 @@
 # Superpowers integration
 
+These answers are kept as the material adoption carries into the pack's
+prompts. Nothing loads them since the plugin's retirement in `rust-shop`: the
+loader, the route and the harness packages are gone, and the text below
+describes the integration as it ran.
+
 [Superpowers](https://github.com/obra/superpowers) is a development methodology
 built from skills: brainstorming, writing plans, subagent-driven execution, code
 review and finishing a branch. Superpowers runs in WeForge projects as its
@@ -15,23 +20,6 @@ otherwise ask. Once Superpowers has opened a patch, the WeForge package's
 The integration's [contract](#contract), [contract.toml](contract.toml), lists
 the Superpowers instructions its answers depend on, and the route checks it
 against the installed Superpowers in every session.
-
-## Install
-
-- Superpowers in Claude Code, at user scope, and in Codex, through each
-  harness's plugin mechanism.
-- The `weforge` plugin in both harnesses, installed from a checkout of this
-  repository as the [Claude](../../harnesses/claude/README.md#install) and
-  [Codex](../../harnesses/codex/README.md#install) harness packages describe. It
-  supplies the [WeForge package](../../weforge/README.md)'s skills, the worker
-  skills [claude-worker](../../harnesses/claude/skills/claude-worker/SKILL.md)
-  and [codex-worker](../../harnesses/codex/skills/codex-worker/SKILL.md), and
-  [`weforge:method`](../../loader/skills/method/SKILL.md), whose route reads
-  this integration's [routing](routes.toml) and files from the installed plugin.
-  Sessions read the integration's [capability catalog](agent-types.toml) there
-  too.
-
-`python3 checks/installation.py`, run from the checkout, confirms both.
 
 ## Instructions
 
@@ -51,7 +39,7 @@ The partner Superpowers addresses is the caller, who requested the work.
 Delegated work runs on the catalog's tiers, as [Delegation](#delegation)
 describes. Work happens in an isolated worktree based on the default branch,
 created where the environment's
-[workspace configuration](../../loader/README.md#workspace-configuration) says
+workspace configuration says
 when it names a worktrees directory. A change's slug, chosen when the change
 is first named and at the latest in its brainstorm, names its spec, plan,
 branch and worktree and labels its issues. A
@@ -67,53 +55,6 @@ patch without stopping to ask; ship reviews with Superpowers' own code-review
 skills, and merges and delivers as routine. Everything else, including when to
 ask for approval, which sessions run which skills, how a plan is executed and
 where specs and plans go, Superpowers decides itself.
-
-## Select the integration
-
-Commit `.weforge/method.toml` at the repository root, holding exactly these two
-lines:
-
-```toml
-methodology = "superpowers"
-enabled = true
-```
-
-Changing `enabled` to `false` later turns WeForge Method off for the project
-and keeps its selection, as the
-[loader](../../loader/README.md#connecting-a-project) describes.
-
-Connect the project to WeForge Method by adding this section to its
-`AGENTS.md`, with exactly `@AGENTS.md` in its `CLAUDE.md`:
-
-```markdown
-## WeForge Method
-
-This project works under WeForge Method. Before acting on a request, use the
-`weforge:method` skill (`/weforge:method` in Claude Code, `$weforge:method` in
-Codex) and follow what it gives you.
-```
-
-A repository that WeForge's delegates own also adds this sentence to its
-`AGENTS.md`:
-
-> Decisions that bind more than one WeForge repository are recorded in weforge-commons (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), a public repository; a change that touches such a decision cites the record there or proposes one.
-
-Given a request, a session in either harness uses `weforge:method`. Its
-[route](../../loader/README.md#the-skill-and-the-route) finds the nearest
-`.weforge/method.toml` from the session's directory and prints a header naming
-that file and the integration's directory, the environment's Workspace section,
-and the files to read: `working.md` at once, and each stage's file as its skill
-is used. A project without the pointer receives nothing from WeForge Method,
-and one whose selection sets `enabled = false` receives only the route's
-statement that the Method is off. When the selection cannot be read, is not
-valid or names a methodology that has no routing, a routed file is missing, or
-the installed Superpowers does not meet the integration's
-[contract](#contract), the route prints a notice, and the session reports it to
-its caller before doing any work.
-
-Name the project's delivery procedure in its own `AGENTS.md`. Instructions the
-project writes there take precedence over the integration's files, so a project
-can depart from any of them.
 
 ## Workflow
 
@@ -151,10 +92,7 @@ setting, so under that order a configured directory would never be used there.
 When the Workspace section the route prints names a worktrees directory, the
 Worktrees answer in [working.md](working.md) therefore has the agent create the
 worktree there with `git worktree add` and then enter it with the harness's tool
-for entering an existing worktree, as the
-[Claude](../../harnesses/claude/README.md#worktrees-at-a-configured-path) and
-[Codex](../../harnesses/codex/README.md#worktrees-at-a-configured-path) harness
-packages describe. With no configured directory the answer is unchanged and
+for entering an existing worktree, as the retired harness packages described. With no configured directory the answer is unchanged and
 upstream's order applies.
 
 ## Reference library
@@ -221,8 +159,7 @@ prints a notice naming the copy, each unmet entry and the answer it supports,
 and the session reports it to its caller before doing any work. The notice
 means that answer needs checking against the new Superpowers before the work
 continues, and the answer and the contract are then updated together.
-`python3 checks/installation.py` fails while either harness's route prints such
-a notice.
+The retired route printed such a notice.
 
 ## Qualification scenarios
 
@@ -236,9 +173,7 @@ workflow describes. Run each in a fresh session against a disposable fixture:
   local delivery procedure (a script that copies the program to a target
   directory, plus a readback), with `CLAUDE.md` containing exactly
   `@AGENTS.md`;
-- a checkout of this repository, with the `weforge` plugin installed from it in
-  both harnesses and Superpowers installed in both, and no other copy of the
-  plugin's skills; `python3 checks/installation.py` passes;
+- a checkout of this repository, with Superpowers installed in both harnesses;
 - for Library consultation and Library gap, a `library` skill for a small
   collection, with its catalogue, cards, tables of contents and originals
   covering at least two books, installed in both harnesses; for No library, no
@@ -330,7 +265,7 @@ delivered result. The observations below come from trials with Superpowers
   adds none: its files answer Superpowers' choices and do not tell a session
   which Superpowers skill to start. Superpowers' plugin skills do not load
   reliably in `codex exec` sessions
-  ([workaround](../../harnesses/codex/workarounds/plugin-skills-in-exec.md)), so
+  (a workaround of the retired Codex harness package), so
   an `exec` trial of this case is inconclusive, and `exec` trials of the other
   scenarios read the Superpowers skills they use by path. A trigger failure
   confirmed in an interactive session belongs in a report to Superpowers.

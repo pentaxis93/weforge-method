@@ -79,10 +79,10 @@ A city configures the pack in `city.toml` and uses its migration command:
 | Package | Contents |
 |---|---|
 | [Superpowers integration](methodologies/superpowers/README.md) | Instructions answering Superpowers' choice points, and its capability catalog |
-| [WeForge package](weforge/README.md) | `weforge:ship`, `weforge:reshape`, `weforge:radicle`, `weforge:documentation` |
-| [Codex harness](harnesses/codex/README.md) | `weforge:codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
-| [Claude harness](harnesses/claude/README.md) | `weforge:claude-worker`: launching and observing Claude Code workers |
-| [Loader](loader/README.md) | `weforge:method`: tells a session in a connected project which of its integration's files to read, and when |
+| [WeForge skills](skills/README.md) | `weforge:ship`, `weforge:reshape`, `weforge:radicle`, `weforge:documentation` |
+| Codex harness | `weforge:codex-worker`: launching and observing Codex workers, and reading plugin skills by path |
+| Claude harness | `weforge:claude-worker`: launching and observing Claude Code workers |
+| Loader | `weforge:method`: tells a session in a connected project which of its integration's files to read, and when |
 
 A methodology's capability catalog binds the models it asks for to harnesses,
 models and efforts; the Superpowers integration's is
@@ -105,8 +105,8 @@ from that declaration;
 to the checkout's commit. Codex installs and updates it with its plugin
 commands.
 
-The [Claude](harnesses/claude/README.md#install) and
-[Codex](harnesses/codex/README.md#install) harness packages give the commands
+The Claude and
+Codex harness packages give the commands
 and the managed file. After every install and update,
 `python3 checks/installation.py`, run from the checkout, confirms that both
 harnesses have the plugin installed from the checkout (Claude Code at its

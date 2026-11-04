@@ -5,15 +5,15 @@ description: Use when an open patch needs to be carried through reshape, review,
 
 # Ship
 
-`/weforge:ship <patch>` in Claude Code or `$weforge:ship <patch>` in Codex
+`/weforge-method:ship <patch>` in Claude Code or `$weforge-method:ship <patch>` in Codex
 carries an open patch to verified delivery: reshape, review where needed, merge
 on the forge, and delivery through the project's procedure. For a release
-already on the target branch, `/weforge:ship <release>` starts at delivery. A
+already on the target branch, `/weforge-method:ship <release>` starts at delivery. A
 request can set an earlier endpoint, such as "merged, no delivery".
 
 The project's instructions name the practice that reviews a change and the
 practice that handles review findings. On Radicle, forge operations follow the
-[weforge:radicle](../radicle/SKILL.md) skill.
+[weforge-method:radicle](../radicle/SKILL.md) skill.
 
 Work in the patch's worktree. Work is done in worktrees, so the main checkout,
 shared with other sessions, holds no work in progress; after the merge, ship
@@ -32,7 +32,7 @@ removed lines, without line numbers, context or blob IDs.
 git diff -U0 --no-color --no-ext-diff "$BASE" "$HEAD" | grep -v -e '^@@' -e '^index ' | sha256sum
 ```
 
-Invoke [weforge:reshape](../reshape/SKILL.md) on the patch's range, on the
+Invoke [weforge-method:reshape](../reshape/SKILL.md) on the patch's range, on the
 current target branch, then publish any rewrite as a new revision of the same
 patch. When reshape returns findings it left unresolved or that would change the
 intended outcome, such as a requirement within the agreed scope that the patch

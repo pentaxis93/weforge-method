@@ -6,6 +6,8 @@ Date: 2026-09-30
 
 Proposed
 
+Superseded by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md) on 2026-11-03.
+
 ## Context
 
 WeForge Method reaches a session through skills: the harness finds them, and a

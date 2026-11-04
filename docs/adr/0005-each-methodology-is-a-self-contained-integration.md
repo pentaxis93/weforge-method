@@ -6,6 +6,8 @@ Date: 2026-09-25
 
 Proposed
 
+Amended 2026-11-03 by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md): the plugin and the loader it names are retired; the integration's files stay as material for adoption.
+
 ## Context
 
 Methodologies differ in structure and change at their own pace. Since the

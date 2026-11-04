@@ -6,6 +6,8 @@ Date: 2026-11-01
 
 Proposed
 
+Amended 2026-11-03 by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md): the hand-session directories (the plugin, the loader, the harness packages and the installation check) are retired.
+
 ## Context
 
 WeForge Method connects upstream methodologies to WeForge's harnesses, forge

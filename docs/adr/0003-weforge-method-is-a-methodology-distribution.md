@@ -6,6 +6,8 @@ Date: 2026-09-25
 
 Proposed
 
+Amended 2026-11-03 by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md): the distribution is the WeForge pack; the plugin and the harness packages it names are retired.
+
 ## Context
 
 Established development methodologies such as Superpowers are maintained by

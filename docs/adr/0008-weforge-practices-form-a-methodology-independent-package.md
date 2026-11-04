@@ -6,6 +6,8 @@ Date: 2026-09-25
 
 Proposed
 
+Amended 2026-11-03 by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md): the package's skills ship in the pack, named `weforge-method.<skill>`, not in a plugin.
+
 ## Context
 
 [ADR 0003](0003-weforge-method-is-a-methodology-distribution.md) scopes an

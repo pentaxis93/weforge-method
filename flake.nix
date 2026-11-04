@@ -54,7 +54,6 @@
             ];
           })
           pkgs.git
-          pkgs.python3
           beads.bd
           beads.dolt
         ];

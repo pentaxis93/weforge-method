@@ -210,6 +210,64 @@ impl Bridge {
     }
 }
 
+/// The test double's defaults for a scope's last Dolt push and fetched hub head.
+const DOLT_HEAD: &str = "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0";
+const HUB_HEAD: &str = "1111111111111111111111111111111111111111";
+const CHAIN_ROOT: &str = "2222222222222222222222222222222222222222";
+/// What a record says the bridge last published.
+const OLD: &str = "3333333333333333333333333333333333333333";
+const DOLD: &str = "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1";
+/// A commit the bridge never published.
+const OTHER: &str = "4444444444444444444444444444444444444444";
+
+fn refused(reason: &str) -> Value {
+    json!({"code": 3, "stdout": json!({"refused": reason}).to_string()})
+}
+
+impl Bridge {
+    fn set_state(&self, root: &Path, key: &str, value: Value) {
+        let mut state = self.state(root);
+        state[key] = value;
+        write_json(&root.join(".beads/stub.json"), state);
+    }
+
+    fn record_file(root: &Path) -> PathBuf {
+        root.join(".git/weforge/bridge.json")
+    }
+
+    fn write_record(&self, root: &Path, commit: &str, dolt: &str) {
+        let file = Self::record_file(root);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        write_json(
+            &file,
+            json!({"ref": "refs/dolt/data", "commit": commit, "dolt": dolt}),
+        );
+    }
+
+    fn record(&self, root: &Path) -> Option<Value> {
+        let file = Self::record_file(root);
+        file.exists().then(|| read_json(&file))
+    }
+
+    /// Run the bridge with the forge answering as `forge` scripts it.
+    fn with_forge(&self, args: &[&str], forge: Value) -> Ran {
+        self.run_bridge(args, json!({}), &[("STUB_FORGE", &forge.to_string())])
+    }
+
+    fn mails(&self) -> Vec<Value> {
+        self.calls(Some("gc"), None)
+            .into_iter()
+            .filter(|call| args_of(call).get(2) == Some(&"mail"))
+            .collect()
+    }
+}
+
+fn dedup_of(mail: &Value) -> String {
+    let args = args_of(mail);
+    let at = args.iter().position(|a| *a == "--dedup").expect("--dedup");
+    args[at + 1].to_string()
+}
+
 fn position(args: &[Vec<String>], wanted: &[&str]) -> usize {
     args.iter()
         .position(|a| a == wanted)
@@ -439,17 +497,174 @@ fn can_add_an_origin_when_the_rig_has_no_remote() {
 #[test]
 fn a_refused_forge_push_fails_the_scope_and_continues() {
     let b = Bridge::new();
-    let key = format!("--repo {} push-ref refs/dolt/data", b.city.display());
-    let ran = b.run_bridge(
+    let ran = b.with_forge(
         &["--push", "weforge"],
-        json!({"weforge": {key: 3}}),
-        &[("STUB_ERROR", r#"{"refused": "non-fast-forward"}"#)],
+        json!({"weforge": {"plain": refused("target-moved")}}),
     );
     assert_eq!(ran.status, 1, "{}", ran.report());
     assert!(ran.stderr.contains("refused"));
     assert!(ran.stderr.contains("weforge"));
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
     assert_eq!(b.calls(Some("forge"), None).len(), 1);
+    assert_eq!(b.mails().len(), 1);
+}
+
+#[test]
+fn records_what_the_forge_accepts() {
+    // Catches a record of the hub's head before the forge took it, or one per unpushed rig.
+    let b = Bridge::new();
+    b.ok(&["--push", "weforge"]);
+    assert_eq!(
+        b.record(&b.city),
+        Some(json!({"ref": "refs/dolt/data", "commit": HUB_HEAD, "dolt": DOLT_HEAD}))
+    );
+    assert_eq!(b.record(&b.rig1), None);
+    assert_eq!(b.record(&b.rig2), None);
+}
+
+#[test]
+fn mirrors_a_cut_when_the_forge_holds_the_record_and_the_history_holds_it() {
+    let b = Bridge::new();
+    b.write_record(&b.city, OLD, DOLD);
+    let ran = b.with_forge(
+        &["--push", "weforge"],
+        json!({"weforge": {"plain": refused("target-moved")}}),
+    );
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    let mut lease = b.forge_push(&b.city);
+    lease.extend(["--lease".to_string(), OLD.to_string()]);
+    assert_eq!(b.forge_args(), vec![b.forge_push(&b.city), lease]);
+    let asked =
+        format!("SELECT COUNT(*) AS n FROM dolt_log('{DOLT_HEAD}') WHERE commit_hash = '{DOLD}'");
+    assert!(b.has("bd", &b.city, &["sql", "--json", &asked]));
+    assert_eq!(
+        b.record(&b.city),
+        Some(json!({"ref": "refs/dolt/data", "commit": HUB_HEAD, "dolt": DOLT_HEAD}))
+    );
+    assert!(b.mails().is_empty());
+}
+
+#[test]
+fn refuses_to_mirror_without_a_record() {
+    // Catches a forced replace that nothing checked, as on the first runs after a deploy.
+    let b = Bridge::new();
+    let ran = b.with_forge(
+        &["--push", "weforge"],
+        json!({"weforge": {"plain": refused("target-moved")}}),
+    );
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(b.forge_args(), vec![b.forge_push(&b.city)]);
+    let mails = b.mails();
+    assert_eq!(mails.len(), 1);
+    assert_eq!(
+        dedup_of(&mails[0]),
+        format!("weforge-bridge:weforge:none:{CHAIN_ROOT}")
+    );
+    assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+}
+
+#[test]
+fn refuses_to_mirror_a_history_that_lacks_the_published_commit() {
+    let b = Bridge::new();
+    b.write_record(&b.city, OLD, DOLD);
+    b.set_state(&b.city, "holds", json!(false));
+    let ran = b.with_forge(
+        &["--push", "weforge"],
+        json!({"weforge": {"plain": refused("target-moved")}}),
+    );
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(b.forge_args(), vec![b.forge_push(&b.city)]);
+    let mails = b.mails();
+    assert_eq!(mails.len(), 1);
+    assert_eq!(
+        dedup_of(&mails[0]),
+        format!("weforge-bridge:weforge:{OLD}:{CHAIN_ROOT}")
+    );
+    assert_eq!(
+        b.record(&b.city),
+        Some(json!({"ref": "refs/dolt/data", "commit": OLD, "dolt": DOLD}))
+    );
+}
+
+#[test]
+fn a_stale_lease_mails_the_commit_the_forge_holds() {
+    // Catches overwriting a ref someone else wrote, or a mail that hides what they wrote.
+    let b = Bridge::new();
+    b.write_record(&b.city, OLD, DOLD);
+    let stale =
+        json!({"code": 3, "stdout": json!({"refused": "stale-lease", "held": OTHER}).to_string()});
+    let ran = b.with_forge(
+        &["--push", "weforge"],
+        json!({"weforge": {"plain": refused("target-moved"), "lease": stale}}),
+    );
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    let mails = b.mails();
+    assert_eq!(mails.len(), 1);
+    assert_eq!(
+        dedup_of(&mails[0]),
+        format!("weforge-bridge:weforge:{OTHER}:{CHAIN_ROOT}")
+    );
+    assert!(args_of(&mails[0]).iter().any(|arg| arg.contains(OTHER)));
+    assert_eq!(
+        b.record(&b.city),
+        Some(json!({"ref": "refs/dolt/data", "commit": OLD, "dolt": DOLD}))
+    );
+}
+
+#[test]
+fn other_refusals_are_mailed_not_mirrored() {
+    let b = Bridge::new();
+    b.write_record(&b.city, OLD, DOLD);
+    let ran = b.with_forge(
+        &["--push", "weforge"],
+        json!({"weforge": {"plain": refused("rejected")}}),
+    );
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(b.forge_args(), vec![b.forge_push(&b.city)]);
+    assert_eq!(b.mails().len(), 1);
+}
+
+#[test]
+fn a_forge_error_fails_the_scope_without_mail() {
+    let b = Bridge::new();
+    let error =
+        json!({"code": 1, "stdout": json!({"error": "fatal: unable to access"}).to_string()});
+    let ran = b.with_forge(&["--push", "weforge"], json!({"weforge": {"plain": error}}));
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert!(b.mails().is_empty());
+    assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+}
+
+#[test]
+fn the_mail_key_stays_the_same_while_a_refusal_lasts() {
+    // Catches a key built from the hub's head, which moves every run and would mail every run.
+    let b = Bridge::new();
+    let forge = json!({"weforge": {"plain": refused("target-moved")}});
+    b.with_forge(&["--push", "weforge"], forge.clone());
+    b.set_state(&b.city, "hub_head", json!(OTHER));
+    b.with_forge(&["--push", "weforge"], forge);
+    let keys: Vec<String> = b.mails().iter().map(dedup_of).collect();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
+}
+
+#[test]
+fn mails_through_the_city_for_a_rig() {
+    // Catches a mail sent with the rig's store, which gc reads as the rig's mailbox.
+    let b = Bridge::new();
+    let ran = b.with_forge(
+        &["--push", "rig2"],
+        json!({"rig2": {"plain": refused("target-moved")}}),
+    );
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    let mails = b.mails();
+    assert_eq!(mails.len(), 1);
+    assert_eq!(mails[0]["cwd"], b.city.display().to_string().as_str());
+    assert_eq!(
+        mails[0]["beads"],
+        b.city.join(".beads").display().to_string().as_str()
+    );
+    assert!(dedup_of(&mails[0]).starts_with("weforge-bridge:rig2:"));
 }
 
 #[test]

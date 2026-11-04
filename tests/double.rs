@@ -272,14 +272,48 @@ fn bridge_mode_models_bd_gc_git_and_forge() {
         "dolt-history"
     );
 
-    // forge insists on --repo <cwd> push-ref refs/dolt/data.
+    // forge insists on --repo <cwd> push-ref refs/dolt/data, with or without a
+    // full-commit lease, and answers as the forge contract does by default.
     let rig_arg = rig.display().to_string();
     let pushed = b.at(
         &rig,
         "forge",
         &["--repo", &rig_arg, "push-ref", "refs/dolt/data"],
     );
-    assert_eq!(pushed.stdout, "{\"pushed\": true}\n");
+    assert_eq!(pushed.stdout, "{\"announced\":true}\n");
+    let lease = "3333333333333333333333333333333333333333";
+    let leased = b.at(
+        &rig,
+        "forge",
+        &[
+            "--repo",
+            &rig_arg,
+            "push-ref",
+            "refs/dolt/data",
+            "--lease",
+            lease,
+        ],
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&leased.stdout).unwrap(),
+        json!({"announced": true, "replaced": lease})
+    );
+    assert_ne!(
+        b.at(
+            &rig,
+            "forge",
+            &[
+                "--repo",
+                &rig_arg,
+                "push-ref",
+                "refs/dolt/data",
+                "--lease",
+                "abc"
+            ]
+        )
+        .status,
+        0
+    );
     assert_ne!(
         b.at(
             &rig,

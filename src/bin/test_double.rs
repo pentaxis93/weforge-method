@@ -161,33 +161,80 @@ fn bridge(program: &str, args: &[String]) {
     match program {
         "gc" => {
             let city = var("GC_CITY").unwrap_or_default();
-            check(
-                args == ["--city", city.as_str(), "rig", "list", "--json"],
-                || format!("{args:?}"),
-            );
-            println!("{}", var("STUB_RIGS").unwrap_or_default());
+            let a: Vec<&str> = args.iter().map(String::as_str).collect();
+            match a.as_slice() {
+                ["--city", c, "rig", "list", "--json"] if *c == city => {
+                    println!("{}", var("STUB_RIGS").unwrap_or_default());
+                }
+                [
+                    "--city",
+                    c,
+                    "mail",
+                    "send",
+                    "human",
+                    "-s",
+                    _,
+                    "-m",
+                    _,
+                    "--dedup",
+                    _,
+                ] if *c == city => println!("Sent message to human"),
+                _ => die(&format!("AssertionError: {args:?}")),
+            }
         }
         "bd" => {
             bridge_bd(&root, args, &mut state);
             fs::write(&state_file, Value::Object(state).to_string())
                 .unwrap_or_else(|error| die(&format!("cannot write stub.json: {error}")));
         }
-        "git" => bridge_git(&root, args),
-        "forge" | "weforge-forge" => {
-            check(
-                args.first().map(String::as_str) == Some("--repo")
-                    && args.len() == 4
-                    && args[2] == "push-ref"
-                    && args[3] == "refs/dolt/data",
-                || format!("{args:?}"),
-            );
-            check(args[1] == root.display().to_string(), || {
-                format!("{args:?}")
-            });
-            println!("{{\"pushed\": true}}");
-        }
+        "git" => bridge_git(&root, args, &state),
+        "forge" | "weforge-forge" => bridge_forge(&root, &root_name, args),
         other => die(&format!("AssertionError: {other}")),
     }
+}
+
+/// The scope's Dolt commit last pushed to its hub, unless the test set another.
+const DOLT_HEAD: &str = "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0";
+/// The hub's head fetched into the scope's repository, and the first commit of its chain.
+const HUB_HEAD: &str = "1111111111111111111111111111111111111111";
+const CHAIN_ROOT: &str = "2222222222222222222222222222222222222222";
+
+fn state_str<'a>(state: &'a Map<String, Value>, key: &str, default: &'a str) -> &'a str {
+    state.get(key).and_then(Value::as_str).unwrap_or(default)
+}
+
+/// A plain push or a leased replace of `refs/dolt/data`, answered as
+/// `STUB_FORGE[<scope>][plain|lease]` says: `{"code": N, "stdout": "..."}`.
+fn bridge_forge(root: &Path, scope: &str, args: &[String]) {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let root_text = root.display().to_string();
+    let kind = match a.as_slice() {
+        ["--repo", repo, "push-ref", "refs/dolt/data"] if *repo == root_text => "plain",
+        [
+            "--repo",
+            repo,
+            "push-ref",
+            "refs/dolt/data",
+            "--lease",
+            lease,
+        ] if *repo == root_text
+            && lease.len() == 40
+            && lease.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            "lease"
+        }
+        _ => die(&format!("AssertionError: {args:?}")),
+    };
+    let scripted: Value = serde_json::from_str(&var("STUB_FORGE").unwrap_or_else(|| "{}".into()))
+        .unwrap_or_else(|error| die(&format!("STUB_FORGE: {error}")));
+    let answer = &scripted[scope][kind];
+    let stdout = match answer.get("stdout").and_then(Value::as_str) {
+        Some(stdout) => stdout.to_string(),
+        None if kind == "lease" => json!({"announced": true, "replaced": a[5]}).to_string(),
+        None => json!({"announced": true}).to_string(),
+    };
+    println!("{stdout}");
+    exit_with(answer.get("code").and_then(Value::as_i64).unwrap_or(0));
 }
 
 fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
@@ -245,11 +292,30 @@ fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
             }
         }
         ["reclaim", "--older-than", "16h"] => {}
+        ["sql", "--json", query]
+            if *query
+                == "SELECT hash FROM dolt_remote_branches WHERE name = 'remotes/origin/main'" =>
+        {
+            println!(
+                "{}",
+                json!([{"hash": state_str(state, "dolt_head", DOLT_HEAD)}])
+            );
+        }
+        ["sql", "--json", query] if query.starts_with("SELECT COUNT(*) AS n FROM dolt_log('") => {
+            let head = state_str(state, "dolt_head", DOLT_HEAD);
+            let asked =
+                format!("SELECT COUNT(*) AS n FROM dolt_log('{head}') WHERE commit_hash = '");
+            check(query.starts_with(&asked) && query.ends_with('\''), || {
+                format!("history asked of {query}, not of {head}")
+            });
+            let holds = state.get("holds").and_then(Value::as_bool).unwrap_or(true);
+            println!("{}", json!([{"n": if holds { 1 } else { 0 }}]));
+        }
         _ => die(&format!("AssertionError: {args:?}")),
     }
 }
 
-fn bridge_git(root: &Path, args: &[String]) {
+fn bridge_git(root: &Path, args: &[String], state: &Map<String, Value>) {
     let mut work = root.to_path_buf();
     let mut a: Vec<&str> = args.iter().map(String::as_str).collect();
     if a.first() == Some(&"-C") && a.len() >= 2 {
@@ -308,6 +374,15 @@ fn bridge_git(root: &Path, args: &[String]) {
             });
         }
         ["fetch", _, "+refs/dolt/data:refs/dolt/data"] => {}
+        ["rev-parse", "--verify", "refs/dolt/data"] => {
+            println!("{}", state_str(state, "hub_head", HUB_HEAD));
+        }
+        ["rev-list", "--max-parents=0", "refs/dolt/data"] => {
+            println!("{}", state_str(state, "chain_root", CHAIN_ROOT));
+        }
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"] => {
+            println!("{}", work.join(".git").display());
+        }
         _ => die(&format!("AssertionError: {args:?}")),
     }
 }

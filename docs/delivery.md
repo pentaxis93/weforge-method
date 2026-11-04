@@ -61,7 +61,30 @@ On Babbie, confirm that the programs are installed:
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
 names the merged commit. Read the next bridge run with
 `journalctl --user -u gascity` and look for the `order exec bridge` lines: each
-scope's `DOLT_PUSH` or forge push succeeds. A scope whose Radicle ref has
-diverged is refused with `target-moved` by design; that refusal is not a
-failed delivery. If a step fails, inspect what the earlier steps changed on the
-target before running anything again.
+scope's `DOLT_PUSH` and forge push succeed, and the scope's
+`.git/weforge/bridge.json` records what the forge accepted. When Dolt has cut a
+hub's history, the forge refuses the plain push as `target-moved` and the
+bridge mirrors the hub instead, which the run reports as `mirrored the hub's
+new history` ([ADR 0020](adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
+A refusal the bridge cannot resolve fails that scope's run and mails `human`
+once, with what the bridge last published and, where it knows it, what the
+forge holds.
+
+A refusal that comes before the bridge has recorded a publish needs one
+replace by hand, run from the scope's checkout:
+
+1. Read what the forge holds: `weforge-forge push-ref refs/dolt/data --lease
+   0000000000000000000000000000000000000000` pushes nothing and refuses with
+   that commit as `held`.
+2. Check that the scope's history keeps what the forge holds. Fetch
+   `refs/namespaces/<node>/refs/dolt/data` from the repository's Radicle
+   storage into a scratch bare repository's `refs/dolt/data`, clone it with
+   `dolt clone git+file://<that repository>`, read its head with `dolt log -n 1`,
+   and find that commit in the scope:
+   `bd sql --json "SELECT COUNT(*) AS n FROM dolt_log WHERE commit_hash = '<head>'"`
+   returns 1.
+3. Replace it: `weforge-forge push-ref refs/dolt/data --lease <held>`. The next
+   run records what the forge then holds.
+
+If a step fails, inspect what the earlier steps changed on the target before
+running anything again.

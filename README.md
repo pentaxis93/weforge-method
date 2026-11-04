@@ -71,7 +71,9 @@ A city configures the pack in `city.toml` and uses its migration command:
   every scope still publishes to its hub.
 - Keep every scope on Gas City's default proxied transport. The bridge
   publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,
-  and refuses any other.
+  and refuses any other. When Dolt cuts a hub's history, the bridge mirrors a
+  pushed scope to its forge under a lease, and mails `human` once when it
+  cannot ([ADR 0020](docs/adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
 - In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
   so the bridge owns the scopes' remotes.
 - Run `gc weforge-method move-parts --from <city/.beads> --to <rig/.beads>

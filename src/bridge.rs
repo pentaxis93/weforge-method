@@ -7,14 +7,22 @@
 //! their first push. `WEFORGE_BRIDGE_PUSH` is a comma-separated allowlist;
 //! empty means no forge pushes. The forge is `weforge-forge` found on `PATH`;
 //! `WEFORGE_FORGE_CMD` overrides it with one executable path.
+//!
+//! Dolt's git remote cuts a hub's history when it prunes, so a forge's plain
+//! push is then refused as `target-moved`. The bridge records what each
+//! accepted push published, and on such a refusal mirrors the hub: it asks the
+//! scope's Dolt server whether the newly pushed history holds what it last
+//! published, then replaces the forge's ref under a lease on that commit. A
+//! refusal it cannot resolve fails the scope and mails `human` once.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::process::{self, CommandError, Output};
@@ -401,11 +409,11 @@ fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()
 
 /// Publish one scope to its hub and, when `push`, its hub's Dolt ref to the forge.
 /// Returns the status of a refused hub push; any other failure is an error.
-pub fn sync_scope(name: &str, root: &Path, push: bool) -> Result<i32> {
-    sync_scope_with(&process_env(), name, root, push)
+pub fn sync_scope(city: &Path, name: &str, root: &Path, push: bool) -> Result<i32> {
+    sync_scope_with(&process_env(), city, name, root, push)
 }
 
-fn sync_scope_with(env: &Env, name: &str, root: &Path, push: bool) -> Result<i32> {
+fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) -> Result<i32> {
     commit_configuration(env, root)?;
     let remote = sync_remote(env, root)?;
     let current = origin(env, root)?;
@@ -442,15 +450,334 @@ fn sync_scope_with(env: &Env, name: &str, root: &Path, push: bool) -> Result<i32
     ]);
     exec(env, root, &fetch, &[], Streams::Inherit)?;
     if push {
+        return Publication::open(env, city, name, root)?.publish();
+    }
+    Ok(OK)
+}
+
+/// The Dolt commit a scope last pushed to its hub, as Dolt's server names it.
+pub const PUSHED_QUERY: &str =
+    "SELECT hash FROM dolt_remote_branches WHERE name = 'remotes/origin/main'";
+
+/// One row whose `n` is 1 when Dolt commit `old` is in the history of `new`.
+pub fn history_query(new: &str, old: &str) -> String {
+    format!("SELECT COUNT(*) AS n FROM dolt_log('{new}') WHERE commit_hash = '{old}'")
+}
+
+/// The key that keeps a refusal to one mail while it lasts: the scope, the
+/// commit the forge holds, and the first commit of the hub's chain. The hub's
+/// head moves every run, so it is not part of the key.
+pub fn dedup_key(scope: &str, held: Option<&str>, chain_root: &str) -> String {
+    format!(
+        "weforge-bridge:{scope}:{}:{chain_root}",
+        held.unwrap_or("none")
+    )
+}
+
+/// What the bridge last published to a scope's forge: the git commit of
+/// `refs/dolt/data` and the Dolt commit it carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Published {
+    #[serde(rename = "ref")]
+    pub r#ref: String,
+    pub commit: String,
+    pub dolt: String,
+}
+
+fn is_commit(text: &str) -> bool {
+    text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_dolt_hash(text: &str) -> bool {
+    text.len() == 32 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'v'))
+}
+
+/// The first row's `key` of a `bd sql --json` result.
+fn first_row(listed: &Output, key: &str) -> Result<Value> {
+    let rows: Value = serde_json::from_str(&listed.stdout)?;
+    rows.get(0)
+        .and_then(|row| row.get(key))
+        .cloned()
+        .ok_or_else(|| BridgeError::Failed(format!("no {key} in {}", listed.stdout.trim())))
+}
+
+/// A SQL count as `bd sql --json` renders it: a number, or its text. Any other
+/// shape is an error, so that it never reads as a history that lacks a commit.
+fn count(value: &Value) -> Result<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+        .ok_or_else(|| BridgeError::Failed(format!("not a count: {value}")))
+}
+
+/// A forge's answer to a push of the scope's Dolt ref.
+enum Pushed {
+    Accepted,
+    /// The refusal's reason, and the commit the forge says it holds.
+    Refused(String, Option<String>),
+}
+
+/// One pushed scope's publication to its forge.
+struct Publication<'a> {
+    env: &'a Env,
+    city: &'a Path,
+    name: &'a str,
+    root: &'a Path,
+    forge: String,
+    record: PathBuf,
+    now: Published,
+    last: Option<Published>,
+}
+
+impl<'a> Publication<'a> {
+    fn open(
+        env: &'a Env,
+        city: &'a Path,
+        name: &'a str,
+        root: &'a Path,
+    ) -> Result<Publication<'a>> {
+        let pushed = exec(
+            env,
+            root,
+            &cmd(&["bd", "sql", "--json", PUSHED_QUERY]),
+            &[],
+            Streams::Stdout,
+        )?;
+        let dolt = first_row(&pushed, "hash")?
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        if !is_dolt_hash(&dolt) {
+            return failed(format!("the hub's Dolt head is not a Dolt commit: {dolt}"));
+        }
+        let command = cmd(&["git", "-C", &text(root), "rev-parse", "--verify", DOLT_REF]);
+        let head = exec(env, root, &command, &[], Streams::Stdout)?
+            .stdout
+            .trim()
+            .to_string();
+        if !is_commit(&head) {
+            return failed(format!("{DOLT_REF} names no full commit: {head}"));
+        }
+        let command = cmd(&[
+            "git",
+            "-C",
+            &text(root),
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ]);
+        let git_dir = exec(env, root, &command, &[], Streams::Stdout)?
+            .stdout
+            .trim()
+            .to_string();
+        let record = Path::new(&git_dir).join("weforge").join("bridge.json");
+        let last = read_record(&record)?;
         let forge = env
             .get(OsStr::new("WEFORGE_FORGE_CMD"))
             .filter(|forge| !forge.is_empty())
             .map(|forge| forge.to_string_lossy().into_owned())
             .unwrap_or_else(|| DEFAULT_FORGE.to_string());
-        let command = cmd(&[&forge, "--repo", &text(root), "push-ref", DOLT_REF]);
-        exec(env, root, &command, &[], Streams::Inherit)?;
+        Ok(Publication {
+            env,
+            city,
+            name,
+            root,
+            forge,
+            record,
+            now: Published {
+                r#ref: DOLT_REF.into(),
+                commit: head,
+                dolt,
+            },
+            last,
+        })
     }
-    Ok(OK)
+
+    /// Push the scope's Dolt ref, mirroring the hub when Dolt has cut its
+    /// history; 0, or 1 for a refusal the bridge mailed about.
+    fn publish(&self) -> Result<i32> {
+        match self.push(None)? {
+            Pushed::Accepted => return self.recorded(),
+            Pushed::Refused(reason, _) if reason == "target-moved" => {}
+            Pushed::Refused(reason, _) => {
+                let last = self.last.as_ref().map(|last| last.commit.as_str());
+                return self.refuse(&format!("the forge refused the push as {reason}"), last);
+            }
+        }
+        let Some(last) = &self.last else {
+            return self.refuse(
+                "the forge refused the push as target-moved, and no record says what the \
+                 bridge last published, so a replace cannot be checked",
+                None,
+            );
+        };
+        if !self.holds(&last.dolt)? {
+            return self.refuse(
+                &format!(
+                    "the forge refused the push as target-moved, and the hub's new head \
+                     does not hold Dolt commit {} that the bridge last published",
+                    last.dolt
+                ),
+                Some(&last.commit),
+            );
+        }
+        match self.push(Some(&last.commit))? {
+            Pushed::Accepted => {
+                println!(
+                    "{}: mirrored the hub's new history over {}",
+                    self.name, last.commit
+                );
+                self.recorded()
+            }
+            Pushed::Refused(reason, held) if reason == "stale-lease" => self.refuse(
+                &format!(
+                    "the forge refused the replace: it holds {}, not {} that the bridge \
+                     last published",
+                    held.as_deref().unwrap_or("nothing"),
+                    last.commit
+                ),
+                held.as_deref(),
+            ),
+            Pushed::Refused(reason, _) => self.refuse(
+                &format!("the forge refused the replace as {reason}"),
+                Some(&last.commit),
+            ),
+        }
+    }
+
+    fn push(&self, lease: Option<&str>) -> Result<Pushed> {
+        let mut command = cmd(&[
+            &self.forge,
+            "--repo",
+            &text(self.root),
+            "push-ref",
+            DOLT_REF,
+        ]);
+        if let Some(lease) = lease {
+            command.extend(["--lease".to_string(), lease.to_string()]);
+        }
+        let pushed = exec(
+            self.env,
+            self.root,
+            &command,
+            &any_status(),
+            Streams::Captured,
+        )?;
+        print!("{}", pushed.stdout);
+        eprint!("{}", pushed.stderr);
+        flush();
+        match pushed.status {
+            OK => Ok(Pushed::Accepted),
+            3 => {
+                let answer: Value = serde_json::from_str(pushed.stdout.trim())?;
+                let Some(reason) = answer.get("refused").and_then(Value::as_str) else {
+                    return failed(format!(
+                        "a refusal without a reason: {}",
+                        pushed.stdout.trim()
+                    ));
+                };
+                let held = answer
+                    .get("held")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                Ok(Pushed::Refused(reason.to_string(), held))
+            }
+            status => Err(CommandError {
+                program: self.forge.clone(),
+                status,
+                output: format!("{}{}", pushed.stdout, pushed.stderr),
+            }
+            .into()),
+        }
+    }
+
+    /// Whether the Dolt commit just pushed to the hub holds `old` in its history.
+    fn holds(&self, old: &str) -> Result<bool> {
+        let query = history_query(&self.now.dolt, old);
+        let counted = exec(
+            self.env,
+            self.root,
+            &cmd(&["bd", "sql", "--json", &query]),
+            &[],
+            Streams::Stdout,
+        )?;
+        Ok(count(&first_row(&counted, "n")?)? > 0)
+    }
+
+    fn recorded(&self) -> Result<i32> {
+        write_record(&self.record, &self.now)?;
+        Ok(OK)
+    }
+
+    /// Fail the scope's push and mail `human`, once while the refusal lasts.
+    fn refuse(&self, reason: &str, held: Option<&str>) -> Result<i32> {
+        let command = cmd(&[
+            "git",
+            "-C",
+            &text(self.root),
+            "rev-list",
+            "--max-parents=0",
+            DOLT_REF,
+        ]);
+        let listed = exec(self.env, self.root, &command, &[], Streams::Stdout)?;
+        let chain_root = listed.stdout.lines().next().unwrap_or_default().trim();
+        if !is_commit(chain_root) {
+            return failed(format!("{DOLT_REF} has no first commit: {chain_root}"));
+        }
+        let last = match &self.last {
+            Some(last) => format!("{} (Dolt {})", last.commit, last.dolt),
+            None => "nothing recorded".into(),
+        };
+        let subject = format!("{}: the bridge could not publish to the forge", self.name);
+        let body = format!(
+            "The bridge could not publish scope {name}'s Dolt history to its forge: {reason}.\n\n\
+             The forge holds, as far as the bridge knows: {held}\n\
+             Last published: {last}\n\
+             The hub's head: {head} (Dolt {dolt}), on the chain that starts at {chain_root}\n\n\
+             Each run still publishes the scope to its hub, and fails its push to the forge \
+             until this is resolved, as weforge-method's docs/delivery.md describes.",
+            name = self.name,
+            held = held.unwrap_or("unknown"),
+            head = self.now.commit,
+            dolt = self.now.dolt,
+        );
+        let key = dedup_key(self.name, held, chain_root);
+        let city = text(self.city);
+        let command = cmd(&[
+            "gc", "--city", &city, "mail", "send", "human", "-s", &subject, "-m", &body, "--dedup",
+            &key,
+        ]);
+        exec(self.env, self.city, &command, &[], Streams::Inherit)?;
+        eprintln!("{}: {reason}", self.name);
+        flush();
+        Ok(1)
+    }
+}
+
+/// The record at `path`, or `None` when the bridge has published nothing yet.
+fn read_record(path: &Path) -> Result<Option<Published>> {
+    let recorded = match fs::read_to_string(path) {
+        Ok(recorded) => recorded,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let record: Published = serde_json::from_str(&recorded)?;
+    if record.r#ref != DOLT_REF || !is_commit(&record.commit) || !is_dolt_hash(&record.dolt) {
+        return failed(format!("{} is not a record of {DOLT_REF}", path.display()));
+    }
+    Ok(Some(record))
+}
+
+/// Replace the record whole, so that an interrupted write leaves the old one.
+fn write_record(path: &Path, record: &Published) -> Result<()> {
+    let Some(dir) = path.parent() else {
+        return failed(format!("{} has no directory", path.display()));
+    };
+    fs::create_dir_all(dir)?;
+    let partial = dir.join(format!(".bridge.json.{}", std::process::id()));
+    fs::write(&partial, serde_json::to_string(record)? + "\n")?;
+    fs::rename(&partial, path)?;
+    Ok(())
 }
 
 fn push_allowlist(args: &Args, env: &Env) -> HashSet<String> {
@@ -496,7 +823,7 @@ pub fn run(args: Args, env: &Env) -> i32 {
             if index > 0 {
                 ensure_hub_with(env, name, root, &hubs)?;
             }
-            sync_scope_with(env, name, root, push.contains(name))
+            sync_scope_with(env, &city, name, root, push.contains(name))
         });
         let status = result.unwrap_or_else(|error| {
             eprintln!("{name}: {error}");
@@ -513,4 +840,21 @@ pub fn run(args: Args, env: &Env) -> i32 {
 /// The process environment, as `run` takes it.
 pub fn current_env() -> Env {
     process_env()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_count_is_a_number_or_its_text_and_nothing_else() {
+        // A count bd renders as text must not read as "the history lacks it".
+        assert_eq!(count(&json!(1)).unwrap(), 1);
+        assert_eq!(count(&json!(0)).unwrap(), 0);
+        assert_eq!(count(&json!("1")).unwrap(), 1);
+        assert!(count(&json!("one")).is_err());
+        assert!(count(&json!(null)).is_err());
+        assert!(count(&json!(true)).is_err());
+    }
 }

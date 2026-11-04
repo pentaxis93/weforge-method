@@ -147,6 +147,15 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
 }
 
 #[test]
+fn push_takes_a_tasks_own_commits_beyond_its_recorded_base() {
+    // Stacked tasks hold their blockers' commits; only each task's own are taken.
+    let text = prompt("publish/propose.md");
+    assert!(text.contains("`weforge.worktree.base`"));
+    assert!(text.contains("traced commits alone"));
+    assert!(!text.contains("do not inherit blocker commits"));
+}
+
+#[test]
 fn no_prompt_names_a_forge_command() {
     let prompts = files_under(&root().join("assets/workflows"));
     assert!(!prompts.is_empty(), "publish prompts are missing");

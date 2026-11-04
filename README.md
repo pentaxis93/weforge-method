@@ -56,6 +56,13 @@ need `bd` and Dolt. The pack's order, command and gate call the programs by
 name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the forge. Every
 forge operation goes through `weforge-forge`.
 
+The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
+step's prompt replaced. A task blocked on another task of its convoy starts its
+worktree at its blocker's commit, so a part's dependent tasks build one on
+another; any other task starts at the forge's default branch. The copy is
+brought into step with upstream's at each pin update
+([ADR 0018](docs/adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)).
+
 A city configures the pack in `city.toml` and uses its migration command:
 
 - Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`

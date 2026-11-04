@@ -24,7 +24,12 @@ The qualified `one-proposal` value is `assemble`:
    `git:<sha>`. Identify each item's own commits from that trace and its item
    evidence, preserving the convoy's item order and the order within each item.
    Cherry-pick each own commit once, without replaying the ancestor history of
-   an item's head. Never assume `gc.result_commit` exists for every item.
+   an item's head. When an item's source anchor records
+   `weforge.worktree.base`, its own commits are those its traced commits hold
+   beyond that base (`git rev-list --reverse <base>..<traced head>`), since a
+   blocked item's worktree starts at its blocker's head. An item without that
+   record is assembled from its traced commits alone, as before.
+   Never assume `gc.result_commit` exists for every item.
    Ambiguous ownership, missing objects, conflicts, or a missing item are
    blockers: record failure instead of guessing or repairing the history.
 3. A future `one-proposal=same-session` path would use the drain's shared
@@ -56,6 +61,6 @@ error fails the iteration with its reason.
 Proposing alone is not terminal publication: only the merged check can certify
 `gc.build.publish_status=published` and `gc.build.publish_action=push_pr`.
 
-The pinned upstream's separate worktrees do not inherit blocker commits.
-This helper assembles each item's own traced commits; it does not fix upstream
-`prepare-worktree` or bless a finalization that passed over a failed drain.
+The pack's `do-work` starts a blocked item's worktree at its blocker's head, so
+that item's head holds its blockers' commits; take only its own. This helper
+does not bless a finalization that passed over a failed drain.

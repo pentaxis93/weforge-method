@@ -64,7 +64,12 @@ The pack keeps both because upstream's publish stages do not reach the
 override boundary, to be raised with upstream. The helper retains its inputs,
 step identities and output contracts while proposing and merging through the
 forge contract. Review and merge remain visible in the graph; the merge
-step's executable check requires a confirmed merge. The pilot does not
+step's executable check requires a confirmed merge. The pack also overrides
+`do-work`'s `prepare-worktree`, a stable advanced step, with a copy of the
+formula whose only change is that step's prompt. Upstream's separate drains
+base every task on the default branch, so a task blocked on another task of
+its convoy would lack its blocker's commit; the pack's step starts it from
+that commit instead. The pilot does not
 replace the other methodology stages or run the Method's ship inside a step.
 
 Every forge operation goes through the `weforge-forge` command, which the
@@ -80,7 +85,9 @@ The pack is available to any city working the WeForge way without taking that
 city's configuration with it. A second forge can be supplied behind the forge
 contract. Upstream workflow changes are assessed against the stable override
 interface and the unlisted publish pointer, which needs reassessment at each
-pin update. The other stage prompts remain upstream's.
+pin update; the copied `do-work` formula is compared with upstream's and
+brought into step at each pin update too. The other stage prompts remain
+upstream's.
 
 The Method's directories continue serving hand sessions until adoption
 retires them. [ADR 0003](0003-weforge-method-is-a-methodology-distribution.md)

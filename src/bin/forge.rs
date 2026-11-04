@@ -57,6 +57,9 @@ enum Verb {
     },
     PushRef {
         r#ref: String,
+        /// Replace the ref only while the forge's storage holds this commit.
+        #[arg(long)]
+        lease: Option<String>,
     },
 }
 
@@ -126,7 +129,7 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             body_file,
             id,
         } => adapter.propose(head, base, title, body_file, id.as_deref()),
-        Verb::PushRef { r#ref } => adapter.push_ref(r#ref),
+        Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
         Verb::DefaultBranch => adapter.default_branch(),
         Verb::State { id } => adapter.state(id),
         Verb::Merge { id } => adapter.merge(id),
@@ -156,6 +159,13 @@ fn main() -> ExitCode {
         }
         Err(ForgeError::Refused(reason)) => {
             println!("{}", dumps(&serde_json::json!({"refused": reason})));
+            ExitCode::from(3)
+        }
+        Err(ForgeError::StaleLease(held)) => {
+            println!(
+                "{}",
+                dumps(&serde_json::json!({"refused": "stale-lease", "held": held}))
+            );
             ExitCode::from(3)
         }
         Err(ForgeError::Failed(message)) => {

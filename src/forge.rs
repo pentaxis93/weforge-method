@@ -23,6 +23,8 @@ use crate::process::{self, CommandError, Output};
 pub enum ForgeError {
     /// A forge decision the caller must resolve before trying again.
     Refused(String),
+    /// A lease the forge's storage no longer holds: what it holds instead, if anything.
+    StaleLease(Option<String>),
     /// A failure; the message is reported as `{"error": ...}`.
     Failed(String),
 }
@@ -31,6 +33,7 @@ impl fmt::Display for ForgeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ForgeError::Refused(message) | ForgeError::Failed(message) => f.write_str(message),
+            ForgeError::StaleLease(_) => f.write_str("stale-lease"),
         }
     }
 }
@@ -510,15 +513,109 @@ impl Radicle {
         Ok(json!({"announced": self.announce()}))
     }
 
-    pub fn push_ref(&self, r: &str) -> Result<Value> {
+    /// Push `r` to the forge. With a lease, replace it even when the push is not
+    /// a fast-forward, but only while the forge's storage still holds the leased
+    /// commit: Radicle's remote helper does not list such refs, so git's own
+    /// lease cannot see them.
+    pub fn push_ref(&self, r: &str, lease: Option<&str>) -> Result<Value> {
         check_ref(r)?;
+        let Some(lease) = lease else {
+            self.push(&[
+                "-o".into(),
+                "no-sync".into(),
+                "rad".into(),
+                format!("{r}:{r}"),
+            ])?;
+            return Ok(json!({"announced": self.announce()}));
+        };
+        if !is_full_sha(lease) {
+            return failed("a lease must be a full commit SHA");
+        }
+        if r.starts_with("refs/heads/") {
+            return failed("a lease is refused for a branch, which only a merge moves");
+        }
+        let (storage, stored_ref) = self.storage_ref(r)?;
+        let held = self.stored(&storage, &stored_ref)?;
+        if held.as_deref() != Some(lease) {
+            return Err(ForgeError::StaleLease(held));
+        }
+        let local = self
+            .run_ok(
+                "git",
+                &[
+                    "rev-parse".into(),
+                    "--verify".into(),
+                    format!("{r}^{{commit}}"),
+                ],
+            )?
+            .stdout
+            .trim()
+            .to_string();
+        if !is_full_sha(&local) {
+            return failed(format!("{r} names no full commit SHA"));
+        }
         self.push(&[
             "-o".into(),
             "no-sync".into(),
             "rad".into(),
-            format!("{r}:{r}"),
+            format!("+{r}:{r}"),
         ])?;
-        Ok(json!({"announced": self.announce()}))
+        if self.stored(&storage, &stored_ref)?.as_deref() != Some(local.as_str()) {
+            return failed("push succeeded but the forge did not confirm the replaced ref");
+        }
+        Ok(json!({"announced": self.announce(), "replaced": lease}))
+    }
+
+    /// The repository's storage under `RAD_HOME`, and `r` within the namespace
+    /// of the node the `rad` remote pushes as.
+    fn storage_ref(&self, r: &str) -> Result<(PathBuf, String)> {
+        let url = self
+            .run_ok(
+                "git",
+                &["config".into(), "--get".into(), "remote.rad.pushurl".into()],
+            )?
+            .stdout
+            .trim()
+            .to_string();
+        let plain =
+            |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric());
+        let Some((rid, nid)) = url
+            .strip_prefix("rad://")
+            .and_then(|rest| rest.split_once('/'))
+            .filter(|(rid, nid)| plain(rid) && plain(nid))
+        else {
+            return failed(format!("the rad remote names no push namespace: {url}"));
+        };
+        let home = self
+            .env
+            .get(&OsString::from("RAD_HOME"))
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        Ok((
+            home.join("storage").join(rid),
+            format!("refs/namespaces/{nid}/{r}"),
+        ))
+    }
+
+    /// The commit `r` names in the forge's storage, or `None` when it is absent.
+    fn stored(&self, storage: &Path, r: &str) -> Result<Option<String>> {
+        let args = [
+            "--git-dir".to_string(),
+            storage.display().to_string(),
+            "rev-parse".into(),
+            "--verify".into(),
+            "--quiet".into(),
+            r.into(),
+        ];
+        let output = self.run("git", &args, &[1])?;
+        if output.status == 1 {
+            return Ok(None);
+        }
+        let commit = output.stdout.trim().to_string();
+        if !is_full_sha(&commit) {
+            return failed(format!("the forge's storage names no full commit for {r}"));
+        }
+        Ok(Some(commit))
     }
 }
 

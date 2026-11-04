@@ -962,6 +962,13 @@ fn push_case(f: &mut Forge, operation: &str) -> (Vec<String>, Vec<String>) {
                 ],
             )
         }
+        "replace" => {
+            lease_answers(f, Some(OLD));
+            (
+                vv!["push-ref", "refs/dolt/data", "--lease", OLD],
+                replace_push(),
+            )
+        }
         _ => (
             vv!["push-ref", "refs/dolt/data"],
             vv![
@@ -975,7 +982,57 @@ fn push_case(f: &mut Forge, operation: &str) -> (Vec<String>, Vec<String>) {
     }
 }
 
-const OPERATIONS: [&str; 5] = ["merge", "open", "update", "delete", "push-ref"];
+const OPERATIONS: [&str; 6] = ["merge", "open", "update", "delete", "push-ref", "replace"];
+
+/// The node the `rad` remote pushes as, and its storage under `RAD_HOME`.
+const NID: &str = "z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD";
+const STORAGE: &str = "/rad-home/storage/z2LuffJQq988nTwt4xePkdaD8kpYE";
+
+fn stored_args() -> Vec<String> {
+    vv![
+        "--git-dir",
+        STORAGE,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        format!("refs/namespaces/{NID}/refs/dolt/data")
+    ]
+}
+
+fn replace_push() -> Vec<String> {
+    vv![
+        "push",
+        "-o",
+        "no-sync",
+        "rad",
+        "+refs/dolt/data:refs/dolt/data"
+    ]
+}
+
+/// Answer one read of the ref Radicle's storage holds; `None` is an absent ref.
+fn stored_answer(f: &mut Forge, commit: Option<&str>) {
+    match commit {
+        Some(commit) => f.answer("git", &stored_args(), &format!("{commit}\n")),
+        None => f.answer_full("git", &stored_args(), "", "", 1),
+    }
+}
+
+/// The reads a lease makes before its push: the push namespace, what the
+/// storage holds, and the local commit to push.
+fn lease_answers(f: &mut Forge, stored: Option<&str>) {
+    f.env.insert("RAD_HOME".into(), "/rad-home".into());
+    f.answer(
+        "git",
+        &v!["config", "--get", "remote.rad.pushurl"],
+        &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+    );
+    stored_answer(f, stored);
+    f.answer(
+        "git",
+        &v!["rev-parse", "--verify", "refs/dolt/data^{commit}"],
+        &format!("{HEAD}\n"),
+    );
+}
 
 #[test]
 fn explicit_push_rejections_are_refusals_without_retry() {
@@ -1150,6 +1207,71 @@ fn push_ref_rejects_refspecs_and_options() {
         let (result, _) = run_args(&mut f, &["push-ref", "--", r]);
         assert_eq!(result.status, 1, "{r}");
         assert_eq!(f.calls(), Vec::<Value>::new(), "{r}");
+    }
+}
+
+#[test]
+fn push_ref_with_a_lease_replaces_what_the_storage_still_holds() {
+    let mut f = Forge::new();
+    lease_answers(&mut f, Some(OLD));
+    f.answer("git", &replace_push(), "");
+    stored_answer(&mut f, Some(HEAD));
+    f.announce_answer(0);
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data", "--lease", OLD]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"announced": true, "replaced": OLD}));
+    assert_eq!(f.pushes(), vec![json!(replace_push())]);
+}
+
+#[test]
+fn a_stale_lease_is_refused_without_a_push() {
+    // Someone else wrote the ref: the bridge must not overwrite it.
+    let mut f = Forge::new();
+    lease_answers(&mut f, Some(BASE));
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data", "--lease", OLD]);
+    assert_eq!(result.status, 3, "{}", result.stdout);
+    assert_eq!(payload, json!({"refused": "stale-lease", "held": BASE}));
+    assert_eq!(f.pushes(), Vec::<Value>::new());
+}
+
+#[test]
+fn a_lease_on_an_absent_ref_is_stale() {
+    let mut f = Forge::new();
+    lease_answers(&mut f, None);
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data", "--lease", OLD]);
+    assert_eq!(result.status, 3, "{}", result.stdout);
+    assert_eq!(payload, json!({"refused": "stale-lease", "held": null}));
+    assert_eq!(f.pushes(), Vec::<Value>::new());
+}
+
+#[test]
+fn an_unconfirmed_replace_is_an_error() {
+    let mut f = Forge::new();
+    lease_answers(&mut f, Some(OLD));
+    f.answer("git", &replace_push(), "");
+    stored_answer(&mut f, Some(OLD));
+    let (result, payload) = run_args(&mut f, &["push-ref", "refs/dolt/data", "--lease", OLD]);
+    assert_eq!(result.status, 1, "{}", result.stdout);
+    assert!(payload["error"].as_str().unwrap().contains("confirm"));
+    assert_eq!(f.pushes().len(), 1);
+}
+
+#[test]
+fn a_lease_must_be_a_full_commit_off_the_branches() {
+    // A branch moves only by merge, and an abbreviated lease could match the wrong commit.
+    for (args, reason) in [
+        (["push-ref", "refs/heads/main", "--lease", OLD], "branch"),
+        (
+            ["push-ref", "refs/dolt/data", "--lease", "abc123"],
+            "full commit",
+        ),
+    ] {
+        let mut f = Forge::new();
+        let (result, payload) = run_args(&mut f, &args);
+        assert_eq!(result.status, 1, "{args:?}");
+        let error = payload["error"].as_str().unwrap();
+        assert!(error.contains(reason), "{args:?}: {error}");
+        assert_eq!(f.calls(), Vec::<Value>::new(), "{args:?}");
     }
 }
 

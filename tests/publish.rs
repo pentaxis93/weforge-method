@@ -194,6 +194,58 @@ fn slug_is_derived_from_the_part_and_city_epic_is_optional() {
 }
 
 #[test]
+fn a_failed_or_unmerged_publish_closes_the_pointers_step_failed() {
+    // gc's finalizer takes the workflow's outcome from the publish step's own close.
+    for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
+        let text = prompt(relative);
+        for rule in [
+            "## Every failure closes this step failed",
+            "taken from this step's own close",
+            "with publication enabled or not",
+            "passed over a failed drain",
+            "an exec gate that failed after the merge prompt completed",
+            "Close this step with `gc.outcome=fail`",
+            "Never close this step with `gc.outcome=pass` unless a confirmed merge is recorded",
+            "use the handler below without launching the helper",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+    }
+}
+
+#[test]
+fn a_failed_publish_mails_human_once_with_the_slug() {
+    for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
+        let text = prompt(relative);
+        for rule in [
+            "`weforge.forge.merge.refusal_mail_sent`",
+            "`weforge.publish.failure_mail_sent`",
+            "`gc mail send human --dedup weforge.publish.failed:<build root id>`",
+            "slug in the subject",
+            "send no second mail",
+            "keep bead IDs out of the mail",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+    }
+}
+
+#[test]
+fn a_disabled_publication_over_a_passing_build_closes_passing() {
+    // The handler takes only a required or attempted publication; a clean no-op passes.
+    for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
+        let text = prompt(relative);
+        for rule in [
+            "of a required or attempted publication that is not a confirmed merge",
+            "a slug or handoff that cannot be established",
+            "or both actions were disabled and finalize recorded a passing build",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+    }
+}
+
+#[test]
 fn pointer_slings_name_the_city() {
     let sling = Regex::new(r#"gc --city "\$GC_CITY" sling "#).unwrap();
     for base in ["build-base", "build-from-review-base"] {

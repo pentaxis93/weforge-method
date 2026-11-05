@@ -10,19 +10,20 @@ workflow artifact root and record `gc.build.publish_status=not_published`,
 on the build root and this step. Also record
 `gc.build.publish_recorded_at=<UTC timestamp>`,
 `gc.build.publish_artifact_path=<publish result artifact path>`, and
-`gc.build.publish_remote_status`. Preserve `gc.outcome=fail`,
-`gc.build.status=blocked`, `gc.failure_class`, and `gc.restart.*` if finalize
-recorded them. Disabled publishing cannot turn a blocked, failed, or repairable
-continuation into a passing workflow. Close only after recording the no-op in
-both places.
+`gc.build.publish_remote_status`. If finalize recorded a blocked,
+failed, or repairable continuation, or any implementation drain failed, record
+that no-op and then use the handler below, since disabled publishing cannot
+turn such a continuation into a passing workflow. Otherwise close only after
+recording the no-op in both places.
 
 For enabled publication, require successful continuation finalization and a
 review that approved or explicitly allowed publication, complete implementation
 evidence, and repair status `not_needed` or `approved`. A failed drain remains
 a blocker even when a repair was self-reviewed or finalize claimed success.
-Record a failed publish reason and preserve failure and restart metadata when
-these requirements fail. Both action flags must be enabled for helper success;
-preserve their values and do not ask for another operator confirmation.
+When these requirements fail, record the blocked publish reason and use the
+handler below without launching the helper. Both action flags must be enabled
+for helper success; preserve their values and do not ask for another operator
+confirmation.
 Do not perform forge operations in this pointer.
 
 Before launch, read the repository part's own labels. Its one label other
@@ -52,16 +53,45 @@ Only after helper success and a passing merge check, copy
 `gc.build.publish_reason=merged`, `gc.build.publish_remote_status`,
 `gc.build.publish_recorded_at=<UTC timestamp>`, and
 `gc.build.publish_artifact_path=<publish result artifact path>` in both places.
-On helper failure, copy its refusal or error, record failed publish, push and
-PR statuses with the blocked publish reason, timestamp, artifact path, and
-`gc.outcome=fail` on both root and step; preserve `gc.build.status=blocked`,
-`gc.failure_class`, and `gc.restart.*`. Leave the failed merge parked.
-Before closing a failed helper result, inspect that helper root's
-`weforge.forge.merge.refusal_mail_sent`. If it is not `true`, send one
-`gc mail send human` with the delivered change's slug in the subject and the
-proposal (or that none was recorded) and terminal failure reason in the body;
-keep bead IDs out of the mail. Then record
-`weforge.forge.merge.refusal_mail_sent=true` on the helper root. If it is
-already `true`, send no second mail. This fallback also covers an exec gate
-that failed after the merge prompt completed. Never run or relaunch the merge.
-Close only after the action or blocked reason and all outputs are recorded in both places.
+On helper failure, copy its refusal or error and use the handler below, which
+also covers an exec gate that failed after the merge prompt completed. Never
+run or relaunch the merge. Close only after the action or blocked reason and
+all outputs are recorded in both places.
+
+## Every failure closes this step failed
+
+Use this handler for every outcome of a required or attempted publication
+that is not a confirmed merge: a blocked, failed, or repairable continuation,
+with publication enabled or not; a continuation that passed over a failed
+drain; a slug or handoff that cannot be established; a helper that failed or
+was refused; and an exec gate that failed after the merge prompt completed. A
+passing build whose two actions were both disabled is not such an outcome:
+its explicit no-op, recorded in both places, is its passing close. The
+workflow's outcome is taken from this step's own close, not from the build
+root's metadata, so this step must carry the failure.
+
+1. Record `gc.build.publish_reason=<machine-readable reason>`,
+   `gc.build.publish_recorded_at=<UTC timestamp>` and
+   `gc.build.publish_artifact_path=<publish result artifact path>` on the build
+   root and this step. When publication was enabled, record
+   `gc.build.publish_status=failed` and `gc.build.publish_action=failed`, with
+   the helper's push and merge records when a helper ran; when both actions
+   were disabled, keep this base's no-op vocabulary. Preserve
+   `gc.build.status=blocked`, `gc.failure_class` and `gc.restart.*` where
+   finalize recorded them, and record `gc.outcome=fail` on the build root.
+2. Mail once. Read `weforge.forge.merge.refusal_mail_sent` on the helper root
+   when a helper was launched, and `weforge.publish.failure_mail_sent` on the
+   build root. If either is `true`, send no second mail. Otherwise send exactly
+   one `gc mail send human --dedup weforge.publish.failed:<build root id>` with
+   the delivered change's slug in the subject, read from the part's labels when
+   `weforge.publish.slug` was not yet recorded, or the rig and the artifact
+   root when no part can be identified, and in the body the proposal, or that
+   none was recorded, and the terminal reason; keep bead IDs out of the mail.
+   Then record `weforge.publish.failure_mail_sent=true` on the build root, and
+   `weforge.forge.merge.refusal_mail_sent=true` on the helper root when one
+   exists.
+3. Close this step with `gc.outcome=fail`, after the records above. Never close
+   this step with `gc.outcome=pass` unless a confirmed merge is recorded in
+   both places, or both actions were disabled and finalize recorded a passing
+   build with every drain passed, whose explicit no-op is the passing close.
+   Leave a failed merge parked; never run or relaunch it.

@@ -10,11 +10,15 @@ workflow artifact root, record `gc.build.publish_status=noop`,
 step. Record `gc.build.publish_remote_status`,
 `gc.build.publish_recorded_at=<UTC timestamp>`, and
 `gc.build.publish_artifact_path=<publish result artifact path>` there too.
-Close only after the explicit no-op is recorded in both places. Preserve a
-failed or blocked finalization; a no-op cannot turn it into a passing build.
+If finalize recorded a failed or blocked build, or any implementation drain
+failed, record that no-op and then use the handler below, since a no-op cannot
+turn such a build into a passing one. Otherwise close only after the explicit
+no-op is recorded in both places.
 
 For enabled publication, require successful finalization and approved review;
 a failed drain, missing evidence, or an unapproved repair fails publication.
+When these requirements fail, record the blocked publish reason and use the
+handler below without launching the helper.
 Both actions must be enabled for the propose-and-merge helper to succeed.
 Do not ask for another operator confirmation or change a disabled action flag.
 Do not perform forge operations in this pointer.
@@ -48,15 +52,45 @@ On helper success, require its passing merge check and copy
 `gc.build.publish_recorded_at=<UTC timestamp>`, and
 `gc.build.publish_artifact_path=<publish result artifact path>` in both places,
 using the helper's durable result artifact. On helper failure, copy its refusal
-or error and record `gc.build.publish_status=failed`,
-`gc.build.publish_action=failed`, a machine-readable `gc.build.publish_reason`,
-timestamp, artifact path, and `gc.outcome=fail` in both places; leave the merge
-parked. Before closing a failed helper result, inspect that helper root's
-`weforge.forge.merge.refusal_mail_sent`. If it is not `true`, send one
-`gc mail send human` with the delivered change's slug in the subject and the
-proposal (or that none was recorded) and terminal failure reason in the body;
-keep bead IDs out of the mail. Then record
-`weforge.forge.merge.refusal_mail_sent=true` on the helper root. If it is
-already `true`, send no second mail. This fallback also covers an exec gate
-that failed after the merge prompt completed. Never run or relaunch the merge.
-Close only after the action or failure and required metadata are recorded on both build root and step.
+or error and use the handler below, which also covers an exec gate that failed
+after the merge prompt completed. Never run or relaunch the merge. Close only
+after the action or failure and required metadata are recorded on both build
+root and step.
+
+## Every failure closes this step failed
+
+Use this handler for every outcome of a required or attempted publication
+that is not a confirmed merge: a blocked, failed, or repairable continuation,
+with publication enabled or not; a continuation that passed over a failed
+drain; a slug or handoff that cannot be established; a helper that failed or
+was refused; and an exec gate that failed after the merge prompt completed. A
+passing build whose two actions were both disabled is not such an outcome:
+its explicit no-op, recorded in both places, is its passing close. The
+workflow's outcome is taken from this step's own close, not from the build
+root's metadata, so this step must carry the failure.
+
+1. Record `gc.build.publish_reason=<machine-readable reason>`,
+   `gc.build.publish_recorded_at=<UTC timestamp>` and
+   `gc.build.publish_artifact_path=<publish result artifact path>` on the build
+   root and this step. When publication was enabled, record
+   `gc.build.publish_status=failed` and `gc.build.publish_action=failed`, with
+   the helper's push and merge records when a helper ran; when both actions
+   were disabled, keep this base's no-op vocabulary. Preserve
+   `gc.build.status=blocked`, `gc.failure_class` and `gc.restart.*` where
+   finalize recorded them, and record `gc.outcome=fail` on the build root.
+2. Mail once. Read `weforge.forge.merge.refusal_mail_sent` on the helper root
+   when a helper was launched, and `weforge.publish.failure_mail_sent` on the
+   build root. If either is `true`, send no second mail. Otherwise send exactly
+   one `gc mail send human --dedup weforge.publish.failed:<build root id>` with
+   the delivered change's slug in the subject, read from the part's labels when
+   `weforge.publish.slug` was not yet recorded, or the rig and the artifact
+   root when no part can be identified, and in the body the proposal, or that
+   none was recorded, and the terminal reason; keep bead IDs out of the mail.
+   Then record `weforge.publish.failure_mail_sent=true` on the build root, and
+   `weforge.forge.merge.refusal_mail_sent=true` on the helper root when one
+   exists.
+3. Close this step with `gc.outcome=fail`, after the records above. Never close
+   this step with `gc.outcome=pass` unless a confirmed merge is recorded in
+   both places, or both actions were disabled and finalize recorded a passing
+   build with every drain passed, whose explicit no-op is the passing close.
+   Leave a failed merge parked; never run or relaunch it.

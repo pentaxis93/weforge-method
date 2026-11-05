@@ -58,25 +58,26 @@ impl Store {
         })
     }
 
-    /// Run `bd <args> --json` in the store's parent; `None` when it prints nothing.
-    pub fn bd(&self, args: &[&str]) -> Result<Option<Value>, MoveError> {
+    /// Run `bd <args> --json` in the store's parent, whatever its status.
+    fn output(&self, args: &[&str]) -> Result<process::Output, MoveError> {
         let mut full: Vec<OsString> = args.iter().map(OsString::from).collect();
         full.push("--json".into());
         let cwd = self.path.parent().unwrap_or(Path::new("."));
-        // Every nonzero status is reported with bd's own message below.
+        // Every nonzero status is reported with bd's own message by `json`.
         let allowed: Vec<i32> = (1..=255).collect();
-        let output = process::run(OsStr::new("bd"), &full, cwd, &self.env, &allowed)
-            .map_err(|error| MoveError(error.output))?;
+        process::run(OsStr::new("bd"), &full, cwd, &self.env, &allowed)
+            .map_err(|error| MoveError(error.output))
+    }
+
+    /// The JSON `bd <args>` printed, `None` when it printed nothing; a failed
+    /// bd is an error carrying its own message.
+    fn json(&self, args: &[&str], output: process::Output) -> Result<Option<Value>, MoveError> {
         if output.status != 0 {
-            let detail = if output.stderr.trim().is_empty() {
-                output.stdout.trim()
-            } else {
-                output.stderr.trim()
-            };
             return Err(MoveError(format!(
-                "{}: bd {}: {detail}",
+                "{}: bd {}: {}",
                 self.path.display(),
-                args.iter().take(2).copied().collect::<Vec<_>>().join(" ")
+                args.iter().take(2).copied().collect::<Vec<_>>().join(" "),
+                detail(&output)
             )));
         }
         if output.stdout.trim().is_empty() {
@@ -87,9 +88,16 @@ impl Store {
             .map_err(|error| MoveError(error.to_string()))
     }
 
+    /// Run `bd <args> --json` in the store's parent; `None` when it prints nothing.
+    pub fn bd(&self, args: &[&str]) -> Result<Option<Value>, MoveError> {
+        let output = self.output(args)?;
+        self.json(args, output)
+    }
+
+    /// Every bead of the store, listed read-only where the store allows it.
     pub fn all(&self) -> Result<Vec<Value>, MoveError> {
         // No default row limit or hidden bead classes: incoming edges matter too.
-        let rows = self.bd(&[
+        let list = [
             "list",
             "--all",
             "--limit",
@@ -98,13 +106,42 @@ impl Store {
             "--include-ephemeral",
             "--include-gates",
             "--include-templates",
-            "--readonly",
-        ])?;
+        ];
+        // Read-only, so that a dry run writes nothing. A proxied store refuses
+        // that by design and is listed without it; any other failure stops here.
+        let readonly = [&list[..], &["--readonly"]].concat();
+        let output = self.output(&readonly)?;
+        let rows = if refuses_readonly(&output) {
+            self.bd(&list)?
+        } else {
+            self.json(&readonly, output)?
+        };
         match rows {
             Some(Value::Array(rows)) => Ok(rows),
             _ => Ok(vec![]),
         }
     }
+}
+
+/// The `code` in bd's refusal of `--readonly` on a proxied store.
+const PROXIED_READONLY_REFUSED: &str = "proxy.readonly.unsupported";
+
+/// What bd said on failing: its stderr, else its stdout.
+fn detail(output: &process::Output) -> &str {
+    if output.stderr.trim().is_empty() {
+        output.stdout.trim()
+    } else {
+        output.stderr.trim()
+    }
+}
+
+/// Whether bd failed because the store is proxied and refuses `--readonly`. bd
+/// says so as a JSON object with a `code`; its words are not matched.
+fn refuses_readonly(output: &process::Output) -> bool {
+    output.status != 0
+        && serde_json::from_str::<Value>(detail(output)).is_ok_and(|said| {
+            said.get("code").and_then(Value::as_str) == Some(PROXIED_READONLY_REFUSED)
+        })
 }
 
 type Edge = (String, String, String);

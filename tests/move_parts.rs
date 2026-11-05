@@ -1,16 +1,36 @@
 //! Repository parts move between independent, embedded bd 1.3.2 stores.
 //! Carried from `tests/test_move_parts.py`. Each scenario runs through the
 //! launcher `commands/move-parts/run.sh`, which finds the program by name.
+//! A proxied store refuses `--readonly`, so those scenarios run the launcher
+//! with a `bd` ahead of the real one that refuses it the same way.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const MEMBER: &str = "weforge-method";
+
+/// The `code` of bd's refusal of `--readonly` on a proxied store.
+const PROXIED_REFUSAL: &str = "proxy.readonly.unsupported";
+
+/// The `bd` of a proxied store: it refuses `--readonly` as that backend does,
+/// with its JSON on stdout and status 1, and otherwise is the real `bd`.
+const PROXIED_BD: &str = r#"#!/bin/sh
+for arg in "$@"; do
+    if [ "$arg" = --readonly ]; then
+        cat <<'REFUSAL'
+@REFUSAL@
+REFUSAL
+        exit 1
+    fi
+done
+exec '@BD@' "$@"
+"#;
 
 fn store_environment(store: &Path) -> HashMap<String, String> {
     let mut env: HashMap<String, String> = std::env::vars().collect();
@@ -44,6 +64,15 @@ fn field<'a>(row: &'a Value, key: &str) -> &'a str {
 
 fn lines(row: &Value, key: &str) -> Vec<String> {
     field(row, key).lines().map(String::from).collect()
+}
+
+/// The `bd` the tests run, found on `PATH` as `Fixture::bd` finds it.
+fn real_bd() -> PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|dir| dir.join("bd"))
+        .find(|bd| bd.is_file())
+        .expect("bd on PATH")
 }
 
 struct Fixture {
@@ -173,6 +202,36 @@ impl Fixture {
     }
 
     fn mv(&self, args: &[&str], stop: Option<usize>) -> Output {
+        self.mv_ahead(None, args, stop)
+    }
+
+    /// `mv` as against a proxied store: the `bd` the launcher finds first
+    /// refuses `--readonly` with `code`, in the proxied backend's words, and
+    /// otherwise runs the real one.
+    fn mv_refusing_readonly(&self, code: &str, args: &[&str]) -> Output {
+        let refusal = json!({
+            "code": code,
+            "error": "strict readonly is unavailable for dolt proxied-server backend; refusing to open a store that cannot guarantee mutation-free access",
+            "mutates": false,
+            "reason": "design",
+            "schema_version": 1,
+        });
+        let script = PROXIED_BD
+            .replace(
+                "@REFUSAL@",
+                &serde_json::to_string_pretty(&refusal).unwrap(),
+            )
+            .replace("@BD@", &real_bd().display().to_string());
+        let dir = self.root.join("proxied");
+        fs::create_dir(&dir).unwrap();
+        let shim = dir.join("bd");
+        fs::write(&shim, script).unwrap();
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+        self.mv_ahead(Some(&dir), args, None)
+    }
+
+    /// `mv` with `ahead`, when given, first on the launcher's `PATH`.
+    fn mv_ahead(&self, ahead: Option<&Path>, args: &[&str], stop: Option<usize>) -> Output {
         let mut env = store_environment(&self.source);
         env.remove("MOVE_PARTS_STOP_AFTER_CREATES");
         if let Some(stop) = stop {
@@ -183,8 +242,9 @@ impl Fixture {
         let built = Path::new(env!("CARGO_BIN_EXE_weforge-move-parts"))
             .parent()
             .unwrap();
+        let ahead = ahead.map_or(String::new(), |dir| format!("{}:", dir.display()));
         let path = format!(
-            "{}:{}",
+            "{ahead}{}:{}",
             built.display(),
             env.get("PATH").map(String::as_str).unwrap_or_default()
         );
@@ -649,5 +709,52 @@ fn refuses_duplicate_migration_markers_before_writing() {
         assert!(stdout(&result).contains(part.as_str()));
         assert_eq!(t.rows(&t.source), before_source);
         assert_eq!(t.rows(&t.target), before_target);
+    });
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+fn moves_through_a_store_that_refuses_readonly() {
+    // Catches stopping at the refusal a proxied store gives a read-only listing.
+    in_fixture(|t| {
+        let (_epic, part, first, second) = t.graph();
+        ok(&t.mv_refusing_readonly(PROXIED_REFUSAL, &[]));
+        t.assert_moved(&[&part, &first, &second]);
+    });
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+fn dry_run_through_a_store_that_refuses_readonly_writes_nothing() {
+    // Catches a dry run that stops at the refusal, or writes once it lists plainly.
+    in_fixture(|t| {
+        let (_epic, part, first, second) = t.graph();
+        let before = t.rows(&t.source);
+        let result = t.mv_refusing_readonly(PROXIED_REFUSAL, &["--dry-run"]);
+        ok(&result);
+        for bead in [&part, &first, &second] {
+            assert!(stdout(&result).contains(bead.as_str()), "{}", text(&result));
+        }
+        assert_eq!(t.rows(&t.source), before);
+        assert_eq!(t.rows(&t.target), Vec::<Value>::new());
+    });
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on PATH"]
+fn another_refusal_of_readonly_still_stops_the_command() {
+    // Catches listing plainly after any failure, or telling the refusal by its words.
+    in_fixture(|t| {
+        t.graph();
+        let before = t.rows(&t.source);
+        let result = t.mv_refusing_readonly("readonly.other", &[]);
+        code(&result, 1);
+        assert!(
+            text(&result).contains("readonly.other"),
+            "{}",
+            text(&result)
+        );
+        assert_eq!(t.rows(&t.source), before);
+        assert_eq!(t.rows(&t.target), Vec::<Value>::new());
     });
 }

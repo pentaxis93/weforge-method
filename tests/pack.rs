@@ -60,6 +60,7 @@ fn no_pack_directory_shadows_a_method_directory() {
     let owned = [
         "assets",
         "commands",
+        "doctor",
         "formulas",
         "orders",
         "skills",

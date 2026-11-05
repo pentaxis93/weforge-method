@@ -182,3 +182,25 @@ fn the_prompt_keeps_upstreams_step_and_bases_a_blocked_task_on_its_blocker() {
         assert!(text.contains(rule), "{rule}");
     }
 }
+
+#[test]
+fn the_copy_names_the_pin_in_pack_toml() {
+    // A pin update that leaves the copy's header naming the old commit fails here.
+    let pack: Table = fs::read_to_string(root().join("pack.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let version = pack["imports"]["superpowers"]["version"].as_str().unwrap();
+    let commit = version.strip_prefix("sha:").expect("a sha: pin");
+    assert_eq!(commit.len(), 40);
+    let header = fs::read_to_string(root().join("formulas/do-work.toml"))
+        .unwrap()
+        .lines()
+        .take_while(|line| line.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        header.contains(commit),
+        "the header names another commit: {header}"
+    );
+}

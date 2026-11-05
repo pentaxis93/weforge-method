@@ -24,8 +24,10 @@ delivery.
 ## Current capabilities
 
 - The WeForge pack, which a city imports as `weforge-method` and pins in
-  `packs.lock`: a `publish` formula, a `bridge` order, a `move-parts` command
-  and a merge gate, which carry work through the forge and the planning store.
+  `packs.lock`: a `publish` formula, a `bridge` order, a `move-parts` command,
+  a merge gate and the `formulas-win` doctor check, which carry work through
+  the forge and the planning store and check that the pack's formulas win in
+  every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
   `weforge-merged-check` and `weforge-move-parts`, installed by the flake's
   package `weforge-method` and tested by `nix flake check`. The pack calls them

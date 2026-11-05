@@ -63,6 +63,26 @@ another; any other task starts at the forge's default branch. The copy is
 brought into step with upstream's at each pin update
 ([ADR 0018](docs/adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)).
 
+A rig's own imports are a higher formula layer than the city's packs, and a
+rig's `gc` import carries the gascity pack's formulas with it, so a city
+imports the pack into each rig beside `gc`:
+
+```toml
+[[rigs]]
+name = "<rig>"
+[rigs.imports.gc]
+source = "https://github.com/gastownhall/gascity-packs/tree/main/gascity/roles"
+version = "sha:<commit>"
+[rigs.imports.weforge-method]
+source = "file://<absolute path of the weforge-method checkout>"
+version = "sha:<40-hex commit>"
+```
+
+with the same `weforge-method` entry under `[defaults.rig.imports]` for rigs
+added later. `gc doctor` then runs the pack's check, registered as
+`weforge-method:formulas-win`, which fails while a rig still resolves the
+gascity pack's publish helper ([delivery](docs/delivery.md)).
+
 A city configures the pack in `city.toml` and uses its migration command:
 
 - Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`

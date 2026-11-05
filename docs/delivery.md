@@ -42,15 +42,48 @@ checkout it names.
    Run it detached on that machine. weforge-infra's `docs/operations.md`
    describes the procedure.
 3. In the weforge city's repository, edit the `version = "sha:<commit>"` of
-   `[imports.weforge-method]` in `pack.toml` to the merged commit, run
-   `gc import install` to update `packs.lock`, and commit both files and merge
-   them as a patch. Then pull the merge into `~/cities/weforge` and install it
+   `[imports.weforge-method]` in `pack.toml`, and of every
+   `[rigs.imports.weforge-method]` and `[defaults.rig.imports.weforge-method]`
+   in `city.toml`, to the merged commit, run `gc import install` to update
+   `packs.lock`, and commit the files and merge them as a patch. Then pull the merge into `~/cities/weforge` and install it
    there:
 
        gc import install
 
    The city's pin moves only once the installed build is compatible with it, so
    take step 3 after step 2 when the commit changes a program's contract.
+
+## Where the pack's formulas win
+
+Gas City resolves a formula name to the highest formula layer that defines it,
+and a `../assets/` prompt or check path to the highest layer whose sibling
+`assets/` ships the same relative file. A rig's layers are the city's followed
+by the rig's own imports, in the sorted order of their binding names, each
+with its transitive imports first. Every rig imports `gc`, the gascity roles
+pack, which imports the gascity pack, so the gascity pack's formulas sit above
+every city pack in a rig: without more, a rig resolves gascity's `publish` and
+`do-work`, and both pointers lose to gascity's own prompts. A city therefore
+imports the pack into each rig beside `gc`, which puts the pack's formulas
+above gascity's there. A `[defaults.rig.imports]` entry alone does not reach a
+rig that has an imports table of its own.
+
+Nothing upstream documents this order. It was established on 2026-11-05 from
+Gas City 1.5.1's source, `internal/config/pack.go` (`ComputeFormulaLayers` and
+the rig import loop), `internal/formula/parser.go` (`winningAssetPath`) and
+`internal/formula/resolve.go` (`ResolveWithSource`), and from a scratch city
+under the same release with the same packs and pins, whose rig resolved
+gascity's `publish` and `do-work` until it imported the pack. The check is
+`gc formula --rig <rig> show publish --json`, which must name the step
+`publish.push` as `Propose the assembled change`; `gc doctor` runs it for every
+rig as the pack's check, registered under the city's import binding as
+`weforge-method:formulas-win`, and `gc doctor --check weforge-method:formulas-win`
+runs it alone. Each pin update of Gas City or of the
+gascity packs re-reads that source and reruns the check, since an upstream
+change to the order would silently return delivery to upstream's helper.
+
+Two things are to be proposed to gascity-packs: listing
+`build-from-review-base`'s publish step as a stable override point, and saying
+what a rig's roles import carries into its formula layers.
 
 ## Verification
 

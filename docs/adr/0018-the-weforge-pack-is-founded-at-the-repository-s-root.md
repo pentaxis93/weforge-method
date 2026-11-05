@@ -60,7 +60,9 @@ override points for the `publish` helper's steps and
 one at `build-base`'s publish step, a listed override contract, and one at
 `build-from-review-base`'s publish step, which upstream does not list as stable.
 The pack keeps both because upstream's publish stages do not reach the
-`publish` helper. The unlisted pointer is a pilot exception to the stable
+`publish` helper. When publication does not end in a confirmed merge, a
+pointer closes its own step failed and mails `human` once, since Gas City's
+finalizer takes a workflow's outcome from that step's close. The unlisted pointer is a pilot exception to the stable
 override boundary, to be raised with upstream. The helper retains its inputs,
 step identities and output contracts while proposing and merging through the
 forge contract. Review and merge remain visible in the graph; the merge
@@ -71,6 +73,15 @@ base every task on the default branch, so a task blocked on another task of
 its convoy would lack its blocker's commit; the pack's step starts it from
 that commit instead. The pilot does not
 replace the other methodology stages or run the Method's ship inside a step.
+
+A rig's own imports are a higher formula layer than the city's packs, and a
+rig's `gc` import, the gascity roles pack, imports the gascity pack, so in a
+rig gascity's formulas outrank the pack's unless the rig imports the pack too.
+A city therefore imports the pack at rig scope beside `gc` as well as at city
+scope. Gas City 1.5.1's source (`internal/config/pack.go`,
+`ComputeFormulaLayers`; `internal/formula/parser.go`, `winningAssetPath`) and
+a scratch city on 2026-11-05 established this; neither Gas City's nor the
+gascity pack's documents state it.
 
 Every forge operation goes through the `weforge-forge` command, which the
 environment installs from this repository's flake. Its neutral verbs
@@ -86,8 +97,11 @@ city's configuration with it. A second forge can be supplied behind the forge
 contract. Upstream workflow changes are assessed against the stable override
 interface and the unlisted publish pointer, which needs reassessment at each
 pin update; the copied `do-work` formula is compared with upstream's and
-brought into step at each pin update too. The other stage prompts remain
-upstream's.
+brought into step at each pin update too. The layer order a rig gives its
+imports is undocumented upstream and is re-checked at each pin update of Gas
+City or the gascity packs, as `docs/delivery.md` says; the pack's doctor check
+`formulas-win` reports a rig that resolves the gascity pack's publish helper.
+The other stage prompts remain upstream's.
 
 The Method's directories continue serving hand sessions until adoption
 retires them. [ADR 0003](0003-weforge-method-is-a-methodology-distribution.md)

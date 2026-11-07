@@ -43,17 +43,17 @@ One part, `weforge-method: the watchdog (mayor-channel)`, of 3 tasks in order.
 
 ## Implementation Convoy
 
-The part's convoy holds (Task 1b.1), (Task 1b.2), (Task 1b.3), in that order.
+The part's convoy holds wm-1nv.1, wm-1nv.2, wm-1nv.3, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | (Task 1b.1) | The order's manifest and its test. |
-| R2 | covered | (Task 1b.1) | Conditions 1, 2 and 4 (1b.2 adds condition 1's third clause). |
-| R3 | covered | (Task 1b.1) | The dead-man's ping and the exit status. |
-| R2 | covered | (Task 1b.3) | Condition 1's third clause. |
-| R4 | covered | (Task 1b.2) | Reports of the operator's comments and closes. |
-| R5 | covered | (Task 1b.2) | Delivery of a proposal whose ping failed. |
-| R5 | covered | (Task 1b.3) | Reminders, the hold and the pass. |
-| R6 | covered | (Task 1b.2) | The carrier's `clear` between proposals. |
+| R1 | covered | wm-1nv.1 | The order's manifest and its test. |
+| R2 | covered | wm-1nv.1 | Conditions 1, 2 and 4 (1b.2 adds condition 1's third clause). |
+| R3 | covered | wm-1nv.1 | The dead-man's ping and the exit status. |
+| R2 | covered | wm-1nv.3 | Condition 1's third clause. |
+| R4 | covered | wm-1nv.2 | Reports of the operator's comments and closes. |
+| R5 | covered | wm-1nv.2 | Delivery of a proposal whose ping failed. |
+| R5 | covered | wm-1nv.3 | Reminders, the hold and the pass. |
+| R6 | covered | wm-1nv.2 | The carrier's `clear` between proposals. |

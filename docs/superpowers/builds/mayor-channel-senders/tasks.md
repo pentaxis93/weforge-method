@@ -41,14 +41,14 @@ One part, `weforge-method: the senders and the record (mayor-channel)`, of 3 tas
 
 ## Implementation Convoy
 
-The part's convoy holds (Task 1c.1), (Task 1c.2), (Task 1c.3), in that order.
+The part's convoy holds wm-9f2.1, wm-9f2.2, wm-9f2.3, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | (Task 1c.1) | The bridge's outcome and exit status. |
-| R2 | covered | (Task 1c.1) | The fingerprint, the third-run mail, the refusal to the Mayor. |
-| R3 | covered | (Task 1c.2) | The three prompts. |
-| R4 | covered | (Task 1c.2) | The Mayor's fragment. |
-| R5 | covered | (Task 1c.3) | ADR 0021, ADR 0020 and the documents. |
+| R1 | covered | wm-9f2.1 | The bridge's outcome and exit status. |
+| R2 | covered | wm-9f2.1 | The fingerprint, the third-run mail, the refusal to the Mayor. |
+| R3 | covered | wm-9f2.2 | The three prompts. |
+| R4 | covered | wm-9f2.2 | The Mayor's fragment. |
+| R5 | covered | wm-9f2.3 | ADR 0021, ADR 0020 and the documents. |

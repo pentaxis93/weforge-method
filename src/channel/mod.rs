@@ -2,3 +2,4 @@
 //! modules, its record, its carrier and its two faces.
 
 pub mod message;
+pub mod store;

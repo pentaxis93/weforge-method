@@ -3,8 +3,13 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
+use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// What a finished program wrote and how it exited.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +77,126 @@ pub fn run(
             output: format!("{}{}", output.stdout, output.stderr),
         })
     }
+}
+
+/// How often a bounded program is asked whether it has finished.
+const POLL: Duration = Duration::from_millis(10);
+
+/// How long a program that has exited is given to close its output after the
+/// deadline: a descendant that kept the pipes open is not waited for.
+const GRACE: Duration = Duration::from_secs(1);
+
+/// [`run`], within `timeout`, with `stdin` (none: an empty, closed input)
+/// written to the program's standard input. The program runs in a process
+/// group of its own, and at the timeout the whole group is killed; the result
+/// is then an error with status -1 and the output `timed out after <n>s`.
+pub fn run_bounded(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+    allowed: &[i32],
+    stdin: Option<&[u8]>,
+    timeout: Duration,
+) -> Result<Output, CommandError> {
+    let name = program.to_string_lossy().into_owned();
+    let failed = |output: String| CommandError {
+        program: name.clone(),
+        status: -1,
+        output,
+    };
+    let timed_out = || failed(format!("timed out after {}s", timeout.as_secs_f64()));
+    let deadline = Instant::now() + timeout;
+
+    let mut child = Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .process_group(0)
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| failed(error.to_string()))?;
+
+    if let (Some(bytes), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        let bytes = bytes.to_vec();
+        // A program that exits without reading its input is not an error here.
+        thread::spawn(move || {
+            let _ = pipe.write_all(&bytes);
+        });
+    }
+    let stdout = collect(child.stdout.take().expect("piped standard output"));
+    let stderr = collect(child.stderr.take().expect("piped standard error"));
+
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                kill_group(&mut child);
+                return Err(timed_out());
+            }
+            Ok(None) => thread::sleep(POLL),
+            Err(error) => {
+                kill_group(&mut child);
+                return Err(failed(error.to_string()));
+            }
+        }
+    };
+    let wait = deadline
+        .saturating_duration_since(Instant::now())
+        .max(GRACE);
+    let (stdout, stderr) = match (stdout.recv_timeout(wait), stderr.recv_timeout(wait)) {
+        (Ok(stdout), Ok(stderr)) => (stdout, stderr),
+        _ => {
+            kill_group(&mut child);
+            return Err(timed_out());
+        }
+    };
+
+    let output = Output {
+        status: status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    };
+    if output.status == 0 || allowed.contains(&output.status) {
+        Ok(output)
+    } else {
+        Err(CommandError {
+            program: name,
+            status: output.status,
+            output: format!("{}{}", output.stdout, output.stderr),
+        })
+    }
+}
+
+/// Read `pipe` to its end on a thread of its own; the bytes arrive on the
+/// returned channel.
+fn collect(mut pipe: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        let _ = sender.send(bytes);
+    });
+    receiver
+}
+
+/// Kill the child's process group, which [`run_bounded`] made, and reap it.
+fn kill_group(child: &mut Child) {
+    if let Ok(group) = i32::try_from(child.id()) {
+        // SAFETY: kill(2) takes plain integers; a negative pid names the group.
+        unsafe {
+            libc::kill(-group, libc::SIGKILL);
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Run `program` in `cwd` with exactly `env` and the terminal of this process,

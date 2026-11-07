@@ -45,16 +45,16 @@ One part, `weforge-method: the hand and its command (workers-hands)`, of three t
 
 ## Implementation Convoy
 
-The part's convoy holds BEAD_2_1, BEAD_2_2 and BEAD_2_3, in that order.
+The part's convoy holds wm-eyn.1, wm-eyn.2 and wm-eyn.3, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | BEAD_2_1 | The manifest `agents/hand/agent.toml`. |
-| R2 | covered | BEAD_2_1 | The prompt `agents/hand/prompt.template.md`. |
-| R3 | covered | BEAD_2_1 | `tests/hand.rs` and `tests/pack.rs`'s owned list. |
-| R4 | covered | BEAD_2_2 | `weforge-hand`'s behaviour. |
-| R5 | covered | BEAD_2_2 | The launcher, its help and the `[[bin]]`. |
-| R6 | covered | BEAD_2_2 | `tests/hand_command.rs`. |
-| R7 | covered | BEAD_2_3 | The pack's documents. |
+| R1 | covered | wm-eyn.1 | The manifest `agents/hand/agent.toml`. |
+| R2 | covered | wm-eyn.1 | The prompt `agents/hand/prompt.template.md`. |
+| R3 | covered | wm-eyn.1 | `tests/hand.rs` and `tests/pack.rs`'s owned list. |
+| R4 | covered | wm-eyn.2 | `weforge-hand`'s behaviour. |
+| R5 | covered | wm-eyn.2 | The launcher, its help and the `[[bin]]`. |
+| R6 | covered | wm-eyn.2 | `tests/hand_command.rs`. |
+| R7 | covered | wm-eyn.3 | The pack's documents. |

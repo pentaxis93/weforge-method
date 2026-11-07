@@ -30,9 +30,9 @@ material for adoption: nothing loads them into a session yet.
 
 ## The WeForge pack
 
-The pack's root holds `pack.toml`, `formulas/`, `orders/`, `commands/` and
-`assets/`, and its skills are in `skills/`. A city imports a committed checkout
-through its `pack.toml`:
+The pack's root holds `pack.toml`, `agents/`, `formulas/`, `orders/`,
+`commands/` and `assets/`, and its skills are in `skills/`. A city imports a
+committed checkout through its `pack.toml`:
 
 ```toml
 [imports.weforge-method]
@@ -49,10 +49,12 @@ that commit; checkout edits need a new commit and pin to take effect.
 The pack's programs are written in Rust, as weforge-commons' ADR 0014
 (`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
-`weforge-merged-check` and `weforge-move-parts`, built from the crate at the
-repository root. The flake's package `weforge-method` installs the four, and
-`nix flake check` builds the crate and runs its tests, including those that
-need `bd` and Dolt. The pack's order, command and gate call the programs by
+`weforge-merged-check`, `weforge-move-parts` and `weforge-hand`, five programs
+built from the crate at the repository root. The flake's package
+`weforge-method` installs all five: its `postInstall` removes only the test
+double, so a program the crate declares needs no change to the flake. `nix flake
+check` builds the crate and runs its tests, including those that need `bd` and
+Dolt. The pack's order, commands and gate call the programs by
 name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the forge. Every
 forge operation goes through `weforge-forge`.
 
@@ -82,6 +84,32 @@ with the same `weforge-method` entry under `[defaults.rig.imports]` for rigs
 added later. `gc doctor` then runs the pack's check, registered as
 `weforge-method:formulas-win`, which fails while a rig still resolves the
 gascity pack's publish helper ([delivery](docs/delivery.md)).
+
+A person who works in a WeForge project, or a part of a repository that no rig
+can take, needs a session of its own, and the pack supplies one: the agent
+`hand`. It is declared without a scope, so a city that imports the pack gets
+`weforge-method.hand` and every rig gets `<rig>/weforge-method.hand`. A hand is
+interactive. It claims nothing and never drains, and it does nothing until its
+first message arrives, because that message is its charge. Its `work_dir` is the
+change's worktree, named `weforge-method.<slug>`, under the rig's `worktrees`
+link or the city's `.gc/worktrees` link. The posture these sessions work under
+is weforge-commons' ADR 0015 (`docs/adr/0015-weforge-s-sessions-are-autonomous-and-the-mayor-is-their-executive.md`
+in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`).
+
+The command starts one for you:
+
+    gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach]
+
+It makes the change's worktree on a branch named for the slug, from the forge's
+head when the branch is new, and reuses a worktree or branch that already
+exists. It then starts the hand session in that worktree with the slug as its
+alias, or attaches to an open session that has the alias, and prints the
+session's mail address, `<rig>/weforge-method.<slug>` or
+`weforge-method.<slug>`. `city` is for a part no rig can take and needs
+`--repo <path>`; a rig names its own repository. You can run the command from
+inside your own tmux: it starts the session without `TMUX`, so tmux does not
+refuse the nested client. The [command's help](commands/hand/help.md) holds the
+details and exit codes.
 
 A city configures the pack in `city.toml` and uses its migration command:
 
@@ -115,8 +143,9 @@ each of Superpowers' cheap, standard and most capable models.
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts the four programs on
-the system `PATH`; Babbie has had them there since the 2026-11-04 deploy. The
+input and installs the package `weforge-method`, which puts the programs on the
+system `PATH`; Babbie has had the first four there since the 2026-11-04 deploy,
+and `weforge-hand` arrives with the first deploy of a merge that contains it. The
 city pins the pack in `pack.toml` and `packs.lock` as above. weforge-method is
 public and registered with seed.weforge.build.
 

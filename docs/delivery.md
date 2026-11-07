@@ -1,13 +1,13 @@
 # Delivering WeForge Method
 
 WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's four Rust programs, and the weforge city, which holds the pack. A merge
+pack's five Rust programs, and the weforge city, which holds the pack. A merge
 to `main` is delivered when pentaxis93-nix-config's `weforge-method` input names
 it, Babbie has been rebuilt from it, and the city's pin in `packs.lock` has
 moved to a commit compatible with the installed build.
 
-The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check` and
-`weforge-move-parts`, built from this repository's flake package
+The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
+`weforge-move-parts` and `weforge-hand`, built from this repository's flake package
 `weforge-method`. The pack's order, command and gate call them by name on
 `PATH`, so a pack commit and an installed build must agree on the programs'
 contracts. Babbie also writes the environment's
@@ -89,7 +89,7 @@ what a rig's roles import carries into its formula layers.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand
 
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
 names the merged commit. Read the next bridge run with

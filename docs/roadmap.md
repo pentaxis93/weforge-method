@@ -29,9 +29,13 @@ delivery.
   the forge and the planning store and check that the pack's formulas win in
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
-  `weforge-merged-check` and `weforge-move-parts`, installed by the flake's
-  package `weforge-method` and tested by `nix flake check`. The pack calls them
-  by name on `PATH`.
+  `weforge-merged-check`, `weforge-move-parts` and `weforge-hand`, installed by
+  the flake's package `weforge-method` and tested by `nix flake check`. The pack
+  calls them by name on `PATH`.
+- The hand, the pack's session for a person: the agent `weforge-method.hand` at
+  the city and `<rig>/weforge-method.hand` in every rig, interactive, claiming
+  nothing and never draining, and the command `gc weforge-method hand`, which
+  makes a change's worktree and starts or attaches to the hand in it.
 - The pack's skills, found under the import name: `weforge-method.ship`,
   `weforge-method.reshape`, `weforge-method.radicle` and
   `weforge-method.documentation`.

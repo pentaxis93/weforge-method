@@ -30,6 +30,7 @@
         src = ./.;
         cargoLock.lockFile = ./Cargo.lock;
         nativeCheckInputs = [
+          pkgs.curl
           pkgs.git
           beads.bd
           beads.dolt

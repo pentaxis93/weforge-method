@@ -2,12 +2,18 @@
 //! test double under the names of the tools it stands in for.
 #![allow(dead_code)]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::symlink;
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::{OpenOptionsExt, symlink};
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tempfile::TempDir;
@@ -94,7 +100,7 @@ impl RealCity {
         };
         git(&["init", "-q", "."]);
         git(&["config", "beads.role", "maintainer"]);
-        let env = HashMap::from([
+        let mut env = HashMap::from([
             (
                 OsString::from("PATH"),
                 std::env::var_os("PATH").unwrap_or_default(),
@@ -105,6 +111,10 @@ impl RealCity {
                 OsString::from("channel-test"),
             ),
         ]);
+        // The sandbox of a nix build keeps its scratch space in TMPDIR.
+        if let Some(tmpdir) = std::env::var_os("TMPDIR") {
+            env.insert(OsString::from("TMPDIR"), tmpdir);
+        }
         let city = RealCity {
             _tmp: tmp,
             path,
@@ -185,4 +195,154 @@ impl RealCity {
     pub fn set_status(&self, bead: &str, status: &str) {
         self.bd_as("channel-test", &["update", bead, "--status", status]);
     }
+}
+
+/// One request the stub endpoint received.
+#[derive(Debug, Clone)]
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    pub body: String,
+    pub at: Instant,
+}
+
+struct Script {
+    /// Statuses answered in turn; then `default`.
+    queue: VecDeque<u16>,
+    default: u16,
+}
+
+/// A Healthchecks stand-in: an HTTP/1.1 server on `127.0.0.1` that records
+/// each request and answers with a scripted status (200 unless told
+/// otherwise). It serves one connection at a time and closes each.
+pub struct StubEndpoint {
+    pub port: u16,
+    requests: Arc<Mutex<Vec<Request>>>,
+    script: Arc<Mutex<Script>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl StubEndpoint {
+    pub fn new() -> StubEndpoint {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback listener");
+        listener
+            .set_nonblocking(true)
+            .expect("non-blocking listener");
+        let port = listener.local_addr().expect("a local address").port();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let script = Arc::new(Mutex::new(Script {
+            queue: VecDeque::new(),
+            default: 200,
+        }));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (requests, script, stop) = (requests.clone(), script.clone(), stop.clone());
+            thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((stream, _)) => serve(stream, &requests, &script),
+                        Err(_) => thread::sleep(Duration::from_millis(5)),
+                    }
+                }
+            })
+        };
+        StubEndpoint {
+            port,
+            requests,
+            script,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    /// Answer these statuses in turn, then the default.
+    pub fn answer(&self, statuses: &[u16]) {
+        self.script.lock().unwrap().queue = statuses.iter().copied().collect();
+    }
+
+    /// Answer every request after the scripted ones with `status`.
+    pub fn answer_always(&self, status: u16) {
+        self.script.lock().unwrap().default = status;
+    }
+
+    /// A ping URL of this endpoint; the secret is the last path segment.
+    pub fn url(&self, secret: &str) -> String {
+        format!("http://127.0.0.1:{}/ping/{secret}", self.port)
+    }
+
+    /// The requests received so far, in order.
+    pub fn requests(&self) -> Vec<Request> {
+        self.requests.lock().unwrap().clone()
+    }
+
+    /// Write `url(secret)` and a newline to `dir/ping`, mode 0600, and return
+    /// the path.
+    pub fn ping_file(&self, dir: &Path, secret: &str) -> PathBuf {
+        let path = dir.join("ping");
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&path)
+            .expect("a ping file");
+        writeln!(file, "{}", self.url(secret)).expect("write the ping file");
+        path
+    }
+}
+
+impl Drop for StubEndpoint {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn serve(stream: TcpStream, requests: &Mutex<Vec<Request>>, script: &Mutex<Script>) {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+        return;
+    }
+    let mut parts = line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("").to_string();
+    let mut length = 0usize;
+    let mut expects_continue = false;
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+            break;
+        }
+        let lower = line.to_ascii_lowercase();
+        if let Some(value) = lower.strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap_or(0);
+        }
+        if lower.starts_with("expect:") && lower.contains("100-continue") {
+            expects_continue = true;
+        }
+    }
+    if expects_continue {
+        let _ = reader.get_mut().write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
+    }
+    let mut body = vec![0u8; length];
+    let _ = reader.read_exact(&mut body);
+    requests.lock().unwrap().push(Request {
+        method,
+        path,
+        body: String::from_utf8_lossy(&body).into_owned(),
+        at: Instant::now(),
+    });
+    let status = {
+        let mut script = script.lock().unwrap();
+        script.queue.pop_front().unwrap_or(script.default)
+    };
+    let response =
+        format!("HTTP/1.1 {status} Stub\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let _ = reader.get_mut().write_all(response.as_bytes());
 }

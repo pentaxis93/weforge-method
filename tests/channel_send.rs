@@ -1,0 +1,868 @@
+//! The carrier and the three steps of a send: the bead, the ping and the
+//! record. The carrier runs against a stub `curl` that records how it is
+//! called, and against a stub Healthchecks endpoint with the real `curl`; the
+//! send runs against a real embedded store.
+
+mod support;
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde_json::json;
+use support::{RealCity, StubEndpoint};
+use tempfile::TempDir;
+use weforge_method::channel::carrier::{
+    Carrier, CarrierError, Healthchecks, Ping, PingFileError, read_ping_file,
+};
+use weforge_method::channel::message::{Choice, CommandArgs, Proposal, Rendering, render};
+use weforge_method::channel::store::Store;
+use weforge_method::channel::{Context, Delivery, Receipt, SendError, send, send_with};
+use weforge_method::clock::Utc;
+
+const SECRET: &str = "s3cr3t-ping-key";
+
+fn os(text: &str) -> OsString {
+    OsString::from(text)
+}
+
+fn now() -> Utc {
+    Utc::parse("2026-11-07T18:00:00Z").unwrap()
+}
+
+fn proposal() -> Proposal {
+    Proposal::from_tool(&json!({
+        "slug": "mayor-channel",
+        "position": "Part 1a is built; Part 1b waits on its merge.",
+        "proposal": "Merge part 1a now.\nIt changes no public contract.",
+        "options": [
+            {"label": "Merge now", "tradeoff": "Unblocks 1b."},
+            {"label": "Wait a day", "tradeoff": "Costs a day."},
+        ],
+        "reason": "The review found nothing open.",
+    }))
+    .unwrap()
+}
+
+fn waiting() -> Proposal {
+    Proposal::from_tool(&json!({
+        "slug": "mayor-channel",
+        "position": "The deploy waits.",
+        "proposal": "Restart the host after the deploy.",
+        "waits": true,
+    }))
+    .unwrap()
+}
+
+fn sixty_minutes() -> Proposal {
+    Proposal::from_command(&CommandArgs {
+        slug: "mayor-channel".into(),
+        position: "The drill.".into(),
+        proposal: "Run the drill.".into(),
+        options: vec![
+            Choice {
+                label: "Run".into(),
+                tradeoff: "Proves the carrier.".into(),
+            },
+            Choice {
+                label: "Skip".into(),
+                tradeoff: "Proves nothing.".into(),
+            },
+        ],
+        reason: Some("The drill is the proof.".into()),
+        deadline_hours: None,
+        deadline_minutes: Some(60),
+        deadline_reason: Some("the drill".into()),
+        waits: false,
+    })
+    .unwrap()
+}
+
+fn write(path: &Path, text: &str) {
+    fs::write(path, text).unwrap();
+}
+
+// The ping file.
+
+fn ping_file_error(path: &Path) -> PingFileError {
+    read_ping_file(path).unwrap_err()
+}
+
+#[test]
+fn the_ping_file_gives_its_url_trimmed() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("ping");
+    write(&file, "  http://hc.example/ping/abc \n\n");
+    assert_eq!(read_ping_file(&file).unwrap(), "http://hc.example/ping/abc");
+}
+
+#[test]
+fn a_missing_ping_file_is_an_error_naming_the_path() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("absent");
+    let error = ping_file_error(&file);
+    assert!(error.to_string().contains(&file.display().to_string()));
+    assert!(error.to_string().contains("missing"), "{error}");
+}
+
+#[test]
+fn an_empty_ping_file_is_an_error_naming_the_path() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("ping");
+    for contents in ["", "\n", "  \t\n "] {
+        write(&file, contents);
+        let error = ping_file_error(&file);
+        assert!(error.to_string().contains(&file.display().to_string()));
+        assert!(error.to_string().contains("empty"), "{error}");
+    }
+}
+
+#[test]
+fn an_unreadable_ping_file_is_an_error_naming_the_path() {
+    let dir = TempDir::new().unwrap();
+    // A directory cannot be read as a file.
+    let error = ping_file_error(dir.path());
+    assert!(
+        error
+            .to_string()
+            .contains(&dir.path().display().to_string())
+    );
+}
+
+#[test]
+fn a_ping_file_error_never_shows_what_the_file_holds() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("ping");
+    for contents in [
+        format!("http://hc.example/ping/{SECRET}\nsecond line"),
+        format!("http://hc.example/ping/{SECRET} trailing words"),
+        format!("http://hc.example/ping/{SECRET}\u{0}"),
+    ] {
+        write(&file, &contents);
+        let error = ping_file_error(&file);
+        assert!(!error.to_string().contains(SECRET), "{error}");
+        assert!(!format!("{error:?}").contains(SECRET), "{error:?}");
+    }
+    fs::write(&file, [0xff, 0xfe, 0x41]).unwrap();
+    assert!(read_ping_file(&file).is_err());
+}
+
+// The carrier against a stub `curl`: how it is called.
+
+struct FakeCurl {
+    dir: TempDir,
+    log: PathBuf,
+    scratch: PathBuf,
+    ping_file: PathBuf,
+}
+
+impl FakeCurl {
+    fn new() -> FakeCurl {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let bin = root.join("bin");
+        let scratch = root.join("tmp");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(&scratch).unwrap();
+        let script = bin.join("curl");
+        write(
+            &script,
+            r#"#!/bin/sh
+{
+  for a in "$@"; do printf 'arg:%s\n' "$a"; done
+  printf 'stdin:%s\n' "$(cat)"
+  for a in "$@"; do
+    case "$a" in
+      @*)
+        f="${a#@}"
+        printf 'body:%s\n' "$(tr '\n' '|' < "$f")"
+        printf 'filemode:%s\n' "$(stat -c %a "$f")"
+        printf 'dirmode:%s\n' "$(stat -c %a "$(dirname "$f")")"
+        ;;
+    esac
+  done
+  printf '%s\n' --
+} >> "$STUB_LOG"
+echo "curl: (22) The requested URL returned error: 500 for $STUB_SECRET_URL" >&2
+exit "${STUB_CURL_EXIT:-0}"
+"#,
+        );
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let ping_file = root.join("ping");
+        write(&ping_file, &format!("http://hc.invalid/ping/{SECRET}\n"));
+        FakeCurl {
+            log: root.join("calls.log"),
+            scratch,
+            ping_file,
+            dir,
+        }
+    }
+
+    fn carrier(&self, exit: i32) -> Healthchecks {
+        let path = format!(
+            "{}:{}",
+            self.dir.path().join("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        Healthchecks {
+            ping_file: self.ping_file.clone(),
+            env: HashMap::from([
+                (os("PATH"), os(&path)),
+                (os("TMPDIR"), self.scratch.clone().into_os_string()),
+                (os("STUB_LOG"), self.log.clone().into_os_string()),
+                (os("STUB_CURL_EXIT"), os(&exit.to_string())),
+                (
+                    os("STUB_SECRET_URL"),
+                    os(&format!("http://hc.invalid/ping/{SECRET}")),
+                ),
+            ]),
+            pause: Duration::from_millis(1),
+        }
+    }
+
+    /// The recorded calls, each a list of `key:value` lines.
+    fn calls(&self) -> Vec<Vec<String>> {
+        fs::read_to_string(&self.log)
+            .unwrap_or_default()
+            .split("--\n")
+            .filter(|call| !call.trim().is_empty())
+            .map(|call| call.lines().map(str::to_string).collect())
+            .collect()
+    }
+
+    fn leftovers(&self) -> Vec<String> {
+        fs::read_dir(&self.scratch)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
+    }
+}
+
+fn args_of(call: &[String]) -> Vec<&str> {
+    call.iter()
+        .filter_map(|line| line.strip_prefix("arg:"))
+        .collect()
+}
+
+fn field<'a>(call: &'a [String], key: &str) -> &'a str {
+    let prefix = format!("{key}:");
+    call.iter()
+        .find_map(|line| line.strip_prefix(&prefix))
+        .unwrap_or_else(|| panic!("no {key} in {call:?}"))
+}
+
+#[test]
+fn a_ping_runs_curl_with_the_url_on_standard_input_and_the_body_in_a_private_file() {
+    let curl = FakeCurl::new();
+    let carrier = curl.carrier(0);
+    carrier.send("line one\nline two").unwrap();
+
+    let calls = curl.calls();
+    assert_eq!(calls.len(), 2, "success, then fail");
+    for (call, url, body) in [
+        (&calls[0], format!("http://hc.invalid/ping/{SECRET}"), ""),
+        (
+            &calls[1],
+            format!("http://hc.invalid/ping/{SECRET}/fail"),
+            "line one|line two",
+        ),
+    ] {
+        let args = args_of(call);
+        let file = args.iter().find(|arg| arg.starts_with('@')).unwrap();
+        assert_eq!(
+            args,
+            [
+                "--config",
+                "-",
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--max-time",
+                "30",
+                "--retry",
+                "2",
+                "--request",
+                "POST",
+                "--data-binary",
+                file,
+                "--output",
+                "/dev/null",
+            ]
+        );
+        assert!(
+            file.starts_with(&format!("@{}/weforge-channel-", curl.scratch.display())),
+            "{file}"
+        );
+        assert_eq!(field(call, "stdin"), format!("url = \"{url}\""));
+        assert_eq!(field(call, "body"), body);
+        assert_eq!(field(call, "filemode"), "600");
+        assert_eq!(field(call, "dirmode"), "700");
+        // The URL is a secret: never an argument.
+        for arg in &args {
+            assert!(
+                !arg.contains(SECRET) && !arg.contains("hc.invalid"),
+                "{arg}"
+            );
+        }
+    }
+    assert_eq!(
+        curl.leftovers(),
+        Vec::<String>::new(),
+        "the body is removed"
+    );
+}
+
+#[test]
+fn clear_pings_success_alone_and_up_and_down_ping_one_each() {
+    let curl = FakeCurl::new();
+    let carrier = curl.carrier(0);
+
+    carrier.clear().unwrap();
+    carrier.up().unwrap();
+    carrier.down("watchdog says\nno").unwrap();
+
+    let calls = curl.calls();
+    assert_eq!(calls.len(), 3);
+    assert_eq!(
+        field(&calls[0], "stdin"),
+        format!("url = \"http://hc.invalid/ping/{SECRET}\"")
+    );
+    assert_eq!(field(&calls[0], "body"), "");
+    assert_eq!(field(&calls[1], "stdin"), field(&calls[0], "stdin"));
+    assert_eq!(
+        field(&calls[2], "stdin"),
+        format!("url = \"http://hc.invalid/ping/{SECRET}/fail\"")
+    );
+    assert_eq!(field(&calls[2], "body"), "watchdog says|no");
+    assert_eq!(curl.leftovers(), Vec::<String>::new());
+}
+
+#[test]
+fn a_url_with_a_trailing_slash_gets_one_fail_segment() {
+    let curl = FakeCurl::new();
+    write(
+        &curl.ping_file,
+        &format!("http://hc.invalid/ping/{SECRET}/\n"),
+    );
+    curl.carrier(0).down("x").unwrap();
+    assert_eq!(
+        field(&curl.calls()[0], "stdin"),
+        format!("url = \"http://hc.invalid/ping/{SECRET}/fail\"")
+    );
+}
+
+#[test]
+fn a_failed_ping_says_which_ping_and_curls_status_and_nothing_of_the_url() {
+    let curl = FakeCurl::new();
+    let carrier = curl.carrier(22);
+
+    let error = carrier.send("message").unwrap_err();
+    assert_eq!(error.ping, Ping::Success);
+    assert_eq!(error.status, 22);
+    let text = error.to_string();
+    assert!(text.contains("success") && text.contains("22"), "{text}");
+    assert!(
+        !text.contains(SECRET) && !text.contains("hc.invalid"),
+        "{text}"
+    );
+    assert!(!format!("{error:?}").contains(SECRET), "{error:?}");
+    assert_eq!(
+        curl.calls().len(),
+        1,
+        "no /fail ping after a failed success ping"
+    );
+    assert_eq!(curl.leftovers(), Vec::<String>::new());
+
+    let error = carrier.down("x").unwrap_err();
+    assert_eq!(error.ping, Ping::Fail);
+    assert!(error.to_string().contains("fail"), "{error}");
+}
+
+#[test]
+fn a_ping_file_that_goes_missing_fails_the_ping_naming_the_path() {
+    let curl = FakeCurl::new();
+    let carrier = curl.carrier(0);
+    fs::remove_file(&curl.ping_file).unwrap();
+    let error: CarrierError = carrier.clear().unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains(&curl.ping_file.display().to_string())
+    );
+    assert!(curl.calls().is_empty());
+}
+
+#[test]
+fn a_curl_that_cannot_run_is_an_error_without_the_url() {
+    let curl = FakeCurl::new();
+    let mut carrier = curl.carrier(0);
+    carrier
+        .env
+        .insert(os("PATH"), os(&curl.scratch.display().to_string()));
+    let error = carrier.clear().unwrap_err();
+    assert_eq!(error.status, -1);
+    assert!(!error.to_string().contains(SECRET), "{error}");
+}
+
+// The carrier against a stub endpoint, with the real `curl`.
+
+fn real_carrier(stub: &StubEndpoint, dir: &Path, pause: Duration) -> Healthchecks {
+    let mut env = HashMap::from([(os("PATH"), std::env::var_os("PATH").unwrap_or_default())]);
+    if let Some(tmpdir) = std::env::var_os("TMPDIR") {
+        env.insert(os("TMPDIR"), tmpdir);
+    }
+    Healthchecks {
+        ping_file: stub.ping_file(dir, SECRET),
+        env,
+        pause,
+    }
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn send_pings_success_then_fail_with_the_message_as_the_body() {
+    let dir = TempDir::new().unwrap();
+    let stub = StubEndpoint::new();
+    let carrier = real_carrier(&stub, dir.path(), Duration::from_millis(300));
+    let message = format!("[mayor-channel] héllo\n{}\nend", "x".repeat(5000));
+
+    carrier.send(&message).unwrap();
+
+    let requests = stub.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        (requests[0].method.as_str(), requests[0].path.as_str()),
+        ("POST", format!("/ping/{SECRET}").as_str())
+    );
+    assert_eq!(requests[0].body, "");
+    assert_eq!(requests[1].path, format!("/ping/{SECRET}/fail"));
+    assert_eq!(requests[1].body, message);
+    assert!(requests[1].at.duration_since(requests[0].at) >= Duration::from_millis(300));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn clear_up_and_down_ping_once_each() {
+    let dir = TempDir::new().unwrap();
+    let stub = StubEndpoint::new();
+    let carrier = real_carrier(&stub, dir.path(), Duration::from_millis(1));
+
+    carrier.clear().unwrap();
+    assert_eq!(stub.requests().len(), 1);
+    assert_eq!(stub.requests()[0].path, format!("/ping/{SECRET}"));
+
+    carrier.down("the body").unwrap();
+    carrier.up().unwrap();
+    let requests = stub.requests();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[1].path, format!("/ping/{SECRET}/fail"));
+    assert_eq!(requests[1].body, "the body");
+    assert_eq!(requests[2].path, format!("/ping/{SECRET}"));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_unsuccessful_answer_is_a_failed_ping_without_the_secret() {
+    let dir = TempDir::new().unwrap();
+    let stub = StubEndpoint::new();
+    stub.answer_always(404);
+    let carrier = real_carrier(&stub, dir.path(), Duration::from_millis(1));
+    let error = carrier.clear().unwrap_err();
+    assert_eq!(error.status, 22, "curl --fail on an HTTP error");
+    assert!(!error.to_string().contains(SECRET), "{error}");
+    assert!(!format!("{error:?}").contains(SECRET));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_unreachable_endpoint_is_a_failed_ping_without_the_secret() {
+    let dir = TempDir::new().unwrap();
+    let stub = StubEndpoint::new();
+    let carrier = real_carrier(&stub, dir.path(), Duration::from_millis(1));
+    drop(stub); // nothing listens on its port now
+    let error = carrier.clear().unwrap_err();
+    assert_eq!(error.status, 7, "connection refused");
+    assert!(!error.to_string().contains(SECRET), "{error}");
+    assert!(!error.to_string().contains("127.0.0.1"), "{error}");
+}
+
+// A send that stops at the ping file or the store: no bd needed.
+
+struct Silent;
+
+impl Carrier for Silent {
+    fn send(&self, _message: &str) -> Result<(), CarrierError> {
+        panic!("a send that fails early pings nothing");
+    }
+    fn clear(&self) -> Result<(), CarrierError> {
+        panic!("a send that fails early pings nothing");
+    }
+}
+
+fn context(city: &Path, ping_file: &Path) -> Context {
+    Context {
+        city: city.to_path_buf(),
+        ping_file: ping_file.to_path_buf(),
+        env: HashMap::from([(os("PATH"), std::env::var_os("PATH").unwrap_or_default())]),
+        now: now(),
+    }
+}
+
+#[test]
+fn a_missing_or_empty_ping_file_fails_the_send_before_the_store_is_touched() {
+    let dir = TempDir::new().unwrap();
+    // The city does not exist: any store call would fail as a store error.
+    let city = dir.path().join("no-such-city");
+    let file = dir.path().join("ping");
+
+    let error = send_with(&proposal(), &context(&city, &file), &Silent).unwrap_err();
+    assert!(matches!(error, SendError::PingFile(_)), "{error:?}");
+    assert!(error.to_string().contains(&file.display().to_string()));
+
+    write(&file, "\n");
+    let error = send_with(&proposal(), &context(&city, &file), &Silent).unwrap_err();
+    assert!(matches!(error, SendError::PingFile(_)), "{error:?}");
+    assert!(error.to_string().contains(&file.display().to_string()));
+}
+
+#[test]
+fn a_store_that_cannot_be_reached_is_a_send_error() {
+    let dir = TempDir::new().unwrap();
+    let city = dir.path().join("no-such-city");
+    let file = dir.path().join("ping");
+    write(&file, &format!("http://hc.invalid/ping/{SECRET}\n"));
+    let error = send_with(&proposal(), &context(&city, &file), &Silent).unwrap_err();
+    assert!(matches!(error, SendError::Store(_)), "{error:?}");
+    assert!(!error.to_string().contains(SECRET), "{error}");
+}
+
+#[test]
+fn a_delivery_reads_as_a_word() {
+    assert_eq!(Delivery::Delivered.to_string(), "delivered");
+    assert_eq!(Delivery::Queued.to_string(), "queued");
+}
+
+// The send, against a real store and a stub endpoint.
+
+struct Fixture {
+    city: RealCity,
+    stub: StubEndpoint,
+    _dir: TempDir,
+    ping_file: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Fixture {
+        let dir = TempDir::new().unwrap();
+        let stub = StubEndpoint::new();
+        let ping_file = stub.ping_file(dir.path(), SECRET);
+        Fixture {
+            city: RealCity::new(),
+            stub,
+            _dir: dir,
+            ping_file,
+        }
+    }
+
+    fn ctx(&self) -> Context {
+        Context {
+            city: self.city.path.clone(),
+            ping_file: self.ping_file.clone(),
+            env: self.city.env.clone(),
+            now: now(),
+        }
+    }
+
+    fn store(&self) -> Store {
+        Store::new(&self.city.path, &self.city.env)
+    }
+
+    fn carrier(&self) -> Healthchecks {
+        Healthchecks {
+            ping_file: self.ping_file.clone(),
+            env: self.city.env.clone(),
+            pause: Duration::from_millis(50),
+        }
+    }
+
+    /// A send with a short pause between the two pings.
+    fn send(&self, proposal: &Proposal) -> Result<Receipt, SendError> {
+        send_with(proposal, &self.ctx(), &self.carrier())
+    }
+}
+
+const NEEDS_ALL: &str = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH";
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_send_creates_the_bead_pings_twice_and_records_it() {
+    let _ = NEEDS_ALL;
+    let fixture = Fixture::new();
+    fixture.city.epic("mayor-channel", 2);
+    let proposal = proposal();
+
+    // The real send, with the production pause of a second.
+    let receipt = send(&proposal, &fixture.ctx()).unwrap();
+
+    let deadline = now().plus(72 * 3600);
+    assert_eq!(receipt.delivery, Delivery::Delivered);
+    assert_eq!(receipt.deadline, Some(deadline));
+
+    let store = fixture.store();
+    let beads = store.open_escalations().unwrap();
+    assert_eq!(beads.len(), 1);
+    let bead = &beads[0];
+    assert_eq!(receipt.bead, bead.id);
+    assert_eq!(bead.title, "Proposal: mayor-channel: Merge part 1a now.");
+    assert!(bead.labels.contains(&"escalation".to_string()));
+    assert!(bead.labels.contains(&"mayor-channel".to_string()));
+    let shown = fixture.city.bd_as("channel-test", &["show", &bead.id]);
+    assert_eq!(shown[0]["priority"], 2, "the epic's priority");
+    assert_eq!(shown[0]["issue_type"], "task");
+
+    let rendering = render(
+        &proposal,
+        &Rendering {
+            deadline: Some(deadline),
+            open: 1,
+            city: &fixture.city.path,
+        },
+    );
+    assert_eq!(bead.description, rendering);
+
+    assert_eq!(
+        bead.meta_text("weforge.escalation.proposal").unwrap(),
+        serde_json::to_string(&proposal).unwrap()
+    );
+    assert_eq!(bead.meta_time("weforge.escalation.sent_at"), Some(now()));
+    assert_eq!(bead.meta_bool("weforge.escalation.waits"), Some(false));
+    assert_eq!(
+        bead.meta_time("weforge.escalation.deadline"),
+        Some(deadline)
+    );
+    assert_eq!(
+        bead.meta_time("weforge.escalation.remind_at"),
+        Some(now().plus(48 * 3600))
+    );
+    assert_eq!(bead.meta_time("weforge.escalation.pinged_at"), Some(now()));
+
+    let requests = fixture.stub.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "POST");
+    assert_eq!(requests[0].path, format!("/ping/{SECRET}"));
+    assert_eq!(requests[0].body, "");
+    assert_eq!(requests[1].path, format!("/ping/{SECRET}/fail"));
+    assert_eq!(requests[1].body, rendering);
+    assert!(
+        requests[1].at.duration_since(requests[0].at) >= Duration::from_secs(1),
+        "a second apart"
+    );
+    assert!(!format!("{receipt:?}").contains(SECRET));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_same_proposal_again_reuses_the_bead_and_pings_nothing() {
+    let fixture = Fixture::new();
+    let first = fixture.send(&proposal()).unwrap();
+    assert_eq!(fixture.stub.requests().len(), 2);
+
+    let again = fixture.send(&proposal()).unwrap();
+    assert_eq!(again.bead, first.bead);
+    assert_eq!(again.delivery, Delivery::Delivered);
+    assert_eq!(again.deadline, first.deadline);
+    assert_eq!(fixture.stub.requests().len(), 2, "nothing is pinged again");
+    assert_eq!(fixture.store().open_escalations().unwrap().len(), 1);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_same_first_line_with_another_body_is_another_proposal() {
+    let fixture = Fixture::new();
+    let first = fixture.send(&proposal()).unwrap();
+
+    let other = Proposal::from_tool(&json!({
+        "slug": "mayor-channel",
+        "position": "A different position.",
+        "proposal": "Merge part 1a now.\nBut this one differs.",
+        "options": [
+            {"label": "Merge now", "tradeoff": "Unblocks 1b."},
+            {"label": "Wait a day", "tradeoff": "Costs a day."},
+        ],
+        "reason": "Another reason.",
+    }))
+    .unwrap();
+    assert_eq!(other.title(), proposal().title());
+    let second = fixture.send(&other).unwrap();
+
+    assert_ne!(second.bead, first.bead);
+    assert_eq!(fixture.stub.requests().len(), 4);
+    let beads = fixture.store().open_escalations().unwrap();
+    assert_eq!(beads.len(), 2);
+    let second_bead = beads.iter().find(|bead| bead.id == second.bead).unwrap();
+    assert!(
+        second_bead
+            .description
+            .lines()
+            .next()
+            .unwrap()
+            .ends_with("| 2 open)"),
+        "the count includes this one: {}",
+        second_bead.description
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn without_an_epic_the_priority_is_one() {
+    let fixture = Fixture::new();
+    let receipt = fixture.send(&proposal()).unwrap();
+    let shown = fixture.city.bd_as("channel-test", &["show", &receipt.bead]);
+    assert_eq!(shown[0]["priority"], 1);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_sixty_minute_window_reminds_forty_minutes_on() {
+    let fixture = Fixture::new();
+    let receipt = fixture.send(&sixty_minutes()).unwrap();
+    assert_eq!(receipt.deadline, Some(now().plus(3600)));
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert_eq!(
+        bead.meta_time("weforge.escalation.deadline"),
+        Some(now().plus(3600))
+    );
+    assert_eq!(
+        bead.meta_time("weforge.escalation.remind_at"),
+        Some(now().plus(40 * 60))
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_that_waits_has_no_deadline_and_no_reminder() {
+    let fixture = Fixture::new();
+    let receipt = fixture.send(&waiting()).unwrap();
+    assert_eq!(receipt.deadline, None);
+    assert_eq!(receipt.delivery, Delivery::Delivered);
+
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert_eq!(bead.meta_bool("weforge.escalation.waits"), Some(true));
+    assert!(!bead.metadata.contains_key("weforge.escalation.deadline"));
+    assert!(!bead.metadata.contains_key("weforge.escalation.remind_at"));
+    assert!(bead.meta_time("weforge.escalation.pinged_at").is_some());
+    let fail = &fixture.stub.requests()[1];
+    assert!(
+        fail.body.contains("never passes by silence"),
+        "{}",
+        fail.body
+    );
+    assert!(
+        fail.body
+            .lines()
+            .next()
+            .unwrap()
+            .contains("waits on a hand"),
+        "{}",
+        fail.body
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_ping_that_fails_after_the_bead_exists_is_queued_and_retried_by_the_next_send() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(500);
+
+    let queued = fixture.send(&proposal()).unwrap();
+    assert_eq!(queued.delivery, Delivery::Queued);
+    assert!(!format!("{queued:?}").contains(SECRET));
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert_eq!(bead.id, queued.bead, "the bead is kept");
+    assert!(
+        !bead.metadata.contains_key("weforge.escalation.pinged_at"),
+        "and not marked pinged"
+    );
+    assert!(bead.meta_text("weforge.escalation.proposal").is_some());
+    assert!(bead.meta_time("weforge.escalation.sent_at").is_some());
+
+    fixture.stub.answer_always(200);
+    let before = fixture.stub.requests().len();
+    let delivered = fixture.send(&proposal()).unwrap();
+    assert_eq!(delivered.delivery, Delivery::Delivered);
+    assert_eq!(delivered.bead, queued.bead, "the same bead");
+    let requests = fixture.stub.requests();
+    assert_eq!(requests.len() - before, 2);
+    assert_eq!(requests[before].path, format!("/ping/{SECRET}"));
+    assert_eq!(requests[before + 1].path, format!("/ping/{SECRET}/fail"));
+    let bead = &fixture.store().open_escalations().unwrap()[0];
+    assert!(bead.meta_time("weforge.escalation.pinged_at").is_some());
+    assert_eq!(fixture.store().open_escalations().unwrap().len(), 1);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_failed_success_ping_sends_no_fail_ping() {
+    let fixture = Fixture::new();
+    fixture.stub.answer_always(404);
+    let receipt = fixture.send(&proposal()).unwrap();
+    assert_eq!(receipt.delivery, Delivery::Queued);
+    let paths: Vec<String> = fixture
+        .stub
+        .requests()
+        .into_iter()
+        .map(|r| r.path)
+        .collect();
+    assert_eq!(paths, [format!("/ping/{SECRET}")]);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_missing_or_empty_ping_file_fails_the_send_and_creates_no_bead() {
+    let fixture = Fixture::new();
+    let dir = TempDir::new().unwrap();
+    let absent = dir.path().join("absent");
+
+    let mut context = fixture.ctx();
+    context.ping_file = absent.clone();
+    let error = send_with(&proposal(), &context, &fixture.carrier()).unwrap_err();
+    assert!(matches!(error, SendError::PingFile(_)), "{error:?}");
+    assert!(error.to_string().contains(&absent.display().to_string()));
+    assert!(fixture.store().open_escalations().unwrap().is_empty());
+
+    let empty = dir.path().join("empty");
+    write(&empty, "");
+    context.ping_file = empty.clone();
+    let error = send_with(&proposal(), &context, &fixture.carrier()).unwrap_err();
+    assert!(error.to_string().contains(&empty.display().to_string()));
+    assert!(fixture.store().open_escalations().unwrap().is_empty());
+    assert!(fixture.stub.requests().is_empty());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_bead_left_without_its_metadata_is_completed_not_duplicated() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    // As if the process died between the bead's creation and its metadata.
+    let id = store
+        .create(&proposal().title(), "mayor-channel", 1, "partial")
+        .unwrap();
+
+    let receipt = fixture.send(&proposal()).unwrap();
+    assert_eq!(receipt.bead, id);
+    let beads = store.open_escalations().unwrap();
+    assert_eq!(beads.len(), 1);
+    assert!(beads[0].meta_text("weforge.escalation.proposal").is_some());
+    assert!(beads[0].meta_time("weforge.escalation.pinged_at").is_some());
+    assert_eq!(receipt.delivery, Delivery::Delivered);
+    assert!(
+        fixture.stub.requests()[1]
+            .body
+            .contains("Merge part 1a now."),
+        "the ping carries the message, not the partial description"
+    );
+}

@@ -21,11 +21,16 @@ use store::{Bead, Store, StoreError};
 pub const PING_VARIABLE: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
 
 const PROPOSAL: &str = "weforge.escalation.proposal";
-const SENT_AT: &str = "weforge.escalation.sent_at";
+pub const SENT_AT: &str = "weforge.escalation.sent_at";
 const WAITS: &str = "weforge.escalation.waits";
 const DEADLINE: &str = "weforge.escalation.deadline";
 const REMIND_AT: &str = "weforge.escalation.remind_at";
-const PINGED_AT: &str = "weforge.escalation.pinged_at";
+pub const PINGED_AT: &str = "weforge.escalation.pinged_at";
+/// The newest comment or close of the operator's that the watchdog has
+/// reported to the Mayor.
+pub const REPORTED_THROUGH: &str = "weforge.escalation.reported_through";
+/// The Mayor sets this to `mayor` before it closes a bead.
+pub const CLOSED_BY: &str = "weforge.escalation.closed_by";
 
 /// The priority of an escalation whose change has no epic.
 const DEFAULT_PRIORITY: u32 = 1;

@@ -11,6 +11,7 @@ use std::process::Command;
 
 use serde_json::{Map, Value, json};
 use support::{Harness, StubEndpoint};
+use weforge_method::clock::Utc;
 
 const NOW: &str = "2026-11-07T12:00:00Z";
 const SECRET: &str = "watchdog-secret-path";
@@ -36,6 +37,10 @@ struct Watch {
     state: PathBuf,
     /// The dead-man's file.
     ping: PathBuf,
+    /// The escalation check, which these tests do not look at.
+    /// Held so that the stub keeps answering.
+    _carrier: StubEndpoint,
+    carrier_ping: PathBuf,
     answers: Map<String, Value>,
 }
 
@@ -43,6 +48,7 @@ impl Watch {
     fn new() -> Watch {
         let h = Harness::new();
         h.link("gc");
+        h.link("bd");
         let root = h.root.path().canonicalize().unwrap();
         let city = root.join("city");
         let state = root.join("state");
@@ -50,12 +56,18 @@ impl Watch {
         fs::create_dir_all(&state).unwrap();
         let endpoint = StubEndpoint::new();
         let ping = endpoint.ping_file(&root, SECRET);
+        let carrier = StubEndpoint::new();
+        let carrier_dir = root.join("carrier");
+        fs::create_dir_all(&carrier_dir).unwrap();
+        let carrier_ping = carrier.ping_file(&carrier_dir, "escalation-secret-path");
         Watch {
             h,
             endpoint,
             city,
             state,
             ping,
+            _carrier: carrier,
+            carrier_ping,
             answers: Map::new(),
         }
     }
@@ -155,7 +167,56 @@ impl Watch {
         self.bridge(Some("2026-11-07T11:55:00Z"));
     }
 
+    /// `bd <args> --json` once, as the store asks for it.
+    fn bd(&mut self, args: &[&str], stdout: &str) {
+        let mut full: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        full.push("--json".into());
+        let key = serde_json::to_string(&json!(["bd", full])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": stdout, "code": 0}));
+    }
+
+    /// The store lists no escalation bead, open or closed, for this run.
+    fn no_escalations(&mut self) {
+        let since = match self.state_file().get("last_run").and_then(Value::as_str) {
+            Some(last) => Utc::parse(last).unwrap().0 - 600,
+            None => Utc::parse(NOW).unwrap().0 - 7 * 86_400,
+        };
+        let after = Utc(since - 1).to_string();
+        self.bd(
+            &[
+                "list",
+                "--label",
+                "escalation",
+                "--status",
+                "open,in_progress,blocked",
+                "-n",
+                "0",
+            ],
+            "[]",
+        );
+        self.bd(
+            &[
+                "list",
+                "--label",
+                "escalation",
+                "--status",
+                "closed",
+                "--closed-after",
+                &after,
+                "-n",
+                "0",
+            ],
+            "[]",
+        );
+    }
+
     fn run(&mut self) -> Outcome {
+        self.no_escalations();
         let fixture = self.h.root.path().join("answers.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
         self.answers.clear();
@@ -165,6 +226,10 @@ impl Watch {
         env.insert(
             "WEFORGE_WATCHDOG_CITY_PING".into(),
             self.ping.display().to_string(),
+        );
+        env.insert(
+            "WEFORGE_CHANNEL_ESCALATION_PING".into(),
+            self.carrier_ping.display().to_string(),
         );
         env.insert("WEFORGE_NOW".into(), NOW.into());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
@@ -233,8 +298,7 @@ fn when_every_condition_holds_it_pings_success_once() {
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let lines = outcome.lines();
-    // Condition 3 is added with the lifecycle.
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines.len(), 4, "{lines:?}");
     lines.iter().for_each(|line| assert_held(line));
     assert_eq!(
         watch.pings(),
@@ -308,7 +372,7 @@ fn a_state_file_lost_keeps_the_other_fields_it_finds() {
     let mut watch = Watch::new();
     fs::write(
         watch.state.join("watchdog.json"),
-        r#"{"last_run": "2026-11-07T11:55:00Z"}"#,
+        r#"{"kept": "as it was"}"#,
     )
     .unwrap();
     watch.sessions(Some(("asleep", false)));
@@ -317,7 +381,7 @@ fn a_state_file_lost_keeps_the_other_fields_it_finds() {
     watch.bridge(Some("2026-11-07T11:55:00Z"));
     watch.run();
     let state = watch.state_file();
-    assert_eq!(state["last_run"], "2026-11-07T11:55:00Z");
+    assert_eq!(state["kept"], "as it was");
     assert!(state.contains_key("mayor_down_since"));
 }
 
@@ -446,7 +510,7 @@ fn the_bridge_last_run_past_thirty_minutes_fails_condition_four() {
         watch.store("", 0);
         watch.bridge(Some(executed));
         let outcome = watch.run();
-        let line = outcome.lines()[2];
+        let line = outcome.lines()[3];
         if held {
             assert_held(line);
         } else {
@@ -475,7 +539,7 @@ fn a_bridge_with_no_run_recorded_fails() {
     watch.bridge(None);
     let outcome = watch.run();
     assert!(
-        outcome.lines()[2].ends_with("failed: no bridge run is recorded"),
+        outcome.lines()[3].ends_with("failed: no bridge run is recorded"),
         "{:?}",
         outcome.lines()
     );
@@ -496,7 +560,7 @@ fn a_bridge_not_listed_or_not_enabled_holds() {
         watch.orders_without_bridge(orders);
         let outcome = watch.run();
         assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-        assert_held(outcome.lines()[2]);
+        assert_held(outcome.lines()[3]);
         assert_eq!(watch.pings(), vec![("POST".into(), Watch::success_path())]);
         // No history was asked for.
         assert!(

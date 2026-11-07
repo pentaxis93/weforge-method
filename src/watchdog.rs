@@ -18,7 +18,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
-use crate::channel::carrier::{self, Healthchecks};
+use crate::channel::carrier::{self, Carrier, Healthchecks, read_ping_file};
+use crate::channel::store::{Bead, Store};
+use crate::channel::{self, CLOSED_BY, PINGED_AT, REPORTED_THROUGH, SENT_AT};
 use crate::clock::{self, Utc};
 use crate::process::{CommandError, Output, run_bounded};
 
@@ -38,8 +40,14 @@ const MAIL_LIMIT_SECS: i64 = 60 * 60;
 /// The bridge's last run older than this fails its condition.
 const BRIDGE_LIMIT_SECS: i64 = 30 * 60;
 
+/// How far before the last run the scan of closed escalations starts, and
+/// how far back it reaches when there was no last run.
+const SCAN_OVERLAP_SECS: u64 = 10 * 60;
+const SCAN_REACH_SECS: u64 = 7 * 24 * 60 * 60;
+
 const STATE_FILE: &str = "watchdog.json";
 const MAYOR_DOWN_SINCE: &str = "mayor_down_since";
+const LAST_RUN: &str = "last_run";
 
 const RAN_OUT: &str = "not evaluated: the run's time ran out";
 
@@ -155,6 +163,14 @@ impl State {
         State { path, fields }
     }
 
+    /// When the last run that attended every escalation began.
+    fn last_run(&self) -> Option<Utc> {
+        self.fields
+            .get(LAST_RUN)
+            .and_then(Value::as_str)
+            .and_then(|text| Utc::parse(text).ok())
+    }
+
     fn save(&self) {
         let Some(path) = &self.path else { return };
         let write = || -> std::io::Result<()> {
@@ -199,10 +215,18 @@ pub fn run(env: &Env) -> i32 {
     };
     let mut state = State::load(env);
 
-    // Condition 3, the lifecycle's clock, goes between 2 and 4.
+    let mayor = mayor(&watch, &mut state);
+    let store_answers = store(&watch);
+    let escalations = escalations(&watch, &state);
+    // The scan of closed escalations starts from the last run that attended
+    // them all, so that one it could not read is read again.
+    if escalations == Verdict::Held(None) {
+        state.fields.insert(LAST_RUN.into(), now.to_string().into());
+    }
     let conditions = [
-        ("1", "The Mayor", mayor(&watch, &mut state)),
-        ("2", "The store", store(&watch)),
+        ("1", "The Mayor", mayor),
+        ("2", "The store", store_answers),
+        ("3", "The escalations", escalations),
         ("4", "The bridge", bridge(&watch)),
     ];
     let mut failures: Vec<&str> = Vec::new();
@@ -337,6 +361,228 @@ fn unread(watch: &Watch) -> Result<usize, String> {
         }
     }
     Ok(waiting)
+}
+
+/// Condition 3, the first half of the lifecycle's clock: every escalation bead
+/// is attended. The operator's answers are reported to the Mayor once, a
+/// proposal whose ping failed is delivered, and the escalation check is kept
+/// up while no proposal is open. A bead that cannot be attended fails the
+/// condition by its slug and the step, and the other beads are still
+/// attended.
+fn escalations(watch: &Watch, state: &State) -> Verdict {
+    let mut reasons = Vec::new();
+    let store = Store::new(watch.city, watch.env);
+    let carrier = match escalation_check(watch.env) {
+        Ok(carrier) => Some(carrier),
+        Err(reason) => {
+            reasons.push(reason);
+            None
+        }
+    };
+    let since = state
+        .last_run()
+        .map(|last| Utc(last.0.saturating_sub(SCAN_OVERLAP_SECS)))
+        .unwrap_or_else(|| Utc(watch.now.0.saturating_sub(SCAN_REACH_SECS)));
+    let open = match store.open_escalations() {
+        Ok(open) => Some(open),
+        Err(error) => {
+            reasons.push(format!(
+                "the open escalations: {}",
+                first_line(&error.to_string())
+            ));
+            None
+        }
+    };
+    let closed = match store.closed_escalations_since(since) {
+        Ok(closed) => closed,
+        Err(error) => {
+            reasons.push(format!(
+                "the closed escalations: {}",
+                first_line(&error.to_string())
+            ));
+            Vec::new()
+        }
+    };
+
+    for bead in open.iter().flatten().chain(&closed) {
+        if watch.deadline <= Instant::now() {
+            reasons.push(RAN_OUT.into());
+            break;
+        }
+        reasons.extend(attend(watch, &store, carrier.as_ref(), bead));
+    }
+
+    // Between proposals the escalation check stays up and quiet.
+    if let (Some(open), Some(carrier)) = (&open, &carrier)
+        && open.is_empty()
+        && let Err(error) = carrier.clear()
+    {
+        reasons.push(format!("the escalation check: {error}"));
+    }
+
+    reasons.dedup();
+    if reasons.is_empty() {
+        Verdict::Held(None)
+    } else {
+        Verdict::Failed(reasons)
+    }
+}
+
+/// The escalation check, when the file that holds its URL can be read.
+fn escalation_check(env: &Env) -> Result<Healthchecks, String> {
+    let file = env
+        .get(OsStr::new(channel::PING_VARIABLE))
+        .filter(|file| !file.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "{} is not set: it names the escalation check's ping file",
+                channel::PING_VARIABLE
+            )
+        })?;
+    read_ping_file(Path::new(file)).map_err(|error| error.to_string())?;
+    Ok(Healthchecks {
+        ping_file: PathBuf::from(file),
+        env: env.clone(),
+        pause: carrier::PAUSE,
+    })
+}
+
+/// One escalation bead: report the operator's answers, then deliver the
+/// proposal if its ping failed. Each step that fails is a reason, by slug.
+fn attend(
+    watch: &Watch,
+    store: &Store,
+    carrier: Option<&Healthchecks>,
+    bead: &Bead,
+) -> Vec<String> {
+    let slug = slug_of(bead);
+    let mut reasons = Vec::new();
+    let mut fail = |step: &str, why: &str| {
+        // The bead's ID is for store commands, not for what is pinged.
+        let why = why.replace(&bead.id, "the bead");
+        reasons.push(format!("{slug}: {step}: {}", first_line(&why)));
+    };
+    if let Err((step, why)) = report(watch, store, bead, &slug) {
+        fail(step, &why);
+    }
+    if let Some(carrier) = carrier
+        && bead.status != "closed"
+        && !bead.metadata.contains_key(PINGED_AT)
+    {
+        match carrier.send(&bead.description) {
+            Ok(()) => {
+                if let Err(error) =
+                    store.set_metadata(&bead.id, &[(PINGED_AT, &watch.now.to_string())])
+                {
+                    fail("recording the delivery", &error.to_string());
+                }
+            }
+            Err(error) => fail("delivering the proposal", &error.to_string()),
+        }
+    }
+    reasons
+}
+
+/// The change the bead is about: the label that is not `escalation`.
+fn slug_of(bead: &Bead) -> String {
+    bead.labels
+        .iter()
+        .find(|label| label.as_str() != "escalation")
+        .cloned()
+        .unwrap_or_else(|| "an escalation".into())
+}
+
+/// What the operator did to a proposal.
+struct Event {
+    at: Utc,
+    kind: &'static str,
+    text: String,
+}
+
+/// Mail the Mayor the operator's events on the bead newer than the last
+/// reported, once, and record the newest. An event is the operator's when
+/// its comment's author is neither `mayor` nor an order, or when the bead was
+/// closed and `closed_by` is not `mayor`. On failure the step and why.
+fn report(
+    watch: &Watch,
+    store: &Store,
+    bead: &Bead,
+    slug: &str,
+) -> Result<(), (&'static str, String)> {
+    let after = bead
+        .meta_time(REPORTED_THROUGH)
+        .or_else(|| bead.meta_time(SENT_AT))
+        .unwrap_or(Utc(0));
+    let comments = store
+        .comments(&bead.id)
+        .map_err(|error| ("reading the comments", error.to_string()))?;
+    let mut events: Vec<Event> = comments
+        .into_iter()
+        .filter(|comment| {
+            comment.author != "mayor"
+                && !comment.author.starts_with("order:")
+                && comment.created_at > after
+        })
+        .map(|comment| Event {
+            at: comment.created_at,
+            kind: "comment",
+            text: comment.text,
+        })
+        .collect();
+    if bead.status == "closed"
+        && bead.meta_text(CLOSED_BY).as_deref() != Some("mayor")
+        && let Some(closed) = bead.closed_at.filter(|closed| *closed > after)
+    {
+        events.push(Event {
+            at: closed,
+            kind: "closed",
+            text: bead
+                .close_reason
+                .clone()
+                .unwrap_or_else(|| "no reason given".into()),
+        });
+    }
+    events.sort_by_key(|event| event.at);
+    let Some(newest) = events.last().map(|event| event.at) else {
+        return Ok(());
+    };
+
+    let first = bead
+        .title
+        .strip_prefix(&format!("Proposal: {slug}: "))
+        .unwrap_or(&bead.title);
+    let subject = format!("weforge-watchdog: {slug}: the operator answered the proposal");
+    let mut body = format!("The operator answered the proposal of {slug}: {first}\n\n");
+    for event in &events {
+        body.push_str(&format!("{} {}: {}\n", event.at, event.kind, event.text));
+    }
+    body.push_str(&format!(
+        "\nTo find it: gc bd --city {} list --label escalation --label {slug}\n(add --all if it is closed)\n",
+        watch.city.display()
+    ));
+    let key = format!("weforge-watchdog:{}:report:{newest}", bead.id);
+    watch
+        .gc(
+            &[
+                "mail", "send", "mayor", "--notify", "-s", &subject, "-m", &body, "--dedup", &key,
+            ],
+            READ_BOUND,
+        )
+        .map_err(|fault| {
+            (
+                "mailing the Mayor",
+                match fault {
+                    Fault::RanOut => RAN_OUT.to_string(),
+                    Fault::Command(error) if error.status == -1 => {
+                        format!("gc mail send: {}", first_line(&error.output))
+                    }
+                    Fault::Command(error) => format!("gc mail send exited {}", error.status),
+                },
+            )
+        })?;
+    store
+        .set_metadata(&bead.id, &[(REPORTED_THROUGH, &newest.to_string())])
+        .map_err(|error| ("recording the report", error.to_string()))
 }
 
 /// Condition 2: the city's store answers within a minute.

@@ -6,3 +6,4 @@ pub mod hand;
 pub mod merged;
 pub mod move_parts;
 pub mod process;
+pub mod watchdog;

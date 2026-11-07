@@ -1,0 +1,15 @@
+# gascity-pilot: the city sets where the operator is reached in city.toml:
+# [[orders.overrides]]
+# name = "watchdog"
+# [orders.overrides.env]
+# WEFORGE_WATCHDOG_CITY_PING = "/run/secrets/pings/city-healthy"
+# WEFORGE_CHANNEL_ESCALATION_PING = "/run/secrets/pings/mayor-escalation"
+# The first names the file that holds the dead-man's check; the second, the
+# escalation check the watchdog delivers a queued proposal to.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "5m"
+timeout = "2m"
+exec = 'weforge-watchdog'

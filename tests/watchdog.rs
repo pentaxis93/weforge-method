@@ -1,0 +1,588 @@
+//! The watchdog's run: its conditions, their lines and the dead-man's ping.
+//! `gc` is the test double in answers mode, answering the live shapes of
+//! `session list`, `mail inbox`, `bd list`, `order list` and `order history`;
+//! the check is a `StubEndpoint`, and `WEFORGE_NOW` is fixed.
+
+mod support;
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+use serde_json::{Map, Value, json};
+use support::{Harness, StubEndpoint};
+
+const NOW: &str = "2026-11-07T12:00:00Z";
+const SECRET: &str = "watchdog-secret-path";
+
+struct Outcome {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+impl Outcome {
+    fn lines(&self) -> Vec<&str> {
+        self.stdout.lines().collect()
+    }
+}
+
+struct Watch {
+    h: Harness,
+    endpoint: StubEndpoint,
+    /// The city, canonical.
+    city: PathBuf,
+    /// `GC_PACK_STATE_DIR`.
+    state: PathBuf,
+    /// The dead-man's file.
+    ping: PathBuf,
+    answers: Map<String, Value>,
+}
+
+impl Watch {
+    fn new() -> Watch {
+        let h = Harness::new();
+        h.link("gc");
+        let root = h.root.path().canonicalize().unwrap();
+        let city = root.join("city");
+        let state = root.join("state");
+        fs::create_dir_all(&city).unwrap();
+        fs::create_dir_all(&state).unwrap();
+        let endpoint = StubEndpoint::new();
+        let ping = endpoint.ping_file(&root, SECRET);
+        Watch {
+            h,
+            endpoint,
+            city,
+            state,
+            ping,
+            answers: Map::new(),
+        }
+    }
+
+    /// Answer `gc --city <city> <args>` once.
+    fn gc(&mut self, args: &[&str], stdout: &str, stderr: &str, code: i64) {
+        let mut full = vec!["--city".to_string(), self.city.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        let key = serde_json::to_string(&json!(["gc", full])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": stdout, "stderr": stderr, "code": code}));
+    }
+
+    fn sessions(&mut self, mayor: Option<(&str, bool)>) {
+        let mut sessions = vec![json!({
+            "template": "weforge-method/gc.implementation-worker",
+            "alias": "worker",
+            "state": "active",
+            "closed": false,
+        })];
+        if let Some((state, closed)) = mayor {
+            sessions.push(json!({
+                "template": "mayor",
+                "alias": "mayor",
+                "state": state,
+                "closed": closed,
+            }));
+        }
+        let listing = json!({"ok": true, "schema_version": "1", "sessions": sessions});
+        self.gc(&["session", "list", "--json"], &listing.to_string(), "", 0);
+    }
+
+    /// The Mayor's unread mail, as `(from, created_at)`.
+    fn inbox(&mut self, messages: &[(&str, &str)]) {
+        let messages: Vec<Value> = messages
+            .iter()
+            .map(|(from, created_at)| {
+                json!({"from": from, "subject": "s", "created_at": created_at})
+            })
+            .collect();
+        let listing = json!({
+            "ok": true,
+            "schema_version": "1",
+            "recipient": "mayor",
+            "messages": messages,
+        });
+        self.gc(
+            &["mail", "inbox", "mayor", "--json"],
+            &listing.to_string(),
+            "",
+            0,
+        );
+    }
+
+    fn store(&mut self, stderr: &str, code: i64) {
+        self.gc(&["bd", "list", "-n", "1"], "", stderr, code);
+    }
+
+    /// The order list holds an enabled `bridge`, last run at `executed`.
+    fn bridge(&mut self, executed: Option<&str>) {
+        let orders = json!({"orders": [
+            {"name": "reaper", "enabled": true},
+            {"name": "bridge", "enabled": true},
+        ]});
+        self.gc(&["order", "list", "--json"], &orders.to_string(), "", 0);
+        let entries: Vec<Value> = executed
+            .map(|at| json!({"order": "bridge", "executed": at, "created_at": at}))
+            .into_iter()
+            .collect();
+        self.gc(
+            &["order", "history", "bridge", "--json", "--limit", "1"],
+            &json!({"ok": true, "entries": entries}).to_string(),
+            "",
+            0,
+        );
+    }
+
+    /// The order list holds `orders` and no history is asked for.
+    fn orders_without_bridge(&mut self, orders: Value) {
+        self.gc(
+            &["order", "list", "--json"],
+            &json!({"orders": orders}).to_string(),
+            "",
+            0,
+        );
+    }
+
+    /// Every condition holds.
+    fn all_hold(&mut self) {
+        self.sessions(Some(("active", false)));
+        self.inbox(&[]);
+        self.store("", 0);
+        self.bridge(Some("2026-11-07T11:55:00Z"));
+    }
+
+    fn run(&mut self) -> Outcome {
+        let fixture = self.h.root.path().join("answers.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        self.answers.clear();
+        let mut env = self.h.env();
+        env.insert("GC_CITY".into(), self.city.display().to_string());
+        env.insert("GC_PACK_STATE_DIR".into(), self.state.display().to_string());
+        env.insert(
+            "WEFORGE_WATCHDOG_CITY_PING".into(),
+            self.ping.display().to_string(),
+        );
+        env.insert("WEFORGE_NOW".into(), NOW.into());
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.insert("TMPDIR".into(), self.h.root.path().display().to_string());
+        let output = Command::new(env!("CARGO_BIN_EXE_weforge-watchdog"))
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(&env)
+            .output()
+            .unwrap();
+        Outcome {
+            code: output.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        }
+    }
+
+    /// The state file's object, empty when there is none.
+    fn state_file(&self) -> Map<String, Value> {
+        match fs::read_to_string(self.state.join("watchdog.json")) {
+            Ok(text) => serde_json::from_str(&text).unwrap(),
+            Err(_) => Map::new(),
+        }
+    }
+
+    /// `(method, path)` of each ping received.
+    fn pings(&self) -> Vec<(String, String)> {
+        self.endpoint
+            .requests()
+            .into_iter()
+            .map(|request| (request.method, request.path))
+            .collect()
+    }
+
+    fn success_path() -> String {
+        format!("/ping/{SECRET}")
+    }
+
+    fn fail_path() -> String {
+        format!("/ping/{SECRET}/fail")
+    }
+
+    /// What the program printed and pinged, to be searched for the secret.
+    fn everything(&self, outcome: &Outcome) -> String {
+        let mut text = format!("{}{}", outcome.stdout, outcome.stderr);
+        for request in self.endpoint.requests() {
+            text.push_str(&request.body);
+        }
+        text
+    }
+}
+
+fn assert_held(line: &str) {
+    assert!(
+        line.ends_with(": held") || line.contains(": held:"),
+        "not held: {line}"
+    );
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn when_every_condition_holds_it_pings_success_once() {
+    let mut watch = Watch::new();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let lines = outcome.lines();
+    // Condition 3 is added with the lifecycle.
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    lines.iter().for_each(|line| assert_held(line));
+    assert_eq!(
+        watch.pings(),
+        vec![("POST".to_string(), Watch::success_path())]
+    );
+    assert!(!watch.everything(&outcome).contains(SECRET));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
+    let mut watch = Watch::new();
+
+    watch.sessions(Some(("asleep", false)));
+    watch.inbox(&[]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let first = watch.run();
+    assert_eq!(first.code, 0, "{}", first.stderr);
+    assert!(
+        first
+            .lines()
+            .iter()
+            .any(|line| line.ends_with("held: the Mayor's session is asleep (first seen)")),
+        "{:?}",
+        first.lines()
+    );
+    assert_eq!(
+        watch.pings(),
+        vec![("POST".to_string(), Watch::success_path())]
+    );
+    assert!(watch.state_file().contains_key("mayor_down_since"));
+
+    watch.sessions(Some(("asleep", false)));
+    watch.inbox(&[]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let second = watch.run();
+    assert_eq!(second.code, 0, "{}", second.stderr);
+    assert!(
+        second.lines()[0].contains("failed: the Mayor's session is asleep"),
+        "{:?}",
+        second.lines()
+    );
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1].path, Watch::fail_path());
+    assert_eq!(
+        requests[1].body.lines().next(),
+        Some("the Mayor's session is asleep")
+    );
+
+    // An active Mayor again resets it.
+    watch.all_hold();
+    let third = watch.run();
+    assert_eq!(third.code, 0, "{}", third.stderr);
+    assert_eq!(watch.endpoint.requests()[2].path, Watch::success_path());
+    assert!(!watch.state_file().contains_key("mayor_down_since"));
+
+    // And the next time it is down is a first time.
+    watch.sessions(Some(("asleep", false)));
+    watch.inbox(&[]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.run();
+    assert_eq!(watch.endpoint.requests()[3].path, Watch::success_path());
+}
+
+#[test]
+fn a_state_file_lost_keeps_the_other_fields_it_finds() {
+    let mut watch = Watch::new();
+    fs::write(
+        watch.state.join("watchdog.json"),
+        r#"{"last_run": "2026-11-07T11:55:00Z"}"#,
+    )
+    .unwrap();
+    watch.sessions(Some(("asleep", false)));
+    watch.inbox(&[]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.run();
+    let state = watch.state_file();
+    assert_eq!(state["last_run"], "2026-11-07T11:55:00Z");
+    assert!(state.contains_key("mayor_down_since"));
+}
+
+#[test]
+fn a_mayor_that_is_not_listed_or_is_closed_is_down() {
+    for mayor in [None, Some(("closed", true))] {
+        let mut watch = Watch::new();
+        for expected in ["held", "failed"] {
+            watch.sessions(mayor);
+            watch.inbox(&[]);
+            watch.store("", 0);
+            watch.bridge(Some("2026-11-07T11:55:00Z"));
+            let outcome = watch.run();
+            let line = outcome.lines()[0].to_string();
+            assert!(line.contains(&format!(": {expected}")), "{line}");
+            let reason = match mayor {
+                None => "the Mayor's session is not listed",
+                Some(_) => "the Mayor's session is closed",
+            };
+            assert!(line.contains(reason), "{line}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_message_unread_past_sixty_minutes_fails_the_mayor_condition() {
+    let cases = [
+        ("2026-11-07T10:59:00Z", "human", true),
+        ("2026-11-07T11:01:00Z", "human", false),
+        ("2026-11-07T02:00:00Z", "mayor", false),
+    ];
+    for (created_at, from, fails) in cases {
+        let mut watch = Watch::new();
+        watch.sessions(Some(("active", false)));
+        watch.inbox(&[(from, created_at)]);
+        watch.store("", 0);
+        watch.bridge(Some("2026-11-07T11:55:00Z"));
+        let outcome = watch.run();
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        let line = outcome.lines()[0];
+        if fails {
+            assert!(
+                line.contains("failed: 1 message to the Mayor unread past 60 minutes"),
+                "{line}"
+            );
+            assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
+        } else {
+            assert_held(line);
+            assert_eq!(watch.pings(), vec![("POST".into(), Watch::success_path())]);
+        }
+    }
+}
+
+#[test]
+fn messages_unread_are_counted() {
+    let mut watch = Watch::new();
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[
+        ("human", "2026-11-07T01:00:00Z"),
+        ("mayor", "2026-11-07T01:00:00Z"),
+        ("weforge-method/hand", "2026-11-07T09:00:00Z"),
+        ("human", "2026-11-07T11:30:00Z"),
+    ]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let outcome = watch.run();
+    assert!(
+        outcome.lines()[0].contains("failed: 2 messages to the Mayor unread past 60 minutes"),
+        "{:?}",
+        outcome.lines()
+    );
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_command_that_fails_fails_the_condition_and_names_the_command() {
+    let mut watch = Watch::new();
+    watch.sessions(Some(("active", false)));
+    watch.gc(
+        &["mail", "inbox", "mayor", "--json"],
+        "",
+        "the mail store is locked\nsecond line",
+        1,
+    );
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let line = outcome.lines()[0];
+    assert!(line.contains("failed: "), "{line}");
+    assert!(line.contains("gc mail inbox mayor --json"), "{line}");
+    assert!(line.contains("the mail store is locked"), "{line}");
+    assert!(!line.contains("second line"), "{line}");
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_store_that_fails_fails_condition_two_with_its_line() {
+    let mut watch = Watch::new();
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable\nmore", 1);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let lines = outcome.lines();
+    assert_held(lines[0]);
+    assert!(
+        lines[1].ends_with("failed: dolt server unreachable"),
+        "{lines:?}"
+    );
+    assert_eq!(watch.pings(), vec![("POST".into(), Watch::fail_path())]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn the_bridge_last_run_past_thirty_minutes_fails_condition_four() {
+    for (executed, held) in [
+        ("2026-11-07T11:29:00Z", false),
+        ("2026-11-07T11:30:00Z", true),
+    ] {
+        let mut watch = Watch::new();
+        watch.sessions(Some(("active", false)));
+        watch.inbox(&[]);
+        watch.store("", 0);
+        watch.bridge(Some(executed));
+        let outcome = watch.run();
+        let line = outcome.lines()[2];
+        if held {
+            assert_held(line);
+        } else {
+            assert!(
+                line.ends_with("failed: the bridge last ran 31 minutes ago"),
+                "{line}"
+            );
+            let requests = watch.endpoint.requests();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0].path, Watch::fail_path());
+            assert_eq!(
+                requests[0].body.trim(),
+                "the bridge last ran 31 minutes ago"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_bridge_with_no_run_recorded_fails() {
+    let mut watch = Watch::new();
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("", 0);
+    watch.bridge(None);
+    let outcome = watch.run();
+    assert!(
+        outcome.lines()[2].ends_with("failed: no bridge run is recorded"),
+        "{:?}",
+        outcome.lines()
+    );
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_bridge_not_listed_or_not_enabled_holds() {
+    let orders = [
+        json!([{"name": "reaper", "enabled": true}]),
+        json!([{"name": "bridge", "enabled": false}]),
+    ];
+    for orders in orders {
+        let mut watch = Watch::new();
+        watch.sessions(Some(("active", false)));
+        watch.inbox(&[]);
+        watch.store("", 0);
+        watch.orders_without_bridge(orders);
+        let outcome = watch.run();
+        assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+        assert_held(outcome.lines()[2]);
+        assert_eq!(watch.pings(), vec![("POST".into(), Watch::success_path())]);
+        // No history was asked for.
+        assert!(
+            !watch
+                .h
+                .calls()
+                .iter()
+                .any(|call| call["argv"].to_string().contains("history"))
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn two_failures_give_one_fail_ping_with_both_lines_the_first_first() {
+    let mut watch = Watch::new();
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable", 1);
+    watch.bridge(Some("2026-11-07T11:29:00Z"));
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, Watch::fail_path());
+    assert_eq!(
+        requests[0].body.lines().collect::<Vec<_>>(),
+        vec![
+            "dolt server unreachable",
+            "the bridge last ran 31 minutes ago"
+        ]
+    );
+    assert!(!watch.everything(&outcome).contains(SECRET));
+}
+
+#[test]
+fn a_missing_dead_mans_file_exits_one_and_pings_nothing() {
+    let mut watch = Watch::new();
+    fs::remove_file(&watch.ping).unwrap();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome.stderr.contains(&watch.ping.display().to_string()),
+        "{}",
+        outcome.stderr
+    );
+    assert!(watch.endpoint.requests().is_empty());
+    assert!(!watch.everything(&outcome).contains(SECRET));
+}
+
+#[test]
+fn an_empty_dead_mans_file_exits_one() {
+    let mut watch = Watch::new();
+    fs::write(&watch.ping, "\n").unwrap();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome.stderr.contains(&watch.ping.display().to_string()),
+        "{}",
+        outcome.stderr
+    );
+    assert!(watch.endpoint.requests().is_empty());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_endpoint_answering_500_exits_one() {
+    let mut watch = Watch::new();
+    watch.endpoint.answer_always(500);
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 1);
+    assert!(!outcome.stderr.is_empty());
+    assert!(!watch.everything(&outcome).contains(SECRET));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_failure_ping_that_is_taken_exits_zero() {
+    let mut watch = Watch::new();
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable", 1);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+}

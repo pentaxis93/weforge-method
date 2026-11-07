@@ -97,3 +97,18 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
         .collect();
     assert_eq!(pushed.len(), 3, "{pushed:?}");
 }
+
+#[test]
+fn the_order_runs_the_watchdog_on_a_cooldown() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/watchdog.toml");
+    assert!(path.is_file(), "watchdog order is missing");
+    let data: Table = fs::read_to_string(&path).unwrap().parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order.len(), 6, "{order:?}");
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
+    assert_eq!(order["interval"].as_str(), Some("5m"));
+    assert_eq!(order["timeout"].as_str(), Some("2m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-watchdog"));
+}

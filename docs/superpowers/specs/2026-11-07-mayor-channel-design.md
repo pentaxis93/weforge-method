@@ -1,8 +1,9 @@
 # The Mayor's channel
 
-Date: 2026-11-07. Status: draft, for the operator's outside review. Home:
-weforge-method, the WeForge pack. Slug: `mayor-channel`. Change 3 of the
-city upgrade, the arc `gascity-adoption`, whose record is weforge's
+Date: 2026-11-07. Status: approved by the operator on 2026-11-07, after an
+outside review and one round of changes. Home: weforge-method, the WeForge
+pack. Slug: `mayor-channel`. Change 3 of the city upgrade, the arc
+`gascity-adoption`, whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`.
 
 ## Intent

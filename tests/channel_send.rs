@@ -187,6 +187,7 @@ impl FakeCurl {
   printf '%s\n' --
 } >> "$STUB_LOG"
 echo "curl: (22) The requested URL returned error: 500 for $STUB_SECRET_URL" >&2
+[ -n "$STUB_CURL_KILL" ] && kill -9 $$
 exit "${STUB_CURL_EXIT:-0}"
 "#,
         );
@@ -405,6 +406,21 @@ fn a_curl_that_cannot_run_is_an_error_without_the_url() {
     let error = carrier.clear().unwrap_err();
     assert_eq!(error.status, -1);
     assert!(!error.to_string().contains(SECRET), "{error}");
+}
+
+#[test]
+fn a_curl_killed_by_a_signal_is_an_error_without_its_words() {
+    let curl = FakeCurl::new();
+    let mut carrier = curl.carrier(0);
+    carrier.env.insert(os("STUB_CURL_KILL"), os("1"));
+    let error = carrier.clear().unwrap_err();
+    assert_eq!(error.status, -1);
+    let text = error.to_string();
+    assert!(text.contains("killed by a signal"), "{text}");
+    assert!(
+        !text.contains(SECRET) && !text.contains("hc.invalid"),
+        "{text}"
+    );
 }
 
 // The carrier against a stub endpoint, with the real `curl`.

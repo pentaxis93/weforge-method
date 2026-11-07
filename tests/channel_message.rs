@@ -460,6 +460,13 @@ fn every_heading_is_present_and_the_first_option_is_marked_proposed() {
 }
 
 #[test]
+fn the_answer_command_passes_the_text_after_two_dashes_so_that_minus_one_is_not_a_flag() {
+    let proposal = Proposal::from_tool(&tool_input()).unwrap();
+    let text = render(&proposal, &rendering(Some(deadline()), 1));
+    assert!(text.contains("comment <id> -- \"<+1, -1 and why"), "{text}");
+}
+
+#[test]
 fn the_deadline_section_says_when_for_how_long_and_that_silence_is_consent() {
     let proposal = Proposal::from_tool(&tool_input()).unwrap();
     let text = render(&proposal, &rendering(Some(deadline()), 1));

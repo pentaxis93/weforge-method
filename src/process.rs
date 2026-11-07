@@ -89,7 +89,9 @@ const GRACE: Duration = Duration::from_secs(1);
 /// [`run`], within `timeout`, with `stdin` (none: an empty, closed input)
 /// written to the program's standard input. The program runs in a process
 /// group of its own, and at the timeout the whole group is killed; the result
-/// is then an error with status -1 and the output `timed out after <n>s`.
+/// is then an error with status -1 and the output `timed out after <n>s`. A
+/// program killed by a signal is an error with status -1 and the output
+/// `killed by a signal`, without what it wrote.
 pub fn run_bounded(
     program: &OsStr,
     args: &[OsString],
@@ -159,8 +161,12 @@ pub fn run_bounded(
         }
     };
 
+    let Some(code) = status.code() else {
+        // Its output is the program's own words, which the caller may not want.
+        return Err(failed("killed by a signal".into()));
+    };
     let output = Output {
-        status: status.code().unwrap_or(-1),
+        status: code,
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     };

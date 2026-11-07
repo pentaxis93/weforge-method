@@ -581,7 +581,7 @@ fn answer_section(proposal: &Proposal, rendering: &Rendering<'_>) -> String {
         ),
         "then answer it with".to_string(),
         format!(
-            "  gc bd --city {city} comment <id> \"<+1, -1 and why, another option, or more time>\""
+            "  gc bd --city {city} comment <id> -- \"<+1, -1 and why, another option, or more time>\""
         ),
         "or close it with the answer as its reason.".to_string(),
     ]

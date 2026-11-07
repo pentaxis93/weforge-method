@@ -73,3 +73,32 @@ pub fn run(
         })
     }
 }
+
+/// Run `program` in `cwd` with exactly `env` and the terminal of this process,
+/// nothing captured, and return its exit status. For a program that takes the
+/// terminal over, such as a tmux client. A program that cannot be started, or
+/// is killed by a signal, is an error with status -1.
+pub fn run_attached(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+) -> Result<i32, CommandError> {
+    let name = program.to_string_lossy().into_owned();
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .status()
+        .map_err(|error| CommandError {
+            program: name.clone(),
+            status: -1,
+            output: error.to_string(),
+        })?;
+    status.code().ok_or(CommandError {
+        program: name,
+        status: -1,
+        output: "killed by a signal".into(),
+    })
+}

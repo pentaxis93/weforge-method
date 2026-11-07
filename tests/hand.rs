@@ -72,5 +72,9 @@ fn the_prompt_keeps_to_what_a_hand_may_do() {
     let ids = Regex::new(r"\b(?:wf|wc|wm|wi)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));
     assert!(text.lines().count() < 60, "the prompt is over sixty lines");
-    assert_eq!(text.matches("Mayor").count(), 1, "Mayor belongs in the mail sentence only");
+    assert_eq!(
+        text.matches("Mayor").count(),
+        1,
+        "Mayor belongs in the mail sentence only"
+    );
 }

@@ -1,0 +1,566 @@
+//! `gc weforge-method hand` makes a change's worktree and starts the hand
+//! session in it. Each scenario runs through the launcher
+//! `commands/hand/run.sh`, which finds the program by name, with the test
+//! double standing in for `gc` and `weforge-forge` (answers mode) and real
+//! `git` on a temporary repository.
+
+mod support;
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+
+const SLUG: &str = "x";
+const OUTER_TMUX: &str = "/tmp/tmux-1000/default,1234,0";
+
+/// Real git in `dir`, with an identity so that commits work anywhere.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(["-c", "user.name=Hand Test", "-c", "user.email=hand@test"])
+        .args(args)
+        .current_dir(dir)
+        .env_remove("GIT_DIR")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+struct Fixture {
+    h: Harness,
+    /// The rig's repository, one commit on `main`, `worktrees` a link.
+    repo: PathBuf,
+    /// The city, whose `.gc/worktrees` is a link.
+    city: PathBuf,
+    head: String,
+    answers: Map<String, Value>,
+}
+
+impl Fixture {
+    fn new() -> Fixture {
+        let h = Harness::new();
+        h.link("gc");
+        h.link("weforge-forge");
+        let root = h.root.path().canonicalize().unwrap();
+        let repo = root.join("repo");
+        fs::create_dir(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "First"]);
+        let head = git(&repo, &["rev-parse", "HEAD"]);
+        let store = root.join("store");
+        fs::create_dir_all(store.join("repo")).unwrap();
+        fs::create_dir_all(store.join("city")).unwrap();
+        symlink(store.join("repo"), repo.join("worktrees")).unwrap();
+        let city = root.join("city");
+        fs::create_dir_all(city.join(".gc")).unwrap();
+        symlink(store.join("city"), city.join(".gc/worktrees")).unwrap();
+        Fixture {
+            h,
+            repo,
+            city,
+            head,
+            answers: Map::new(),
+        }
+    }
+
+    fn expect(&mut self, tool: &str, args: &[String], stdout: &str, code: i64) {
+        let key = serde_json::to_string(&json!([tool, args])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": stdout, "code": code}));
+    }
+
+    fn gc(&mut self, args: &[&str], stdout: &str, code: i64) {
+        let mut full = vec!["--city".to_string(), self.city.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        self.expect("gc", &full, stdout, code);
+    }
+
+    fn rigs(&mut self) {
+        let rigs = json!({"rigs": [
+            {"name": "hq", "path": self.city.display().to_string(), "hq": true},
+            {"name": "rig", "path": self.repo.display().to_string(), "hq": false},
+        ]});
+        self.gc(&["rig", "list", "--json"], &rigs.to_string(), 0);
+    }
+
+    fn sessions(&mut self, sessions: Value) {
+        let listing = json!({
+            "ok": true,
+            "schema_version": "1",
+            "sessions": sessions,
+            "summary": {},
+            "filters": {},
+        });
+        self.gc(
+            &["session", "list", "--json", "--state", "all"],
+            &listing.to_string(),
+            0,
+        );
+    }
+
+    fn session_new(&mut self, target: &str, no_attach: bool) {
+        let mut args = vec!["session", "new", target, "--alias", SLUG, "--title", SLUG];
+        if no_attach {
+            args.push("--no-attach");
+        }
+        self.gc(&args, "", 0);
+    }
+
+    fn forge(&mut self, stdout: &str, code: i64) {
+        let args = [
+            "--repo".to_string(),
+            self.repo.display().to_string(),
+            "default-branch".to_string(),
+        ];
+        self.expect("weforge-forge", &args, stdout, code);
+    }
+
+    fn forge_head(&mut self) {
+        let answer = json!({"branch": "main", "head": self.head}).to_string();
+        self.forge(&answer, 0);
+    }
+
+    fn session(&self, alias: &str, id: &str, closed: bool) -> Value {
+        json!({
+            "id": id,
+            "alias": alias,
+            "template": "weforge-method.hand",
+            "state": if closed { "closed" } else { "active" },
+            "closed": closed,
+            "work_dir": "/elsewhere",
+            "title": SLUG,
+            "session_name": "s-hand",
+        })
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let fixture = self.h.root.path().join("fixture.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        let mut env = self.h.env();
+        let built = Path::new(env!("CARGO_BIN_EXE_weforge-hand"))
+            .parent()
+            .unwrap();
+        // The double's links come first; the built directory holds the real
+        // `weforge-forge` and must not shadow them.
+        let bin = self.h.bin.display().to_string();
+        let rest = std::env::var("PATH").unwrap_or_default();
+        env.insert("PATH".into(), format!("{bin}:{}:{rest}", built.display()));
+        env.insert("GC_CITY".into(), self.city.display().to_string());
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.insert("TMUX".into(), OUTER_TMUX.into());
+        Command::new("sh")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/hand/run.sh"))
+            .args(args)
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
+    }
+
+    /// The tool and arguments of every call the double logged, in order.
+    fn calls(&self) -> Vec<(String, Vec<String>)> {
+        self.h
+            .calls()
+            .iter()
+            .map(|call| {
+                let argv = call["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap().to_string())
+                    .collect();
+                (call["tool"].as_str().unwrap().to_string(), argv)
+            })
+            .collect()
+    }
+
+    fn worktree(&self, directory: &Path) -> PathBuf {
+        directory.join(format!("weforge-method.{SLUG}"))
+    }
+
+    fn rig_worktree(&self) -> PathBuf {
+        self.worktree(&self.repo.join("worktrees"))
+    }
+
+    fn worktrees(&self) -> usize {
+        git(&self.repo, &["worktree", "list", "--porcelain"])
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .count()
+    }
+
+    fn branches(&self) -> Vec<String> {
+        git(&self.repo, &["branch", "--format=%(refname:short)"])
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+}
+
+fn stdout(output: &Output) -> Vec<String> {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn call(tool: &str, args: &[&str]) -> (String, Vec<String>) {
+    (
+        tool.to_string(),
+        args.iter().map(|arg| arg.to_string()).collect(),
+    )
+}
+
+#[test]
+fn a_rig_with_no_branch_and_no_session_gets_a_worktree_from_the_forges_head() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.forge_head();
+    f.sessions(json!([]));
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let worktree = f.rig_worktree();
+    assert_eq!(
+        stdout(&output),
+        [
+            format!("worktree: {} made", worktree.display()),
+            format!("branch: {SLUG} made"),
+            "session: rig/weforge-method.x started".to_string(),
+            "mail: rig/weforge-method.x".to_string(),
+        ]
+    );
+    assert_eq!(git(&worktree, &["rev-parse", "--abbrev-ref", "HEAD"]), SLUG);
+    assert_eq!(git(&f.repo, &["rev-parse", "refs/heads/x"]), f.head);
+    let city = f.city.display().to_string();
+    let repo = f.repo.display().to_string();
+    assert_eq!(
+        f.calls(),
+        [
+            call("gc", &["--city", &city, "rig", "list", "--json"]),
+            call("weforge-forge", &["--repo", &repo, "default-branch"]),
+            call(
+                "gc",
+                &[
+                    "--city", &city, "session", "list", "--json", "--state", "all"
+                ]
+            ),
+            call(
+                "gc",
+                &[
+                    "--city",
+                    &city,
+                    "session",
+                    "new",
+                    "rig/weforge-method.hand",
+                    "--alias",
+                    SLUG,
+                    "--title",
+                    SLUG,
+                    "--no-attach"
+                ]
+            ),
+        ]
+    );
+    // The launcher's environment held an outer TMUX; the child must not.
+    let logged = f.h.calls();
+    assert!(logged[3]["tmux"].is_null(), "{}", logged[3]);
+}
+
+#[test]
+fn an_existing_branch_is_checked_out_and_the_forge_is_not_asked() {
+    let mut f = Fixture::new();
+    git(&f.repo, &["branch", SLUG]);
+    f.rigs();
+    f.sessions(json!([]));
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output)[..2],
+        [
+            format!("worktree: {} made", f.rig_worktree().display()),
+            format!("branch: {SLUG} existing"),
+        ]
+    );
+    assert_eq!(
+        git(&f.rig_worktree(), &["rev-parse", "--abbrev-ref", "HEAD"]),
+        SLUG
+    );
+    assert!(f.calls().iter().all(|(tool, _)| tool != "weforge-forge"));
+}
+
+#[test]
+fn an_existing_worktree_is_reused() {
+    let mut f = Fixture::new();
+    let worktree = f.rig_worktree();
+    git(
+        &f.repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            SLUG,
+            &worktree.display().to_string(),
+        ],
+    );
+    f.rigs();
+    f.sessions(json!([]));
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output)[..2],
+        [
+            format!("worktree: {} reused", worktree.display()),
+            format!("branch: {SLUG} existing"),
+        ]
+    );
+    assert_eq!(f.worktrees(), 2);
+    assert!(f.calls().iter().all(|(tool, _)| tool != "weforge-forge"));
+}
+
+#[test]
+fn a_directory_at_the_path_that_is_not_a_worktree_is_refused() {
+    let mut f = Fixture::new();
+    fs::create_dir(f.rig_worktree()).unwrap();
+    f.rigs();
+
+    let output = f.run(&["rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains(&f.rig_worktree().display().to_string()));
+    // Only the rig's repository was looked up; no session was touched.
+    assert_eq!(f.calls().len(), 1);
+    assert_eq!(f.calls()[0].1[2..], ["rig", "list", "--json"]);
+    assert_eq!(f.worktrees(), 1);
+
+    // The city form needs no lookup at all.
+    let f = Fixture::new();
+    fs::create_dir(f.worktree(&f.city.join(".gc/worktrees"))).unwrap();
+    let repo = f.repo.display().to_string();
+    let output = f.run(&["city", SLUG, "--repo", &repo]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(f.calls().is_empty());
+}
+
+#[test]
+fn an_open_session_with_the_alias_is_attached_not_created() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.forge_head();
+    let sessions = json!([
+        f.session("rig/weforge-method.y", "wf-wisp-other", false),
+        f.session("rig/weforge-method.x", "wf-wisp-gone", true),
+        f.session("rig/weforge-method.x", "wf-wisp-open", false),
+    ]);
+    f.sessions(sessions);
+    f.gc(&["session", "attach", "rig/weforge-method.x"], "", 0);
+
+    let output = f.run(&["rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output)[2..],
+        [
+            "session: rig/weforge-method.x attached".to_string(),
+            "mail: rig/weforge-method.x".to_string(),
+        ]
+    );
+    let calls = f.calls();
+    let last = calls.last().unwrap();
+    assert_eq!(last.1[2..], ["session", "attach", "rig/weforge-method.x"]);
+    assert!(
+        calls
+            .iter()
+            .all(|(_, args)| !args.contains(&"new".to_string()))
+    );
+    let logged = f.h.calls();
+    assert!(logged.last().unwrap()["tmux"].is_null());
+}
+
+#[test]
+fn an_open_session_with_no_attach_prints_its_id() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.forge_head();
+    let sessions = json!([f.session("rig/weforge-method.x", "wf-wisp-open", false)]);
+    f.sessions(sessions);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output)[2..],
+        [
+            "session: rig/weforge-method.x existing wf-wisp-open".to_string(),
+            "mail: rig/weforge-method.x".to_string(),
+        ]
+    );
+    assert!(
+        f.calls()
+            .iter()
+            .all(|(_, args)| !args.contains(&"attach".to_string()))
+    );
+}
+
+#[test]
+fn what_the_command_cannot_start_from_is_refused_before_anything_is_made() {
+    let repo = |f: &Fixture| f.repo.display().to_string();
+    // Refusals decided from the arguments alone call nothing.
+    for (case, args) in [
+        ("city without --repo", vec!["city", SLUG]),
+        ("a rig with --repo", vec!["rig", SLUG, "--repo", "REPO"]),
+        ("a slug with a slash", vec!["rig", "a/b"]),
+        ("a slug that is not a branch name", vec!["rig", "..x"]),
+    ] {
+        let mut f = Fixture::new();
+        f.rigs();
+        let repo = repo(&f);
+        let args: Vec<&str> = args
+            .iter()
+            .map(|arg| if *arg == "REPO" { repo.as_str() } else { arg })
+            .collect();
+        let output = f.run(&args);
+        assert_eq!(output.status.code(), Some(2), "{case}: {}", stderr(&output));
+        assert!(f.calls().is_empty(), "{case}: {:?}", f.calls());
+        assert_eq!((f.worktrees(), f.branches()), (1, vec!["main".to_string()]));
+    }
+    // An unknown rig is known only from the city's list of rigs.
+    let mut f = Fixture::new();
+    f.rigs();
+    let output = f.run(&["nowhere", SLUG]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("nowhere"));
+    assert_eq!(f.calls().len(), 1);
+    assert_eq!((f.worktrees(), f.branches()), (1, vec!["main".to_string()]));
+    // The city's own entry is not a rig to start a hand in.
+    let mut f = Fixture::new();
+    f.rigs();
+    let output = f.run(&["hq", SLUG]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(f.calls().len(), 1);
+}
+
+#[test]
+fn a_city_without_a_name_is_refused() {
+    let f = Fixture::new();
+    let repo = f.repo.display().to_string();
+    let output = Command::new("sh")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/hand/run.sh"))
+        .args(["city", SLUG, "--repo", &repo])
+        .current_dir(f.h.root.path())
+        .env_clear()
+        .envs(f.h.env())
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                Path::new(env!("CARGO_BIN_EXE_weforge-hand"))
+                    .parent()
+                    .unwrap()
+                    .display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(f.calls().is_empty());
+}
+
+#[test]
+fn the_city_form_puts_the_worktree_under_the_citys_worktrees() {
+    let mut f = Fixture::new();
+    f.forge_head();
+    f.sessions(json!([]));
+    f.session_new("weforge-method.hand", true);
+    let repo = f.repo.display().to_string();
+
+    let output = f.run(&["city", SLUG, "--repo", &repo, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let worktree = f.worktree(&f.city.join(".gc/worktrees"));
+    assert_eq!(
+        stdout(&output),
+        [
+            format!("worktree: {} made", worktree.display()),
+            format!("branch: {SLUG} made"),
+            "session: weforge-method.x started".to_string(),
+            "mail: weforge-method.x".to_string(),
+        ]
+    );
+    assert_eq!(git(&worktree, &["rev-parse", "--abbrev-ref", "HEAD"]), SLUG);
+    let calls = f.calls();
+    assert!(
+        calls
+            .iter()
+            .all(|(_, args)| !args.contains(&"rig".to_string()))
+    );
+    assert_eq!(
+        calls.last().unwrap().1[2..],
+        [
+            "session",
+            "new",
+            "weforge-method.hand",
+            "--alias",
+            SLUG,
+            "--title",
+            SLUG,
+            "--no-attach"
+        ]
+    );
+}
+
+#[test]
+fn a_forge_failure_exits_one_and_makes_no_worktree() {
+    for (case, stdout_text, code) in [
+        ("the forge fails", r#"{"error": "no rad"}"#, 1),
+        (
+            "the head is not a full sha",
+            r#"{"branch": "main", "head": "abc123"}"#,
+            0,
+        ),
+    ] {
+        let mut f = Fixture::new();
+        f.rigs();
+        f.forge(stdout_text, code);
+
+        let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+        assert_eq!(output.status.code(), Some(1), "{case}: {}", stderr(&output));
+        assert!(!stderr(&output).is_empty(), "{case}");
+        assert!(!f.rig_worktree().exists(), "{case}");
+        assert_eq!((f.worktrees(), f.branches()), (1, vec!["main".to_string()]));
+        assert!(
+            f.calls()
+                .iter()
+                .all(|(_, args)| !args.contains(&"session".to_string()))
+        );
+    }
+}

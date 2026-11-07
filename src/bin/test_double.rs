@@ -89,6 +89,7 @@ fn answers(tool: &str, args: &[String]) {
             "cwd": cwd().display().to_string(),
             "home": var("HOME"),
             "rad_home": var("RAD_HOME"),
+            "tmux": var("TMUX"),
         }),
     );
     let key = serde_json::to_string(&(tool, args)).expect("a key");

@@ -23,6 +23,10 @@ name = "weforge-move-parts"
 path = "src/bin/move_parts.rs"
 
 [[bin]]
+name = "weforge-hand"
+path = "src/bin/hand.rs"
+
+[[bin]]
 name = "weforge-merged-check"
 path = "src/bin/merged_check.rs"
 

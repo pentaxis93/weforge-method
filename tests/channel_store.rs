@@ -376,6 +376,40 @@ fn words(parts: &[&str]) -> Vec<String> {
 }
 
 #[test]
+fn a_store_whose_time_is_spent_runs_no_bd() {
+    let stub = Stub::new(&json!([]));
+    // Less than the floor is left, or none at all.
+    for deadline in [Instant::now(), Instant::now() + Duration::from_secs(2)] {
+        let store = stub.store().within(deadline, Duration::from_secs(5));
+        assert_eq!(store.open_escalations().unwrap_err(), StoreError::OutOfTime);
+        assert_eq!(
+            store.comments("wf-1").unwrap_err().to_string(),
+            "the run's time ran out"
+        );
+        assert_eq!(
+            store.set_metadata("wf-1", &[("k", "v")]).unwrap_err(),
+            StoreError::OutOfTime
+        );
+        assert_eq!(
+            store.closed_escalations_since(Utc(0)).unwrap_err(),
+            StoreError::OutOfTime
+        );
+    }
+    assert!(stub.calls().is_empty());
+}
+
+#[test]
+fn a_store_with_time_left_runs_bd() {
+    let stub = Stub::new(&json!([]));
+    let store = stub.store().within(
+        Instant::now() + Duration::from_secs(60),
+        Duration::from_secs(5),
+    );
+    assert_eq!(store.open_escalations().unwrap(), Vec::<Bead>::new());
+    assert_eq!(stub.calls().len(), 1);
+}
+
+#[test]
 fn find_open_lists_by_label_and_status_and_matches_the_title() {
     let stub = Stub::new(&json!([
         {"id": "wf-1", "title": "Proposal: s: other", "status": "open", "labels": ["escalation", "s"]},

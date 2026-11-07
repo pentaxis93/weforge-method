@@ -83,6 +83,36 @@ fn answers_mode_prints_stderr_and_returns_the_recorded_code() {
     );
 }
 
+#[test]
+fn answers_mode_sleeps_before_an_answer_that_carries_sleep_secs() {
+    let h = Harness::new();
+    h.link("bd");
+    let fixture = h.root.path().join("fixture.json");
+    let key = serde_json::to_string(&json!(["bd", ["list"]])).unwrap();
+    fs::write(
+        &fixture,
+        json!({ key: [
+            {"stdout": "slow\n", "code": 0, "sleep_secs": 1},
+            {"stdout": "quick\n", "code": 0},
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    let mut env = h.env();
+    env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+    env.insert("STUB_LOG".into(), h.log.display().to_string());
+
+    let started = std::time::Instant::now();
+    let slow = call(&h, "bd", &["list"], h.root.path(), &env);
+    assert_eq!(slow.stdout, "slow\n");
+    assert!(started.elapsed() >= std::time::Duration::from_secs(1));
+
+    let started = std::time::Instant::now();
+    let quick = call(&h, "bd", &["list"], h.root.path(), &env);
+    assert_eq!(quick.stdout, "quick\n");
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+}
+
 struct Bridge {
     h: Harness,
     city: std::path::PathBuf,

@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use super::RAN_OUT;
 use crate::process::run_bounded;
 
 /// How long one `curl` may take, retries included.
@@ -157,6 +158,9 @@ pub struct Healthchecks {
     pub env: HashMap<OsString, OsString>,
     /// Between the success ping and the `/fail` ping of a `send`.
     pub pause: Duration,
+    /// When the caller's time ends, and the least a ping needs before then;
+    /// none for a caller with no limit but the ping's own.
+    pub deadline: Option<(Instant, Duration)>,
 }
 
 impl Healthchecks {
@@ -170,7 +174,20 @@ impl Healthchecks {
         self.ping(Ping::Fail, body)
     }
 
+    /// What a ping may take: its own bound, or what is left of the caller's
+    /// time. None when too little is left to start one.
+    fn bound(&self) -> Option<Duration> {
+        let Some((deadline, floor)) = self.deadline else {
+            return Some(PING_TIMEOUT);
+        };
+        let left = deadline.saturating_duration_since(Instant::now());
+        (left >= floor).then(|| PING_TIMEOUT.min(left))
+    }
+
     fn ping(&self, ping: Ping, body: &str) -> Result<(), CarrierError> {
+        let bound = self
+            .bound()
+            .ok_or_else(|| CarrierError::new(ping, -1, RAN_OUT))?;
         let url = read_ping_file(&self.ping_file)
             .map_err(|error| CarrierError::new(ping, -1, error.to_string()))?;
         let target = match ping {
@@ -210,7 +227,7 @@ impl Healthchecks {
             &self.env,
             &[],
             Some(config.as_bytes()),
-            PING_TIMEOUT,
+            bound,
         )
         .map(|_| ())
         .map_err(|error| {
@@ -233,6 +250,13 @@ impl Carrier for Healthchecks {
     /// Success, the pause, then `/fail` with the message: every proposal is a
     /// DOWN transition, whatever the check's state was.
     fn send(&self, message: &str) -> Result<(), CarrierError> {
+        // Room for both pings and the pause, or none is sent: the check must
+        // not be left up with no proposal on it.
+        if let Some((deadline, floor)) = self.deadline
+            && deadline.saturating_duration_since(Instant::now()) < floor * 2 + self.pause
+        {
+            return Err(CarrierError::new(Ping::Success, -1, RAN_OUT));
+        }
         self.up()?;
         thread::sleep(self.pause);
         self.down(message)

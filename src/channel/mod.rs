@@ -20,6 +20,10 @@ use store::{Bead, Store, StoreError};
 /// The variable that names the file holding the escalation check's ping URL.
 pub const PING_VARIABLE: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
 
+/// What a store or carrier call says when its caller's time was spent before
+/// it could start.
+pub const RAN_OUT: &str = "the run's time ran out";
+
 pub const PROPOSAL: &str = "weforge.escalation.proposal";
 pub const SENT_AT: &str = "weforge.escalation.sent_at";
 pub const WAITS: &str = "weforge.escalation.waits";
@@ -119,6 +123,7 @@ pub fn send(proposal: &Proposal, context: &Context) -> Result<Receipt, SendError
         ping_file: context.ping_file.clone(),
         env: context.env.clone(),
         pause: carrier::PAUSE,
+        deadline: None,
     };
     send_with(proposal, context, &carrier)
 }

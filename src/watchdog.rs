@@ -33,6 +33,12 @@ pub const PING_VARIABLE: &str = "WEFORGE_WATCHDOG_CITY_PING";
 
 /// What the run may take, within the order's two-minute timeout.
 const BUDGET: Duration = Duration::from_secs(100);
+/// What the conditions leave of the budget for the dead-man's ping: one full
+/// `curl` attempt (`--max-time 30`).
+const PING_RESERVE: Duration = Duration::from_secs(30);
+/// The least a store, `gc` or carrier call is started with: one that would be
+/// killed a moment after it started is not run.
+const CALL_FLOOR: Duration = Duration::from_secs(5);
 /// How long one `gc` command that reads a session, mail or an order may take.
 const READ_BOUND: Duration = Duration::from_secs(20);
 /// How long the store may take to answer.
@@ -95,10 +101,15 @@ struct Watch<'a> {
 }
 
 impl Watch<'_> {
+    /// What is left of the time the conditions may take.
+    fn left(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
+    }
+
     /// `gc --city <city> <args>`, within `bound` and what is left of the run.
     fn gc(&self, args: &[&str], bound: Duration) -> Result<Output, Fault> {
-        let left = self.deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
+        let left = self.left();
+        if left < CALL_FLOOR {
             return Err(Fault::RanOut);
         }
         let mut full: Vec<OsString> = vec!["--city".into(), self.city.as_os_str().to_owned()];
@@ -145,8 +156,10 @@ fn first_line(text: &str) -> &str {
 
 /// What the watchdog keeps between runs: an object in `watchdog.json` in the
 /// pack's state directory. The directory's name changes at a pin move, so
-/// whatever is lost with it is lost harmlessly; fields this run does not know
-/// are kept.
+/// whatever is lost with it is lost once, harmlessly; fields this run does not
+/// know are kept. Where the state cannot be kept (no state directory, or a
+/// file that cannot be written) a run cannot wait for a second sighting, and
+/// [`run`] does not ask it to.
 struct State {
     path: Option<PathBuf>,
     fields: Map<String, Value>,
@@ -178,8 +191,14 @@ impl State {
             .and_then(|text| Utc::parse(text).ok())
     }
 
-    fn save(&self) {
-        let Some(path) = &self.path else { return };
+    /// Write the state; on failure, why, and the failure is printed to
+    /// standard error.
+    fn save(&self) -> Result<(), String> {
+        let Some(path) = &self.path else {
+            let why = "GC_PACK_STATE_DIR is not set".to_string();
+            eprintln!("the watchdog keeps no state: {why}");
+            return Err(why);
+        };
         let write = || -> std::io::Result<()> {
             if let Some(dir) = path.parent() {
                 fs::create_dir_all(dir)?;
@@ -188,9 +207,11 @@ impl State {
             fs::write(&staged, Value::Object(self.fields.clone()).to_string())?;
             fs::rename(&staged, path)
         };
-        if let Err(error) = write() {
-            eprintln!("the state file {} was not written: {error}", path.display());
-        }
+        write().map_err(|error| {
+            let why = format!("the state file {} was not written: {error}", path.display());
+            eprintln!("{why}");
+            why
+        })
     }
 }
 
@@ -218,14 +239,14 @@ pub fn run(env: &Env) -> i32 {
         city: &city,
         env,
         now,
-        deadline: started + BUDGET,
+        deadline: started + BUDGET - PING_RESERVE,
     };
     let mut state = State::load(env);
 
     // Conditions 1 and 3 both read the open escalations; they are read once.
-    let beads = Store::new(&city, env);
+    let beads = Store::new(&city, env).within(watch.deadline, CALL_FLOOR);
     let open = beads.open_escalations();
-    let mayor = mayor(&watch, &mut state, &open);
+    let (mayor, first_seen) = mayor(&watch, &mut state, &open);
     let store_answers = store(&watch);
     let escalations = escalations(&watch, &state, &beads, &open);
     // The scan of closed escalations starts from the last run that attended
@@ -233,11 +254,19 @@ pub fn run(env: &Env) -> i32 {
     if escalations == Verdict::Held(None) {
         state.fields.insert(LAST_RUN.into(), now.to_string().into());
     }
+    let bridge = bridge(&watch);
+    // Saved before the lines are printed: a first sighting is a wait only
+    // when this run could keep it for the next.
+    let saved = state.save();
+    let mayor = match (first_seen, saved) {
+        (Some(down), Err(why)) => unkept(mayor, &down, &why),
+        _ => mayor,
+    };
     let conditions = [
         ("1", "The Mayor", mayor),
         ("2", "The store", store_answers),
         ("3", "The escalations", escalations),
-        ("4", "The bridge", bridge(&watch)),
+        ("4", "The bridge", bridge),
     ];
     let mut failures: Vec<&str> = Vec::new();
     for (number, name, verdict) in &conditions {
@@ -246,14 +275,26 @@ pub fn run(env: &Env) -> i32 {
             failures.extend(reasons.iter().map(String::as_str));
         }
     }
-    state.save();
 
-    ping(env, &failures)
+    ping(env, &failures, started + BUDGET)
+}
+
+/// Condition 1 when the Mayor's session was found down for the first time and
+/// the state could not be kept: it cannot wait a run for a second sighting, so
+/// it fails at once, the Mayor's state first.
+fn unkept(mayor: Verdict, down: &str, why: &str) -> Verdict {
+    let mut reasons = vec![format!(
+        "{down}, and the watchdog keeps no state to wait a run ({why})"
+    )];
+    if let Verdict::Failed(others) = mayor {
+        reasons.extend(others);
+    }
+    Verdict::Failed(reasons)
 }
 
 /// The dead-man's ping: success when nothing failed, else `/fail` with the
 /// reasons, one on each line.
-fn ping(env: &Env, failures: &[&str]) -> i32 {
+fn ping(env: &Env, failures: &[&str], deadline: Instant) -> i32 {
     let Some(file) = env
         .get(OsStr::new(PING_VARIABLE))
         .filter(|file| !file.is_empty())
@@ -265,6 +306,7 @@ fn ping(env: &Env, failures: &[&str]) -> i32 {
         ping_file: PathBuf::from(file),
         env: env.clone(),
         pause: carrier::PAUSE,
+        deadline: Some((deadline, Duration::ZERO)),
     };
     let sent = if failures.is_empty() {
         check.up()
@@ -282,10 +324,17 @@ fn ping(env: &Env, failures: &[&str]) -> i32 {
 
 /// Condition 1: the Mayor's session is active, no mail to the Mayor from
 /// another sender has waited past an hour, and no proposal that passed has
-/// stayed open past an hour since the Mayor was told.
-fn mayor(watch: &Watch, state: &mut State, open: &Result<Vec<Bead>, StoreError>) -> Verdict {
+/// stayed open past an hour since the Mayor was told. With the verdict, the
+/// Mayor's state when this run is the first to find it down: [`run`] fails the
+/// condition on it at once when the state cannot be kept.
+fn mayor(
+    watch: &Watch,
+    state: &mut State,
+    open: &Result<Vec<Bead>, StoreError>,
+) -> (Verdict, Option<String>) {
     let mut reasons = Vec::new();
     let mut note = None;
+    let mut first_seen = None;
     match session(watch) {
         Ok(None) => {
             state.fields.remove(MAYOR_DOWN_SINCE);
@@ -298,6 +347,7 @@ fn mayor(watch: &Watch, state: &mut State, open: &Result<Vec<Bead>, StoreError>)
                     .fields
                     .insert(MAYOR_DOWN_SINCE.into(), watch.now.to_string().into());
                 note = Some(format!("{down} (first seen)"));
+                first_seen = Some(down);
             }
         }
         Err(reason) => reasons.push(reason),
@@ -325,14 +375,16 @@ fn mayor(watch: &Watch, state: &mut State, open: &Result<Vec<Bead>, StoreError>)
                 }
             }
         }
+        Err(StoreError::OutOfTime) => reasons.push(RAN_OUT.into()),
         Err(_) => reasons.push("the open escalations could not be read".into()),
     }
     reasons.dedup();
-    if reasons.is_empty() {
+    let verdict = if reasons.is_empty() {
         Verdict::Held(note)
     } else {
         Verdict::Failed(reasons)
-    }
+    };
+    (verdict, first_seen)
 }
 
 /// Whether the Mayor's session is down: `None` when it is active, else what
@@ -396,7 +448,8 @@ fn unread(watch: &Watch) -> Result<usize, String> {
 /// operator is reminded and a proposal that passed is mailed to the Mayor,
 /// and the escalation check is kept up while no proposal is open. A bead that
 /// cannot be attended fails the condition by its slug and the step, and the
-/// other beads are still attended.
+/// other beads are still attended. When the run's time runs out the condition
+/// stops, and fails as not evaluated; that is the run's failure, not a bead's.
 fn escalations(
     watch: &Watch,
     state: &State,
@@ -404,7 +457,8 @@ fn escalations(
     open: &Result<Vec<Bead>, StoreError>,
 ) -> Verdict {
     let mut reasons = Vec::new();
-    let carrier = match escalation_check(watch.env) {
+    let mut ran_out = false;
+    let carrier = match escalation_check(watch) {
         Ok(carrier) => Some(carrier),
         Err(reason) => {
             reasons.push(reason);
@@ -417,6 +471,10 @@ fn escalations(
         .unwrap_or_else(|| Utc(watch.now.0.saturating_sub(SCAN_REACH_SECS)));
     let open = match open {
         Ok(open) => Some(open.as_slice()),
+        Err(StoreError::OutOfTime) => {
+            ran_out = true;
+            None
+        }
         Err(error) => {
             reasons.push(format!(
                 "the open escalations: {}",
@@ -427,6 +485,10 @@ fn escalations(
     };
     let closed = match store.closed_escalations_since(since) {
         Ok(closed) => closed,
+        Err(StoreError::OutOfTime) => {
+            ran_out = true;
+            Vec::new()
+        }
         Err(error) => {
             reasons.push(format!(
                 "the closed escalations: {}",
@@ -438,21 +500,32 @@ fn escalations(
 
     let count = open.map_or(0, <[Bead]>::len);
     for bead in open.into_iter().flatten().chain(&closed) {
-        if watch.deadline <= Instant::now() {
-            reasons.push(RAN_OUT.into());
+        if ran_out || watch.left() < CALL_FLOOR {
+            ran_out = true;
             break;
         }
-        reasons.extend(attend(watch, store, carrier.as_ref(), bead, count));
+        let attended = attend(watch, store, carrier.as_ref(), bead, count);
+        reasons.extend(attended.reasons);
+        ran_out = attended.ran_out;
     }
 
     // Between proposals the escalation check stays up and quiet.
-    if let (Some(open), Some(carrier)) = (open, &carrier)
+    if !ran_out
+        && let (Some(open), Some(carrier)) = (open, &carrier)
         && open.is_empty()
         && let Err(error) = carrier.clear()
     {
-        reasons.push(format!("the escalation check: {error}"));
+        let error = error.to_string();
+        if out_of_time(&error) {
+            ran_out = true;
+        } else {
+            reasons.push(format!("the escalation check: {error}"));
+        }
     }
 
+    if ran_out {
+        reasons.push(RAN_OUT.into());
+    }
     reasons.dedup();
     if reasons.is_empty() {
         Verdict::Held(None)
@@ -461,8 +534,15 @@ fn escalations(
     }
 }
 
-/// The escalation check, when the file that holds its URL can be read.
-fn escalation_check(env: &Env) -> Result<Healthchecks, String> {
+/// Whether a failure's words say that the run's time was spent.
+fn out_of_time(why: &str) -> bool {
+    why.contains(channel::RAN_OUT)
+}
+
+/// The escalation check, when the file that holds its URL can be read; its
+/// pings keep to the conditions' time.
+fn escalation_check(watch: &Watch) -> Result<Healthchecks, String> {
+    let env = watch.env;
     let file = env
         .get(OsStr::new(channel::PING_VARIABLE))
         .filter(|file| !file.is_empty())
@@ -477,22 +557,30 @@ fn escalation_check(env: &Env) -> Result<Healthchecks, String> {
         ping_file: PathBuf::from(file),
         env: env.clone(),
         pause: carrier::PAUSE,
+        deadline: Some((watch.deadline, CALL_FLOOR)),
     })
 }
 
 /// One escalation bead: report the operator's answers, deliver the proposal
 /// if its ping failed, then keep the clock of an open one. Each step that
-/// fails is a reason, by slug. `open` counts the open proposals.
+/// fails is a reason, by slug, unless it failed because the run's time ran
+/// out: then the bead is not attended further. `open` counts the open
+/// proposals.
 fn attend(
     watch: &Watch,
     store: &Store,
     carrier: Option<&Healthchecks>,
     bead: &Bead,
     open: usize,
-) -> Vec<String> {
+) -> Attended {
     let slug = slug_of(bead);
     let mut reasons = Vec::new();
+    let mut ran_out = false;
     let mut fail = |step: &str, why: &str| {
+        if out_of_time(why) {
+            ran_out = true;
+            return;
+        }
         // The bead's ID is for store commands, not for what is pinged.
         let why = why.replace(&bead.id, "the bead");
         reasons.push(format!("{slug}: {step}: {}", first_line(&why)));
@@ -530,7 +618,15 @@ fn attend(
     {
         fail(step, &why);
     }
-    reasons
+    Attended { reasons, ran_out }
+}
+
+/// What came of attending one bead.
+struct Attended {
+    /// Why steps failed, by slug.
+    reasons: Vec<String>,
+    /// A step could not start because the run's time was spent.
+    ran_out: bool,
 }
 
 /// The change the bead is about: the label that is not `escalation`.
@@ -776,14 +872,17 @@ fn pass(
 
 /// Condition 2: the city's store answers within a minute.
 fn store(watch: &Watch) -> Verdict {
-    let answered = watch.gc(&["bd", "list", "-n", "1"], STORE_BOUND);
+    // The probe waits for the store's minute, or for what is left of the run.
+    let bound = STORE_BOUND.min(watch.left());
+    let answered = watch.gc(&["bd", "list", "-n", "1"], bound);
     match answered {
         Ok(_) => Verdict::Held(None),
         Err(Fault::RanOut) => Verdict::Failed(vec![RAN_OUT.into()]),
         Err(Fault::Command(error)) if error.status == -1 && error.output.contains("timed out") => {
-            Verdict::Failed(vec![
-                "the city's store did not answer within 60 seconds".into(),
-            ])
+            Verdict::Failed(vec![format!(
+                "the city's store did not answer within {} seconds",
+                bound.as_secs()
+            )])
         }
         Err(Fault::Command(error)) => {
             let said = first_line(&error.output);

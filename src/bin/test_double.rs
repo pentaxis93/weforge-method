@@ -104,6 +104,10 @@ fn answers(tool: &str, args: &[String]) {
     };
     fs::write(&path, fixture.to_string())
         .unwrap_or_else(|error| die(&format!("cannot write {}: {error}", path.display())));
+    // An answer may be slow: `sleep_secs` is how long before it is given.
+    if let Some(secs) = answer.get("sleep_secs").and_then(Value::as_u64) {
+        std::thread::sleep(std::time::Duration::from_secs(secs));
+    }
     print!(
         "{}",
         answer.get("stdout").and_then(Value::as_str).unwrap_or("")

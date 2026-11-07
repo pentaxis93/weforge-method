@@ -195,6 +195,7 @@ impl Life {
             ping_file: self.carrier_file.clone(),
             env: self.city.env.clone(),
             pause: Duration::from_millis(1),
+            deadline: None,
         };
         let receipt = send_with(proposal, &context, &carrier).unwrap();
         self.carrier.answer_always(200);

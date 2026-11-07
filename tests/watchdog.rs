@@ -8,6 +8,7 @@ mod support;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 use support::{Harness, StubEndpoint};
@@ -33,8 +34,11 @@ struct Watch {
     endpoint: StubEndpoint,
     /// The city, canonical.
     city: PathBuf,
-    /// `GC_PACK_STATE_DIR`.
+    /// The state directory the run is given; `GC_PACK_STATE_DIR` is
+    /// `kept_in`.
     state: PathBuf,
+    /// `GC_PACK_STATE_DIR` for the next runs: none, or this value.
+    kept_in: Option<PathBuf>,
     /// The dead-man's file.
     ping: PathBuf,
     /// The escalation check, which these tests do not look at.
@@ -64,6 +68,7 @@ impl Watch {
             h,
             endpoint,
             city,
+            kept_in: Some(state.clone()),
             state,
             ping,
             _carrier: carrier,
@@ -180,39 +185,88 @@ impl Watch {
             .push(json!({"stdout": stdout, "code": 0}));
     }
 
-    /// The store lists no escalation bead, open or closed, for this run.
-    fn no_escalations(&mut self) {
+    /// The arguments of the read of the open escalations.
+    fn open_args() -> Vec<String> {
+        [
+            "list",
+            "--label",
+            "escalation",
+            "--status",
+            "open,in_progress,blocked",
+            "-n",
+            "0",
+        ]
+        .map(String::from)
+        .to_vec()
+    }
+
+    /// The arguments of the read of the closed escalations of this run.
+    fn closed_args(&self) -> Vec<String> {
         let since = match self.state_file().get("last_run").and_then(Value::as_str) {
             Some(last) => Utc::parse(last).unwrap().0 - 600,
             None => Utc::parse(NOW).unwrap().0 - 7 * 86_400,
         };
         let after = Utc(since - 1).to_string();
-        self.bd(
-            &[
-                "list",
-                "--label",
-                "escalation",
-                "--status",
-                "open,in_progress,blocked",
-                "-n",
-                "0",
-            ],
-            "[]",
-        );
-        self.bd(
-            &[
-                "list",
-                "--label",
-                "escalation",
-                "--status",
-                "closed",
-                "--closed-after",
-                &after,
-                "-n",
-                "0",
-            ],
-            "[]",
-        );
+        [
+            "list",
+            "--label",
+            "escalation",
+            "--status",
+            "closed",
+            "--closed-after",
+            &after,
+            "-n",
+            "0",
+        ]
+        .map(String::from)
+        .to_vec()
+    }
+
+    /// The store lists no escalation bead, open or closed, for this run.
+    fn no_escalations(&mut self) {
+        let open = Watch::open_args();
+        let closed = self.closed_args();
+        self.bd(&open.iter().map(String::as_str).collect::<Vec<_>>(), "[]");
+        self.bd(&closed.iter().map(String::as_str).collect::<Vec<_>>(), "[]");
+    }
+
+    /// `bd <args> --json` answers `stdout` after `secs` seconds, once.
+    fn slow_bd(&mut self, args: &[&str], secs: u64) {
+        let mut full: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        full.push("--json".into());
+        let key = serde_json::to_string(&json!(["bd", full])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": "[]", "code": 0, "sleep_secs": secs}));
+    }
+
+    /// `gc --city <city> <args>` answers after `secs` seconds, once.
+    fn slow_gc(&mut self, args: &[&str], secs: u64) {
+        let mut full = vec!["--city".to_string(), self.city.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        let key = serde_json::to_string(&json!(["gc", full])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": "", "code": 0, "sleep_secs": secs}));
+    }
+
+    /// The next runs are given no state directory.
+    fn without_state_directory(&mut self) {
+        self.kept_in = None;
+    }
+
+    /// The next runs are given a state directory that cannot be made: a path
+    /// under a regular file.
+    fn with_unwritable_state_directory(&mut self) {
+        let file = self.h.root.path().join("not-a-directory");
+        fs::write(&file, "a file").unwrap();
+        self.kept_in = Some(file.join("state"));
     }
 
     fn run(&mut self) -> Outcome {
@@ -222,7 +276,9 @@ impl Watch {
         self.answers.clear();
         let mut env = self.h.env();
         env.insert("GC_CITY".into(), self.city.display().to_string());
-        env.insert("GC_PACK_STATE_DIR".into(), self.state.display().to_string());
+        if let Some(dir) = &self.kept_in {
+            env.insert("GC_PACK_STATE_DIR".into(), dir.display().to_string());
+        }
         env.insert(
             "WEFORGE_WATCHDOG_CITY_PING".into(),
             self.ping.display().to_string(),
@@ -365,6 +421,100 @@ fn the_mayor_not_active_fails_on_the_second_run_and_not_the_first() {
     watch.bridge(Some("2026-11-07T11:55:00Z"));
     watch.run();
     assert_eq!(watch.endpoint.requests()[3].path, Watch::success_path());
+}
+
+/// The Mayor asleep and everything else well, for one run.
+fn asleep_and_well(watch: &mut Watch) {
+    watch.sessions(Some(("asleep", false)));
+    watch.inbox(&[]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+}
+
+/// A not-active Mayor, found for the first time by a run that cannot keep
+/// the sighting for the next, fails condition 1 at once and says why it did
+/// not wait.
+fn assert_fails_at_once(watch: &Watch, outcome: &Outcome, why: &str) {
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let lines = outcome.lines();
+    assert!(
+        lines[0].starts_with("1. The Mayor: failed: the Mayor's session is asleep"),
+        "{lines:?}"
+    );
+    assert!(!lines[0].contains("first seen"), "{lines:?}");
+    assert!(lines[0].contains(why), "{lines:?}");
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0].path, Watch::fail_path());
+    let first = requests[0].body.lines().next().unwrap();
+    assert!(
+        first.starts_with("the Mayor's session is asleep"),
+        "{first}"
+    );
+    assert!(first.contains(why), "{first}");
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_mayor_not_active_fails_at_once_when_there_is_no_state_directory() {
+    let mut watch = Watch::new();
+    watch.without_state_directory();
+    asleep_and_well(&mut watch);
+    let outcome = watch.run();
+    assert_fails_at_once(&watch, &outcome, "GC_PACK_STATE_DIR is not set");
+    assert!(outcome.stderr.contains("GC_PACK_STATE_DIR is not set"));
+
+    // And so on every run: it does not wait for a sighting it cannot keep.
+    asleep_and_well(&mut watch);
+    watch.run();
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1].path, Watch::fail_path());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_mayor_not_active_fails_at_once_when_the_state_cannot_be_written() {
+    let mut watch = Watch::new();
+    watch.with_unwritable_state_directory();
+    asleep_and_well(&mut watch);
+    let outcome = watch.run();
+    assert_fails_at_once(&watch, &outcome, "was not written");
+    assert!(outcome.stderr.contains("was not written"));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_unkept_sighting_leaves_the_mayors_other_failures_after_it() {
+    let mut watch = Watch::new();
+    watch.without_state_directory();
+    watch.sessions(Some(("asleep", false)));
+    watch.inbox(&[("someone", "2026-11-07T10:00:00Z")]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 1);
+    let body: Vec<&str> = requests[0].body.lines().collect();
+    assert_eq!(body.len(), 2, "{body:?}");
+    assert!(body[0].starts_with("the Mayor's session is asleep"));
+    assert_eq!(body[1], "1 message to the Mayor unread past 60 minutes");
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_active_mayor_with_no_state_directory_holds_and_pings_success() {
+    let mut watch = Watch::new();
+    watch.without_state_directory();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    outcome.lines().iter().for_each(|line| assert_held(line));
+    assert_eq!(
+        watch.pings(),
+        vec![("POST".to_string(), Watch::success_path())]
+    );
 }
 
 #[test]
@@ -649,4 +799,104 @@ fn a_failure_ping_that_is_taken_exits_zero() {
     watch.bridge(Some("2026-11-07T11:55:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+}
+
+const RAN_OUT: &str = "not evaluated: the run's time ran out";
+
+/// The arguments as `&str`.
+fn strs(args: &[String]) -> Vec<&str> {
+    args.iter().map(String::as_str).collect()
+}
+
+#[test]
+#[ignore = "needs curl on PATH and waits out the run's budget, about 70 seconds"]
+fn a_store_that_hangs_gives_a_fail_ping_within_the_budget() {
+    let mut watch = Watch::new();
+    // The store never answers: the open read, condition 2's probe and the
+    // closed read all outlast any bound. The Mayor's session, its inbox and
+    // the bridge answer at once.
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.slow_bd(&strs(&Watch::open_args()), 300);
+    watch.slow_gc(&["bd", "list", "-n", "1"], 300);
+    let closed = watch.closed_args();
+    watch.slow_bd(&strs(&closed), 300);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+
+    let started = Instant::now();
+    let outcome = watch.run();
+    let took = started.elapsed();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(took < Duration::from_secs(100), "the run took {took:?}");
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0].path, Watch::fail_path());
+    assert!(
+        requests[0].body.lines().any(|line| line == RAN_OUT),
+        "{:?}",
+        requests[0].body
+    );
+    assert!(
+        outcome.lines()[2].contains(RAN_OUT),
+        "{:?}",
+        outcome.lines()
+    );
+    assert!(!watch.everything(&outcome).contains(SECRET));
+}
+
+#[test]
+#[ignore = "needs curl on PATH and waits out the run's budget, about 70 seconds"]
+fn beads_after_the_deadline_are_not_attended_and_the_run_still_fails_in_time() {
+    let mut watch = Watch::new();
+    let beads: Vec<Value> = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|name| {
+            json!({
+                "id": format!("wf-{name}"),
+                "title": format!("Proposal: slug-{name}: Do it."),
+                "status": "open",
+                "labels": ["escalation", format!("slug-{name}")],
+                "metadata": {"weforge.escalation.pinged_at": "2026-11-07T10:00:00Z"},
+                "description": "",
+            })
+        })
+        .collect();
+    watch.all_hold();
+    watch.bd(&strs(&Watch::open_args()), &Value::Array(beads).to_string());
+    // Every bead's comments hang past the store's own bound.
+    for name in ["a", "b", "c", "d", "e"] {
+        watch.slow_bd(&["comments", &format!("wf-{name}")], 300);
+    }
+
+    let started = Instant::now();
+    let outcome = watch.run();
+    let took = started.elapsed();
+
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(took < Duration::from_secs(100), "the run took {took:?}");
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0].path, Watch::fail_path());
+    let body: Vec<&str> = requests[0].body.lines().collect();
+    assert!(body.contains(&RAN_OUT), "{body:?}");
+    // The time ran out on the third bead's call at the latest, and that is the
+    // run's failure, not a bead's.
+    assert!(
+        body.iter()
+            .all(|line| !line.ends_with("the run's time ran out") || *line == RAN_OUT),
+        "{body:?}"
+    );
+    let commented: Vec<String> = watch
+        .h
+        .calls()
+        .iter()
+        .filter(|call| call["tool"] == "bd" && call["argv"][0] == "comments")
+        .map(|call| call["argv"][1].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        !commented.contains(&"wf-d".to_string()) && !commented.contains(&"wf-e".to_string()),
+        "{commented:?}"
+    );
+    assert!(commented.len() <= 3, "{commented:?}");
 }

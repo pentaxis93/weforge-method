@@ -10,7 +10,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use support::{RealCity, StubEndpoint};
@@ -221,6 +221,7 @@ exit "${STUB_CURL_EXIT:-0}"
                 ),
             ]),
             pause: Duration::from_millis(1),
+            deadline: None,
         }
     }
 
@@ -383,6 +384,45 @@ fn a_failed_ping_says_which_ping_and_curls_status_and_nothing_of_the_url() {
 }
 
 #[test]
+fn a_carrier_whose_time_is_spent_runs_no_curl() {
+    let curl = FakeCurl::new();
+    let mut carrier = curl.carrier(0);
+    carrier.deadline = Some((Instant::now(), Duration::from_secs(5)));
+    for error in [
+        carrier.send("a proposal").unwrap_err(),
+        carrier.clear().unwrap_err(),
+        carrier.down("x").unwrap_err(),
+    ] {
+        assert_eq!(error.status, -1);
+        assert!(
+            error.to_string().contains("the run's time ran out"),
+            "{error}"
+        );
+    }
+    assert!(curl.calls().is_empty());
+}
+
+#[test]
+fn a_send_without_room_for_both_pings_sends_neither() {
+    let curl = FakeCurl::new();
+    let mut carrier = curl.carrier(0);
+    // Room for one ping of five seconds, not for two.
+    carrier.deadline = Some((
+        Instant::now() + Duration::from_secs(8),
+        Duration::from_secs(5),
+    ));
+    let error = carrier.send("a proposal").unwrap_err();
+    assert!(
+        error.to_string().contains("the run's time ran out"),
+        "{error}"
+    );
+    assert!(curl.calls().is_empty());
+    // A single ping still has its room.
+    carrier.clear().unwrap();
+    assert_eq!(curl.calls().len(), 1);
+}
+
+#[test]
 fn a_ping_file_that_goes_missing_fails_the_ping_naming_the_path() {
     let curl = FakeCurl::new();
     let carrier = curl.carrier(0);
@@ -434,6 +474,7 @@ fn real_carrier(stub: &StubEndpoint, dir: &Path, pause: Duration) -> Healthcheck
         ping_file: stub.ping_file(dir, SECRET),
         env,
         pause,
+        deadline: None,
     }
 }
 
@@ -601,6 +642,7 @@ impl Fixture {
             ping_file: self.ping_file.clone(),
             env: self.city.env.clone(),
             pause: Duration::from_millis(50),
+            deadline: None,
         }
     }
 

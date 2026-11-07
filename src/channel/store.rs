@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
@@ -27,6 +27,9 @@ pub enum StoreError {
     /// `bd` answered in a form this program does not read, or was asked for
     /// something it cannot say.
     Unreadable(String),
+    /// The caller's deadline left too little time for the call, so `bd` was
+    /// not run.
+    OutOfTime,
 }
 
 impl fmt::Display for StoreError {
@@ -34,6 +37,7 @@ impl fmt::Display for StoreError {
         match self {
             StoreError::Bd(error) => error.fmt(f),
             StoreError::Unreadable(why) => f.write_str(why),
+            StoreError::OutOfTime => f.write_str(super::RAN_OUT),
         }
     }
 }
@@ -169,6 +173,8 @@ impl Comment {
 pub struct Store {
     city: PathBuf,
     env: HashMap<OsString, OsString>,
+    /// When the caller's time ends, and the least a call needs before then.
+    deadline: Option<(Instant, Duration)>,
 }
 
 impl Store {
@@ -180,11 +186,28 @@ impl Store {
         Store {
             city: city.to_path_buf(),
             env,
+            deadline: None,
         }
+    }
+
+    /// This store, with every call held to what is left before `deadline`: a
+    /// call is bounded by it, and is not started when less than `floor` is
+    /// left.
+    pub fn within(mut self, deadline: Instant, floor: Duration) -> Store {
+        self.deadline = Some((deadline, floor));
+        self
     }
 
     /// `bd <args> --json`, its answer parsed; an empty answer is `null`.
     fn bd(&self, args: &[&str]) -> Result<Value, StoreError> {
+        let mut bound = CALL_TIMEOUT;
+        if let Some((deadline, floor)) = self.deadline {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left < floor {
+                return Err(StoreError::OutOfTime);
+            }
+            bound = bound.min(left);
+        }
         let mut all: Vec<OsString> = args.iter().map(OsString::from).collect();
         all.push("--json".into());
         let output = run_bounded(
@@ -194,7 +217,7 @@ impl Store {
             &self.env,
             &[],
             None,
-            CALL_TIMEOUT,
+            bound,
         )?;
         if output.stdout.trim().is_empty() {
             return Ok(Value::Null);

@@ -9,11 +9,8 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use weforge_method::channel::message::{Choice, CommandArgs, Proposal};
-use weforge_method::channel::{Context, Delivery, send};
+use weforge_method::channel::{Context, Delivery, PING_VARIABLE, mcp, send};
 use weforge_method::clock;
-
-/// The variable that names the file holding the escalation check's ping URL.
-const PING_VARIABLE: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
 
 const ESCALATE_LONG: &str = "\
 Send a proposal to the operator, as the Mayor's `escalate` tool does, from a caller that is not a session.
@@ -57,7 +54,15 @@ struct Cli {
 enum Command {
     /// Send a proposal to the operator: for the lifecycle's drill, and nothing else.
     #[command(long_about = ESCALATE_LONG, term_width = 0)]
-    Escalate(Escalate),
+    Escalate(Box<Escalate>),
+    /// Serve the Mayor's `escalate` tool over MCP on standard input and output.
+    ///
+    /// The Mayor's session loads it from the city's .mcp.json. The tool is
+    /// given only to a session whose GC_TEMPLATE is `mayor`; the city is
+    /// GC_CITY, and WEFORGE_CHANNEL_ESCALATION_PING names the file that holds
+    /// the ping URL, which is never printed. Nothing but JSON-RPC goes to
+    /// standard output.
+    Serve,
 }
 
 #[derive(Args)]
@@ -98,7 +103,12 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let env: HashMap<OsString, OsString> = std::env::vars_os().collect();
     let status = match cli.command {
-        Command::Escalate(args) => escalate(args, env),
+        Command::Escalate(args) => escalate(*args, env),
+        Command::Serve => match mcp::serve(std::io::stdin().lock(), std::io::stdout().lock(), &env)
+        {
+            Ok(()) => 0,
+            Err(error) => fail(1, error),
+        },
     };
     ExitCode::from(status)
 }

@@ -3,6 +3,7 @@
 //! its two faces.
 
 pub mod carrier;
+pub mod mcp;
 pub mod message;
 pub mod store;
 
@@ -15,6 +16,9 @@ use crate::clock::Utc;
 use carrier::{Carrier, Healthchecks, PingFileError, read_ping_file};
 use message::{Proposal, Rendering, render};
 use store::{Bead, Store, StoreError};
+
+/// The variable that names the file holding the escalation check's ping URL.
+pub const PING_VARIABLE: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
 
 const PROPOSAL: &str = "weforge.escalation.proposal";
 const SENT_AT: &str = "weforge.escalation.sent_at";

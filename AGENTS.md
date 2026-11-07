@@ -26,16 +26,14 @@ Delivery target and procedure: [docs/delivery.md](docs/delivery.md).
 
 ## Sessions
 
-WeForge's sessions start through the weforge city on Babbie: `gc session new
-claude` in `~/cities/weforge`, or `gc session new <rig>/claude` for a session in
-a rig's scope. The city gives a session the WeForge pack's skills and its scope
-in the planning store; weforge-commons' CONTRIBUTING.md
-(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) says how the work runs. `gc session new
-claude` starts the core pack's pool worker, which claims work; it is not a
-person's session.
-
-A person's session is the hand, which this pack declares at the city and in
-every rig. It claims nothing, never drains and waits for its charge in its first
-message. `gc weforge-method hand <rig|city> <slug> [--repo <path>]
-[--no-attach]` makes the change's worktree and starts it there; its help is
-[commands/hand/help.md](commands/hand/help.md).
+WeForge's sessions start through the weforge city on Babbie, and a person's
+session is the hand, which this pack declares at the city and in every rig. It
+claims nothing, never drains and waits for its charge in its first message.
+`gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach]` makes
+the change's worktree and starts the hand there; its help is
+[commands/hand/help.md](commands/hand/help.md). `gc session new claude` in
+`~/cities/weforge` and `gc session new <rig>/claude` start the core pack's pool
+worker, which claims routed work, runs it and drains; it is not a person's
+session. The city gives a session the WeForge pack's skills and its scope in the
+planning store; weforge-commons' CONTRIBUTING.md
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) says how the work runs.

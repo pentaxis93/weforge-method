@@ -128,6 +128,8 @@ fn check_slug(slug: &str, here: &Path, env: &Env) -> Result<(), Stop> {
     if slug.contains('/') {
         return Err(Stop::Refused(format!("the slug {slug:?} holds a slash")));
     }
+    // `--branch` expands `@{-N}` to the branch last checked out, so the slug
+    // is a branch name only when git prints it back unchanged.
     let valid = process::run(
         OsStr::new("git"),
         &argv!["check-ref-format", "--branch", slug],
@@ -135,7 +137,7 @@ fn check_slug(slug: &str, here: &Path, env: &Env) -> Result<(), Stop> {
         env,
         &(1..=255).collect::<Vec<_>>(),
     )
-    .map(|output| output.status == 0)
+    .map(|output| output.status == 0 && output.stdout.trim() == slug)
     .unwrap_or(false);
     if valid && !slug.starts_with('-') {
         Ok(())

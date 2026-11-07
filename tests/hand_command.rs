@@ -146,6 +146,10 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
+        self.run_in(self.h.root.path(), args)
+    }
+
+    fn run_in(&self, dir: &Path, args: &[&str]) -> Output {
         let fixture = self.h.root.path().join("fixture.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
         let mut env = self.h.env();
@@ -164,7 +168,7 @@ impl Fixture {
         Command::new("sh")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/hand/run.sh"))
             .args(args)
-            .current_dir(self.h.root.path())
+            .current_dir(dir)
             .env_clear()
             .envs(env)
             .output()
@@ -451,6 +455,19 @@ fn what_the_command_cannot_start_from_is_refused_before_anything_is_made() {
         assert!(f.calls().is_empty(), "{case}: {:?}", f.calls());
         assert_eq!((f.worktrees(), f.branches()), (1, vec!["main".to_string()]));
     }
+    // `git check-ref-format --branch` expands `@{-1}` to the branch last checked
+    // out, but only inside a repository that has one.
+    let mut f = Fixture::new();
+    f.rigs();
+    git(&f.repo, &["checkout", "-q", "-b", "other"]);
+    git(&f.repo, &["checkout", "-q", "main"]);
+    let output = f.run_in(&f.repo, &["rig", "@{-1}"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(f.calls().is_empty(), "{:?}", f.calls());
+    assert_eq!(
+        (f.worktrees(), f.branches()),
+        (1, vec!["main".to_string(), "other".to_string()])
+    );
     // An unknown rig is known only from the city's list of rigs.
     let mut f = Fixture::new();
     f.rigs();

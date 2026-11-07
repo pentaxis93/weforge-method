@@ -15,10 +15,11 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 use support::{Harness, RealCity, StubEndpoint};
 use weforge_method::channel::carrier::Healthchecks;
-use weforge_method::channel::message::Proposal;
+use weforge_method::channel::message::{Choice, CommandArgs, Proposal, Rendering, render_reminder};
 use weforge_method::channel::store::{Bead, Store};
 use weforge_method::channel::{
-    CLOSED_BY, Context, Delivery, PINGED_AT, REPORTED_THROUGH, send_with,
+    ACKNOWLEDGED_AT, CLOSED_BY, Context, DEADLINE, Delivery, PASSED_MAILED_AT, PINGED_AT,
+    REMIND_AT, REMINDED_AT, REPORTED_THROUGH, send_with,
 };
 use weforge_method::clock::Utc;
 
@@ -100,6 +101,38 @@ impl Mail {
     }
 }
 
+/// The mail that says a proposal passed.
+struct Passed {
+    bead: String,
+    slug: String,
+    first_line: String,
+    deadline: Utc,
+}
+
+impl Passed {
+    fn subject(&self) -> String {
+        format!(
+            "weforge-watchdog: {}: the proposal passed by lazy consensus",
+            self.slug
+        )
+    }
+
+    fn body(&self, city: &Path) -> String {
+        format!(
+            "The proposal of {} passed by lazy consensus: {}\n\nSilence became consent at {}.\n\nTo find it: gc bd --city {} list --label escalation --label {}\n",
+            self.slug,
+            self.first_line,
+            self.deadline,
+            city.display(),
+            self.slug
+        )
+    }
+
+    fn key(&self) -> String {
+        format!("weforge-watchdog:{}:passed", self.bead)
+    }
+}
+
 struct Life {
     h: Harness,
     city: RealCity,
@@ -108,6 +141,8 @@ struct Life {
     dead_man_file: PathBuf,
     carrier_file: PathBuf,
     state: PathBuf,
+    /// `WEFORGE_NOW` of the next run.
+    clock: Utc,
     answers: Map<String, Value>,
 }
 
@@ -132,8 +167,14 @@ impl Life {
             dead_man_file,
             carrier_file,
             state,
+            clock: now(),
             answers: Map::new(),
         }
+    }
+
+    /// The next runs are `secs` after the proposals were sent.
+    fn after(&mut self, secs: u64) {
+        self.clock = now().plus(secs);
     }
 
     fn store(&self) -> Store {
@@ -226,6 +267,33 @@ impl Life {
         );
     }
 
+    /// This pass mail is expected, once.
+    fn expect_passed(&mut self, mail: &Passed) {
+        let subject = mail.subject();
+        let body = mail.body(&self.city.path);
+        let key = mail.key();
+        self.gc(
+            &[
+                "mail", "send", "mayor", "--notify", "-s", &subject, "-m", &body, "--dedup", &key,
+            ],
+            "",
+            0,
+        );
+    }
+
+    /// A run in which nothing but the healthy conditions, these report
+    /// mails and these pass mails happen.
+    fn run_with_mails(&mut self, reports: &[&Mail], passes: &[&Passed]) -> Outcome {
+        self.healthy();
+        for mail in reports {
+            self.expect_mail(mail);
+        }
+        for mail in passes {
+            self.expect_passed(mail);
+        }
+        self.run()
+    }
+
     /// The watchdog run over the fixture built so far.
     fn run(&mut self) -> Outcome {
         self.run_with(&self.carrier_file.clone())
@@ -248,7 +316,7 @@ impl Life {
             "WEFORGE_CHANNEL_ESCALATION_PING".into(),
             carrier_file.display().to_string(),
         );
-        env.insert("WEFORGE_NOW".into(), NOW.into());
+        env.insert("WEFORGE_NOW".into(), self.clock.to_string());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         let output = Command::new(env!("CARGO_BIN_EXE_weforge-watchdog"))
@@ -683,4 +751,420 @@ fn a_missing_carrier_file_fails_the_condition_naming_the_path_and_reports_still_
     assert!(line.contains("failed: "), "{line}");
     assert!(line.contains(&missing.display().to_string()), "{line}");
     assert_eq!(life.mails_sent().len(), 1);
+}
+
+// The clock: reminders, the hold and the pass.
+
+const HOUR: u64 = 3600;
+
+fn waiting(slug: &str, first_line: &str) -> Proposal {
+    Proposal::from_tool(&json!({
+        "slug": slug,
+        "position": "The deploy waits.",
+        "proposal": first_line,
+        "waits": true,
+    }))
+    .unwrap()
+}
+
+/// A proposal of `minutes`, as the lifecycle's drill sends it.
+fn drill(slug: &str, first_line: &str, minutes: i64) -> Proposal {
+    Proposal::from_command(&CommandArgs {
+        slug: slug.into(),
+        position: "A drill.".into(),
+        proposal: first_line.into(),
+        options: vec![
+            Choice {
+                label: "Go".into(),
+                tradeoff: "Goes.".into(),
+            },
+            Choice {
+                label: "Stop".into(),
+                tradeoff: "Stops.".into(),
+            },
+        ],
+        reason: Some("A drill.".into()),
+        deadline_hours: None,
+        deadline_minutes: Some(minutes),
+        deadline_reason: Some("The operator's drill.".into()),
+        waits: false,
+    })
+    .unwrap()
+}
+
+impl Life {
+    /// The reminder the watchdog sends for `bead` with `open` proposals open.
+    fn reminder(&self, bead: &Bead, open: usize, left_secs: u64) -> String {
+        let proposal: Proposal =
+            serde_json::from_str(&bead.meta_text("weforge.escalation.proposal").unwrap()).unwrap();
+        render_reminder(
+            &proposal,
+            &Rendering {
+                deadline: bead.meta_time(DEADLINE),
+                open,
+                city: &self.city.path,
+            },
+            left_secs,
+        )
+    }
+
+    /// The carrier's requests after the first `from`, as `(path, body)`.
+    fn carrier_since(&self, from: usize) -> Vec<(String, String)> {
+        self.carrier
+            .requests()
+            .into_iter()
+            .skip(from)
+            .map(|request| (request.path, request.body))
+            .collect()
+    }
+
+    fn passed(&self, bead: &Bead, first_line: &str) -> Passed {
+        Passed {
+            bead: bead.id.clone(),
+            slug: bead
+                .labels
+                .iter()
+                .find(|l| *l != "escalation")
+                .unwrap()
+                .clone(),
+            first_line: first_line.into(),
+            deadline: bead.meta_time(DEADLINE).unwrap(),
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn at_remind_at_the_reminder_is_pinged_once() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    let bead = life.bead_for(SLUG);
+    let before = life.carrier.requests().len();
+
+    life.after(47 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert!(life.carrier_since(before).is_empty(), "not yet");
+
+    life.after(48 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    let sent = life.carrier_since(before);
+    assert_eq!(sent.len(), 2, "success then /fail: {sent:?}");
+    assert_eq!(sent[0].0, success());
+    assert_eq!(sent[1].0, fail());
+    assert_eq!(sent[1].1, life.reminder(&bead, 1, 24 * HOUR));
+    assert!(
+        sent[1].1.lines().next().unwrap().contains("24 hours left"),
+        "{}",
+        sent[1].1
+    );
+    assert_eq!(
+        life.bead_for(SLUG).meta_time(REMINDED_AT),
+        Some(now().plus(48 * HOUR))
+    );
+
+    life.after(49 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert_eq!(life.carrier_since(before).len(), 2, "not again");
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_operators_comment_newer_than_the_acknowledgement_holds_the_reminder() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    let bead = life.bead_for(SLUG);
+    life.city.comment(&bead.id, "pentaxis93", "Give me a day.");
+    let report = Mail {
+        bead: bead.id.clone(),
+        slug: SLUG.into(),
+        first_line: "Merge part 1b now.".into(),
+        events: vec![comment_event(&life, &bead.id, "Give me a day.")],
+    };
+    let before = life.carrier.requests().len();
+
+    life.after(48 * HOUR);
+    assert_held(&life.run_with_mails(&[&report], &[]));
+    assert!(life.carrier_since(before).is_empty(), "held: no reminder");
+
+    // The Mayor acknowledges the comment.
+    let seen = report.events[0].0.plus(1);
+    life.store()
+        .set_metadata(&bead.id, &[(ACKNOWLEDGED_AT, &seen.to_string())])
+        .unwrap();
+    life.after(49 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    let sent = life.carrier_since(before);
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[1].1.lines().next().unwrap().contains("23 hours left"));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_operators_comment_newer_than_the_acknowledgement_holds_the_pass() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    let bead = life.bead_for(SLUG);
+    life.city.comment(&bead.id, "pentaxis93", "Give me a day.");
+    let report = Mail {
+        bead: bead.id.clone(),
+        slug: SLUG.into(),
+        first_line: "Merge part 1b now.".into(),
+        events: vec![comment_event(&life, &bead.id, "Give me a day.")],
+    };
+
+    life.after(73 * HOUR);
+    assert_held(&life.run_with_mails(&[&report], &[]));
+    assert!(life.mails_sent().len() == 1, "only the report: held");
+    assert!(life.bead_for(SLUG).meta_time(PASSED_MAILED_AT).is_none());
+
+    let seen = report.events[0].0.plus(1);
+    life.store()
+        .set_metadata(&bead.id, &[(ACKNOWLEDGED_AT, &seen.to_string())])
+        .unwrap();
+    life.after(74 * HOUR);
+    let passed = life.passed(&bead, "Merge part 1b now.");
+    assert_held(&life.run_with_mails(&[], &[&passed]));
+    assert_eq!(life.mails_sent().len(), 2);
+    assert_eq!(
+        life.bead_for(SLUG).meta_time(PASSED_MAILED_AT),
+        Some(now().plus(74 * HOUR))
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_deadline_the_mayor_moved_reminds_again_against_the_new_one() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    let bead = life.bead_for(SLUG);
+    let before = life.carrier.requests().len();
+
+    life.after(48 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert_eq!(life.carrier_since(before).len(), 2, "the first reminder");
+
+    // More time: the Mayor moves the deadline and the reminder, and clears
+    // the mark.
+    let deadline = now().plus(96 * HOUR);
+    let remind_at = now().plus(80 * HOUR);
+    life.store()
+        .set_metadata(
+            &bead.id,
+            &[
+                (DEADLINE, &deadline.to_string()),
+                (REMIND_AT, &remind_at.to_string()),
+            ],
+        )
+        .unwrap();
+    life.store()
+        .unset_metadata(&bead.id, &[REMINDED_AT])
+        .unwrap();
+
+    life.after(79 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert_eq!(
+        life.carrier_since(before).len(),
+        2,
+        "not before the new time"
+    );
+
+    life.after(80 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    let sent = life.carrier_since(before);
+    assert_eq!(sent.len(), 4, "{sent:?}");
+    let moved = life.bead_for(SLUG);
+    assert_eq!(sent[3].1, life.reminder(&moved, 1, 16 * HOUR));
+    assert!(sent[3].1.lines().next().unwrap().contains("16 hours left"));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn at_the_deadline_the_pass_is_mailed_once_and_an_hour_later_condition_one_fails() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    let bead = life.bead_for(SLUG);
+    let passed = life.passed(&bead, "Merge part 1b now.");
+
+    life.after(72 * HOUR - 60);
+    assert_held(&life.run_with_mails(&[], &[]));
+
+    life.after(72 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[&passed]));
+    assert_eq!(life.mails_sent().len(), 1);
+    let (subject, body) = &life.mails_sent()[0];
+    assert_eq!(subject, &passed.subject());
+    assert_eq!(body, &passed.body(&life.city.path));
+    assert_eq!(
+        life.bead_for(SLUG).meta_time(PASSED_MAILED_AT),
+        Some(now().plus(72 * HOUR))
+    );
+
+    // Once: the next runs mail nothing, and an hour is not yet too long.
+    life.after(72 * HOUR + 60 * 60);
+    let outcome = life.run_with_mails(&[], &[]);
+    assert_held(&outcome);
+    assert_eq!(life.mails_sent().len(), 1);
+
+    life.after(72 * HOUR + 61 * 60);
+    let outcome = life.run_with_mails(&[], &[]);
+    assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+    let mayor = outcome
+        .stdout
+        .lines()
+        .find(|line| line.starts_with("1. "))
+        .unwrap();
+    assert!(
+        mayor.contains(&format!(
+            "failed: a proposal for {SLUG} passed 61 minutes ago and is still open"
+        )),
+        "{mayor}"
+    );
+    assert_eq!(
+        life.dead_man_paths().last().unwrap(),
+        &format!("/ping/{DEAD_MAN_SECRET}/fail")
+    );
+    assert!(!mayor.contains(&bead.id));
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_that_waits_is_reminded_every_72_hours_and_never_passed() {
+    let mut life = Life::new();
+    life.send(&waiting(SLUG, "Restart the host after the deploy."), 200);
+    let before = life.carrier.requests().len();
+
+    life.after(71 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert!(life.carrier_since(before).is_empty());
+
+    life.after(72 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    let sent = life.carrier_since(before);
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(
+        sent[1]
+            .1
+            .lines()
+            .next()
+            .unwrap()
+            .contains("still waiting on a hand: Restart the host after the deploy."),
+        "{}",
+        sent[1].1
+    );
+
+    life.after(143 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert_eq!(life.carrier_since(before).len(), 2);
+
+    life.after(144 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert_eq!(life.carrier_since(before).len(), 4, "again at 144 hours");
+
+    // However long it waits, no pass is mailed (the strict double would
+    // refuse one).
+    life.after(400 * HOUR);
+    assert_held(&life.run_with_mails(&[], &[]));
+    assert!(life.mails_sent().is_empty());
+    assert!(life.bead_for(SLUG).meta_time(PASSED_MAILED_AT).is_none());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_sixty_minute_proposal_reminds_at_forty_and_passes_at_sixty_with_the_clock_stepped_by_five() {
+    let mut life = Life::new();
+    life.send(&drill(SLUG, "Drill the lifecycle.", 60), 200);
+    let bead = life.bead_for(SLUG);
+    let before = life.carrier.requests().len();
+    let passed = life.passed(&bead, "Drill the lifecycle.");
+
+    let mut reminded_at = None;
+    let mut mailed_at = None;
+    for minutes in (5..=70u64).step_by(5) {
+        life.clock = now().plus(minutes * 60);
+        let mails_before = life.mails_sent().len();
+        let carrier_before = life.carrier.requests().len();
+        life.healthy();
+        // The pass is expected at the sixtieth minute and nowhere else: the
+        // strict double refuses any other mail.
+        if minutes == 60 {
+            life.expect_passed(&passed);
+        }
+        let outcome = life.run();
+        assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+        if life.carrier.requests().len() > carrier_before {
+            assert!(reminded_at.is_none(), "one reminder only");
+            reminded_at = Some(minutes);
+        }
+        if life.mails_sent().len() > mails_before {
+            mailed_at = Some(minutes);
+        }
+    }
+    assert_eq!(reminded_at, Some(40));
+    assert_eq!(mailed_at, Some(60));
+    assert_eq!(life.carrier_since(before).len(), 2);
+    let reminder = &life.carrier_since(before)[1].1;
+    assert!(
+        reminder.lines().next().unwrap().contains("20 minutes left"),
+        "{reminder}"
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn no_reminder_or_pass_body_holds_a_secret_or_a_bead_id() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 200);
+    let bead = life.bead_for(SLUG);
+    let passed = life.passed(&bead, "Merge part 1b now.");
+
+    life.after(48 * HOUR);
+    let first = life.run_with_mails(&[], &[]);
+    life.after(72 * HOUR);
+    let second = life.run_with_mails(&[], &[&passed]);
+
+    let mut texts = vec![
+        first.stdout.clone(),
+        first.stderr.clone(),
+        second.stdout.clone(),
+        second.stderr.clone(),
+        life.everything(&first),
+        life.everything(&second),
+    ];
+    for request in life.carrier.requests() {
+        texts.push(request.body);
+    }
+    for (subject, body) in life.mails_sent() {
+        texts.push(subject);
+        texts.push(body);
+    }
+    for text in texts {
+        assert!(!text.contains(&bead.id), "{text}");
+        assert!(!text.contains(CARRIER_SECRET), "{text}");
+        assert!(!text.contains(DEAD_MAN_SECRET), "{text}");
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_bead_without_a_readable_proposal_fails_the_condition_naming_its_slug() {
+    let mut life = Life::new();
+    let id = life
+        .store()
+        .create(
+            "Proposal: odd-change: A bead made by hand.",
+            "odd-change",
+            1,
+            "text",
+        )
+        .unwrap();
+    life.store()
+        .set_metadata(&id, &[(PINGED_AT, &now().to_string())])
+        .unwrap();
+
+    let outcome = life.run_with_mails(&[], &[]);
+    assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+    let line = outcome.escalations();
+    assert!(line.contains("failed: "), "{line}");
+    assert!(line.contains("odd-change"), "{line}");
+    assert!(!line.contains(&id), "{line}");
 }

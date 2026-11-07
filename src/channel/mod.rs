@@ -20,15 +20,21 @@ use store::{Bead, Store, StoreError};
 /// The variable that names the file holding the escalation check's ping URL.
 pub const PING_VARIABLE: &str = "WEFORGE_CHANNEL_ESCALATION_PING";
 
-const PROPOSAL: &str = "weforge.escalation.proposal";
+pub const PROPOSAL: &str = "weforge.escalation.proposal";
 pub const SENT_AT: &str = "weforge.escalation.sent_at";
-const WAITS: &str = "weforge.escalation.waits";
-const DEADLINE: &str = "weforge.escalation.deadline";
-const REMIND_AT: &str = "weforge.escalation.remind_at";
+pub const WAITS: &str = "weforge.escalation.waits";
+pub const DEADLINE: &str = "weforge.escalation.deadline";
+pub const REMIND_AT: &str = "weforge.escalation.remind_at";
 pub const PINGED_AT: &str = "weforge.escalation.pinged_at";
 /// The newest comment or close of the operator's that the watchdog has
 /// reported to the Mayor.
 pub const REPORTED_THROUGH: &str = "weforge.escalation.reported_through";
+/// When the Mayor last acknowledged the operator's comments on the bead.
+pub const ACKNOWLEDGED_AT: &str = "weforge.escalation.acknowledged_at";
+/// When the watchdog last reminded the operator of the proposal.
+pub const REMINDED_AT: &str = "weforge.escalation.reminded_at";
+/// When the watchdog mailed the Mayor that the proposal passed.
+pub const PASSED_MAILED_AT: &str = "weforge.escalation.passed_mailed_at";
 /// The Mayor sets this to `mayor` before it closes a bead.
 pub const CLOSED_BY: &str = "weforge.escalation.closed_by";
 

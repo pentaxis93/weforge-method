@@ -1,0 +1,3 @@
+description = "A session for a person, or for a part no rig can take: interactive, claims nothing, never drains"
+prompt_mode = "arg"
+work_dir = "{{ if .RigRoot }}{{.RigRoot}}/worktrees{{ else }}{{.CityRoot}}/.gc/worktrees{{ end }}/{{.AgentBase}}"

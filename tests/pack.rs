@@ -58,6 +58,7 @@ fn the_pack_imports_superpowers_pinned() {
 #[test]
 fn no_pack_directory_shadows_a_method_directory() {
     let owned = [
+        "agents",
         "assets",
         "commands",
         "doctor",

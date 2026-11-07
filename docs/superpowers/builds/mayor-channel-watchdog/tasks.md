@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:503ab4f7a558b6066bd9a7c10b2f4e1a577f92bed6909802d90c738eea07b80a
+      hash: sha256:966c81acbf5ec7797627438aeb37d23c549b7170955309dd1645a2b836b683f6
       ids: [R1, R2, R3, R4, R5, R6]
   coverage:
     - id: R1
@@ -35,15 +35,15 @@ trace:
 
 ## Summary
 
-One part, `weforge-method: the watchdog (mayor-channel)`, of 2 tasks in order.
+One part, `weforge-method: the watchdog (mayor-channel)`, of 3 tasks in order.
 
 ## Selected Downstream Formulas
 
-`build-from-convoy` with its defaults, implementing each item with `do-work-item` under `drain_policy=separate`; the second item's worktree starts at the first's commit through the pack's `do-work`.
+`build-from-convoy` with its defaults, implementing each item with `do-work-item` under `drain_policy=separate`; each later item's worktree starts at its blocker's commit through the pack's `do-work`.
 
 ## Implementation Convoy
 
-The part's convoy holds (Task 1b.1), (Task 1b.2), in that order.
+The part's convoy holds (Task 1b.1), (Task 1b.2), (Task 1b.3), in that order.
 
 ## Work Items
 
@@ -52,6 +52,8 @@ The part's convoy holds (Task 1b.1), (Task 1b.2), in that order.
 | R1 | covered | (Task 1b.1) | The order's manifest and its test. |
 | R2 | covered | (Task 1b.1) | Conditions 1, 2 and 4 (1b.2 adds condition 1's third clause). |
 | R3 | covered | (Task 1b.1) | The dead-man's ping and the exit status. |
+| R2 | covered | (Task 1b.3) | Condition 1's third clause. |
 | R4 | covered | (Task 1b.2) | Reports of the operator's comments and closes. |
-| R5 | covered | (Task 1b.2) | Delivery, reminders, the pass and the hold. |
-| R6 | covered | (Task 1b.2) | The quiet ping to `mayor-escalation`. |
+| R5 | covered | (Task 1b.2) | Delivery of a proposal whose ping failed. |
+| R5 | covered | (Task 1b.3) | Reminders, the hold and the pass. |
+| R6 | covered | (Task 1b.2) | The carrier's `clear` between proposals. |

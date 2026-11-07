@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:503ab4f7a558b6066bd9a7c10b2f4e1a577f92bed6909802d90c738eea07b80a
+      hash: sha256:966c81acbf5ec7797627438aeb37d23c549b7170955309dd1645a2b836b683f6
       ids: [R1, R2, R3, R4, R5, R6]
   coverage:
     - id: R1
@@ -35,7 +35,7 @@ trace:
 
 ## Summary
 
-Two tasks in order: the watchdog's checks and its order; the lifecycle's clock. Each task's bead carries its complete brief from the change's plan, `docs/superpowers/plans/2026-11-07-mayor-channel.md` (weforge-method), Part 1b.
+Three tasks in order: the watchdog's checks and its order; the lifecycle's reports, delivery and quiet ping; its reminders, hold and pass. Each task's bead carries its complete brief from the change's plan, `docs/superpowers/plans/2026-11-07-mayor-channel.md` (weforge-method), Part 1b.
 
 ## Current System
 
@@ -44,7 +44,8 @@ After part 1a the crate has `weforge_method::channel` (message, store, carrier, 
 ## Proposed Implementation
 
 1. Task 1b.1 (R1, R2, R3): `orders/watchdog.toml`, `src/watchdog.rs`, `src/bin/watchdog.rs`, the `[[bin]]`, `Healthchecks::down`, `tests/watchdog.rs`, the order's test in `tests/order.rs`; commit `Add the watchdog, the order that reaches the operator when the Mayor cannot`.
-2. Task 1b.2 (R2, R4, R5, R6): condition 3, condition 1's third clause and the quiet ping in `src/watchdog.rs`, the store-backed scenarios; commit `Run lazy consensus's clock in the watchdog`.
+2. Task 1b.2 (R4, R6): condition 3's report, delivery and the carrier's `clear` in `src/watchdog.rs`, `tests/watchdog_lifecycle.rs`; commit `Report the operator's answers and keep the carrier quiet between proposals`.
+3. Task 1b.3 (R2, R5): condition 3's hold, reminders and pass, condition 1's third clause; commit `Run lazy consensus's clock in the watchdog`.
 
 | ID | Status |
 | --- | --- |
@@ -61,4 +62,4 @@ No change to the channel's message, schema or send beyond `Healthchecks::down`; 
 
 ## Verification
 
-Task 1b.1: `cargo test --test watchdog --test order --test pack`. Task 1b.2: `cargo test --test watchdog` and its store-backed file, `--test channel_send`. Each with clippy and fmt. Preflight: `nix flake check`. `CARGO_TARGET_DIR=/var/mnt/scratch/mayor-channel/target`.
+Task 1b.1: `cargo test --test watchdog --test order --test pack`. Tasks 1b.2 and 1b.3: `cargo test --test watchdog_lifecycle --test watchdog`, with `-- --include-ignored` where bd and Dolt are on `PATH`. Each with clippy and fmt. Preflight: `nix flake check`. `CARGO_TARGET_DIR=/var/mnt/scratch/mayor-channel/target`.

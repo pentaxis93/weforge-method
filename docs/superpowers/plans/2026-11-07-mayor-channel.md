@@ -12,8 +12,9 @@ repository and the arc's record in the weforge repository,
 > dispatched path (`build-from-convoy` over each part's convoy, slung by the
 > Mayor); part 2 is worked by a hand the Mayor starts from the charge written
 > under it, and part 4 by the Mayor's own hand. A task's brief is what its
-> bead carries; an implementer reads its bead and this plan's Global
-> Constraints, and nothing else of the plan is needed. Steps use checkbox
+> bead carries; an implementer reads its bead, this plan's Global
+> Constraints and the Decisions it names, and nothing else of the plan is
+> needed. Steps use checkbox
 > (`- [ ]`) syntax.
 
 **Goal:** every escalation in the city reaches the Mayor; the Mayor reaches
@@ -112,20 +113,20 @@ line's test is added to the task that owns it.
    finds the tracked file too. The spike saw Claude Code pass its own
    environment to the server, so `weforge-channel serve` offers `escalate`
    only when `GC_TEMPLATE` is `mayor`, and otherwise lists no tool and refuses
-   a call (Task 1a.4).
+   a call (Task 1a.5).
 2. **The client probes a protocol the server does not speak.** Claude Code
    2.1.312 first sends `server/discover` and falls back to `initialize` only
    on a JSON-RPC error; a server that ignores an unknown request hangs the
-   client. Every unknown request is answered `-32601` (Task 1a.4).
+   client. Every unknown request is answered `-32601` (Task 1a.5).
 3. **A repeated tool call.** The Mayor may call `escalate` again after a
    failure or a compaction; an open bead labelled `escalation` and the slug,
    with the same title, is the same proposal and is reused, its missing
    metadata filled, and no second ping is sent once `pinged_at` is set
-   (Task 1a.2).
+   (Task 1a.3).
 4. **A ping URL leaks through an error.** `curl`'s messages name the host;
    a Healthchecks URL's secret is its path. The carrier reports only `curl`'s
    exit status and the ping file's path, and a test asserts that neither the
-   receipt nor standard error contains the stub's secret path (Task 1a.2).
+   receipt nor standard error contains the stub's secret path (Task 1a.3).
 5. **A close carries no author.** bd 1.3.2 records a comment's author
    (`BEADS_ACTOR`) but not who closed a bead (`closed_by` is null, history's
    committer is `root`). The Mayor sets `weforge.escalation.closed_by=mayor`
@@ -279,7 +280,7 @@ can carry them.
 
 - **Part 1 is three dispatched parts.** One convoy over the whole pack part
   would be about ten tasks, twice the longest convoy the city has run. Part 1
-  is built as **1a, the program** (four tasks), **1b, the watchdog** (two)
+  is built as **1a, the program** (five tasks), **1b, the watchdog** (three)
   and **1c, the senders and the record** (three), in that order, each a part
   epic in weforge-method's scope with its own artifact root:
   `docs/superpowers/builds/mayor-channel-program/`,
@@ -336,6 +337,7 @@ can carry them.
   `Proposal: <slug>: <proposal's first line>`. Priority is the open epic's
   labelled with the slug (`bd list --label <slug> -t epic --no-parent`), else
   P1. Metadata keys, all UTC or `true`/`false`:
+  `weforge.escalation.proposal` (the proposal's compact JSON),
   `weforge.escalation.sent_at`, `.waits`, `.deadline`, `.remind_at` (sent
   plus two thirds of the window), `.pinged_at`, `.acknowledged_at` (the
   Mayor), `.reminded_at`, `.passed_mailed_at`, `.reported_through` (the
@@ -358,7 +360,11 @@ can carry them.
   `bd` call to 30 seconds and each `curl` to 45; the watchdog bounds its
   reads to 20 seconds, the store's answer to 60 (the spec's), and stays
   within the order's two-minute timeout.
-- **The watchdog's rules.** Running is `state` `active`. Its watermark is the
+- **The watchdog's rules.** Running is `state` `active`, and the Mayor's
+  session fails condition 1 only when two runs in a row found it otherwise,
+  since a handoff or a context cycle restarts it for seconds; mail to the
+  Mayor from `mayor` (its own handoff) does not count as unread; a run keeps
+  within 100 seconds. Its watermark is the
   bead markers above; its state directory holds only the time of its last
   run, and without it the scan of closed beads reaches back seven days. A
   comment is the operator's when its author is neither `mayor` nor
@@ -452,16 +458,20 @@ the three roots on `main`. The findings this part takes: the escalations to
   comments, epic_priority}`; `Comment { author, text, created_at: Utc }`;
   metadata readers that take a string or a boolean.
 - `weforge_method::channel::carrier`: `trait Carrier { fn send(&self,
-  message: &str) -> Result<(), CarrierError>; }`; `Healthchecks { ping_file,
-  env, pause }` implementing it as success, pause, `/fail` with the body, and
-  `Healthchecks::up(&self)` (the success alone); `read_ping_file(path)`, whose
-  error names the path and nothing of the contents.
+  message: &str) -> Result<(), CarrierError>; fn clear(&self) -> Result<(),
+  CarrierError>; }`; `Healthchecks { ping_file, env, pause }` implementing
+  `send` as success, pause, `/fail` with the body, and `clear` as the success
+  alone; on `Healthchecks` only, `up()` and `down(body)` for the watchdog's
+  dead-man's switch; `read_ping_file(path)`, whose error names the path and
+  nothing of the contents.
 - `weforge_method::channel::{send, Context, Receipt, Delivery}`:
   `send(&Proposal, &Context) -> Result<Receipt, SendError>`; `Context { city,
   ping_file, env, now: Utc }`; `Receipt { bead, deadline: Option<Utc>,
   delivery: Delivered | Queued }`.
 - `weforge_method::process::run_bounded(program, args, cwd, env, allowed,
-  timeout)`.
+  stdin, timeout)`.
+- `Proposal` is serde `Serialize` and `Deserialize`, so that its JSON can
+  ride on the bead as `weforge.escalation.proposal`.
 
 #### Part 1a: the program
 
@@ -497,7 +507,8 @@ civil and back); add no crate.
 `src/channel/mod.rs` declares `pub mod message;` (later tasks add the rest).
 `src/channel/message.rs`:
 
-- `Proposal`, `Choice`, `Window` as the plan's Interfaces name them.
+- `Proposal`, `Choice`, `Window` as the plan's Interfaces name them, with
+  serde `Serialize` and `Deserialize`.
 - `Proposal::from_tool(&serde_json::Value)`: the MCP tool's arguments. Fields
   `slug` (a string that is a valid branch name of one component: letters,
   digits, `-`, `_`, `.`, not starting with `-`), `position`, `proposal`
@@ -540,7 +551,7 @@ proposal, with every heading present and the first option marked
 `(proposed)`; a waiting proposal's rendering says it waits and has no
 deadline; a reminder's preview says `20 minutes left` with 1200 seconds and
 `47 hours left` with 47 hours; no rendering matches the bead-ID regex the
-fragment test uses (`\b(?:wf|wc|wm|wi)-[a-z0-9]+\b`) for the city path and
+hand test uses (`\b(?:wf|wc|wm|wi)-[a-z0-9]+\b`) for the city path and
 slugs given; `clock` round-trips `2026-11-07T18:00:00Z`, parses
 `2026-11-07T17:57:41.802Z` to `…:41Z`, crosses a month and a leap day
 (`2028-02-28T23:30:00Z` plus one hour), and `now` honours `WEFORGE_NOW`.
@@ -558,116 +569,170 @@ Commit: subject `Add the Mayor's proposal and its rendering`.
 - [ ] **Step 3: run the test, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-##### Task 1a.2: the store, the carrier and the send
+##### Task 1a.2: the store and bounded children
 
 Blocked on Task 1a.1. Blocks Task 1a.3.
 
 **Files:**
-- Create: `src/channel/store.rs`, `src/channel/carrier.rs`,
-  `tests/channel_send.rs`
-- Modify: `src/channel/mod.rs` (`pub mod store; pub mod carrier;`, `send`,
-  `Context`, `Receipt`, `Delivery`, `SendError`), `src/process.rs`
-  (`run_bounded`), `tests/support/mod.rs` (`StubEndpoint`, `RealCity`),
-  `flake.nix` (`pkgs.curl` in the package's `nativeCheckInputs`)
+- Create: `src/channel/store.rs`, `tests/channel_store.rs`
+- Modify: `src/channel/mod.rs` (`pub mod store;`), `src/process.rs`
+  (`run_bounded`), `tests/support/mod.rs` (`RealCity`)
 
 **Brief:**
 
-Add the three steps of a send (the spec's "Sending does three things"): the
-escalation bead in the city's scope, the carrier, the record. Read the spec's
-"The program: `weforge-channel`" and "Error handling", and the plan's
-Decisions ("The bead", "The send's order", "Bounded children").
+Add the escalation bead's store access and a bounded way to run a child, for
+the Mayor's escalation program `weforge-channel` (the spec's "The program:
+`weforge-channel`", step 1; the plan's Decisions "The bead" and "Bounded
+children").
 
-`process::run_bounded(program, args, cwd, env, allowed, timeout: Duration)`:
-as `run`, but the child is killed when the timeout passes and the result is
-a `CommandError` with status -1 and the output `timed out after <n>s`. Std
-only (spawn, poll `try_wait`, read the pipes on threads).
+`process::run_bounded(program, args, cwd, env, allowed, stdin: Option<&[u8]>,
+timeout: Duration)`: as `run`, but with the given bytes written to the
+child's standard input (none: an empty, closed input), and the child killed
+when the timeout passes, the result then a `CommandError` with status -1 and
+the output `timed out after <n>s`. Std only (spawn, write and close stdin on
+a thread, read the pipes on threads, poll `try_wait`).
 
-`store.rs`: `Store::new(city: &Path, env)`; every call runs `bd <args>
---json` in the city's directory with the caller's environment and
-`BEADS_DIR=<city>/.beads`, bounded to 30 seconds, and parses its JSON.
-`find_open(slug, title)`: the open bead labelled `escalation` and the slug
-whose title is `title`, if any. `create(title, slug, priority, description)`:
-`bd create <title> -t task -l escalation -l <slug> -p <n> -d <description>
---silent` (or `--json`), returning the ID. `set_metadata(id, &[(key,
-value)])` with `--set-metadata` per pair; `unset_metadata(id, &[key])`.
-`open_escalations()`: `bd list --label escalation --status open -n 0`;
-`closed_escalations_since(Utc)`: the same with `--status closed
---closed-after`. `comments(id)`: `bd comments <id>`. `epic_priority(slug)`:
-the priority of the one open epic labelled with the slug and no parent, else
-`None`. `Bead` and `Comment` as the plan's Interfaces name them; metadata
-values are read as strings or booleans (bd turns `false` into a boolean).
+`src/channel/store.rs`: `Store::new(city: &Path, env)`; every call runs `bd
+<args> --json` in the city's directory with the caller's environment and
+`BEADS_DIR=<city>/.beads`, through `run_bounded` at 30 seconds, and parses
+its JSON. `find_open(slug, title)`: the bead labelled `escalation` and the
+slug, with status `open`, `in_progress` or `blocked`, whose title is
+`title`, if any. `create(title, slug, priority, description)`: `bd create
+<title> -t task -l escalation -l <slug> -p <n> -d <description>`, returning
+the ID. `set_metadata(id, &[(key, value)])` with one `--set-metadata
+key=value` per pair; `unset_metadata(id, &[key])`. `open_escalations()`:
+`bd list --label escalation --status open,in_progress,blocked -n 0`;
+`closed_escalations_since(Utc)`: `--status closed --closed-after <UTC>`.
+`comments(id)`: `bd comments <id>`. `epic_priority(slug)`: the priority of
+the one open epic labelled with the slug with no parent, else `None` (none or
+several). `Bead` and `Comment` as the plan's Interfaces name them; a metadata
+value is read as a string or a boolean (bd stores `false` as a boolean), and
+a time as `clock::Utc`.
 
-`carrier.rs`: `pub trait Carrier { fn send(&self, message: &str) ->
-Result<(), CarrierError>; }`, the only interface the rest of the program
-uses, and `Healthchecks`, the only code that knows Healthchecks:
-`read_ping_file(path)` (missing, unreadable or empty is an error naming the
-path and nothing of its contents; the URL is trimmed); `send` pings success
-(`POST <url>`, empty body), waits `pause` (one second in production), then
-pings `<url>/fail` with the message as the body; `up()` pings success alone.
-Each ping runs `curl --config - --fail --silent --show-error --max-time 30
---retry 2 --request POST --data-binary @<body file> --output /dev/null`
-through `run_bounded` (45 seconds), the configuration `url = "<url>"` on
-standard input and the body in a file under a private temporary directory
-(mode 0700, removed afterwards). `CarrierError` says which ping failed and
-`curl`'s exit status, never the URL or `curl`'s output.
+`tests/support/mod.rs` gains `RealCity`: a temporary directory that is a git
+repository with an embedded store made by `bd init --prefix wf --skip-hooks
+--skip-agents`, as `tests/move_parts.rs` makes its stores, an environment
+holding `PATH`, `HOME` and a `BEADS_ACTOR`, and helpers to create an epic
+labelled with a slug at a priority and to comment on a bead as a given
+actor.
+
+Tests, `tests/channel_store.rs`, `#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on
+PATH"]` where they use `RealCity`: (1) `create` then `find_open` finds the
+bead by its title and not by another title or slug; a closed one is not
+found; one set `in_progress` is; (2) metadata set and read back, `false`
+read as false and a time as `Utc`; `unset_metadata` removes a key; (3)
+`open_escalations` and `closed_escalations_since` return what they should,
+the latter honouring the time; (4) `comments` returns each comment's author
+(the `BEADS_ACTOR` it was written with), text and time; (5)
+`epic_priority` gives the epic's priority, and `None` without an epic; (6)
+`run_bounded` passes standard input to `cat`, and kills `sh -c 'sleep 5'` at
+a one-second timeout (no store needed).
+
+Verify: `cargo test --test channel_store --test channel_message`, adding `--
+--include-ignored` where `bd` 1.3.2 and Dolt 2.6.2 are on `PATH` (on Babbie
+they are), clippy and fmt.
+
+Commit: subject `Reach the city's store for the Mayor's proposals`.
+
+- [ ] **Step 1: add `RealCity` and write `tests/channel_store.rs`**;
+      expected: fails to build.
+- [ ] **Step 2: write `run_bounded` and `store.rs`.**
+- [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
+- [ ] **Step 4: commit.**
+
+##### Task 1a.3: the carrier and the send
+
+Blocked on Task 1a.2. Blocks Task 1a.4.
+
+**Files:**
+- Create: `src/channel/carrier.rs`, `tests/channel_send.rs`
+- Modify: `src/channel/mod.rs` (`pub mod carrier;`, `send`, `Context`,
+  `Receipt`, `Delivery`, `SendError`), `tests/support/mod.rs`
+  (`StubEndpoint`), `flake.nix` (`pkgs.curl` in the package's
+  `nativeCheckInputs`)
+
+**Brief:**
+
+Add the carrier and the three steps of a send (the spec's "Sending does three
+things" and "Error handling"; the plan's Decisions "The bead" and "The send's
+order"). Task 1a.2 gave `Store` and `process::run_bounded`.
+
+`carrier.rs`: `pub trait Carrier { fn send(&self, message: &str) -> Result<(),
+CarrierError>; fn clear(&self) -> Result<(), CarrierError>; }`, `send` raising
+an alert that carries the message and `clear` telling the carrier that no
+proposal stands; the only interface the rest of the pack uses for the
+operator's channel. `Healthchecks` implements it and is the only code that
+knows Healthchecks: `send` pings success (`POST <url>`, empty body), waits
+`pause` (one second in production), then pings `<url>/fail` with the message
+as the body; `clear` pings success alone. Also on `Healthchecks`, not on the
+trait, `down(body)` (the `/fail` ping alone) and `up()` (success alone), for
+the watchdog's dead-man's switch. `read_ping_file(path)`: missing,
+unreadable or empty is an error naming the path and nothing of its contents;
+the URL is trimmed. Each ping runs `curl --config - --fail --silent
+--show-error --max-time 30 --retry 2 --request POST --data-binary @<body
+file> --output /dev/null` through `run_bounded` (45 seconds), with `url =
+"<url>"` as standard input and the body in a file under a private temporary
+directory (mode 0700, removed afterwards). `CarrierError` says which ping
+failed and `curl`'s exit status, never the URL or `curl`'s output.
 
 `mod.rs`: `send(&Proposal, &Context) -> Result<Receipt, SendError>`, in
 order: read the ping file (an error here creates nothing); find the open
-bead by `Proposal::title()` or create it with the epic's priority or P1 and
-the rendered message as its description (the count of open escalations
-includes this one); set the metadata the plan's Decisions list that is not
-yet set (`sent_at` now; `waits`; unless it waits, `deadline` and `remind_at`,
-two thirds of the window); if `pinged_at` is set, return the receipt
-`delivered` without pinging; otherwise `Healthchecks::send` the rendered
-message, and on success set `pinged_at` and return `delivered`, on failure
-return `queued` with the bead kept. A store failure is a `SendError`.
+bead by `Proposal::title()` whose metadata `weforge.escalation.proposal`
+equals this proposal's JSON (a bead with the title and another proposal is
+not reused, and a new one is made), or create it with the epic's priority
+or P1 and the rendered message as its description (the count of open
+escalations includes this one); set the metadata the plan's Decisions list
+that is not yet set (`proposal`, the proposal as compact JSON, from which the
+watchdog rebuilds its reminder; `sent_at` now; `waits`; unless it waits,
+`deadline` and `remind_at`, two thirds of the window); if `pinged_at` is set,
+return the receipt `delivered` without pinging; otherwise `Carrier::send` the
+rendered message, and on success set `pinged_at` and return `delivered`, on
+failure return `queued` with the bead kept. A store failure is a
+`SendError`. Add `Proposal`'s serde `Serialize`/`Deserialize` in
+`message.rs` if Task 1a.1 did not.
 
 `tests/support/mod.rs` gains `StubEndpoint`: a `TcpListener` on
 `127.0.0.1:0` in a thread that answers HTTP/1.1 requests with a scripted
-status (200 by default; a list of statuses to answer in turn), records each
-request's method, path, body and time, and exposes `url(secret)` (a ping URL
-`http://127.0.0.1:<port>/ping/<secret>`), `requests()`, and a way to write
-that URL to a 0600 file for a test. And `RealCity`: a temporary city
-directory with an embedded store made by `bd init --prefix wf --skip-hooks
---skip-agents` in a git repository (as `tests/move_parts.rs` makes its
-stores), an environment with `BEADS_ACTOR` set, and a helper to create a
-P2 epic labelled with a slug. In `flake.nix`, add `pkgs.curl` to the
-package's `nativeCheckInputs`.
+status (200 by default; a list of statuses answered in turn), records each
+request's method, path, body and time, and gives `url(secret)` (a ping URL
+`http://127.0.0.1:<port>/ping/<secret>`), `requests()`, and a helper writing
+that URL to a 0600 file. In `flake.nix`, add `pkgs.curl` to the package's
+`nativeCheckInputs`.
 
-Tests, `tests/channel_send.rs`, `#[ignore = "needs bd 1.3.2 and dolt 2.6.2 on
-PATH"]` where they use `RealCity`, with `WEFORGE_NOW` fixed and a short
-pause: (1) a send creates one bead titled `Proposal: <slug>: <first line>`,
-labelled `escalation` and the slug, at the epic's priority, its description
-the rendering, with `sent_at`, `waits` false, `deadline` 72 hours on and
-`remind_at` 48 hours on; the stub saw `POST /ping/<secret>` then `POST
+Tests, `tests/channel_send.rs`, ignored outside nix where they use
+`RealCity`, with `WEFORGE_NOW` fixed and a short pause: (1) a send creates one
+bead titled `Proposal: <slug>: <first line>`, labelled `escalation` and the
+slug, at the epic's priority, its description the rendering, with
+`proposal`, `sent_at`, `waits` false, `deadline` 72 hours on and `remind_at`
+48 hours on; the stub saw `POST /ping/<secret>` then `POST
 /ping/<secret>/fail` with the rendering as body, at least a second apart;
 the receipt is `delivered` and `pinged_at` is set; (2) the same proposal
-again reuses the bead, pings nothing and returns the same ID; (3) no epic
-gives P1; (4) a 60-minute window gives `remind_at` 40 minutes on; (5) a
-proposal that waits has `waits` true and no `deadline` or `remind_at`; (6)
-the stub answering 500 gives `queued`, the bead kept without `pinged_at`, and
-neither the receipt nor the error text contains the secret; a second send
-then pings and is `delivered`; (7) a missing and an empty ping file each fail
-naming the path, and no bead exists afterwards; (8) `run_bounded` kills `sh -c
-'sleep 5'` at a one-second timeout (no store needed).
+again reuses the bead, pings nothing and returns the same ID; one with the
+same first line and a different body makes a second bead; (3) no epic gives
+P1; (4) a 60-minute window gives `remind_at` 40 minutes on; (5) a proposal
+that waits has `waits` true and no `deadline` or `remind_at`; (6) the stub
+answering 500 gives `queued`, the bead kept without `pinged_at`, and neither
+the receipt nor the error text contains the secret; a second send then pings
+and is `delivered`; (7) a missing and an empty ping file each fail naming the
+path, and no bead exists afterwards; (8) `clear` sends one success ping and
+`down` one `/fail` (no store needed).
 
-Verify: `cargo test --test channel_send --test channel_message` (the store
-tests are ignored outside nix: run them where `bd` 1.3.2 and Dolt are on
-`PATH`, or say they were not run), clippy and fmt; `nix flake check` is the
-preflight's.
+Verify: `cargo test --test channel_send --test channel_store --test
+channel_message`, with `-- --include-ignored` where `bd` and Dolt are on
+`PATH`, clippy and fmt; `nix flake check` is the preflight's.
 
 Commit: subject `Send the Mayor's proposal: the bead, the carrier and the record`.
 
-- [ ] **Step 1: add `StubEndpoint` and `RealCity` to `tests/support/mod.rs`
-      and write `tests/channel_send.rs`**; expected: fails to build.
-- [ ] **Step 2: write `run_bounded`, `store.rs`, `carrier.rs` and `send`.**
+- [ ] **Step 1: add `StubEndpoint` and write `tests/channel_send.rs`**;
+      expected: fails to build.
+- [ ] **Step 2: write `carrier.rs` and `send`.**
 - [ ] **Step 3: add `curl` to the flake's `nativeCheckInputs`.**
 - [ ] **Step 4: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 5: commit.**
 
-##### Task 1a.3: the command face and its launcher
+##### Task 1a.4: the command face and its launcher
 
-Blocked on Task 1a.2. Blocks Task 1a.4.
+Blocked on Task 1a.3. Blocks Task 1a.5.
 
 **Files:**
 - Create: `src/bin/channel.rs`, `commands/escalate/run.sh` (mode 0755),
@@ -678,8 +743,9 @@ Blocked on Task 1a.2. Blocks Task 1a.4.
 **Brief:**
 
 Add the program `weforge-channel` with its subcommand `escalate`, the same
-escalation as the Mayor's tool, for the watchdog's drill and the lifecycle's
-drill (the spec's "The program"). Launched as `gc weforge-method escalate
+escalation as the Mayor's tool, for a caller that is not a session: the
+lifecycle's drill, run on the operator's word (the spec's "The program"; the
+watchdog uses the library itself). Launched as `gc weforge-method escalate
 <fields…>` by `commands/escalate/run.sh`, `#!/bin/sh` and `exec
 weforge-channel escalate "$@"`, as `commands/hand/run.sh` launches its
 program. clap, as `src/bin/hand.rs`:
@@ -700,8 +766,11 @@ naming the variable. The arguments go through `Proposal::from_command`; an
 `deadline: <UTC>` or `deadline: none`, `delivery: delivered` or `delivery:
 queued`. Exit 0 delivered or queued, 1 failed, 2 invalid. The program's
 help and `commands/escalate/help.md` (in the form of
-`commands/hand/help.md`) say: it is for the watchdog's and the lifecycle's
-drills and for nothing else, a hand sends nothing to the operator;
+`commands/hand/help.md`) say: it is for the lifecycle's drill and for
+nothing else, a hand sends nothing to the operator; the ping file's variable
+is the caller's to set, shown in the form
+`WEFORGE_CHANNEL_ESCALATION_PING=/run/secrets/pings/mayor-escalation gc
+weforge-method escalate …`;
 `--deadline-minutes` is below the tool's 24-hour floor and is used only on
 the operator's word; each field; the receipt lines; the exit codes; that a
 ping URL is read from the named file and never printed; and that
@@ -711,7 +780,7 @@ Tests, `tests/channel_command.rs`, through the launcher as
 `tests/hand_command.rs` runs its program (the built binaries' directory on
 `PATH`, real `bd` and `curl`, `RealCity`, `StubEndpoint`): (1) a full
 proposal prints the three lines with `delivery: delivered`, and the bead's
-title and labels are as Task 1a.2 makes them; (2) `--deadline-minutes 60
+title and labels are as Task 1a.3 makes them; (2) `--deadline-minutes 60
 --deadline-reason "the lifecycle drill"` gives a deadline one hour on; (3)
 one `--option`, a missing `--reason`, `--deadline-hours 12`, and
 `--deadline-minutes` without a reason each exit 2 creating nothing; (4) no
@@ -731,9 +800,9 @@ Commit: subject `Add weforge-channel escalate, the command for the drills`.
 - [ ] **Step 4: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 5: commit.**
 
-##### Task 1a.4: the MCP face
+##### Task 1a.5: the MCP face
 
-Blocked on Task 1a.3 (the convoy's last).
+Blocked on Task 1a.4 (the convoy's last).
 
 **Files:**
 - Create: `src/channel/mcp.rs`, `tests/channel_mcp.rs`
@@ -813,8 +882,8 @@ Blocks Task 1b.2.
 Add `weforge-watchdog`, the pack order that reaches the operator when the
 Mayor cannot act (the spec's "The watchdog"). This task builds the run, its
 conditions 1 (the Mayor's session and its mail), 2 (the store) and 4 (the
-bridge), and the dead-man's ping; Task 1b.2 adds condition 3, the
-lifecycle's clock, between 2 and 4.
+bridge), and the dead-man's ping; Tasks 1b.2 and 1b.3 add condition 3,
+the lifecycle's clock, between 2 and 4.
 
 `orders/watchdog.toml`, with a comment above it in the form of
 `orders/bridge.toml`'s naming the city's override and its two variables:
@@ -839,10 +908,17 @@ dead-man's file is `WEFORGE_WATCHDOG_CITY_PING`; the carrier's is
 1. **The Mayor.** `gc --city <city> session list --json` (bounded 20 s)
    lists a session with `template` `mayor`, `closed` false and `state`
    `active`; otherwise `the Mayor's session is <state>` or `is not listed`.
+   A handoff or a context cycle restarts the session for a few seconds, so
+   this clause fails only when the previous run also found the Mayor not
+   `active` (`mayor_down_since` in `$GC_PACK_STATE_DIR/watchdog.json`, kept
+   across runs and lost harmlessly at a pin move): the first such run prints
+   `held: the Mayor's session is <state> (first seen)` and the second fails.
    And `gc --city <city> mail inbox mayor --json` lists no message whose
-   `created_at` is more than 60 minutes ago; otherwise `<n> messages to the
-   Mayor unread past 60 minutes`. (Task 1b.2 adds the third clause.) A
-   command that fails or times out fails the condition, naming the command.
+   `from` is not `mayor` and whose `created_at` is more than 60 minutes ago
+   (the Mayor's own handoff mail to itself is read by its next session, not
+   by a turn); otherwise `<n> messages to the Mayor unread past 60 minutes`.
+   (Task 1b.3 adds the third clause.) A command that fails or times out
+   fails the condition, naming the command.
 2. **The store.** `gc --city <city> bd list -n 1` answers within 60 seconds;
    otherwise `the city's store did not answer within 60 seconds` or its
    failure's first line.
@@ -854,10 +930,11 @@ dead-man's file is `WEFORGE_WATCHDOG_CITY_PING`; the carrier's is
    recorded`. A bridge not listed or not enabled holds.
 
 When every condition holds, ping `city-healthy` success (`Healthchecks::up`
-on the dead-man's file); otherwise `/fail` (`Healthchecks` with its fail
-ping alone, no success first: add `Healthchecks::down(body)` to the carrier
-module) with the body: the first failed condition's line, then the other
-failed ones. Exit 0 when the dead-man's ping succeeded, 1 when it failed or
+on the dead-man's file); otherwise `/fail` (`Healthchecks::down`, Task
+1a.3) with the body: the first failed condition's line, then the other
+failed ones. The whole run keeps within 100 seconds of the order's
+two-minute timeout: a condition not reached by then has failed (`not
+evaluated: the run's time ran out`), and the dead-man's ping is still sent. Exit 0 when the dead-man's ping succeeded, 1 when it failed or
 its file is missing or empty (printed to standard error, naming the path).
 The watchdog never raises an error of its own to the operator: a condition
 it cannot evaluate has failed. It sends no mail in this task.
@@ -870,12 +947,15 @@ plan's spike records: `session list --json`'s `sessions` with `template`,
 `order history --json`'s `entries` with `executed`), `StubEndpoint` for
 `city-healthy`, and `WEFORGE_NOW` fixed: (1) all hold: one success ping, the
 four lines `held`; (2) the Mayor `asleep`: one `/fail` whose body's first
-line names the session's state; (3) a message 61 minutes old fails condition
-1, one 59 minutes old holds; (4) `bd list` exiting 1 fails condition 2 with
+line names the session's state, on the second such run and not the first,
+and a run that finds it `active` again resets it; (3) a message 61 minutes
+old fails condition 1, one 59 minutes old holds, and one from `mayor` 600
+minutes old holds; (4) `bd list` exiting 1 fails condition 2 with
 its line; (5) the bridge's last run 31 minutes ago fails condition 4, and an
 order list without `bridge` holds it; (6) two failures give one `/fail`
 with both lines, the first first; (7) a missing dead-man's file exits 1 and
-pings nothing; (8) the endpoint answering 500 exits 1. In `tests/order.rs`,
+pings nothing; (8) the endpoint answering 500 exits 1; (9) no output line and no ping
+body holds the stub's secret. In `tests/order.rs`,
 a test that reads `orders/watchdog.toml` and asserts exactly the six keys
 and values above, as `the_order_runs_the_bridge_on_a_cooldown` does for the
 bridge.
@@ -885,115 +965,152 @@ Verify: `cargo test --test watchdog --test order --test pack`, clippy, fmt.
 Commit: subject `Add the watchdog, the order that reaches the operator when the Mayor cannot`.
 
 - [ ] **Step 1: write the tests**; expected: fail.
-- [ ] **Step 2: write the order, `src/watchdog.rs`, the binary and
-      `Healthchecks::down`.**
+- [ ] **Step 2: write the order, `src/watchdog.rs` and the binary.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-##### Task 1b.2: the lifecycle's clock
+##### Task 1b.2: the lifecycle's clock: reports, delivery and the quiet ping
 
-Blocked on Task 1b.1 (the convoy's last).
+Blocked on Task 1b.1. Blocks Task 1b.3.
 
 **Files:**
-- Modify: `src/watchdog.rs`, `tests/watchdog.rs` (or a new
-  `tests/watchdog_lifecycle.rs` for the store-backed scenarios)
+- Modify: `src/watchdog.rs`
+- Create: `tests/watchdog_lifecycle.rs`
 
 **Brief:**
 
-Add the watchdog's condition 3, where lazy consensus's clock runs (the
-spec's "The lifecycle: lazy consensus" and "The watchdog", condition 3), the
-third clause of condition 1, and the carrier's quiet ping. Read the plan's
-Decisions ("The bead", "The watchdog's rules") and Review Focus 5 to 7.
+Add the first half of the watchdog's condition 3, **every escalation bead is
+attended** (the spec's "The watchdog", condition 3, and "The lifecycle: lazy
+consensus", step 2): the operator's answers reported to the Mayor, a
+proposal whose ping failed delivered, and `mayor-escalation` kept up between
+proposals. Task 1b.3 adds the reminders, the hold and the pass. Read the
+plan's Decisions ("The bead", "The watchdog's rules") and Review Focus 5 to
+7. Use `channel::store::Store` on the city and the channel's carrier through
+the `Carrier` trait (`Healthchecks` on `WEFORGE_CHANNEL_ESCALATION_PING`).
 
-Condition 3, **every escalation bead is attended**, through
-`channel::store::Store` on the city:
-
-- The beads: `open_escalations()`, and `closed_escalations_since(t)` where
-  `t` is ten minutes before the last run recorded in
-  `$GC_PACK_STATE_DIR/watchdog.json` (`{"last_run": "<UTC>"}`, written at the
-  end of each run), or seven days ago when that file is missing or
-  unreadable.
+- **The beads.** `open_escalations()`, and `closed_escalations_since(t)`
+  where `t` is ten minutes before the `last_run` recorded in
+  `$GC_PACK_STATE_DIR/watchdog.json` (written at the end of each run beside
+  Task 1b.1's field), or seven days ago when the file or the field is missing
+  or unreadable.
 - **Report.** For each bead, its operator's events newer than
   `weforge.escalation.reported_through` (or than its `sent_at` when unset):
   each comment whose author is neither `mayor` nor starts with `order:`, and
   its close if it is closed and `weforge.escalation.closed_by` is not
-  `mayor`. When there are any, mail the Mayor once with `gc --city <city>
-  mail send mayor --notify -s "weforge-watchdog: <slug>: the operator
-  answered the proposal" -m <body> --dedup
-  weforge-watchdog:<bead id>:report:<newest event's time>`, the body quoting
-  each comment's text and the close's reason with their times, naming the
-  slug and the proposal's first line and how to find the bead (`gc bd --city
-  <city> list --label escalation --label <slug>`, with `--all` for a closed
-  one), with no bead ID; then set `reported_through` to the newest event's
+  `mayor`. When there are any, mail the Mayor once: `gc --city <city> mail
+  send mayor --notify -s "weforge-watchdog: <slug>: the operator answered the
+  proposal" -m <body> --dedup weforge-watchdog:<bead id>:report:<newest
+  event's time>`, run in the city's directory; the body quotes each
+  comment's text and the close's reason with their times, names the slug and
+  the proposal's first line and how to find the bead (`gc bd --city <city>
+  list --label escalation --label <slug>`, with `--all` for a closed one),
+  and holds no bead ID. Then set `reported_through` to the newest event's
   time.
-- **Deliver.** An open bead without `pinged_at`: `Healthchecks::send` of its
-  description on the carrier's file, then set `pinged_at`.
-- **Held.** An open bead is held when a comment by the operator (as above)
-  is newer than `acknowledged_at`, or than `sent_at` when nothing is
-  acknowledged.
+- **Deliver.** An open bead without `pinged_at`: `Carrier::send` of its
+  description, then set `pinged_at`.
+- A bead handled is not a failure. A bead that cannot be read or written (a
+  store call, a ping or a mail that failed) fails the condition, naming the
+  slug and the step, and the other beads are still handled. A missing
+  carrier file fails the condition, naming the path.
+- **The quiet ping.** After the beads, when no escalation bead is open,
+  `Carrier::clear()`, so that `mayor-escalation` stays up and quiet between
+  proposals; never while one is open. A failed quiet ping fails the
+  condition.
+
+Tests, `tests/watchdog_lifecycle.rs`, store-backed (`RealCity`, ignored
+outside nix), with the gc double in answers mode for `session list`, `mail
+inbox`, `bd list -n 1`, `order list`, `order history` and `mail send`
+(strict: every mail the watchdog sends must be in the fixture; build each
+run's fixture after creating the beads, since the dedup key holds a bead's
+ID), two `StubEndpoint`s (the dead-man's and the carrier's) and
+`WEFORGE_NOW`: (1) no escalation: the carrier gets one success ping and
+nothing else; (2) an open bead without `pinged_at` (made by `channel::send`
+with the carrier stub answering 500) is delivered on the next run (success
+then `/fail`) and marked, and the carrier gets no quiet ping; (3) a comment
+by `pentaxis93` is mailed once with its text, the next run mails nothing,
+`reported_through` is set; comments by `mayor` and by `order:watchdog` are
+not mailed; (4) a close without `closed_by` is mailed once; a close after
+`closed_by=mayor` is not, and the next run sends the quiet ping; (5) with
+`watchdog.json` removed, nothing is reported twice; (6) no mail body, output
+line or ping body holds the stub's secret or a bead ID.
+
+Verify: `cargo test --test watchdog_lifecycle --test watchdog`, with `--
+--include-ignored` where `bd` and Dolt are on `PATH`, clippy, fmt.
+
+Commit: subject `Report the operator's answers and keep the carrier quiet between proposals`.
+
+- [ ] **Step 1: write the scenarios**; expected: fail.
+- [ ] **Step 2: write the report, the delivery and the quiet ping.**
+- [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
+- [ ] **Step 4: commit.**
+
+##### Task 1b.3: the lifecycle's clock: reminders, the hold and the pass
+
+Blocked on Task 1b.2 (the convoy's last).
+
+**Files:**
+- Modify: `src/watchdog.rs`, `tests/watchdog_lifecycle.rs`
+
+**Brief:**
+
+Add the rest of condition 3 and the third clause of condition 1 (the spec's
+"The lifecycle: lazy consensus", steps 2 to 5; the plan's Decisions "The
+watchdog's rules"). Task 1b.2 gave the beads' scan, the report, the delivery
+and the quiet ping.
+
+- **Held.** An open bead is held when a comment by the operator (author
+  neither `mayor` nor `order:*`) is newer than `acknowledged_at`, or than
+  `sent_at` when nothing is acknowledged.
 - **Remind.** An open bead that does not wait, is not held, has `remind_at`
-  passed and no `reminded_at`: `Healthchecks::send` of the reminder (Task
-  1.1's `render_reminder`, parsed back from the bead's metadata and
-  description: the slug from its labels, the first line from its title, the
-  deadline from its metadata), then set `reminded_at`. One that waits, not
-  held: when 72 hours have passed since `reminded_at`, or since `sent_at`
-  when unset, send the waiting reminder and set `reminded_at`.
+  passed and no `reminded_at`: `Carrier::send` of the reminder, then set
+  `reminded_at`. The reminder is `render_reminder` (Task 1a.1) of the
+  proposal rebuilt from the bead's `weforge.escalation.proposal` (Task
+  1a.3), with the deadline from the bead's current `deadline` (which the
+  Mayor moves when more time is asked), the time left until it, and the
+  count of open escalations. One that waits, not held: when 72 hours have
+  passed since `reminded_at`, or since `sent_at` when unset, send the
+  waiting reminder and set `reminded_at`. A bead without a readable
+  `proposal` fails the condition naming its slug.
 - **Pass.** An open bead that does not wait, is not held, has `deadline`
   passed and no `passed_mailed_at`: mail the Mayor once (`gc --city <city>
   mail send mayor --notify -s "weforge-watchdog: <slug>: the proposal passed
-  by lazy consensus" -m <body> --dedup
-  weforge-watchdog:<bead id>:passed`), the body naming the proposal's first
-  line, the deadline and how to find the bead, then set `passed_mailed_at`.
-- A bead handled is not a failure. A bead that cannot be read or written
-  (a store call, a ping or a mail that failed) fails the condition naming
-  the slug and the step, and the rest are still handled.
-- After the beads: when no escalation bead is open, `Healthchecks::up` on the
-  carrier's file, so that `mayor-escalation` stays up and quiet between
-  proposals; never while one is open. A failed quiet ping fails the
-  condition. A missing carrier file fails the condition, naming the path.
+  by lazy consensus" -m <body> --dedup weforge-watchdog:<bead id>:passed`),
+  the body naming the proposal's first line, the deadline and how to find
+  the bead, with no bead ID; then set `passed_mailed_at`. A proposal that
+  waits is never passed.
+- **Condition 1's third clause.** No open bead whose `passed_mailed_at` is
+  more than 60 minutes ago; otherwise `a proposal for <slug> passed <n>
+  minutes ago and is still open`.
 
-Condition 1's third clause: no open bead whose `passed_mailed_at` is more
-than 60 minutes ago (`a proposal for <slug> passed <n> minutes ago and is
-still open`).
+Tests, added to `tests/watchdog_lifecycle.rs`, with the same harness and the
+clock stepped by `WEFORGE_NOW`: (1) at `remind_at` the reminder is pinged
+once with `hours left` in its first line, and not again on the next run;
+(2) an operator's comment newer than the acknowledgement holds the reminder
+and the pass; after `acknowledged_at` moves past it they proceed; (3) a
+deadline the Mayor moved (new `deadline` and `remind_at`, `reminded_at`
+unset) reminds again against the new deadline; (4) at the deadline the pass
+is mailed once and `passed_mailed_at` set; 61 minutes later, still open,
+condition 1 fails with the slug; (5) a proposal that waits gets its reminder
+at 72 hours and again at 144, and is never passed; (6) a 60-minute proposal
+reminds between 40 and 45 minutes and passes between 60 and 65 with the
+clock stepped by five minutes, as the lifecycle's drill will run it; (7) no
+body holds the stub's secret or a bead ID.
 
-Tests, store-backed (`RealCity`, ignored outside nix), with the gc double
-for `session list`, `mail inbox`, `bd list -n 1`, `order list`, `order
-history` and `mail send` in answers mode (strict: every mail the watchdog
-sends must be in the fixture, so an extra mail fails the test), two
-`StubEndpoint`s (the dead-man's and the carrier's) and `WEFORGE_NOW` moved
-between runs: (1) no escalation: the carrier gets one success ping and
-nothing else; (2) an open bead without `pinged_at` (made by
-`channel::send` with the carrier stub answering 500) is delivered on the
-next run (success then `/fail`) and marked, and the carrier gets no quiet
-ping; (3) a comment by `pentaxis93` is mailed once with its text, the next
-run mails nothing, `reported_through` is set; a comment by `mayor` and one
-by `order:watchdog` are not mailed; (4) a close without `closed_by` is
-mailed once; a close after `closed_by=mayor` is not; (5) at `remind_at` the
-reminder is pinged once with `hours left` in its first line, not again on
-the next run; (6) an operator's comment newer than the acknowledgement
-holds the reminder and the pass; after `acknowledged_at` moves past it they
-proceed; (7) at the deadline the pass is mailed once and
-`passed_mailed_at` set; 61 minutes later, still open, condition 1 fails
-with the slug; (8) a proposal that waits gets its reminder at 72 hours and
-again at 144, and is never passed; (9) a lost `watchdog.json` reports
-nothing twice (the markers hold); (10) a 60-minute proposal reminds between
-40 and 45 minutes and passes between 60 and 65 with the clock stepped by
-five minutes, as the lifecycle's drill will run it.
-
-Verify: `cargo test --test watchdog` (and the lifecycle test file),
-`--test channel_send`, clippy, fmt.
+Verify: `cargo test --test watchdog_lifecycle --test watchdog`, with `--
+--include-ignored` where `bd` and Dolt are on `PATH`, clippy, fmt.
 
 Commit: subject `Run lazy consensus's clock in the watchdog`.
 
 - [ ] **Step 1: write the scenarios**; expected: fail.
-- [ ] **Step 2: write condition 3, the third clause and the quiet ping.**
+- [ ] **Step 2: write the hold, the reminders, the pass and the clause.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
 #### Part 1c: the senders and the record
 
 Artifact root `docs/superpowers/builds/mayor-channel-senders/`. Waits on part
-1b's merge (its documents describe both programs).
+1b's merge (its documents describe both programs) and on part 5's (its
+fragment and ADR 0021 cite ADR 0016).
 
 ##### Task 1c.1: the bridge's outcome and its persistent error
 
@@ -1025,10 +1142,13 @@ fingerprint") and "What the spike settled", (c).
   print to standard error as today. Name core's contract and its source in a
   comment (gascity `2e643dc`, `internal/bootstrap/packs/core/assets/scripts/order_outcome.sh`,
   decoded by `cmd/gc/order_outcome.go`).
-- **The fingerprint.** For every scope that fails with an error that is not a
-  refusal: the text `<program> exited <status>: <first line of its
-  output>` (`CommandError`'s program and status; for a `Failed` message,
-  `bridge: <its first line>`), with RFC 3339 and `HH:MM:SS` times replaced by
+- **The fingerprint.** For every scope that fails other than by a forge
+  refusal, a hub push that `DOLT_PUSH` refused with a nonzero status included
+  (`sync_scope_with` returns that status today): the text `<program> exited
+  <status>: <first line of its output>` (`CommandError`'s program and
+  status; `bd exited <n>: <first line of DOLT_PUSH's standard error>` for a
+  refused hub push; for a `Failed` message, `bridge: <its first line>`),
+  with the userinfo of any URL (`scheme://user:secret@`) removed, with RFC 3339 and `HH:MM:SS` times replaced by
   `<time>`, `pid` or `process` followed by a number replaced by `pid <n>`,
   and paths under `/tmp` or `$TMPDIR` replaced by `<tmp>`; the fingerprint is
   the 64-bit FNV-1a of that text, 16 hexadecimal digits, written by hand.
@@ -1039,9 +1159,15 @@ fingerprint") and "What the spike settled", (c).
   optional, so that a scope that never published keeps a record holding only
   an error; a record with neither is removed. `read_record` still refuses a
   malformed publication. Resolve the record's path without a new `git` call
-  on a scope that failed before its fetch: the scope's `.git` directory when
-  it is one, else `git rev-parse --path-format=absolute --git-common-dir` as
-  publication does; the existing tests' call expectations hold.
+  on a scope that failed before its fetch: `<scope>/.git/weforge/bridge.json`
+  when `<scope>/.git` is a directory, and `git rev-parse
+  --path-format=absolute --git-common-dir` as publication does only when it
+  is not (a worktree). The test harness's scope roots get a `.git` directory
+  in `Bridge::new`, so that no test sees a new `git` call and
+  `a_failing_scope_does_not_stop_the_next`'s assertion of no `git` call on
+  `rig1` holds. In the outcome's declaration a scope refused by the forge
+  gives the refusal's own reason (`the forge refused the push as …`) as its
+  `reason`.
 - **The third run.** When a scope fails with the fingerprint its record
   holds, `runs` grows by one; a new fingerprint starts at one. When `runs`
   reaches three and `mailed` is false, mail the Mayor once: `gc --city <city>
@@ -1069,8 +1195,10 @@ same forge error on the first and second runs mails nothing, on the third
 mails the Mayor once with `--notify` and the key
 `weforge-bridge:weforge:error:<16 hex>`, and on the fourth mails nothing; a
 success after two failures clears the count; a different first line starts
-again at one; two errors that differ only by a timestamp, a pid and a
-`/tmp/…` path have one fingerprint; an unpushed rig's error leaves a record
+again at one; a hub push `DOLT_PUSH` refuses on three runs mails once too;
+two errors that differ only by a timestamp, a pid and a `/tmp/…` path have
+one fingerprint, and a URL's userinfo never reaches the record, the
+declaration or the mail; an unpushed rig's error leaves a record
 with `error` alone, removed by its next success; every refusal mail is to
 `mayor` with `--notify`; no mail is to `human`. `tests/order.rs` expects
 status 0 as before.
@@ -1152,8 +1280,13 @@ rewritten where it speaks to the operator, so that it says:
   code, not as lines that start with `gc `.
 - **Mail is rare and visible**: you send mail only to a session that must
   act, with `--notify`, and name each in the briefing; never to `human`. Mail
-  to you from agents, orders and builds is read on every turn; a parked or
-  failed workflow is resolved or becomes a proposal.
+  to you from agents, orders and builds is read on every turn, and each mail,
+  your own handoffs included, is marked read once handled (`gc mail
+  mark-read <id>`), since the watchdog takes mail unread past an hour for a
+  Mayor that cannot act; a parked or failed workflow is resolved or becomes a
+  proposal.
+- **The ping files** (`/run/secrets/pings/…`) are the channel's alone: you
+  never read, print or pass them anywhere; the tool reads the one it needs.
 - The two waits: a part whose repository is not a rig is worked by a hand
   session you start for it, and the repository awaiting registration (the
   arc's public steps) is a briefing line; missing or unapproved build inputs
@@ -1174,8 +1307,8 @@ In `tests/fragment.rs`, `the_fragment_names_the_mayors_duties` drops
 `human`, `worked by hand` and `operator's word` and adds `position header`,
 `open proposals first`, `escalate`, `three doors`, `lazy consensus`, `72
 hours`, `deadline`, `acknowledged_at`, `closed_by=mayor`, `Passed by lazy
-consensus`, `waits`, `never a rubber stamp`, `--notify`, `hand session` and
-`briefing line`; a new test asserts the fragment contains no `mail send
+consensus`, `waits`, `never a rubber stamp`, `--notify`, `mark-read`,
+`hand session` and `briefing line`; a new test asserts the fragment contains no `mail send
 human`, no `mail to \`human\``, and no `brief the operator by mail`. The
 other tests (the named template, the sling's shape, the forge rule, the
 bead-ID rule) pass unchanged.
@@ -1622,9 +1755,13 @@ reads `gc mail inbox human` at each briefing until Task 4.1 lands.
 By the Mayor's hand, in one commit, so that the watchdog order never runs
 without its environment and the Mayor's next session loads the server.
 
-- [ ] **Step 1: record the human inbox.** `gc --city
+- [ ] **Step 1: record the human inbox, and clear the Mayor's.** `gc --city
       /var/home/pentaxis93/cities/weforge mail count human` (15 total, 15
-      unread on 2026-11-07); note the count and the time on this task.
+      unread on 2026-11-07); note the count and the time on this task. Then
+      read and mark read every message in the Mayor's own inbox (`gc mail
+      inbox mayor`, `gc mail mark-read <id>`; on 2026-11-07 its own "context
+      cycle" handoff of 09:30Z stood unread), so that the watchdog's first
+      run does not take an old message for a Mayor that cannot act.
 - [ ] **Step 2: the pin, in the running checkout.** In
       `/var/home/pentaxis93/cities/weforge`, set `version = "sha:<part 1c's
       merged commit>"` in `pack.toml`'s `[imports.weforge-method]`, in
@@ -1730,9 +1867,14 @@ without its environment and the Mayor's next session loads the server.
       commit there, subject `Move the WeForge pack's pin to <short commit>,
       which brings the Mayor's channel`; `git push -o no-sync rad
       mayor-channel:refs/heads/mayor-channel`; open the patch and merge it as
-      Babbie with `weforge-method.radicle`'s merge form; then `git -C
-      /var/home/pentaxis93/cities/weforge pull --ff-only`, after which `git
-      status --short` there shows nothing. Remove the worktree.
+      Babbie with `weforge-method.radicle`'s merge form. In the running
+      checkout, `.mcp.json` is untracked and would stop the pull, so move it
+      aside and restore the three tracked files (`mv .mcp.json
+      /var/mnt/scratch/mayor-channel/mcp.json.running; git checkout pack.toml
+      city.toml packs.lock`), then `git -C /var/home/pentaxis93/cities/weforge
+      pull --ff-only`, compare the pulled `.mcp.json` with the one moved aside
+      (`cmp`) and remove the copy; `git status --short` there shows nothing.
+      Remove the worktree.
 - [ ] **Step 8: the Mayor's restart.** `gc handoff "HANDOFF: mayor-channel
       part 4, pin moved" "<where the change stands>"`. The next session loads
       the server and the new fragment: its tool list holds the channel's
@@ -1748,21 +1890,28 @@ without its environment and the Mayor's next session loads the server.
 Blocked on Task 4.1; `by-hand`. Run first of the three drills, so that the
 dead-man's switch is proven before the proposals rely on the watchdog.
 
+Before the drill, the operator confirms, read only in Healthchecks' web
+page, that the project's integration notifies on a check going up as well as
+down; if it does not, the recovery cannot reach the phone, and the drill
+records that part of the condition unmet and files it as a finding.
+
 The sequence, on the operator's word given while attached to the Mayor:
 
 1. The operator, from their own shell on Babbie (`ssh babbie`), runs `gc
    --city ~/cities/weforge session suspend mayor` and notes the time. The
    Mayor cannot do this step itself, since it could not wake itself; the
    spike saw a suspended Mayor stay `asleep` with mode `always`.
-2. The next watchdog run, within five to seven minutes (cooldown orders run
-   that far apart), pings `city-healthy` `/fail`, its body's first line
+2. The watchdog takes a Mayor not `active` for a failure on the second run
+   in a row (a handoff's restart is not one), so the second run after the
+   suspend, ten to fourteen minutes on (cooldown orders run five to seven
+   minutes apart), pings `city-healthy` `/fail`, its body's first line
    `failed: the Mayor's session is asleep` (or `suspended`). The phone shows
    Healthchecks' alert that `city-healthy` is down, with that body as the
    integration renders it. The operator notes the time and what the phone
    showed.
 3. The operator runs `gc --city ~/cities/weforge session wake mayor`. The
-   next run pings success, and the phone shows `city-healthy` up (if the
-   integration shows recoveries). The operator notes both times.
+   next run pings success, and the phone shows `city-healthy` up. The
+   operator notes both times.
 4. Recorded: the four times, `gc order history watchdog --json` around them,
    and what the phone showed, in the operator's words, on this task, which
    the operator or the woken Mayor closes with reason `Watchdog drill:
@@ -1830,6 +1979,7 @@ The proposal, also real: how evidence section 3 records the drills. The Mayor
 runs, from its session:
 
 ```sh
+WEFORGE_CHANNEL_ESCALATION_PING=/run/secrets/pings/mayor-escalation \
 gc --city /var/home/pentaxis93/cities/weforge weforge-method escalate \
   --slug mayor-channel \
   --position "Change 3 is in its drills; evidence section 3 is next, mine to compose." \
@@ -1880,7 +2030,11 @@ Blocked on Task 4.4. By the Mayor.
       removed; friction; what was settled. Commit `Record the Mayor's channel
       in the city upgrade's evidence`, push with the full refspec, merge as
       Babbie, pull `main` in the checkout.
-- [ ] **Step 3: the findings and the epic.** Close the finding on the pack's
+- [ ] **Step 3: the rigs.** Remove the item worktrees, merged branches and
+      reports the builds left, archiving reports under
+      `/var/mnt/scratch/archive/mayor-channel/`, as the arc's record has the
+      Mayor do until clean close lands.
+- [ ] **Step 4: the findings and the epic.** Close the finding on the pack's
       escalations to `human` with reason naming part 1c's merge and Task
       4.1's commit, and the finding on the bridge's silent error with part
       1c's merge; close the part and the change's build bead when every part
@@ -1888,10 +2042,6 @@ Blocked on Task 4.4. By the Mayor.
       completion against the evidence and close the epic with the evidence's
       path in the reason, recommending change 4, parking and recovery, as
       the next.
-- [ ] **Step 4: the rigs.** Remove the item worktrees, merged branches and
-      reports the builds left, archiving reports under
-      `/var/mnt/scratch/archive/mayor-channel/`, as the arc's record has the
-      Mayor do until clean close lands.
 
 ### Part 5: weforge-commons, the record
 
@@ -2025,7 +2175,7 @@ Commit: subject `Point CONTRIBUTING at the lazy-consensus record`.
 | 5 weforge-commons | this plan's weforge-commons branch `mayor-channel` merged: `docs/superpowers/builds/mayor-channel/{requirements,implementation-plan,tasks}.md`, status `approved` | `docs/superpowers/builds/mayor-channel/` |
 | 1a weforge-method | this plan's weforge-method branch `mayor-channel` merged: the spec's approval, this plan and the three roots | `docs/superpowers/builds/mayor-channel-program/` |
 | 1b weforge-method | part 1a merged (already on `main`: the root) | `docs/superpowers/builds/mayor-channel-watchdog/` |
-| 1c weforge-method | part 1b merged | `docs/superpowers/builds/mayor-channel-senders/` |
+| 1c weforge-method | parts 1b and 5 merged | `docs/superpowers/builds/mayor-channel-senders/` |
 | 3 weforge-infra | this plan's weforge-infra branch `mayor-channel` merged: the root; part 2's merged commit filled into Task 3.3's bead | `docs/superpowers/builds/mayor-channel/` |
 
 The sling, for each, is the fragment's form with that root's three paths in
@@ -2042,6 +2192,23 @@ build. Before part 3's sling the Mayor fills part 2's merged commit into Task
 3.3's bead (`gc --city <city> bd --rig weforge-infra update <task>
 --description …`).
 
+## The beads, before the merge
+
+The planning session creates each rig part and its tasks before the Mayor
+merges this plan's branches, so that every root's `tasks.md` names its beads
+on `main` when the Mayor slings, as the worker's hands' plan did: in the
+rig's scope, with the fragment's command forms, the part an epic labelled
+`mayor-channel` and `member:<repository>` at P1 with no parent, each task a
+child with `--no-inherit-labels -l mayor-channel -p 1` and its brief from
+this plan as its description, Task 3.4 labelled `by-hand` too, and `bd dep
+add <later> <earlier>` in each part's plan order. Parts 1a, 1b and 1c are
+three epics in weforge-method's scope with no edge between them. The IDs go
+into each root's `tasks.md`, committed on that repository's branch before the
+push. The city's scope is the Mayor's: parts 2 and 4 and their tasks are
+created by the Mayor, as their sections say. At the plan's approval the Mayor
+also creates the change's build bead under the epic, as the arc's target
+graph has it, which Task 4.5 closes.
+
 ## What each part waits on
 
 | Part | Waits on |
@@ -2049,7 +2216,7 @@ build. Before part 3's sling the Mayor fills part 2's merged commit into Task
 | 5 | nothing: the plan approved and the branches merged |
 | 1a | the same |
 | 1b | part 1a merged |
-| 1c | part 1b merged |
+| 1c | parts 1b and 5 merged |
 | 2 | part 1c merged |
 | 3 | part 2 merged; Task 3.4 on Task 3.3's merge and the full run |
 | 4 | Task 3.4 closed and part 5 merged; Tasks 4.2 to 4.5 in order |
@@ -2058,7 +2225,7 @@ build. Before part 3's sling the Mayor fills part 2's merged commit into Task
 
 | Condition | Evidence |
 | --- | --- |
-| The Mayor's drill passed | Task 4.3's close: send, phone, comment, report-mail, close and recovery times |
+| The Mayor's drill passed ("within five minutes" read as within one watchdog run, five to seven minutes, the measured delay recorded) | Task 4.3's close: send, phone, comment, report-mail, close and recovery times |
 | The lifecycle's drill passed | Task 4.4's close: send, phone, reminder, pass-mail and close times |
 | The watchdog's drill passed | Task 4.2's close: suspend, alert, wake and recovery times |
 | `nix flake check` in the pack | the preflight records of parts 1a, 1b and 1c, in their final reports under their roots |
@@ -2081,10 +2248,10 @@ sixth change.
 Within the spec and the decisions above:
 
 - The programs' module internals, clap definitions, error texts and help
-  wording beyond what the briefs fix (Tasks 1a.1 to 1b.2).
+  wording beyond what the briefs fix (Tasks 1a.1 to 1b.3).
 - The rendered message's prose under each heading, within the Decisions'
   form (Task 1a.1).
-- The tool's and the schema's descriptions, within Task 1a.1's and 1a.4's
+- The tool's and the schema's descriptions, within Task 1a.1's and 1a.5's
   duties.
 - The fingerprint's exact placeholder rules beyond the three kinds named
   (Task 1c.1).
@@ -2147,6 +2314,24 @@ Points the spec cannot be planned around as written, planned around here:
   hook run --timeout 15s --timeout-exit-code 0` without it. The spec leaves
   the README's two lines as they are; the difference is the arc's seventh
   change's, where the recreation steps are brought up to date.
+- **Upstream prompts that mail `human`.** Core's `pool-worker.template.md`
+  and `graph-worker.md` prompts tell a blocked worker `gc mail send human -s
+  "BLOCKED: …"`, and `superpowers-build`'s gate prompts mail `human`; no
+  variable reaches a prompt. The recommended path does not run the gates, and
+  a blocked worker is rare, but either would put mail in `human`'s inbox
+  after part 4 and fail Task 4.5's check. The plan files it as a finding
+  under the change when it happens, and the pack's override of the pool
+  worker's prompt, or an upstream contribution prepared under the arc's
+  convention, is change 4's to weigh, since it parks the work those prompts
+  report.
+- **The fragment's artifact root.** The fragment the Mayor slings by says to
+  use `docs/superpowers/builds/<slug>/` as `artifact_root`, and to use the
+  approved paths where they differ; the three pack parts cannot share one
+  root in one rig, so they are `mayor-channel-program`, `-watchdog` and
+  `-senders`, which the sling table names.
+- **The build bead.** The change's epic holds its brainstorm and plan beads
+  and no build bead; the arc's target graph has one, so the Mayor creates it
+  at the plan's approval (The beads, before the merge).
 - **The worktree at the city.** Part 2's hand and any later hand at the city
   for this slug share the worktree name `weforge-method.mayor-channel`, so the
   Mayor closes part 2's session and removes its worktree at part 2's close;
@@ -2154,4 +2339,66 @@ Points the spec cannot be planned around as written, planned around here:
 
 ## The review's round
 
-(Recorded after the review.)
+A fresh session, given only the spec, the arc's record, the Mayor's fragment,
+the worker's hands' plan, this plan and its fifteen build inputs, reviewed
+them on 2026-11-07 and answered "approve with changes", with twenty-two
+findings: the plan builds the spec whole, its additions are justified, the
+inputs' frontmatter, coverage and trace hashes are right, and nothing puts a
+ping URL into text. Two of its claims were checked before the round: the
+Mayor's inbox held one unread message, its own handoff of 09:30Z, and core's
+`pool-worker.template.md` and `graph-worker.md` do say `gc mail send human`.
+
+Taken, and applied above:
+
+- The lifecycle's drill's command lacked the ping file's variable, so it
+  could not send: Task 4.4 sets it, and the command's help shows the form.
+- The unread-mail clause would have alarmed from the first run on the
+  Mayor's own handoff mail: the watchdog ignores mail from `mayor`, the
+  fragment has the Mayor mark each handled mail read, and Task 4.1 clears the
+  inbox before the pin moves.
+- `run_bounded` takes standard input, which the carrier's `curl` needs.
+- The watchdog rebuilds a reminder from the proposal's JSON, kept on the bead
+  as `weforge.escalation.proposal`, with the bead's current deadline; the
+  same key makes a repeated call match on the whole proposal, not its first
+  line.
+- The bridge's brief: a refused hub push is fingerprinted too, the test
+  harness's roots get `.git` directories so that no new `git` call appears,
+  and a refused scope's reason in the outcome is named.
+- The beads are created and their IDs written into each `tasks.md` before the
+  merge (The beads, before the merge).
+- Part 1c waits on part 5, whose ADR its fragment and ADR 0021 cite.
+- Task 4.1's pull would abort on the untracked `.mcp.json`: the step moves
+  it aside and restores the tracked files first.
+- The upstream prompts that mail `human`, the fragment's artifact root and
+  the missing build bead are recorded under "Left to the Mayor".
+- The watchdog's drill checks first that the integration notifies on
+  recovery, since the spec requires the phone to receive it.
+- "Within five minutes" read as one watchdog run is stated in the completion
+  table, with the measured delay recorded.
+- A restart no longer alarms: the Mayor's session fails condition 1 only on
+  two runs in a row, and the drill's timing says so.
+- Task 1a.2 is split into the store (1a.2) and the carrier and the send
+  (1a.3), and Task 1b.2 into the reports, delivery and quiet ping (1b.2) and
+  the reminders, hold and pass (1b.3); the roots follow.
+- The quiet ping is the carrier trait's `clear`, so the watchdog uses the
+  carrier only through the trait for proposals; the dead-man's switch stays
+  Healthchecks'.
+- Smaller: `open_escalations` reads `open`, `in_progress` and `blocked`; the
+  fragment forbids reading the ping files; a URL's userinfo is stripped from
+  the bridge's fingerprint; the watchdog's run keeps within 100 seconds; Task
+  4.5 cleans the rigs before closing the epic; the bead-ID regex is the hand
+  test's; the command's stated purpose is the lifecycle's drill; Verify lines
+  name `-- --include-ignored`; the header says the briefs name Decisions.
+
+Declined: the watchdog's dedup keys keep the bead's ID (`…:<bead id>:report:
+<time>`, `…:<bead id>:passed`). A dedup key is mail metadata that no one
+reads as prose, the publish pointers' key already carries the build root's
+ID, and the slug with `sent_at` would not be unique for two proposals sent in
+the same second; the mail's subject and body hold no ID. Kept as the spec
+has it: `active` stands for the spec's "running or idle", since gc 1.5.1's
+states are `active`, `suspended`, `asleep`, `creating`, `start-pending` and
+`closed`, and an idle Mayor is `active`.
+
+The build inputs' `status: approved` stands, since the Mayor's merge of the
+branches is the approval, and their trace hashes were recomputed after this
+round's edits.

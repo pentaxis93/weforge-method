@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:5772a810a614f368fb3d8ab0d8dc8027a7d40f6722761e6a5722b83e591e450f
+      hash: sha256:105158dd63c05bd426e1f6c8e4ab3ea43d6fb60b9008292cecb5fc0db00a3a08
       ids: [R1, R2, R3, R4, R5, R6, R7, R8]
   coverage:
     - id: R1
@@ -39,7 +39,7 @@ trace:
 
 ## Summary
 
-One part, `weforge-method: the program (mayor-channel)`, of 4 tasks in order.
+One part, `weforge-method: the program (mayor-channel)`, of 5 tasks in order.
 
 ## Selected Downstream Formulas
 
@@ -47,7 +47,7 @@ One part, `weforge-method: the program (mayor-channel)`, of 4 tasks in order.
 
 ## Implementation Convoy
 
-The part's convoy holds (Task 1a.1), (Task 1a.2), (Task 1a.3), (Task 1a.4), in that order.
+The part's convoy holds (Task 1a.1), (Task 1a.2), (Task 1a.3), (Task 1a.4), (Task 1a.5), in that order.
 
 ## Work Items
 
@@ -56,8 +56,10 @@ The part's convoy holds (Task 1a.1), (Task 1a.2), (Task 1a.3), (Task 1a.4), in t
 | R1 | covered | (Task 1a.1) | `clock::Utc`. |
 | R2 | covered | (Task 1a.1) | `Proposal::from_tool` and `from_command`. |
 | R3 | covered | (Task 1a.1) | The schema and the rendering. |
-| R4 | covered | (Task 1a.2) | `channel::send`: the bead, the pings, the record. |
-| R5 | covered | (Task 1a.2) | The carrier and `Healthchecks`. |
-| R6 | covered | (Task 1a.3) | `weforge-channel escalate` and its launcher. |
-| R7 | covered | (Task 1a.4) | `weforge-channel serve`. |
-| R8 | covered | (Task 1a.2) | `run_bounded`, the test support, `curl` in the flake. |
+| R4 | covered | (Task 1a.2) | The store's calls for the bead. |
+| R4 | covered | (Task 1a.3) | `channel::send`: the bead, the pings, the record. |
+| R5 | covered | (Task 1a.3) | The carrier and `Healthchecks`. |
+| R6 | covered | (Task 1a.4) | `weforge-channel escalate` and its launcher. |
+| R7 | covered | (Task 1a.5) | `weforge-channel serve`. |
+| R8 | covered | (Task 1a.2) | `run_bounded` and `RealCity`. |
+| R8 | covered | (Task 1a.3) | `StubEndpoint` and `curl` in the flake. |

@@ -288,13 +288,29 @@ its blocker's commit without any change to Superpowers' formulas.
 nothing creates; gascity's own formulas use `../assets/scripts/checks/<script>`,
 which resolves through the layers to gascity's asset. Only weforge-commons
 has hand copies today. The integration pack shadows the formulas the
-continuation reaches (`superpowers-development`, `superpowers-development-item`,
-`superpowers-code-review`, `superpowers-task-review`, `superpowers-review`)
-with copies whose only change is the check path, each headed like the pack's
-`do-work` copy with its upstream commit and the rule that it is brought into
-step at each pin bump. The hand copies in weforge-commons' `.gc/scripts/`
-are removed when the shadow lands. The shadow is the second staged
-contribution.
+continuation reaches that carry such a path (`superpowers-development`,
+`superpowers-development-item`, `superpowers-code-review`,
+`superpowers-task-review`; `superpowers-review` names no check and needs no
+shadow) with copies whose only change is the check path, each headed like the
+pack's `do-work` copy with its upstream commit and the rule that it is
+brought into step at each pin bump. The hand copies in weforge-commons'
+`.gc/scripts/` are removed when the shadow lands. The shadow is the second
+staged contribution.
+
+Once neither pack imports anything, this repository no longer names the
+gascity-packs commit its copies are tied to; today `pack.toml`'s import pin
+is what the `do-work` copy's test reads. The brainstorm's call, following
+upstream's own convention for vendored material (`vendor/superpowers/upstream.toml`
+records source, commit and paths): the integration pack keeps one record,
+`methodologies/superpowers/upstream.toml`, naming gascity-packs' repository,
+the commit every copy is taken from and the copied paths; each copy's header
+names the same commit; the tests read the record and require the headers to
+match it, as the `do-work` copy's test does today; and delivery.md's pin step
+for the gascity packs says to re-read the copies against upstream at the new
+commit and move the record. The root pack's `do-work` copy names the same
+record. A flake input on gascity-packs, which would let `nix flake check`
+diff the copies against upstream, was weighed and not taken: it adds
+machinery for a check a pin bump makes by hand a few times a year.
 
 **The Method's answers.** The material under `methodologies/superpowers/`
 (README, `contract.toml`, `agent-types.toml`, `routes.toml` and the six
@@ -336,10 +352,12 @@ commit at city scope and in every rig beside `gc` and `weforge-method`, with
 the same entry under `[defaults.rig.imports]`; weforge-commons' direct import
 becomes the rule rather than the exception. The integration pack is imported
 the same way, from the same checkout and commit as `weforge-method`, under its
-binding name. The three `weforge-method.<role>` pins go; `superpowers.implementer`,
-`superpowers.finisher` and `superpowers.review-fixer` are pinned to Sonnet 5.5
-for every rig, as the well-defined `gc.*` roles are, and the Superpowers
-reviewers take the provider's default, Opus 5.5. `gc lint .`, `gc doctor`
+binding name. The seven `weforge-method.<role>` agent patches go (the
+implementer, finisher, review fixer and the four reviewers); the
+`superpowers.*` patches the city already carries for every rig stay as they
+are. Which provider and model each role runs on is the city's decision and
+not this change's: the city's pins govern, as they stand on the day the
+change lands, and this document does not name them. `gc lint .`, `gc doctor`
 with `formulas-win`, and `gc agent list` showing `superpowers.*` and no
 `weforge-method.<role>` in every rig are the city's checks. delivery.md's pin
 step grows to the two packs, moved at the same commit; the pin is moved by the
@@ -373,6 +391,19 @@ the arc's evidence against the pilot's second run (74 to 111 minutes and
 about 25 beads a task, 4.6M output tokens for six tasks) and against a
 `do-work` part of the Mayor's channel (five tasks, 147 minutes from sling to
 merge). Parking and recovery sets the proof run's effort target from both.
+
+The drill runs on the models the baselines ran on. On 2026-11-08 the city
+moved its reviewers and implementation roles to Codex Sol, to spend an unused
+subscription rather than the Claude one; both baselines are Claude runs, with
+Sonnet 5.5 implementing and Opus 5.5 reviewing. The operator's rule: two
+versions of a workflow are compared on the same model or not at all, since
+models of one class differ in style, habit and how they take to agentic
+work, and no adjustment recovers that. So for the drill the city's
+`superpowers.*` patches are set to the baselines' models, Sonnet 5.5 for the
+implementer, finisher and review fixer and Opus 5.5 for the reviewers, at
+the city's effort; the Mayor restores the Codex pins after the part's close.
+One run on Claude does not move the budget; a comparison across providers
+would measure the provider.
 
 ## The arc, revised
 
@@ -468,8 +499,9 @@ infrastructure that is ours and belongs to no change of the arc.
    `.gc/scripts/` removed. Checks: `gc lint .`, `gc doctor`, the city starting
    and its Mayor reading the stores, `gc agent list` per rig.
 4. **The drill**, as above, slung by the Mayor from the store's ready work
-   once the pin has moved; its measurement written into the arc's evidence
-   and the change's close.
+   once the pin has moved, with the Superpowers roles on the baselines'
+   models for the run and the Codex pins restored after; its measurement
+   written into the arc's evidence and the change's close.
 
 Parts 1 and 2 may be one patch, since they change one repository at one
 commit; their order within it is as listed. Part 3 follows their merge and
@@ -509,7 +541,10 @@ is a finding, and the change stays open until a run passes.
   formula; whether `finalize` is overridden as `superpowers-build` does or
   inherited, judged by which keeps the publish pointer's contract intact.
 - The shadow's mechanism within the design: copied formulas with the check
-  path changed, headed as the `do-work` copy is.
+  path changed, headed as the `do-work` copy is; the overridden steps'
+  prompts, which `superpowers-build`'s cannot serve since its `finalize.md`
+  names its own formula, written under the continuation's own
+  `assets/workflows/` directory.
 - How `formulas-win` grows to cover the integration pack, or whether gc's
   own `gc formula show` suffices as the check for it.
 - The form of the integration pack's tests, within the repository's Rust

@@ -78,7 +78,6 @@ fn the_fragment_names_the_mayors_duties() {
         "gc ready --json",
         "gc bd --rig <rig>",
         "mail",
-        "human",
         "P1",
         "priority order",
         "city's scope",
@@ -91,16 +90,47 @@ fn the_fragment_names_the_mayors_duties() {
         "prime",
         "briefing",
         "no state of your own",
-        "worked by hand",
-        "operator's word",
         "register",
         "before slinging",
         "friction notes",
         "Write no code",
         "No parent or blocking edge",
+        "position header",
+        "open proposals first",
+        "escalate",
+        "three doors",
+        "lazy consensus",
+        "72 hours",
+        "deadline",
+        "acknowledged_at",
+        "closed_by=mayor",
+        "Passed by lazy consensus",
+        "waits",
+        "never a rubber stamp",
+        "--notify",
+        "mark-read",
+        "hand session",
+        "briefing line",
     ] {
         assert!(commands.contains(duty), "missing {duty:?}");
     }
+}
+
+#[test]
+fn the_fragment_mails_no_one_but_a_session_that_must_act() {
+    let text = squash(&read_fragment());
+    for forbidden in [
+        "mail send human",
+        "mail to `human`",
+        "brief the operator by mail",
+    ] {
+        assert!(!text.contains(forbidden), "contains {forbidden:?}");
+    }
+    assert!(text.contains("never to `human`"));
+    assert!(text.contains("`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`"));
+    assert!(text.contains(
+        "0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus.md"
+    ));
 }
 
 #[test]

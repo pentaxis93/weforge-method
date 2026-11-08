@@ -214,19 +214,35 @@ fn a_failed_or_unmerged_publish_closes_the_pointers_step_failed() {
 }
 
 #[test]
-fn a_failed_publish_mails_human_once_with_the_slug() {
+fn a_failed_publish_mails_the_mayor_once_with_the_slug() {
     for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
         let text = prompt(relative);
         for rule in [
             "`weforge.forge.merge.refusal_mail_sent`",
             "`weforge.publish.failure_mail_sent`",
-            "`gc mail send human --dedup weforge.publish.failed:<build root id>`",
+            "`gc mail send mayor --notify --dedup weforge.publish.failed:<build root id>`",
             "slug in the subject",
             "send no second mail",
             "keep bead IDs out of the mail",
         ] {
             assert!(text.contains(rule), "{relative}: {rule}");
         }
+    }
+}
+
+#[test]
+fn a_refused_merge_mails_the_mayor_once() {
+    let merge = prompt("publish/merge.md");
+    assert!(merge.contains("send exactly one `gc mail send mayor --notify` with"));
+}
+
+#[test]
+fn no_prompt_mails_human() {
+    let prompts = files_under(&root().join("assets/workflows"));
+    assert!(!prompts.is_empty());
+    for path in prompts {
+        let text = squash(&path);
+        assert!(!text.contains("mail send human"), "{}", path.display());
     }
 }
 

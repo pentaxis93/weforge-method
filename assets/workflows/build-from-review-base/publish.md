@@ -82,7 +82,7 @@ root's metadata, so this step must carry the failure.
 2. Mail once. Read `weforge.forge.merge.refusal_mail_sent` on the helper root
    when a helper was launched, and `weforge.publish.failure_mail_sent` on the
    build root. If either is `true`, send no second mail. Otherwise send exactly
-   one `gc mail send human --dedup weforge.publish.failed:<build root id>` with
+   one `gc mail send mayor --notify --dedup weforge.publish.failed:<build root id>` with
    the delivered change's slug in the subject, read from the part's labels when
    `weforge.publish.slug` was not yet recorded, or the rig and the artifact
    root when no part can be identified, and in the body the proposal, or that

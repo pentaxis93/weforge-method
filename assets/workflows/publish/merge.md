@@ -69,7 +69,7 @@ record `gc.build.publish_status=failed`, `gc.build.publish_action=failed`,
 `gc.build.publish_reason=<reason>`, and `gc.outcome=fail` on the helper root
 and iteration. Preserve any recorded refusal and attempt marker. Inspect
 `weforge.forge.merge.refusal_mail_sent` on the helper root. If it is not `true`,
-send exactly one `gc mail send human` with the delivered change's slug in the
+send exactly one `gc mail send mayor --notify` with the delivered change's slug in the
 subject and the proposal and failure reason in the body, then record
 `weforge.forge.merge.refusal_mail_sent=true` on the helper root. If no proposal
 was recorded, say so; keep bead IDs out of the mail. If the marker is already

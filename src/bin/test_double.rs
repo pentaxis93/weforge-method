@@ -176,14 +176,15 @@ fn bridge(program: &str, args: &[String]) {
                     c,
                     "mail",
                     "send",
-                    "human",
+                    "mayor",
+                    "--notify",
                     "-s",
                     _,
                     "-m",
                     _,
                     "--dedup",
                     _,
-                ] if *c == city => println!("Sent message to human"),
+                ] if *c == city => println!("Sent message to mayor"),
                 _ => die(&format!("AssertionError: {args:?}")),
             }
         }

@@ -13,7 +13,21 @@
 //! accepted push published, and on such a refusal mirrors the hub: it asks the
 //! scope's Dolt server whether the newly pushed history holds what it last
 //! published, then replaces the forge's ref under a lease on that commit. A
-//! refusal it cannot resolve fails the scope and mails `human` once.
+//! refusal it cannot resolve fails the scope and mails the Mayor once.
+//!
+//! Any other failure of a scope is printed, and the bridge fingerprints it and
+//! keeps the fingerprint in the scope's record with the count of runs that
+//! failed the same way. On the third such run in a row it mails the Mayor once;
+//! a run in which the scope succeeds clears the count. A run that has gone
+//! through every scope exits 0 and, when a scope failed and gc named an outcome
+//! file in `GC_ORDER_OUTCOME_FILE`, declares the failed scopes there as core's
+//! order outcome does (gascity `2e643dc`,
+//! `internal/bootstrap/packs/core/assets/scripts/order_outcome.sh`, decoded by
+//! `cmd/gc/order_outcome.go`): `skipped` when no scope succeeded, `partial`
+//! when one did. gc decodes a declaration only from a run that exits 0, so the
+//! bridge exits 1 only when it cannot run: with no city, or when the scopes
+//! cannot be listed, which it declares `skipped` too. Without an outcome file,
+//! as when run by hand, a failed scope fails the run.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -22,9 +36,11 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::clock::{self, Utc};
 use crate::process::{self, CommandError, Output};
 
 pub const RECLAIM_GRACE: &str = "16h";
@@ -34,6 +50,9 @@ const ORIGIN_QUERY: &str = "SELECT url FROM dolt_remotes WHERE name = 'origin'";
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
 const OK: i32 = 0;
 const DEFAULT_FORGE: &str = "weforge-forge";
+const OUTCOME_VARIABLE: &str = "GC_ORDER_OUTCOME_FILE";
+/// Runs in a row that fail with one fingerprint before the Mayor is mailed.
+const MAIL_AFTER_RUNS: u64 = 3;
 
 /// Every exit status a program may end with and still be inspected by the caller.
 fn any_status() -> Vec<i32> {
@@ -407,13 +426,22 @@ fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()
     Ok(())
 }
 
+/// How a scope's run ended when it ran through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ended {
+    /// The scope is published to its hub; the forge took the push when `Some`.
+    Done(Option<Published>),
+    /// The forge refused the push, for this reason, and the Mayor was mailed.
+    Refused(String),
+}
+
 /// Publish one scope to its hub and, when `push`, its hub's Dolt ref to the forge.
-/// Returns the status of a refused hub push; any other failure is an error.
-pub fn sync_scope(city: &Path, name: &str, root: &Path, push: bool) -> Result<i32> {
+/// A refused hub push is an error, as is any other failure.
+pub fn sync_scope(city: &Path, name: &str, root: &Path, push: bool) -> Result<Ended> {
     sync_scope_with(&process_env(), city, name, root, push)
 }
 
-fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) -> Result<i32> {
+fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) -> Result<Ended> {
     commit_configuration(env, root)?;
     let remote = sync_remote(env, root)?;
     let current = origin(env, root)?;
@@ -428,10 +456,12 @@ fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) 
     }
     let pushed = sql(env, root, PUSH, &any_status(), Streams::Captured)?;
     if pushed.status != OK {
-        eprint!("{}", pushed.stderr);
-        eprintln!("{name}: DOLT_PUSH failed ({})", pushed.status);
-        flush();
-        return Ok(pushed.status);
+        return Err(CommandError {
+            program: "bd".into(),
+            status: pushed.status,
+            output: pushed.stderr,
+        }
+        .into());
     }
     if !pushed.stdout.is_empty() {
         print!("{}", pushed.stdout);
@@ -452,7 +482,7 @@ fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) 
     if push {
         return Publication::open(env, city, name, root)?.publish();
     }
-    Ok(OK)
+    Ok(Ended::Done(None))
 }
 
 /// The Dolt commit a scope last pushed to its hub, as Dolt's server names it.
@@ -524,7 +554,6 @@ struct Publication<'a> {
     name: &'a str,
     root: &'a Path,
     forge: String,
-    record: PathBuf,
     now: Published,
     last: Option<Published>,
 }
@@ -558,20 +587,8 @@ impl<'a> Publication<'a> {
         if !is_commit(&head) {
             return failed(format!("{DOLT_REF} names no full commit: {head}"));
         }
-        let command = cmd(&[
-            "git",
-            "-C",
-            &text(root),
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-common-dir",
-        ]);
-        let git_dir = exec(env, root, &command, &[], Streams::Stdout)?
-            .stdout
-            .trim()
-            .to_string();
-        let record = Path::new(&git_dir).join("weforge").join("bridge.json");
-        let last = read_record(&record)?;
+        let record = record_path(env, root)?;
+        let last = read_record(&record)?.published;
         let forge = env
             .get(OsStr::new("WEFORGE_FORGE_CMD"))
             .filter(|forge| !forge.is_empty())
@@ -583,7 +600,6 @@ impl<'a> Publication<'a> {
             name,
             root,
             forge,
-            record,
             now: Published {
                 r#ref: DOLT_REF.into(),
                 commit: head,
@@ -594,10 +610,10 @@ impl<'a> Publication<'a> {
     }
 
     /// Push the scope's Dolt ref, mirroring the hub when Dolt has cut its
-    /// history; 0, or 1 for a refusal the bridge mailed about.
-    fn publish(&self) -> Result<i32> {
+    /// history; a refusal ends the run with the Mayor mailed about it.
+    fn publish(&self) -> Result<Ended> {
         match self.push(None)? {
-            Pushed::Accepted => return self.recorded(),
+            Pushed::Accepted => return Ok(self.recorded()),
             Pushed::Refused(reason, _) if reason == "target-moved" => {}
             Pushed::Refused(reason, _) => {
                 let last = self.last.as_ref().map(|last| last.commit.as_str());
@@ -627,7 +643,7 @@ impl<'a> Publication<'a> {
                     "{}: mirrored the hub's new history over {}",
                     self.name, last.commit
                 );
-                self.recorded()
+                Ok(self.recorded())
             }
             Pushed::Refused(reason, held) if reason == "stale-lease" => self.refuse(
                 &format!(
@@ -704,13 +720,13 @@ impl<'a> Publication<'a> {
         Ok(count(&first_row(&counted, "n")?)? > 0)
     }
 
-    fn recorded(&self) -> Result<i32> {
-        write_record(&self.record, &self.now)?;
-        Ok(OK)
+    /// What the forge took, for the scope's record.
+    fn recorded(&self) -> Ended {
+        Ended::Done(Some(self.now.clone()))
     }
 
-    /// Fail the scope's push and mail `human`, once while the refusal lasts.
-    fn refuse(&self, reason: &str, held: Option<&str>) -> Result<i32> {
+    /// Fail the scope's push and mail the Mayor, once while the refusal lasts.
+    fn refuse(&self, reason: &str, held: Option<&str>) -> Result<Ended> {
         let command = cmd(&[
             "git",
             "-C",
@@ -742,42 +758,314 @@ impl<'a> Publication<'a> {
             dolt = self.now.dolt,
         );
         let key = dedup_key(self.name, held, chain_root);
-        let city = text(self.city);
-        let command = cmd(&[
-            "gc", "--city", &city, "mail", "send", "human", "-s", &subject, "-m", &body, "--dedup",
-            &key,
-        ]);
-        exec(self.env, self.city, &command, &[], Streams::Inherit)?;
+        send_mail(self.env, self.city, &subject, &body, &key)?;
         eprintln!("{}: {reason}", self.name);
         flush();
-        Ok(1)
+        Ok(Ended::Refused(reason.to_string()))
     }
 }
 
-/// The record at `path`, or `None` when the bridge has published nothing yet.
-fn read_record(path: &Path) -> Result<Option<Published>> {
+/// Mail the Mayor, with `--notify`, once for `key` while it lasts. The mail goes
+/// through the city, since gc reads a mail sent with a rig's store as the rig's.
+fn send_mail(env: &Env, city: &Path, subject: &str, body: &str, key: &str) -> Result<()> {
+    let command = cmd(&[
+        "gc",
+        "--city",
+        &text(city),
+        "mail",
+        "send",
+        "mayor",
+        "--notify",
+        "-s",
+        subject,
+        "-m",
+        body,
+        "--dedup",
+        key,
+    ]);
+    exec(env, city, &command, &[], Streams::Inherit)?;
+    Ok(())
+}
+
+/// Why a scope keeps failing: the fingerprint of its error, the text it was made
+/// from, how many runs in a row failed with it, when the first and the last
+/// did, and whether the Mayor has been mailed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopeError {
+    pub fingerprint: String,
+    pub text: String,
+    pub runs: u64,
+    pub first_at: String,
+    pub last_at: String,
+    pub mailed: bool,
+}
+
+/// What the bridge keeps of a scope in `weforge/bridge.json` of its git
+/// directory: what it last published to the forge and the error that lasts. A
+/// scope that never published holds an error alone, and one with neither has no
+/// file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Record {
+    published: Option<Published>,
+    error: Option<ScopeError>,
+}
+
+/// The record as it is written: the publication's three fields stay together.
+#[derive(Serialize, Deserialize)]
+struct RecordFile {
+    #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
+    r#ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dolt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<ScopeError>,
+}
+
+/// Where a scope's record is. A scope whose `.git` is a directory has it there;
+/// any other (a worktree) asks git, which a scope that failed before its fetch
+/// has no need of when it is a directory.
+fn record_path(env: &Env, root: &Path) -> Result<PathBuf> {
+    let dot_git = root.join(".git");
+    let git_dir = if dot_git.is_dir() {
+        dot_git
+    } else {
+        let command = cmd(&[
+            "git",
+            "-C",
+            &text(root),
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ]);
+        let found = exec(env, root, &command, &[], Streams::Stdout)?;
+        PathBuf::from(found.stdout.trim())
+    };
+    Ok(git_dir.join("weforge").join("bridge.json"))
+}
+
+/// The record at `path`, empty when the bridge has kept nothing yet.
+fn read_record(path: &Path) -> Result<Record> {
     let recorded = match fs::read_to_string(path) {
         Ok(recorded) => recorded,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Record::default()),
         Err(error) => return Err(error.into()),
     };
-    let record: Published = serde_json::from_str(&recorded)?;
-    if record.r#ref != DOLT_REF || !is_commit(&record.commit) || !is_dolt_hash(&record.dolt) {
-        return failed(format!("{} is not a record of {DOLT_REF}", path.display()));
+    let not_a_record = |why: &dyn fmt::Display| {
+        BridgeError::Failed(format!(
+            "{} is not a record of {DOLT_REF}: {why}",
+            path.display()
+        ))
+    };
+    let file: RecordFile = serde_json::from_str(&recorded).map_err(|e| not_a_record(&e))?;
+    let published = match (file.r#ref, file.commit, file.dolt) {
+        (None, None, None) => None,
+        (Some(r#ref), Some(commit), Some(dolt)) => {
+            if r#ref != DOLT_REF || !is_commit(&commit) || !is_dolt_hash(&dolt) {
+                return Err(not_a_record(&"its publication is not one"));
+            }
+            Some(Published {
+                r#ref,
+                commit,
+                dolt,
+            })
+        }
+        _ => return Err(not_a_record(&"its publication is incomplete")),
+    };
+    if let Some(error) = &file.error
+        && (!is_fingerprint(&error.fingerprint) || error.runs == 0)
+    {
+        return Err(not_a_record(&"its error is not one"));
     }
-    Ok(Some(record))
+    Ok(Record {
+        published,
+        error: file.error,
+    })
 }
 
-/// Replace the record whole, so that an interrupted write leaves the old one.
-fn write_record(path: &Path, record: &Published) -> Result<()> {
+/// Replace the record whole, so that an interrupted write leaves the old one;
+/// a record with nothing in it is removed.
+fn write_record(path: &Path, record: &Record) -> Result<()> {
+    if record.published.is_none() && record.error.is_none() {
+        return match fs::remove_file(path) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        };
+    }
     let Some(dir) = path.parent() else {
         return failed(format!("{} has no directory", path.display()));
     };
     fs::create_dir_all(dir)?;
+    let file = RecordFile {
+        r#ref: record.published.as_ref().map(|p| p.r#ref.clone()),
+        commit: record.published.as_ref().map(|p| p.commit.clone()),
+        dolt: record.published.as_ref().map(|p| p.dolt.clone()),
+        error: record.error.clone(),
+    };
     let partial = dir.join(format!(".bridge.json.{}", std::process::id()));
-    fs::write(&partial, serde_json::to_string(record)? + "\n")?;
+    fs::write(&partial, serde_json::to_string(&file)? + "\n")?;
     fs::rename(&partial, path)?;
     Ok(())
+}
+
+fn is_fingerprint(text: &str) -> bool {
+    text.len() == 16 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The 64-bit FNV-1a of `text` as 16 hexadecimal digits.
+pub fn fnv1a(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// `text` without the userinfo of any URL in it (`scheme://user:secret@host`).
+pub fn redact(text: &str) -> String {
+    let userinfo = Regex::new(r#"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s'"?#]*@"#).expect("a regex");
+    userinfo.replace_all(text, "${1}").into_owned()
+}
+
+/// `text` with what changes from one run to the next taken out: the userinfo of
+/// a URL (`scheme://user:secret@`), paths under `/tmp` or `$TMPDIR` as `<tmp>`,
+/// RFC 3339 and `HH:MM:SS` times as `<time>`, and `pid` or `process` followed by
+/// a number as `pid <n>`.
+pub fn normalize(text: &str, tmpdir: Option<&str>) -> String {
+    let mut roots = vec![regex::escape("/tmp")];
+    if let Some(dir) = tmpdir
+        .map(|dir| dir.trim_end_matches('/'))
+        .filter(|dir| !dir.is_empty())
+    {
+        roots.push(regex::escape(dir));
+    }
+    let temporary = Regex::new(&format!(
+        r#"(^|[^\w./~-])(?:{})(?:/[^\s'"`:,;)\]>]*)?(\W|$)"#,
+        roots.join("|")
+    ))
+    .expect("a regex");
+    let dated = Regex::new(
+        r"\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:[Zz]|[+-]\d{2}:?\d{2})?",
+    )
+    .expect("a regex");
+    let clock = Regex::new(r"\b\d{2}:\d{2}:\d{2}(?:\.\d+)?").expect("a regex");
+    let process = Regex::new(r"(?i)\b(?:pid|process)[\s=:#]*\d+").expect("a regex");
+    let text = redact(text);
+    let text = temporary.replace_all(&text, "${1}<tmp>${2}");
+    let text = dated.replace_all(&text, "<time>");
+    let text = clock.replace_all(&text, "<time>");
+    process.replace_all(&text, "pid <n>").into_owned()
+}
+
+/// The first line of `output` that says anything.
+fn first_line(output: &str) -> &str {
+    output
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+}
+
+/// The text an error is fingerprinted and declared by.
+fn error_text(error: &BridgeError, env: &Env) -> String {
+    let said = match error {
+        BridgeError::Command(error) => format!(
+            "{} exited {}: {}",
+            error.program,
+            error.status,
+            first_line(&error.output)
+        ),
+        BridgeError::Failed(message) => format!("bridge: {}", first_line(message)),
+    };
+    let tmpdir = env
+        .get(OsStr::new("TMPDIR"))
+        .map(|dir| dir.to_string_lossy());
+    normalize(&said, tmpdir.as_deref())
+}
+
+/// Count one more run in which `error` ended the scope, and mail the Mayor on
+/// the third in a row; returns the scope's record changed to say so.
+fn track(
+    env: &Env,
+    city: &Path,
+    name: &str,
+    error: &BridgeError,
+    now: Utc,
+    mut record: Record,
+) -> Record {
+    let text = error_text(error, env);
+    let fingerprint = fnv1a(&text);
+    let stamp = now.to_string();
+    let mut tracked = match record.error.take() {
+        Some(last) if last.fingerprint == fingerprint => ScopeError {
+            runs: last.runs.saturating_add(1),
+            last_at: stamp,
+            text,
+            ..last
+        },
+        _ => ScopeError {
+            fingerprint,
+            text,
+            runs: 1,
+            first_at: stamp.clone(),
+            last_at: stamp,
+            mailed: false,
+        },
+    };
+    if tracked.runs >= MAIL_AFTER_RUNS && !tracked.mailed {
+        let subject = format!("{name}: the bridge has failed three runs in a row");
+        let body = format!(
+            "The bridge has failed scope {name} {} runs in a row with the same error: {}\n\n\
+             First failed: {}\nLast failed: {}\n\n\
+             Each run still publishes the other scopes to their hubs, and tries this scope \
+             again; it mails no more about this error, and a run in which the scope \
+             succeeds clears it.",
+            tracked.runs, tracked.text, tracked.first_at, tracked.last_at
+        );
+        let key = format!("weforge-bridge:{name}:error:{}", tracked.fingerprint);
+        match send_mail(env, city, &subject, &body, &key) {
+            Ok(()) => tracked.mailed = true,
+            Err(error) => {
+                eprintln!("{name}: cannot mail the Mayor: {error}");
+                flush();
+            }
+        }
+    }
+    record.error = Some(tracked);
+    record
+}
+
+/// Keep the scope's record true to how its run ended. A scope that ran through
+/// publishes its forge's push when it had one and has no error; a forge refusal
+/// has its own mail and breaks the run of an error too.
+fn keep(env: &Env, root: &Path, ended: &Ended) -> Result<()> {
+    let path = record_path(env, root)?;
+    let before = read_record(&path)?;
+    let mut record = before.clone();
+    if let Ended::Done(Some(published)) = ended {
+        record.published = Some(published.clone());
+    }
+    record.error = None;
+    if record != before {
+        write_record(&path, &record)?;
+    }
+    Ok(())
+}
+
+/// Keep the error that ended a scope's run in its record.
+fn keep_error(
+    env: &Env,
+    city: &Path,
+    name: &str,
+    root: &Path,
+    error: &BridgeError,
+    now: Utc,
+) -> Result<()> {
+    let path = record_path(env, root)?;
+    let record = read_record(&path)?;
+    write_record(&path, &track(env, city, name, error, now, record))
 }
 
 fn push_allowlist(args: &Args, env: &Env) -> HashSet<String> {
@@ -795,16 +1083,49 @@ fn push_allowlist(args: &Args, env: &Env) -> HashSet<String> {
     }
 }
 
-/// Publish the city, then each rig; returns the first failing status.
+/// What a run declares to gc, as core's order outcome has it.
+fn declare(file: &Path, outcome: &str, reason: &str, failed: &[(String, String)]) -> Result<()> {
+    let scopes: Vec<Value> = failed
+        .iter()
+        .map(|(scope, reason)| json!({"scope": scope, "reason": reason}))
+        .collect();
+    let declaration = json!({"outcome": outcome, "reason": reason, "scopes": scopes});
+    fs::write(file, declaration.to_string() + "\n")?;
+    Ok(())
+}
+
+/// Publish the city, then each rig; returns 0 once every scope has run.
 pub fn run(args: Args, env: &Env) -> i32 {
+    let outcome_file = env
+        .get(OsStr::new(OUTCOME_VARIABLE))
+        .filter(|file| !file.is_empty())
+        .map(PathBuf::from);
+    // The bridge cannot run: say so, declare it skipped, and fail.
+    let cannot_run = |why: &str, reason: &str| {
+        eprintln!("{why}");
+        flush();
+        if let Some(file) = &outcome_file
+            && let Err(error) = declare(file, "skipped", reason, &[])
+        {
+            eprintln!("bridge: cannot write {}: {error}", file.display());
+        }
+        1
+    };
     let city = args.city.clone().or_else(|| {
         env.get(OsStr::new("GC_CITY"))
             .filter(|city| !city.is_empty())
             .map(PathBuf::from)
     });
     let Some(city) = city else {
-        eprintln!("bridge: --city or GC_CITY is required");
-        return 2;
+        let why = "bridge: --city or GC_CITY is required";
+        return cannot_run(why, why);
+    };
+    let now = match clock::now(env) {
+        Ok(now) => now,
+        Err(error) => {
+            let why = format!("bridge: {error}");
+            return cannot_run(&why, &why);
+        }
     };
     let city = resolve(&expand_user(&city, env));
     let hubs = resolve(&expand_user(&args.hubs, env));
@@ -812,29 +1133,62 @@ pub fn run(args: Args, env: &Env) -> i32 {
     let discovered = match scopes(env, &city) {
         Ok(discovered) => discovered,
         Err(error) => {
-            eprintln!("bridge: cannot list scopes: {error}");
-            flush();
-            return 1;
+            let why = format!("bridge: cannot list scopes: {}", redact(&error.to_string()));
+            let reason = format!("bridge: cannot list scopes: {}", error_text(&error, env));
+            return cannot_run(&why, &reason);
         }
     };
-    let mut first_failure = OK;
+    let mut failed: Vec<(String, String)> = Vec::new();
     for (index, (name, root)) in discovered.iter().enumerate() {
-        let result = require_proxied(root).and_then(|()| {
-            if index > 0 {
-                ensure_hub_with(env, name, root, &hubs)?;
+        let ended = require_proxied(root)
+            .and_then(|()| {
+                if index > 0 {
+                    ensure_hub_with(env, name, root, &hubs)?;
+                }
+                sync_scope_with(env, &city, name, root, push.contains(name))
+            })
+            // Failing to keep the record is the scope's own failure.
+            .and_then(|ended| keep(env, root, &ended).map(|()| ended));
+        match ended {
+            Ok(Ended::Done(_)) => {}
+            Ok(Ended::Refused(reason)) => failed.push((name.clone(), reason)),
+            Err(error) => {
+                eprintln!("{name}: {}", redact(&error.to_string()));
+                flush();
+                if let Err(unkept) = keep_error(env, &city, name, root, &error, now) {
+                    eprintln!(
+                        "{name}: cannot keep its record: {}",
+                        redact(&unkept.to_string())
+                    );
+                    flush();
+                }
+                failed.push((name.clone(), error_text(&error, env)));
             }
-            sync_scope_with(env, &city, name, root, push.contains(name))
-        });
-        let status = result.unwrap_or_else(|error| {
-            eprintln!("{name}: {error}");
-            flush();
-            1
-        });
-        if status != OK && first_failure == OK {
-            first_failure = status;
         }
     }
-    first_failure
+    if failed.is_empty() {
+        return OK;
+    }
+    let Some(file) = outcome_file else {
+        return 1;
+    };
+    // Written last, so that a run that is interrupted declares nothing.
+    let (outcome, reason) = if failed.len() == discovered.len() {
+        ("skipped", "every scope failed".to_string())
+    } else {
+        (
+            "partial",
+            format!("{} of {} scopes failed", failed.len(), discovered.len()),
+        )
+    };
+    match declare(&file, outcome, &reason, &failed) {
+        Ok(()) => OK,
+        Err(error) => {
+            eprintln!("bridge: cannot write {}: {error}", file.display());
+            flush();
+            1
+        }
+    }
 }
 
 /// The process environment, as `run` takes it.
@@ -846,6 +1200,41 @@ pub fn current_env() -> Env {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_fingerprint_is_the_64_bit_fnv_1a_in_sixteen_digits() {
+        // The reference vectors of the algorithm's authors.
+        assert_eq!(fnv1a(""), "cbf29ce484222325");
+        assert_eq!(fnv1a("a"), "af63dc4c8601ec8c");
+        assert_eq!(fnv1a("foobar"), "85944171f73967e8");
+    }
+
+    #[test]
+    fn a_text_loses_what_changes_from_run_to_run() {
+        let said = |text: &str| normalize(text, Some("/scratch/tmp/"));
+        assert_eq!(
+            said("at 2026-11-07T10:00:00Z, 2026-11-07 10:00:00.25+01:00 and 10:00:01"),
+            "at <time>, <time> and <time>"
+        );
+        assert_eq!(
+            said("pid 12, PID=7, process: 9, rapid 5, process exited 5"),
+            "pid <n>, pid <n>, pid <n>, rapid 5, process exited 5"
+        );
+        assert_eq!(
+            said("'/tmp/a/b.json' and /scratch/tmp/x: /tmpfile /var/tmp/y /foo/tmp/z /tmp"),
+            "'<tmp>' and <tmp>: /tmpfile /var/tmp/y /foo/tmp/z <tmp>"
+        );
+        assert_eq!(
+            said(
+                "fatal: https://user:s3cret@forge.example/x.git and ssh://git@host/r https://h/p@q"
+            ),
+            "fatal: https://forge.example/x.git and ssh://host/r https://h/p@q"
+        );
+        assert_eq!(
+            said("git@host:path is not a URL"),
+            "git@host:path is not a URL"
+        );
+    }
 
     #[test]
     fn a_count_is_a_number_or_its_text_and_nothing_else() {

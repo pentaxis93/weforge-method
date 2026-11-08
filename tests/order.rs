@@ -39,6 +39,7 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
         let name = root.file_name().unwrap().to_string_lossy().into_owned();
         let remote = format!("git+file://{}", hubs.join(format!("{name}.git")).display());
         fs::create_dir_all(root.join(".beads")).unwrap();
+        fs::create_dir_all(root.join(".git")).unwrap();
         fs::write(
             root.join(".beads/metadata.json"),
             json!({"dolt_mode": "proxied-server"}).to_string(),
@@ -75,6 +76,13 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
         .to_string(),
     );
     env.insert("STUB_FAILURES".into(), "{}".into());
+    // gc creates the file empty before each run and decodes it after one that exits 0.
+    let outcome = base.join("order-outcome.json");
+    fs::write(&outcome, "").unwrap();
+    env.insert(
+        "GC_ORDER_OUTCOME_FILE".into(),
+        outcome.display().to_string(),
+    );
     let output = Command::new("sh")
         .args(["-c", order["exec"].as_str().unwrap()])
         .current_dir(&city)
@@ -96,6 +104,7 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
         .map(|c| c["cwd"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(pushed.len(), 3, "{pushed:?}");
+    assert_eq!(fs::read_to_string(&outcome).unwrap(), "");
 }
 
 #[test]

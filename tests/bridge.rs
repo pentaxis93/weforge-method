@@ -10,6 +10,11 @@ use serde_json::{Value, json};
 use support::Harness;
 
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
+/// The bridge's clock for a run, and the two runs after it.
+const FIRST: &str = "2026-11-07T10:00:00Z";
+const SECOND: &str = "2026-11-07T10:10:00Z";
+const THIRD: &str = "2026-11-07T10:20:00Z";
+const FOURTH: &str = "2026-11-07T10:30:00Z";
 const COMMIT: [&str; 4] = ["dolt", "commit", "-m", "Commit gc's configuration"];
 
 struct Bridge {
@@ -19,6 +24,7 @@ struct Bridge {
     rig1: PathBuf,
     rig2: PathBuf,
     hubs: PathBuf,
+    outcome: PathBuf,
     env: HashMap<String, String>,
 }
 
@@ -62,8 +68,14 @@ impl Bridge {
         let rig1 = base.join("rig1");
         let rig2 = base.join("rig2");
         let hubs = base.join("hubs");
+        let outcome = base.join("order-outcome.json");
         let mut env = harness.env();
         env.insert("HOME".into(), base.display().to_string());
+        env.insert("WEFORGE_NOW".into(), FIRST.into());
+        env.insert(
+            "GC_ORDER_OUTCOME_FILE".into(),
+            outcome.display().to_string(),
+        );
         env.insert("GC_CITY".into(), city.display().to_string());
         env.insert("STUB_LOG".into(), harness.log.display().to_string());
         env.insert(
@@ -90,10 +102,14 @@ impl Bridge {
             rig1,
             rig2,
             hubs,
+            outcome,
             env,
         };
         for root in [&bridge.city, &bridge.rig1, &bridge.rig2] {
             fs::create_dir_all(root.join(".beads")).expect("beads");
+            // A scope's git directory is where its record lives; with it in
+            // place no run asks git for it.
+            fs::create_dir_all(root.join(".git")).expect("git directory");
             bridge.set_mode(root, "proxied-server");
             bridge.set_remote(root, &bridge.own_hub(root), None);
         }
@@ -141,6 +157,10 @@ impl Bridge {
     }
 
     fn launch(&self, args: &[&str], env: &HashMap<String, String>) -> Ran {
+        // gc creates the outcome file empty before each run.
+        if let Some(file) = env.get("GC_ORDER_OUTCOME_FILE") {
+            fs::write(file, "").expect("empty outcome file");
+        }
         let output: Output = Command::new(env!("CARGO_BIN_EXE_weforge-bridge"))
             .args(args)
             .current_dir(&self.base)
@@ -254,12 +274,69 @@ impl Bridge {
         self.run_bridge(args, json!({}), &[("STUB_FORGE", &forge.to_string())])
     }
 
+    /// Every mail the bridge sent; each is to the Mayor, with `--notify`, never to `human`.
     fn mails(&self) -> Vec<Value> {
-        self.calls(Some("gc"), None)
+        let mails: Vec<Value> = self
+            .calls(Some("gc"), None)
             .into_iter()
             .filter(|call| args_of(call).get(2) == Some(&"mail"))
+            .collect();
+        for mail in &mails {
+            let args = args_of(mail);
+            let city = self.city.display().to_string();
+            assert_eq!(args[..2], ["--city", city.as_str()]);
+            assert_eq!(args[3..6], ["send", "mayor", "--notify"], "{args:?}");
+            assert_eq!(args[6], "-s", "{args:?}");
+            assert!(!args.contains(&"human"), "{args:?}");
+        }
+        mails
+    }
+
+    /// What the run declared to gc, or `None` while the file is as gc made it.
+    fn declared(&self) -> Option<Value> {
+        let text = fs::read_to_string(&self.outcome).expect("the outcome file");
+        (!text.is_empty()).then(|| serde_json::from_str(&text).expect("a declaration"))
+    }
+
+    /// The scopes a run declared failed, with their reasons, in order.
+    fn declared_scopes(&self) -> Vec<(String, String)> {
+        let declared = self.declared().expect("a declaration");
+        declared["scopes"]
+            .as_array()
+            .expect("scopes")
+            .iter()
+            .map(|scope| {
+                (
+                    scope["scope"].as_str().expect("scope").to_string(),
+                    scope["reason"].as_str().expect("reason").to_string(),
+                )
+            })
             .collect()
     }
+
+    /// Run the bridge pushing `weforge`, at `now`, with the forge failing as `error` says.
+    fn run_at(&self, now: &str, forge: Value, extra: &[(&str, &str)]) -> Ran {
+        let forge = forge.to_string();
+        let mut env = vec![("STUB_FORGE", forge.as_str()), ("WEFORGE_NOW", now)];
+        env.extend_from_slice(extra);
+        self.run_bridge(&["--push", "weforge"], json!({}), &env)
+    }
+
+    /// The `error` object a scope's record holds.
+    fn error_of(&self, root: &Path) -> Option<Value> {
+        self.record(root)
+            .and_then(|record| record.get("error").cloned())
+    }
+}
+
+/// A forge that fails the city's push with `message`, as a forge error and not a refusal.
+fn forge_error(message: &str) -> Value {
+    let error = json!({"code": 1, "stdout": json!({"error": message}).to_string()});
+    json!({"weforge": {"plain": error}})
+}
+
+fn is_fingerprint(text: &str) -> bool {
+    text.len() == 16 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn dedup_of(mail: &Value) -> String {
@@ -327,22 +404,44 @@ fn pushes_only_the_named_scopes() {
 fn a_failing_scope_does_not_stop_the_next() {
     let b = Bridge::new();
     let ran = b.run_bridge(&[], json!({"rig1": {format!("sql {PUSH}"): 1}}), &[]);
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
     assert!(b.calls(Some("git"), Some(&b.rig1)).is_empty());
     assert!(ran.stderr.contains("rig1"));
+    assert_eq!(
+        b.declared(),
+        Some(json!({
+            "outcome": "partial",
+            "reason": "1 of 3 scopes failed",
+            "scopes": [{"scope": "rig1", "reason": "bd exited 1: injected failure"}],
+        }))
+    );
 }
 
 #[test]
-fn returns_the_first_failing_push_status() {
+fn declares_each_failing_hub_push_with_its_status() {
+    // The statuses no longer decide the run's own: gc decodes a declaration on exit 0 only.
     let b = Bridge::new();
     let failures = json!({
         "weforge": {format!("sql {PUSH}"): 4},
         "rig1": {format!("sql {PUSH}"): 2},
     });
     let ran = b.run_bridge(&[], failures, &[]);
-    assert_eq!(ran.status, 4, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+    assert_eq!(
+        b.declared_scopes(),
+        [
+            (
+                "weforge".to_string(),
+                "bd exited 4: injected failure".to_string()
+            ),
+            (
+                "rig1".to_string(),
+                "bd exited 2: injected failure".to_string()
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -384,8 +483,15 @@ fn recovers_an_incomplete_hub_after_a_failed_seed_push() {
         json!({}),
         &[("STUB_FAIL_SEED_ONCE", &fail_once)],
     );
-    assert_eq!(first.status, 1, "{}", first.report());
+    assert_eq!(first.status, 0, "{}", first.report());
     assert!(first.stderr.contains("injected seed push failure"));
+    assert_eq!(
+        b.declared_scopes()
+            .iter()
+            .map(|(scope, _)| scope.as_str())
+            .collect::<Vec<_>>(),
+        ["rig1"]
+    );
     assert!(hub.is_dir());
     assert!(!hub.join("refs/heads/main").exists());
     assert!(!b.has("bd", &b.rig1, &["sql", PUSH]));
@@ -501,12 +607,23 @@ fn a_refused_forge_push_fails_the_scope_and_continues() {
         &["--push", "weforge"],
         json!({"weforge": {"plain": refused("target-moved")}}),
     );
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(ran.stderr.contains("refused"));
     assert!(ran.stderr.contains("weforge"));
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
     assert_eq!(b.calls(Some("forge"), None).len(), 1);
     assert_eq!(b.mails().len(), 1);
+    // The declaration gives the refusal's own reason.
+    let scopes = b.declared_scopes();
+    assert_eq!(scopes.len(), 1);
+    assert_eq!(scopes[0].0, "weforge");
+    assert!(
+        scopes[0]
+            .1
+            .starts_with("the forge refused the push as target-moved"),
+        "{}",
+        scopes[0].1
+    );
 }
 
 #[test]
@@ -552,7 +669,7 @@ fn refuses_to_mirror_without_a_record() {
         &["--push", "weforge"],
         json!({"weforge": {"plain": refused("target-moved")}}),
     );
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert_eq!(b.forge_args(), vec![b.forge_push(&b.city)]);
     let mails = b.mails();
     assert_eq!(mails.len(), 1);
@@ -572,7 +689,7 @@ fn refuses_to_mirror_a_history_that_lacks_the_published_commit() {
         &["--push", "weforge"],
         json!({"weforge": {"plain": refused("target-moved")}}),
     );
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert_eq!(b.forge_args(), vec![b.forge_push(&b.city)]);
     let mails = b.mails();
     assert_eq!(mails.len(), 1);
@@ -597,7 +714,7 @@ fn a_stale_lease_mails_the_commit_the_forge_holds() {
         &["--push", "weforge"],
         json!({"weforge": {"plain": refused("target-moved"), "lease": stale}}),
     );
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     let mails = b.mails();
     assert_eq!(mails.len(), 1);
     assert_eq!(
@@ -619,20 +736,395 @@ fn other_refusals_are_mailed_not_mirrored() {
         &["--push", "weforge"],
         json!({"weforge": {"plain": refused("rejected")}}),
     );
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert_eq!(b.forge_args(), vec![b.forge_push(&b.city)]);
     assert_eq!(b.mails().len(), 1);
 }
 
 #[test]
-fn a_forge_error_fails_the_scope_without_mail() {
+fn a_forge_error_mails_nothing_on_the_first_and_second_runs() {
     let b = Bridge::new();
-    let error =
-        json!({"code": 1, "stdout": json!({"error": "fatal: unable to access"}).to_string()});
-    let ran = b.with_forge(&["--push", "weforge"], json!({"weforge": {"plain": error}}));
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    let forge = forge_error("fatal: unable to access");
+    for (run, now) in [FIRST, SECOND].into_iter().enumerate() {
+        let ran = b.run_at(now, forge.clone(), &[]);
+        assert_eq!(ran.status, 0, "{}", ran.report());
+        assert!(b.mails().is_empty(), "run {}", run + 1);
+        assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+        let error = b.error_of(&b.city).expect("the scope's error");
+        assert_eq!(error["runs"], run as u64 + 1);
+        assert_eq!(error["mailed"], false);
+    }
+}
+
+#[test]
+fn a_forge_error_mails_the_mayor_once_on_the_third_run() {
+    let b = Bridge::new();
+    b.write_record(&b.city, OLD, DOLD);
+    let forge = forge_error("fatal: unable to access");
+    for now in [FIRST, SECOND, THIRD] {
+        let ran = b.run_at(now, forge.clone(), &[]);
+        assert_eq!(ran.status, 0, "{}", ran.report());
+    }
+    let mails = b.mails();
+    assert_eq!(mails.len(), 1);
+    let args = args_of(&mails[0]);
+    let city = b.city.display().to_string();
+    assert_eq!(
+        args[..7],
+        [
+            "--city",
+            city.as_str(),
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "-s"
+        ]
+    );
+    assert_eq!(
+        args[7],
+        "weforge: the bridge has failed three runs in a row"
+    );
+    assert_eq!(args[8], "-m");
+    let key = dedup_of(&mails[0]);
+    let fingerprint = key
+        .strip_prefix("weforge-bridge:weforge:error:")
+        .expect(&key);
+    assert!(is_fingerprint(fingerprint), "{key}");
+    let body = args[9];
+    assert!(body.contains("fatal: unable to access"), "{body}");
+    assert!(body.contains(FIRST) && body.contains(THIRD), "{body}");
+    assert!(body.contains("still publishes the other scopes"), "{body}");
+    // The record keeps its publication beside the error, and counts the mail.
+    let record = b.record(&b.city).expect("a record");
+    assert_eq!(record["commit"], OLD);
+    assert_eq!(record["dolt"], DOLD);
+    assert_eq!(record["ref"], "refs/dolt/data");
+    let error = &record["error"];
+    assert_eq!(error["fingerprint"], fingerprint);
+    assert_eq!(error["runs"], 3);
+    assert_eq!(error["first_at"], FIRST);
+    assert_eq!(error["last_at"], THIRD);
+    assert_eq!(error["mailed"], true);
+    // The forge's path lies under the temporary directory, which the text does not keep.
+    assert_eq!(
+        error["text"],
+        "<tmp> exited 1: {\"error\":\"fatal: unable to access\"}"
+    );
+    let mut keys: Vec<&str> = error
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "fingerprint",
+            "first_at",
+            "last_at",
+            "mailed",
+            "runs",
+            "text"
+        ]
+    );
+
+    let ran = b.run_at(FOURTH, forge, &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    assert_eq!(b.mails().len(), 1);
+    let error = b.error_of(&b.city).unwrap();
+    assert_eq!(error["runs"], 4);
+    assert_eq!(error["mailed"], true);
+}
+
+#[test]
+fn a_success_after_two_failures_clears_the_count() {
+    let b = Bridge::new();
+    let forge = forge_error("fatal: unable to access");
+    b.run_at(FIRST, forge.clone(), &[]);
+    b.run_at(SECOND, forge.clone(), &[]);
+    assert_eq!(b.error_of(&b.city).unwrap()["runs"], 2);
+    let ran = b.run_at(THIRD, json!({}), &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    assert_eq!(
+        b.record(&b.city),
+        Some(json!({"ref": "refs/dolt/data", "commit": HUB_HEAD, "dolt": DOLT_HEAD}))
+    );
+    assert_eq!(b.declared(), None);
+    b.run_at(FOURTH, forge, &[]);
+    assert_eq!(b.error_of(&b.city).unwrap()["runs"], 1);
     assert!(b.mails().is_empty());
+}
+
+#[test]
+fn a_different_first_line_starts_again_at_one() {
+    let b = Bridge::new();
+    b.run_at(FIRST, forge_error("fatal: unable to access"), &[]);
+    b.run_at(SECOND, forge_error("fatal: unable to access"), &[]);
+    let before = b.error_of(&b.city).unwrap();
+    assert_eq!(before["runs"], 2);
+    b.run_at(THIRD, forge_error("fatal: no such repository"), &[]);
+    let after = b.error_of(&b.city).unwrap();
+    assert_eq!(after["runs"], 1);
+    assert_ne!(after["fingerprint"], before["fingerprint"]);
+    assert_eq!(after["first_at"], THIRD);
+    assert!(b.mails().is_empty());
+}
+
+#[test]
+fn a_hub_push_refused_on_three_runs_mails_once_too() {
+    let b = Bridge::new();
+    let refused_push = json!({"weforge": {format!("sql {PUSH}"): 1}});
+    for now in [FIRST, SECOND, THIRD, FOURTH] {
+        let ran = b.run_bridge(
+            &[],
+            refused_push.clone(),
+            &[
+                ("STUB_ERROR", "unknown push error; no common ancestor"),
+                ("WEFORGE_NOW", now),
+            ],
+        );
+        assert_eq!(ran.status, 0, "{}", ran.report());
+    }
+    let mails = b.mails();
+    assert_eq!(mails.len(), 1);
+    assert!(dedup_of(&mails[0]).starts_with("weforge-bridge:weforge:error:"));
+    // This scope never published: its record holds the error alone.
+    let record = b.record(&b.city).expect("a record");
+    assert_eq!(
+        record.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["error"]
+    );
+    assert_eq!(
+        record["error"]["text"],
+        "bd exited 1: unknown push error; no common ancestor"
+    );
+    assert_eq!(record["error"]["runs"], 4);
+}
+
+#[test]
+fn an_unpushed_rigs_error_leaves_a_record_with_the_error_alone_until_its_next_success() {
+    let b = Bridge::new();
+    let failing = json!({"rig1": {format!("sql {PUSH}"): 1}});
+    b.run_bridge(&[], failing, &[]);
+    let record = b.record(&b.rig1).expect("a record");
+    assert_eq!(
+        record.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["error"]
+    );
+    assert_eq!(record["error"]["runs"], 1);
+    assert_eq!(b.record(&b.rig2), None);
+    let ran = b.run_bridge(&[], json!({}), &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    assert!(!Bridge::record_file(&b.rig1).exists());
+    assert_eq!(b.declared(), None);
+}
+
+#[test]
+fn errors_that_differ_by_a_time_a_pid_and_a_tmp_path_have_one_fingerprint() {
+    let b = Bridge::new();
+    let messages = [
+        "2026-11-07T10:00:00Z pid 4242 failed at /tmp/gc-order-outcome-1.json: boom",
+        "2026-11-08T11:22:33.5+01:00 pid 77 failed at /tmp/x/y/z: boom",
+        "12:03:04 process 9 failed at /scratch/tmpdir/abc/def: boom",
+    ];
+    for (message, now) in messages.iter().zip([FIRST, SECOND, THIRD]) {
+        let ran = b.run_bridge(
+            &[],
+            json!({"weforge": {format!("sql {PUSH}"): 1}}),
+            &[
+                ("STUB_ERROR", message),
+                ("WEFORGE_NOW", now),
+                ("TMPDIR", "/scratch/tmpdir"),
+            ],
+        );
+        assert_eq!(ran.status, 0, "{}", ran.report());
+    }
+    let error = b.error_of(&b.city).expect("the error");
+    assert_eq!(error["runs"], 3);
+    assert_eq!(
+        error["text"],
+        "bd exited 1: <time> pid <n> failed at <tmp>: boom"
+    );
+    assert_eq!(b.mails().len(), 1);
+}
+
+#[test]
+fn a_urls_userinfo_never_reaches_the_record_the_declaration_or_the_mail() {
+    let b = Bridge::new();
+    let message = "fatal: unable to access 'https://user:s3cret@forge.example/x.git/': boom";
+    let mut every_run = String::new();
+    for now in [FIRST, SECOND, THIRD] {
+        let ran = b.run_bridge(
+            &[],
+            json!({"weforge": {format!("sql {PUSH}"): 1}}),
+            &[("STUB_ERROR", message), ("WEFORGE_NOW", now)],
+        );
+        assert_eq!(ran.status, 0, "{}", ran.report());
+        every_run.push_str(&ran.report());
+        every_run.push_str(&fs::read_to_string(&b.outcome).unwrap());
+    }
+    let record = fs::read_to_string(Bridge::record_file(&b.city)).unwrap();
+    let mails = serde_json::to_string(&b.mails()).unwrap();
+    assert_eq!(b.mails().len(), 1);
+    for kept in [&every_run, &record, &mails] {
+        assert!(!kept.contains("s3cret"), "{kept}");
+        assert!(!kept.contains("user:"), "{kept}");
+        assert!(kept.contains("https://forge.example/x.git/"), "{kept}");
+    }
+}
+
+#[test]
+fn a_refusal_does_not_count_as_an_error() {
+    // A refusal has its own mail, so it takes no part in the third-run count.
+    let b = Bridge::new();
+    for now in [FIRST, SECOND, THIRD] {
+        let ran = b.run_at(now, json!({"weforge": {"plain": refused("rejected")}}), &[]);
+        assert_eq!(ran.status, 0, "{}", ran.report());
+    }
+    assert_eq!(b.error_of(&b.city), None);
+    assert!(
+        b.mails()
+            .iter()
+            .all(|mail| !dedup_of(mail).contains(":error:"))
+    );
+}
+
+#[test]
+fn every_scope_failing_declares_skipped() {
+    let b = Bridge::new();
+    let failing = |name: &str| (name.to_string(), json!({format!("sql {PUSH}"): 1}));
+    let failures: serde_json::Map<String, Value> = ["weforge", "rig1", "rig2"]
+        .into_iter()
+        .map(failing)
+        .collect();
+    let ran = b.run_bridge(&[], Value::Object(failures), &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    assert_eq!(
+        b.declared(),
+        Some(json!({
+            "outcome": "skipped",
+            "reason": "every scope failed",
+            "scopes": [
+                {"scope": "weforge", "reason": "bd exited 1: injected failure"},
+                {"scope": "rig1", "reason": "bd exited 1: injected failure"},
+                {"scope": "rig2", "reason": "bd exited 1: injected failure"},
+            ],
+        }))
+    );
+}
+
+#[test]
+fn a_run_without_a_failure_leaves_the_outcome_as_gc_made_it() {
+    let b = Bridge::new();
+    b.ok(&["--push", "weforge"]);
+    assert_eq!(fs::read_to_string(&b.outcome).unwrap(), "");
+}
+
+#[test]
+fn failing_to_list_the_scopes_exits_one_with_skipped() {
+    let b = Bridge::new();
+    let listing = format!("--city {} rig list --json", b.city.display());
+    let ran = b.run_bridge(&[], json!({"weforge": {listing: 1}}), &[]);
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert!(ran.stderr.contains("cannot list scopes"));
+    let declared = b.declared().expect("a declaration");
+    assert_eq!(declared["outcome"], "skipped");
+    assert_eq!(declared["scopes"], json!([]));
+    assert!(
+        declared["reason"]
+            .as_str()
+            .unwrap()
+            .contains("cannot list scopes"),
+        "{declared}"
+    );
+    assert!(b.calls(Some("bd"), None).is_empty());
+}
+
+#[test]
+fn without_a_city_the_bridge_cannot_run() {
+    let b = Bridge::new();
+    let mut env = b.env.clone();
+    env.remove("GC_CITY");
+    env.insert("STUB_FAILURES".into(), "{}".into());
+    let ran = b.launch(&[], &env);
+    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert!(ran.stderr.contains("--city or GC_CITY is required"));
+    let declared = b.declared().expect("a declaration");
+    assert_eq!(declared["outcome"], "skipped");
+    assert_eq!(declared["scopes"], json!([]));
+}
+
+#[test]
+fn the_declaration_is_exactly_cores_contract() {
+    // Core's order outcome, decoded strictly by `cmd/gc/order_outcome.go` from the
+    // file `internal/bootstrap/packs/core/assets/scripts/order_outcome.sh` writes
+    // (gascity `2e643dc`): an object of `outcome` (`skipped` or `partial`), a
+    // string `reason`, and `scopes`, a list of objects of a string `scope` and a
+    // string `reason`. The nix sandbox cannot read that pack, so it is copied here.
+    for failing in [vec!["rig1"], vec!["weforge", "rig1", "rig2"]] {
+        let b = Bridge::new();
+        let failures: serde_json::Map<String, Value> = failing
+            .iter()
+            .map(|name| (name.to_string(), json!({format!("sql {PUSH}"): 1})))
+            .collect();
+        let ran = b.run_bridge(&[], Value::Object(failures), &[]);
+        assert_eq!(ran.status, 0, "{}", ran.report());
+        let declared = b.declared().expect("a declaration");
+        let declared = declared.as_object().expect("an object");
+        let mut keys: Vec<&str> = declared.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["outcome", "reason", "scopes"]);
+        assert!(["skipped", "partial"].contains(&declared["outcome"].as_str().unwrap()));
+        assert!(declared["reason"].is_string());
+        let scopes = declared["scopes"].as_array().expect("scopes");
+        assert_eq!(scopes.len(), failing.len());
+        for scope in scopes {
+            let scope = scope.as_object().expect("a scope");
+            let mut keys: Vec<&str> = scope.keys().map(String::as_str).collect();
+            keys.sort_unstable();
+            assert_eq!(keys, ["reason", "scope"]);
+            assert!(scope["scope"].is_string() && scope["reason"].is_string());
+        }
+    }
+}
+
+#[test]
+fn without_an_outcome_file_a_failure_still_fails_the_run() {
+    // A run by hand has no order to declare to, so its status says what happened.
+    let b = Bridge::new();
+    let mut env = b.env.clone();
+    env.remove("GC_ORDER_OUTCOME_FILE");
+    env.insert(
+        "STUB_FAILURES".into(),
+        json!({"rig1": {format!("sql {PUSH}"): 1}}).to_string(),
+    );
+    let city = b.city.display().to_string();
+    let hubs = b.hubs.display().to_string();
+    let ran = b.launch(&["--city", &city, "--hubs", &hubs], &env);
+    assert_eq!(ran.status, 1, "{}", ran.report());
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+}
+
+#[test]
+fn a_malformed_publication_still_fails_its_scope() {
+    for record in [
+        json!({"ref": "refs/dolt/data", "commit": OLD}),
+        json!({"commit": OLD, "dolt": DOLD}),
+        json!({"ref": "refs/other", "commit": OLD, "dolt": DOLD}),
+        json!({"error": 3}),
+    ] {
+        let b = Bridge::new();
+        let file = Bridge::record_file(&b.city);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        write_json(&file, record.clone());
+        let ran = b.with_forge(&["--push", "weforge"], json!({}));
+        assert_eq!(ran.status, 0, "{record}: {}", ran.report());
+        assert!(ran.stderr.contains("record"), "{record}: {}", ran.stderr);
+        assert_eq!(b.declared_scopes().len(), 1, "{record}");
+        assert_eq!(read_json(&file), record, "left as it was");
+    }
 }
 
 #[test]
@@ -656,7 +1148,7 @@ fn mails_through_the_city_for_a_rig() {
         &["--push", "rig2"],
         json!({"rig2": {"plain": refused("target-moved")}}),
     );
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     let mails = b.mails();
     assert_eq!(mails.len(), 1);
     assert_eq!(mails[0]["cwd"], b.city.display().to_string().as_str());
@@ -668,7 +1160,7 @@ fn mails_through_the_city_for_a_rig() {
 }
 
 #[test]
-fn other_failing_steps_return_one_and_continue() {
+fn other_failing_steps_fail_their_scope_and_continue() {
     // Catches treating a step's status 3 as special, or aborting the loop.
     for command in [
         "dolt commit -m Commit gc's configuration",
@@ -677,8 +1169,12 @@ fn other_failing_steps_return_one_and_continue() {
         let b = Bridge::new();
         let failures = json!({"rig1": {command: 3}, "rig2": {format!("sql {PUSH}"): 4}});
         let ran = b.run_bridge(&[], failures, &[]);
-        assert_eq!(ran.status, 1, "{command}: {}", ran.report());
+        assert_eq!(ran.status, 0, "{command}: {}", ran.report());
         assert!(b.has("bd", &b.rig2, &["sql", PUSH]), "{command}");
+        let scopes = b.declared_scopes();
+        assert_eq!(scopes.len(), 2, "{command}: {scopes:?}");
+        assert_eq!(scopes[0].1, "bd exited 3: injected failure", "{command}");
+        assert_eq!(scopes[1].1, "bd exited 4: injected failure", "{command}");
     }
 }
 
@@ -742,8 +1238,15 @@ fn refuses_a_scope_that_is_not_proxied() {
     let b = Bridge::new();
     b.set_mode(&b.rig1, "server");
     let ran = b.run_bridge(&[], json!({}), &[]);
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(ran.stderr.contains("proxied-server"));
+    assert_eq!(
+        b.declared_scopes(),
+        [(
+            "rig1".to_string(),
+            "bridge: dolt_mode is 'server', not 'proxied-server'".to_string()
+        )]
+    );
     assert!(b.calls(Some("bd"), Some(&b.rig1)).is_empty());
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
 }
@@ -755,7 +1258,7 @@ fn refuses_the_city_when_its_origin_is_not_its_hub() {
     let hub = format!("git+file://{}", b.hubs.join("weforge.git").display());
     b.set_remote(&b.city, &hub, Some("git+file:///repository-forge"));
     let ran = b.run_bridge(&["--push", "weforge"], json!({}), &[]);
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(ran.stderr.contains("origin"));
     let city_args = b.all_args("bd", &b.city);
     assert!(!city_args.contains(&vec!["sql".to_string(), PUSH.to_string()]));
@@ -775,7 +1278,7 @@ fn refuses_a_hub_that_is_not_a_local_repository() {
     let forge = "git+https://forge.example/weforge.git";
     b.set_remote(&b.city, forge, Some(forge));
     let ran = b.run_bridge(&["--push", "weforge"], json!({}), &[]);
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(ran.stderr.contains("git+file://"));
     assert!(!b.has("bd", &b.city, &["sql", PUSH]));
     assert!(b.calls(Some("forge"), None).is_empty());
@@ -788,7 +1291,7 @@ fn a_malformed_scope_does_not_stop_the_next() {
     let b = Bridge::new();
     fs::write(b.rig1.join(".beads/metadata.json"), "[]").unwrap();
     let ran = b.run_bridge(&[], json!({}), &[]);
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(ran.stderr.contains("rig1"));
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
 }
@@ -802,8 +1305,15 @@ fn a_refused_hub_push_is_neither_forced_nor_forwarded() {
         json!({"weforge": {format!("sql {PUSH}"): 1}}),
         &[("STUB_ERROR", "unknown push error; no common ancestor")],
     );
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(ran.stderr.contains("no common ancestor"));
+    assert_eq!(
+        b.declared_scopes(),
+        [(
+            "weforge".to_string(),
+            "bd exited 1: unknown push error; no common ancestor".to_string()
+        )]
+    );
     let pushes = b
         .all_args("bd", &b.city)
         .iter()
@@ -882,7 +1392,7 @@ fn uses_the_forge_on_path_by_name_and_reports_a_missing_one() {
     env.insert("PATH".into(), b.harness.bin.display().to_string());
     fs::remove_file(b.harness.bin.join("weforge-forge")).unwrap();
     let ran = b.launch(&args, &env);
-    assert_eq!(ran.status, 1, "{}", ran.report());
+    assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(ran.stderr.contains("weforge-forge"), "{}", ran.stderr);
     assert!(ran.stderr.contains("weforge:"), "{}", ran.stderr);
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));

@@ -124,9 +124,12 @@ City's `interaction_mode` are upstream's to run.
 - A rig's formula layers are the city's, then the rig's own imports in the
   sorted order of their binding names, each with its transitive imports
   first; the pack must be imported into every rig beside `gc` (delivery.md).
-  `gc` sorts below `superpowers`, which sorts below any `weforge-…` binding,
-  so a `weforge-…` pack's formulas and assets win over Superpowers' and
-  gascity's in a rig. A formula's `extends` and its `../assets/` paths
+  With the integration pack bound as `weforge-superpowers`, a rig's four
+  layers sort `gc` < `superpowers` < `weforge-method` < `weforge-superpowers`,
+  so both WeForge packs win over Superpowers' and gascity's, and the
+  integration pack would win over the neutral one on a shared path; the two
+  packs therefore never ship the same relative asset path. A formula's
+  `extends` and its `../assets/` paths
   resolve through the same layers, which is why `superpowers-development`,
   extending `do-work`, inherits the pack's stacked `prepare-worktree` in a
   rig (verified on the compiled formula in weforge-commons).
@@ -273,11 +276,21 @@ shared drain's `on_item_failure = "skip_remaining"`; `review` expands
 `superpowers-code-review` with the same `expand_vars` as `superpowers-build`
 gives it, routed to `superpowers.code-reviewer`; `repair-review` is inherited,
 since the expansion carries the fix lane and loops to approval, and the base's
-prompt records `not_needed` on an approved review; `finalize` follows
-`superpowers-build`'s override (`superpowers.finisher`) while keeping
-`build-from-review-base`'s finalize contract, which the publish pointer reads;
-`prepare-convoy`, `prepare-review` and `publish` are inherited, so the pack's
-publish pointer serves it unchanged. The Mayor slings
+prompt records `not_needed` on an approved review, which the base's finalize
+and the pack's publish pointer both require (`gc.build.repair_status` of
+`not_needed` or `approved`); `finalize` keeps the base's prompt and contract
+and overrides only its route, to `superpowers.finisher`, as upstream's
+contract allows ("override selector defaults, routes"); `prepare-convoy`,
+`prepare-review` and `publish` are inherited, so the pack's publish pointer
+serves it unchanged. One seam is the continuation's to close: the expansion
+records its verdict as `code_review.verdict=done` on its target and
+`gc.build.code_review_status=approved` on the root, while the base's
+`repair-review` reads the review verdict and report path from the root in
+the base's vocabulary; the continuation's `review` step prompt has the lane
+that finalizes the expansion record that vocabulary on the root, and the
+drill proves it. Upstream's own prompts are reused wherever they do not name
+their formula; where one does, the continuation's copy under its own
+`assets/workflows/` is the minimal edit. The Mayor slings
 `<rig>/gc.run-operator <convoy> --on superpowers-build-from-convoy` with the
 flags the fragment gives today. Through the layers, `superpowers-development`
 inherits the pack's stacked `prepare-worktree`, so a chained task starts from
@@ -301,16 +314,22 @@ Once neither pack imports anything, this repository no longer names the
 gascity-packs commit its copies are tied to; today `pack.toml`'s import pin
 is what the `do-work` copy's test reads. The brainstorm's call, following
 upstream's own convention for vendored material (`vendor/superpowers/upstream.toml`
-records source, commit and paths): the integration pack keeps one record,
-`methodologies/superpowers/upstream.toml`, naming gascity-packs' repository,
-the commit every copy is taken from and the copied paths; each copy's header
-names the same commit; the tests read the record and require the headers to
-match it, as the `do-work` copy's test does today; and delivery.md's pin step
-for the gascity packs says to re-read the copies against upstream at the new
-commit and move the record. The root pack's `do-work` copy names the same
-record. A flake input on gascity-packs, which would let `nix flake check`
-diff the copies against upstream, was weighed and not taken: it adds
-machinery for a check a pin bump makes by hand a few times a year.
+records source, commit and paths): each pack keeps a record of its own,
+`upstream.toml` at the pack's root, naming gascity-packs' repository, the
+commit its copies are taken from, and for each copied file its path and the
+SHA-256 of upstream's pristine file at that commit. Each copy's header names
+the commit, and each copy differs from upstream by one stated substitution
+(the check path for the integration pack's four; the `prepare-worktree`
+prompt's path for the root pack's `do-work`). The tests apply the inverse of
+that substitution to the copy after its header and require the digest to
+equal the recorded one, so that a copy holds no unintended difference; a
+repository-level test requires the two records to name the same commit, so
+that a pin bump cannot move one pack without the other. delivery.md's pin
+step for the gascity packs says to re-read the copies against upstream at the
+new commit and rewrite both records from the cache. A flake input on
+gascity-packs, which would let `nix flake check` diff the copies against
+upstream itself, was weighed and not taken: it adds machinery for a check a
+pin bump makes a few times a year, and the digests give the same guarantee.
 
 **The Method's answers.** The material under `methodologies/superpowers/`
 (README, `contract.toml`, `agent-types.toml`, `routes.toml` and the six
@@ -372,10 +391,14 @@ upstream's other door into the same stages.
 
 This change touches the fragment in one place: the sling names the
 methodology's continuation formula. The fragment stays neutral by taking that
-name from the city: the city's prompt, which already supplies the rigs,
-supplies the formula name, and the fragment slings what the city names. The
-rest of the fragment, its planning dialect beside upstream's `gc.mayor` skill,
-is the Mayor's change.
+name from the city. The contract between the two repositories is one
+sentence: the city's prompt, in its section on this city, carries the line
+"Its methodology's continuation formula is `<name>`", and the fragment's
+sling reads `--on <continuation>`, with the sentence beneath it saying that
+`<continuation>` is the formula that sentence names. The fragment's test
+pins the placeholder and the sentence; the city's prompt carries
+`superpowers-build-from-convoy`. The rest of the fragment, its planning
+dialect beside upstream's `gc.mayor` skill, is the Mayor's change.
 
 ### The drill
 
@@ -386,7 +409,14 @@ least two chained tasks, so that the stacked worktree runs under
 `superpowers-development`; merged through the pack's publish with no hand
 between the sling and the part's close. The run records, per task: output
 and cache-read tokens, wall-clock from worktree to close, beads created and
-session hops; and for the run, sling to merge. The measurement is recorded in
+session hops, each split between the TDD lane (`prepare-worktree` through
+`verify-test-passes`) and the task review with its fix hops
+(`superpowers-task-review` through `close-source-anchor`); for the run, the
+same for the convoy review (`superpowers-code-review`), for finalize and for
+publish, apart from the drain, and sling to merge; and for each review lane,
+per task and for the convoy, the required and advisory findings it returned,
+so that what each review caught is on record. The step ids on the beads and
+gc's usage log give these without instrumentation. The measurement is recorded in
 the arc's evidence against the pilot's second run (74 to 111 minutes and
 about 25 beads a task, 4.6M output tokens for six tasks) and against a
 `do-work` part of the Mayor's channel (five tasks, 147 minutes from sling to
@@ -402,8 +432,25 @@ work, and no adjustment recovers that. So for the drill the city's
 `superpowers.*` patches are set to the baselines' models, Sonnet 5.5 for the
 implementer, finisher and review fixer and Opus 5.5 for the reviewers, at
 the city's effort; the Mayor restores the Codex pins after the part's close.
-One run on Claude does not move the budget; a comparison across providers
-would measure the provider.
+Both are commits to the city's `main`, the one repository where the city
+writes its own runtime state directly (the arc's pin convention); a drill
+that parks leaves the Claude pins in place until it resolves, which the
+operator has accepted. One run on Claude does not move the budget; a
+comparison across providers would measure the provider.
+
+The drill can meet bugs already filed under parking and recovery that are
+not this change's: gc's dispatcher routing a drain item's workflow root to a
+worker, which failed a drain twice on the `do-work` path on 2026-11-08
+though the item had passed; and the reconciler losing a session created
+after a supervisor restart. (The two-blocker fail-closed does not apply: it
+concerns `blocks` edges between convoy tasks, which the drill's chain
+satisfies, not a formula's `needs`, and the review fan-in is the same
+`needs` construct `build-base` itself uses.) A drill that fails on such a
+finding, and not on this change's work, is re-run once on another part. If
+it fails the same way twice, the change closes on the measurement it has,
+with the failure recorded as the arc's evidence, and parking and recovery
+takes that finding first; the condition that no hand touches the run holds
+for the run that counts.
 
 ## The arc, revised
 
@@ -503,9 +550,9 @@ infrastructure that is ours and belongs to no change of the arc.
    models for the run and the Codex pins restored after; its measurement
    written into the arc's evidence and the change's close.
 
-Parts 1 and 2 may be one patch, since they change one repository at one
-commit; their order within it is as listed. Part 3 follows their merge and
-the pin's move. No part lands in weforge-commons or pentaxis93-nix-config:
+Parts 1 and 2 are one patch, so that no commit of this repository drops the
+Superpowers import before the integration pack exists; their order within it
+is as listed. Part 3 follows their merge and the pin's move. No part lands in weforge-commons or pentaxis93-nix-config:
 the principle binds the pack, so its record is the pack's, and the programs
 do not change.
 
@@ -538,18 +585,15 @@ is a finding, and the change stays open until a run passes.
 - The continuation formula's exact steps and variable blocks, taken from
   `superpowers-build`, `build-from-convoy-base` and `build-from-review-base`
   as they stand at the pin, and upstream's conventions for a cataloged
-  formula; whether `finalize` is overridden as `superpowers-build` does or
-  inherited, judged by which keeps the publish pointer's contract intact.
-- The shadow's mechanism within the design: copied formulas with the check
-  path changed, headed as the `do-work` copy is; the overridden steps'
-  prompts, which `superpowers-build`'s cannot serve since its `finalize.md`
-  names its own formula, written under the continuation's own
-  `assets/workflows/` directory.
-- How `formulas-win` grows to cover the integration pack, or whether gc's
-  own `gc formula show` suffices as the check for it.
-- The form of the integration pack's tests, within the repository's Rust
-  test conventions.
-- The city's mechanism for naming the continuation formula to the fragment.
+  formula.
+- Which of upstream's step prompts the continuation can reuse unchanged and
+  which name their own formula and need the minimal copy.
+- The integration pack's doctor check, `weforge-superpowers:formulas-win` or
+  its like, which verifies in every rig that the compiled Superpowers
+  formulas carry the shadow's check paths; the root pack's check stays on
+  the root pack's formulas.
+- The form of both packs' tests, within the repository's Rust test
+  conventions.
 - Which ready part the Mayor picks for the drill, within the drill's
   conditions.
 - The upstream documents' exact text, within the arc's form.

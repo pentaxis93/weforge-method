@@ -47,17 +47,17 @@ One part, `weforge-method: the neutral pack and the Superpowers integration (sup
 
 ## Implementation Convoy
 
-The part's convoy holds <T1.1>, <T1.2>, <T1.3>, <T1.4>, <T2.1>, <T2.2>, <T2.3>, <T2.4>, in that order.
+The part's convoy holds wm-zvfe.1, wm-zvfe.2, wm-zvfe.3, wm-zvfe.4, wm-zvfe.5, wm-zvfe.6, wm-zvfe.7, wm-zvfe.8, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | <T1.1> | The root's `upstream.toml` and the digest tests. |
-| R2 | covered | <T1.2> | The fragment's `--on <continuation>` and its sentence. |
-| R3 | covered | <T1.3> | ADR 0022 and the amendment lines. |
-| R4 | covered | <T1.4> | The root's documents. |
-| R5 | covered | <T2.1> | The root's import removed; the integration pack, its record and the four copies. |
-| R6 | covered | <T2.2> | `superpowers-build-from-convoy`. |
-| R7 | covered | <T2.3> | `weforge-superpowers:formulas-win`. |
-| R8 | covered | <T2.4> | `docs/upstream/` and the pointers. |
+| R1 | covered | wm-zvfe.1 | The root's `upstream.toml` and the digest tests. |
+| R2 | covered | wm-zvfe.2 | The fragment's `--on <continuation>` and its sentence. |
+| R3 | covered | wm-zvfe.3 | ADR 0022 and the amendment lines. |
+| R4 | covered | wm-zvfe.4 | The root's documents. |
+| R5 | covered | wm-zvfe.5 | The root's import removed; the integration pack, its record and the four copies. |
+| R6 | covered | wm-zvfe.6 | `superpowers-build-from-convoy`. |
+| R7 | covered | wm-zvfe.7 | `weforge-superpowers:formulas-win`. |
+| R8 | covered | wm-zvfe.8 | `docs/upstream/` and the pointers. |

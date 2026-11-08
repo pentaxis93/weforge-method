@@ -1,7 +1,7 @@
 # The Superpowers integration
 
-Date: 2026-11-08. Status: proposed; awaiting an outside review and the
-operator's approval. Home: weforge-method, the WeForge pack. Slug:
+Date: 2026-11-08. Status: approved by the operator on 2026-11-08, after an
+outside review and one round of changes. Home: weforge-method, the WeForge pack. Slug:
 `superpowers-integration`. Change 4 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`; this change

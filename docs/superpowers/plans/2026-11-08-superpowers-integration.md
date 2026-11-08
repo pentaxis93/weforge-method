@@ -289,9 +289,12 @@ carry them.
   the builds of this part run that cache. The roles a rig needs are `gc.*`
   (the roles import), `superpowers.*` in weforge-commons (its own import) and
   the hand; the `weforge-method.<role>` agents the import removal takes away
-  are the nine no formula targets. Within the patch the import goes first
-  (Task 1.1), with the record that replaces it as the copy's pin, so that every
-  later task builds on the neutral root.
+  are the nine no formula targets. Within the patch, so that no commit of this
+  repository drops the Superpowers import before the integration pack exists,
+  as the spec requires, the import leaves `pack.toml` in Task 2.1, the commit
+  that founds the integration pack; Task 1.1 first gives the `do-work` copy its
+  record, which then replaces the import as the copy's pin. Every other task
+  keeps the spec's order.
 - **The prepared contributions come last.** The spec lists `docs/upstream/`
   and delivery.md's pointer in part 1; the two documents describe part 2's
   files as their patches ("the integration pack's copy is the patch"), so the
@@ -382,37 +385,31 @@ check` at publish's preflight, publish merging through the forge as Babbie,
 the Mayor slinging and touching nothing until the merge. Artifact root
 `docs/superpowers/builds/superpowers-integration/`. The findings this part
 takes: the material contradicting the pack (Task 2.1), the unrecorded upstream
-proposals (Task 2.4), and, with part 3, the nine dead roles (Task 1.1).
+proposals (Task 2.4), and, with part 3, the nine dead roles (Task 2.1).
 
 No program changes in this part, so delivery is the city's pin alone (Task
 3.1); pentaxis93-nix-config and weforge-infra are not touched.
 
 #### Part 1: the pack's root made neutral
 
-##### Task 1.1: the root imports nothing and pins its copy by digest
+##### Task 1.1: the root pins its do-work copy by digest
 
 Blocks Task 1.2.
 
 **Files:**
-- Modify: `pack.toml`, `formulas/do-work.toml` (header only), `tests/pack.rs`,
-  `tests/do_work.rs`
+- Modify: `formulas/do-work.toml` (header only), `tests/do_work.rs`
 - Create: `upstream.toml`, `tests/upstream.rs`
 
 **Brief (the bead's description):**
 
-Make the WeForge pack's root import nothing, and pin the one gascity file it
-copies by digest instead of by an import (the spec's "The pack's root" and
-"The check-path shadow", its paragraph on `upstream.toml`; the plan's
-Decisions, "`upstream.toml`'s form" and "The digest is computed by
-`sha256sum`").
-
-`pack.toml` becomes exactly:
-
-```toml
-[pack]
-name = "weforge-method"
-schema = 2
-```
+Pin the one gascity file the WeForge pack's root copies by digest, in a record
+of its own, so that the copy no longer depends on the pack's import of
+Superpowers for its pin (the spec's "The check-path shadow", its paragraph on
+`upstream.toml`; the plan's Decisions, "`upstream.toml`'s form", "The digest
+is computed by `sha256sum`" and "The order, and why it is safe"). The import
+itself stays in `pack.toml` until Task 2.1, which founds the integration pack
+and removes it in the same commit; do not touch `pack.toml` or
+`tests/pack.rs` here.
 
 `upstream.toml`, new, at the repository's root, in the Decisions' form, with
 one copy:
@@ -435,29 +432,28 @@ adds the integration pack's). For each record: `[upstream]` holds exactly
 `name`, `source` and `commit`, the commit 40 lowercase hexadecimal digits;
 for each `[[copies]]` entry, relative to the record's directory, the copy
 exists; its header is its leading run of `#` lines followed by exactly one
-empty line, and names the commit and `upstream_path`; what follows contains
-`copy_text` at least once and `upstream_text` nowhere; replacing every
-`copy_text` with `upstream_text` gives bytes whose SHA-256, computed by
-spawning `sha256sum` with the bytes on standard input, equals `sha256`. Every
-file under the pack's `formulas/` whose header names gascity-packs is a
-recorded copy. A negative test writes a copy with one byte changed after its
-header into a temporary directory and shows the digest check refusing it.
+empty line, and names the commit and `upstream_path`; what follows the header
+(the body) contains `copy_text` at least once and `upstream_text` nowhere;
+replacing every `copy_text` in the body with `upstream_text` gives bytes whose
+SHA-256, computed by spawning `sha256sum` with the bytes on standard input,
+equals `sha256`. Every file under the pack's `formulas/` whose header names
+gascity-packs is a recorded copy. A negative test writes a copy with one byte
+changed in its body into a temporary directory and shows the digest check
+refusing it.
 
 `tests/do_work.rs`: `the_copy_names_the_pin_in_pack_toml` becomes
 `the_copy_names_the_commit_its_record_pins`, reading the commit from
-`upstream.toml` instead of `pack.toml`; its other tests stand. `tests/pack.rs`:
-`the_pack_imports_superpowers_pinned` becomes `the_pack_imports_nothing`,
-asserting that `pack.toml` holds the `[pack]` table alone.
+`upstream.toml` instead of `pack.toml`; its other tests stand.
 
-Verify: `cargo test --test upstream --test do_work --test pack`, `cargo
-clippy --all-targets -- -D warnings`, `cargo fmt --check` (with
-`CARGO_TARGET_DIR` as the Global Constraints say).
+Verify: `cargo test --test upstream --test do_work`, `cargo clippy
+--all-targets -- -D warnings`, `cargo fmt --check` (with `CARGO_TARGET_DIR` as
+the Global Constraints say).
 
-Commit: subject `Make the pack's root import nothing, and pin its do-work copy by digest`.
+Commit: subject `Pin the pack's do-work copy by digest in a record of its own`.
 
-- [ ] **Step 1: write `tests/upstream.rs` and change the two tests**; run
-      them; expected: fail (no record; the import still there).
-- [ ] **Step 2: edit `pack.toml`, write `upstream.toml`, edit the header.**
+- [ ] **Step 1: write `tests/upstream.rs` and change the pin test**; run
+      them; expected: fail (no record).
+- [ ] **Step 2: write `upstream.toml`, edit the header.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
@@ -663,6 +659,10 @@ exist yet; name the integration pack's other files in code spans.
   and its check, `weforge-superpowers:formulas-win`. Leave the paragraph on
   the two proposals to Task 2.4.
 
+None of these documents presents `superpowers-build` as a path of the
+WeForge loop; where one names it, it is upstream's factory, installed as
+upstream ships it (the spec's "The city", its second paragraph).
+
 Verify: `cargo test --test links --test skills --test pack`; `grep -n
 "material for adoption\|integration guide\|agent-types\|retired route"
 README.md docs/roadmap.md skills/README.md AGENTS.md` prints nothing.
@@ -692,16 +692,34 @@ Blocked on Task 1.4. Blocks Task 2.2.
   `methodologies/superpowers/formulas/superpowers-code-review.formula.toml`,
   `methodologies/superpowers/formulas/superpowers-task-review.formula.toml`,
   `tests/superpowers_pack.rs`
-- Modify: `tests/upstream.rs`
+- Modify: `pack.toml` (the root's), `tests/pack.rs`, `tests/upstream.rs`
 
 **Brief:**
 
 Replace the unloaded Superpowers material with the Superpowers integration
-pack and give it the check-path shadow (the spec's "The Superpowers
-integration pack": the pack, "The check-path shadow" and "The Method's
-answers"; the plan's "What the spike settled", (a), (d), and Decisions).
+pack, give it the check-path shadow, and in the same commit remove the root
+pack's import of Superpowers, so that no commit of the repository drops that
+import before the integration pack exists (the spec's "The pack's root", "The
+Superpowers integration pack": the pack, "The check-path shadow" and "The
+Method's answers", and "Parts, in order"; the plan's "What the spike
+settled", (a), (d), and Decisions, "The order, and why it is safe").
 
-Remove the ten files of the material with `git rm`. `pack.toml` is exactly:
+The root's `pack.toml` becomes exactly:
+
+```toml
+[pack]
+name = "weforge-method"
+schema = 2
+```
+
+and in `tests/pack.rs`, `the_pack_imports_superpowers_pinned` becomes
+`the_pack_imports_nothing`, asserting that the root's `pack.toml` holds the
+`[pack]` table alone. The `do-work` copy's pin is already its record's (Task
+1.1).
+
+Remove the material with `git rm` (all ten files; the material's `README.md`
+is replaced below by the pack's own). The integration pack's `pack.toml` is
+exactly:
 
 ```toml
 [pack]
@@ -756,25 +774,29 @@ exist (`../../docs/delivery.md`, the ADRs).
 `[upstream]` tables are equal (one source, one commit). `tests/superpowers_pack.rs`,
 new: `pack.toml` holds the `[pack]` table alone with that name and schema;
 the pack's top-level entries are among `pack.toml`, `upstream.toml`,
-`README.md`, `formulas` and `doctor`; none of the material's ten files
-remains; no file under the pack holds `.gc/scripts/checks/`; and each copy's
-check paths are, in order: `superpowers-development`'s `implement`,
+`README.md`, `formulas` and `doctor`; none of the material's nine other files
+(`contract.toml`, `agent-types.toml`, `routes.toml` and the six answer files)
+remains, and the README carries none of the material's headings
+("Qualification scenarios", "Delegation", "Contract"); in every formula of the
+pack, read as TOML so that the copies' header comments do not count, no
+`check.check.path` (in `[[steps]]` or `[[template]]`) begins with
+`.gc/scripts/checks/`; and each copy's check paths are, in order: `superpowers-development`'s `implement`,
 `superpowers-development-item`'s `implement-item` and
 `superpowers-code-review`'s `{target}` template,
 `../assets/scripts/checks/build-artifact-valid.sh`; the
 `superpowers-code-review-loop` and `superpowers-task-review-loop` templates,
 `../assets/scripts/checks/implementation-review-approved.sh`.
 
-Verify: `cargo test --test superpowers_pack --test upstream --test links`,
-clippy, fmt; `gc lint methodologies/superpowers` prints `…: ok` (gc is on
-Babbie's `PATH`).
+Verify: `cargo test --test superpowers_pack --test upstream --test pack
+--test links`, clippy, fmt; `gc lint methodologies/superpowers` prints `…: ok`
+(gc is on Babbie's `PATH`).
 
-Commit: subject `Found the Superpowers integration pack in place of the material, with its check-path shadow`.
+Commit: subject `Found the Superpowers integration pack in place of the material, and drop the root's Superpowers import`.
 
-- [ ] **Step 1: write `tests/superpowers_pack.rs` and extend
-      `tests/upstream.rs`**; expected: fail.
-- [ ] **Step 2: remove the material; write `pack.toml`, the copies,
-      `upstream.toml` and `README.md`.**
+- [ ] **Step 1: write `tests/superpowers_pack.rs`, extend
+      `tests/upstream.rs` and change `tests/pack.rs`**; expected: fail.
+- [ ] **Step 2: remove the material and the root's import; write the
+      pack's `pack.toml`, the copies, `upstream.toml` and `README.md`.**
 - [ ] **Step 3: run the tests, clippy, fmt and `gc lint`**; expected: pass.
 - [ ] **Step 4: commit.**
 
@@ -1002,7 +1024,9 @@ Blocked on Task 2.3 (the convoy's last).
 Write the directory of prepared upstream contributions, with the documents of
 the two this change stages and the entries of the two older proposals (the
 spec's "Prepared contributions"; the arc's convention "Upstream is prepared,
-never filed"). Nothing is filed; the operator files by hand.
+never filed"). Nothing is filed; the operator files by hand. The cold review
+each document needs is not this task's: a session that wrote none of it reads
+it after the merge (Task 3.3), and the entry's state then says so.
 
 `docs/upstream/README.md`: what the directory holds (one document per
 contribution, in the arc's form: the failure reproduced on upstream's own
@@ -1015,9 +1039,9 @@ waiting on the first's response); and the entries in the proposed filing
 order, each with its upstream project and state:
 
 1. Superpowers: a continuation from a convoy, `superpowers-build-from-convoy`
-   (gascity-packs; document ready).
+   (gascity-packs; document written, awaiting its cold review).
 2. Superpowers: check paths that resolve to the gascity pack's scripts
-   (gascity-packs; document ready).
+   (gascity-packs; document written, awaiting its cold review).
 3. gascity: list `build-from-review-base`'s publish step as a stable override
    point (gascity-packs; awaiting its document).
 4. Document the order of a rig's formula layers and what a rig's roles import
@@ -1029,9 +1053,12 @@ methodology packs to extend the matching `build-from-*-base`, and no pack at
 convoy drains `do-work` and reviews with `review`); the reproduction on
 upstream's scaffolding (the compiled `build-from-convoy` in a city importing
 `superpowers`, and a test in the form of
-`gascity/tests/test_derived_pack_compatibility.py` asserting that each
-derived pack ships a cataloged `build-from-convoy-base` child whose drains
-name its own item formulas, which fails on upstream today); the patch (the
+`gascity/tests/test_derived_pack_compatibility.py` asserting that the
+Superpowers pack ships a cataloged `build-from-convoy-base` child whose drains
+name its own item formulas and whose review expands its own code review,
+which fails on upstream today and passes with the patch; the other three
+methodology packs lack the same entry and are named as follow-ups, not
+tested here); the patch (the
 integration pack's `formulas/superpowers-build-from-convoy.formula.toml`
 added to `superpowers/formulas/`, with the README's stage map and the
 ledger's rows that name it); and the pull request's text. Note the review
@@ -1074,7 +1101,7 @@ supervisor runs the city from it; worktrees under
 parts 1 and 2's merge. Worked by the Mayor's own hand, under the arc's
 convention that the pin follows the pack. The Mayor creates the part's bead in
 the city's scope, a child of the change's epic, labelled `member:weforge`,
-with Tasks 3.1 and 3.2 beneath it in order, both labelled `by-hand`.
+with Tasks 3.1 to 3.3 beneath it, all labelled `by-hand`, 3.2 blocked on 3.1.
 
 #### Task 3.1: the imports, the pin, the patches and the prompt's line, in one commit
 
@@ -1182,7 +1209,8 @@ pin that brings the fragment reading it.
       pin moved" "<where the change stands>"`), and the next session's
       briefing reads the stores, its prompt now carrying the continuation's
       line and its fragment the `--on <continuation>` sling. Then `gc doctor`
-      again: no check fails that passed in Step 1. Record the commit, the time
+      again: no check fails (warnings may stand), and none fails that passed in
+      Step 1 (Left to the Mayor, `gc doctor` passing). Record the commit, the time
       and these results in this task's close.
 
 #### Task 3.2: the hand copies in weforge-commons removed
@@ -1199,6 +1227,32 @@ Blocked on Task 3.1; `by-hand`.
       printed before.
 - [ ] **Step 3: check again.** Both `formulas-win` checks pass; close the task
       with the time and the two results.
+
+#### Task 3.3: the cold review of the two prepared contributions
+
+Blocked on parts 1 and 2's merge; `by-hand`; may run beside Tasks 3.1 and
+3.2. The arc's convention has each prepared contribution reviewed by a cold
+session before the operator reads it.
+
+- [ ] **Step 1: the review.** A fresh read-only session that has read none of
+      this change, as this plan's own review ran: `codex exec -m gpt-6.1-sol
+      -c model_reasoning_effort=medium -s read-only -C
+      /var/home/pentaxis93/src/weforge-method -o
+      /var/mnt/scratch/superpowers-integration/upstream-review.md "<the
+      question>" < /dev/null` (standard input closed, or it waits on it),
+      given the paths of `docs/upstream/README.md`, its two documents, the
+      integration pack's four copies and its continuation, and gascity-packs
+      at `0b0d962` in the pack cache, and asked whether each document
+      reproduces its failure on upstream's own scaffolding, whether its patch
+      is the smallest in upstream's style and matches the pack's copy, and
+      whether its pull request's text is fit to file.
+- [ ] **Step 2: the round.** If it asks for changes, a hand the Mayor starts
+      in weforge-method (`gc weforge-method hand weforge-method
+      superpowers-integration-upstream --no-attach`, charged by mail) applies
+      what is right, sets each entry's state in `docs/upstream/README.md` to
+      reviewed, and carries the patch to its merge with `weforge-method.ship`;
+      if it approves, the same hand sets the two states alone. Record the
+      verdict, the patch and its merge in this task's close.
 
 ### Part 4: the drill
 
@@ -1295,9 +1349,9 @@ with an explicit environment as every child of the pack is started. Second,
 the comment in `src/bridge.rs` on a null `hq` ("as `not None` was for the
 Python") says why in terms of the retired Python; say what the code does
 instead. Tests in `tests/bridge.rs`, in its style, against the test double:
-a scope whose sync prints a line and then hangs past a short timeout leaves
-that line in the bridge's output; the existing scenarios keep their meaning
-and their records.
+with a scope whose sync prints a line and then sleeps, the test kills the
+bridge while the child sleeps, and the line is in what the bridge had already
+printed; the existing scenarios keep their meaning and their records.
 
 Verify: `cargo test --test bridge --test bridge_dolt --test order`, clippy,
 fmt.
@@ -1437,22 +1491,35 @@ implements and the spike checked on a past build:
   an item's beads are those with `gc.root_bead_id` equal to the item root.
   The publish helper's beads are those of the root named by the build root's
   `weforge.publish.helper_root`.
+- **The claims.** A claim is a session's work on a bead: each bead's
+  `gc.session_id` and `gc.claimed_at` with its `closed_at`, and, since a
+  retried bead keeps only its last claim, every `execution.step_started`
+  event of the run's beads in gc's events log (`subject` the bead, its
+  `session_id` and `ts`), up to the next start on that bead or its close.
+  Every attempt counts: a review loop's iteration beads and their children are
+  beads of their own, each with its claims.
+- **Tokens, each row once.** Each usage row (keyed by its
+  `idempotency_key`) of a session that holds a claim of the run is given to
+  the one claim whose window holds its `at` and began last; rows of those
+  sessions between the sling and the merge that fall in no window are the
+  run's unattributed tokens. The attributed and unattributed sums equal the
+  sessions' total over that interval, which is checked and recorded.
 - **Per task, split.** Strip the item formula's name (`gc.formula_name` on
   the item root) from each `gc.step_id`. The TDD lane is `prepare-worktree`
   through `verify-test-passes`; the task review with its fix hops is
-  `task-review…` through `close-source-anchor` (including
-  `record-item-result`). For each: beads created (the count), wall-clock (the
-  earliest `gc.claimed_at` to the latest `closed_at`), session hops (the
-  sequence of `gc.session_id` over the claimed beads ordered by
-  `gc.claimed_at`, counting changes, and the number of distinct sessions), and
-  output and cache-read tokens (the usage rows of each claimed bead's session
-  whose `at` falls between that bead's `gc.claimed_at` and `closed_at`). A
-  task's wall-clock from worktree to close is `prepare-worktree`'s claim to
-  `close-source-anchor`'s close.
-- **Per run.** The same for the convoy review (`review` and its children),
-  for `finalize`, and for the publish helper, apart from the drain; and sling
-  to merge, from the sling's time to the merge recorded by the helper's
-  merge step (`weforge.forge.merge.merged_commit` and its close).
+  `task-review` and every step under it, through `close-source-anchor`
+  (including `record-item-result`). For each: beads created (the count),
+  wall-clock (the earliest claim to the latest `closed_at`), session hops (the
+  sequence of sessions over its claims in time, counting changes, and the
+  number of distinct sessions), and output and cache-read tokens (the rows
+  given to its claims). A task's wall-clock from worktree to close is
+  `prepare-worktree`'s first claim to `close-source-anchor`'s close.
+- **Per run.** Strip `superpowers-build-from-convoy.` from the build root's
+  step ids. The convoy review is `review` and every step whose id begins
+  `review.` (the setup, each loop iteration and its lanes, the terminal step),
+  then `repair-review`, `finalize`, and the publish helper's root and steps,
+  each apart from the drain; and sling to merge, from the sling's time to the
+  close of the helper's merge step (`weforge.forge.merge.merged_commit`).
 - **Findings per review lane.** For each task: the spec-compliance and
   code-quality lanes' verdicts (`code_review.spec_verdict`,
   `code_review.quality_verdict`) per attempt and their reports'
@@ -1461,8 +1528,12 @@ implements and the spike checked on a past build:
   the implementation review and gap-analysis reports under the artifact root.
 
 Where they fall short (spike (f)): tokens per step are attributed by session
-and window, not logged; a finding's weight is the report's prose. Record
-these beside the figures.
+and window, not logged, and a session working two beads at once splits its
+rows by the latest claim; a finding's weight is the report's prose. Record
+these, and the unattributed share, beside the figures. The script was checked
+on a `do-work` build only; run it first on the drill's beads with `--check`,
+which prints every claim and step id it classed, and correct the classes
+before trusting a figure.
 
 #### Task 4.5: the Codex pins restored
 
@@ -1537,7 +1608,7 @@ Mayor, as its section says. The change's build bead already exists.
 | Part | Waits on |
 | --- | --- |
 | 1 and 2 | this plan approved and its branch merged |
-| 3 | parts 1 and 2 merged; Task 3.2 on Task 3.1 |
+| 3 | parts 1 and 2 merged; Task 3.2 on Task 3.1; Task 3.3 on the merge alone |
 | 4 | Task 3.1 closed; Task 4.1 merged; Tasks 4.2 to 4.6 in order |
 
 ## The spec's completion condition, mapped
@@ -1547,7 +1618,7 @@ Mayor, as its section says. The change's build bead already exists.
 | `gc agent list` shows `superpowers.*` roles and no `weforge-method.<role>` in every rig; `gc lint .`, `gc doctor` and `formulas-win` pass | Task 3.1's Steps 6 and 8, in its close: the per-rig agent lists, `gc config show`, `gc lint .`, both `formulas-win` checks, `gc doctor` against Step 1 |
 | the continuation resolves in every rig with Superpowers' drain, review and finalize and the pack's stacked `prepare-worktree` | Task 3.1's Step 6: the four rigs' compiled outputs and their four assertions |
 | the drill's part merged through the pack's publish with no hand between the sling and the part's close, and its per-task measurement is in the arc's evidence beside the pilot's run and the `do-work` part | the drill part's close with its merge; Task 4.4's figures; evidence section 4 (Task 4.6) |
-| the two staged contributions and the two older proposals are documented under `docs/upstream/`, and delivery.md points at them | Task 2.4, in the part's merge |
+| the two staged contributions and the two older proposals are documented under `docs/upstream/`, and delivery.md points at them | Task 2.4, in the part's merge; Task 3.3's cold review and its states |
 | the material under `methodologies/superpowers/` is gone and the integration pack stands in its place | Task 2.1, in the part's merge; `tests/superpowers_pack.rs` |
 | ADR 0022 is in the series, and the arc record's revision is on weforge's `main` | Task 1.3, in the part's merge; the revision is already on weforge's `main`, merged with the spec's approval on 2026-11-08 |
 | a run that needed a hand, or whose roles did not resolve in the rig, is a finding and the change stays open, within the re-run rule | Task 4.6's re-run rule; the drill's close |
@@ -1591,11 +1662,22 @@ Points the spec cannot be planned around as written, planned around here:
   leave the first build's commits unmerged for the second to carry, which is
   parking and recovery's ground; the plan recommends one convoy. The tasks
   are mostly documents and small files.
-- **`gc doctor` passing.** The city's `gc doctor` already reports warnings
-  this change does not own (the beads role, overdue orders, formula
-  requirements warnings, filed in the store). The plan reads the spec's "`gc
-  doctor` passes" as no check failing after the commit that passed before it
-  (Task 3.1, Steps 1 and 8).
+- **`gc doctor` passing.** The spec's condition is that `gc doctor` passes,
+  which the plan reads as no check failing; warnings do not fail it. Task 3.1
+  records the result before its commit (Step 1) and after it (Step 8). If a
+  check already failed before Step 1 for a reason this change does not own
+  (the store holds such findings, for the beads role and the formula
+  requirements), the condition is not met by this change alone: the Mayor
+  names the failing check and its finding in the close and decides whether
+  the change closes on it or waits for its fix. A check that fails after
+  Step 8 and passed before is this change's, and Task 3.1 restores.
+- **The drill's pins beyond the spec's.** `gc.run-operator` and
+  `gc.publisher` are set to the baselines' Sonnet 5.5 for the drill beside
+  the `superpowers.*` roles the spec names (Decisions; Task 4.1), by the
+  operator's rule that a comparison runs on one model. If the Mayor prefers
+  the spec's patches alone, Task 4.1 leaves those two on Codex, and the
+  measurement then says that the operator and publisher lanes ran another
+  provider, whose calls the usage log does not hold.
 - **The records amended beyond the three the spec names** (Decisions): ADRs
   0005, 0007, 0009, 0010, 0016 and 0017 describe the retired material and its
   catalog; each gains an amendment line, so that no record contradicts the
@@ -1627,4 +1709,51 @@ Points the spec cannot be planned around as written, planned around here:
 
 ## The review's round
 
-(Written after the review.)
+A fresh Codex session (`gpt-6.1-sol`, medium reasoning, read only), given only
+the spec, the arc's record, the Mayor's fragment, the Mayor's channel's plan,
+this plan and its six build inputs, reviewed them on 2026-11-08 and answered
+"approve with changes". It found the architecture to follow the spec, the
+review seam's removal and the absent `assets/` and `docs/` justified by
+minimum glue, no upstream default changed before it has run, and all six
+inputs valid against the pinned validator with their hashes, coverage and
+convoys consistent. The first run of the review hung on standard input and
+was rerun with it closed, which Task 3.3's command now does.
+
+Taken, and applied above:
+
+- **Task 2.1's tests could not pass as written:** they required the
+  material's `README.md` gone while the task writes a new one, and forbade
+  `.gc/scripts/checks/` in formula files whose headers must name it. The test
+  now checks the nine other files gone and the README free of the material's
+  headings, and reads the formulas' check paths as TOML, so header comments
+  do not count.
+- **The import left the root before the integration pack existed,** against
+  the spec's "no commit of this repository drops the Superpowers import
+  before the integration pack exists". Task 1.1 now gives the `do-work` copy
+  its record alone, and the root's import goes in Task 2.1, the commit that
+  founds the integration pack (Decisions, "The order"; R1 and R5).
+- **The measurement double counted and missed the review's children.** The
+  queries and `measure.py` now give each usage row to one claim, count every
+  claim of a retried bead from the events log, strip the build formula's
+  prefix so the convoy review takes every `review.` step, and reconcile the
+  attributed and unattributed tokens against the run's sessions over the run
+  (Task 4.4). Rerun on the Mayor's channel's part 1c: per task output fell by
+  about half against the first script, which had counted rows twice, and 96
+  per cent of the run's output was attributed.
+- **The contributions' cold review had no owner.** Task 3.3 now has a fresh
+  read-only session review both documents after the merge, and a hand apply
+  its round and set their states; Task 2.4 marks them awaiting it.
+- **The continuation's reproduction test would stay red after its fix,**
+  since it asked every methodology pack for a continuation. It now asks the
+  Superpowers pack alone and names the other three as follow-ups.
+- **"`gc doctor` passes" had been read as "no new failure".** It now means no
+  failing check; a failure this change does not own is named at the close for
+  the Mayor's decision (Left to the Mayor).
+- **The two departures from the spec's letter are to be accepted
+  explicitly:** the six further amended records and the drill's pins for
+  `gc.run-operator` and `gc.publisher`; both are under Left to the Mayor with
+  the alternative.
+
+Declined: none of the review's points. Kept as they stood, with the review's
+agreement: no lane in the review prompt, the separate drain's upstream
+default, and the upstream prose naming `.gc/scripts/checks/` left as shipped.

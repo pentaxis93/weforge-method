@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:c67ba2c521012dfe2652c6ec940edca21816a9272d02732de1a4350997e5bc33
+      hash: sha256:c840d932cd806cccb087ff941247ec4760a30ed01eac2644bd9798d564c696f0
       ids: [R1, R2, R3, R4, R5, R6, R7, R8]
   coverage:
     - id: R1
@@ -53,11 +53,11 @@ The part's convoy holds <T1.1>, <T1.2>, <T1.3>, <T1.4>, <T2.1>, <T2.2>, <T2.3>, 
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | <T1.1> | The root's `pack.toml`, `upstream.toml` and the digest tests. |
+| R1 | covered | <T1.1> | The root's `upstream.toml` and the digest tests. |
 | R2 | covered | <T1.2> | The fragment's `--on <continuation>` and its sentence. |
 | R3 | covered | <T1.3> | ADR 0022 and the amendment lines. |
 | R4 | covered | <T1.4> | The root's documents. |
-| R5 | covered | <T2.1> | The integration pack, its record and the four copies. |
+| R5 | covered | <T2.1> | The root's import removed; the integration pack, its record and the four copies. |
 | R6 | covered | <T2.2> | `superpowers-build-from-convoy`. |
 | R7 | covered | <T2.3> | `weforge-superpowers:formulas-win`. |
 | R8 | covered | <T2.4> | `docs/upstream/` and the pointers. |

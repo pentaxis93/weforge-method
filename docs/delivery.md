@@ -1,15 +1,15 @@
 # Delivering WeForge Method
 
 WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's five Rust programs, and the weforge city, which holds the pack. A merge
+pack's seven Rust programs, and the weforge city, which holds the pack. A merge
 to `main` is delivered when pentaxis93-nix-config's `weforge-method` input names
 it, Babbie has been rebuilt from it, and the city's pin in `packs.lock` has
 moved to a commit compatible with the installed build.
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
-`weforge-move-parts` and `weforge-hand`, built from this repository's flake package
-`weforge-method`. The pack's order, command and gate call them by name on
-`PATH`, so a pack commit and an installed build must agree on the programs'
+`weforge-move-parts`, `weforge-hand`, `weforge-channel` and `weforge-watchdog`,
+built from this repository's flake package `weforge-method`. The pack's orders,
+commands and gate call them by name on `PATH`, so a pack commit and an installed build must agree on the programs'
 contracts. Babbie also writes the environment's
 `~/.config/weforge/workspace.toml`
 ([ADR 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md));
@@ -89,19 +89,33 @@ what a rig's roles import carries into its formula layers.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-channel weforge-watchdog
 
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
-names the merged commit. Read the next bridge run with
-`journalctl --user -u gascity` and look for the `order exec bridge` lines: each
-scope's `DOLT_PUSH` and forge push succeed, and the scope's
+names the merged commit.
+
+A bridge run that has gone through every scope exits 0, so gc does not mark it
+failed and the supervisor's journal keeps none of its output. Read the run's
+outcome from gc instead: the label on the run's bead is `exec` for a run that
+went through every scope and `exec-failed` for one that could not run, and
+`gc events --type order.skipped` lists each run that declared a failed scope,
+with its outcome (`partial` when another scope succeeded, `skipped` when none
+did), its reason and each failed scope's first line of error. A run that
+declared nothing published every scope, and each scope's
 `.git/weforge/bridge.json` records what the forge accepted. When Dolt has cut a
 hub's history, the forge refuses the plain push as `target-moved` and the
 bridge mirrors the hub instead, which the run reports as `mirrored the hub's
 new history` ([ADR 0020](adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
-A refusal the bridge cannot resolve fails that scope's run and mails `human`
-once, with what the bridge last published and, where it knows it, what the
-forge holds.
+A refusal the bridge cannot resolve fails that scope and mails the Mayor once,
+with what the bridge last published and, where it knows it, what the forge
+holds. Any other failure of a scope is kept as an `error` in the same record,
+and the same failure on three runs in a row also mails the Mayor once.
+
+The watchdog's first run is the proof of the channel's configuration. Its
+output names its four conditions, and it pings the `city-healthy` check up when
+all hold, and down with the reasons when one does not, which reaches the
+operator's phone through Healthchecks. The first run also pings
+`mayor-escalation` up, and the watchdog keeps it up while no proposal is open.
 
 A refusal that comes before the bridge has recorded a publish needs one
 replace by hand, run from the scope's checkout:

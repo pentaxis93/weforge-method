@@ -18,6 +18,11 @@ delivery.
   nothing loads since the loader was retired.
 - **The workspace configuration:** deciding whether and how the pack reads
   `~/.config/weforge/workspace.toml`, which has no reader here.
+- **The remote work app:** the operator's phone and watch app, through which they
+  see the city's state at a glance and act. It replaces the channel's carrier,
+  currently a Healthchecks check, and leaves the tool, the message, the
+  escalation bead and the documents as they are
+  ([ADR 0021](adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)).
 - **Further methodologies:** new integrations join when a WeForge project calls
   for one.
 
@@ -29,9 +34,20 @@ delivery.
   the forge and the planning store and check that the pack's formulas win in
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
-  `weforge-merged-check`, `weforge-move-parts` and `weforge-hand`, installed by
-  the flake's package `weforge-method` and tested by `nix flake check`. The pack
-  calls them by name on `PATH`.
+  `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`,
+  `weforge-channel` and `weforge-watchdog`, installed by the flake's package
+  `weforge-method` and tested by `nix flake check`. The pack calls them by name
+  on `PATH`.
+- The Mayor's channel: the MCP server `weforge-channel serve` and its tool
+  `escalate`, which send the operator one proposal under lazy consensus and
+  record it as a bead labelled `escalation`, and the command `gc weforge-method
+  escalate` for the lifecycle's drill. Healthchecks is the carrier. The Mayor's
+  fragment gives the Mayor its instructions, and every sender of the pack mails
+  the Mayor.
+- The watchdog: the `watchdog` order, which reaches the operator by the same
+  carrier when the Mayor cannot act, and runs the lifecycle's clock.
+- The bridge's outcome: each run declares its failed scopes in gc's order
+  outcome, and the same failure on three runs in a row mails the Mayor once.
 - The hand, the pack's session for a person: the agent `weforge-method.hand` at
   the city and `<rig>/weforge-method.hand` in every rig, interactive, claiming
   nothing and never draining, and the command `gc weforge-method hand`, which

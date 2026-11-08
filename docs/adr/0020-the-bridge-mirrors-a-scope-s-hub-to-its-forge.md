@@ -47,11 +47,13 @@ refuses a lease on a branch, which only a merge moves, and refuses a stale
 lease with the commit it found. A replace the forge accepts is recorded like
 any other push.
 
-A refusal the bridge does not resolve fails the scope's run and mails `human`
+A refusal the bridge does not resolve fails the scope and mails the Mayor
 once: no record yet, a history that does not hold the recorded commit, a stale
 lease, or any other refusal. The mail's dedup key names the scope, the commit
 the forge holds and the first commit of the hub's chain, which stay the same
-while the refusal lasts. Other failures fail the run without mail.
+while the refusal lasts. Other failures fail the scope, are declared in the
+order's outcome, and the same failure on three consecutive runs mails the Mayor
+once.
 
 ## Consequences
 
@@ -60,6 +62,8 @@ person. Besides `propose`'s update of a rewritten patch revision, which git
 leases on the patch's previous head, the lease is the pack's only forced write.
 It never moves a branch, and it replaces a ref only after the forge's storage
 shows the commit the bridge last published there. Each pushed scope
-keeps one small record. A refusal before the first record exists needs one
-replace by hand, through the same lease, and the next accepted push writes the
-record. The history check relies on Dolt's push sending the history it reports.
+keeps one small record, which also holds the error of a scope that keeps
+failing, so that the third run can be counted. A refusal before the first
+record exists needs one replace by hand, through the same lease, and the next
+accepted push writes the record. The history check relies on Dolt's push
+sending the history it reports.

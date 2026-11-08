@@ -49,14 +49,14 @@ that commit; checkout edits need a new commit and pin to take effect.
 The pack's programs are written in Rust, as weforge-commons' ADR 0014
 (`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
-`weforge-merged-check`, `weforge-move-parts` and `weforge-hand`, five programs
-built from the crate at the repository root. The flake's package
-`weforge-method` installs all five: its `postInstall` removes only the test
-double, so a program the crate declares needs no change to the flake. `nix flake
-check` builds the crate and runs its tests, including those that need `bd` and
-Dolt. The pack's order, commands and gate call the programs by
-name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the forge. Every
-forge operation goes through `weforge-forge`.
+`weforge-merged-check`, `weforge-move-parts`, `weforge-hand`,
+`weforge-channel` and `weforge-watchdog`, seven programs built from the crate at
+the repository root. The flake's package `weforge-method` installs all seven:
+its `postInstall` removes only the test double, so a program the crate declares
+needs no change to the flake. `nix flake check` builds the crate and runs its
+tests, including those that need `bd` and Dolt. The pack's orders, commands and
+gate call the programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still
+overrides the forge. Every forge operation goes through `weforge-forge`.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its
@@ -111,6 +111,37 @@ inside your own tmux: it starts the session without `TMUX`, so tmux does not
 refuse the nested client. The [command's help](commands/hand/help.md) holds the
 details and exit codes.
 
+Agents, orders and builds in a WeForge city write to the Mayor, never to
+`human`, and the Mayor resolves nearly everything. When a decision does need the
+operator, the Mayor sends one escalation: a proposal that says what it intends,
+the options with their trade-offs and why the first is its default, and that
+passes by lazy consensus unless the operator objects by its deadline. The pack
+supplies the channel that carries it. `weforge-channel serve` is the Mayor's MCP
+server, and offers the tool `escalate` to the Mayor's session alone. The tool
+records the proposal as a bead labelled `escalation` in the city's store, then
+delivers it through the carrier, which is currently a Healthchecks check,
+`mayor-escalation`: the check is pinged up and then down with the proposal as
+the body, so the operator's phone alerts. `gc weforge-method escalate` sends the
+same proposal from a caller that is not a session, for the lifecycle's drill; a
+hand sends nothing to the operator. A ping URL is a secret, read from the file
+that `WEFORGE_CHANNEL_ESCALATION_PING` names and never printed. The Mayor's
+fragment says when to escalate and how the lifecycle runs, and
+[ADR 0021](docs/adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)
+records the design.
+
+The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
+operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
+session is active with no mail to it unread past an hour and no passed proposal
+left open past an hour; that the city's store answers within a minute; that
+every escalation bead is attended; and that the bridge, when enabled, ran within
+half an hour. Attending the escalations is the lifecycle's clock: it delivers a
+proposal whose ping failed, reminds the operator, mails the Mayor what the
+operator commented or closed, mails the Mayor when a proposal passed, and keeps
+the escalation check up while none is open. The run pings the dead-man's check
+`city-healthy` up when every condition holds, and down with the reasons when one
+does not. If the city itself is down, nothing pings and Healthchecks alerts
+after its grace.
+
 A city configures the pack in `city.toml` and uses its migration command:
 
 - Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`
@@ -120,8 +151,31 @@ A city configures the pack in `city.toml` and uses its migration command:
 - Keep every scope on Gas City's default proxied transport. The bridge
   publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,
   and refuses any other. When Dolt cuts a hub's history, the bridge mirrors a
-  pushed scope to its forge under a lease, and mails `human` once when it
+  pushed scope to its forge under a lease, and mails the Mayor once when it
   cannot ([ADR 0020](docs/adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)).
+  A scope that fails another way is declared in the order's outcome, and the
+  same failure on three runs in a row mails the Mayor once. The bridge exits 0
+  once it has run every scope, so that gc reads the outcome, and a run that
+  cannot start fails.
+- Put an `.mcp.json` at the city's root so that the Mayor's session loads the
+  channel. It names the program by name, since the Mayor's `PATH` resolves it,
+  and the file that holds the escalation check's ping URL:
+
+      {"mcpServers": {"weforge-channel": {
+        "type": "stdio", "command": "weforge-channel", "args": ["serve"],
+        "env": {"WEFORGE_CHANNEL_ESCALATION_PING": "/run/secrets/pings/mayor-escalation"}}}}
+
+  The file's path is not a secret; its contents are. Gas City lists the city's
+  `.mcp.json` as its own projection target for the Mayor, and leaves a
+  hand-written file as it is.
+- Give the `watchdog` order its two ping files through `[[orders.overrides]]`
+  with `name = "watchdog"` and `[orders.overrides.env]`:
+  `WEFORGE_WATCHDOG_CITY_PING`, the file for the `city-healthy` check, and
+  `WEFORGE_CHANNEL_ESCALATION_PING`, the file for `mayor-escalation`.
+- Set the recipient of every Gas City order that escalates to the Mayor, in the
+  same way: `GC_ESCALATION_RECIPIENT = "mayor"` for the orders that read it, and
+  `GC_ESCALATION_TARGET = "mayor"` for those that read that name. Left alone,
+  they write to `human`.
 - In `[orders]`, set `skip = ["dolt-remotes-patrol"]`,
   so the bridge owns the scopes' remotes.
 - Run `gc weforge-method move-parts --from <city/.beads> --to <rig/.beads>
@@ -145,7 +199,8 @@ The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
 input and installs the package `weforge-method`, which puts the programs on the
 system `PATH`; Babbie has had the first four there since the 2026-11-04 deploy,
-and `weforge-hand` arrives with the first deploy of a merge that contains it. The
+and `weforge-hand`, `weforge-channel` and `weforge-watchdog` arrive with the
+first deploy of a merge that contains them. The
 city pins the pack in `pack.toml` and `packs.lock` as above. weforge-method is
 public and registered with seed.weforge.build.
 

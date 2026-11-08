@@ -934,18 +934,28 @@ pub fn redact(text: &str) -> String {
 /// RFC 3339 and `HH:MM:SS` times as `<time>`, and `pid` or `process` followed by
 /// a number as `pid <n>`.
 pub fn normalize(text: &str, tmpdir: Option<&str>) -> String {
-    let mut roots = vec![regex::escape("/tmp")];
+    let mut roots = vec!["/tmp".to_string()];
     if let Some(dir) = tmpdir
         .map(|dir| dir.trim_end_matches('/'))
         .filter(|dir| !dir.is_empty())
     {
-        roots.push(regex::escape(dir));
+        roots.push(dir.to_string());
     }
-    let temporary = Regex::new(&format!(
-        r#"(^|[^\w./~-])(?:{})(?:/[^\s'"`:,;)\]>]*)?(\W|$)"#,
-        roots.join("|")
-    ))
-    .expect("a regex");
+    // A root ends at a word boundary, or at a non-boundary when it ends in a
+    // character that is not part of a word. The text after it stays unconsumed,
+    // so that a second path after a single separator is found as well.
+    let roots: Vec<String> = roots
+        .iter()
+        .map(|root| {
+            let ends = if root.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                r"\b"
+            } else {
+                r"\B"
+            };
+            format!(r#"{}(?:/[^\s'"`:,;)\]>]*|{ends})"#, regex::escape(root))
+        })
+        .collect();
+    let temporary = Regex::new(&format!(r"(^|[^\w./~-])(?:{})", roots.join("|"))).expect("a regex");
     let dated = Regex::new(
         r"\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:[Zz]|[+-]\d{2}:?\d{2})?",
     )
@@ -953,7 +963,7 @@ pub fn normalize(text: &str, tmpdir: Option<&str>) -> String {
     let clock = Regex::new(r"\b\d{2}:\d{2}:\d{2}(?:\.\d+)?").expect("a regex");
     let process = Regex::new(r"(?i)\b(?:pid|process)[\s=:#]*\d+").expect("a regex");
     let text = redact(text);
-    let text = temporary.replace_all(&text, "${1}<tmp>${2}");
+    let text = temporary.replace_all(&text, "${1}<tmp>");
     let text = dated.replace_all(&text, "<time>");
     let text = clock.replace_all(&text, "<time>");
     process.replace_all(&text, "pid <n>").into_owned()
@@ -1223,6 +1233,20 @@ mod tests {
         assert_eq!(
             said("'/tmp/a/b.json' and /scratch/tmp/x: /tmpfile /var/tmp/y /foo/tmp/z /tmp"),
             "'<tmp>' and <tmp>: /tmpfile /var/tmp/y /foo/tmp/z <tmp>"
+        );
+        // Go's `rename <old> <new>: <err>` puts a second path after one separator.
+        assert_eq!(
+            said("rename /tmp/a1 /tmp/b2: no space left"),
+            "rename <tmp> <tmp>: no space left"
+        );
+        assert_eq!(said("x /tmp/a,/tmp/b"), "x <tmp>,<tmp>");
+        assert_eq!(said("rename /tmp/a1 to /tmp/b2"), "rename <tmp> to <tmp>");
+        assert_eq!(said("/tmp/a /scratch/tmp/b /tmp"), "<tmp> <tmp> <tmp>");
+        // A root that ends in a character outside a word still ends at the path's end.
+        let odd = |text: &str| normalize(text, Some("/scratch/tmp-"));
+        assert_eq!(
+            odd("a /scratch/tmp-/x /scratch/tmp-y /scratch/tmp- b"),
+            "a <tmp> /scratch/tmp-y <tmp> b"
         );
         assert_eq!(
             said(

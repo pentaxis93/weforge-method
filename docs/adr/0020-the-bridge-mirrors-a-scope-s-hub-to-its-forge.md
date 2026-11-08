@@ -62,8 +62,8 @@ person. Besides `propose`'s update of a rewritten patch revision, which git
 leases on the patch's previous head, the lease is the pack's only forced write.
 It never moves a branch, and it replaces a ref only after the forge's storage
 shows the commit the bridge last published there. Each pushed scope
-keeps one small record, which also holds the error of a scope that keeps
-failing, so that the third run can be counted. A refusal before the first
+keeps one small record, and any scope that keeps failing keeps its error
+there until it succeeds, so that the third run can be counted. A refusal before the first
 record exists needs one replace by hand, through the same lease, and the next
 accepted push writes the record. The history check relies on Dolt's push
 sending the history it reports.

@@ -839,6 +839,27 @@ fn a_forge_error_mails_the_mayor_once_on_the_third_run() {
 }
 
 #[test]
+fn an_error_naming_two_new_temporary_paths_each_run_still_mails_on_the_third() {
+    // Go's `rename <old> <new>: <err>`: catches a fingerprint that keeps the second path.
+    let b = Bridge::new();
+    for (now, (old, new)) in
+        [FIRST, SECOND, THIRD]
+            .into_iter()
+            .zip([("a1", "b2"), ("c3", "d4"), ("e5", "f6")])
+    {
+        let forge = forge_error(&format!(
+            "rename /tmp/{old} /tmp/{new}: no space left on device"
+        ));
+        let ran = b.run_at(now, forge, &[]);
+        assert_eq!(ran.status, 0, "{}", ran.report());
+    }
+    assert_eq!(b.mails().len(), 1);
+    let error = b.error_of(&b.city).expect("the scope's error");
+    assert_eq!(error["runs"], 3);
+    assert_eq!(error["mailed"], true);
+}
+
+#[test]
 fn a_success_after_two_failures_clears_the_count() {
     let b = Bridge::new();
     let forge = forge_error("fatal: unable to access");

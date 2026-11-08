@@ -576,7 +576,9 @@ The change is complete when:
   `main`.
 
 A drill whose run needed a hand, or whose roles did not resolve in the rig,
-is a finding, and the change stays open until a run passes.
+is a finding, and the change stays open until a run passes, within the rule
+the drill section gives for a failure on a bug already filed under parking
+and recovery.
 
 ## Left to the builder
 

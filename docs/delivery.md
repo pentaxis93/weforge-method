@@ -104,9 +104,9 @@ path. Each pin update of Gas City or of the
 gascity packs re-reads that source and reruns the check, since an upstream
 change to the order would silently return delivery to upstream's helper.
 
-Two things are to be proposed to gascity-packs: listing
-`build-from-review-base`'s publish step as a stable override point, and saying
-what a rig's roles import carries into its formula layers.
+Contributions prepared for upstream, the two proposals about the publish step and
+a rig's layer order among them, are in [docs/upstream](upstream/README.md), with
+the order in which the operator files them.
 
 ## Verification
 

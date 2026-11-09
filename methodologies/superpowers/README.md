@@ -48,10 +48,10 @@ ships a relative asset path that the WeForge pack ships.
 ## Staged for upstream
 
 Each piece is written as the contribution it is staged to be, and
-`docs/upstream/` holds the document for each. The continuation is the
-Superpowers pack's to have, and the check-path fix is a change of one string
-per formula. When a pin bump takes upstream's fix, this pack's copy of that
-piece retires.
+[`docs/upstream/`](../../docs/upstream/README.md) holds the document for each.
+The continuation is the Superpowers pack's to have, and the check-path fix is a
+change of one string per formula. When a pin bump takes upstream's fix, this
+pack's copy of that piece retires.
 
 ## Keeping the copies in step
 

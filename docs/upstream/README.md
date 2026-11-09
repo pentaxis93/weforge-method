@@ -1,0 +1,39 @@
+# Contributions prepared for upstream
+
+WeForge Method carries a few pieces of glue that belong in the projects it builds
+on. This directory holds the contribution prepared for each, so that the work to
+ask upstream for it is done before the asking starts and the pack's own copy has a
+date on which it leaves.
+
+Each contribution has one document, in this form:
+
+- the failure, reproduced on upstream's own test scaffolding;
+- the smallest fix, as a patch in upstream's style;
+- the text of the issue or pull request that would carry it; and
+- a review by a session that wrote none of it, whose result sets the entry's state
+  below.
+
+Where a pack in this repository carries a copy of the fix, the copy is the patch.
+The pin bump that takes upstream's fix retires the copy.
+
+## Filing
+
+The operator files by hand; nothing here is filed by a session. Patches go before
+issues, and only one contribution is open at a time to each upstream project. The
+next waits for the first's response, so that a maintainer is never asked to read
+two of ours at once.
+
+## The entries, in the order to file them
+
+| # | Contribution | Upstream project | State |
+|---|---|---|---|
+| 1 | Superpowers: a continuation from a convoy, `superpowers-build-from-convoy` ([document](superpowers-build-from-convoy.md)) | gascity-packs | Document written, awaiting its cold review. |
+| 2 | Superpowers: check paths that resolve to the gascity pack's scripts ([document](superpowers-check-paths.md)) | gascity-packs | Document written, awaiting its cold review. |
+| 3 | List `build-from-review-base`'s publish step as a stable override point | gascity-packs | Awaiting its document. |
+| 4 | Document the order of a rig's formula layers and what a rig's roles import carries | gascity-packs and Gas City | Awaiting its document. |
+
+Entries 3 and 4 are older proposals that [the delivery procedure](../delivery.md)
+and [ADR 0018](../adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)
+promised. The pack keeps a pointer prompt on the publish step the stable
+interface does not list, and a rig's layer order is why the pack's formulas win
+there; each is a reason the pack carries glue that upstream could take.

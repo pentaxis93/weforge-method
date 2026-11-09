@@ -1,7 +1,8 @@
 # Superpowers: a continuation from a convoy
 
-Upstream project: gascity-packs, the `superpowers` pack. State: document
-written, awaiting its cold review. Nothing is filed.
+Upstream project: gascity-packs, the `superpowers` pack. State: its cold review
+ran on 2026-11-09 and its changes are applied; the order of filing stands with
+the operator. Nothing is filed.
 
 Gas City starts a build from the middle when an implementation convoy already
 exists: `build-from-convoy` is the entry, and its base formula, `build-from-convoy-base`,
@@ -32,23 +33,20 @@ methodology packs (Superpowers, Compound Engineering, BMAD, gstack) names a
 either.
 
 A city that imports `superpowers` therefore gets only the gascity pack's default
-`build-from-convoy`. Compiled in a rig that imports `superpowers`, it drains the
-convoy with `do-work`, and its review step runs the default `review` under
-`gc.implementation-reviewer`, with no Superpowers lane at all.
+`build-from-convoy`. As its bases are written at `0b0d962`, it drains the convoy
+with `do-work` and `do-work-item` (`build-from-convoy-base`), and its review
+step runs under `gc.implementation-reviewer` (`build-from-review-base`), with no
+Superpowers lane at all.
 `superpowers-build` runs the Superpowers stages, but it starts at requirements
 and cannot take an existing convoy.
 
 ## Reproduction on upstream's test scaffolding
 
-First, the compiled default. In a rig that imports `superpowers` at `0b0d962`
-(observed on 2026-11-09), `gc formula --rig <rig> show build-from-convoy --json`
-lists the `build-from-convoy.implement` step with `gc.drain_formula` set to
-`do-work`, and the `build-from-convoy.review` step routed to
-`gc.implementation-reviewer`. No step mentions a Superpowers formula or role.
-
-Second, a test in the form of `gascity/tests/test_derived_pack_compatibility.py`,
-which already enforces the compatibility claims for every derived pack. This
-one asserts that the Superpowers pack ships a cataloged child of
+The reproduction is a test in the form of
+`gascity/tests/test_derived_pack_compatibility.py`, which already enforces the
+compatibility claims for every derived pack, and needs only upstream's tree and
+Python. It is structural: it shows the entry is missing, and runs no workflow.
+It asserts that the Superpowers pack ships a cataloged child of
 `build-from-convoy-base` whose drains name its own item formulas and whose review
 expands its own code review. The other three methodology packs lack the same
 entry; they are named as follow-ups and not tested here.
@@ -147,6 +145,32 @@ and the other ten pass. With the patch below, all eleven pass. The whole
 `test_city_claim_command_*` and caused by `python3` missing from the `PATH` the
 test gives `gc gc claim` in the environment used; the same seven fail with the
 patch, and the patch adds one passing test.
+
+Supplemental, and not part of the reproduction because it needs an installed Gas
+City and a city with a rig that imports `superpowers`: in such a rig at
+`0b0d962` (observed on 2026-11-09), `gc formula --rig <rig> show build-from-convoy --json`
+lists the `build-from-convoy.implement` step with `gc.drain_formula` set to
+`do-work`, and the `build-from-convoy.review` step routed to
+`gc.implementation-reviewer`. No step mentions a Superpowers formula or role.
+
+## Its dependency on the check-path fix
+
+The continuation's own check, on `finalize`, is already pack-relative
+(`../assets/scripts/checks/build-artifact-valid.sh`, as in the base), and its
+test passes on upstream alone. What it runs is not. Its drains run
+`superpowers-development` and `superpowers-development-item`, which gate each
+item on `.gc/scripts/checks/build-artifact-valid.sh` and expand
+`superpowers-task-review`, gated on
+`.gc/scripts/checks/implementation-review-approved.sh`; its review expands
+`superpowers-code-review`, gated on both. At `0b0d962` those are
+launcher-relative paths that only a copy installed in the rig satisfies, and
+the continuation installs none: the one prompt that asks for the copy is
+Superpowers' brainstorming setup, and the continuation starts after
+brainstorming. A maintainer who tries the continuation alone on a rig with no
+installed copy therefore reaches its first gate with no script there to run.
+With the [check-path fix](superpowers-check-paths.md), every gate resolves to
+the gascity pack's scripts. In this repository the integration pack's four
+copies carry that fix, which hides the dependency here.
 
 ## The patch
 
@@ -275,8 +299,12 @@ closing with `gc.build.repair_status=not_needed` and `finalize` passing.
 > `publish` are inherited, and the formula ships no prompt of its own.
 >
 > The README gains the stage map and the ledger a claim for the new entry. A new
-> case in `test_derived_pack_compatibility.py` asserts the shape; it fails on
-> `main` and passes with this change, and the rest of the suite is unchanged.
+> case in `test_derived_pack_compatibility.py` asserts the shape. It fails at
+> `0b0d962` and passes with this change, and the rest of the suite is unchanged.
+>
+> The Superpowers formulas it drains and expands still gate on launcher-local
+> check paths at `0b0d962`, so on a rig with no installed copy of the checks it
+> needs the change that moves them to the pack's assets.
 >
 > Not covered: the Compound Engineering, BMAD and gstack packs lack the same
 > entry; this change leaves them to follow. The review seam between the

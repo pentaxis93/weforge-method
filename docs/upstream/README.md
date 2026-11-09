@@ -23,12 +23,16 @@ issues, and only one contribution is open at a time to each upstream project. Th
 next waits for the first's response, so that a maintainer is never asked to read
 two of ours at once.
 
+Entries 1 and 2 are both taken against gascity-packs `0b0d962`, and each adds a
+test at the same place in `gascity/tests/test_derived_pack_compatibility.py`.
+Whichever is filed second is rebased onto the first, keeping both tests.
+
 ## The entries, in the order to file them
 
 | # | Contribution | Upstream project | State |
 |---|---|---|---|
-| 1 | Superpowers: a continuation from a convoy, `superpowers-build-from-convoy` ([document](superpowers-build-from-convoy.md)) | gascity-packs | Document written, awaiting its cold review. |
-| 2 | Superpowers: check paths that resolve to the gascity pack's scripts ([document](superpowers-check-paths.md)) | gascity-packs | Document written, awaiting its cold review. |
+| 1 | Superpowers: a continuation from a convoy, `superpowers-build-from-convoy` ([document](superpowers-build-from-convoy.md)) | gascity-packs | Cold review ran on 2026-11-09; its changes are applied, and the order of filing stands with the operator. It depends at run time on entry 2: the formulas it drains and expands gate on launcher-relative check paths at `0b0d962`, so tried alone on a rig with no installed copy of the checks it reaches its first gate with no script there to run. Its test passes alone. |
+| 2 | Superpowers: check paths that resolve to the gascity pack's scripts ([document](superpowers-check-paths.md)) | gascity-packs | Cold review ran on 2026-11-09; its changes are applied, and the order of filing stands with the operator. |
 | 3 | List `build-from-review-base`'s publish step as a stable override point | gascity-packs | Awaiting its document. |
 | 4 | Document the order of a rig's formula layers and what a rig's roles import carries | gascity-packs and Gas City | Awaiting its document. |
 

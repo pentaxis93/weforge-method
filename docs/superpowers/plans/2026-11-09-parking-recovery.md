@@ -220,8 +220,9 @@ city could not show; the answers, with file and line, are in
   rollouts of 2026-11-08 and 09 mapped by a clear majority of rows; the rest
   fall back to a `session.woke` event within 120 seconds before the rollout's
   `session_meta.timestamp`, which alone mapped 18 of 44. Each `token_count`
-  event's `last_token_usage` is one call at its timestamp. **Settled:** the
-  queries of Tasks M and 7.8.
+  event's advance of `total_token_usage` is one call at its timestamp (the
+  snapshots repeat, so an event that does not advance counts nothing).
+  **Settled:** the queries of Tasks M and 7.8.
 - **The deliberate failure.** Babbie has no compute client service: `cargo` is
   `compute-client`, which reads the root-owned `/etc/compute-pool/client.toml`
   and opens SSH to the compute box at `162.19.220.109`; there is no unit to
@@ -266,14 +267,17 @@ brief can carry them.
   the item lane's three copies, 4.2 the task review's four, 4.3 the convoy
   review's three, 4.4 the integration README and the delivery pointer.
   Artifact root `docs/superpowers/builds/parking-recovery-integration/`.
-- **The pins.** Part 3 is slung on the city's pin `efe6a42`. Its build
-  inputs ask its finalize, as an approved instruction, to trace each convoy
-  item's head as a `git:<sha>` entry, which is what that pin's `propose`
-  reads; nothing in the pack or the city changes for it. The pin then moves
-  twice, under the arc's convention that the pin follows the pack: Task 6.1
-  moves both packs to part 3's merged commit before part 4 is slung, so that
-  part 4 and its publish run the new propose, park and hold; Task 6.2, the
-  spec's part 6, moves them to part 4's merged commit after part 5's deploy,
+- **The pins and the order.** Part 3 is slung on the city's pin `efe6a42`.
+  Its build inputs ask its finalize, as an approved instruction, to trace
+  each convoy item's head as a `git:<sha>` entry, which is what that pin's
+  `propose` reads; nothing in the pack or the city changes for it. Part 3
+  carries every program change of the change (`weforge-stop`, the bridge),
+  so part 5's deploy follows part 3's merge, and the pin then moves twice,
+  under the arc's convention that the pin follows the pack: Task 6.1 moves
+  both packs to part 3's merged commit after that deploy and before part 4
+  is slung, so that part 4 and its publish run the new propose, park and
+  hold with `weforge-stop` on Babbie for their recovery; Task 6.2, the spec's
+  part 6, moves them to part 4's merged commit, which changes no program,
   before the drill. The drill runs on that pin.
 - **Publish while parked.** The helper's park records
   `gc.build.publish_status=parked` on the helper root instead of `failed`, so
@@ -289,7 +293,7 @@ brief can carry them.
   publish pointers are, pinned by its test, not a recorded copy: it adds a
   hold before the base's duties and keeps them.
 - **`weforge-stop`'s interface** is Task 3.3's: `weforge-stop <build-root>
-  [--city <path>]`, run as `gc weforge-method stop`, lines `closed:`,
+  [--rig <rig>] [--city <path>]`, run as `gc weforge-method stop`, lines `closed:`,
   `left:` and `session:` on standard output, exit 0, 1 or 2 as the hand's.
 - **The appended record** is one field, `appended_text`, beside the
   substitution's two; a copy carries no header, since a Markdown prompt's
@@ -476,9 +480,10 @@ success path as today; an open proposal whose current revision's head is
 `weforge.forge.merge.attempted_at`, is merged once more and the new attempt's
 time recorded; a head that is not the tested commit is a park; anything else
 is a park. One attempt per resume replaces one attempt ever. In
-`propose.md`: when `weforge.forge.propose.id` is recorded and the proposal's
-base is no longer the forge's head, make a fresh delivery worktree from the
-new head, cherry-pick the items' commits again (step 2), run the checks
+`propose.md`: when `weforge.forge.propose.id` is recorded and either the
+proposal's base is no longer the forge's head or the items' commits step 2
+finds differ from those the recorded assembly carried (a changed tree), make
+a fresh delivery worktree from the forge's head, cherry-pick the items' commits again (step 2), run the checks
 again, and update the same proposal with `weforge-forge propose --id <id>`,
 never a second proposal; record the new `weforge.publish.base`,
 `weforge.publish.tested_commit` and `weforge.forge.propose.revision`.
@@ -492,7 +497,8 @@ pins in both prompts `--status blocked`, `gc.work_outcome=blocked`,
 `--assignee ""`, `gc.build.publish_status=parked`, the mail's dedup key, and
 that `merge.md` no longer says "Close the iteration failed";
 `a_resume_merges_once_more` pins `weforge.publish.resumed_at`,
-`weforge.forge.merge.attempted_at`, "never cleared" and `propose --id`. The
+`weforge.forge.merge.attempted_at`, "never cleared", `propose --id`, "moved
+target" and "changed tree". The
 existing tests keep their meaning; `a_refused_merge_mails_the_mayor_once`
 follows the new mail form.
 
@@ -527,7 +533,7 @@ untracked file) is reused. One whose HEAD descends from the base and is ahead
 of it, or whose tree is not clean, keeps what it holds at a parked ref
 before it is reset: when the tree is not clean, commit everything in it,
 untracked files included, onto its HEAD with a commit whose message names the
-source anchor and says it was parked; record the resulting head at
+task by its title, never a store ID, and says it was parked; record the resulting head at
 `refs/weforge/parked/<source anchor id>/<UTC time as YYYYMMDDTHHMMSSZ>` with
 `git update-ref`; set `weforge.worktree.parked_ref=<that ref>` and
 `weforge.worktree.parked_head=<its commit>` on the source anchor; then `git
@@ -598,7 +604,7 @@ Blocked on Task 3.2. Blocks Task 3.4.
 - Modify: `src/lib.rs`, `Cargo.toml`, `src/bin/test_double.rs` (only if its answers mode needs a new form)
 
 **Interfaces:**
-- Produces: the program `weforge-stop` and the command `gc weforge-method stop <build-root> [--city <path>]`, named by Task 3.2's mail and Task 3.4's fragment.
+- Produces: the program `weforge-stop` and the command `gc weforge-method stop <build-root> [--rig <rig>] [--city <path>]`, named by Task 3.2's mail and Task 3.4's fragment.
 
 **Brief:**
 
@@ -607,19 +613,24 @@ a build whole"; the source shows `gc convoy delete --force` closes a root and
 every bead with its `gc.root_bead_id` as `skipped`, the drain control among
 them, and leaves the item workflows open). `commands/stop/run.sh` is `exec
 weforge-stop "$@"`, as `commands/hand/run.sh` is. `src/bin/stop.rs` parses
-with clap as `src/bin/hand.rs` does: a positional `<build-root>` and
-`--city <path>`, the city otherwise from `GC_CITY`, refused without either.
+with clap as `src/bin/hand.rs` does: a positional `<build-root>`, `--rig
+<rig>` and `--city <path>`, the city otherwise from `GC_CITY`, refused
+without either. An explicit `--city` makes gc read the city's store and
+disables its rig detection, so the program names the rig in every store
+call: `--rig` when given, else the rig of `gc --city <city> rig list --json`
+whose prefix is the build root ID's prefix (the part before its first `-`),
+refused (exit 2) when none or several match.
 `src/stop.rs` holds `pub fn run(args: Args, env: &Env) -> i32`, which runs
 `gc` with an explicit environment as the pack's programs do (`src/process.rs`)
 and always passes `--city`. In order:
 
-1. `gc --city <city> bd show <build-root> --json` (unwrap a one-element
-   list). Refuse (exit 2) unless it is a workflow root (`gc.kind=workflow`)
+1. `gc --city <city> bd --rig <rig> show <build-root> --json` (unwrap a
+   one-element list). Refuse (exit 2) unless it is a workflow root (`gc.kind=workflow`)
    that has a drain step under it; find the drain bead among the beads whose
-   `gc.root_bead_id` is the root (`gc --city <city> bd list --all --json -n 0
-   --metadata-field gc.root_bead_id=<root>`) and read its `gc.drain_manifest.v1` rows' `item_root_id`
+   `gc.root_bead_id` is the root (`gc --city <city> bd --rig <rig> list --all
+   --json -n 0 --metadata-field gc.root_bead_id=<root>`) and read its `gc.drain_manifest.v1` rows' `item_root_id`
    in order, and the root's `weforge.publish.helper_root`.
-2. `gc --city <city> convoy delete --force <build-root>` first, so that the
+2. `gc --city <city> convoy --rig <rig> delete --force <build-root>` first, so that the
    drain control closes and nothing above the items advances; then on the
    helper root when there is one and it is open; then on each item root that
    is open, in the reverse of the manifest's order, a dependant before its
@@ -627,7 +638,7 @@ and always passes `--city`. In order:
    a forced delete rewrites the outcome of beads that finished.
 3. Sweep: every bead not closed (open, in progress or `blocked`) whose
    `gc.drain_control_id` is the drain's or whose `gc.root_bead_id` is one of
-   the roots it closed is closed with `gc --city <city> bd close <id> --reason
+   the roots it closed is closed with `gc --city <city> bd --rig <rig> close <id> --reason
    "Stopped with its build by weforge-stop"` after `--set-metadata
    gc.outcome=skipped`.
 4. It touches neither the part's tasks (the source anchors) nor the input
@@ -652,7 +663,9 @@ logged `convoy delete --force` calls are root, helper, item 3, item 2, item
 control and a `blocked` one under an item root are closed `skipped`);
 `it_names_the_sessions_that_held_claims`; `it_never_touches_the_tasks_or_the_input_convoy`
 (no call names the source anchors or `gc.input_convoy_id`);
-`a_bead_that_is_not_a_build_root_is_refused_with_2`; `a_failed_gc_call_exits_1`.
+`a_bead_that_is_not_a_build_root_is_refused_with_2`; `a_failed_gc_call_exits_1`;
+`run_from_the_city_it_finds_the_rig_by_prefix_and_names_it_in_every_call`
+(every logged `bd` and `convoy` call carries `--rig <rig>`); `an_unknown_prefix_is_refused_with_2`.
 
 Verify: `cargo test --test stop`, clippy, fmt.
 
@@ -697,8 +710,8 @@ with the amendment), changing nothing else:
   --city <city> bd --rig <rig> update <step> --status open --assignee ""
   --unset-metadata gc.work_outcome --unset-metadata gc.failure_reason`, and
   for the publish helper first record `weforge.publish.resumed_at=<UTC>` on
-  its root and, for a moved target, reopen `push` (`gc bd reopen`) and let it
-  close before resuming `open-pr`'s iteration; when the hold is
+  its root and, for a moved target or a changed tree, reopen `push` (`gc bd
+  reopen`) and let it close before resuming `open-pr`'s iteration; when the hold is
   `prepare-review`'s on a failed drain, or a resume does not progress, stop
   the build with `gc weforge-method stop <build root>` and re-sling the same
   convoy. A parked build is never an escalation in itself. Do not bypass a
@@ -711,7 +724,8 @@ with the amendment), changing nothing else:
   session you created that has not started within the reconciler's
   ten-minute lease is closed and created again."
 
-`tests/fragment.rs`: `the_fragment_names_gcs_two_claim_mechanisms` (orphan
+`tests/fragment.rs`: in `the_fragment_names_the_mayors_duties`, the duty
+"expired claim" becomes "orphan sweep"; `the_fragment_names_gcs_two_claim_mechanisms` (orphan
 sweep, lease recovery, no `reclaim`); `the_fragment_resumes_a_park_in_place`
 (the resume command with `--status open` and `--assignee ""`,
 `weforge.publish.resumed_at`, `gc weforge-method stop`, "never an escalation
@@ -800,7 +814,8 @@ Commit: subject `Record that a failure outside the code parks the work and resum
 Same repository and rig. A second convoy over Tasks 4.1 to 4.4,
 `superpowers-build-from-convoy`, as part 3 is built.
 `artifact_root=docs/superpowers/builds/parking-recovery-integration/`.
-Slung after Task 6.1, so that it runs the new helper and hold.
+Slung after Task 6.1, so that it runs the new helper and hold, with
+`weforge-stop` on Babbie.
 
 **The parking paragraph,** written once in Task 4.1 and appended byte for
 byte to every copy. Its duties, in this order, the wording being the
@@ -897,9 +912,14 @@ Blocked on Task 4.1. Blocks Task 4.3.
 
 **Brief:**
 
-The same paragraph, Task 4.1's `appended_text` byte for byte, appended to
-the four lanes of `superpowers-task-review`, with the table's paths and
-digests, as Task 4.1 records its three; upstream's four end in an empty line,
+The same paragraph, appended to the four lanes of
+`superpowers-task-review`: read it from the `appended_text` of any appended
+entry in `methodologies/superpowers/upstream.toml`, which Task 4.1, this
+task's blocker, wrote; copy each upstream prompt from the pack cache
+(`superpowers/assets/workflows/superpowers-task-review/` there), append the
+paragraph byte for byte, and add an entry per copy with `path`,
+`upstream_path` (`superpowers/` + the path), `sha256` from the table below
+and the same `appended_text`; upstream's four end in an empty line,
 which stays as upstream's. A test in `tests/superpowers_pack.rs`,
 `the_task_reviews_lanes_park`, names the four paths. Inside a loop iteration
 a parked lane holds its scope check and so the loop (the spec's amendment);
@@ -925,13 +945,18 @@ Blocked on Task 4.2. Blocks Task 4.4.
 
 **Brief:**
 
-As Task 4.2, for `superpowers-code-review`'s `request-code-review`,
-`gap-analysis-review` and `process-code-review`, with the table's paths and
-digests, and a test `the_convoy_reviews_lanes_park`. With these the record
+The same paragraph, appended to `superpowers-code-review`'s
+`request-code-review`, `gap-analysis-review` and `process-code-review`: read
+it from the `appended_text` of an appended entry in
+`methodologies/superpowers/upstream.toml`, copy each upstream prompt from the
+pack cache (`superpowers/assets/workflows/superpowers-code-review/` there),
+append it byte for byte, and add an entry per copy with `path`,
+`upstream_path`, `sha256` from the table below and the same `appended_text`, and a test `the_convoy_reviews_lanes_park`. With these the record
 holds the ten copies the spec names, and a test
 `the_ten_command_running_prompts_are_copied` lists them.
 
-Verify: as Task 4.2.
+Verify: `cargo test --test upstream --test superpowers_pack`, clippy, fmt,
+`gc lint methodologies/superpowers`.
 
 Commit: subject `Park the Superpowers convoy review's lanes on a failure outside the code`.
 
@@ -977,12 +1002,13 @@ Commit: subject `Describe the Superpowers integration's park and the two pieces 
 
 ### Part 5: pentaxis93-nix-config and weforge-infra, the second deploy
 
-After part 4 merges. Hands the Mayor starts, branch `parking-recovery-pack`
+After part 3 merges, since part 3 holds every program change and part 4
+none. Hands the Mayor starts, branch `parking-recovery-pack`
 in each repository.
 
 - [ ] **Task 5.1, pentaxis93-nix-config** (`gc weforge-method hand city
       parking-recovery-pack --repo /var/home/pentaxis93/src/pentaxis93-nix-config
-      --no-attach`): edit `flake.nix`'s `weforge-method` `rev` to part 4's
+      --no-attach`): edit `flake.nix`'s `weforge-method` `rev` to part 3's
       merged commit, `nix flake lock --update-input weforge-method`, the
       `modules/weforge-method.nix` comment's program list to the eight;
       `tests/run --quick`, then `tests/run`, one at a time; commit `Take the
@@ -1014,13 +1040,12 @@ any fails, restore the files and `gc import install`, and brief what failed.
 Commit, push with the full refspec, merge as Babbie, pull the checkout,
 `gc reload`.
 
-- [ ] **Task 6.1: the pin to part 3's merged commit,** after part 3 merges and
-      before part 4 is slung, branch `parking-recovery-pin`; commit `Move the
-      WeForge packs' pin to <short commit>, parking-recovery's neutral pack`.
-      `weforge-stop` is not on Babbie until part 5, so the new `stop`
-      command fails until then; nothing uses it before the drill.
+- [ ] **Task 6.1: the pin to part 3's merged commit,** after Task 5.2's
+      deploy and before part 4 is slung, branch `parking-recovery-pin`;
+      commit `Move the WeForge packs' pin to <short commit>, parking-recovery's
+      neutral pack`.
 - [ ] **Task 6.2: the pin to part 4's merged commit and the arc record,**
-      after Task 5.2's deploy, branch `parking-recovery`, one commit `Move the
+      after part 4 merges, branch `parking-recovery`, one commit `Move the
       WeForge packs' pin to <short commit>, and revise the city upgrade's
       record for parking and recovery`. In
       `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`, change
@@ -1084,7 +1109,7 @@ warnings`, `cargo fmt --check`, with
 
 Blocked on Task D.1. Blocks Task D.3.
 
-**Files:** Modify `src/bridge.rs`, `src/process.rs`, `tests/bridge.rs`.
+**Files:** Modify `src/bridge.rs`, `src/process.rs`, `tests/bridge.rs`, `src/bin/test_double.rs`.
 
 **Brief:** Two of rust-shop's deferred review findings in the bridge,
 `weforge-bridge`. First, the bridge runs a scope's sync through
@@ -1098,7 +1123,9 @@ the child had printed; add the function to `src/process.rs` beside `run`,
 every child of the pack is started. Second, the comment in `src/bridge.rs`
 on a null `hq` ("as `not None` was for the Python") says why in terms of the
 retired Python; say what the code does instead. Tests in `tests/bridge.rs`,
-in its style, against the test double: with a scope whose sync prints a line
+in its style, against the test double, which may be extended
+(`src/bin/test_double.rs`; its answers mode now sleeps before it prints, so
+add a way to print, then sleep): with a scope whose sync prints a line
 and then sleeps, the test kills the bridge while the child sleeps, and the
 line is in what the bridge had already printed; the existing scenarios keep
 their meaning and their records. Verify: `cargo test --test bridge --test
@@ -1276,12 +1303,15 @@ are copied under `/var/mnt/scratch/archive/parking-recovery/drill/`.
   `info.total_token_usage.total_tokens`; a rollout no row matches maps to the
   session whose `session.woke` event falls within 120 seconds before the
   rollout's `session_meta.timestamp`, when exactly one does; the rest are
-  reported unmapped with their tokens. Each `token_count` event's
-  `info.last_token_usage` is one call at its timestamp (output, reasoning
-  output, input and cached input), given to the session's claim whose window
-  holds it and began last; calls in no window are unattributed. The sums of
-  attributed, unattributed and unmapped equal the rollouts' totals over the
-  run, which is checked and recorded.
+  reported unmapped with their tokens. A rollout repeats `token_count`
+  snapshots, so a call is counted only where `info.total_token_usage.total_tokens`
+  advances past the previous event's; the call's tokens are the advance of
+  each cumulative field (output, reasoning output, input, cached input) at
+  that event's timestamp, given to the session's claim whose window holds it
+  and began last; calls in no window are unattributed. Per rollout, the sum of
+  its counted calls equals its last `total_token_usage`, and the run's
+  attributed, unattributed and unmapped sums equal the rollouts' totals over
+  the run; both are checked and recorded.
 - **Findings per review lane** as the integration's Task 4.4 reads them.
 - **Against the target,** per task: wall-clock ≤ 60 minutes, output ≤ 100k,
   hops ≤ 12, beads as made (about 25); per run: convoy review, finalize and
@@ -1319,7 +1349,7 @@ are copied under `/var/mnt/scratch/archive/parking-recovery/drill/`.
 | Part | On the rig's `main` before the sling | `artifact_root` the Mayor passes |
 | --- | --- | --- |
 | 3, weforge-method | this plan's branch merged: the spec's amendment, this plan, `docs/superpowers/builds/parking-recovery/{requirements,implementation-plan,tasks}.md`, status `approved`; part 2 deployed | `docs/superpowers/builds/parking-recovery/` |
-| 4, weforge-method | the same merge, with `docs/superpowers/builds/parking-recovery-integration/{requirements,implementation-plan,tasks}.md`; part 3 merged and Task 6.1 merged | `docs/superpowers/builds/parking-recovery-integration/` |
+| 4, weforge-method | the same merge, with `docs/superpowers/builds/parking-recovery-integration/{requirements,implementation-plan,tasks}.md`; part 3 merged, Task 5.2 deployed and Task 6.1 merged | `docs/superpowers/builds/parking-recovery-integration/` |
 | 7, the drill, weforge-method | the same merge, with `docs/superpowers/builds/parking-recovery-drill/{requirements,implementation-plan,tasks}.md`; Task 6.2 merged; Task 7.1 done | `docs/superpowers/builds/parking-recovery-drill/` |
 
 Each is slung with the fragment as it stands at the sling: `--on
@@ -1346,10 +1376,10 @@ Mayor's to create there.
 | 1 | running |
 | 2 | part 1 merged; this branch pushed |
 | 3 | this plan merged; part 2 deployed |
-| 6.1 | part 3 merged |
+| 5 | part 3 merged; 5.2 on 5.1 |
+| 6.1 | Task 5.2 deployed |
 | 4 | Task 6.1 merged |
-| 5 | part 4 merged; 5.2 on 5.1 |
-| 6.2 | Task 5.2 deployed |
+| 6.2 | part 4 merged |
 | 7 | Task 6.2 merged; Tasks 7.1 to 7.9 in order |
 
 ## The spec's completion condition, mapped
@@ -1414,20 +1444,30 @@ Points the spec cannot be planned around as written, planned around here:
 - **The cut may land outside the ten prompts.** `verify-test-fails` is the
   first step whose prompt runs the test command; if D.1's lane ran `cargo`
   earlier, in `implement` (the inspection) or `write-failing-test`, it would
-  meet the cut in a step the spec gives no parking paragraph, and the drill
-  would record that as a finding rather than a park.
-- **The pin moves twice** (Decisions, "The pins"), once after part 3 and once
-  after parts 4 and 5, where the spec's part 6 names one move; both are the
+  meet the cut in a step the spec gives no parking paragraph. Such a run is
+  not the drill's proof, whatever it then does: it is recorded as a finding,
+  and the drill runs again on another part with chained Rust work in a rig
+  (the city's ready rust-shop findings for weforge-infra are the candidate),
+  its inputs planned first.
+- **The pin moves twice, and part 5 comes before part 4** (Decisions, "The
+  pins and the order"), once after part 3's deploy and once after part 4,
+  where the spec's part 6 names one move and its list puts part 5 after part
+  4; both are the
   arc's convention that the pin follows the pack, and the first lets part 4's
   publish prove propose's fix before the drill. If the Mayor keeps one move,
   part 4's inputs need the same `git:<sha>` finalize instruction as part 3's,
-  and part 4's publish runs the old helper.
+  and part 4's publish runs the old helper, with no `weforge-stop` on Babbie
+  to recover it.
 - **Part 3's finalize instruction.** Part 3's publish runs the pinned
   `propose`, which reads commits from `git:<sha>` trace entries. Its inputs
   ask its finalize to write one per item. If the finisher writes none and the
-  helper refuses, part 3's build needs a hand to merge, the completion's
-  "chained build merged with no hand" falls to part 4's build (the first on
-  the new helper), and the refusal is recorded as a finding.
+  helper refuses, part 3's build needs a hand to merge, and the completion's
+  first condition, a chained build (part 3) merged with no hand, is not met:
+  the refusal is a finding, the change stays open, and the plan does not
+  move that condition to another part. Whether a later chained build that
+  merges with no hand (part 4, the first on the new helper) may answer it is
+  a trade-off the spec did not settle, the Mayor's to put as a door 1
+  proposal then.
 - **The chain's gate costs more than one hop.** With `needs` not gating, a
   dependant of a failed item runs its later steps to their failure: 27 beads,
   3 sessions and 10k output tokens in the integration's first drill. It adds
@@ -1442,4 +1482,53 @@ Points the spec cannot be planned around as written, planned around here:
 
 ## The review's round
 
-Filled after the review.
+A fresh Codex session (`gpt-6.1-sol`, medium reasoning, read only), given
+only the spec with its amendment, the arc's record, the Mayor's fragment, the
+previous change's plan, this plan and its nine build inputs, reviewed them on
+2026-11-09 and answered "approve with changes". It found the plan to build the
+spec whole with the drill's new beads, the cut and the earlier pin move as
+justified adaptations; no glue the first principle would remove and no
+upstream default lightened; part 3's publish through the pinned `propose`
+technically sound; the three convoys single chains; the requirements hashes
+of all three input sets matching; and the amendment justified by the spike
+and used consistently. Its review is kept at
+`/var/mnt/scratch/parking-recovery/review.md`.
+
+Taken, and applied above:
+
+- **`weforge-stop` would have read the city's store.** An explicit `--city`
+  makes gc read the city's store and disables its rig detection, so a rig's
+  build root would not be found. Task 3.3 now takes `--rig`, or finds the rig
+  by the root's prefix in `gc rig list --json`, names it in every store call,
+  and tests that from a city-scoped invocation.
+- **A changed tree had no resume.** Task 3.1's `push` now rebuilds the
+  assembly when the target moved or the items' commits changed, and Task
+  3.4's fragment reopens `push` for either.
+- **Part 3's proof could move to part 4.** Left to the Mayor no longer moves
+  the completion's first condition: a part 3 that needs a hand is a finding,
+  and the change stays open; whether a later build may answer it is the
+  Mayor's proposal then.
+- **Codex snapshots would have been counted twice.** A rollout repeats its
+  `token_count` snapshots; Task 7.8 and the spike's settled answer now count
+  a call only where the cumulative total advances, and reconcile each
+  rollout's counted calls with its last total.
+- **Part 4's recovery would have lacked `weforge-stop`.** Part 3 holds every
+  program change, so part 5's deploy now follows part 3, Task 6.1 follows the
+  deploy, and part 4 runs with `weforge-stop` on Babbie; Task 6.2 follows part
+  4, which changes no program.
+- **Briefs that were not standalone or contradicted the code:** Tasks 4.2 and
+  4.3 now say where the paragraph is and give their own verification, and
+  each part 4 bead carries Part 4's paragraph duties and table; Task 3.4
+  changes the fragment's duty test that pins "expired claim"; Task D.2 may
+  extend the test double, whose answers mode sleeps before it prints; and
+  Task 3.2's parked commit names the task by its title, not a store ID.
+- **The cut can miss a covered step** (advisory). Taken in part: a run whose
+  lane meets the cut outside the ten prompts is not the proof and the drill
+  runs again on another part (Left to the Mayor). Declined: arming the cut on
+  `write-failing-test`'s close, since the next step is claimed within seconds
+  of that close and the Mayor would race the lane, and a trigger on a step's
+  close is machinery the spec does not have.
+
+Each part's bead carries its brief from this plan with the Global
+Constraints, and the pack parts' beads the Decisions, as this plan gives
+them.

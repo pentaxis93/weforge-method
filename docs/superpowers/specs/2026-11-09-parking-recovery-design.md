@@ -1,9 +1,9 @@
 # Parking and recovery
 
 Date: 2026-11-09. Status: approved by the operator on 2026-11-09, after an
-outside review and one round of changes; amended by the plan's spike on
-2026-11-09, below ("Amendment: the park is a status"), for the Mayor's
-approval with the plan. Home: weforge-method, the WeForge
+outside review and one round of changes; revised the same day from the
+plan's spike (the park is bd's `blocked` status; the drill's cut a firewall
+table), approved by the Mayor. Home: weforge-method, the WeForge
 pack. Slug:
 `parking-recovery`. Change 5 of the city upgrade, the arc `gascity-adoption`,
 whose record is weforge's
@@ -49,13 +49,16 @@ vocabulary, and the change adds a program only where 1.5.1 has nothing and
 defaults run as shipped, the item ceremony included, and what they cost is
 measured before any of it is lightened.
 
-Gas City turns out to have most of what parking needs. Its readiness rule
-holds a dependant whenever its blocker closed with `gc.work_outcome=blocked`
-and an outcome other than `pass`; the core pack's own `mol-do-work` writes
-that value for work it could not complete, "also mail the escalation target";
-a closed workflow step may be reopened with `gc bd reopen`, and nothing in gc
-refuses it; and a drain skips a convoy member that is already closed. The
-design below is these four facts, arranged.
+Gas City and bd turn out to have most of what parking needs. bd's `blocked`
+status holds a bead and everything behind it: a blocked bead is neither ready
+nor closed, so no worker is offered it or its dependants, every loop, scope
+check and finalizer above it waits, and nothing in gc (the orphan sweep, the
+reaper, the release of a dead session's work, a lease) closes, resets or
+reopens it. Gas City's own metadata says why: the core pack's `mol-do-work`
+writes `gc.work_outcome=blocked` for work it could not complete, "also mail
+the escalation target". A blocked bead set back to `open` is offered again to
+the role its `gc.routed_to` names. And a drain skips a convoy member that is
+already closed. The design below is these four facts, arranged.
 
 ## Goals
 
@@ -99,8 +102,8 @@ design below is these four facts, arranged.
 
 ## Anti-goals
 
-- Machinery at a seam where gc has a word for it. A step that parks writes
-  three metadata keys and one mail; nothing new is created.
+- Machinery at a seam where gc has a word for it. A step that parks sets
+  one status, two metadata keys and one mail; nothing new is created.
 - A park with no way back, or a resume that re-runs a passed stage.
 - A stop that half-works. The pilot's root close left two item workflows and
   their sessions alive; a stop that does not reach every item root is worse
@@ -126,8 +129,14 @@ design below is these four facts, arranged.
 - **graph.v2 as shipped.** `needs` orders and does not gate on outcome;
   `condition` reads launch variables, not runtime metadata; the separate
   drain reads no `on_item_failure` policy (it is consulted by the shared
-  drain alone); a closed blocker satisfies its dependants unless it carries
-  `gc.work_outcome=blocked` with an outcome other than `pass`; a workflow
+  drain alone); work is handed out by bd's readiness (a pool's work query
+  and demand run `bd ready --metadata-field gc.routed_to=<role>`, and the
+  control dispatcher reads bd's `is_blocked`), which counts any closed
+  blocker as satisfied whatever its outcome, so gc's own rule against a
+  blocker closed `gc.work_outcome=blocked` does not hold work there, while a
+  blocker in bd's `blocked` status does; a failed child of a loop iteration
+  aborts its scope (`gc.on_fail=abort_scope`), and a check gate counts a
+  failed iteration as a spent attempt; a workflow
   whose step never becomes ready sits open with no time limit and no sweep;
   `gc convoy delete --force` on a build root closes the root, its steps and
   the drain control, and not the item workflows, which are molecules of their
@@ -168,14 +177,17 @@ no date, and no chained build finishes meanwhile. The operator chose the
 first, with #7497 alone riding; a series of cherry-picks is a fork to
 maintain, and the drain stop has an answer in the pack already.
 
-**How an item parks.** Three mechanisms were weighed. Parking in gc's own
-vocabulary: the lane closes its step `gc.outcome=fail` with
-`gc.work_outcome=blocked` and a reason, mails the Mayor once, and gc's
-readiness rule does the rest, holding the item, the drain and the build in
-place with the worktree intact. Failing the item as upstream does, plus the
-mail, which ends the build and makes every resume a new run. Exec check gates
-that classify a failure, which is machinery at every seam for a judgement the
-lane already makes when it writes the error. The operator chose the first.
+**How an item parks.** Three mechanisms were weighed. Parking in Gas City's
+own vocabulary: the lane holds its step in bd's `blocked` status with
+`gc.work_outcome=blocked` and a reason, mails the Mayor once, and readiness
+does the rest, holding the item, the drain and the build in place with the
+worktree intact. Failing the item as upstream does, plus the mail, which ends
+the build and makes every resume a new run. Exec check gates that classify a
+failure, which is machinery at every seam for a judgement the lane already
+makes when it writes the error. The operator chose the first. A park is never
+a close: a step closed failed, whatever its metadata, releases its dependants
+to bd's readiness, aborts a loop's iteration and spends a gate's attempt, as
+the plan's spike showed in a scratch city.
 
 **Whether to prepare an upstream contribution.** The arc's convention is that
 glue upstream lacks is prepared as a contribution and filed by the operator,
@@ -234,16 +246,18 @@ command or permission error that the worktree's own changes introduced
 (`weforge.worktree.base..HEAD`, a script path, a binary's name, a mode bit)
 is the code's, and the lane fixes it.
 
-A lane that meets such a failure **parks**: it records on its step
-`gc.outcome=fail`, `gc.work_outcome=blocked` and `gc.failure_reason=<class>:
-<the command's first line of error>`, sends one `gc mail send mayor --notify`
-whose subject carries the change's slug and whose body names the rig, the
-task's title, the step and the reason, with no store identifier, and closes
-the step failed. gc's readiness rule then holds everything downstream: the
-item's next step never becomes ready, the item root stays open, the separate
-drain waits for it, and the build's `prepare-review` waits for the drain. The
-build stands at the exact step, the worktree and every commit made so far in
-place, with no time limit; nothing in gc sweeps it.
+A lane that meets such a failure **parks**: it sets its step's status to
+`blocked`, records `gc.work_outcome=blocked` and `gc.failure_reason=<class>:
+<the command's first line of error>`, clears the step's assignee, sends one
+`gc mail send mayor --notify` whose subject carries the change's slug and
+whose body names the rig, the task's title, the step and the reason, with no
+store identifier, and ends without closing the step or writing `gc.outcome`.
+The status then holds everything downstream: the item's next step is never
+offered, the item root stays open, the separate drain waits for it, and the
+build's `prepare-review` waits for the drain; inside a loop, the iteration's
+scope check and the loop itself wait. The build stands at the exact step, the
+worktree and every commit made so far in place, with no time limit; nothing
+in gc sweeps it.
 
 The rule is prompt text, stated once and placed in the steps that run
 commands in Superpowers' item and review formulas: `verify-test-fails`,
@@ -264,8 +278,8 @@ pack changes for this.
 
 The record of the decision is a new ADR in this repository, 0023: a failure
 outside the code parks the work in Gas City's own vocabulary, and a park
-resumes by reopening the parked step; the same rule governs items, the review
-suffix and the publish helper.
+resumes in place by setting the parked step open again; the same rule governs
+items, the review suffix and the publish helper.
 
 ### The chained drain
 
@@ -273,12 +287,15 @@ A chain stops at a failed item without any new mechanism, because the pack's
 stacked `prepare-worktree` is already the gate. When an item fails for the
 code's reasons, its root closes `fail`; gc expands the dependant's workflow;
 and the dependant's first step, the pack's `prepare-worktree`, requires every
-blocker `closed` with `gc.outcome=pass` and fails closed otherwise, in the
-run-operator lane, before any implementer is dispatched: one bead and one
-short hop per dependant, no implementation, no review. A parked item never
-reaches this path, since its root stays open. The integration pack's README
-and this document say so, and name upstream `main`'s predecessor-failed fix
-as what retires even that cost at the pin bump.
+blocker `closed` with `gc.outcome=pass` and fails closed otherwise, before
+any implementation is done and before any review. Since `needs` orders and
+does not gate, the dependant's later steps still become ready one after
+another and each fails on the missing worktree before the item closes
+`fail`: the Superpowers integration's first drill measured that cost for one
+dependant as 27 beads, 3 sessions, 16 minutes and 10k output tokens, with no
+review. A parked item never reaches this path, since its root stays open.
+The integration pack's README and this document say so, and name upstream
+`main`'s predecessor-failed fix as what retires that cost at the pin bump.
 
 The arc record's remedy, `on_item_failure = "skip_remaining"` on the separate
 drain, is withdrawn: 1.5.1 reads the policy in the shared drain alone, and in
@@ -291,11 +308,12 @@ The base's `prepare-review` prompt is shadowed in the neutral pack at
 drain it does what the base's does. When any item did not pass
 (`gc.build.implementation_drain_outcome=fail`, or an item root closed other
 than `pass`), it records the failed items and their reasons on the build
-root, sends one mail to the Mayor with the slug, and holds: `gc.outcome=fail`
-with `gc.work_outcome=blocked`. The review expansion, `repair-review`,
+root, sends one mail to the Mayor with the slug, and holds: the step stays in
+bd's `blocked` status with `gc.work_outcome=blocked`, its assignee cleared,
+and is not closed. The review expansion, `repair-review`,
 `finalize` and `publish` never become ready, and the passed items' commits
 stand in their worktrees. This hold differs from a parked step: the drain and
-the failed item's root are already closed, so reopening `prepare-review`
+the failed item's root are already closed, so setting `prepare-review` open
 would only hold again. Its way back is the fallback of the next section, and
 its mail says so: the Mayor fixes or re-plans the failed task, stops the
 build whole with `weforge-stop`, and re-slings the same convoy, whose drain
@@ -311,32 +329,34 @@ the Mayor's mail.
 ### Resume
 
 A park resumes in place by one act of the Mayor's, once the cause is gone:
-the park's three keys are removed and the step reopened,
-`gc --city <city> bd --rig <rig> update <step> --unset-metadata gc.outcome
---unset-metadata gc.work_outcome --unset-metadata gc.failure_reason`, then
-`gc --city <city> bd --rig <rig> reopen <step>`. The keys are removed first
-because they would otherwise outlive the park: a step that parked, was
-reopened and then failed for the code's reasons would still carry
-`gc.work_outcome=blocked`, and gc would hold its dependants as a second,
-silent park with no mail. The reopened step's blockers are already
-satisfied, its `gc.routed_to` still names its role, so a worker claims it and
-runs it from its prompt in the item's worktree; when it closes `pass`, the
-item, the drain and the build go on. Nothing earlier re-runs, not even the
-item's own earlier steps.
+one update sets the step open, clears its assignee and removes the park's
+two keys, `gc --city <city> bd --rig <rig> update <step> --status open
+--assignee "" --unset-metadata gc.work_outcome --unset-metadata
+gc.failure_reason`. The keys go in the same act because they would otherwise
+outlive the park: a step that parked, was resumed and then failed for the
+code's reasons would still carry `gc.work_outcome=blocked`, misreporting a
+code failure as a park. The step's blockers are already satisfied and its
+`gc.routed_to` still names its role, so a worker claims it and runs it from
+its prompt in the item's worktree; clearing the assignee in the same update
+keeps the step's continuation group. When it closes `pass`, the item, the
+drain and the build go on. Nothing earlier re-runs, not even the item's own
+earlier steps. A continuation group pins a step to a session only while that
+session lives: gc releases the pin on the next reconciler tick after the
+session closes, so a resumed step is never refused on affinity.
 
-The fallback, when a claim is refused on the drained steps' session affinity
-toward a session that is gone, or when the hold is `prepare-review`'s on a
-failed drain: the Mayor first stops the build whole with `weforge-stop`,
-since an open root with the same key makes a re-sling return the existing
-root and do nothing; then it re-slings the same continuation over the same
-convoy. A closed root does not match the sling's idempotency key, so a new
-workflow starts; the drain skips every member already closed, so a passed
-task is neither re-run nor counted. The stacked `prepare-worktree` meets the
-parked task's worktree on this retry: it keeps the worktree only when its
-`HEAD` is the recomputed base, and when the worktree is ahead of the base it
-moves the commits made before the park to a ref,
-`refs/weforge/parked/<source anchor>/<UTC time>`, records the ref on the
-source anchor, and resets the worktree to the base, so that
+The fallback, when the hold is `prepare-review`'s on a failed drain, or when
+a resume does not progress: the Mayor first stops the build whole with
+`weforge-stop`, since an open root with the same key makes a re-sling return
+the existing root and do nothing; then it re-slings the same continuation
+over the same convoy. A closed root does not match the sling's idempotency
+key, so a new workflow starts; the drain skips every member already closed,
+so a passed task is neither re-run nor counted. The stacked
+`prepare-worktree` meets the parked task's worktree on this retry: it keeps
+the worktree only when its `HEAD` is the recomputed base and its tree is
+clean, and when the worktree is ahead of the base or holds uncommitted work
+(Superpowers commits only when it records the item's result) it keeps what
+it holds at a ref, `refs/weforge/parked/<source anchor>/<UTC time>`, records
+the ref on the source anchor, and resets the worktree to the base, so that
 `verify-test-fails` starts from a tree in which the task is not yet
 implemented and `propose` later reads only the retry's commits. (The base is
 recomputed from the blockers or the forge's head, never read from the reused
@@ -349,8 +369,9 @@ The Mayor's rule, written into its fragment as it stands: a park's mail names
 the step and the reason; the Mayor removes the cause when the documents allow
 (as it freed the compute host's mirrors and Babbie's store before), and
 otherwise sends a proposal through door 3, an act only a hand outside the
-city can do, with `waits`; then it resumes by reopening, and by the re-sling
-when reopening is refused; a parked build is never an escalation in itself.
+city can do, with `waits`; then it resumes in place by the one update, and by
+the stop and re-sling when the hold is `prepare-review`'s or the resume does
+not progress; a parked build is never an escalation in itself.
 Two more sentences join the fragment: a part's blocking edges must form one
 chain, since the stacked worktree joins nothing, and the Mayor checks the
 edge shape before the sling; and a session the Mayor created that has not
@@ -402,24 +423,32 @@ The way back is the same resume, and it needs the helper to park rather than
 end. Today a terminal failure in `push` or `open-pr` closes the step failed,
 the helper's finalizer closes the helper root, the pointer reads the terminal
 outcome and closes the build's publish step failed: nothing is left to
-reopen. So the helper's failure handler parks the way an item does: it
-records `gc.outcome=fail`, `gc.work_outcome=blocked` and the reason on the
-step (and on the iteration where the step has one), beside the records it
-keeps today, so that the helper's `workflow-finalize` never becomes ready,
-the helper root stays open, and the pointer step keeps waiting as it does
-through any publish. The mail is unchanged, one per park.
+resume. So the helper's failure handler parks the way an item does: it holds
+the failing bead, the `push` step or `open-pr`'s iteration, in bd's `blocked`
+status with `gc.work_outcome=blocked` and the reason, its assignee cleared,
+and records `gc.build.publish_status=parked` and the reason on the helper
+root beside the records it keeps today, so that the helper's
+`workflow-finalize` never becomes ready, the helper root stays open, and the
+pointer step keeps waiting as it does through any publish. The mail is
+unchanged, one per park.
+
+`open-pr` runs behind a check gate (`merged.sh`, `max_attempts = 1`) whose
+work is an iteration bead. A parked iteration is never closed, so the gate
+sees no failed attempt, and the resume re-runs the same iteration as the same
+attempt: one helper serves the build throughout. A step that closed `pass`
+and must run again is reopened with `gc bd reopen`.
 
 The Mayor, reading the park's mail and `weforge-forge state`, records
-`weforge.publish.resumed_at=<UTC>` on the helper root and reopens the parked
-step with the same unset-then-reopen as any step: `open-pr` alone for a
-transient refusal (the forge or node unreachable, the attempt marker set
-with no result); for a moved target or a changed tree, `push` first and
-`open-pr` after it, in that order, since `open-pr` reopened first would find
-its blocker still closed `pass`, be claimed at once, and spend the resume's
-one attempt on the un-updated proposal. Two prompts change:
+`weforge.publish.resumed_at=<UTC>` on the helper root and resumes: for a
+transient refusal (the forge or node unreachable, the attempt marker set with
+no result), `open-pr`'s iteration alone, by the one update; for a moved
+target or a changed tree, `push` first, reopened and left to close `pass`,
+and then `open-pr`'s iteration, in that order, so that `open-pr` merges the
+updated proposal. Two prompts change:
 
 - `push`, finding a recorded proposal whose base is no longer the forge's
-  head, makes a fresh delivery worktree from the new head, cherry-picks the
+  head, or whose items' commits have changed, makes a fresh delivery
+  worktree from the forge's head, cherry-picks the
   items' commits again, re-runs the checks, and updates the same proposal's
   revision with `weforge-forge propose --id`, never a second proposal; it
   records the new base, tested commit and revision.
@@ -434,14 +463,7 @@ one attempt on the un-updated proposal. Two prompts change:
 
 The pointer step is unchanged: it closes on the helper's terminal outcome as
 it does now, and a parked helper has none yet. The forge program is
-unchanged. One mechanism is unverified and is the plan's first spike: `open-pr`
-runs behind a check gate (`merged.sh`, `max_attempts = 1`), and whether gc
-re-dispatches a reopened step that has such a gate, with a fresh iteration
-and a fresh attempt, is not established from the source. If it does not, the
-way back for `open-pr` is a second helper launched by the Mayor with the same
-handoff, the pointer's "reuse the same helper" becoming "one helper at a
-time, the latest's outcome counts", and the spec is amended in the plan with
-that finding.
+unchanged.
 
 ### The bridge publishes
 
@@ -499,22 +521,27 @@ patches of its earlier commits are not applied, so the lane does its own work
 and the stacked worktree runs between tasks). It runs on the city's pins of
 the day, nothing being compared this time.
 
-The deliberate failure: the compute client's service on Babbie is stopped
-for the drill's window, so that `cargo`, which builds on compute-1 over the
-network, fails "connection refused" in the first task's `verify-test-fails`:
-the pilot's class of failure, controllable and reversible. The lane parks the
-step, and the mail reaches the Mayor. The Mayor cannot restart a service, so
-the park becomes its proposal through door 3 with `waits`, which reaches the
-operator's phone through the channel; the operator, or a timer the Mayor sets
-when the operator's seat is not needed, restarts the service; the Mayor
-resumes by reopening the step. The build then runs through the remaining
-tasks, the convoy review, finalize and publish to a merge, with no hand
-between the sling and the merge but the service's restart.
+The deliberate failure: Babbie's builds are cut from the compute box for the
+drill's window, so that `cargo`, which builds on compute-1 over SSH, fails
+"cannot reach the compute pool" in the first task's `verify-test-fails`: the
+pilot's class of failure, controllable and reversible. Babbie has no compute
+client service to stop (`cargo` is the client, reading a root-owned
+configuration), so the cut is an nftables table on Babbie that rejects its
+TCP to the compute box's SSH port with a reset, set with root by a hand the
+Mayor starts for the drill, together with a root timer that removes it. The
+lane parks the step, and the mail reaches the Mayor. The Mayor makes no
+change to Babbie's firewall, so the park becomes its proposal through door 3
+with `waits`, which reaches the operator's phone through the channel; the
+operator, or the timer set with the cut when the operator's seat is not
+needed, lifts the cut; the Mayor resumes the step in place by the one update.
+The build then runs through the remaining tasks, the convoy review, finalize
+and publish to a merge, with no hand between the sling and the merge but the
+cut's lift.
 
-If the reopened step's claim is refused on session affinity, the Mayor stops
-the build whole with `weforge-stop` and re-slings the same convoy; the
-fallback is recorded as what ran, the change still completes if the build then
-merges with no further hand, and the in-place resume stays open as a finding.
+If the resumed step is not claimed and run, the Mayor stops the build whole
+with `weforge-stop` and re-slings the same convoy; the fallback is recorded
+as what ran, the change still completes if the build then merges with no
+further hand, and the in-place resume stays open as a finding.
 The run is measured by the integration's method, read from the rollouts, and
 recorded against the target as the first figure on Codex.
 
@@ -580,16 +607,21 @@ Rejected: none. Relabelled to another change: none.
    have. Dispatched, a second convoy. Checks: `nix flake check`; `gc lint` on
    the pack.
 5. **pentaxis93-nix-config and weforge-infra, the second deploy.** The
-   `weforge-method` input moved to the merged commit, `tests/run`, deploy from
-   a workstation. `weforge-stop` is on Babbie's `PATH`. Hands.
-6. **weforge, the city.** The pin to the merged commit for both packs, `gc
-   lint .`, both `formulas-win` checks, `gc doctor`; the arc record's two
-   sentences. The Mayor's hand, under the arc's pin convention.
+   `weforge-method` input moved to part 3's merged commit, which holds every
+   program change, `tests/run`, deploy from a workstation. `weforge-stop` is
+   on Babbie's `PATH`. Hands. It runs after part 3 and before part 4, so that
+   part 4's build has `weforge-stop` for its recovery.
+6. **weforge, the city.** The pin for both packs moved twice under the arc's
+   pin convention: to part 3's merged commit after part 5's deploy and before
+   part 4 is slung, and to part 4's merged commit before the drill; each time
+   `gc lint .`, both `formulas-win` checks and `gc doctor`; with the second,
+   the arc record's two sentences. The Mayor's hand.
 7. **The drill**, as above, then evidence section 5 in the arc's record,
    written in the form of sections 1 to 4, with the re-measured base, the
    drill's measurement against the target, and the findings' closes.
 
-Parts 3 and 4 are two convoys in one rig, each under six tasks; part 3's
+The parts run in the order 1, 2, 3, 5, the pin's first move, 4, its second,
+7. Parts 3 and 4 are two convoys in one rig, each under six tasks; part 3's
 build stands alone as the fix's proof. Parts 1, 2, 5 and 6 are by hand
 because their repositories are the operator's or the city's own, or the act
 is a deploy; nothing in them is slung.
@@ -612,7 +644,7 @@ The change is complete when:
 - ADR 0023 is in the series, and the arc record's two sentences are on
   weforge's `main`.
 
-A drill whose build needed a hand beyond the service's restart is a finding,
+A drill whose build needed a hand beyond the cut's lift is a finding,
 and the change stays open until a run passes.
 
 ## Left to the builder
@@ -620,9 +652,6 @@ and the change stays open until a run passes.
 - The patch's exact form in nix-config: a `.patch` of #7497's Go changes with
   the golden files regenerated or their tests excluded; the version string
   `gc version` reports.
-- The plan's first spike: whether gc re-dispatches a reopened step behind a
-  check gate (`open-pr`), and the amendment this document names if it does
-  not.
 - The exact metadata keys and times of the resume marker and the attempt
   record on the helper root, and the dedup key's form.
 - The parked ref's exact name and what the source anchor records about it.
@@ -633,77 +662,9 @@ and the change stays open until a run passes.
 - The `prepare-review` shadow's exact text beside the base's.
 - How the re-measurement finds the pilot's run 2 beads and sessions in
   weforge-commons' store and the usage log.
-- The drill's proposal text and deadline, and whether the Mayor's timer or
-  the operator restarts the service.
+- The drill's proposal text and deadline, and whether the timer or
+  the operator lifts the cut.
 - Which sessions `weforge-stop` names and how.
-
-## Amendment: the park is a status
-
-Added 2026-11-09 by the plan's spike, for the Mayor's approval with the plan
-(`docs/superpowers/plans/2026-11-09-parking-recovery.md`, "What the spike
-settled"). It replaces the mechanism of a park and of its resume wherever the
-design above names them; everything else stands.
-
-**What the spike found.** Gas City's readiness rule (`DependencySatisfied`,
-which holds a dependant behind a blocker closed `gc.work_outcome=blocked`) is
-applied only by gc's own readers. The readers that hand out work in this city
-are bd's: a pool worker's work query and pool demand run `bd ready
---metadata-field gc.routed_to=<role>`, and the control dispatcher reads bd's
-`is_blocked`. bd counts any closed blocker as satisfied. In a scratch city, a
-step closed `gc.outcome=fail` with `gc.work_outcome=blocked` let the pool query
-offer its dependant at once. Inside a loop iteration a failed child also aborts
-its scope (`gc.on_fail=abort_scope`), so the loop's check counts a failed
-attempt and iterates; and behind `open-pr`'s gate (`max_attempts = 1`) a failed
-iteration closes the gate failed at once, after which the helper's finalizer
-closes the helper root. A step closed to park would hold nothing.
-
-**The park.** A lane that meets a failure outside the code does not close its
-step. It sets the step's bd status to `blocked` with `gc.work_outcome=blocked`
-and `gc.failure_reason=<class>: <the command's first line of error>`, clears
-the step's assignee, sends the one mail as above, and ends. In bd's
-vocabulary a blocked bead is neither ready nor closed: the pool query offers
-neither the step nor its dependants, the control dispatcher holds every scope
-check, loop and finalizer above it, and nothing in gc (the orphan sweep, the
-reaper, the release of a dead session's work, a lease) closes, resets or
-reopens a bead in that status. The item root stays open, the drain waits, the
-build stands at the step with its worktree, with no time limit. `gc.outcome` is
-not written. The same holds for a review lane inside a loop, for
-`prepare-review`'s hold on a failed drain, and for the publish helper's `push`
-step and `open-pr`'s iteration.
-
-**The resume** is one update by the Mayor, once the cause is gone:
-`gc --city <city> bd --rig <rig> update <step> --status open --assignee ""
---unset-metadata gc.work_outcome --unset-metadata gc.failure_reason`. The
-keys are removed in the same act for the reason the design gives. The step's
-blockers are satisfied and its `gc.routed_to` names its role, so a worker
-claims it; its continuation group is kept, since the assignee is cleared in
-the same update. Nothing earlier re-runs. Where the design says "reopen" for a
-parked step, read this update. A step that closed `pass` and must run again
-(`push`, for a moved target) is still reopened with `gc bd reopen`.
-
-**The parked merge.** `open-pr`'s iteration parks by the same status, so its
-gate never sees a close and its one attempt is not spent: the resume
-re-dispatches the same iteration and the gate's check runs as attempt 1. The
-spike's question, whether gc re-dispatches a reopened step behind a check gate
-with a fresh attempt, does not arise, and the second helper the design names
-for that case is not needed. For a moved target or a changed tree the Mayor
-reopens `push`, lets it close `pass`, and then sets `open-pr`'s iteration open.
-
-**The fallback** is unchanged, and the spike narrows when it is needed: a
-continuation group pins a step to a session only while that session lives,
-and gc releases the pin on the next reconciler tick after the session closes,
-so a resumed step is never refused on affinity. The fallback is for
-`prepare-review`'s hold on a failed drain, and for a resume that does not
-progress.
-
-**The chain's gate.** graph.v2's `needs` orders and does not gate, so when the
-stacked `prepare-worktree` fails closed on a failed blocker, the item's later
-steps still become ready one after another and each fails on the missing
-worktree before the item closes `fail`. The first drill of the Superpowers
-integration measured that cost for one dependant: 27 beads, 3 sessions, 16
-minutes and 10k output tokens, with no review. It is still no new mechanism
-and no review; upstream `main`'s predecessor-failed fix retires it at the pin
-bump.
 
 ## Inputs
 

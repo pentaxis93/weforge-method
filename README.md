@@ -4,35 +4,46 @@ WeForge Method is the WeForge pack: the Gas City pack by which a city works the
 WeForge way. It connects upstream methodologies to WeForge's forge and
 delivery, and supplies the practices that carry work from an open patch to
 delivery. Each methodology comes from its own maintainers; the pack supplies
-what connects it to WeForge.
+what connects it to WeForge. The pack names no methodology: a city imports its
+methodology beside the pack, as upstream's quick starts do.
 
-[Superpowers](methodologies/superpowers/README.md) is the first supported
-methodology. The [architecture decisions](docs/adr/) explain how the pack is put
-together, and [ADR 0019](docs/adr/0019-the-weforge-pack-is-the-method-in-the-city.md)
-records that the pack is the Method.
+The one methodology this repository supplies an integration for is
+[Superpowers](methodologies/superpowers/README.md). The integration is a second
+Gas City pack, `weforge-superpowers`, at `methodologies/superpowers/`. It holds
+the glue between Superpowers and a convoy the Mayor made, which upstream has not
+built, so that a city can run Superpowers' implement, review and repair from the
+Mayor's sling. The [architecture decisions](docs/adr/) explain how the packs are
+put together. [ADR 0019](docs/adr/0019-the-weforge-pack-is-the-method-in-the-city.md)
+records that the pack is the Method, and
+[ADR 0022](docs/adr/0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md)
+records that it names no methodology.
 
-## Working with Superpowers
+## Working with a methodology
 
-A city's sessions have Superpowers' skills from the Superpowers pack that this
-pack's `pack.toml` imports through `gc`, and this pack's own as
-`weforge-method`. Gas City exposes each pack's skills under its import name.
-Work then runs in two stages:
+A city imports its methodology at city scope and in every rig. In a city that
+imports `superpowers`, a session has Superpowers' skills as
+`superpowers.<skill>` and this pack's as `weforge-method.<skill>`, because Gas
+City exposes each pack's skills under its import name. Work then follows one
+path:
 
-1. `superpowers.brainstorming` starts Superpowers' own sequence, which ends by
-   opening a patch.
-2. `weforge-method.ship` carries the patch the rest of the way: it tidies the
-   patch's history, has the change reviewed where needed, merges it on the
-   forge and delivers it.
+1. A hand session brainstorms with `superpowers.brainstorming` and plans with
+   `superpowers.writing-plans`. Each stage ends at a checkpoint.
+2. The Mayor makes a convoy of the part's tasks and slings it through the
+   methodology's continuation formula, which the city's prompt names. For
+   Superpowers that formula is `superpowers-build-from-convoy`, which the
+   integration pack supplies. It runs Superpowers' implement, review and
+   repair, and ends at the pack's `publish`, which proposes and merges the
+   part through the forge.
 
-The [integration guide](methodologies/superpowers/README.md) holds the
-integration's answers to Superpowers' choice points and each stage. They are
-material for adoption: nothing loads them into a session yet.
+`weforge-method.ship` carries a patch that a hand opens the rest of the way: it
+tidies the patch's history, has the change reviewed where needed, merges it on
+the forge and delivers it.
 
 ## The WeForge pack
 
-The pack's root holds `pack.toml`, `agents/`, `formulas/`, `orders/`,
-`commands/` and `assets/`, and its skills are in `skills/`. A city imports a
-committed checkout through its `pack.toml`:
+The pack's root holds `pack.toml`, which imports nothing, `agents/`,
+`formulas/`, `orders/`, `commands/` and `assets/`, and its skills are in
+`skills/`. A city imports a committed checkout through its `pack.toml`:
 
 ```toml
 [imports.weforge-method]
@@ -64,10 +75,17 @@ worktree at its blocker's commit, so a part's dependent tasks build one on
 another; any other task starts at the forge's default branch. The copy is
 brought into step with upstream's at each pin update
 ([ADR 0018](docs/adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)).
+`upstream.toml`, at the pack's root, records the gascity-packs commit the copy
+is taken from and the digest of the upstream file, so that a test can undo the
+copy's one change and require the rest to match.
 
 A rig's own imports are a higher formula layer than the city's packs, and a
 rig's `gc` import carries the gascity pack's formulas with it, so a city
-imports the pack into each rig beside `gc`:
+imports the pack into each rig beside `gc`. A city that works with Superpowers
+gives each rig four imports: `gc`, `superpowers`, `weforge-method` and
+`weforge-superpowers`. The last two come from one checkout at one commit, and
+the integration's source is the checkout's `methodologies/superpowers`
+directory:
 
 ```toml
 [[rigs]]
@@ -75,15 +93,24 @@ name = "<rig>"
 [rigs.imports.gc]
 source = "https://github.com/gastownhall/gascity-packs/tree/main/gascity/roles"
 version = "sha:<commit>"
+[rigs.imports.superpowers]
+source = "https://github.com/gastownhall/gascity-packs/tree/main/superpowers"
+version = "sha:<commit>"
 [rigs.imports.weforge-method]
 source = "file://<absolute path of the weforge-method checkout>"
 version = "sha:<40-hex commit>"
+[rigs.imports.weforge-superpowers]
+source = "file://<absolute path of the weforge-method checkout>//methodologies/superpowers"
+version = "sha:<40-hex commit>"
 ```
 
-with the same `weforge-method` entry under `[defaults.rig.imports]` for rigs
-added later. `gc doctor` then runs the pack's check, registered as
-`weforge-method:formulas-win`, which fails while a rig still resolves the
-gascity pack's publish helper ([delivery](docs/delivery.md)).
+with the same entries under `[defaults.rig.imports]` for rigs added later. The
+city imports `superpowers` and `weforge-superpowers` at city scope as it does
+`weforge-method`. `gc doctor` then runs two checks.
+`weforge-method:formulas-win` fails while a rig still resolves the gascity
+pack's publish helper ([delivery](docs/delivery.md)), and
+`weforge-superpowers:formulas-win` fails while a rig's Superpowers formulas
+lack the check paths the integration pack shadows.
 
 A person who works in a WeForge project, or a part of a repository that no rig
 can take, needs a session of its own, and the pack supplies one: the agent
@@ -186,12 +213,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 | Package | Contents |
 |---|---|
 | [WeForge skills](skills/README.md) | `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation` |
-| [Superpowers integration](methodologies/superpowers/README.md) | Answers to Superpowers' choice points, and its capability catalog, kept as material for adoption |
-
-A methodology's capability catalog binds the models it asks for to harnesses,
-models and efforts; the Superpowers integration's is
-[agent-types.toml](methodologies/superpowers/agent-types.toml), with a tier for
-each of Superpowers' cheap, standard and most capable models.
+| [Superpowers integration](methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream |
 
 ## Install
 

@@ -42,16 +42,29 @@ checkout it names.
    Run it detached on that machine. weforge-infra's `docs/operations.md`
    describes the procedure.
 3. In the weforge city's repository, edit the `version = "sha:<commit>"` of
-   `[imports.weforge-method]` in `pack.toml`, and of every
-   `[rigs.imports.weforge-method]` and `[defaults.rig.imports.weforge-method]`
-   in `city.toml`, to the merged commit, run `gc import install` to update
-   `packs.lock`, and commit the files and merge them as a patch. Then pull the merge into `~/cities/weforge` and install it
+   `[imports.weforge-method]` and `[imports.weforge-superpowers]` in
+   `pack.toml`, and of every `[rigs.imports.weforge-method]`,
+   `[rigs.imports.weforge-superpowers]`,
+   `[defaults.rig.imports.weforge-method]` and
+   `[defaults.rig.imports.weforge-superpowers]` in `city.toml`, to the merged
+   commit. The two packs come from one checkout, so they move together. Run
+   `gc import install` to update `packs.lock`, and commit the files and merge
+   them as a patch. Then pull the merge into `~/cities/weforge` and install it
    there:
 
        gc import install
 
    The city's pin moves only once the installed build is compatible with it, so
    take step 3 after step 2 when the commit changes a program's contract.
+
+The gascity packs have a pin of their own. Both packs copy files from
+gascity-packs, and each pack's `upstream.toml` lists its copies with the commit
+they were taken from and the SHA-256 of each upstream file. When the city's
+`gc`, `superpowers` and roles imports move to a new gascity-packs commit,
+re-read each copy that the two records list against upstream at that commit,
+carry upstream's changes into the copy, and rewrite both records' `commit` and
+`sha256` values from the pack cache with `sha256sum`, so that both name the new
+commit. The tests then pass only on a faithful copy.
 
 ## Where the pack's formulas win
 
@@ -67,6 +80,13 @@ imports the pack into each rig beside `gc`, which puts the pack's formulas
 above gascity's there. A `[defaults.rig.imports]` entry alone does not reach a
 rig that has an imports table of its own.
 
+A city that works with Superpowers imports the integration pack the same way,
+as `weforge-superpowers`. That binding sorts after `superpowers` and
+`weforge-method`, so a rig's four layers run `gc`, `superpowers`,
+`weforge-method` and `weforge-superpowers`, and the integration pack's formulas
+and assets win over Superpowers' and the WeForge pack's where they share a path.
+The two packs never ship the same relative asset path.
+
 Nothing upstream documents this order. It was established on 2026-11-05 from
 Gas City 1.5.1's source, `internal/config/pack.go` (`ComputeFormulaLayers` and
 the rig import loop), `internal/formula/parser.go` (`winningAssetPath`) and
@@ -77,7 +97,10 @@ gascity's `publish` and `do-work` until it imported the pack. The check is
 `publish.push` as `Propose the assembled change`; `gc doctor` runs it for every
 rig as the pack's check, registered under the city's import binding as
 `weforge-method:formulas-win`, and `gc doctor --check weforge-method:formulas-win`
-runs it alone. Each pin update of Gas City or of the
+runs it alone. The integration pack's check, registered as
+`weforge-superpowers:formulas-win`, reads the compiled Superpowers formulas in
+every rig and fails when one that the pack shadows lacks the shadow's check
+path. Each pin update of Gas City or of the
 gascity packs re-reads that source and reruns the check, since an upstream
 change to the order would silently return delivery to upstream's helper.
 

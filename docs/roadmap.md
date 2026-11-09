@@ -2,9 +2,10 @@
 
 WeForge Method gives WeForge projects established development methodologies,
 as the WeForge pack in a Gas City city, with the Radicle forge and each
-project's delivery target. Superpowers is the first. It carries work from an idea to an
-open patch, and the WeForge package carries the patch through review, merge and
-delivery.
+project's delivery target. A city imports its methodology beside the pack, and
+Superpowers is the methodology the city imports. It carries work from an idea to
+an implemented and reviewed change, and the WeForge pack carries the change
+through merge and delivery.
 
 ## Open direction
 
@@ -13,9 +14,6 @@ delivery.
 - **First release:** `v0.1.0`, versioned as [ADR 0002](adr/0002-release-with-semantic-versioning.md)
   describes, with its public API declared: the pack's import name, commands,
   programs' contracts and skills' names.
-- **Adoption of the Superpowers integration:** supplying the integration's
-  answers and capability catalog to the city's sessions through the pack, which
-  nothing loads since the loader was retired.
 - **The workspace configuration:** deciding whether and how the pack reads
   `~/.config/weforge/workspace.toml`, which has no reader here.
 - **The remote work app:** the operator's phone and watch app, through which they
@@ -23,13 +21,14 @@ delivery.
   currently a Healthchecks check, and leaves the tool, the message, the
   escalation bead and the documents as they are
   ([ADR 0021](adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)).
-- **Further methodologies:** new integrations join when a WeForge project calls
-  for one.
+- **Further methodologies:** a methodology joins as a pack beside the WeForge
+  pack when a WeForge project calls for one, and changes nothing in the WeForge
+  pack.
 
 ## Current capabilities
 
-- The WeForge pack, which a city imports as `weforge-method` and pins in
-  `packs.lock`: a `publish` formula, a `bridge` order, a `move-parts` command,
+- The WeForge pack, which imports nothing and which a city imports as
+  `weforge-method` and pins in `packs.lock`: a `publish` formula, a `bridge` order, a `move-parts` command,
   a merge gate and the `formulas-win` doctor check, which carry work through
   the forge and the planning store and check that the pack's formulas win in
   every rig.
@@ -55,11 +54,13 @@ delivery.
 - The pack's skills, found under the import name: `weforge-method.ship`,
   `weforge-method.reshape`, `weforge-method.radicle` and
   `weforge-method.documentation`.
-- The Superpowers integration, kept as material: files that answer the
-  questions Superpowers leaves open, so that Superpowers runs as published from
-  brainstorming to an open patch in WeForge projects, and a capability catalog
-  binding Superpowers' cheap, standard and most capable models to harnesses and
-  models.
+- The Superpowers integration pack, `weforge-superpowers` at
+  `methodologies/superpowers/`, which a city imports beside the WeForge pack:
+  the continuation formula `superpowers-build-from-convoy`, which runs
+  Superpowers' implement, review and repair from a convoy the Mayor made; the
+  shadow of the four Superpowers formulas' check paths; and its doctor check,
+  `weforge-superpowers:formulas-win`. Each piece is staged as a contribution to
+  upstream.
 - Documentation conventions: the documentation skill says where each document
   goes, how a project keeps it current and when `docs/` grows into a tree sorted
   by the reader's need.
@@ -74,6 +75,6 @@ delivery.
   pin in `packs.lock`, as the delivery procedure describes.
 - Architecture decisions that explain how the pack is built.
 
-The [integration guide](../methodologies/superpowers/README.md) explains how work
-runs. The [delivery procedure](delivery.md) describes delivery to Babbie and the
+The [integration's README](../methodologies/superpowers/README.md) describes the
+integration pack. The [delivery procedure](delivery.md) describes delivery to Babbie and the
 city and its verification.

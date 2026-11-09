@@ -19,8 +19,7 @@ Decisions that bind more than one WeForge repository are recorded in weforge-com
 capabilities.
 
 Checks: `nix flake check`. The [Superpowers integration](methodologies/superpowers/README.md)
-is kept as material for adoption; its qualification scenarios need the retired
-route and do not run.
+is a second pack in this repository, and `nix flake check` runs its tests.
 
 Delivery target and procedure: [docs/delivery.md](docs/delivery.md).
 

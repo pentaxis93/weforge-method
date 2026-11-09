@@ -1,8 +1,8 @@
 # Parking and recovery
 
-Date: 2026-11-09. Status: proposed; the outside review's eight findings of
-2026-11-09 are applied in one round, and the operator's approval is awaited.
-Home: weforge-method, the WeForge pack. Slug:
+Date: 2026-11-09. Status: approved by the operator on 2026-11-09, after an
+outside review and one round of changes. Home: weforge-method, the WeForge
+pack. Slug:
 `parking-recovery`. Change 5 of the city upgrade, the arc `gascity-adoption`,
 whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`; this change

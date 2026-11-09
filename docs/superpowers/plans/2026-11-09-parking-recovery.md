@@ -5,8 +5,8 @@ awaiting the Mayor's approval. Slug: `parking-recovery`. Home:
 weforge-method, the WeForge pack. The fifth change of the city upgrade
 (`gascity-adoption`), planned from the approved spec
 `docs/superpowers/specs/2026-11-09-parking-recovery-design.md` in this
-repository, as amended on this branch by the plan's spike ("Amendment: the
-park is a status"), and the arc's record in the weforge repository,
+repository, as revised on 2026-11-09 from the plan's spike, and the arc's
+record in the weforge repository,
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`.
 
 > **For agentic workers:** parts 3 and 4 are rig parts built by the
@@ -42,7 +42,7 @@ pack's crate with its existing dependencies and no new one; POSIX `sh` for
 command shims; Nix flakes; Radicle; nftables on Babbie for the drill.
 
 **Spec:** `docs/superpowers/specs/2026-11-09-parking-recovery-design.md`
-(weforge-method), with its amendment. The arc's record: weforge
+(weforge-method). The arc's record: weforge
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`.
 
 ## Global Constraints
@@ -60,7 +60,7 @@ Every dispatched task's brief includes these.
 - A park is never a close. A lane that parks sets its step's status to
   `blocked`, records `gc.work_outcome=blocked` and `gc.failure_reason`,
   clears the assignee and mails the Mayor once; it never writes `gc.outcome`
-  on that step (the spec's amendment, "The park").
+  on that step (the spec's "Parking in Gas City's vocabulary").
 - The city's scope is bridged to the public weforge repository, and a rig's
   scope to its repository: every bead, mail, patch, commit message and report
   is public text, names the change by its slug, `parking-recovery`, never by
@@ -154,8 +154,9 @@ city could not show; the answers, with file and line, are in
   of a dead session's work, a lease) closes, resets or reopens a `blocked`
   bead; gc itself never sets the status. One exception: on a native Dolt
   store the release of a dead session's work reads `blocked` rows, so the
-  park clears the assignee. **Settled:** the spec's amendment on this branch,
-  "Amendment: the park is a status". The resume is one update, `--status open
+  park clears the assignee. **Settled:** the park is bd's `blocked` status, as
+  the spec gives it ("Parking in Gas City's vocabulary", "Resume"),
+  approved by the Mayor. The resume is one update, `--status open
   --assignee "" --unset-metadata gc.work_outcome --unset-metadata
   gc.failure_reason`, which also keeps the step's continuation group.
 - **(a) A reopened step behind a check gate.** Under the spec's close and
@@ -165,11 +166,11 @@ city could not show; the answers, with file and line, are in
   gate `fail` at once (`internal/dispatch/ralph.go:223`, `control.go:86`),
   after which the helper's finalizer closes the helper root. Re-dispatch
   would need the iteration and the gate reopened with `gc.outcome` and
-  `gc.failed_attempt` unset, after the root had closed. Under the amended
-  park the iteration is left `blocked`, the gate never sees a close, and the
+  `gc.failed_attempt` unset, after the root had closed. Under the
+  status park the iteration is left `blocked`, the gate never sees a close, and the
   resume re-dispatches the same iteration with its one attempt unspent.
-  **Settled:** the spec's named amendment, a second helper launched by the
-  Mayor, is not needed and is not planned; the amendment says so.
+  **Settled:** no second helper; the spec's "A parked merge's way back" says
+  why, approved by the Mayor.
 - **(b) continued: affinity.** A continuation group pins a step to the
   session that claimed its sibling only while that session lives: gc
   releases the pin on the next reconciler tick after the session closes
@@ -229,7 +230,7 @@ city could not show; the answers, with file and line, are in
   stop. A cut the city controls and reverses is an nftables table on Babbie
   rejecting that address's port 22 with a TCP reset, which the client reports
   as `failed: cannot reach the compute pool at 162.19.220.109`, removed by a
-  root timer or by the operator. **Settled:** Task 7.3, and Left to the Mayor.
+  root timer or by the operator. **Settled:** Task 7.3, with the Mayor's approval.
 - **The pack the parts run on.** The city pins `efe6a42`, whose `propose`
   reads an item's commits only from the final report's `git:<sha>` entries.
   The final reports the city's builds wrote trace their build inputs and
@@ -245,7 +246,8 @@ city could not show; the answers, with file and line, are in
 Within the spec and its "Left to the builder", settled here so that every
 brief can carry them.
 
-- **The park and the resume** are the spec's amendment. Every prompt that
+- **The park and the resume** are the spec's ("Parking in Gas City's
+  vocabulary", "Resume"), settled with the Mayor's approval. Every prompt that
   parks uses one command form, `gc bd update "$CLAIMED_BEAD_ID" --status
   blocked --assignee "" --set-metadata gc.work_outcome=blocked --set-metadata
   "gc.failure_reason=<class>: <first line of the error>" --set-metadata
@@ -299,6 +301,16 @@ brief can carry them.
   substitution's two; a copy carries no header, since a Markdown prompt's
   `#` line is a heading; its bytes are upstream's followed by
   `appended_text`.
+- **Settled with the Mayor's approval:** the park is bd's `blocked` status and
+  the resume the one update, as the spec gives them, since closing a step
+  holds nothing in this city (What the spike settled, (b)); no second helper
+  for `open-pr`, since a parked iteration never spends the gate's attempt
+  (spike (a)); the drill's cut is an nftables table on Babbie set with root
+  by a hand, Babbie having no compute client service to stop, which is
+  narrower than stopping the compute box's SSH and stops every `cargo` on
+  Babbie while it stands (Task 7.3); and the pin moves twice, with part 5
+  before part 4, so that part 4 runs the new helper with `weforge-stop` on
+  Babbie.
 - **The drill's part is made anew.** "weforge-method: rust-shop's deferred
   review findings (superpowers-integration drill)" and its three tasks are
   closed, task 1 carrying `gc.outcome=pass`, a `work_dir` whose worktree is
@@ -432,8 +444,8 @@ Blocks Task 3.2.
 **Brief (the bead's description):**
 
 Two changes to the pack's publish helper (the spec's "Publish takes a build's
-commits from the worktree record" and "A parked merge's way back", with the
-amendment's "The parked merge"; the plan's Decisions, "Publish while
+commits from the worktree record" and "A parked merge's way back", with its
+paragraph on `open-pr`'s gate; the plan's Decisions, "Publish while
 parked").
 
 In `propose.md` (step `push`), rewrite step 2. For each convoy item in order,
@@ -523,7 +535,7 @@ Blocked on Task 3.1. Blocks Task 3.3.
 **Brief:**
 
 Two prompts of the dispatched path (the spec's "Resume", its paragraph on the
-fallback, and "The convoy review on a failed drain", with the amendment).
+fallback, and "The convoy review on a failed drain").
 
 In `prepare-stacked-worktree.md` step 4, replace the retry rule ("If it
 exists (a retry), reuse it only when ... `merge-base --is-ancestor <base>
@@ -694,8 +706,8 @@ push and name it in the call list, and add `the_bridge_touches_no_claim`
 says the bridge publishes scopes and does nothing else; claims are released
 by gc's orphan sweep and lease recovery.
 
-The Mayor's fragment gains its rules (the spec's "Resume", last paragraph,
-with the amendment), changing nothing else:
+The Mayor's fragment gains its rules (the spec's "Resume", last paragraph),
+changing nothing else:
 
 - The bullet "An expired claim is ready again through the store's reclaim or
   the city's hook recovery. Inspect that recovery ..." becomes: "A claim
@@ -754,7 +766,7 @@ Blocked on Task 3.4 (the convoy's last).
 
 The records and documents of the neutral pack's part (the spec's "Parking in
 Gas City's vocabulary", last paragraph, "The bridge publishes", "Stopping a
-build whole", "The chained drain", and its amendment).
+build whole" and "The chained drain").
 
 ADR 0023, *A failure outside the code parks the work in Gas City's own
 vocabulary, and a park resumes in place*, in the series' form (Nygard; Date
@@ -922,7 +934,8 @@ paragraph byte for byte, and add an entry per copy with `path`,
 and the same `appended_text`; upstream's four end in an empty line,
 which stays as upstream's. A test in `tests/superpowers_pack.rs`,
 `the_task_reviews_lanes_park`, names the four paths. Inside a loop iteration
-a parked lane holds its scope check and so the loop (the spec's amendment);
+a parked lane holds its scope check and so the loop (the spec's
+"Parking in Gas City's vocabulary");
 nothing else of the expansion changes.
 
 Verify: `cargo test --test upstream --test superpowers_pack`, clippy, fmt,
@@ -1188,23 +1201,26 @@ the drill's `tasks.md`.
 Babbie has no compute client service (What the spike settled). The cut is an
 nftables table on Babbie that rejects Babbie's TCP to the compute box's SSH
 port with a reset, so that `cargo` fails "cannot reach the compute pool"
-outside the code; it needs root, and so is set by a hand the Mayor starts at
+outside the code; it needs root (on Babbie the supervisor's `PATH` puts a
+`sudo` that is not setuid ahead of the wrapper, so the commands name
+`/run/wrappers/bin/sudo`, which runs without a password), and so is set by a
+hand the Mayor starts at
 the city for the drill (`gc weforge-method hand city parking-recovery-drill
 --repo /var/home/pentaxis93/src/weforge-infra --no-attach`), charged by mail
 with exactly these commands, and the same hand reports by mail:
 
 ```sh
-sudo nft add table inet weforge_drill
-sudo nft add chain inet weforge_drill out '{ type filter hook output priority 0 ; }'
-sudo nft add rule inet weforge_drill out ip daddr 162.19.220.109 tcp dport 22 reject with tcp reset
-sudo systemd-run --unit weforge-drill-restore --collect --on-active=90min nft delete table inet weforge_drill
+/run/wrappers/bin/sudo nft add table inet weforge_drill
+/run/wrappers/bin/sudo nft add chain inet weforge_drill out '{ type filter hook output priority 0 ; }'
+/run/wrappers/bin/sudo nft add rule inet weforge_drill out ip daddr 162.19.220.109 tcp dport 22 reject with tcp reset
+/run/wrappers/bin/sudo systemd-run --unit weforge-drill-restore --collect --on-active=90min nft delete table inet weforge_drill
 ```
 
 then, in a scratch Cargo project under `/var/mnt/scratch/parking-recovery/`,
 `cargo metadata` fails with `failed: cannot reach the compute pool at
-162.19.220.109`. The timer is the restart the spec allows when the
+162.19.220.109`. The timer is the lift the spec allows when the
 operator's seat is not needed; the operator may lift the cut sooner with
-`sudo nft delete table inet weforge_drill`. Record the cut's and the timer's
+`/run/wrappers/bin/sudo nft delete table inet weforge_drill`. Record the cut's and the timer's
 times.
 
 #### Task 7.4: the sling
@@ -1240,7 +1256,7 @@ Record the sling's time (UTC, to the second) on the drill's part.
   parked on `failed: cannot reach the compute pool`, the drill's deliberate
   cut of Babbie's builds. I intend to let the restore timer lift the cut at
   <time> and resume the step in place when the compute box answers. Options:
-  (1, mine) the timer; (2) lift it sooner yourself on Babbie with `sudo nft
+  (1, mine) the timer; (2) lift it sooner yourself on Babbie with `/run/wrappers/bin/sudo nft
   delete table inet weforge_drill`. It waits on an act on Babbie's firewall,
   which the city does not make." It reaches the operator's phone as
   `mayor-escalation`.
@@ -1327,7 +1343,7 @@ are copied under `/var/mnt/scratch/archive/parking-recovery/drill/`.
 - **The evidence.** In a worktree of the weforge repository on branch
   `parking-recovery-evidence` (`--no-track` from `main`), evidence section 5,
   `## 5. Parking and recovery`, in the form of sections 1 to 4: closed date,
-  home, spec (with its amendment), plan and record (ADR 0023); what was
+  home, spec, plan and record (ADR 0023); what was
   decided; what ran (the parts, path, merge, sling to merge); "The base,
   re-measured" (Task M); the drill with its per-task table against the
   target and beside the re-measured base and the integration's figure, the
@@ -1348,7 +1364,7 @@ are copied under `/var/mnt/scratch/archive/parking-recovery/drill/`.
 
 | Part | On the rig's `main` before the sling | `artifact_root` the Mayor passes |
 | --- | --- | --- |
-| 3, weforge-method | this plan's branch merged: the spec's amendment, this plan, `docs/superpowers/builds/parking-recovery/{requirements,implementation-plan,tasks}.md`, status `approved`; part 2 deployed | `docs/superpowers/builds/parking-recovery/` |
+| 3, weforge-method | this plan's branch merged: the spec, this plan, `docs/superpowers/builds/parking-recovery/{requirements,implementation-plan,tasks}.md`, status `approved`; part 2 deployed | `docs/superpowers/builds/parking-recovery/` |
 | 4, weforge-method | the same merge, with `docs/superpowers/builds/parking-recovery-integration/{requirements,implementation-plan,tasks}.md`; part 3 merged, Task 5.2 deployed and Task 6.1 merged | `docs/superpowers/builds/parking-recovery-integration/` |
 | 7, the drill, weforge-method | the same merge, with `docs/superpowers/builds/parking-recovery-drill/{requirements,implementation-plan,tasks}.md`; Task 6.2 merged; Task 7.1 done | `docs/superpowers/builds/parking-recovery-drill/` |
 
@@ -1423,24 +1439,6 @@ Within the spec and the decisions above:
 
 Points the spec cannot be planned around as written, planned around here:
 
-- **The park is a status, not a close.** The spec's park, closing the step
-  `gc.outcome=fail` with `gc.work_outcome=blocked`, holds nothing in this city
-  (What the spike settled, (b)), and its resume by `gc bd reopen` was built
-  for it. The plan plans the spec's amendment on this branch, "Amendment: the
-  park is a status", which keeps the spec's vocabulary and its every other
-  decision. The Mayor's merge of this branch approves the amendment with the
-  plan; if the Mayor holds that a change to the park's mechanism is the
-  operator's, it is the trade-off for a door 1 proposal before part 3 is
-  slung, and nothing else in the plan depends on how the proposal ends.
-- **No second helper.** The spec's named amendment for `open-pr` (spike (a))
-  is not needed under the status park; the spec's amendment says why.
-- **The compute client has no service on Babbie.** The spec's cut, "the
-  compute client's service on Babbie is stopped", names a unit that does not
-  exist. The plan's cut is an nftables table on Babbie, set and timed by a
-  hand with root, lifted by its timer or by the operator (Task 7.3). It is
-  narrower than stopping the compute box's SSH, which would also cut the
-  workstations' and the Gazette's builds. While it stands no `cargo` on
-  Babbie builds, so the Mayor runs no other build then.
 - **The cut may land outside the ten prompts.** `verify-test-fails` is the
   first step whose prompt runs the test command; if D.1's lane ran `cargo`
   earlier, in `implement` (the inspection) or `write-failing-test`, it would
@@ -1449,15 +1447,6 @@ Points the spec cannot be planned around as written, planned around here:
   and the drill runs again on another part with chained Rust work in a rig
   (the city's ready rust-shop findings for weforge-infra are the candidate),
   its inputs planned first.
-- **The pin moves twice, and part 5 comes before part 4** (Decisions, "The
-  pins and the order"), once after part 3's deploy and once after part 4,
-  where the spec's part 6 names one move and its list puts part 5 after part
-  4; both are the
-  arc's convention that the pin follows the pack, and the first lets part 4's
-  publish prove propose's fix before the drill. If the Mayor keeps one move,
-  part 4's inputs need the same `git:<sha>` finalize instruction as part 3's,
-  and part 4's publish runs the old helper, with no `weforge-stop` on Babbie
-  to recover it.
 - **Part 3's finalize instruction.** Part 3's publish runs the pinned
   `propose`, which reads commits from `git:<sha>` trace entries. Its inputs
   ask its finalize to write one per item. If the finisher writes none and the
@@ -1468,10 +1457,6 @@ Points the spec cannot be planned around as written, planned around here:
   merges with no hand (part 4, the first on the new helper) may answer it is
   a trade-off the spec did not settle, the Mayor's to put as a door 1
   proposal then.
-- **The chain's gate costs more than one hop.** With `needs` not gating, a
-  dependant of a failed item runs its later steps to their failure: 27 beads,
-  3 sessions and 10k output tokens in the integration's first drill. It adds
-  no mechanism and no review, and is recorded as the spec's amendment says.
 - **A long park keeps the publish pointer waking.** The pointer step waits on
   the helper's terminal outcome and gc stalls and wakes its session every six
   to twelve minutes (the pilot's catalogue); a parked merge prolongs that. It
@@ -1483,15 +1468,15 @@ Points the spec cannot be planned around as written, planned around here:
 ## The review's round
 
 A fresh Codex session (`gpt-6.1-sol`, medium reasoning, read only), given
-only the spec with its amendment, the arc's record, the Mayor's fragment, the
+only the spec, the arc's record, the Mayor's fragment, the
 previous change's plan, this plan and its nine build inputs, reviewed them on
 2026-11-09 and answered "approve with changes". It found the plan to build the
 spec whole with the drill's new beads, the cut and the earlier pin move as
 justified adaptations; no glue the first principle would remove and no
 upstream default lightened; part 3's publish through the pinned `propose`
 technically sound; the three convoys single chains; the requirements hashes
-of all three input sets matching; and the amendment justified by the spike
-and used consistently. Its review is kept at
+of all three input sets matching; and the park as bd's `blocked` status
+justified by the spike and used consistently. Its review is kept at
 `/var/mnt/scratch/parking-recovery/review.md`.
 
 Taken, and applied above:

@@ -1,7 +1,9 @@
 # Parking and recovery
 
 Date: 2026-11-09. Status: approved by the operator on 2026-11-09, after an
-outside review and one round of changes. Home: weforge-method, the WeForge
+outside review and one round of changes; amended by the plan's spike on
+2026-11-09, below ("Amendment: the park is a status"), for the Mayor's
+approval with the plan. Home: weforge-method, the WeForge
 pack. Slug:
 `parking-recovery`. Change 5 of the city upgrade, the arc `gascity-adoption`,
 whose record is weforge's
@@ -634,6 +636,74 @@ and the change stays open until a run passes.
 - The drill's proposal text and deadline, and whether the Mayor's timer or
   the operator restarts the service.
 - Which sessions `weforge-stop` names and how.
+
+## Amendment: the park is a status
+
+Added 2026-11-09 by the plan's spike, for the Mayor's approval with the plan
+(`docs/superpowers/plans/2026-11-09-parking-recovery.md`, "What the spike
+settled"). It replaces the mechanism of a park and of its resume wherever the
+design above names them; everything else stands.
+
+**What the spike found.** Gas City's readiness rule (`DependencySatisfied`,
+which holds a dependant behind a blocker closed `gc.work_outcome=blocked`) is
+applied only by gc's own readers. The readers that hand out work in this city
+are bd's: a pool worker's work query and pool demand run `bd ready
+--metadata-field gc.routed_to=<role>`, and the control dispatcher reads bd's
+`is_blocked`. bd counts any closed blocker as satisfied. In a scratch city, a
+step closed `gc.outcome=fail` with `gc.work_outcome=blocked` let the pool query
+offer its dependant at once. Inside a loop iteration a failed child also aborts
+its scope (`gc.on_fail=abort_scope`), so the loop's check counts a failed
+attempt and iterates; and behind `open-pr`'s gate (`max_attempts = 1`) a failed
+iteration closes the gate failed at once, after which the helper's finalizer
+closes the helper root. A step closed to park would hold nothing.
+
+**The park.** A lane that meets a failure outside the code does not close its
+step. It sets the step's bd status to `blocked` with `gc.work_outcome=blocked`
+and `gc.failure_reason=<class>: <the command's first line of error>`, clears
+the step's assignee, sends the one mail as above, and ends. In bd's
+vocabulary a blocked bead is neither ready nor closed: the pool query offers
+neither the step nor its dependants, the control dispatcher holds every scope
+check, loop and finalizer above it, and nothing in gc (the orphan sweep, the
+reaper, the release of a dead session's work, a lease) closes, resets or
+reopens a bead in that status. The item root stays open, the drain waits, the
+build stands at the step with its worktree, with no time limit. `gc.outcome` is
+not written. The same holds for a review lane inside a loop, for
+`prepare-review`'s hold on a failed drain, and for the publish helper's `push`
+step and `open-pr`'s iteration.
+
+**The resume** is one update by the Mayor, once the cause is gone:
+`gc --city <city> bd --rig <rig> update <step> --status open --assignee ""
+--unset-metadata gc.work_outcome --unset-metadata gc.failure_reason`. The
+keys are removed in the same act for the reason the design gives. The step's
+blockers are satisfied and its `gc.routed_to` names its role, so a worker
+claims it; its continuation group is kept, since the assignee is cleared in
+the same update. Nothing earlier re-runs. Where the design says "reopen" for a
+parked step, read this update. A step that closed `pass` and must run again
+(`push`, for a moved target) is still reopened with `gc bd reopen`.
+
+**The parked merge.** `open-pr`'s iteration parks by the same status, so its
+gate never sees a close and its one attempt is not spent: the resume
+re-dispatches the same iteration and the gate's check runs as attempt 1. The
+spike's question, whether gc re-dispatches a reopened step behind a check gate
+with a fresh attempt, does not arise, and the second helper the design names
+for that case is not needed. For a moved target or a changed tree the Mayor
+reopens `push`, lets it close `pass`, and then sets `open-pr`'s iteration open.
+
+**The fallback** is unchanged, and the spike narrows when it is needed: a
+continuation group pins a step to a session only while that session lives,
+and gc releases the pin on the next reconciler tick after the session closes,
+so a resumed step is never refused on affinity. The fallback is for
+`prepare-review`'s hold on a failed drain, and for a resume that does not
+progress.
+
+**The chain's gate.** graph.v2's `needs` orders and does not gate, so when the
+stacked `prepare-worktree` fails closed on a failed blocker, the item's later
+steps still become ready one after another and each fails on the missing
+worktree before the item closes `fail`. The first drill of the Superpowers
+integration measured that cost for one dependant: 27 beads, 3 sessions, 16
+minutes and 10k output tokens, with no review. It is still no new mechanism
+and no review; upstream `main`'s predecessor-failed fix retires it at the pin
+bump.
 
 ## Inputs
 

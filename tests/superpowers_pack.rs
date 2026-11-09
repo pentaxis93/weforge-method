@@ -149,3 +149,160 @@ fn each_copy_checks_through_the_gascity_packs_scripts() {
         assert_eq!(got, want, "{name}");
     }
 }
+
+const CONTINUATION: &str = "superpowers-build-from-convoy";
+
+/// The formula without its description and steps, which are checked apart.
+fn continuation_head() -> Table {
+    let mut formula = formula(CONTINUATION);
+    formula.remove("description");
+    formula.remove("steps");
+    formula
+}
+
+#[test]
+fn the_continuation_is_a_cataloged_formula_over_the_convoy_base() {
+    let expected: Table = r#"
+formula = "superpowers-build-from-convoy"
+version = 1
+contract = "graph.v2"
+extends = ["build-from-convoy-base"]
+target_required = false
+
+[catalog]
+name = "superpowers-build-from-convoy"
+description = "Continue a Superpowers build from an implementation convoy through TDD implementation, code review, finalization, and optional publish."
+
+[metadata.gc.methodology]
+allowed_drain_policies = ["separate", "same-session"]
+implementation_strategy = "drain"
+interaction_modes = ["interactive", "autonomous", "headless"]
+review_modes = ["report", "agent", "interactive"]
+"#
+    .parse()
+    .unwrap();
+    let mut head = continuation_head();
+    let vars = head.remove("vars").expect("the formula declares vars");
+    assert_eq!(head, expected);
+    // The selectors are the Superpowers pack's own, and nothing else.
+    let expected_vars: Table = r#"
+[implementation_target]
+description = "Superpowers task implementation role."
+default = "superpowers.implementer"
+
+[implementation_formula]
+description = "Superpowers implementation entry formula."
+default = "superpowers-implementation"
+
+[implementation_item_formula]
+description = "Superpowers single-item implementation formula."
+default = "superpowers-development-item"
+
+[code_review_formula]
+description = "Superpowers code-review methodology formula."
+default = "superpowers-review"
+
+[review_fix_formula]
+description = "Superpowers review-fix methodology formula."
+default = "superpowers-fix-loop"
+"#
+    .parse()
+    .unwrap();
+    assert_eq!(vars.as_table().unwrap(), &expected_vars);
+}
+
+#[test]
+fn the_continuation_describes_itself_in_two_paragraphs() {
+    let formula = formula(CONTINUATION);
+    let description = formula["description"].as_str().unwrap().trim();
+    assert_eq!(description.split("\n\n").count(), 2, "{description}");
+    for word in ["build-from-convoy-base", "code-review", "finisher"] {
+        assert!(description.contains(word), "the description lacks {word}");
+    }
+}
+
+#[test]
+fn the_continuation_overrides_four_steps_in_order() {
+    let expected: Table = r#"
+[[steps]]
+id = "implement"
+title = "Drain Superpowers development"
+needs = ["prepare-convoy"]
+condition = "{{drain_policy}} == separate"
+metadata = { "gc.run_target" = "{{implementation_target}}" }
+description_file = "../assets/workflows/superpowers-build/implement.md"
+
+[steps.drain]
+context = "separate"
+formula = "superpowers-development"
+member_access = "exclusive"
+
+[[steps]]
+id = "implement-same-session"
+title = "Drain Superpowers development in one shared session"
+needs = ["prepare-convoy"]
+condition = "{{drain_policy}} == same-session"
+metadata = { "gc.run_target" = "{{implementation_target}}" }
+description_file = "../assets/workflows/superpowers-build/implement-same-session.md"
+
+[steps.drain]
+context = "shared"
+formula = "superpowers-development-item"
+on_item_failure = "skip_remaining"
+member_access = "exclusive"
+
+[steps.drain.item]
+single_lane = true
+
+[[steps]]
+id = "review"
+title = "Superpowers request code review"
+needs = ["prepare-review"]
+metadata = { "gc.run_target" = "superpowers.code-reviewer", "gc.build.artifact_schema" = "gc.build.review.v1", "gc.build.artifact_path_keys" = "gc.build.review_report_path" }
+expand = "superpowers-code-review"
+expand_vars = { implementation_target = "{{implementation_target}}", review_mode = "{{review_mode}}", artifact_path_keys = "gc.build.review_report_path" }
+description_file = "../assets/workflows/superpowers-build/review.md"
+
+[[steps]]
+id = "finalize"
+title = "Finalize continuation result"
+needs = ["repair-review"]
+metadata = { "gc.run_target" = "superpowers.finisher", "gc.build.artifact_schema" = "gc.build.final-report.v1", "gc.build.artifact_path_keys" = "gc.build.final_report_path" }
+description_file = "../assets/workflows/build-from-review-base/finalize.md"
+
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "../assets/scripts/checks/build-artifact-valid.sh"
+timeout = "5m"
+"#
+    .parse()
+    .unwrap();
+    let formula = formula(CONTINUATION);
+    assert_eq!(formula["steps"], expected["steps"]);
+}
+
+#[test]
+fn the_continuation_inherits_the_steps_the_pack_does_not_change() {
+    let formula = formula(CONTINUATION);
+    for step in formula["steps"].as_array().unwrap() {
+        let id = step["id"].as_str().unwrap();
+        assert!(
+            ![
+                "prepare-convoy",
+                "prepare-review",
+                "repair-review",
+                "publish"
+            ]
+            .contains(&id),
+            "{id} is overridden"
+        );
+    }
+}
+
+#[test]
+fn the_pack_ships_no_prompt_of_its_own() {
+    assert!(!pack_dir().join("assets").exists());
+}

@@ -74,7 +74,7 @@ fn the_fragment_names_the_mayors_duties() {
     // Ignore the global city selector when checking command names.
     let commands = text.replace("gc --city <city>", "gc");
     for duty in [
-        "build-from-convoy",
+        "continuation formula",
         "gc ready --json",
         "gc bd --rig <rig>",
         "mail",
@@ -181,7 +181,7 @@ fn convoy_commands_name_the_city_and_keep_delivery_enabled() {
             "<rig>/gc.run-operator",
             "<convoy>",
             "--on",
-            "build-from-convoy"
+            "<continuation>"
         ])[..]
     );
     let flags: Vec<&String> = sling[8..].iter().step_by(2).collect();
@@ -201,6 +201,19 @@ fn convoy_commands_name_the_city_and_keep_delivery_enabled() {
     ];
     expected.sort();
     assert_eq!(values, expected);
+}
+
+#[test]
+fn the_continuation_is_the_citys_to_name() {
+    let text = squash(&read_fragment());
+    assert!(text.contains(
+        "Here `<continuation>` is the methodology's continuation formula, which the city's \
+         prompt names in its section on this city, in the line \"Its methodology's \
+         continuation formula is `<name>`\"."
+    ));
+    for methodology in ["build-from-convoy", "superpowers-build", "superpowers."] {
+        assert!(!text.contains(methodology), "names {methodology:?}");
+    }
 }
 
 #[test]

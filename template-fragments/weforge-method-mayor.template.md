@@ -86,7 +86,7 @@ used only internally:
 ```sh
 gc --city <city> convoy --rig <rig> create --json <slug> <first-task>
 gc --city <city> convoy --rig <rig> add <convoy> <next-task>
-gc --city <city> sling <rig>/gc.run-operator <convoy> --on build-from-convoy \
+gc --city <city> sling <rig>/gc.run-operator <convoy> --on <continuation> \
   --var artifact_root=docs/superpowers/builds/<slug>/ \
   --var requirements_path=docs/superpowers/builds/<slug>/requirements.md \
   --var plan_path=docs/superpowers/builds/<slug>/implementation-plan.md \
@@ -95,6 +95,10 @@ gc --city <city> sling <rig>/gc.run-operator <convoy> --on build-from-convoy \
   --var push=true \
   --var open_pr=true
 ```
+
+Here `<continuation>` is the methodology's continuation formula, which the
+city's prompt names in its section on this city, in the line "Its
+methodology's continuation formula is `<name>`".
 
 Use the approved artifact paths if their filenames differ from these examples.
 Keep the inherited `drain_policy=separate`; the pack's publish assembles the

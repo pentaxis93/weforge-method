@@ -8,6 +8,8 @@ Proposed
 
 Amended 2026-11-03 by [ADR 0019](0019-the-weforge-pack-is-the-method-in-the-city.md): the plugin and the loader it names are retired; the integration's files stay as material for adoption.
 
+Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): a methodology's integration is a Gas City pack beside the WeForge pack, not a directory of material.
+
 ## Context
 
 Methodologies differ in structure and change at their own pace. Since the

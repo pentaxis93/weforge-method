@@ -6,6 +6,8 @@ Date: 2026-09-25
 
 Proposed
 
+Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): an upstream methodology is a dependency of its integration pack and of the city, not of the WeForge pack, and is held to upstream's build-methodology contract.
+
 ## Context
 
 Integrating a methodology invites changing it. Policy text can tell agents to set

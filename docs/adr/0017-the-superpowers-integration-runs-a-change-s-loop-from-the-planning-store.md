@@ -6,6 +6,8 @@ Date: 2026-10-31
 
 Proposed
 
+Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): the answers this record gives retire with the integration's files, their living substance being the hand's skills, weforge-commons' CONTRIBUTING and the Mayor's fragment.
+
 ## Context
 
 [ADR 0016](0016-the-superpowers-integration-plans-in-a-beads-store-when-the-environment-provides-one.md)

@@ -8,6 +8,8 @@ Proposed
 
 Amended 2026-10-31 by [ADR 0017](0017-the-superpowers-integration-runs-a-change-s-loop-from-the-planning-store.md): the brief is on the epic alone, and the answers carry the change from a session's start to the epic's close.
 
+Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): the answers this record gives retire with the integration's files, their living substance being the hand's skills, weforge-commons' CONTRIBUTING and the Mayor's fragment.
+
 ## Context
 
 Superpowers hands a change from stage to stage through documents: the brief,

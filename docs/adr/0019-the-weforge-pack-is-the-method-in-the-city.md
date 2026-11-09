@@ -8,6 +8,8 @@ Proposed
 
 Supersedes [ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-managed-configuration.md) and amends ADRs [3](0003-weforge-method-is-a-methodology-distribution.md), [5](0005-each-methodology-is-a-self-contained-integration.md), [6](0006-harness-packages-are-separate-from-methodologies.md), [8](0008-weforge-practices-form-a-methodology-independent-package.md) and [18](0018-the-weforge-pack-is-founded-at-the-repository-s-root.md).
 
+Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): the Method in the city is two packs, the WeForge pack and the Superpowers integration beside it, and the material it kept is retired.
+
 ## Context
 
 [ADR 0018](0018-the-weforge-pack-is-founded-at-the-repository-s-root.md) founded
@@ -46,10 +48,9 @@ Python file are retired. They are not ported. Nothing reads
 `.weforge/method.toml` any more; the seed registration file
 `.weforge/config.toml` stays.
 
-The Superpowers integration under `methodologies/superpowers/` stays as
-material: its answers to Superpowers' choice points and its capability catalog
-are the source adoption draws on when the pack supplies them to the city's
-sessions. Retiring the loader does not retire them.
+The Superpowers integration is the pack beside the WeForge pack, at
+`methodologies/superpowers/`, and the material it kept is retired
+([ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md)).
 
 ## Consequences
 

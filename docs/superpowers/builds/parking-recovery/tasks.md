@@ -45,16 +45,16 @@ One part, `weforge-method: the neutral pack's parking and recovery (parking-reco
 
 ## Implementation Convoy
 
-The part's convoy holds <T3.1>, <T3.2>, <T3.3>, <T3.4>, <T3.5>, in that order.
+The part's convoy holds wm-gg7s.1, wm-gg7s.2, wm-gg7s.3, wm-gg7s.4, wm-gg7s.5, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | <T3.1> | Propose takes each item's commits from its worktree record. |
-| R2 | covered | <T3.1> | The publish helper parks and resumes. |
-| R3 | covered | <T3.2> | The stacked retry keeps parked work at a ref and starts from the base. |
-| R4 | covered | <T3.2> | The `prepare-review` hold on a failed drain. |
-| R5 | covered | <T3.3> | `weforge-stop` and its command. |
-| R6 | covered | <T3.4> | The bridge without reclaim; the fragment's rules. |
-| R7 | covered | <T3.5> | ADR 0023, ADR 0020, the README and delivery. |
+| R1 | covered | wm-gg7s.1 | Propose takes each item's commits from its worktree record. |
+| R2 | covered | wm-gg7s.1 | The publish helper parks and resumes. |
+| R3 | covered | wm-gg7s.2 | The stacked retry keeps parked work at a ref and starts from the base. |
+| R4 | covered | wm-gg7s.2 | The `prepare-review` hold on a failed drain. |
+| R5 | covered | wm-gg7s.3 | `weforge-stop` and its command. |
+| R6 | covered | wm-gg7s.4 | The bridge without reclaim; the fragment's rules. |
+| R7 | covered | wm-gg7s.5 | ADR 0023, ADR 0020, the README and delivery. |

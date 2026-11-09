@@ -43,15 +43,15 @@ One part, `weforge-method: the Superpowers integration's park (parking-recovery)
 
 ## Implementation Convoy
 
-The part's convoy holds <T4.1>, <T4.2>, <T4.3>, <T4.4>, in that order.
+The part's convoy holds wm-f5ni.1, wm-f5ni.2, wm-f5ni.3, wm-f5ni.4, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | <T4.1> | The record's appended form and its tests. |
-| R2 | covered | <T4.1> | The parking paragraph. |
-| R3 | covered | <T4.1> | The item lane's three copies. |
-| R4 | covered | <T4.2> | The task review's four copies. |
-| R5 | covered | <T4.3> | The convoy review's three copies. |
-| R6 | covered | <T4.4> | The README and the delivery pointer. |
+| R1 | covered | wm-f5ni.1 | The record's appended form and its tests. |
+| R2 | covered | wm-f5ni.1 | The parking paragraph. |
+| R3 | covered | wm-f5ni.1 | The item lane's three copies. |
+| R4 | covered | wm-f5ni.2 | The task review's four copies. |
+| R5 | covered | wm-f5ni.3 | The convoy review's three copies. |
+| R6 | covered | wm-f5ni.4 | The README and the delivery pointer. |

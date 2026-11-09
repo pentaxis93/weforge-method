@@ -41,14 +41,14 @@ One part, `weforge-method: rust-shop's deferred review findings (parking-recover
 
 ## Implementation Convoy
 
-The part's convoy holds <TD.1>, <TD.2>, <TD.3>, in that order.
+The part's convoy holds wm-d02i.1, wm-d02i.2, wm-d02i.3, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | <TD.1> | The forge fails on a timeline entry that is not a string. |
-| R2 | covered | <TD.1> | DEL escaped as `\u007f`. |
-| R3 | covered | <TD.2> | The bridge streams its child's output; the `hq` comment. |
-| R4 | covered | <TD.3> | The package's tests off, its check on, `meta.mainProgram`. |
-| R5 | covered | <TD.3> | The four document fixes. |
+| R1 | covered | wm-d02i.1 | The forge fails on a timeline entry that is not a string. |
+| R2 | covered | wm-d02i.1 | DEL escaped as `\u007f`. |
+| R3 | covered | wm-d02i.2 | The bridge streams its child's output; the `hq` comment. |
+| R4 | covered | wm-d02i.3 | The package's tests off, its check on, `meta.mainProgram`. |
+| R5 | covered | wm-d02i.3 | The four document fixes. |

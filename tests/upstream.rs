@@ -12,7 +12,7 @@ use toml::Table;
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The records, each relative to the repository's root.
-const RECORDS: [&str; 1] = ["upstream.toml"];
+const RECORDS: [&str; 2] = ["upstream.toml", "methodologies/superpowers/upstream.toml"];
 
 fn root() -> PathBuf {
     PathBuf::from(ROOT)
@@ -150,34 +150,42 @@ fn each_copy_undoes_to_the_digest_its_record_holds() {
 }
 
 #[test]
+fn both_records_name_one_source_and_one_commit() {
+    let upstreams: Vec<Table> = records()
+        .into_iter()
+        .map(|(_, data)| data["upstream"].as_table().unwrap().clone())
+        .collect();
+    assert_eq!(upstreams[0], upstreams[1]);
+}
+
+#[test]
 fn every_copy_under_formulas_is_recorded() {
     // A file whose header names gascity-packs is a copy; an unrecorded one is unpinned.
-    let mut recorded = Vec::new();
     for (path, data) in records() {
         let dir = path.parent().unwrap();
-        recorded.extend(
-            copies(&data)
-                .iter()
-                .map(|c| dir.join(string(c, "path")).canonicalize().unwrap()),
-        );
-    }
-    for entry in fs::read_dir(root().join("formulas")).unwrap() {
-        let file = entry.unwrap().path();
-        if !file.is_file() {
-            continue;
-        }
-        let text = fs::read_to_string(&file).unwrap();
-        let header: String = text
-            .lines()
-            .take_while(|line| line.starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n");
-        if header.contains("gascity-packs") {
-            assert!(
-                recorded.contains(&file.canonicalize().unwrap()),
-                "{} copies gascity-packs and is in no record",
-                file.display()
-            );
+        let recorded: Vec<PathBuf> = copies(&data)
+            .iter()
+            .map(|c| dir.join(string(c, "path")).canonicalize().unwrap())
+            .collect();
+        for entry in fs::read_dir(dir.join("formulas")).unwrap() {
+            let file = entry.unwrap().path();
+            if !file.is_file() {
+                continue;
+            }
+            let text = fs::read_to_string(&file).unwrap();
+            let header: String = text
+                .lines()
+                .take_while(|line| line.starts_with('#'))
+                .collect::<Vec<_>>()
+                .join("\n");
+            if header.contains("gascity-packs") {
+                assert!(
+                    recorded.contains(&file.canonicalize().unwrap()),
+                    "{} copies gascity-packs and is not in {}",
+                    file.display(),
+                    path.display()
+                );
+            }
         }
     }
 }

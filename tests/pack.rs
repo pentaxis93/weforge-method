@@ -39,20 +39,9 @@ fn the_pack_is_named_for_its_repository() {
 }
 
 #[test]
-fn the_pack_imports_superpowers_pinned() {
+fn the_pack_imports_nothing() {
     let pack = read_pack();
-    let imports = pack["imports"].as_table().unwrap();
-    assert_eq!(imports.len(), 1);
-    let superpowers = imports["superpowers"].as_table().unwrap();
-    assert_eq!(superpowers.len(), 2);
-    assert_eq!(
-        superpowers["source"].as_str(),
-        Some("https://github.com/gastownhall/gascity-packs/tree/main/superpowers")
-    );
-    assert_eq!(
-        superpowers["version"].as_str(),
-        Some("sha:0b0d96250f661a1e4f22bd9c89227dcbe58e4adc")
-    );
+    assert_eq!(pack.keys().collect::<Vec<_>>(), ["pack"]);
 }
 
 #[test]

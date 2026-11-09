@@ -1,0 +1,36 @@
+# The gascity-packs files this pack copies. Each copy differs from its
+# upstream file by the one substitution named here; the tests undo it and
+# compare the digest. A pin bump rewrites both packs' records at once
+# (docs/delivery.md).
+[upstream]
+name = "gascity-packs"
+source = "https://github.com/gastownhall/gascity-packs"
+commit = "0b0d96250f661a1e4f22bd9c89227dcbe58e4adc"
+
+[[copies]]
+path = "formulas/superpowers-development.formula.toml"
+upstream_path = "superpowers/formulas/superpowers-development.formula.toml"
+sha256 = "2db0f2bb2fa5aa015da8bf161596d5bc89fa0931e979a7a0cd3536b3685f1c83"
+upstream_text = ".gc/scripts/checks/"
+copy_text = "../assets/scripts/checks/"
+
+[[copies]]
+path = "formulas/superpowers-development-item.formula.toml"
+upstream_path = "superpowers/formulas/superpowers-development-item.formula.toml"
+sha256 = "245d4e140be30bb6136937220b5c7fae81dee014fad7ffa4bfe4b900dc1fbb3a"
+upstream_text = ".gc/scripts/checks/"
+copy_text = "../assets/scripts/checks/"
+
+[[copies]]
+path = "formulas/superpowers-code-review.formula.toml"
+upstream_path = "superpowers/formulas/superpowers-code-review.formula.toml"
+sha256 = "4c7652b72d1bb9e99d11371eb3598ccf812d46d3f294349ef7130513df61f953"
+upstream_text = ".gc/scripts/checks/"
+copy_text = "../assets/scripts/checks/"
+
+[[copies]]
+path = "formulas/superpowers-task-review.formula.toml"
+upstream_path = "superpowers/formulas/superpowers-task-review.formula.toml"
+sha256 = "0600103b9e1722247abd300f45b1350a5c436bfbac354130d02e105111780ed4"
+upstream_text = ".gc/scripts/checks/"
+copy_text = "../assets/scripts/checks/"

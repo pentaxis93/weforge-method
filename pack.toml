@@ -1,7 +1,3 @@
 [pack]
 name = "weforge-method"
 schema = 2
-
-[imports.superpowers]
-source = "https://github.com/gastownhall/gascity-packs/tree/main/superpowers"
-version = "sha:0b0d96250f661a1e4f22bd9c89227dcbe58e4adc"

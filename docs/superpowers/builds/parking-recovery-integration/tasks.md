@@ -1,0 +1,57 @@
+---
+schema: gc.build.decomposition.v1
+workflow:
+  id: parking-recovery-integration-1
+  formula: superpowers-build-from-convoy
+methodology:
+  pack: weforge
+  name: WeForge Method
+producer:
+  formula: planning-session
+  stage: decompose
+  attempt: 1
+status: approved
+trace:
+  upstream:
+    - path: requirements.md
+      hash: sha256:f2a1819ab71c494324190b7ad2a614fd7144bf8d065758d053461cc7fdd8b07d
+      ids: [R1, R2, R3, R4, R5, R6]
+  coverage:
+    - id: R1
+      status: covered
+    - id: R2
+      status: covered
+    - id: R3
+      status: covered
+    - id: R4
+      status: covered
+    - id: R5
+      status: covered
+    - id: R6
+      status: covered
+---
+
+# weforge-method decomposition: the integration pack's park (parking-recovery, part 4)
+
+## Summary
+
+One part, `weforge-method: the Superpowers integration's park (parking-recovery)`, of 4 tasks in one chain.
+
+## Selected Downstream Formulas
+
+`superpowers-build-from-convoy` with its defaults, implementing each item with `superpowers-development` under `drain_policy=separate`, its code review `superpowers-code-review` and its finalize routed to `superpowers.finisher`; each later item's worktree starts at its blocker's commit through the WeForge pack's `do-work`.
+
+## Implementation Convoy
+
+The part's convoy holds <T4.1>, <T4.2>, <T4.3>, <T4.4>, in that order.
+
+## Work Items
+
+| ID | Status | Bead | Work |
+| --- | --- | --- | --- |
+| R1 | covered | <T4.1> | The record's appended form and its tests. |
+| R2 | covered | <T4.1> | The parking paragraph. |
+| R3 | covered | <T4.1> | The item lane's three copies. |
+| R4 | covered | <T4.2> | The task review's four copies. |
+| R5 | covered | <T4.3> | The convoy review's three copies. |
+| R6 | covered | <T4.4> | The README and the delivery pointer. |

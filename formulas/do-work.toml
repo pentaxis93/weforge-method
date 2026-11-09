@@ -2,8 +2,8 @@
 # at 0b0d96250f661a1e4f22bd9c89227dcbe58e4adc (gascity/formulas/do-work.formula.toml).
 # It is an advanced step override: only prepare-worktree's description_file
 # differs, so that a task blocked on another task of its convoy starts its
-# worktree from its blocker's commit. Bring the rest into step with upstream's
-# at each pin update (ADR 0018).
+# worktree from its blocker's commit. The copy is brought into step with
+# upstream's at each pin update (ADR 0018); upstream.toml pins it by digest.
 
 description = """
 Full lifecycle implementation formula for one implementation convoy or a core

@@ -1,0 +1,15 @@
+# The gascity-packs files this pack copies. Each copy differs from its
+# upstream file by the one substitution named here; the tests undo it and
+# compare the digest. A pin bump rewrites both packs' records at once
+# (docs/delivery.md).
+[upstream]
+name = "gascity-packs"
+source = "https://github.com/gastownhall/gascity-packs"
+commit = "0b0d96250f661a1e4f22bd9c89227dcbe58e4adc"
+
+[[copies]]
+path = "formulas/do-work.toml"
+upstream_path = "gascity/formulas/do-work.formula.toml"
+sha256 = "2e6a6689dd080793996c5c6a1f49d52e1c39c3bd7c0cea827c3d72a3fda93e1c"
+upstream_text = "../assets/workflows/do-work/prepare-worktree.md"
+copy_text = "../assets/workflows/do-work/prepare-stacked-worktree.md"

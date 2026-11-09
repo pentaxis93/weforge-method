@@ -184,14 +184,13 @@ fn the_prompt_keeps_upstreams_step_and_bases_a_blocked_task_on_its_blocker() {
 }
 
 #[test]
-fn the_copy_names_the_pin_in_pack_toml() {
+fn the_copy_names_the_commit_its_record_pins() {
     // A pin update that leaves the copy's header naming the old commit fails here.
-    let pack: Table = fs::read_to_string(root().join("pack.toml"))
-        .unwrap()
+    let record: Table = fs::read_to_string(root().join("upstream.toml"))
+        .expect("upstream.toml is missing")
         .parse()
         .unwrap();
-    let version = pack["imports"]["superpowers"]["version"].as_str().unwrap();
-    let commit = version.strip_prefix("sha:").expect("a sha: pin");
+    let commit = record["upstream"]["commit"].as_str().unwrap();
     assert_eq!(commit.len(), 40);
     let header = fs::read_to_string(root().join("formulas/do-work.toml"))
         .unwrap()

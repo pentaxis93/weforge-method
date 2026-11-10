@@ -7,7 +7,8 @@ table), approved by the Mayor; revised on 2026-11-10 from part 3's first run
 (`weforge-stop` releases the drain's reservations, and the task review's two
 reviewers read the context path from the workflow root) and again from its
 second run (three prompts that must record a key on the workflow root say
-so), at the Mayor's charge. Home: weforge-method, the WeForge
+so) and from its third (a copy of Gas City's worker role lets a step write
+the beads its contract names), at the Mayor's charge. Home: weforge-method, the WeForge
 pack. Slug:
 `parking-recovery`. Change 5 of the city upgrade, the arc `gascity-adoption`,
 whose record is weforge's
@@ -92,9 +93,9 @@ already closed. The design below is these four facts, arranged.
   and arrive with the first release that carries them.
 - An upstream contribution. On the operator's word (Approaches, below) none is
   prepared in this change; the two pieces of glue upstream lacks, and the
-  wording of the task review's context path and of three records on the
-  workflow root, are named as such so that a pin bump
-  knows what to retire.
+  wording of the task review's context path, of three records on the
+  workflow root and of the worker role's rule, are named as such so that a
+  pin bump knows what to retire.
 - The Codex usage reader. gc logs about 62% of Codex sessions' output because
   its reader keeps a fixed 64 KiB tail; this change reads Codex's own rollouts
   for its measurement and leaves the finding open with its cause.
@@ -214,8 +215,19 @@ check reads from the workflow root, and the base's `repair-review` records
 the repair status that `finalize` and publish read there, while none of the
 three prompts names the root as that record's destination and Gas City's
 worker role lets a worker update only the bead it claimed; the integration pack's copies name the root in
-upstream's words for such a record. Nothing in the city waits on upstream,
-which is what the convention was for.
+upstream's words for such a record. So too for the rule part 3's third run
+found Codex keeping where a prompt does name the bead: Gas City's worker
+role, the fragment every gascity and Superpowers role includes, says "Update
+or close exactly one explicit claimed bead id", and the run operator refused
+the WeForge pack's stacked `prepare-worktree`, which records on the workflow
+root and the source anchor; the integration pack's copy of the fragment keeps
+the rule for the claimed bead and lets a step update another bead only where
+the claimed bead's description or result contract names it. A pack's
+fragment replaces gascity's of the same name because Gas City loads the
+layers' fragments in binding order and a later definition wins, not by the
+gascity pack's stable override interface, which names assets and formulas
+only. Nothing in the city waits on upstream, which is what the convention
+was for.
 
 The other twelve choices are recorded in the design where each lands: the
 drain's gate, the resume, the stop, the review's gate, the publish repair, the
@@ -612,6 +624,14 @@ Taken under this change's epic at P1, closed on the merge that answers each:
   implementer refuses and the gate exhausts. Found in part 3's second run;
   closed by the integration pack's copies of `implement`, `finalize` and
   `repair-review`, which name the root, merged before part 3's next re-sling.
+- Gas City's worker role allows updates to the claimed bead alone, while steps
+  on the continuation's path must record on the workflow root or the source
+  anchor; Codex keeps to the role and refuses, even where the prompt names the
+  bead. Found in part 3's third run, on the stacked `prepare-worktree`; the
+  city moved its six implementation roles to Claude meanwhile. Closed by the
+  integration pack's copy of the role, which names the beads a step's
+  contract may write, once the city's pin carries it and the roles run Codex
+  again.
 - `gc convoy delete --force` leaves each convoy member reserved to the closed
   drain, so a re-sling's drain refuses them. Found when the Mayor stopped part
   3's first run by hand; `weforge-stop` releases them. Part 3.
@@ -680,7 +700,7 @@ The change is complete when:
   recorded fallback), and the build merged through the pack's publish with no
   other hand; its measurement is in the arc's evidence against the target,
   beside the re-measured base;
-- the ten findings taken are closed on their merges;
+- the eleven findings taken are closed on their merges;
 - ADR 0023 is in the series, and the arc record's two sentences are on
   weforge's `main`.
 

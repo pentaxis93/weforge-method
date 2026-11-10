@@ -6,7 +6,7 @@ weforge-method, the WeForge pack. The fifth change of the city upgrade
 (`gascity-adoption`), planned from the approved spec
 `docs/superpowers/specs/2026-11-09-parking-recovery-design.md` in this
 repository, as revised on 2026-11-09 from the plan's spike and on 2026-11-10
-from part 3's first and second runs, and the arc's
+from part 3's first three runs, and the arc's
 record in the weforge repository,
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`.
 
@@ -295,6 +295,35 @@ city could not show; the answers, with file and line, are in
   it closed (Task 3.3); and the Mayor re-slings part 3 over the same convoy on
   the pin moved to the merged root-record fix, which changes nothing the city
   compiles since its pin `efe6a42` but the five copies.
+- **Part 3's third run and the worker role.** On the pin with the root-record
+  copies (`6f9a0b3`) the implement step recorded on the root and passed, but
+  the Codex run operator refused the WeForge pack's stacked
+  `prepare-worktree`, whose prompt names both beads it records on: "setup
+  contract requires updates on workflow root and source anchor, while worker
+  startup permits updates only on claimed". The rule it kept is Gas City's
+  worker role, the fragment `gc-role-worker` (gascity-packs
+  `gascity/template-fragments/gc-role-worker.template.md`), which every
+  gascity and Superpowers role's prompt includes: "Update or close exactly one
+  explicit claimed bead id". The city moved its six implementation roles to
+  Claude Sonnet (city `f86a39a`), and part 3's fourth run builds on Claude. A
+  pack can replace the fragment: Gas City loads each layer's
+  `template-fragments/` in the sorted order of the bindings, then the city's
+  own, and a later definition of a name replaces an earlier one
+  (`cmd/gc/prompt.go`, `renderPromptWithMeta`; `internal/config/pack.go`,
+  the sorted imports; `City.PackDirsForRig`, which `gc prime` and the
+  controller both use). In a scratch city with the four layers, a copy in the
+  integration pack changed the rendered prompt of all 23 roles that include
+  the fragment by that sentence alone and left the six other prompts (the
+  Mayor's, the hand's, the dog's, the pool worker's) byte for byte; a fragment
+  of that name in the WeForge pack lost to it and won over gascity's, and one
+  in the city's own `template-fragments/` won over all. Gascity's stable
+  override interface names asset and formula shadowing, not fragments.
+  **Settled:** the integration pack copies the fragment, its one substitution
+  keeping the rule for the claimed bead and adding "update another bead only
+  where the claimed bead's description or result contract names it, such as
+  the workflow root or the source anchor", recorded as a substitution with
+  upstream's digest; the copy reaches every role that includes the fragment,
+  the reviewers among them, which their contracts leave unchanged.
 
 ## Decisions this plan makes
 
@@ -339,6 +368,17 @@ brief can carry them.
   hold with `weforge-stop` on Babbie for their recovery; Task 6.2, the spec's
   part 6, moves them to part 4's merged commit, which changes no program,
   before the drill. The drill runs on that pin.
+- **The roles' provider.** The six implementation roles, `gc.run-operator`,
+  `gc.implementation-worker`, `gc.publisher`, `superpowers.implementer`,
+  `superpowers.finisher` and `superpowers.review-fixer`, run Claude Sonnet
+  since city `f86a39a`, and every review stays on Codex Sol: each of the six
+  has steps that must record on a bead other than the one it claimed, which
+  the worker role forbade, and Codex kept to the role (What the spike settled,
+  part 3's third run). The integration pack's copy of the role lets such a
+  step write the beads its contract names; once the city's pin carries it,
+  the six can return to Codex Sol, which is the city's change on the
+  operator's word. The Goal's drill runs on Codex, so it waits on that
+  return.
 - **Publish while parked.** The helper's park records
   `gc.build.publish_status=parked` on the helper root instead of `failed`, so
   that the pointer, which waits for the helper's terminal outcome, reads none.
@@ -918,7 +958,9 @@ paragraph to those two copies, and their entries carry both. Three more,
 Superpowers' `superpowers-development/implement.md` and the base's
 `build-from-review-base/finalize.md` and `repair-review.md`, are copies with
 one substitution that names the workflow root (What the spike settled); they
-are not among the ten, and part 4 leaves them as they are.
+are not among the ten, and part 4 leaves them as they are. So too the copy of
+Gas City's worker role, `template-fragments/gc-role-worker.template.md`, with
+one substitution that lets a step write the beads its contract names.
 
 **The parking paragraph,** written once in Task 4.1 and appended byte for
 byte to every copy. Its duties, in this order, the wording being the
@@ -971,8 +1013,8 @@ the Decisions, "The appended record"). A `[[copies]]` entry carries the
 substitution's `upstream_text` and `copy_text`, as today, or `appended_text`,
 or both, as the task review's two reviewers' copies will (Task 4.2); it
 carries `upstream_text` and `copy_text` together or neither, and at least one
-form. A prompt copy has no header, as the integration pack's five copies
-already have none: its bytes are upstream's file, with the substitution made
+form. A prompt copy has no header, as the integration pack's five prompt
+copies and its fragment copy already have none: its bytes are upstream's file, with the substitution made
 when the entry has one, followed by `appended_text`, which begins with the
 empty line that separates it from upstream's last line. Copy the three item
 lane prompts from the pack cache, append the parking paragraph, and record
@@ -1503,7 +1545,7 @@ Mayor's to create there.
 | `gc version` on Babbie names the patched build, and a chained dispatched build (part 3) merged with no hand between the sling and the merge | Part 2's Step 6; part 3's merge and its build root's record (sling time, no hand) |
 | every pack part merged, the pin at the merged commit, `gc lint .`, `gc doctor` and both `formulas-win` passing | parts 3 and 4's merges; Task 6.2's checks before and after |
 | the drill ran: the park, the proposal on the phone, the cause removed, the item resumed in place (or the recorded fallback), the build merged through publish with no other hand; its measurement in the evidence against the target beside the re-measured base | Tasks 7.5 to 7.8; evidence section 5 (Task 7.9), with Task M's figures |
-| the ten findings closed on their merges | below |
+| the eleven findings closed on their merges | below |
 | ADR 0023 in the series, the arc record's two sentences on weforge's `main` | Task 3.5 in part 3's merge; Task 6.2's merge |
 | a drill that needed a hand beyond the cut's lift is a finding, and the change stays open until a run passes | Task 7.5's fallback rule; the epic stays open on any other hand |
 
@@ -1521,6 +1563,7 @@ The findings and the merges that close them:
 | superpowers-task-review: the spec and quality lanes are told to read `gc.superpowers.task_review_context_path` without being told it is on the workflow root | the context-path fix's merge, before part 3's re-sling |
 | superpowers-development: the implement step's gate reads the summary path from the workflow root, but its prompt does not say to write the root | the root-record fix's merge, before part 3's next re-sling |
 | `gc convoy delete --force` leaves each convoy member reserved to the closed drain | part 3's merge (Task 3.3) |
+| Gas City's worker role allows updates to the claimed bead alone, while steps on the continuation's path must record on the workflow root or the source anchor | the role-shadow fix's merge, the pin moved to it and the six roles back on Codex |
 
 ## Left to the builder
 

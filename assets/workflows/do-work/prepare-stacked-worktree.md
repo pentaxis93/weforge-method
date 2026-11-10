@@ -68,9 +68,29 @@ setup only. Do not edit source files in the launcher checkout.
      which would build the task without its blocker's commit.
    - If the worktree path is missing, create it detached at the base:
      `git worktree add "$WORKTREE" --detach <base>`. If it exists (a retry),
-     reuse it only when it is a worktree of this repository and
-     `git -C "$WORKTREE" merge-base --is-ancestor <base> HEAD` succeeds;
-     otherwise fail closed.
+     it must be a worktree of this repository, by the same
+     `--git-common-dir` comparison. The base is recomputed here from the
+     blockers or the forge's head, never read from the worktree. Then:
+     - First test descent:
+       `git -C "$WORKTREE" merge-base --is-ancestor <base> HEAD`. A worktree
+       whose HEAD does not descend from the base fails closed, whatever its
+       tree holds: record which worktree it is and what its HEAD is, and change
+       nothing in it, committing nothing and writing no ref. Only a worktree
+       whose HEAD descends from the base, the base itself included, goes on to
+       the next two cases.
+     - One whose HEAD is the base and whose tree is clean (no change, no
+       untracked file) is reused.
+     - One that is ahead of the base, or whose tree is not clean, keeps what it
+       holds at a parked ref before it is reset. When the tree is not clean,
+       commit everything in it, untracked files included
+       (`git -C "$WORKTREE" add -A`), onto its HEAD with a commit whose
+       message names the task by its title, never a store ID, and says it was
+       parked. Record the resulting head with `git update-ref` at
+       `refs/weforge/parked/<source anchor id>/<UTC time as YYYYMMDDTHHMMSSZ>`,
+       set `weforge.worktree.parked_ref=<that ref>` and
+       `weforge.worktree.parked_head=<its commit>` on the source anchor, then
+       run `git reset --hard <base>` and `git clean -fd` in the worktree, so
+       the retry starts from a tree in which the task is not implemented.
 5. Persist the absolute path on the source anchor with
    `gc bd update <source-anchor-id> --set-metadata work_dir=<absolute worktree path>`.
    For synthetic drain-unit convoys, never persist `work_dir` on the synthetic drain-unit convoy; the original drain member/source anchor is authoritative.

@@ -244,8 +244,15 @@ fn no_prompt_names_a_forge_command() {
     let prompts = files_under(&root().join("assets/workflows"));
     assert!(!prompts.is_empty(), "publish prompts are missing");
     let forbidden = Regex::new(r"\b(?:rad|gh)\s|refs/|git push").unwrap();
+    // The one exemption: the stacked retry's parked refs, in that prompt alone.
+    let exempt = root().join("assets/workflows/do-work/prepare-stacked-worktree.md");
+    assert!(prompts.contains(&exempt), "the exempt prompt is missing");
     for path in prompts {
-        let text = fs::read_to_string(&path).unwrap();
+        let mut text = fs::read_to_string(&path).unwrap();
+        if path == exempt {
+            assert!(text.contains("refs/weforge/parked/"), "{}", path.display());
+            text = text.replace("refs/weforge/parked/", "");
+        }
         assert!(!forbidden.is_match(&text), "{}", path.display());
     }
 }

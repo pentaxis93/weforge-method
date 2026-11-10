@@ -184,6 +184,43 @@ fn the_prompt_keeps_upstreams_step_and_bases_a_blocked_task_on_its_blocker() {
 }
 
 #[test]
+fn a_retry_keeps_a_parked_tasks_work_at_a_ref_and_starts_from_the_base() {
+    let text = squash(&root().join(PROMPT));
+    for rule in [
+        "One whose HEAD is the base and whose tree is clean (no change, no untracked file)",
+        "First test descent",
+        "whatever its tree holds",
+        "committing nothing and writing no ref",
+        "the base itself included",
+        "refs/weforge/parked/<source anchor id>/",
+        "YYYYMMDDTHHMMSSZ",
+        "git update-ref",
+        "weforge.worktree.parked_ref",
+        "weforge.worktree.parked_head",
+        "untracked files included",
+        "never a store ID",
+        "git reset --hard <base>",
+        "git clean -fd",
+        "does not descend from the base",
+        "never read from the worktree",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    assert!(
+        !text.contains("otherwise fail closed."),
+        "a retry no longer fails closed on a worktree that is ahead of the base"
+    );
+    // The descent test precedes the case that commits and resets, so a dirty
+    // worktree that does not descend from the base is never parked or reset.
+    let descent = text.find("First test descent").unwrap();
+    let parking = text.find("keeps what it holds at a parked ref").unwrap();
+    assert!(
+        descent < parking,
+        "descent is tested before any worktree change"
+    );
+}
+
+#[test]
 fn the_copy_names_the_commit_its_record_pins() {
     // A pin update that leaves the copy's header naming the old commit fails here.
     let record: Table = fs::read_to_string(root().join("upstream.toml"))

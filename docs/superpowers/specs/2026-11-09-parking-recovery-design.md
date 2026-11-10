@@ -5,8 +5,9 @@ outside review and one round of changes; revised the same day from the
 plan's spike (the park is bd's `blocked` status; the drill's cut a firewall
 table), approved by the Mayor; revised on 2026-11-10 from part 3's first run
 (`weforge-stop` releases the drain's reservations, and the task review's two
-reviewers read the context path from the workflow root), at the Mayor's
-charge. Home: weforge-method, the WeForge
+reviewers read the context path from the workflow root) and again from its
+second run (three prompts that must record a key on the workflow root say
+so), at the Mayor's charge. Home: weforge-method, the WeForge
 pack. Slug:
 `parking-recovery`. Change 5 of the city upgrade, the arc `gascity-adoption`,
 whose record is weforge's
@@ -91,7 +92,8 @@ already closed. The design below is these four facts, arranged.
   and arrive with the first release that carries them.
 - An upstream contribution. On the operator's word (Approaches, below) none is
   prepared in this change; the two pieces of glue upstream lacks, and the
-  task review's context-path wording, are named as such so that a pin bump
+  wording of the task review's context path and of three records on the
+  workflow root, are named as such so that a pin bump
   knows what to retire.
 - The Codex usage reader. gc logs about 62% of Codex sessions' output because
   its reader keeps a fixed 64 KiB tail; this change reads Codex's own rollouts
@@ -206,7 +208,14 @@ the copy. The same holds for the wording part 3's first run found wanting:
 Superpowers' task review stores its context path on the workflow root, and two
 of its reviewers' prompts do not say so; the integration pack's copies add
 "from workflow root metadata", four words, and the fix is upstream's to have.
-Nothing in the city waits on upstream, which is what the convention was for.
+So too for the wording part 3's second run found wanting: Superpowers'
+`implement` and the base's `finalize` are gated on an artifact path that the
+check reads from the workflow root, and the base's `repair-review` records
+the repair status that `finalize` and publish read there, while none of the
+three prompts names the root and Gas City's worker role lets a worker update
+only the bead it claimed; the integration pack's copies name the root in
+upstream's words for such a record. Nothing in the city waits on upstream,
+which is what the convention was for.
 
 The other twelve choices are recorded in the design where each lands: the
 drain's gate, the resume, the stop, the review's gate, the publish repair, the
@@ -597,6 +606,12 @@ Taken under this change's epic at P1, closed on the merge that answers each:
   workflow root, so a Codex reviewer reads its own bead and the review loop
   exhausts. Found in part 3's first run; closed by the integration pack's two
   copies, merged before part 3's re-sling.
+- superpowers-development: the implement step's gate reads the summary path
+  from the workflow root, but its prompt does not say to write the root, and
+  Gas City's worker role forbids any write but the claimed bead, so a Codex
+  implementer refuses and the gate exhausts. Found in part 3's second run;
+  closed by the integration pack's copies of `implement`, `finalize` and
+  `repair-review`, which name the root, merged before part 3's next re-sling.
 - `gc convoy delete --force` leaves each convoy member reserved to the closed
   drain, so a re-sling's drain refuses them. Found when the Mayor stopped part
   3's first run by hand; `weforge-stop` releases them. Part 3.
@@ -665,7 +680,7 @@ The change is complete when:
   recorded fallback), and the build merged through the pack's publish with no
   other hand; its measurement is in the arc's evidence against the target,
   beside the re-measured base;
-- the nine findings taken are closed on their merges;
+- the ten findings taken are closed on their merges;
 - ADR 0023 is in the series, and the arc record's two sentences are on
   weforge's `main`.
 

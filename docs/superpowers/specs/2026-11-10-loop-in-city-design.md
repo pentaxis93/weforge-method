@@ -25,6 +25,9 @@ four hours of five. A hand the Mayor has charged can die or go quiet with no
 signal at all, and a machine's failing health check reaches a phone and never
 the Mayor, the one session that could act on it. The three seams themselves
 surfaced one run at a time, on models the route had never been proven on.
+A build that ends well is no better served: publish mails the Mayor when it
+parks or fails and says nothing when it merges, so the Mayor has learned of a
+merge from a watcher of its own.
 
 And it reads three sets of instructions that repeat each other where they
 agree and contradict each other where they differ: Gas City's own Mayor
@@ -56,8 +59,9 @@ session, in the plan. Nothing derived from the plan is committed beside it.
 ## Goals
 
 - Every way work stops reaches the Mayor within minutes, as one mail per
-  incident: a failed workflow, a dead or quiet hand, a step left blocked, a
-  machine's health check down. The Mayor's own check-in retires.
+  incident: a build that ends, merged or failed, a dead or quiet hand, a step
+  left blocked, a machine's health check down. The Mayor's own check-in and
+  its watchers retire.
 - Before a route or a role's model is first used, it is audited and then
   proven on the pins it will run on.
 - The Mayor's three layers of instruction each hold one thing, and none
@@ -101,8 +105,9 @@ session, in the plan. Nothing derived from the plan is committed beside it.
   behind another mails once.
 - A wake by polling where Gas City fires an event, or by event where it
   fires none and the case is then missed.
-- Pane text or a store ID in a wake's mail. The city's scope is public on
-  the forge, and a pane can show anything.
+- Pane text, a store ID or a task's detail in a wake's mail. The city's
+  scope is public on the forge and replicated beyond it, a pane can show
+  anything, and a rig may be private.
 - A fragment that restates upstream, or a prompt that says which of two
   contradicting instructions wins where the contradiction can be removed.
 - A handoff forced mid-step. The Mayor always chooses the moment.
@@ -142,6 +147,16 @@ session, in the plan. Nothing derived from the plan is committed beside it.
   - Upstream's main has added `notify-on-claims-stalled`, an event order
     that mails an escalation recipient. Nothing at either ref mails on a
     failed workflow or a crashed session.
+  - The core pack's orphan sweep, every five minutes, returns to the pool a
+    bead in progress whose holder is a session of the city's that no longer
+    lives. A claim is therefore not a lasting mark of who was charged.
+- **The pack's publish** mails the Mayor when it parks or fails, and not when
+  it merges.
+- **The city's scope is public,** published to the forge by the bridge and
+  replicated by seeds WeForge does not run, mail included. A rig's own store
+  is not published, and a rig may be private, as weforge-infra is. The arc
+  holds an open finding that nothing keeps a private rig's detail out of the
+  city's scope.
 - **What Gas City gives a session about its own context:** the context
   advisory, set per agent, injects a line into the session's turn when its
   context passes a tier, a percentage of a stated window; the defaults are
@@ -214,9 +229,9 @@ orders run it, each `scope = "city"` with `no_work_gate = true`:
 
 | Order | Trigger | The Mayor is mailed when |
 | --- | --- | --- |
-| `wake-failed` | event, `bead.closed` | a workflow root, an item root or a loop's control bead closes failed |
+| `wake-closed` | event, `bead.closed` | a build ends, merged or failed; an item root or a loop's control bead closes failed |
 | `wake-crashed` | event, `session.crashed` | a session's process dies in its pane |
-| `wake-sweep` | cooldown, 5 minutes | a hand holding a claim has gone quiet or is gone; a step sits blocked and no mail said so; a machine's health check is down |
+| `wake-sweep` | cooldown, 5 minutes | a hand the Mayor charged has not started, has gone quiet or is gone; a step sits blocked and no mail said so; a machine's health check is down |
 
 **Reading events.** An event order's run reads `gc events` of its type after
 the sequence number it last handled, which it keeps under
@@ -224,14 +239,25 @@ the sequence number it last handled, which it keeps under
 whole-log first batch mails nothing old. The program reads a bead's payload
 in both forms `gc events` gives it, nested and flat.
 
-**A failed close.** `wake-failed` mails for a closed bead whose `gc.outcome`
-is `fail` and which is a workflow root (`gc.kind=workflow`, a build's root
-or a drain item's), or the control bead of a retry or a check loop that has
-spent its attempts. A step that fails inside a loop that will try again is
-not an incident, and neither is a close of `skipped` or `canceled`, which is
-what a build stopped by the Mayor leaves. One build mails once: the dedup
-key is the build's root, so the failures that follow the first under one
-root are folded into it.
+**A build's end.** `wake-closed` mails for two kinds of close. The first is
+a failure: a closed bead whose `gc.outcome` is `fail` and which is a workflow
+root (`gc.kind=workflow`, a build's root or a drain item's), or the control
+bead of a retry or a check loop that has spent its attempts. The second is a
+build that ends well: a build's own root closing `pass`, which it does once
+publish has merged the part. Work has stopped then too, and the Mayor closes
+what the merge completes and slings what is next. A build mails once for its
+end, not once for each workflow root beneath it, its item roots and its
+publish helper among them. A step that fails inside a loop that will try
+again is not an incident, and neither is a close of `skipped` or `canceled`,
+which is what a build stopped by the Mayor leaves.
+
+**One incident, one mail.** The failures that follow the first under one
+build are folded into the first's mail while the Mayor has not yet read it.
+Once the Mayor has marked that mail read, which is how it says a mail is
+handled, a later failure under the same build is a new incident and mails
+again: a step the Mayor reopened may fail a second time. gc's `--dedup`
+alone would not do this, since it holds until a message is archived, so the
+program keeps the mail it sent for each build in its own state.
 
 **A crashed session.** `wake-crashed` mails once for each `session.crashed`,
 naming the session. Gas City restarts a pool's worker and returns its claim
@@ -242,15 +268,14 @@ session's alone.
 **The sweep.** `wake-sweep` reads state, for the three cases that fire no
 event:
 
-- *A waiting hand.* A session of the pack's hand that holds a claim, a bead
-  in progress assigned to it in the city's scope or its rig's, and whose
-  last activity is older than 15 minutes or which is no longer running. The
-  claim is how the sweep knows the hand is waited on: a hand charged by the
-  Mayor claims its charge's bead (below), and a hand a person works in
-  claims nothing and is never reported. One mail for each quiet episode.
+- *A waiting hand.* An open bead that records a charge (below), whose hand
+  has not started, is no longer running, or was last active more than 15
+  minutes ago. The charge's record is how the sweep knows a hand is waited
+  on, from before its first turn: a hand a person works in has no such
+  record and is never reported. One mail for each quiet episode.
 - *A blocked step.* A workflow's step in bd's `blocked` status for which the
-  Mayor has no mail. The lane that parks sends that mail itself; the sweep
-  sends it when the lane did not, in the same form.
+  Mayor has no mail. The lane that parks sends a mail itself; the sweep
+  sends one when the lane did not.
 - *A health check.* A check that Healthchecks reports down, read with a
   read-only key from the file `WEFORGE_WAKE_CHECKS_KEY` names. Healthchecks
   stays the detector, since a machine that is dead, full or cut off cannot
@@ -259,30 +284,45 @@ event:
   check goes down. The row is absent in a city that sets no key. The
   channel's carrier stays the only code that knows Healthchecks.
 
-**The mail.** Every wake is `gc mail send mayor --notify` with a dedup key.
-It has the park mail's form: the change's slug where the bead carries one,
-the rig, the task's title, the step and the reason. It carries no store ID
-and no text from a pane; the Mayor finds the bead from what the mail names
-and reads a session with `gc session peek`.
+**The mail.** Every wake is `gc mail send mayor --notify`. It says that
+work stopped and where to look, and the store says what stopped: the mail
+names the change's slug where the bead carries one, the rig, and which of
+the wake's cases it is (a build merged, a build failed, a step blocked, a
+session crashed, a hand quiet, a check down, with the session's or the
+check's name for the last three). It carries no store ID, no text from a
+pane, and no task's title or failure's reason, since the mail is public and
+the rig may be private. The Mayor reads the rest in the rig's own scope, and
+a session with `gc session peek`. The parking lanes' own mail, which names
+the task and the reason, is as parking and recovery wrote it; bringing it
+into line is the arc's open finding's.
 
-**The hand's claim.** The hand's prompt gains two sentences. A hand whose
-charge names a bead claims it before it starts, and notes on that bead where
-the work stands at each step it finishes. The claim marks it as waited on,
-and the notes are what a session started in its place begins from. A hand
-still seeks no work and claims nothing on start.
+**The charge's record.** When the Mayor charges a hand it first records the
+charge on the bead the work belongs to, the hand's alias under a key of the
+pack's, and then sends the mail. The record stands until the bead closes. It
+is the Mayor's, not the hand's, so it exists before the hand's first turn
+and covers a hand that never starts; and it is not a claim, so gc's orphan
+sweep, which returns a dead session's claim to the pool, leaves it. The
+hand's prompt gains one sentence: a hand notes on the bead its charge names
+where the work stands at each step it finishes, and those notes are what a
+session started in its place begins from. A hand still seeks no work and
+claims nothing on start.
 
-**What the Mayor does,** in its fragment. A failed build is resolved as a
-park is: the cause removed and the step resumed where that is possible, and
-otherwise the build stopped whole and the same convoy slung again. A quiet
-hand is read and nudged once; a hand that is gone, or that does not answer,
-is closed and started again on the same bead. A health check that is down is
-acted on where the documents allow, and is otherwise a proposal.
+**What the Mayor does,** in its fragment. A build that merged is the
+Mayor's cue to close what the merge completes and sling what is next. A
+failed build is resolved as a park is: the cause removed and the step
+resumed where that is possible, and otherwise the build stopped whole and
+the same convoy slung again. A quiet hand is read and nudged once; a hand
+that is gone, or that does not answer, is closed with `gc session close`
+before another is started on the same bead, so that two hands never share a
+worktree. A health check that is down is acted on where the documents allow,
+and is otherwise a proposal.
 
-**What retires.** The Mayor's 30-minute check-in on itself. The watchdog is
-unchanged and stands behind the wake: a wake's mail the Mayor leaves unread
-past an hour reaches the operator, as any mail to the Mayor does.
+**What retires.** The Mayor's 30-minute check-in on itself, and the watcher
+it has run beside each build. The watchdog is unchanged and stands behind
+the wake: a wake's mail the Mayor leaves unread past an hour reaches the
+operator, as any mail to the Mayor does.
 
-**Upstream's to have.** `wake-failed` and `wake-crashed` are written in the
+**Upstream's to have.** `wake-closed` and `wake-crashed` are written in the
 core pack's own pattern, an event order whose script reads the stream and
 mails a recipient. They are named as upstream's in the pack's documents, and
 each retires at the pin bump that brings upstream's own.
@@ -395,10 +435,25 @@ told the slug finds it with a label search.
 
 | Phase | Closes on | Closed by |
 | --- | --- | --- |
-| Brainstorm | the approved spec, its commit the reason | the brainstorm's session, which creates the epic and every phase bead when the spec is approved |
+| Brainstorm | the approved spec, its commit the reason | the brainstorm's session, which also rewrites the epic's brief from the spec |
 | Plan | the approved plan, merged, with every part's beads made from it | the Mayor, when the plan's review passes |
-| Build | every part that carries the slug closed, in every scope | the Mayor; publish closes each part at its merge |
+| Build | every part that carries the slug closed, in every scope | the Mayor |
 | Deploy | the parts' deploy tasks closed | the Mayor |
+
+A change's epic and its phase beads are made when the change is opened, by
+whoever opens it: the Mayor, when it prepares a change's brainstorm, or the
+brainstorm's own session at its start when no Mayor opened the change. The
+epic then carries the request as its brief and the working label as its
+slug. The store so holds a change's position from its first hour, the
+brainstorm included, and a Mayor that starts fresh while a brainstorm is
+under way reads it there. A brainstorm that settles on another slug relabels
+the epic and the phase beads. The brainstorm's bead records no charge: the
+session a person works in is not waited on by the wake.
+
+A part closes as CONTRIBUTING's ship says. Publish closes a dispatched part
+at its merge. A part worked by a hand is closed by whoever merges its patch,
+with the merge commit in the reason, or by whoever closes its last task when
+no patch delivers it.
 
 The Mayor closes the change's epic against its completion condition, with
 the evidence in the reason, and recommends the change that takes the slot
@@ -411,8 +466,8 @@ is open. A checkpoint is a deliverable saved and approved where it was made,
 not a gate that holds finished work.
 
 The store's ready list then shows where each change stands, which is what
-lets the Mayor keep no state of its own. The planning hand claims the plan
-bead, so the wake's sweep covers it.
+lets the Mayor keep no state of its own. The plan bead carries the planning
+hand's charge, so the wake's sweep covers it.
 
 **The record.** A new record in weforge-commons, the next in its series,
 amends its ADR 0013 in place. It adds the arc layer, the phase beads with
@@ -421,8 +476,9 @@ arc reached: think in layers; disaggregate when a design depends on findings;
 completion is a run; the loop writes the evidence.
 
 **CONTRIBUTING** is re-poured where it states the loop: the moments of a
-change, a change's parts (planning writes the plan and its parts, and a
-part's task beads are made from the plan by the command), and the sentences
+change (the epic and its phase beads exist from the change's opening), a
+change's parts (planning writes the plan and its parts, and a part's task
+beads are made from the plan by the command), and the sentences
 weforge-commons' ADR 0015 assigned to this change. The city's `AGENTS.md`
 names the phase beads among what a brainstorm leaves.
 
@@ -450,9 +506,14 @@ plan. For a part it:
    convoy; the command then puts the tasks beneath the part;
 4. prints the part, the convoy and the sling's variables.
 
-Run again after a plan's revision, it rewrites the files and makes only what
-is new. It refuses a part whose section it cannot read as the form above, and
-guesses nothing.
+Run again after a plan's revision, it makes only what is new. Upstream's
+script knows what it has made from the record it wrote into `tasks.md`, so
+the command carries that record into the file it rewrites, each task keyed
+by its number in the plan. A task whose brief changed has its bead's
+description rewritten while no session has claimed it; a task the revision
+removed is named in the command's output and left for the Mayor. The command
+refuses a part whose section it cannot read as the form above, and guesses
+nothing.
 
 **The working directory** is outside the checkout, under the rig's worktrees
 directory, where a build's item worktrees already go; a part of a repository
@@ -470,15 +531,20 @@ part by the slug.
 
 **The final report** is the one thing a build adds to the repository.
 Publish writes it into the proposal as one commit, at `docs/evidence/` under
-the change's slug, and its preflight refuses a report in which a store ID
-remains. The epic's close names those files, so a change's evidence is
-written by the loop.
+the change's slug, naming the change by its slug and leaving store IDs out.
+The step that writes it is gated by a check that fails while an ID of any of
+the city's scopes remains in the file, so the publisher repairs its own text
+within the step's attempts, as Gas City's artifact gates work, and a stray
+ID does not park a finished build. The epic's close names those files, so a
+change's evidence is written by the loop.
 
 **The spike.** Running upstream's skill as shipped is the unknown, so the
 plan opens with a spike in a scratch city on the city's pins. It answers:
 whether the script runs on Babbie and what it makes; whether the continuation
-takes the skill's three files, at paths outside the checkout; whether publish
-finds what it needs; and whether anything still writes into the checkout.
+takes the skill's three files, at paths outside the checkout; whether a task
+the script made drains and closes as today's do once it is put beneath a
+part's epic; whether publish finds what it needs; and whether anything still
+writes into the checkout.
 What it finds revises this spec. A gap in upstream's way is recorded as a
 finding and not patched over, unless it stops the build.
 
@@ -560,20 +626,31 @@ operator takes in. For the Mayor that is three rules, in the fragment:
 A proposal is already a record: the `escalate` tool writes its bead before
 its carrier is pinged.
 
+One rule bounds all three, since the city's scope is public. A record of a
+private rig's work is written in that rig's scope, on the part or the task
+it concerns, and what the city's scope says of it is the slug, the rig and
+the state. The fragment states the rule. The audit of what the city's scope
+already holds, and a guard that checks the rule, stay with the arc's open
+finding.
+
 ## Findings this change takes
 
 All five findings filed under the change's working label are taken, at the
 epic's priority:
 
 - A failed workflow step, item root or exhausted loop sends no mail: the
-  wake's `wake-failed`.
+  wake's `wake-closed`.
 - A session that dies or stalls reaches no one: `wake-crashed`, the sweep's
-  waiting hand, and the hand's claim.
+  waiting hand, and the charge's record.
 - Checks arrive as mail in the city: the sweep's third row, with the key's
   provisioning in weforge-infra.
 - The Mayor's prompt carries two Mayors: the three layers.
 - Build artifacts commit bead IDs: nothing derived is committed, and the
   final report names the change by its slug.
+
+The arc's open finding on a private rig's detail in the public scope is not
+filed under this change. Its rule is delivered here, in the wake's mail and
+in record first; its audit and its guard remain open with it.
 
 ## Parts, in order
 
@@ -582,8 +659,8 @@ built.
 
 **Stage one, the wake.**
 
-1. *weforge-method.* `weforge-wake` and its three orders; the hand's two
-   sentences; the wake's responses and the route audit's rule added to the
+1. *weforge-method.* `weforge-wake` and its three orders; the hand's
+   sentence; the wake's responses and the route audit's rule added to the
    fragment as it stands; a record in this repository's series; the README,
    the roadmap and the delivery procedure. Dispatched.
 2. *pentaxis93-nix-config.* The `weforge-method` input. A hand.
@@ -601,28 +678,33 @@ built.
    the city's prompt to this change; the README, the roadmap and the delivery
    procedure. Dispatched, under the wake.
 6. *pentaxis93-nix-config and weforge-infra.* The second deploy. Hands.
-7. *weforge-commons.* The record that amends ADR 0013, and CONTRIBUTING.
-   Dispatched.
-8. *weforge, the city.* The pin; "This city"; the context advisory's two
+7. *weforge, the city.* The pin; "This city"; the context advisory's two
    tiers; the `AGENTS.md` sentence; then the Mayor hands off and starts on
    the cut prompt. The pin changes a route's files, so it opens the route
    audit's task. The Mayor.
-9. *A rig, chosen then.* The drill, which is the route's proving run.
+8. *weforge-commons.* The record that amends ADR 0013, and CONTRIBUTING, two
+   chained tasks. It is the change's final drill and the route's proving
+   run: real work the change needs, made into beads by `derive` and slung by
+   the Mayor on its cut prompt. Until it merges, the Mayor's fragment states
+   the loop ahead of CONTRIBUTING, for the hours of this one build.
 
 ## Completion
 
 The change is complete when:
 
-- stage one's drill passed, with no check-in or timer in the Mayor's session:
-  a failed close made by a workflow's own machinery, a charged hand whose
-  process was killed, and a charged hand whose pane was removed each woke the
-  Mayor, and each was timed from the fault to the Mayor's turn;
-- the final drill passed: the smallest ready part of real work in a rig,
-  planned in the plan's form above, made into beads by `derive`, slung by a
-  Mayor freshly started on the cut prompt, merged with no hand, the rig's
-  checkout holding no file of the build, the proposal carrying the final
-  report by slug, the route audit's task closed on the merge, and the
-  change's phase beads closed in their order;
+- stage one's drill passed, with no check-in, timer or watcher in the
+  Mayor's session: a failed close made by a workflow's own machinery, a
+  charged hand that never started, a charged hand whose process was killed,
+  and a charged hand whose pane was removed each woke the Mayor, and each was
+  timed from the fault to the Mayor's turn;
+- a build's clean end woke the Mayor: the merge of the first part dispatched
+  under the wake reached it with no watcher of its own running;
+- the final drill passed: the weforge-commons part, planned in the plan's
+  form above, made into beads by `derive`, slung by a Mayor freshly started
+  on the cut prompt, merged with no hand, the rig's checkout holding no file
+  of the build, the proposal carrying the final report by slug, the route
+  audit's task closed on the merge, and the change's phase beads closed in
+  their order;
 - the Mayor handed off at a seam on the advisory's line during the change and
   came back with a briefing read from the store, its position memory gone;
 - the record is on weforge-commons' `main` with CONTRIBUTING, the two records
@@ -636,16 +718,19 @@ commit and a restart. The watchdog watches the Mayor throughout.
 
 - What the spike settles: the three files' form, the script on Babbie, the
   paths outside the checkout, and what publish needs.
-- `wake-failed`'s exact test of a failed close. It must mail for each of the
-  night's three failures, replayed from that night's archived beads and
-  events, and stay silent through parking and recovery's two clean builds.
-- How the sweep tells that a parked step's mail was sent, and that a hand
-  waiting on a long command reads as active.
+- `wake-closed`'s exact tests. It must mail for each of the night's three
+  failures, replayed from that night's archived beads and events, and mail
+  once, for the merge alone, through each of parking and recovery's two
+  clean builds.
+- How the program reads that the Mayor has marked a wake's mail read.
+- The key under which a charge is recorded, and how the sweep tells that a
+  parked step's mail was sent and that a hand waiting on a long command
+  reads as active.
 - The sweep's 15 minutes, as the order's setting.
-- The working directory's name under the worktrees directory, and the
-  evidence file's name under `docs/evidence/`.
+- The working directory's name under the worktrees directory, one that clean
+  close can tell from an item worktree, and the evidence file's name under
+  `docs/evidence/`.
 - How stage one's drill makes a workflow fail by its own machinery.
-- The drill's part, chosen by the Mayor from what is ready.
 - The numbers of the three new records, and the advisory's two messages.
 
 ## Inputs

@@ -1,6 +1,7 @@
 //! The Superpowers integration is a Gas City pack beside the WeForge pack. It
-//! carries the shadow of the Superpowers formulas' check paths and of the task
-//! review's context path, and none of the unloaded material it replaced.
+//! carries the shadow of the Superpowers formulas' check paths, of the task
+//! review's context path and of the records three steps must make on the
+//! workflow root, and none of the unloaded material it replaced.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -354,6 +355,47 @@ fn the_task_reviews_lanes_read_the_context_path_from_the_workflow_root() {
         assert!(
             text.contains("`gc.superpowers.task_review_context_path` from workflow root metadata"),
             "{path} does not say where the context path is"
+        );
+    }
+}
+
+#[test]
+fn the_steps_that_must_write_the_workflow_root_say_so() {
+    let recorded = recorded_paths();
+    for (path, words) in [
+        (
+            "assets/workflows/superpowers-development/implement.md",
+            "the summary you record on the workflow root at `gc.implementation.summary_path`",
+        ),
+        (
+            "assets/workflows/build-from-review-base/repair-review.md",
+            "`gc.build.repair_status=not_needed` on the workflow root",
+        ),
+        (
+            "assets/workflows/build-from-review-base/finalize.md",
+            "the artifact you record on the workflow root at `gc.build.final_report_path`",
+        ),
+    ] {
+        assert!(
+            recorded.contains(&path.to_string()),
+            "{path} is not recorded"
+        );
+        let text = fs::read_to_string(pack_dir().join(path)).unwrap();
+        assert!(
+            text.contains(words),
+            "{path} does not name the workflow root"
+        );
+    }
+}
+
+#[test]
+fn the_two_packs_ship_no_common_asset_path() {
+    let mut ours = Vec::new();
+    files_under(&pack_dir().join("assets"), &mut ours);
+    for path in ours {
+        assert!(
+            !Path::new(ROOT).join(&path).exists(),
+            "the WeForge pack also ships {path}"
         );
     }
 }

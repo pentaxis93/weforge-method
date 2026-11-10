@@ -23,7 +23,7 @@ and commit as `weforge-method`; the [README](../../README.md) shows the imports.
 The binding name matters. A rig's formula layers are the city's, then the rig's
 own imports in the sorted order of their binding names, and a later layer wins.
 `weforge-superpowers` sorts after `superpowers`, so this pack's formulas and
-assets win over Superpowers' where they share a path. A binding that sorted
+assets win over Superpowers' and gascity's where they share a path. A binding that sorted
 before `superpowers` would lose to it. The pack imports nothing, and it never
 ships a relative asset path that the WeForge pack ships.
 
@@ -50,6 +50,18 @@ ships a relative asset path that the WeForge pack ships.
   `superpowers-task-review/{target}.spec-compliance-review.md` and
   `{target}.code-quality-review.md` under `assets/workflows/`, each with those
   words added after the key as the only change.
+- **The root-record shadow.** Three steps of the continuation must record a
+  key on the workflow root, where a gate or a later step reads it, and their
+  prompts do not say so, while Gas City's worker role lets a worker update only
+  the bead it claimed. Superpowers' `implement` and the base's `finalize` are
+  gated on an artifact path the check reads from the root, and the base's
+  `repair-review` records the repair status that `finalize` and publish read
+  there. An implementer that records its summary path on its own step fails
+  its gate until its attempts are spent. The pack copies the three prompts,
+  `superpowers-development/implement.md`, `build-from-review-base/finalize.md`
+  and `build-from-review-base/repair-review.md` under `assets/workflows/`, each
+  naming the workflow root, in upstream's words for such a record, as the only
+  change.
 - **A doctor check,** `weforge-superpowers:formulas-win`. In every rig it reads
   the compiled formulas and reports one whose check paths are not the shadow's,
   or from which `superpowers-build-from-convoy` does not resolve.
@@ -60,9 +72,12 @@ Each piece is written as the contribution it is staged to be, and
 [`docs/upstream/`](../../docs/upstream/README.md) holds the document for each.
 The continuation is the Superpowers pack's to have, and the check-path fix is a
 change of one string per formula. The context-path wording, four words in each
-of two prompts, is upstream's to have as well; on the operator's word it is not
-yet staged, so `docs/upstream/` holds no document for it. When a pin bump takes upstream's fix, this pack's copy of that
-piece retires.
+of two prompts, and the root-record wording of three more are upstream's to
+have as well; on the operator's word they are not yet staged, so
+`docs/upstream/` holds no document for them. Upstream's prompts describe many
+gated artifacts in the root-record shadow's unnamed form; the pack copies only
+the three the continuation runs. When a pin bump takes upstream's fix, this
+pack's copy of that piece retires.
 
 ## Keeping the copies in step
 

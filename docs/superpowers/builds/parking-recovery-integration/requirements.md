@@ -20,7 +20,7 @@ trace:
 
 ## Problem Statement
 
-When a Superpowers lane meets a failure outside the code (a host that cannot build, no space, a tool missing), it records the failure and the item enters its review loop, which iterates on a host that cannot build: the pilot spent six review rounds that way, and nobody was told. The change `parking-recovery` parks such a lane instead, in Gas City's vocabulary: the step is held in bd's `blocked` status with `gc.work_outcome=blocked` and a reason, its assignee cleared, and the Mayor is mailed once; the Mayor resumes it in place. This part gives the Superpowers integration pack that rule, as one paragraph appended to the ten Superpowers prompts that run commands, each a copy recorded by digest so that the tests prove it differs from upstream by that paragraph alone; two of them, the task review's `spec-compliance-review` and `code-quality-review`, are already copies with one recorded substitution that says the review context path is read from workflow root metadata, and keep it. The spec is `docs/superpowers/specs/2026-11-09-parking-recovery-design.md`; the plan, `docs/superpowers/plans/2026-11-09-parking-recovery.md`, Part 4, carries each task's brief, the paragraph's duties and the ten digests.
+When a Superpowers lane meets a failure outside the code (a host that cannot build, no space, a tool missing), it records the failure and the item enters its review loop, which iterates on a host that cannot build: the pilot spent six review rounds that way, and nobody was told. The change `parking-recovery` parks such a lane instead, in Gas City's vocabulary: the step is held in bd's `blocked` status with `gc.work_outcome=blocked` and a reason, its assignee cleared, and the Mayor is mailed once; the Mayor resumes it in place. This part gives the Superpowers integration pack that rule, as one paragraph appended to the ten Superpowers prompts that run commands, each a copy recorded by digest so that the tests prove it differs from upstream by nothing its record does not name; two of them, the task review's `spec-compliance-review` and `code-quality-review`, are already copies with one recorded substitution that says the review context path is read from workflow root metadata, and keep it. The spec is `docs/superpowers/specs/2026-11-09-parking-recovery-design.md`; the plan, `docs/superpowers/plans/2026-11-09-parking-recovery.md`, Part 4, carries each task's brief, the paragraph's duties and the ten digests.
 
 ## W6H
 
@@ -32,7 +32,7 @@ As the operator, a task on a host that cannot build stops at its step and the Ma
 
 ## Technical Stories
 
-As a maintainer, a pin bump tells me which copies append a paragraph, and a copy that differs from upstream by anything else fails the tests.
+As a maintainer, a pin bump tells me which copies append a paragraph, and a copy that differs from upstream by anything its record does not name fails the tests.
 
 ## Behavior Requirements
 

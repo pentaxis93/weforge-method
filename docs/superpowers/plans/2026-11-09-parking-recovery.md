@@ -117,9 +117,10 @@ line's test is added to the task that owns it.
    --force` on a store backed by bd also rewrites the outcome of beads that
    finished. `weforge-stop` leaves an item root that is already closed as it
    is, and its test proves it issues no delete for one (Task 3.3).
-6. **A re-sling after a stop.** Only a drain that finishes releases its
-   members' `gc.exclusive_drain_reservation`, and `gc convoy delete --force`
-   releases none, so after a stop every task stays reserved to the closed
+6. **A re-sling after a stop.** Only the drain's own terminal handlers
+   (its close on success or failure, and its refusals) release its members'
+   `gc.exclusive_drain_reservation`, and `gc convoy delete --force` releases
+   none, so after a stop every task stays reserved to the closed
    drain and the re-sling's drain refuses it. `weforge-stop` releases each
    reservation that names the drain it closed and leaves one naming another,
    and its tests prove both (Task 3.3).
@@ -259,8 +260,9 @@ city could not show; the answers, with file and line, are in
   the build root and each item root, before the chain and the convoy review
   ran on the failure; that left every task reserved to the closed drain
   (`gc.exclusive_drain_reservation`), which gc's drain refuses on a re-sling
-  (`dispatch/drain.go`, `reserveDrainMember`; only a finishing drain runs
-  `releaseDrainReservations`), and the Mayor cleared the reservations by hand.
+  (`dispatch/drain.go`, `reserveDrainMember`; only the drain's own terminal
+  handlers run `releaseDrainReservations`), and the Mayor cleared the
+  reservations by hand.
   **Settled:** the integration pack copies the two prompts with "from workflow
   root metadata" after the key, the phrase upstream's other prompts use,
   recorded as substitutions (so Task 4.2 appends the paragraph to those
@@ -329,8 +331,9 @@ brief can carry them.
   `left:`, `released:` and `session:` on standard output, exit 0, 1 or 2 as
   the hand's.
 - **The appended record** is one field, `appended_text`, beside the
-  substitution's two; a copy carries no header, since a Markdown prompt's
-  `#` line is a heading; its bytes are upstream's followed by
+  substitution's two, which an entry may also carry; a prompt copy carries no
+  header, since a Markdown prompt's `#` line is a heading; its bytes are
+  upstream's, with any recorded substitution made, followed by
   `appended_text`.
 - **Settled with the Mayor's approval:** the park is bd's `blocked` status and
   the resume the one update, as the spec gives them, since closing a step
@@ -692,10 +695,11 @@ and always passes `--city`. In order:
    <rig> show <member_id> --json`; when the member's
    `gc.exclusive_drain_reservation` is the drain bead's ID, `gc --city <city>
    bd --rig <rig> update <member_id> --unset-metadata
-   gc.exclusive_drain_reservation`, since only a drain that finishes releases
-   its reservations and gc's drain refuses a member reserved to another
-   control (`internal/dispatch/drain.go`, `reserveDrainMember`); a member with
-   no reservation, or one naming another control, is left as it is.
+   gc.exclusive_drain_reservation`, since only the drain's own terminal
+   handlers release its reservations and gc's drain refuses a member
+   reserved to another control (`internal/dispatch/drain.go`,
+   `reserveDrainMember`); a member with no reservation, or one naming another
+   control, is left as it is.
 5. Beyond that release it touches neither the part's tasks (the source
    anchors) nor the input convoy: no status, close or other key of a task.
 
@@ -1577,6 +1581,25 @@ Taken, and applied above:
   `write-failing-test`'s close, since the next step is claimed within seconds
   of that close and the Mayor would race the lane, and a trigger on a step's
   close is machinery the spec does not have.
+
+The revision from part 3's first run had a round of its own on 2026-11-10: a
+fresh Codex session (`gpt-6.1-sol`, medium reasoning, read only) found each
+of the two prompt copies upstream's bytes with its one recorded substitution,
+the tests refusing any other difference and any unrecorded file under the
+integration pack's `assets/`, the wording upstream's own and the smallest
+repair, the inputs' hashes matching, and the reservation model gc's. Taken:
+the appended record's Decision now says a copy's bytes carry any recorded
+substitution; the release is said to be the drain's own terminal handlers',
+which include its failure paths; and "that paragraph alone" now reads
+"nothing its record does not name". Taken in part: every pack bead carries
+the Decisions, so all nine descriptions changed; this revision updates Tasks
+3.3 and 4.2 and leaves the other seven, Task 4.1's and 4.4's among them, for
+the Mayor to re-pour from this plan before part 4. Declined: a
+compare-and-set release, since `weforge-stop` releases after the drain is
+closed and before any re-sling, so no other drain can claim the member
+between its read and its update, and `bd update` guards only status and
+assignee. Its review is kept at
+`/var/mnt/scratch/parking-recovery/review-context/review.md`.
 
 Each part's bead carries its brief from this plan with the Global
 Constraints, and the pack parts' beads the Decisions, as this plan gives

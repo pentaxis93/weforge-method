@@ -266,25 +266,25 @@ scope check and the loop itself wait. The build stands at the exact step, the
 worktree and every commit made so far in place, with no time limit; nothing
 in gc sweeps it.
 
-The rule is prompt text, stated once and placed in the steps that run
-commands in Superpowers' item and review formulas: `verify-test-fails`,
+The rule is prompt text, stated once and placed in the steps that run commands
+in Superpowers' item and review formulas: `verify-test-fails`,
 `verify-test-passes` and `implement-change` of `superpowers-development`; the
 two review lanes and the two apply-findings lanes of
 `superpowers-task-review`; and `request-code-review`, `gap-analysis-review`
 and `process-code-review` of `superpowers-code-review`. A reviewer whose
 verification command fails outside the code parks the lane instead of
-recording the failure as a finding, which would send the item back through
-the loop the rule exists to stop. Each is an asset shadow in
-the integration pack at upstream's relative path (`assets/workflows/<formula>/<step>.md`),
+recording the failure as a finding, which would send the item back through the
+loop the rule exists to stop. Each is an asset shadow in the integration pack
+at upstream's relative path (`assets/workflows/<formula>/<step>.md`),
 upstream's text with the paragraph appended, recorded in the pack's
-`upstream.toml` with the file's digest and the appended text so that the
-tests prove the copy differs from upstream by that paragraph alone. Two of
-them, the task review's `spec-compliance-review` and `code-quality-review`,
-are already copies that say where the review context path is (Approaches),
-so their copies carry that one substitution and the paragraph, and their
-records both. The record's form grows one field for an appended paragraph
-beside the substitution it already has. Nothing of gc, the base formulas or
-the neutral pack changes for this.
+`upstream.toml` with the file's digest and the appended text so that the tests
+prove the copy differs from upstream by nothing its record does not name. Two
+of them, the task review's `spec-compliance-review` and `code-quality-review`,
+are already copies that say where the review context path is (Approaches), so
+their copies carry that one substitution and the paragraph, and their records
+both. The record's form grows one field for an appended paragraph beside the
+substitution it already has. Nothing of gc, the base formulas or the neutral
+pack changes for this.
 
 The record of the decision is a new ADR in this repository, 0023: a failure
 outside the code parks the work in Gas City's own vocabulary, and a park
@@ -404,18 +404,17 @@ its blocker, since a root closed `skipped` releases its dependant's first
 step; it then sweeps for any open bead whose `gc.drain_control_id` is the
 drain's or whose `gc.root_bead_id` is one of the roots it closed, and closes
 what it finds; it then releases each convoy member's
-`gc.exclusive_drain_reservation` that names the drain control it closed,
-since only a drain that finishes releases its reservations, a forced delete
-releases none, and gc's drain refuses a member reserved to another control,
-so that a re-sling's drain could not start; a reservation naming another
-drain is left. Beyond that release it touches neither the part's tasks nor
-the input convoy, so the same convoy can be re-slung; and it prints what it
-closed and released and which sessions held claims on it, so that the Mayor
+`gc.exclusive_drain_reservation` that names the drain control it closed, since
+only the drain's own terminal handlers release its reservations, a forced
+delete releases none, and gc's drain refuses a member reserved to another
+control, so that a re-sling's drain could not start; a reservation naming
+another drain is left. Beyond that release it touches neither the part's tasks
+nor the input convoy, so the same convoy can be re-slung; and it prints what
+it closed and released and which sessions held claims on it, so that the Mayor
 can read them in `gc session list`. It is tested against the test double in
-the order it closes. The
-README marks it as
-retiring when the city's gc carries #7944, whose run-cancel walks the item
-workflows and whose claim gate closes any step under a settled root.
+the order it closes. The README marks it as retiring when the city's gc
+carries #7944, whose run-cancel walks the item workflows and whose claim gate
+closes any step under a settled root.
 
 ### Publish takes a build's commits from the worktree record
 

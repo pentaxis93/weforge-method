@@ -1,6 +1,6 @@
 //! The gascity-packs files this repository copies are pinned by digest: each
-//! copy differs from its upstream file by the one substitution its record
-//! names, and undoing it gives bytes whose SHA-256 the record holds. A formula
+//! copy substitutes one string, appends one paragraph, or both, as its record
+//! names. Undoing those changes gives bytes whose SHA-256 the record holds. A formula
 //! copy opens with a header naming the commit; a prompt copy has none, since a
 //! Markdown prompt's `#` line is a heading.
 
@@ -72,8 +72,27 @@ fn is_prompt(path: &str) -> bool {
 fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
     let path = string(copy, "path");
     let upstream_path = string(copy, "upstream_path");
-    let upstream_text = string(copy, "upstream_text");
-    let copy_text = string(copy, "copy_text");
+    let mut fields = Vec::new();
+    for key in ["upstream_text", "copy_text", "appended_text"] {
+        let field = match copy.get(key) {
+            None => None,
+            Some(value) => Some(
+                value
+                    .as_str()
+                    .filter(|text| !text.trim().is_empty())
+                    .ok_or_else(|| format!("{path}: {key} must be a non-empty string"))?,
+            ),
+        };
+        fields.push(field);
+    }
+    let (upstream_text, copy_text, appended_text) = (fields[0], fields[1], fields[2]);
+    if upstream_text.is_some() != copy_text.is_some()
+        || (upstream_text.is_none() && appended_text.is_none())
+    {
+        return Err(format!(
+            "{path}: expected a substitution pair, appended_text, or both"
+        ));
+    }
     let text = fs::read_to_string(dir.join(path)).map_err(|_| format!("{path} is missing"))?;
     let body = if is_prompt(path) {
         text.as_str()
@@ -87,17 +106,32 @@ fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
         }
         body
     };
-    if !body.contains(copy_text) {
-        return Err(format!("{path}: the body never says {copy_text}"));
-    }
-    if body.contains(upstream_text) {
-        return Err(format!("{path}: the body says {upstream_text}"));
-    }
-    let undone = body.replace(copy_text, upstream_text);
+    let body = if let Some(appended) = appended_text {
+        if !appended.starts_with('\n') || body.matches(appended).count() != 1 {
+            return Err(format!(
+                "{path}: expected exactly one separating appended_text"
+            ));
+        }
+        body.strip_suffix(appended)
+            .ok_or_else(|| format!("{path}: the body does not end with appended_text"))?
+    } else {
+        body
+    };
+    let undone = if let (Some(upstream), Some(copied)) = (upstream_text, copy_text) {
+        if !body.contains(copied) {
+            return Err(format!("{path}: the body never says {copied}"));
+        }
+        if body.contains(upstream) {
+            return Err(format!("{path}: the body says {upstream}"));
+        }
+        body.replace(copied, upstream)
+    } else {
+        body.to_string()
+    };
     let digest = sha256(undone.as_bytes());
     if digest != string(copy, "sha256") {
         return Err(format!(
-            "{path}: undoing the substitution gives {digest}, not the record's digest"
+            "{path}: undoing the recorded changes gives {digest}, not the record's digest"
         ));
     }
     Ok(())
@@ -224,19 +258,149 @@ fn a_copy_with_one_byte_changed_is_refused() {
 fn a_prompt_copy_with_one_byte_changed_is_refused() {
     let (path, data) = records().into_iter().nth(1).unwrap();
     let commit = string(data["upstream"].as_table().unwrap(), "commit");
-    let copy = copies(&data)
-        .into_iter()
-        .find(|c| is_prompt(string(c, "path")))
-        .expect("the integration pack records a prompt copy");
-    let original = fs::read_to_string(path.parent().unwrap().join(string(copy, "path"))).unwrap();
-    // A prompt has no header: its first line is upstream's.
-    assert!(!original.starts_with('#'), "{original}");
-    let changed = original.replacen("subagents", "subagent", 1);
-    assert_ne!(changed, original);
+    for appended in [false, true] {
+        let copy = copies(&data)
+            .into_iter()
+            .find(|c| is_prompt(string(c, "path")) && c.contains_key("appended_text") == appended)
+            .expect("the integration pack records both prompt forms");
+        let original =
+            fs::read_to_string(path.parent().unwrap().join(string(copy, "path"))).unwrap();
+        // A prompt has no header: its first line is upstream's.
+        assert!(!original.starts_with('#'), "{original}");
+        let mut changed = original.clone();
+        let index = changed.find(|ch: char| ch.is_ascii_alphabetic()).unwrap();
+        changed.replace_range(index..index + 1, "~");
+        assert_ne!(changed, original);
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join(string(copy, "path"));
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, changed).unwrap();
+        let error = check_copy(dir.path(), commit, copy).expect_err("the digest check accepted it");
+        assert!(error.contains("not the record's digest"), "{error}");
+    }
+}
+
+#[test]
+fn the_parking_paragraph_parks_and_never_closes() {
+    let (_, data) = records().into_iter().nth(1).unwrap();
+    let entries = copies(&data);
+    for lane in [
+        "verify-test-fails",
+        "verify-test-passes",
+        "implement-change",
+    ] {
+        let path = format!("assets/workflows/superpowers-development/{lane}.md");
+        let entry = entries
+            .iter()
+            .find(|entry| string(entry, "path") == path)
+            .unwrap_or_else(|| panic!("{path} is not a recorded copy"));
+        let paragraph = entry
+            .get("appended_text")
+            .and_then(|value| value.as_str())
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| panic!("{path} has no parking paragraph"));
+        for instruction in [
+            "editing the repository",
+            "weforge.worktree.base..HEAD",
+            "--status blocked",
+            "--assignee \"\"",
+            "gc.work_outcome=blocked",
+            "gc.failure_reason=",
+            "weforge.park.count",
+            "tool-missing",
+            "no-space",
+            "host-unreachable",
+            "permission-denied",
+            "resource-exhausted",
+            "infrastructure-timeout",
+            "gc mail send mayor --notify --dedup weforge.parked:",
+            "This park overrides any instruction above it to close the step",
+            "or record `gc.outcome`",
+        ] {
+            assert!(
+                paragraph.contains(instruction),
+                "{path}: the parking paragraph lacks {instruction}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_entry_substitutes_appends_or_both() {
+    for (_, data) in records() {
+        for copy in copies(&data) {
+            let substitutes = copy.contains_key("upstream_text");
+            assert_eq!(substitutes, copy.contains_key("copy_text"));
+            assert!(substitutes || copy.contains_key("appended_text"));
+        }
+    }
+}
+
+#[test]
+fn every_appended_text_is_the_same_paragraph() {
+    for (_, data) in records() {
+        let mut paragraphs = copies(&data)
+            .into_iter()
+            .filter_map(|copy| copy.get("appended_text"))
+            .map(|value| value.as_str().expect("appended_text is a string"));
+        if let Some(first) = paragraphs.next() {
+            assert!(!first.trim().is_empty());
+            assert!(first.starts_with('\n'));
+            assert!(paragraphs.all(|paragraph| paragraph == first));
+        }
+    }
+}
+
+#[test]
+fn appended_copies_check_the_pristine_bytes_and_exactly_one_suffix() {
+    let pristine = "The upstream text.\n";
+    let suffix = "\nThe appended paragraph.\n";
     let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join(string(copy, "path"));
-    fs::create_dir_all(target.parent().unwrap()).unwrap();
-    fs::write(&target, changed).unwrap();
-    let error = check_copy(dir.path(), commit, copy).expect_err("the digest check accepted it");
-    assert!(error.contains("not the record's digest"), "{error}");
+    for substitutes in [false, true] {
+        let mut copy = Table::new();
+        for (key, value) in [
+            ("path", "prompt.md"),
+            ("upstream_path", "superpowers/prompt.md"),
+            ("sha256", sha256(pristine.as_bytes()).as_str()),
+            ("appended_text", suffix),
+        ] {
+            copy.insert(key.into(), value.into());
+        }
+        let body = if substitutes {
+            copy.insert("upstream_text".into(), "upstream".into());
+            copy.insert("copy_text".into(), "copied".into());
+            pristine.replace("upstream", "copied")
+        } else {
+            pristine.to_string()
+        };
+        fs::write(dir.path().join("prompt.md"), format!("{body}{suffix}")).unwrap();
+        check_copy(dir.path(), "unused", &copy).unwrap();
+        for invalid in [
+            body.clone(),
+            format!("{body}{suffix}extra"),
+            format!("{body}{suffix}{suffix}"),
+            format!("{}{suffix}", body.replacen("text", "tex", 1)),
+        ] {
+            fs::write(dir.path().join("prompt.md"), invalid).unwrap();
+            assert!(check_copy(dir.path(), "unused", &copy).is_err());
+        }
+        fs::write(dir.path().join("prompt.md"), format!("{body}{suffix}")).unwrap();
+        for key in ["upstream_text", "copy_text", "appended_text"] {
+            let mut invalid = copy.clone();
+            invalid.insert(key.into(), "".into());
+            assert!(check_copy(dir.path(), "unused", &invalid).is_err());
+        }
+        let mut half_pair = copy.clone();
+        half_pair.insert("upstream_text".into(), "upstream".into());
+        half_pair.remove("copy_text");
+        assert!(check_copy(dir.path(), "unused", &half_pair).is_err());
+        half_pair.remove("upstream_text");
+        half_pair.insert("copy_text".into(), "copied".into());
+        assert!(check_copy(dir.path(), "unused", &half_pair).is_err());
+        let mut neither = copy.clone();
+        for key in ["upstream_text", "copy_text", "appended_text"] {
+            neither.remove(key);
+        }
+        assert!(check_copy(dir.path(), "unused", &neither).is_err());
+    }
 }

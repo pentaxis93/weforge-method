@@ -85,7 +85,7 @@ fn the_fragment_names_the_mayors_duties() {
         "predecessor",
         "unslung",
         "running",
-        "expired claim",
+        "orphan sweep",
         "start",
         "prime",
         "briefing",
@@ -114,6 +114,52 @@ fn the_fragment_names_the_mayors_duties() {
     ] {
         assert!(commands.contains(duty), "missing {duty:?}");
     }
+}
+
+#[test]
+fn the_fragment_names_gcs_two_claim_mechanisms() {
+    let text = squash(&read_fragment());
+    for claim in [
+        "A claim whose holder died is released by gc's orphan sweep",
+        "one whose lease expired by gc's lease recovery",
+        "nothing else in the city releases a claim",
+    ] {
+        assert!(text.contains(claim), "missing {claim:?}");
+    }
+    assert!(!text.contains("reclaim"), "the Mayor reclaims no claim");
+}
+
+#[test]
+fn the_fragment_resumes_a_park_in_place() {
+    let text = squash(&read_fragment());
+    for resume in [
+        "A park's mail names the rig, the task, the step and the reason",
+        "through the third door with `waits`",
+        "gc --city <city> bd --rig <rig> update <step> --status open --assignee \"\" --unset-metadata gc.work_outcome --unset-metadata gc.failure_reason",
+        "`weforge.publish.resumed_at=<UTC>` on its root",
+        "reopen `push` (`gc bd reopen`)",
+        "`gc weforge-method stop <build root>` and re-sling the same convoy",
+        "never an escalation in itself",
+        "Do not bypass a park by making another convoy, forcing delivery, or slinging a later part",
+    ] {
+        assert!(text.contains(resume), "missing {resume:?}");
+    }
+}
+
+#[test]
+fn the_fragment_requires_one_chain() {
+    let text = squash(&read_fragment());
+    assert!(text.contains(
+        "A part's blocking edges must form one chain, each task blocked by the one before it alone, since the stacked worktree joins nothing; check the edge shape before the sling."
+    ));
+}
+
+#[test]
+fn a_session_not_started_is_created_again() {
+    let text = squash(&read_fragment());
+    assert!(text.contains(
+        "A session you created that has not started within the reconciler's ten-minute lease is closed and created again."
+    ));
 }
 
 #[test]

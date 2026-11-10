@@ -297,7 +297,6 @@ fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
                 fs::write(hub.join("refs/dolt/data"), "dolt-history").expect("refs/dolt/data");
             }
         }
-        ["reclaim", "--older-than", "16h"] => {}
         ["sql", "--json", query]
             if *query
                 == "SELECT hash FROM dolt_remote_branches WHERE name = 'remotes/origin/main'" =>

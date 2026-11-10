@@ -1,4 +1,6 @@
 //! Publish each scope to its own hub, and push only the named scopes to their forge.
+//! The bridge publishes scopes and does nothing else: gc's orphan sweep and lease
+//! recovery release claims.
 //!
 //! Every scope must be proxied, and is published through `bd sql` with Dolt's
 //! own procedures, since proxied mode refuses `bd sync` and `bd dolt push`.
@@ -43,7 +45,6 @@ use serde_json::{Value, json};
 use crate::clock::{self, Utc};
 use crate::process::{self, CommandError, Output};
 
-pub const RECLAIM_GRACE: &str = "16h";
 pub const DOLT_REF: &str = "refs/dolt/data";
 pub const COMMIT_MESSAGE: &str = "Commit gc's configuration";
 const ORIGIN_QUERY: &str = "SELECT url FROM dolt_remotes WHERE name = 'origin'";
@@ -467,8 +468,6 @@ fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) 
         print!("{}", pushed.stdout);
         flush();
     }
-    let reclaim = cmd(&["bd", "reclaim", "--older-than", RECLAIM_GRACE]);
-    exec(env, root, &reclaim, &[], Streams::Inherit)?;
     let hub = remote.strip_prefix("git+").unwrap_or(&remote);
     let fetch = cmd(&[
         "git",

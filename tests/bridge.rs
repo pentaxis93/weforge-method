@@ -353,7 +353,7 @@ fn position(args: &[Vec<String>], wanted: &[&str]) -> usize {
 
 #[test]
 fn publishes_the_city_then_each_rig_in_order() {
-    // Catches a duplicate HQ, wrong iteration order, inherited store, or lost grace.
+    // Catches a duplicate HQ, wrong iteration order, inherited store, or a changed push order.
     let b = Bridge::new();
     b.ok(&[]);
     let syncs: Vec<String> = b
@@ -373,9 +373,6 @@ fn publishes_the_city_then_each_rig_in_order() {
         assert!(calls.iter().all(|call| call["beads"] == beads.as_str()));
         let args = b.all_args("bd", root);
         assert!(position(&args, &COMMIT) < position(&args, &["sql", PUSH]));
-        assert!(
-            position(&args, &["sql", PUSH]) < position(&args, &["reclaim", "--older-than", "16h"])
-        );
         let git = b.calls(Some("git"), Some(root));
         let hub = b.hubs.join(format!("{}.git", Bridge::name(root)));
         assert_eq!(
@@ -390,6 +387,41 @@ fn publishes_the_city_then_each_rig_in_order() {
         );
     }
     assert!(b.calls(Some("forge"), None).is_empty());
+}
+
+#[test]
+fn the_bridge_touches_no_claim() {
+    // Catches a bd reclaim in any scenario: gc's orphan sweep and lease recovery release claims.
+    let scenarios: [(&str, Value, &[&str]); 4] = [
+        ("publish only", json!({}), &[]),
+        ("push the city", json!({}), &["--push", "weforge"]),
+        (
+            "a failing scope",
+            json!({"rig1": {format!("sql {PUSH}"): 3}}),
+            &[],
+        ),
+        (
+            "a mirrored cut",
+            json!({"weforge": {"plain": refused("target-moved")}}),
+            &["--push", "weforge"],
+        ),
+    ];
+    for (name, scenario, args) in scenarios {
+        let b = Bridge::new();
+        b.write_record(&b.city, OLD, DOLD);
+        let ran = if name == "a mirrored cut" {
+            b.with_forge(args, scenario)
+        } else {
+            b.run_bridge(args, scenario, &[])
+        };
+        assert_eq!(ran.status, 0, "{name}: {}", ran.report());
+        let named: Vec<Value> = b
+            .calls(None, None)
+            .into_iter()
+            .filter(|call| args_of(call).iter().any(|arg| arg.contains("reclaim")))
+            .collect();
+        assert!(named.is_empty(), "{name}: {named:?}");
+    }
 }
 
 #[test]
@@ -1183,20 +1215,18 @@ fn mails_through_the_city_for_a_rig() {
 #[test]
 fn other_failing_steps_fail_their_scope_and_continue() {
     // Catches treating a step's status 3 as special, or aborting the loop.
-    for command in [
-        "dolt commit -m Commit gc's configuration",
-        "reclaim --older-than 16h",
-    ] {
-        let b = Bridge::new();
-        let failures = json!({"rig1": {command: 3}, "rig2": {format!("sql {PUSH}"): 4}});
-        let ran = b.run_bridge(&[], failures, &[]);
-        assert_eq!(ran.status, 0, "{command}: {}", ran.report());
-        assert!(b.has("bd", &b.rig2, &["sql", PUSH]), "{command}");
-        let scopes = b.declared_scopes();
-        assert_eq!(scopes.len(), 2, "{command}: {scopes:?}");
-        assert_eq!(scopes[0].1, "bd exited 3: injected failure", "{command}");
-        assert_eq!(scopes[1].1, "bd exited 4: injected failure", "{command}");
-    }
+    let b = Bridge::new();
+    let failures = json!({
+        "rig1": {"dolt commit -m Commit gc's configuration": 3},
+        "rig2": {format!("sql {PUSH}"): 4},
+    });
+    let ran = b.run_bridge(&[], failures, &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+    let scopes = b.declared_scopes();
+    assert_eq!(scopes.len(), 2, "{scopes:?}");
+    assert_eq!(scopes[0].1, "bd exited 3: injected failure");
+    assert_eq!(scopes[1].1, "bd exited 4: injected failure");
 }
 
 #[test]

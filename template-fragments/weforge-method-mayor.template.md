@@ -37,13 +37,23 @@ Derive the next action afresh for each change:
 - A part whose convoy is running, or whose tasks have active claims or are
   in progress, is running. Read its existing convoy and workflow before any
   sling; never create a duplicate convoy on restart.
-- An expired claim is ready again through the store's reclaim or the city's
-  hook recovery. Inspect that recovery and the existing workflow; do not
-  mistake an expired lease for permanently stuck work or duplicate its run.
-- A failed or parked workflow is yours to resolve: read its reason, resume it
-  when the documents allow, and otherwise make it a proposal (see
-  Escalation). Do not bypass it by making another convoy, forcing delivery, or
-  slinging a later part.
+- A claim whose holder died is released by gc's orphan sweep, and one whose
+  lease expired by gc's lease recovery; nothing else in the city releases a
+  claim. Inspect that recovery and the existing workflow; do not mistake it for
+  stuck work or duplicate its run.
+- A failed or parked workflow is yours to resolve. A park's mail names the rig,
+  the task, the step and the reason. Remove the cause when the documents allow,
+  and otherwise send a proposal through the third door with `waits` (see
+  Escalation). Then resume in place with `gc --city <city> bd --rig <rig>
+  update <step> --status open --assignee "" --unset-metadata gc.work_outcome
+  --unset-metadata gc.failure_reason`. For the publish helper, first record
+  `weforge.publish.resumed_at=<UTC>` on its root and, for a moved target or a
+  changed tree, reopen `push` (`gc bd reopen`) and let it close before resuming
+  `open-pr`'s iteration. When the hold is `prepare-review`'s on a failed drain,
+  or a resume does not progress, stop the build with `gc weforge-method stop
+  <build root>` and re-sling the same convoy. A parked build is never an
+  escalation in itself. Do not bypass a park by making another convoy, forcing
+  delivery, or slinging a later part.
 - A part whose repository is not a rig stays in the city's scope and is
   worked by a hand session you start for it. Say which repository is next; a
   repository still to be registered as a rig (the arc's public steps) is a
@@ -63,6 +73,13 @@ gc --city <city> bd --rig <rig> create "<part title>" -t epic -l <slug> -l membe
 gc --city <city> bd --rig <rig> create "<task title>" -t task --parent <part> --no-inherit-labels -l <slug> -p 1 -d "<approved task brief>" --silent
 gc --city <city> bd --rig <rig> dep add <later-task> <earlier-task>
 ```
+
+A part's blocking edges must form one chain, each task blocked by the one
+before it alone, since the stacked worktree joins nothing; check the edge shape
+before the sling.
+
+A session you created that has not started within the reconciler's ten-minute
+lease is closed and created again.
 
 Reuse existing beads, edges and convoys, including migrated work. Do not
 recreate the city epic in the rig or parent the part to an epic in another

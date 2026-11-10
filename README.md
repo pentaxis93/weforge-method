@@ -225,7 +225,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 | Package | Contents |
 |---|---|
 | [WeForge skills](skills/README.md) | `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation` |
-| [Superpowers integration](methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream, the task review's context-path shadow, and the root-record shadow of three prompts that must write the workflow root |
+| [Superpowers integration](methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream, the task review's context-path shadow, the root-record shadow of three prompts that must write the workflow root, and the worker-role shadow that lets a step write the beads its contract names |
 
 ## Install
 

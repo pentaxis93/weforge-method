@@ -24,8 +24,12 @@ The binding name matters. A rig's formula layers are the city's, then the rig's
 own imports in the sorted order of their binding names, and a later layer wins.
 `weforge-superpowers` sorts after `superpowers`, so this pack's formulas and
 assets win over Superpowers' and gascity's where they share a path. A binding that sorted
-before `superpowers` would lose to it. The pack imports nothing, and it never
-ships a relative asset path that the WeForge pack ships.
+before `superpowers` would lose to it. Template fragments follow the same order: a
+prompt loads every layer's `template-fragments/` in turn, and a later definition of a
+name replaces an earlier one, so this pack's fragment replaces gascity's of the same
+name; a city's own `template-fragments/` loads after every pack and would win over it.
+The pack imports nothing, and it never ships a relative asset path that the WeForge
+pack ships.
 
 ## What it carries
 
@@ -62,6 +66,21 @@ ships a relative asset path that the WeForge pack ships.
   and `build-from-review-base/repair-review.md` under `assets/workflows/`, each
   naming the workflow root, in upstream's words for such a record, as the only
   change.
+- **The worker-role shadow.** Gas City's worker role, the fragment
+  `gc-role-worker` that every gascity and Superpowers role's prompt includes,
+  says "Update or close exactly one explicit claimed bead id", while steps on
+  the continuation's path must record on the workflow root or the source
+  anchor, as their prompts say: the three above, and the WeForge pack's stacked
+  `prepare-worktree`, which records the source anchor's worktree. A Codex worker
+  keeps to the role and refuses the step's record, even where its prompt names
+  the bead. The pack copies the fragment, `template-fragments/gc-role-worker.template.md`,
+  with the rule kept for the claimed bead and a clause added that lets a step
+  update another bead only where the claimed bead's description or result
+  contract names it, such as the workflow root or the source anchor, as the only
+  change. It reaches every role that includes the fragment, the reviewers among
+  them, and no other prompt. Gascity's stable override interface names asset
+  and formula shadowing, not fragments, so this copy relies on Gas City's loader
+  order above rather than on the gascity pack's promise.
 - **A doctor check,** `weforge-superpowers:formulas-win`. In every rig it reads
   the compiled formulas and reports one whose check paths are not the shadow's,
   or from which `superpowers-build-from-convoy` does not resolve.
@@ -72,9 +91,9 @@ Each piece is written as the contribution it is staged to be, and
 [`docs/upstream/`](../../docs/upstream/README.md) holds the document for each.
 The continuation is the Superpowers pack's to have, and the check-path fix is a
 change of one string per formula. The context-path wording, four words in each
-of two prompts, and the root-record wording of three more are upstream's to
-have as well; on the operator's word they are not yet staged, so
-`docs/upstream/` holds no document for them. Upstream's prompts describe many
+of two prompts, the root-record wording of three more and the worker role's
+clause are upstream's to have as well; on the operator's word they are not yet
+staged, so `docs/upstream/` holds no document for them. Upstream's prompts describe many
 gated artifacts in the root-record shadow's unnamed form; the pack copies only
 the three the continuation runs with its separate drain, and the same-session
 drain's `implement-item` keeps upstream's sentence. When a pin bump takes
@@ -86,7 +105,9 @@ upstream's fix, this pack's copy of that piece retires.
 taken from, and lists each copy with its upstream path and the SHA-256 of
 upstream's file at that commit. Each formula copy's header names the same
 commit; a prompt copy carries no header, since a Markdown prompt's `#` line is
-a heading, and every file under `assets/` must be in the record. The tests undo
+a heading, and the fragment copy carries none either, since its first line
+must open its definition. Every file under `assets/` and
+`template-fragments/` must be in the record. The tests undo
 the copy's one substitution and require the digest to equal the record's, so
 that a copy holds no difference nobody chose. The WeForge pack
 keeps a record of its own, and a test requires both records to name one commit.

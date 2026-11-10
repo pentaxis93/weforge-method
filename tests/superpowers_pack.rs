@@ -1,7 +1,8 @@
 //! The Superpowers integration is a Gas City pack beside the WeForge pack. It
 //! carries the shadow of the Superpowers formulas' check paths, of the task
-//! review's context path and of the records three steps must make on the
-//! workflow root, and none of the unloaded material it replaced.
+//! review's context path, of the records three steps must make on the
+//! workflow root and of Gas City's worker role, and none of the unloaded
+//! material it replaced.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -68,6 +69,7 @@ fn the_pack_holds_only_what_a_pack_of_this_kind_needs() {
         "README.md",
         "formulas",
         "assets",
+        "template-fragments",
         "doctor",
     ];
     for entry in fs::read_dir(pack_dir()).unwrap() {
@@ -386,6 +388,37 @@ fn the_steps_that_must_write_the_workflow_root_say_so() {
             "{path} does not name the workflow root"
         );
     }
+}
+
+const ROLE: &str = "template-fragments/gc-role-worker.template.md";
+
+#[test]
+fn the_packs_fragments_are_recorded_copies() {
+    let mut fragments = Vec::new();
+    files_under(&pack_dir().join("template-fragments"), &mut fragments);
+    assert_eq!(fragments, [ROLE]);
+    assert!(
+        recorded_paths().contains(&ROLE.to_string()),
+        "{ROLE} is not recorded"
+    );
+}
+
+#[test]
+fn the_worker_role_lets_a_step_write_the_beads_its_contract_names() {
+    let text = fs::read_to_string(pack_dir().join(ROLE)).unwrap();
+    // The fragment keeps upstream's name, so that it replaces upstream's.
+    assert!(
+        text.starts_with("{{ define \"gc-role-worker\" -}}\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "Update or close exactly one explicit claimed bead id; update another bead only where \
+             the claimed bead's description or result contract names it, such as the workflow \
+             root or the source anchor."
+        ),
+        "{ROLE} does not admit the beads a step's contract names"
+    );
 }
 
 #[test]

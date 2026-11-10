@@ -70,3 +70,10 @@ upstream_path = "gascity/assets/workflows/build-from-review-base/finalize.md"
 sha256 = "9e330751dcbb5f018ac8af5f7e6154dfcf336a1c33071093e87ac54533a77207"
 upstream_text = "validates the artifact recorded at `gc.build.final_report_path`"
 copy_text = "validates the artifact you record on the workflow root at `gc.build.final_report_path`"
+
+[[copies]]
+path = "template-fragments/gc-role-worker.template.md"
+upstream_path = "gascity/template-fragments/gc-role-worker.template.md"
+sha256 = "16d07ebfb6ad531d9452dcd37a634bdcbd9b82a095570f20c97a48ab9ab47b3f"
+upstream_text = "Update or close exactly one explicit claimed bead id."
+copy_text = "Update or close exactly one explicit claimed bead id; update another bead only where the claimed bead's description or result contract names it, such as the workflow root or the source anchor."

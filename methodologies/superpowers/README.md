@@ -76,8 +76,9 @@ of two prompts, and the root-record wording of three more are upstream's to
 have as well; on the operator's word they are not yet staged, so
 `docs/upstream/` holds no document for them. Upstream's prompts describe many
 gated artifacts in the root-record shadow's unnamed form; the pack copies only
-the three the continuation runs. When a pin bump takes upstream's fix, this
-pack's copy of that piece retires.
+the three the continuation runs with its separate drain, and the same-session
+drain's `implement-item` keeps upstream's sentence. When a pin bump takes
+upstream's fix, this pack's copy of that piece retires.
 
 ## Keeping the copies in step
 

@@ -212,8 +212,8 @@ So too for the wording part 3's second run found wanting: Superpowers'
 `implement` and the base's `finalize` are gated on an artifact path that the
 check reads from the workflow root, and the base's `repair-review` records
 the repair status that `finalize` and publish read there, while none of the
-three prompts names the root and Gas City's worker role lets a worker update
-only the bead it claimed; the integration pack's copies name the root in
+three prompts names the root as that record's destination and Gas City's
+worker role lets a worker update only the bead it claimed; the integration pack's copies name the root in
 upstream's words for such a record. Nothing in the city waits on upstream,
 which is what the convention was for.
 

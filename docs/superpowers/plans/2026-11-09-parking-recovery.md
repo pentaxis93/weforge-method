@@ -277,8 +277,9 @@ city could not show; the answers, with file and line, are in
   Mayor stopped the build whole at 01:17Z and cleared the reservations by hand
   again. An audit of every prompt and check on the continuation's path, as
   the city compiled it, found two more prompts whose record a gate or a later
-  step reads from the root and that do not name it: the base's `finalize`,
-  whose gate reads `gc.build.final_report_path` there, and `repair-review`,
+  step reads from the root and that do not name it as that record's
+  destination: the base's `finalize`, whose gate reads
+  `gc.build.final_report_path` there, and `repair-review`,
   whose `gc.build.repair_status` `finalize`, the publish pointer and the
   helper's preflight read there. Every other step that records on another
   bead names it, and `prepare-convoy`'s unnamed record is read by no gate or
@@ -1632,6 +1633,24 @@ closed and before any re-sling, so no other drain can claim the member
 between its read and its update, and `bd update` guards only status and
 assignee. Its review is kept at
 `/var/mnt/scratch/parking-recovery/review-context/review.md`.
+
+The revision from part 3's second run had a round of its own on 2026-11-10: a
+fresh Codex session (`gpt-6.1-sol`, medium reasoning, read only) walked every
+step of the five compiled formulas and the three check scripts and found the
+audit complete for the continuation's path, `prepare-convoy` rightly left
+uncopied, each of the three copies upstream's bytes with its one recorded
+substitution in upstream's words, the tests proving the bytes, the wording and
+that no unrecorded or shared asset path exists, the shadow winning in the
+scratch compiles, and the documents consistent; it answered "approve". Taken:
+the spec and this plan say the three prompts do not name the root as that
+record's destination, since each names it for another purpose; the
+integration README says the copies are the separate drain's, the same-session
+drain's `implement-item` keeping upstream's sentence. Declined: one general
+sentence in `repair-review` naming the root for every branch, since a copy
+carries one substitution and the approved branch is the one the continuation
+reaches; the report-mode and blocked branches either do not run here or close
+the step failed. Its review is kept at
+`/var/mnt/scratch/parking-recovery/root-records/review.md`.
 
 Each part's bead carries its brief from this plan with the Global
 Constraints, and the pack parts' beads the Decisions, as this plan gives

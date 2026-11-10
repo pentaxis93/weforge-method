@@ -79,6 +79,78 @@ pub fn run(
     }
 }
 
+/// [`run`], also forwarding both output streams to the supplied writers as bytes
+/// arrive. Each writer is flushed after every chunk, including partial lines.
+/// Capturing continues even if this process's output cannot be written.
+pub fn run_streaming(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+    allowed: &[i32],
+    stdout_sink: impl Write + Send,
+    stderr_sink: impl Write + Send,
+) -> Result<Output, CommandError> {
+    let name = program.to_string_lossy().into_owned();
+    let failed = |error: std::io::Error| CommandError {
+        program: name.clone(),
+        status: -1,
+        output: error.to_string(),
+    };
+    let mut child = Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(&failed)?;
+    let stdout = child.stdout.take().expect("piped standard output");
+    let stderr = child.stderr.take().expect("piped standard error");
+    let (status, stdout, stderr) = thread::scope(|scope| {
+        let stdout = scope.spawn(|| forward(stdout, stdout_sink));
+        let stderr = scope.spawn(|| forward(stderr, stderr_sink));
+        (
+            child.wait(),
+            stdout.join().expect("stdout reader panicked"),
+            stderr.join().expect("stderr reader panicked"),
+        )
+    });
+    let output = Output {
+        status: status.map_err(&failed)?.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&stdout.map_err(&failed)?).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr.map_err(&failed)?).into_owned(),
+    };
+    if output.status == 0 || allowed.contains(&output.status) {
+        Ok(output)
+    } else {
+        Err(CommandError {
+            program: name,
+            status: output.status,
+            output: format!("{}{}", output.stdout, output.stderr),
+        })
+    }
+}
+
+/// Drain a pipe while forwarding its bytes and retaining an exact copy.
+fn forward(mut pipe: impl Read, mut sink: impl Write) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 8192];
+    loop {
+        let size = match pipe.read(&mut chunk) {
+            Ok(0) => return Ok(bytes),
+            Ok(size) => size,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        bytes.extend_from_slice(&chunk[..size]);
+        let _ = sink.write_all(&chunk[..size]);
+        let _ = sink.flush();
+    }
+}
+
 /// How often a bounded program is asked whether it has finished.
 const POLL: Duration = Duration::from_millis(10);
 

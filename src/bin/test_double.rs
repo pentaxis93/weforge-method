@@ -117,6 +117,11 @@ fn answers(tool: &str, args: &[String]) {
         answer.get("stderr").and_then(Value::as_str).unwrap_or("")
     );
     let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    // Some children make progress before they stall, rather than before answering.
+    if let Some(secs) = answer.get("sleep_after_secs").and_then(Value::as_u64) {
+        std::thread::sleep(std::time::Duration::from_secs(secs));
+    }
     exit_with(answer.get("code").and_then(Value::as_i64).unwrap_or(0));
 }
 

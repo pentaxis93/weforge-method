@@ -123,7 +123,7 @@ fn flush() {
     let _ = std::io::stderr().flush();
 }
 
-/// How much of a finished child's output the bridge passes on when it succeeds.
+/// Which child output the bridge passes on and which the caller reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Streams {
     /// Both streams pass through.
@@ -148,10 +148,18 @@ fn exec(
     let mut child_env = env.clone();
     child_env.insert("BEADS_DIR".into(), root.join(".beads").into());
     let args: Vec<OsString> = command[1..].iter().map(OsString::from).collect();
-    let output = process::run(OsStr::new(&command[0]), &args, root, &child_env, allowed)?;
     if streams == Streams::Inherit {
-        print!("{}", output.stdout);
+        return process::run_streaming(
+            OsStr::new(&command[0]),
+            &args,
+            root,
+            &child_env,
+            allowed,
+            Redacted::new(std::io::stdout()),
+            Redacted::new(std::io::stderr()),
+        );
     }
+    let output = process::run(OsStr::new(&command[0]), &args, root, &child_env, allowed)?;
     if streams != Streams::Captured {
         eprint!("{}", output.stderr);
     }
@@ -185,7 +193,7 @@ fn scopes(env: &Env, city: &Path) -> Result<Vec<(String, PathBuf)>> {
             rig.get(key)
                 .ok_or_else(|| BridgeError::Failed(format!("rig has no {key:?}")))
         };
-        // A null `hq` is not the city's alias, as `not None` was for the Python.
+        // A null or false `hq` denotes a rig rather than the city's alias.
         let hq = match field("hq")? {
             Value::Null => false,
             Value::Bool(flag) => *flag,
@@ -455,7 +463,7 @@ fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) 
     if !remote.starts_with("git+file://") {
         return failed(format!("sync.remote '{remote}' is not a git+file:// hub"));
     }
-    let pushed = sql(env, root, PUSH, &any_status(), Streams::Captured)?;
+    let pushed = sql(env, root, PUSH, &any_status(), Streams::Inherit)?;
     if pushed.status != OK {
         return Err(CommandError {
             program: "bd".into(),
@@ -463,10 +471,6 @@ fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) 
             output: pushed.stderr,
         }
         .into());
-    }
-    if !pushed.stdout.is_empty() {
-        print!("{}", pushed.stdout);
-        flush();
     }
     let hub = remote.strip_prefix("git+").unwrap_or(&remote);
     let fetch = cmd(&[
@@ -926,6 +930,86 @@ pub fn fnv1a(text: &str) -> String {
 pub fn redact(text: &str) -> String {
     let userinfo = Regex::new(r#"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s'"?#]*@"#).expect("a regex");
     userinfo.replace_all(text, "${1}").into_owned()
+}
+
+#[derive(Clone, Copy)]
+enum UrlPrefix {
+    None,
+    Scheme,
+    Colon,
+    Slash,
+}
+
+/// Forward bytes without URL userinfo, even across read boundaries. Only a
+/// possible URL authority is held back; ordinary partial lines pass immediately.
+struct Redacted<W: Write> {
+    sink: W,
+    prefix: UrlPrefix,
+    authority: Option<Vec<u8>>,
+}
+
+impl<W: Write> Redacted<W> {
+    fn new(sink: W) -> Self {
+        Self {
+            sink,
+            prefix: UrlPrefix::None,
+            authority: None,
+        }
+    }
+}
+
+impl<W: Write> Write for Redacted<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let mut safe = Vec::new();
+        for &byte in bytes {
+            if let Some(authority) = &mut self.authority {
+                if byte == b'@' {
+                    authority.clear();
+                } else if byte.is_ascii_whitespace()
+                    || matches!(byte, b'/' | b'\'' | b'"' | b'?' | b'#')
+                {
+                    safe.append(authority);
+                    safe.push(byte);
+                    self.authority = None;
+                } else {
+                    authority.push(byte);
+                }
+                continue;
+            }
+            safe.push(byte);
+            self.prefix = match (self.prefix, byte) {
+                (UrlPrefix::Scheme, b':') => UrlPrefix::Colon,
+                (UrlPrefix::Colon, b'/') => UrlPrefix::Slash,
+                (UrlPrefix::Slash, b'/') => {
+                    self.authority = Some(Vec::new());
+                    UrlPrefix::None
+                }
+                (UrlPrefix::Scheme, byte)
+                    if byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-') =>
+                {
+                    UrlPrefix::Scheme
+                }
+                (_, byte) if byte.is_ascii_alphabetic() => UrlPrefix::Scheme,
+                _ => UrlPrefix::None,
+            };
+        }
+        self.sink.write_all(&safe)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.sink.flush()
+    }
+}
+
+impl<W: Write> Drop for Redacted<W> {
+    fn drop(&mut self) {
+        // EOF completes a URL with no following path or delimiter.
+        if let Some(authority) = &self.authority {
+            let _ = self.sink.write_all(authority);
+        }
+        let _ = self.sink.flush();
+    }
 }
 
 /// `text` with what changes from one run to the next taken out: the userinfo of

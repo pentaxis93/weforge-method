@@ -3,8 +3,10 @@ mod support;
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use support::Harness;
@@ -55,6 +57,118 @@ fn write_json(path: &Path, value: Value) {
 
 fn read_json(path: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(path).expect("read json")).expect("json")
+}
+
+#[test]
+fn a_syncs_output_survives_the_bridge_being_killed() {
+    let b = Bridge::new();
+    let city = b.city.display().to_string();
+    let remote = b.own_hub(&b.city);
+    let fixture = b.base.join("answers.json");
+    let stdout = b.base.join("stdout");
+    let stderr = b.base.join("stderr");
+    // No newline: forwarding must not wait for a complete line either.
+    let out_marker = "sync has started https://forge.example/x.git";
+    let err_marker = "sync warning before sleep";
+    // Longer than the runner's read buffer: userinfo spans multiple chunks.
+    let child_stdout = format!(
+        "sync has started https://user:{}@forge.example/x.git",
+        "secret".repeat(2000)
+    );
+    let push_key = serde_json::to_string(&("bd", ["sql", PUSH])).unwrap();
+    let mut answers = serde_json::Map::new();
+    for (tool, args, answer) in [
+        (
+            "gc",
+            vec!["--city", &city, "rig", "list", "--json"],
+            json!({"stdout": "{\"rigs\":[]}"}),
+        ),
+        ("bd", COMMIT.to_vec(), json!({})),
+        (
+            "bd",
+            vec!["config", "get", "sync.remote"],
+            json!({"stdout": remote}),
+        ),
+        (
+            "bd",
+            vec![
+                "sql",
+                "--json",
+                "SELECT url FROM dolt_remotes WHERE name = 'origin'",
+            ],
+            json!({"stdout": json!([{"url": remote}]).to_string()}),
+        ),
+        (
+            "bd",
+            vec!["sql", PUSH],
+            json!({"stdout": child_stdout, "stderr": err_marker, "sleep_after_secs": 60}),
+        ),
+    ] {
+        answers.insert(
+            serde_json::to_string(&(tool, args)).unwrap(),
+            json!([answer]),
+        );
+    }
+    write_json(&fixture, Value::Object(answers));
+
+    // Reap the bridge and kill its sleeping descendants even if the test panics.
+    struct Running(Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let group = i32::try_from(self.0.id()).expect("process group");
+            // SAFETY: the bridge was spawned in its own process group below.
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+            let _ = self.0.wait();
+        }
+    }
+    let mut env = b.env.clone();
+    env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+    let mut running = Running(
+        Command::new(env!("CARGO_BIN_EXE_weforge-bridge"))
+            .args(["--city", &city, "--hubs", &b.hubs.display().to_string()])
+            .current_dir(&b.base)
+            .env_clear()
+            .envs(env)
+            .process_group(0)
+            .stdout(fs::File::create(&stdout).unwrap())
+            .stderr(fs::File::create(&stderr).unwrap())
+            .spawn()
+            .expect("spawn the bridge"),
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        let out = fs::read_to_string(&stdout).unwrap();
+        let err = fs::read_to_string(&stderr).unwrap();
+        if out.contains(out_marker) && err.contains(err_marker) {
+            break;
+        }
+        if running.0.try_wait().unwrap().is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let still_running = running.0.try_wait().unwrap().is_none();
+    running
+        .0
+        .kill()
+        .expect("kill the bridge while its child sleeps");
+    running.0.wait().expect("reap the bridge");
+    drop(running);
+    assert!(
+        still_running,
+        "bridge exited before it could be interrupted"
+    );
+    assert_eq!(read_json(&fixture)[&push_key], json!([]), "sync started");
+    let out = fs::read_to_string(stdout).unwrap();
+    let err = fs::read_to_string(stderr).unwrap();
+    assert!(
+        !out.contains("secret"),
+        "streamed stdout exposed URL userinfo"
+    );
+    assert!(
+        out.contains(out_marker) && err.contains(err_marker),
+        "child output was lost when the bridge was killed: stdout={out:?}, stderr={err:?}"
+    );
 }
 
 impl Bridge {

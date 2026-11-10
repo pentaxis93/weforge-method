@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:e84a9241a47d6c31edb457f3d61bfbc37621b85d54dfecaf798e7cf7098ee0db
+      hash: sha256:2cfe6358e93a85f117eb4f2ba3d061b727c7b8199d712433abc32a4ad71cce08
       ids: [R1, R2, R3, R4, R5, R6]
   coverage:
     - id: R1
@@ -39,12 +39,12 @@ Four tasks in one chain: the record's appended form and the item lane's three co
 
 ## Current System
 
-`methodologies/superpowers/` holds `pack.toml`, `upstream.toml` (four formula copies, each one substitution), `README.md`, `formulas/` and `doctor/`, and no `assets/`; `tests/superpowers_pack.rs` allows only those entries and asserts no `assets/`. `tests/upstream.rs` reads each record's copies, strips a copy's `#` header, undoes its substitution and compares the SHA-256 by spawning `sha256sum`. Upstream's prompts live at `superpowers/assets/workflows/<formula>/<step>.md` in the pack cache, the expansions' with a literal `{target}.` in the file name; a file at the same relative path in this pack wins in every rig, as the plan's spike showed. Four of the ten end in an empty line.
+`methodologies/superpowers/` holds `pack.toml`, `upstream.toml` (four formula copies and two prompt copies, each one substitution), `README.md`, `formulas/`, `assets/` and `doctor/`; the prompt copies are the task review's `{target}.spec-compliance-review.md` and `{target}.code-quality-review.md`, which say the review context path is read from workflow root metadata. `tests/superpowers_pack.rs` allows only those entries and requires every file under `assets/` to be a recorded copy (`the_packs_prompts_are_recorded_copies`). `tests/upstream.rs` reads each record's copies, strips a formula copy's `#` header (a prompt copy has none), undoes its substitution and compares the SHA-256 by spawning `sha256sum`. Upstream's prompts live at `superpowers/assets/workflows/<formula>/<step>.md` in the pack cache, the expansions' with a literal `{target}.` in the file name; a file at the same relative path in this pack wins in every rig, as the plan's spike showed. Four of the ten end in an empty line.
 
 ## Proposed Implementation
 
 1. Task 4.1 (R1, R2, R3): the record's field and its tests; the paragraph; three copies; commit `Record copies that append one paragraph, and park the Superpowers item lane on a failure outside the code`.
-2. Task 4.2 (R4): four copies; commit `Park the Superpowers task review's lanes on a failure outside the code`.
+2. Task 4.2 (R4): two copies, and the paragraph appended to the two that exist; commit `Park the Superpowers task review's lanes on a failure outside the code`.
 3. Task 4.3 (R5): three copies; commit `Park the Superpowers convoy review's lanes on a failure outside the code`.
 4. Task 4.4 (R6): the README and delivery; commit `Describe the Superpowers integration's park and the two pieces that are upstream's to have`.
 

@@ -303,8 +303,10 @@ city could not show; the answers, with file and line, are in
   startup permits updates only on claimed". The rule it kept is Gas City's
   worker role, the fragment `gc-role-worker` (gascity-packs
   `gascity/template-fragments/gc-role-worker.template.md`), which every
-  gascity and Superpowers role's prompt includes: "Update or close exactly one
-  explicit claimed bead id". The city moved its six implementation roles to
+  gascity and Superpowers role's prompt includes: "Use no bead id except one
+  from immediately preceding claim" at the claim ("worker startup") and
+  "Update or close exactly one explicit claimed bead id" at the close. The
+  city moved its six implementation roles to
   Claude Sonnet (city `f86a39a`), and part 3's fourth run builds on Claude. A
   pack can replace the fragment: Gas City loads each layer's
   `template-fragments/` in the sorted order of the bindings, then the city's
@@ -316,12 +318,15 @@ city could not show; the answers, with file and line, are in
   the fragment by that sentence alone and left the six other prompts (the
   Mayor's, the hand's, the dog's, the pool worker's) byte for byte; a fragment
   of that name in the WeForge pack lost to it and won over gascity's, and one
-  in the city's own `template-fragments/` won over all. Gascity's stable
+  in the city's own `template-fragments/` won over every pack's (a prompt's
+  sibling and per-agent fragments load later still). Gascity's stable
   override interface names asset and formula shadowing, not fragments.
   **Settled:** the integration pack copies the fragment, its one substitution
-  keeping the rule for the claimed bead and adding "update another bead only
-  where the claimed bead's description or result contract names it, such as
-  the workflow root or the source anchor", recorded as a substitution with
+  keeping both rules and adding after the second "One exception, to this and
+  to using no bead id but the claim's: where the claimed bead's description or
+  result contract tells you to update another bead, such as the workflow root
+  or the source anchor, update that bead by the id the contract gives or tells
+  you how to find, and never close it.", recorded as a substitution with
   upstream's digest; the copy reaches every role that includes the fragment,
   the reviewers among them, which their contracts leave unchanged.
 

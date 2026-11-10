@@ -27,7 +27,8 @@ assets win over Superpowers' and gascity's where they share a path. A binding th
 before `superpowers` would lose to it. Template fragments follow the same order: a
 prompt loads every layer's `template-fragments/` in turn, and a later definition of a
 name replaces an earlier one, so this pack's fragment replaces gascity's of the same
-name; a city's own `template-fragments/` loads after every pack and would win over it.
+name; a city's own `template-fragments/`, and a prompt's sibling `shared/` and
+per-agent `template-fragments/`, load after every pack and would win over it.
 The pack imports nothing, and it never ships a relative asset path that the WeForge
 pack ships.
 
@@ -68,18 +69,21 @@ pack ships.
   change.
 - **The worker-role shadow.** Gas City's worker role, the fragment
   `gc-role-worker` that every gascity and Superpowers role's prompt includes,
-  says "Update or close exactly one explicit claimed bead id", while steps on
-  the continuation's path must record on the workflow root or the source
-  anchor, as their prompts say: the three above, and the WeForge pack's stacked
+  says "Use no bead id except one from immediately preceding claim" and "Update
+  or close exactly one explicit claimed bead id", while steps on the
+  continuation's path must record on the workflow root or the source anchor, as
+  their prompts say: the three above, and the WeForge pack's stacked
   `prepare-worktree`, which records the source anchor's worktree. A Codex worker
   keeps to the role and refuses the step's record, even where its prompt names
-  the bead. The pack copies the fragment, `template-fragments/gc-role-worker.template.md`,
-  with the rule kept for the claimed bead and a clause added that lets a step
-  update another bead only where the claimed bead's description or result
-  contract names it, such as the workflow root or the source anchor, as the only
+  the bead. The pack copies the fragment,
+  `template-fragments/gc-role-worker.template.md`, with both rules kept and one
+  exception added after the second, naming both: where the claimed bead's
+  description or result contract tells the worker to update another bead, such
+  as the workflow root or the source anchor, it updates that bead by the id the
+  contract gives or tells it how to find, and never closes it. That is the only
   change. It reaches every role that includes the fragment, the reviewers among
-  them, and no other prompt. Gascity's stable override interface names asset
-  and formula shadowing, not fragments, so this copy relies on Gas City's loader
+  them, and no other prompt. Gascity's stable override interface names asset and
+  formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.
 - **A doctor check,** `weforge-superpowers:formulas-win`. In every rig it reads
   the compiled formulas and reports one whose check paths are not the shadow's,
@@ -92,7 +96,7 @@ Each piece is written as the contribution it is staged to be, and
 The continuation is the Superpowers pack's to have, and the check-path fix is a
 change of one string per formula. The context-path wording, four words in each
 of two prompts, the root-record wording of three more and the worker role's
-clause are upstream's to have as well; on the operator's word they are not yet
+exception are upstream's to have as well; on the operator's word they are not yet
 staged, so `docs/upstream/` holds no document for them. Upstream's prompts describe many
 gated artifacts in the root-record shadow's unnamed form; the pack copies only
 the three the continuation runs with its separate drain, and the same-session

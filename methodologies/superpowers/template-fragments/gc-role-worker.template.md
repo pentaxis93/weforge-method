@@ -57,7 +57,7 @@ Review findings, missing tests, or follow-up usually are output, not execution
 failure. If contract requests `gc.outcome=pass` plus verdict, use pass even for
 `iterate`, `changes_required`, or similar verdict.
 
-Update or close exactly one explicit claimed bead id; update another bead only where the claimed bead's description or result contract names it, such as the workflow root or the source anchor. Quote every metadata
+Update or close exactly one explicit claimed bead id. One exception, to this and to using no bead id but the claim's: where the claimed bead's description or result contract tells you to update another bead, such as the workflow root or the source anchor, update that bead by the id the contract gives or tells you how to find, and never close it. Quote every metadata
 assignment and close reason. No freeform positional words; `gc bd` treats them
 as more issue ids and may fuzzy-match unrelated beads.
 

@@ -411,11 +411,19 @@ fn the_worker_role_lets_a_step_write_the_beads_its_contract_names() {
         text.starts_with("{{ define \"gc-role-worker\" -}}\n"),
         "{text}"
     );
+    // The two rules stand, and one exception answers both.
+    for rule in [
+        "Use no bead id except one from immediately preceding claim.",
+        "Update or close exactly one explicit claimed bead id.",
+    ] {
+        assert!(text.contains(rule), "{ROLE} lacks upstream's rule {rule}");
+    }
     assert!(
         text.contains(
-            "Update or close exactly one explicit claimed bead id; update another bead only where \
-             the claimed bead's description or result contract names it, such as the workflow \
-             root or the source anchor."
+            "One exception, to this and to using no bead id but the claim's: where the claimed \
+             bead's description or result contract tells you to update another bead, such as the \
+             workflow root or the source anchor, update that bead by the id the contract gives or \
+             tells you how to find, and never close it."
         ),
         "{ROLE} does not admit the beads a step's contract names"
     );

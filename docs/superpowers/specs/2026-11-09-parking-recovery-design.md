@@ -217,12 +217,14 @@ three prompts names the root as that record's destination and Gas City's
 worker role lets a worker update only the bead it claimed; the integration pack's copies name the root in
 upstream's words for such a record. So too for the rule part 3's third run
 found Codex keeping where a prompt does name the bead: Gas City's worker
-role, the fragment every gascity and Superpowers role includes, says "Update
-or close exactly one explicit claimed bead id", and the run operator refused
+role, the fragment every gascity and Superpowers role includes, says "Use
+no bead id except one from immediately preceding claim" and "Update or close
+exactly one explicit claimed bead id", and the run operator refused
 the WeForge pack's stacked `prepare-worktree`, which records on the workflow
 root and the source anchor; the integration pack's copy of the fragment keeps
-the rule for the claimed bead and lets a step update another bead only where
-the claimed bead's description or result contract names it. A pack's
+both rules and adds one exception to them: a bead that the claimed bead's
+description or result contract tells the worker to update is updated, by the
+id the contract gives or tells it how to find, and never closed. A pack's
 fragment replaces gascity's of the same name because Gas City loads the
 layers' fragments in binding order and a later definition wins, not by the
 gascity pack's stable override interface, which names assets and formulas

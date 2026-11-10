@@ -41,6 +41,15 @@ ships a relative asset path that the WeForge pack ships.
   `superpowers-development`, `superpowers-development-item`,
   `superpowers-code-review` and `superpowers-task-review`, with that path as
   the only change.
+- **The context-path shadow.** Superpowers' task review stores its review
+  context path on the workflow root, as `gc.superpowers.task_review_context_path`,
+  and its spec-compliance and code-quality lanes are told only to read that
+  key, where upstream's other prompts say "from workflow root metadata". A
+  reviewer that looks on its own step finds nothing and iterates until the
+  review loop is spent. The pack copies the two prompts,
+  `superpowers-task-review/{target}.spec-compliance-review.md` and
+  `{target}.code-quality-review.md` under `assets/workflows/`, each with those
+  words added after the key as the only change.
 - **A doctor check,** `weforge-superpowers:formulas-win`. In every rig it reads
   the compiled formulas and reports one whose check paths are not the shadow's,
   or from which `superpowers-build-from-convoy` does not resolve.
@@ -50,16 +59,20 @@ ships a relative asset path that the WeForge pack ships.
 Each piece is written as the contribution it is staged to be, and
 [`docs/upstream/`](../../docs/upstream/README.md) holds the document for each.
 The continuation is the Superpowers pack's to have, and the check-path fix is a
-change of one string per formula. When a pin bump takes upstream's fix, this
-pack's copy of that piece retires.
+change of one string per formula. The context-path wording, four words in each
+of two prompts, is upstream's to have as well; on the operator's word it is not
+yet staged, so `docs/upstream/` holds no document for it. When a pin bump takes upstream's fix, this pack's copy of that
+piece retires.
 
 ## Keeping the copies in step
 
 `upstream.toml` names the gascity-packs repository and the commit the copies are
 taken from, and lists each copy with its upstream path and the SHA-256 of
-upstream's file at that commit. Each copy's header names the same commit. The
-tests undo the copy's one substitution and require the digest to equal the
-record's, so that a copy holds no difference nobody chose. The WeForge pack
+upstream's file at that commit. Each formula copy's header names the same
+commit; a prompt copy carries no header, since a Markdown prompt's `#` line is
+a heading, and every file under `assets/` must be in the record. The tests undo
+the copy's one substitution and require the digest to equal the record's, so
+that a copy holds no difference nobody chose. The WeForge pack
 keeps a record of its own, and a test requires both records to name one commit.
 
 A pin bump of the gascity packs rewrites both records at once. The

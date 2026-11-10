@@ -1,6 +1,8 @@
 //! The gascity-packs files this repository copies are pinned by digest: each
 //! copy differs from its upstream file by the one substitution its record
-//! names, and undoing it gives bytes whose SHA-256 the record holds.
+//! names, and undoing it gives bytes whose SHA-256 the record holds. A formula
+//! copy opens with a header naming the commit; a prompt copy has none, since a
+//! Markdown prompt's `#` line is a heading.
 
 use std::fs;
 use std::io::Write;
@@ -61,6 +63,11 @@ fn split_header(text: &str) -> (String, &str) {
     (header.join("\n"), body)
 }
 
+/// Whether a copy is a prompt, which carries no header.
+fn is_prompt(path: &str) -> bool {
+    path.ends_with(".md")
+}
+
 /// Checks one copy against its entry; the copy is read from `dir`.
 fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
     let path = string(copy, "path");
@@ -68,13 +75,18 @@ fn check_copy(dir: &Path, commit: &str, copy: &Table) -> Result<(), String> {
     let upstream_text = string(copy, "upstream_text");
     let copy_text = string(copy, "copy_text");
     let text = fs::read_to_string(dir.join(path)).map_err(|_| format!("{path} is missing"))?;
-    let (header, body) = split_header(&text);
-    if !header.contains(commit) {
-        return Err(format!("{path}: the header does not name {commit}"));
-    }
-    if !header.contains(upstream_path) {
-        return Err(format!("{path}: the header does not name {upstream_path}"));
-    }
+    let body = if is_prompt(path) {
+        text.as_str()
+    } else {
+        let (header, body) = split_header(&text);
+        if !header.contains(commit) {
+            return Err(format!("{path}: the header does not name {commit}"));
+        }
+        if !header.contains(upstream_path) {
+            return Err(format!("{path}: the header does not name {upstream_path}"));
+        }
+        body
+    };
     if !body.contains(copy_text) {
         return Err(format!("{path}: the body never says {copy_text}"));
     }
@@ -204,6 +216,27 @@ fn a_copy_with_one_byte_changed_is_refused() {
     let target = dir.path().join(string(copy, "path"));
     fs::create_dir_all(target.parent().unwrap()).unwrap();
     fs::write(&target, format!("{header}\n\n{changed}")).unwrap();
+    let error = check_copy(dir.path(), commit, copy).expect_err("the digest check accepted it");
+    assert!(error.contains("not the record's digest"), "{error}");
+}
+
+#[test]
+fn a_prompt_copy_with_one_byte_changed_is_refused() {
+    let (path, data) = records().into_iter().nth(1).unwrap();
+    let commit = string(data["upstream"].as_table().unwrap(), "commit");
+    let copy = copies(&data)
+        .into_iter()
+        .find(|c| is_prompt(string(c, "path")))
+        .expect("the integration pack records a prompt copy");
+    let original = fs::read_to_string(path.parent().unwrap().join(string(copy, "path"))).unwrap();
+    // A prompt has no header: its first line is upstream's.
+    assert!(!original.starts_with('#'), "{original}");
+    let changed = original.replacen("subagents", "subagent", 1);
+    assert_ne!(changed, original);
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join(string(copy, "path"));
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, changed).unwrap();
     let error = check_copy(dir.path(), commit, copy).expect_err("the digest check accepted it");
     assert!(error.contains("not the record's digest"), "{error}");
 }

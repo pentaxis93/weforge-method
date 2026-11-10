@@ -213,7 +213,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 | Package | Contents |
 |---|---|
 | [WeForge skills](skills/README.md) | `weforge-method.ship`, `weforge-method.reshape`, `weforge-method.radicle`, `weforge-method.documentation` |
-| [Superpowers integration](methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream |
+| [Superpowers integration](methodologies/superpowers/README.md) | The pack `weforge-superpowers`: the continuation formula `superpowers-build-from-convoy` and the check-path shadow, each staged as a contribution to upstream, and the task review's context-path shadow |
 
 ## Install
 

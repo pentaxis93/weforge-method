@@ -1,6 +1,6 @@
 //! The Superpowers integration is a Gas City pack beside the WeForge pack. It
-//! carries the shadow of the Superpowers formulas' check paths, and none of
-//! the unloaded material it replaced.
+//! carries the shadow of the Superpowers formulas' check paths and of the task
+//! review's context path, and none of the unloaded material it replaced.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -66,6 +66,7 @@ fn the_pack_holds_only_what_a_pack_of_this_kind_needs() {
         "upstream.toml",
         "README.md",
         "formulas",
+        "assets",
         "doctor",
     ];
     for entry in fs::read_dir(pack_dir()).unwrap() {
@@ -302,7 +303,57 @@ fn the_continuation_inherits_the_steps_the_pack_does_not_change() {
     }
 }
 
+/// Every file under `dir`, relative to the pack.
+fn files_under(dir: &Path, found: &mut Vec<String>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files_under(&path, found);
+        } else {
+            let relative = path.strip_prefix(pack_dir()).unwrap();
+            found.push(relative.to_string_lossy().into_owned());
+        }
+    }
+}
+
+fn recorded_paths() -> Vec<String> {
+    read_toml(&pack_dir().join("upstream.toml"))["copies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["path"].as_str().unwrap().to_string())
+        .collect()
+}
+
 #[test]
-fn the_pack_ships_no_prompt_of_its_own() {
-    assert!(!pack_dir().join("assets").exists());
+fn the_packs_prompts_are_recorded_copies() {
+    let mut prompts = Vec::new();
+    files_under(&pack_dir().join("assets"), &mut prompts);
+    assert!(!prompts.is_empty());
+    let recorded = recorded_paths();
+    for prompt in prompts {
+        assert!(
+            recorded.contains(&prompt),
+            "{prompt} is not a recorded copy"
+        );
+        // The convoy review's prepare-review is the WeForge pack's shadow.
+        assert!(
+            !prompt.starts_with("assets/workflows/build-from-convoy-base/"),
+            "{prompt} is the WeForge pack's path"
+        );
+    }
+}
+
+#[test]
+fn the_task_reviews_lanes_read_the_context_path_from_the_workflow_root() {
+    let recorded = recorded_paths();
+    for lane in ["spec-compliance-review", "code-quality-review"] {
+        let path = format!("assets/workflows/superpowers-task-review/{{target}}.{lane}.md");
+        assert!(recorded.contains(&path), "{path} is not recorded");
+        let text = fs::read_to_string(pack_dir().join(&path)).unwrap();
+        assert!(
+            text.contains("`gc.superpowers.task_review_context_path` from workflow root metadata"),
+            "{path} does not say where the context path is"
+        );
+    }
 }

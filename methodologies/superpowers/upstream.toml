@@ -1,7 +1,8 @@
 # The gascity-packs files this pack copies. Each copy differs from its
 # upstream file by the one substitution named here; the tests undo it and
-# compare the digest. A pin bump rewrites both packs' records at once
-# (docs/delivery.md).
+# compare the digest. A formula copy's header names the commit; a prompt copy
+# carries none, since a Markdown prompt's # line is a heading. A pin bump
+# rewrites both packs' records at once (docs/delivery.md).
 [upstream]
 name = "gascity-packs"
 source = "https://github.com/gastownhall/gascity-packs"
@@ -34,3 +35,17 @@ upstream_path = "superpowers/formulas/superpowers-task-review.formula.toml"
 sha256 = "0600103b9e1722247abd300f45b1350a5c436bfbac354130d02e105111780ed4"
 upstream_text = ".gc/scripts/checks/"
 copy_text = "../assets/scripts/checks/"
+
+[[copies]]
+path = "assets/workflows/superpowers-task-review/{target}.spec-compliance-review.md"
+upstream_path = "superpowers/assets/workflows/superpowers-task-review/{target}.spec-compliance-review.md"
+sha256 = "df2937a5add637a8dfdcf6042ad31fcc8f8e0448937d241abc1927e783bd46e0"
+upstream_text = "Read `gc.superpowers.task_review_context_path`."
+copy_text = "Read `gc.superpowers.task_review_context_path` from workflow root metadata."
+
+[[copies]]
+path = "assets/workflows/superpowers-task-review/{target}.code-quality-review.md"
+upstream_path = "superpowers/assets/workflows/superpowers-task-review/{target}.code-quality-review.md"
+sha256 = "0a2ed11f84cb77916775da23b9b5ac7f9e3e1cb8616e24388124bbff90ffd824"
+upstream_text = "read `gc.superpowers.task_review_context_path` and"
+copy_text = "read `gc.superpowers.task_review_context_path` from workflow root metadata and"

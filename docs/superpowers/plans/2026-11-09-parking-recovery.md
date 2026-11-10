@@ -6,7 +6,7 @@ weforge-method, the WeForge pack. The fifth change of the city upgrade
 (`gascity-adoption`), planned from the approved spec
 `docs/superpowers/specs/2026-11-09-parking-recovery-design.md` in this
 repository, as revised on 2026-11-09 from the plan's spike and on 2026-11-10
-from part 3's first run, and the arc's
+from part 3's first and second runs, and the arc's
 record in the weforge repository,
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`.
 
@@ -248,28 +248,52 @@ city could not show; the answers, with file and line, are in
   build would be refused. The artifact validator accepts a trace entry whose
   path and hash are `git:<sha>` (a hash with a scheme). **Settled:**
   Decisions, "The pins".
-- **Part 3's first run** (slung 2026-11-09 at 22:32Z, the first chained build
-  on the patched gc) found two faults the spike could not. Its first task
-  passed its TDD lane; then its task review failed six times and was spent,
-  because Superpowers' setup lane stores the review context path on the
-  item's workflow root, as its prompt says, while the spec-compliance and
-  code-quality prompts say only to read `gc.superpowers.task_review_context_path`,
-  and the Codex reviewer read its own step, found nothing and iterated (in the
-  integration's drill the same lanes ran on Claude, which read the root). The
-  Mayor stopped the build whole at 23:43Z with `gc convoy delete --force` on
-  the build root and each item root, before the chain and the convoy review
-  ran on the failure; that left every task reserved to the closed drain
-  (`gc.exclusive_drain_reservation`), which gc's drain refuses on a re-sling
-  (`dispatch/drain.go`, `reserveDrainMember`; only the drain's own terminal
-  handlers run `releaseDrainReservations`), and the Mayor cleared the
-  reservations by hand.
-  **Settled:** the integration pack copies the two prompts with "from workflow
-  root metadata" after the key, the phrase upstream's other prompts use,
-  recorded as substitutions (so Task 4.2 appends the paragraph to those
-  copies); `weforge-stop` releases the reservations naming the drain it
-  closed (Task 3.3); and the Mayor re-slings part 3 over the same convoy on
-  the pin moved to the merged fix, which changes nothing else the city
-  compiles since the city's pin `efe6a42`.
+- **Part 3's first two runs** found faults the spike could not. The first
+  (slung 2026-11-09 at 22:32Z, the first chained build on the patched gc):
+  its first task passed its TDD lane; then its task review failed six times
+  and was spent, because Superpowers' setup lane stores the review context
+  path on the item's workflow root, as its prompt says, while the
+  spec-compliance and code-quality prompts say only to read
+  `gc.superpowers.task_review_context_path`, and the Codex reviewer read its
+  own step, found nothing and iterated (in the integration's drill the same
+  lanes ran on Claude, which read the root). The Mayor stopped the build whole
+  at 23:43Z with `gc convoy delete --force` on the build root and each item
+  root, before the chain and the convoy review ran on the failure; that left
+  every task reserved to the closed drain (`gc.exclusive_drain_reservation`),
+  which gc's drain refuses on a re-sling (`dispatch/drain.go`,
+  `reserveDrainMember`; only the drain's own terminal handlers run
+  `releaseDrainReservations`), and the Mayor cleared the reservations by hand.
+  The second (slung 2026-11-10 at 00:42Z on the pin moved to the context-path
+  fix): task 1's spec review approved, but its `implement` step failed its
+  artifact gate three times and spent its repairs. The gate,
+  `build-artifact-valid.sh`, reads the summary path from the item's workflow
+  root (`gc.build.artifact_path_keys`); the prompt says only that the gate
+  "validates the summary recorded at `gc.implementation.summary_path`"; and
+  Gas City's worker role tells every worker to update or close only the bead
+  it claimed. The Codex implementer recorded the path on its claimed step and
+  refused to write the root; in the first run the same step wrote the root and
+  passed, and the task review's setup prompt, which says "store its path on
+  the workflow root", wrote the root under the same role both times. The
+  Mayor stopped the build whole at 01:17Z and cleared the reservations by hand
+  again. An audit of every prompt and check on the continuation's path, as
+  the city compiled it, found two more prompts whose record a gate or a later
+  step reads from the root and that do not name it: the base's `finalize`,
+  whose gate reads `gc.build.final_report_path` there, and `repair-review`,
+  whose `gc.build.repair_status` `finalize`, the publish pointer and the
+  helper's preflight read there. Every other step that records on another
+  bead names it, and `prepare-convoy`'s unnamed record is read by no gate or
+  step, since the sling stamps the root's `gc.input_convoy_id` itself.
+  **Settled:** the integration pack copies the two task-review prompts with
+  "from workflow root metadata" after the key, the phrase upstream's other
+  prompts use, recorded as substitutions (so Task 4.2 appends the paragraph to
+  those copies); it copies the three root-record prompts, `implement` and
+  `finalize` with "you record on the workflow root at" for "recorded at" in
+  their gate's sentence and `repair-review` with "on the workflow root" after
+  its `not_needed` record, upstream's words for such a record, each recorded
+  as a substitution; `weforge-stop` releases the reservations naming the drain
+  it closed (Task 3.3); and the Mayor re-slings part 3 over the same convoy on
+  the pin moved to the merged root-record fix, which changes nothing the city
+  compiles since its pin `efe6a42` but the five copies.
 
 ## Decisions this plan makes
 
@@ -300,8 +324,9 @@ brief can carry them.
   review's three, 4.4 the integration README and the delivery pointer.
   Artifact root `docs/superpowers/builds/parking-recovery-integration/`.
 - **The pins and the order.** Part 3 was first slung on the city's pin
-  `efe6a42` and is re-slung on the pin moved to the merged context-path fix
-  (What the spike settled), whose `propose` is the same. Its build inputs ask
+  `efe6a42`, re-slung on the pin moved to the merged context-path fix, and is
+  re-slung again on the pin moved to the merged root-record fix (What the
+  spike settled), whose `propose` is the same. Its build inputs ask
   its finalize, as an approved instruction, to trace each convoy item's head
   as a `git:<sha>` entry, which is what that `propose` reads; nothing else in
   the pack or the city changes for it. Part 3
@@ -461,15 +486,16 @@ default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
 dispatched path: one convoy over Tasks 3.1 to 3.5 in that order,
 `superpowers-build-from-convoy`, `nix flake check` at publish's preflight,
 publish merging through the forge as Babbie, the Mayor slinging and touching
-nothing until the merge. `artifact_root=docs/superpowers/builds/parking-recovery/`.
-First slung after part 2's deploy, on the pin `efe6a42`, and re-slung over
-the same convoy on the pin moved to the merged context-path fix (What the
-spike settled); it is the first chained build on a gc with #7497, the fix's
-proof. Findings it takes: propose's
-trace form (3.1), a parked merge's way back (3.1), the convoy review on a
-failed drain (3.2), the reservations a forced delete leaves (3.3), the
-bridge's reclaim (3.4), the task blocked on two independent tasks (3.4,
-3.5), the session never started (3.4).
+nothing until the merge.
+`artifact_root=docs/superpowers/builds/parking-recovery/`. First slung after
+part 2's deploy, on the pin `efe6a42`, and re-slung over the same convoy on
+the pin moved to the merged context-path fix and again on the pin moved to the
+merged root-record fix (What the spike settled); it is the first chained build
+on a gc with #7497, the fix's proof. Findings it takes: propose's trace form
+(3.1), a parked merge's way back (3.1), the convoy review on a failed drain
+(3.2), the reservations a forced delete leaves (3.3), the bridge's reclaim
+(3.4), the task blocked on two independent tasks (3.4, 3.5), the session never
+started (3.4).
 
 #### Task 3.1: the publish helper takes the worktree record, and parks and resumes
 
@@ -887,7 +913,11 @@ Slung after Task 6.1, so that it runs the new helper and hold, with
 integration pack, each with one substitution that says the review context
 path is read from workflow root metadata (What the spike settled), and every
 file under its `assets/` must be a recorded copy; part 4 appends the
-paragraph to those two copies, and their entries carry both.
+paragraph to those two copies, and their entries carry both. Three more,
+Superpowers' `superpowers-development/implement.md` and the base's
+`build-from-review-base/finalize.md` and `repair-review.md`, are copies with
+one substitution that names the workflow root (What the spike settled); they
+are not among the ten, and part 4 leaves them as they are.
 
 **The parking paragraph,** written once in Task 4.1 and appended byte for
 byte to every copy. Its duties, in this order, the wording being the
@@ -940,7 +970,7 @@ the Decisions, "The appended record"). A `[[copies]]` entry carries the
 substitution's `upstream_text` and `copy_text`, as today, or `appended_text`,
 or both, as the task review's two reviewers' copies will (Task 4.2); it
 carries `upstream_text` and `copy_text` together or neither, and at least one
-form. A prompt copy has no header, as the integration pack's two copies
+form. A prompt copy has no header, as the integration pack's five copies
 already have none: its bytes are upstream's file, with the substitution made
 when the entry has one, followed by `appended_text`, which begins with the
 empty line that separates it from upstream's last line. Copy the three item
@@ -1031,7 +1061,8 @@ it from the `appended_text` of an appended entry in
 pack cache (`superpowers/assets/workflows/superpowers-code-review/` there),
 append it byte for byte, and add an entry per copy with `path`,
 `upstream_path`, `sha256` from the table below and the same `appended_text`, and a test `the_convoy_reviews_lanes_park`. With these the record
-holds the ten copies the spec names, and a test
+holds the ten copies the spec names, beside the three that name the workflow
+root, and a test
 `the_ten_command_running_prompts_are_copied` lists them.
 
 Verify: `cargo test --test upstream --test superpowers_pack`, clippy, fmt,
@@ -1058,17 +1089,17 @@ paragraph appended to the ten prompts that run commands, and what a park is
 (the step held in bd's `blocked` status, one mail, resumed by the Mayor in
 place, [ADR 0023](../../docs/adr/0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md));
 how a chain stops at a failed item: the WeForge pack's stacked
-`prepare-worktree` fails its dependant closed, and the dependant's later
-steps fail on the missing worktree before it closes, at the cost of a short
-hop per step, which upstream `main`'s predecessor-failed drain retires at the
-pin bump; and, under "Staged for upstream" beside the context-path wording it
-already names, the two pieces that are upstream's to have and that this
-change prepares no contribution for, on the operator's word: the parking
+`prepare-worktree` fails its dependant closed, and the dependant's later steps
+fail on the missing worktree before it closes, at the cost of a short hop per
+step, which upstream `main`'s predecessor-failed drain retires at the pin
+bump; and, under "Staged for upstream" beside the context-path and root-record
+wordings it already names, the two pieces that are upstream's to have and that
+this change prepares no contribution for, on the operator's word: the parking
 paragraph, and the convoy review's hold on a failed drain (the WeForge pack's
-`prepare-review`), each retired by the pin bump that takes upstream's
-answer. "Keeping the copies in step" says a copy substitutes one string,
-appends one paragraph, or both, as its record says. `docs/delivery.md`'s pin
-paragraph says the same of the records.
+`prepare-review`), each retired by the pin bump that takes upstream's answer.
+"Keeping the copies in step" says a copy substitutes one string, appends one
+paragraph, or both, as its record says. `docs/delivery.md`'s pin paragraph
+says the same of the records.
 
 Verify: `cargo test --test links`; then `nix flake check`, detached, its log
 under `/var/mnt/scratch/parking-recovery/`, ending in success.
@@ -1430,7 +1461,7 @@ are copied under `/var/mnt/scratch/archive/parking-recovery/drill/`.
 
 | Part | On the rig's `main` before the sling | `artifact_root` the Mayor passes |
 | --- | --- | --- |
-| 3, weforge-method | this plan's branch merged: the spec, this plan, `docs/superpowers/builds/parking-recovery/{requirements,implementation-plan,tasks}.md`, status `approved`; part 2 deployed; for the re-sling, the context-path fix merged and the pin moved to it, and the first run stopped whole with its reservations released | `docs/superpowers/builds/parking-recovery/` |
+| 3, weforge-method | this plan's branch merged: the spec, this plan, `docs/superpowers/builds/parking-recovery/{requirements,implementation-plan,tasks}.md`, status `approved`; part 2 deployed; for the next re-sling, the root-record fix merged and the pin moved to it, and the second run stopped whole with its reservations released | `docs/superpowers/builds/parking-recovery/` |
 | 4, weforge-method | the same merge, with `docs/superpowers/builds/parking-recovery-integration/{requirements,implementation-plan,tasks}.md`; part 3 merged, Task 5.2 deployed and Task 6.1 merged | `docs/superpowers/builds/parking-recovery-integration/` |
 | 7, the drill, weforge-method | the same merge, with `docs/superpowers/builds/parking-recovery-drill/{requirements,implementation-plan,tasks}.md`; Task 6.2 merged; Task 7.1 done | `docs/superpowers/builds/parking-recovery-drill/` |
 
@@ -1457,7 +1488,7 @@ Mayor's to create there.
 | M | nothing; the Mayor runs it first |
 | 1 | running |
 | 2 | part 1 merged; this branch pushed |
-| 3 | this plan merged; part 2 deployed; the re-sling, the context-path fix merged and the pin moved to it |
+| 3 | this plan merged; part 2 deployed; the next re-sling, the root-record fix merged and the pin moved to it |
 | 5 | part 3 merged; 5.2 on 5.1 |
 | 6.1 | Task 5.2 deployed |
 | 4 | Task 6.1 merged |
@@ -1471,7 +1502,7 @@ Mayor's to create there.
 | `gc version` on Babbie names the patched build, and a chained dispatched build (part 3) merged with no hand between the sling and the merge | Part 2's Step 6; part 3's merge and its build root's record (sling time, no hand) |
 | every pack part merged, the pin at the merged commit, `gc lint .`, `gc doctor` and both `formulas-win` passing | parts 3 and 4's merges; Task 6.2's checks before and after |
 | the drill ran: the park, the proposal on the phone, the cause removed, the item resumed in place (or the recorded fallback), the build merged through publish with no other hand; its measurement in the evidence against the target beside the re-measured base | Tasks 7.5 to 7.8; evidence section 5 (Task 7.9), with Task M's figures |
-| the nine findings closed on their merges | below |
+| the ten findings closed on their merges | below |
 | ADR 0023 in the series, the arc record's two sentences on weforge's `main` | Task 3.5 in part 3's merge; Task 6.2's merge |
 | a drill that needed a hand beyond the cut's lift is a finding, and the change stays open until a run passes | Task 7.5's fallback rule; the epic stays open on any other hand |
 
@@ -1487,6 +1518,7 @@ The findings and the merges that close them:
 | do-work (pack): a task blocked on two independent tasks can never start | part 3's merge (Tasks 3.4, 3.5: the rule in the fragment and README) |
 | Gas City's session reconciler never started a session created after the supervisor's restart | part 3's merge (Task 3.4: the fragment's sentence); not filed upstream |
 | superpowers-task-review: the spec and quality lanes are told to read `gc.superpowers.task_review_context_path` without being told it is on the workflow root | the context-path fix's merge, before part 3's re-sling |
+| superpowers-development: the implement step's gate reads the summary path from the workflow root, but its prompt does not say to write the root | the root-record fix's merge, before part 3's next re-sling |
 | `gc convoy delete --force` leaves each convoy member reserved to the closed drain | part 3's merge (Task 3.3) |
 
 ## Left to the builder

@@ -328,6 +328,11 @@ impl Radicle {
             Some(timeline) => timeline,
             None => return failed("'timeline' is not a list"),
         };
+        for (position, entry) in timeline.iter().enumerate() {
+            if !entry.is_string() {
+                return failed(format!("'timeline' entry {position} is not a string"));
+            }
+        }
         let author = field(&patch, "author")?;
         let mut latest = None;
         for entry in timeline.iter().rev() {

@@ -797,6 +797,73 @@ fn state_uses_author_timeline_not_map_order_or_timestamps() {
 }
 
 #[test]
+fn state_rejects_non_string_timeline_entries_at_their_original_positions() {
+    for entry in [json!(3), json!({"revision": REVISION})] {
+        for position in [0, 1, 3] {
+            let mut f = Forge::new();
+            let mut obj = patch_object();
+            obj["timeline"]
+                .as_array_mut()
+                .unwrap()
+                .insert(position, entry.clone());
+            f.object_answer(Some(obj));
+            let (result, payload) = run_args(&mut f, &["state", PATCH]);
+            assert_eq!(result.status, 1, "entry {entry} at {position}: {payload}");
+            assert_eq!(
+                payload["error"],
+                format!("'timeline' entry {position} is not a string")
+            );
+        }
+    }
+}
+
+#[test]
+fn state_reports_no_author_revision_for_unknown_timeline_strings() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    obj["timeline"] = json!(["a".repeat(40), "b".repeat(40)]);
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 1);
+    assert_eq!(payload["error"], "patch has no revision by its author");
+}
+
+#[test]
+fn json_output_escapes_del() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    obj["state"]["status"] = json!("bad\u{7f}status");
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 1);
+    assert_eq!(payload["error"], "unknown patch status: bad\u{7f}status");
+    assert_eq!(
+        result.stdout,
+        "{\"error\": \"unknown patch status: bad\\u007fstatus\"}\n"
+    );
+}
+
+#[test]
+fn json_output_preserves_other_ascii() {
+    let mut f = Forge::new();
+    let mut obj = patch_object();
+    let status: String = (0..127).map(char::from).collect();
+    let error = format!("unknown patch status: {status}");
+    obj["state"]["status"] = json!(status);
+    f.object_answer(Some(obj));
+    let (result, payload) = run_args(&mut f, &["state", PATCH]);
+    assert_eq!(result.status, 1);
+    assert_eq!(payload["error"], error);
+    assert_eq!(
+        result.stdout,
+        format!(
+            "{{\"error\": {}}}\n",
+            serde_json::to_string(&error).unwrap()
+        )
+    );
+}
+
+#[test]
 fn a_missing_repository_is_an_error_not_a_state() {
     // Publish removes its delivery worktree after a confirmed merge, which
     // is why its merge step reads the forge from the rig's repository.

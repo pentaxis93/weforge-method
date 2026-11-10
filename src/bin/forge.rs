@@ -90,7 +90,7 @@ impl Formatter for PythonStyle {
         fragment: &str,
     ) -> std::io::Result<()> {
         for c in fragment.chars() {
-            if c.is_ascii() {
+            if c.is_ascii() && c != '\u{7f}' {
                 w.write_all(&[c as u8])?;
             } else {
                 let mut units = [0u16; 2];

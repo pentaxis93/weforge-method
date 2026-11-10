@@ -3,7 +3,10 @@
 Date: 2026-11-09. Status: approved by the operator on 2026-11-09, after an
 outside review and one round of changes; revised the same day from the
 plan's spike (the park is bd's `blocked` status; the drill's cut a firewall
-table), approved by the Mayor. Home: weforge-method, the WeForge
+table), approved by the Mayor; revised on 2026-11-10 from part 3's first run
+(`weforge-stop` releases the drain's reservations, and the task review's two
+reviewers read the context path from the workflow root), at the Mayor's
+charge. Home: weforge-method, the WeForge
 pack. Slug:
 `parking-recovery`. Change 5 of the city upgrade, the arc `gascity-adoption`,
 whose record is weforge's
@@ -87,8 +90,9 @@ already closed. The design below is these four facts, arranged.
   drain's predecessor-failed fix and the cancel cascade (#7944) are on `main`
   and arrive with the first release that carries them.
 - An upstream contribution. On the operator's word (Approaches, below) none is
-  prepared in this change; the two pieces of glue upstream lacks are named as
-  such so that a pin bump knows what to retire.
+  prepared in this change; the two pieces of glue upstream lacks, and the
+  task review's context-path wording, are named as such so that a pin bump
+  knows what to retire.
 - The Codex usage reader. gc logs about 62% of Codex sessions' output because
   its reader keeps a fixed 64 KiB tail; this change reads Codex's own rollouts
   for its measurement and leaves the finding open with its cause.
@@ -198,8 +202,11 @@ which upstream's `main` already makes moot. Contributing smoothly as we work
 stays an aspiration for when the work has matured. The convention stands for
 the arc; this change departs from it on the operator's word, and names the two
 pieces as upstream's to have, so that the pin bump that takes a fix retires
-the copy. Nothing in the city waits on upstream, which is what the convention
-was for.
+the copy. The same holds for the wording part 3's first run found wanting:
+Superpowers' task review stores its context path on the workflow root, and two
+of its reviewers' prompts do not say so; the integration pack's copies add
+"from workflow root metadata", four words, and the fix is upstream's to have.
+Nothing in the city waits on upstream, which is what the convention was for.
 
 The other twelve choices are recorded in the design where each lands: the
 drain's gate, the resume, the stop, the review's gate, the publish repair, the
@@ -271,10 +278,13 @@ the loop the rule exists to stop. Each is an asset shadow in
 the integration pack at upstream's relative path (`assets/workflows/<formula>/<step>.md`),
 upstream's text with the paragraph appended, recorded in the pack's
 `upstream.toml` with the file's digest and the appended text so that the
-tests prove the copy differs from upstream by that paragraph alone. The
-record's form grows one field for an appended paragraph beside the
-substitution it already has. Nothing of gc, the base formulas or the neutral
-pack changes for this.
+tests prove the copy differs from upstream by that paragraph alone. Two of
+them, the task review's `spec-compliance-review` and `code-quality-review`,
+are already copies that say where the review context path is (Approaches),
+so their copies carry that one substitution and the paragraph, and their
+records both. The record's form grows one field for an appended paragraph
+beside the substitution it already has. Nothing of gc, the base formulas or
+the neutral pack changes for this.
 
 The record of the decision is a new ADR in this repository, 0023: a failure
 outside the code parks the work in Gas City's own vocabulary, and a park
@@ -344,19 +354,21 @@ earlier steps. A continuation group pins a step to a session only while that
 session lives: gc releases the pin on the next reconciler tick after the
 session closes, so a resumed step is never refused on affinity.
 
-The fallback, when the hold is `prepare-review`'s on a failed drain, or when
-a resume does not progress: the Mayor first stops the build whole with
+The fallback, when the hold is `prepare-review`'s on a failed drain, or when a
+resume does not progress: the Mayor first stops the build whole with
 `weforge-stop`, since an open root with the same key makes a re-sling return
-the existing root and do nothing; then it re-slings the same continuation
-over the same convoy. A closed root does not match the sling's idempotency
-key, so a new workflow starts; the drain skips every member already closed,
-so a passed task is neither re-run nor counted. The stacked
-`prepare-worktree` meets the parked task's worktree on this retry: it keeps
-the worktree only when its `HEAD` is the recomputed base and its tree is
+the existing root and do nothing, and since each convoy member stays reserved
+to the closed drain (`gc.exclusive_drain_reservation`) until the stop releases
+it, and a new drain refuses a member reserved to another; then it re-slings
+the same continuation over the same convoy. A closed root does not match the
+sling's idempotency key, so a new workflow starts; the drain skips every
+member already closed, so a passed task is neither re-run nor counted. The
+stacked `prepare-worktree` meets the parked task's worktree on this retry: it
+keeps the worktree only when its `HEAD` is the recomputed base and its tree is
 clean, and when the worktree is ahead of the base or holds uncommitted work
-(Superpowers commits only when it records the item's result) it keeps what
-it holds at a ref, `refs/weforge/parked/<source anchor>/<UTC time>`, records
-the ref on the source anchor, and resets the worktree to the base, so that
+(Superpowers commits only when it records the item's result) it keeps what it
+holds at a ref, `refs/weforge/parked/<source anchor>/<UTC time>`, records the
+ref on the source anchor, and resets the worktree to the base, so that
 `verify-test-fails` starts from a tree in which the task is not yet
 implemented and `propose` later reads only the retry's commits. (The base is
 recomputed from the blockers or the forge's head, never read from the reused
@@ -391,10 +403,16 @@ on each item root in the reverse of the manifest's order, a dependant before
 its blocker, since a root closed `skipped` releases its dependant's first
 step; it then sweeps for any open bead whose `gc.drain_control_id` is the
 drain's or whose `gc.root_bead_id` is one of the roots it closed, and closes
-what it finds; it touches neither the part's tasks nor the input convoy, so
-the same convoy can be re-slung; and it prints what it closed and which
-sessions held claims on it, so that the Mayor can read them in `gc session
-list`. It is tested against the test double in the order it closes. The
+what it finds; it then releases each convoy member's
+`gc.exclusive_drain_reservation` that names the drain control it closed,
+since only a drain that finishes releases its reservations, a forced delete
+releases none, and gc's drain refuses a member reserved to another control,
+so that a re-sling's drain could not start; a reservation naming another
+drain is left. Beyond that release it touches neither the part's tasks nor
+the input convoy, so the same convoy can be re-slung; and it prints what it
+closed and released and which sessions held claims on it, so that the Mayor
+can read them in `gc session list`. It is tested against the test double in
+the order it closes. The
 README marks it as
 retiring when the city's gc carries #7944, whose run-cancel walks the item
 workflows and whose claim gate closes any step under a settled root.
@@ -575,6 +593,14 @@ Taken under this change's epic at P1, closed on the merge that answers each:
 - Gas City's session reconciler never started a session created after the
   supervisor's restart. Taken as one sentence in the fragment; the bug is gc's
   and is not filed. Part 3.
+- superpowers-task-review: the spec and quality lanes are told to read
+  `gc.superpowers.task_review_context_path` without being told it is on the
+  workflow root, so a Codex reviewer reads its own bead and the review loop
+  exhausts. Found in part 3's first run; closed by the integration pack's two
+  copies, merged before part 3's re-sling.
+- `gc convoy delete --force` leaves each convoy member reserved to the closed
+  drain, so a re-sling's drain refuses them. Found when the Mayor stopped part
+  3's first run by hand; `weforge-stop` releases them. Part 3.
 
 Not taken: Codex sessions' model calls are missing from gc's usage log. It
 stays open under the arc's label with its cause recorded; this change's
@@ -640,7 +666,7 @@ The change is complete when:
   recorded fallback), and the build merged through the pack's publish with no
   other hand; its measurement is in the arc's evidence against the target,
   beside the re-measured base;
-- the seven findings taken are closed on their merges;
+- the nine findings taken are closed on their merges;
 - ADR 0023 is in the series, and the arc record's two sentences are on
   weforge's `main`.
 

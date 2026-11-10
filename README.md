@@ -60,9 +60,9 @@ that commit; checkout edits need a new commit and pin to take effect.
 The pack's programs are written in Rust, as weforge-commons' ADR 0014
 (`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
-`weforge-merged-check`, `weforge-move-parts`, `weforge-hand`,
-`weforge-channel` and `weforge-watchdog`, seven programs built from the crate at
-the repository root. The flake's package `weforge-method` installs all seven:
+`weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
+`weforge-channel` and `weforge-watchdog`, eight programs built from the crate at
+the repository root. The flake's package `weforge-method` installs all eight:
 its `postInstall` removes only the test double, so a program the crate declares
 needs no change to the flake. `nix flake check` builds the crate and runs its
 tests, including those that need `bd` and Dolt. The pack's orders, commands and
@@ -137,6 +137,18 @@ session's mail address, `<rig>/weforge-method.<slug>` or
 inside your own tmux: it starts the session without `TMUX`, so tmux does not
 refuse the nested client. The [command's help](commands/hand/help.md) holds the
 details and exit codes.
+
+A lane that meets a failure outside the code, such as a missing tool, no space
+or an unreachable host, parks: its step is held in bd's `blocked` status, the
+Mayor is mailed once, and the Mayor resumes it in place by setting the step open
+again, so that nothing that passed runs again
+([ADR 0023](docs/adr/0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md)).
+`gc weforge-method stop <build root>` stops a build whole, its item workflows
+and publish helper included, and leaves the tasks and the convoy for a re-sling
+of the same convoy; it retires when the city's gc carries upstream's #7944. A
+part's tasks form one chain, each blocked by the one before it alone, since the
+stacked worktree joins nothing. The bridge publishes scopes and touches no
+claim; gc's orphan sweep and lease recovery release claims.
 
 Agents, orders and builds in a WeForge city write to the Mayor, never to
 `human`, and the Mayor resolves nearly everything. When a decision does need the

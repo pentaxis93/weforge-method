@@ -67,3 +67,38 @@ fn no_pack_directory_shadows_a_method_directory() {
         }
     }
 }
+
+#[test]
+fn the_documents_name_every_program_the_package_installs() {
+    // The flake's `postInstall` removes only the test double.
+    let manifest: Table = fs::read_to_string(Path::new(ROOT).join("Cargo.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let programs: Vec<&str> = manifest["bin"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|bin| bin["name"].as_str().unwrap())
+        .filter(|name| *name != "weforge-test-double")
+        .collect();
+    assert!(programs.contains(&"weforge-stop"));
+
+    let readme = fs::read_to_string(Path::new(ROOT).join("README.md")).unwrap();
+    let delivery = fs::read_to_string(Path::new(ROOT).join("docs/delivery.md")).unwrap();
+    let verification = delivery
+        .lines()
+        .find(|line| line.trim_start().starts_with("command -v "))
+        .expect("docs/delivery.md has no `command -v` line");
+    for program in programs {
+        assert!(readme.contains(program), "README.md omits {program}");
+        assert!(
+            delivery.contains(program),
+            "docs/delivery.md omits {program}"
+        );
+        assert!(
+            verification.contains(program),
+            "docs/delivery.md's `command -v` line omits {program}"
+        );
+    }
+}

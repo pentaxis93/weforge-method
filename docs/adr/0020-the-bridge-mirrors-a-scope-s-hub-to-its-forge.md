@@ -6,6 +6,8 @@ Date: 2026-11-04
 
 Proposed
 
+Amended 2026-11-09 by [ADR 0023](0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md): the bridge publishes and touches no claim.
+
 ## Context
 
 The bridge publishes each scope's Dolt history to a hub of its own and, for the
@@ -67,3 +69,6 @@ there until it succeeds, so that the third run can be counted. A refusal before 
 record exists needs one replace by hand, through the same lease, and the next
 accepted push writes the record. The history check relies on Dolt's push
 sending the history it reports.
+
+The bridge publishes scopes and touches no claim: it runs no `bd reclaim`, and
+Gas City's orphan sweep and lease recovery alone release a claim.

@@ -1,14 +1,15 @@
 # Delivering WeForge Method
 
 WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's seven Rust programs, and the weforge city, which holds the pack. A merge
+pack's eight Rust programs, and the weforge city, which holds the pack. A merge
 to `main` is delivered when pentaxis93-nix-config's `weforge-method` input names
 it, Babbie has been rebuilt from it, and the city's pin in `packs.lock` has
 moved to a commit compatible with the installed build.
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
-`weforge-move-parts`, `weforge-hand`, `weforge-channel` and `weforge-watchdog`,
-built from this repository's flake package `weforge-method`. The pack's orders,
+`weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-channel` and
+`weforge-watchdog`, built from this repository's flake package
+`weforge-method`. The pack's orders,
 commands and gate call them by name on `PATH`, so a pack commit and an installed build must agree on the programs'
 contracts. Babbie also writes the environment's
 `~/.config/weforge/workspace.toml`
@@ -66,6 +67,11 @@ carry upstream's changes into the copy, and rewrite both records' `commit` and
 `sha256` values from the pack cache with `sha256sum`, so that both name the new
 commit. The tests then pass only on a faithful copy.
 
+A pin bump also re-reads the pack's shadows that are its own text, not recorded
+copies: the publish pointers and `build-from-convoy-base/prepare-review.md`.
+Read each against upstream's step of the same name at the new commit, and carry
+over what upstream changed.
+
 ## Where the pack's formulas win
 
 Gas City resolves a formula name to the highest formula layer that defines it,
@@ -112,7 +118,7 @@ the order in which the operator files them.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-channel weforge-watchdog
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-channel weforge-watchdog
 
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
 names the merged commit.

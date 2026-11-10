@@ -18,14 +18,27 @@ The qualified `one-proposal` value is `assemble`:
    is already recorded, reconcile `weforge-forge state <id>` from that
    repository before assembly. Preserve the existing proposal id, base,
    revision, tested commit and item-commit record for the comparison below.
-   A state error or an archived proposal is a park. For an open proposal,
-   require its revision to equal the last recorded proposal revision, or its
-   head and base to match the prepared, checked assembly when an update may
-   have succeeded before its result was recorded. In that second case,
-   reconcile the revision first. Any other revision is a park; never
-   overwrite another revision without its approval. A failed update may leave
-   the last recorded proposal revision at the old head while the checked
-   assembly is newer; this is a rebuild or update to resume, not a new proposal.
+   A state error or an archived proposal is a park. The state supplies neither
+   `revision` nor `base`: it returns `status`, `head`, `merged_commit` and `ci`.
+   The propose result's `revision` is the submitted head SHA, so use
+   `state.head` as the proposal revision head. For an open proposal:
+   - If `state.head` equals the saved `weforge.forge.propose.revision`, the
+     known proposal may be reused or updated after the comparisons below.
+     A failed update may leave this at the old head while the checked assembly
+     is newer; resume that update rather than creating a new proposal.
+   - If `state.head` equals the saved `weforge.publish.tested_commit`, an
+     update may have succeeded before its result was recorded. Require that the
+     preserved assembly's worktree is clean and its HEAD is that tested commit,
+     the saved base is an ancestor of that commit, and the saved successful
+     check and review evidence names that base, tested commit and item-commit list.
+     Then record `state.head` as `weforge.forge.propose.revision` on the helper
+     root without another propose call. Missing or inconsistent evidence parks.
+   - Any other head is a park; never overwrite another revision without its
+     approval.
+   For local-base decisions, compare the saved `weforge.publish.base` with the
+   default-branch `head`; use the preserved assembly, base and check records,
+   not an unavailable forge-state base. Continue through the item comparison
+   and checks below even after reconciling an unrecorded update result.
    A confirmed merged proposal at the tested head needs no new assembly or
    proposal: leave it for `open-pr` to confirm and record success.
 2. For each convoy item in order, resolve its source anchor and read `work_dir`,

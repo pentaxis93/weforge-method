@@ -218,6 +218,24 @@ fn a_resume_merges_once_more() {
     for rule in ["propose --id <id>", "moved target", "changed tree"] {
         assert!(propose.contains(rule), "{rule}");
     }
+    let reconciliation = propose.split("2. For each convoy item").next().unwrap();
+    for rule in [
+        "`state.head` equals the saved `weforge.forge.propose.revision`",
+        "`state.head` equals the saved `weforge.publish.tested_commit`",
+        "worktree is clean and its HEAD is that tested commit",
+        "saved base is an ancestor of that commit",
+        "check and review evidence names that base, tested commit and item-commit list",
+        "record `state.head` as `weforge.forge.propose.revision`",
+        "without another propose call",
+        "state supplies neither `revision` nor `base`",
+        "compare the saved `weforge.publish.base` with the default-branch `head`",
+        "Any other head is a park",
+    ] {
+        assert!(reconciliation.contains(rule), "{rule}");
+    }
+    for obsolete in ["require its revision to equal", "head and base to match"] {
+        assert!(!reconciliation.contains(obsolete), "{obsolete}");
+    }
     assert!(!merge.contains("must never run `weforge-forge merge` again"));
 }
 

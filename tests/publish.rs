@@ -147,12 +147,78 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
 }
 
 #[test]
-fn push_takes_a_tasks_own_commits_beyond_its_recorded_base() {
+fn push_takes_each_items_commits_from_its_worktree_record() {
     // Stacked tasks hold their blockers' commits; only each task's own are taken.
     let text = prompt("publish/propose.md");
-    assert!(text.contains("`weforge.worktree.base`"));
-    assert!(text.contains("traced commits alone"));
+    for rule in [
+        "`work_dir`",
+        "`weforge.worktree.base`",
+        "`weforge.worktree.stacked_on`",
+        "git -C <work_dir> rev-list --reverse <base>..HEAD",
+        "git rev-parse --path-format=absolute --git-common-dir",
+        "worktree_record_missing",
+        "worktree_missing",
+        "base_not_ancestor",
+        "empty_range",
+        "stack_mismatch",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    assert!(!text.contains("traced commits alone"));
     assert!(!text.contains("do not inherit blocker commits"));
+}
+
+#[test]
+fn a_git_trace_is_checked_not_read() {
+    let text = prompt("publish/propose.md");
+    for rule in ["git:<sha>", "trace_disagrees", "among the commits found"] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    assert!(!text.contains("Identify each item's own commits from that trace"));
+}
+
+#[test]
+fn the_helper_parks_and_never_closes_a_failed_iteration() {
+    for relative in ["publish/propose.md", "publish/merge.md"] {
+        let text = prompt(relative);
+        for rule in [
+            "--status blocked",
+            "gc.work_outcome=blocked",
+            "--assignee \"\"",
+            "gc.failure_reason=",
+            "weforge.park.count=",
+            "gc.build.publish_status=parked",
+            "gc.build.publish_action=failed",
+            "gc.build.publish_reason=<reason>",
+            "weforge.publish.parked:<helper root id>:<resumed_at, or none>",
+            "never close",
+            "never write `gc.outcome=fail`",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+    }
+    let merge = prompt("publish/merge.md");
+    assert!(!merge.contains("Close the iteration failed"));
+    assert!(!merge.contains("gc.build.publish_status=failed"));
+}
+
+#[test]
+fn a_resume_merges_once_more() {
+    let propose = prompt("publish/propose.md");
+    let merge = prompt("publish/merge.md");
+    for rule in [
+        "weforge.publish.resumed_at",
+        "weforge.forge.merge.attempted_at",
+        "never cleared",
+        "newer than",
+        "one attempt per resume",
+    ] {
+        assert!(merge.contains(rule), "{rule}");
+    }
+    for rule in ["propose --id <id>", "moved target", "changed tree"] {
+        assert!(propose.contains(rule), "{rule}");
+    }
+    assert!(!merge.contains("must never run `weforge-forge merge` again"));
 }
 
 #[test]
@@ -233,7 +299,16 @@ fn a_failed_publish_mails_the_mayor_once_with_the_slug() {
 #[test]
 fn a_refused_merge_mails_the_mayor_once() {
     let merge = prompt("publish/merge.md");
-    assert!(merge.contains("send exactly one `gc mail send mayor --notify` with"));
+    for rule in [
+        "gc mail send mayor --notify --dedup weforge.publish.parked:<helper root id>:<resumed_at, or none>",
+        "slug in the subject",
+        "proposal",
+        "reason",
+        "`open-pr` alone",
+        "`push` then `open-pr`",
+    ] {
+        assert!(merge.contains(rule), "{rule}");
+    }
 }
 
 #[test]

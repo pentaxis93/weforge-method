@@ -8,58 +8,140 @@ preflight policy passes. Do not ask for the operator's word.
 Read `final_report={{final_report}}`, the calling workflow's metadata, and the
 implementation convoy's ordered items. Read `weforge.publish.slug` from the
 helper root; it is the delivered change part's slug label, verified by
-preflight. Missing or ambiguous slug evidence blocks publication.
+preflight. Missing or ambiguous slug evidence uses the park handler below.
 The qualified `one-proposal` value is `assemble`:
 
 1. Ask `weforge-forge default-branch` for `branch` and `head`, with the rig's
    repository, its checkout at `<rig>`, as `--repo`. The adapter fetches the
-   canonical default-branch commit into that repository. Make a fresh Git
-   worktree of the rig's repository from the returned `head`, on a new
-   delivery branch `publish-<helper root id>`, at
-   `<rig>/worktrees/publish-<helper root id>` under the rig's `worktrees`
-   link. Record the rig's repository as `weforge.publish.repository`, the
-   branch as `weforge.publish.branch`, and this base commit as
-   `weforge.publish.base`; use the base for the proposal.
-2. Read the final report's `trace.upstream` entries whose `path` is
-   `git:<sha>`. Identify each item's own commits from that trace and its item
-   evidence, preserving the convoy's item order and the order within each item.
-   Cherry-pick each own commit once, without replaying the ancestor history of
-   an item's head. When an item's source anchor records
-   `weforge.worktree.base`, its own commits are those its traced commits hold
-   beyond that base (`git rev-list --reverse <base>..<traced head>`), since a
-   blocked item's worktree starts at its blocker's head. An item without that
-   record is assembled from its traced commits alone, as before.
-   Never assume `gc.result_commit` exists for every item.
-   Ambiguous ownership, missing objects, conflicts, or a missing item are
-   blockers: record failure instead of guessing or repairing the history.
-3. A future `one-proposal=same-session` path would use the drain's shared
+   canonical default-branch commit into that repository. Record the rig's
+   repository as `weforge.publish.repository`. If `weforge.forge.propose.id`
+   is already recorded, reconcile `weforge-forge state <id>` from that
+   repository before assembly. Preserve the existing proposal id, base,
+   revision, tested commit and item-commit record for the comparison below.
+   A state error or an archived proposal is a park. For an open proposal,
+   require its revision to equal the last recorded proposal revision, or its
+   head and base to match the prepared, checked assembly when an update may
+   have succeeded before its result was recorded. In that second case,
+   reconcile the revision first. Any other revision is a park; never
+   overwrite another revision without its approval. A failed update may leave
+   the last recorded proposal revision at the old head while the checked
+   assembly is newer; this is a rebuild or update to resume, not a new proposal.
+   A confirmed merged proposal at the tested head needs no new assembly or
+   proposal: leave it for `open-pr` to confirm and record success.
+2. For each convoy item in order, resolve its source anchor and read `work_dir`,
+   `weforge.worktree.base` and `weforge.worktree.stacked_on`, stamped by the
+   pack's `prepare-worktree`. The item's own commits are
+   `git -C <work_dir> rev-list --reverse <base>..HEAD`, in that order.
+   Validate before assembling:
+   - A missing record, empty work_dir or empty base is
+     `worktree_record_missing`; an explicitly empty stacked_on is valid for
+     an item without a blocker, but an absent stacked_on is a missing record.
+   - A missing worktree, an unreadable HEAD, or a worktree whose
+     `git rev-parse --path-format=absolute --git-common-dir` (run with
+     `git -C <work_dir>`) differs from the rig repository's is `worktree_missing`.
+   - Require `git -C <work_dir> merge-base --is-ancestor <base> HEAD` to succeed;
+     otherwise the failure is `base_not_ancestor`.
+   - An empty range, including base equal to HEAD, is `empty_range`.
+   - When `weforge.worktree.stacked_on` names an anchor, read that anchor's
+     work_dir and HEAD, validating its worktree in the same repository too.
+     Require this item's base to equal that HEAD; a difference is
+     `stack_mismatch`. Missing records or worktrees retain the classes above.
+   Set `gc.failure_class` to the applicable reason and use the park handler
+   for every failure. Never assume `gc.result_commit` exists for every item.
+   Trace entries are no longer read for commits. When the final report carries
+   `git:<sha>` entries, each must be among the commits found; a disagreement
+   is `trace_disagrees` and parks this step. Keep an ordered list of each
+   item's commits for comparison with the recorded assembly's
+   `weforge.publish.item_commits` on the helper root.
+3. A moved target (the recorded proposal base no longer equals the forge's
+   head) or a changed tree (step 2's ordered item commits differ from the
+   recorded assembly's list) requires fresh assembly. Missing assembly
+   evidence also requires rebuilding; never infer the commits from traces.
+   With an existing open proposal and unchanged base, commits, revision and
+   tested head, reuse the recorded assembly only if its worktree is clean
+   and still at that tested commit; otherwise rebuild it.
+   For a new or rebuilt assembly, make a fresh Git worktree of the rig's
+   repository from the returned `head`, on a new delivery branch
+   `publish-<helper root id>`, at `<rig>/worktrees/publish-<helper root id>`
+   under the rig's `worktrees` link. If a previous assembly occupies those
+   names, preserve it by moving its worktree and renaming its branch to
+   unused timestamp-suffixed names first; never reset or discard its work.
+   Record retained resources for the briefing. Record the current worktree as
+   `weforge.publish.worktree`, the branch as `weforge.publish.branch`, and
+   this base commit as `weforge.publish.base`. Cherry-pick each own commit
+   once, in convoy order and each item's commit order, skipping a commit
+   already taken; never replay an item's ancestor history. Missing objects,
+   conflicts, ambiguous ownership or a missing item park with their reason;
+   do not guess or repair the history. Record the ordered item-commit list
+   as `weforge.publish.item_commits` with the completed assembly's tested
+   commit, so a later `push` can detect changed inputs.
+   A future `one-proposal=same-session` path would use the drain's shared
    worktree head. The pilot did not qualify that path: it made no worktree and
    implemented nothing. Use `assemble` here.
 4. Check that finalization and review remain valid for the assembled tree.
    Do not accept a failed drain merely because its repair was self-reviewed.
    Inspect the final diff for only the intended change, then run the project's
-   `AGENTS.md` `Checks:` commands on this final tree. Record commands and
-   results on the helper root, with `weforge.publish.worktree`,
-   `weforge.publish.base`, and `weforge.publish.tested_commit` naming the
-   worktree, base, and full head.
-   A failed check or content needing a new review fails this step without publication.
+   `AGENTS.md` `Checks:` commands on this final tree, including every rebuilt
+   assembly. Record commands and results on the helper root, with
+   `weforge.publish.worktree`, `weforge.publish.base`, and
+   `weforge.publish.tested_commit` naming the worktree, base, and full head.
+   A failed check or content needing a new review parks without publication.
 5. Write a sanitized title and body from the final report. Name the change by
    its part's slug label from `weforge.publish.slug`, with tests, remaining
-   risk, and rollback notes where relevant. Include that slug in the title (for example, `<slug>: <summary>`);
-   keep planning-store identifiers out of public text. Run
+   risk, and rollback notes where relevant. Include that slug in the title
+   (for example, `<slug>: <summary>`); keep planning-store identifiers out of
+   public text. With no recorded proposal, run
    `weforge-forge propose --head <full-head> --base <base-head> --title <title>
-   --body-file <body-file>` with the delivery worktree as `--repo`. The body
-   argument is a real file path; quote all arguments safely.
+   --body-file <body-file>` with the delivery worktree as `--repo`. With an
+   existing proposal that needs updating after fresh assembly, use
+   `weforge-forge propose --id <id>` with the same head, base, title and
+   body-file arguments, updating that same proposal, never a second proposal.
+   Reconcile and reuse an unchanged proposal; do not create a duplicate.
+   The body argument is a real file path; quote all arguments safely.
 
 Record the returned `id` and `revision` on the helper workflow root as
 `weforge.forge.propose.id` and `weforge.forge.propose.revision`, and record the
-rig's repository, assembly worktree, delivery branch and tested commit for
-`open-pr`. If an id is already recorded, use `weforge-forge state` to reconcile it and
-reuse the same proposal when its head matches the tested assembly; do not
-create a duplicate or silently update a different revision. Any refusal or
-error fails the iteration with its reason.
-Proposing alone is not terminal publication: only the merged check can certify
+rig's repository, assembly worktree, delivery branch, new base, ordered item
+commits and tested commit for `open-pr`. Proposing alone is not terminal
+publication: only the merged check can certify
 `gc.build.publish_status=published` and `gc.build.publish_action=push_pr`.
+
+## Every refusal or error parks this step
+
+On any refusal or error above, record `gc.build.publish_status=parked`,
+`gc.build.publish_action=failed`, and `gc.build.publish_reason=<reason>` on
+the helper root. Preserve every proposal, refusal, attempt marker and error
+record. Record the failure class on this step; increment its previous park
+count (absent means zero) and use the Decisions' command form:
+
+```sh
+gc bd update "$CLAIMED_BEAD_ID" --status blocked --assignee "" \
+  --set-metadata 'gc.work_outcome=blocked' \
+  --set-metadata "gc.failure_reason=<class>: <first line of the error>" \
+  --set-metadata "weforge.park.count=<n>"
+```
+
+This holds `push` itself: never write `gc.outcome=fail` on it, never write
+`gc.outcome` while parking, and never close the step or helper root. Preserve
+its worktree for investigation. Send one
+`gc mail send mayor --notify --dedup weforge.publish.parked:<helper root id>:<resumed_at, or none>`
+with the slug in the subject and the rig, task title, step, proposal (or that
+none was recorded), reason and resume route in the body. Substitute the
+helper root's `weforge.publish.resumed_at` or `none` into the dedup key and
+quote the complete key. After successful mail, retain
+`weforge.forge.merge.refusal_mail_sent=true` on the helper root as evidence;
+that older marker does not suppress a new resume's deduplicated notification.
+Keep bead IDs out of public text. Stop after the park and notification.
+
+The Mayor records `weforge.publish.resumed_at=<UTC>` on the helper root before
+resuming. A transient merge refusal resumes `open-pr` alone; a moved target
+or changed tree resumes `push` then `open-pr`, leaving `push` to close passing
+before resuming the parked merge iteration. Reopen a previously passing `push`
+with `gc bd reopen`; resume a blocked step with one update setting status
+open, clearing the assignee and unsetting `gc.work_outcome` and
+`gc.failure_reason`. A transient error in this `push` resumes this step first.
+The parked step and its gate stay open, so the helper serves the same build
+throughout and the waiting build pointer sees no terminal outcome.
 
 The pack's `do-work` starts a blocked item's worktree at its blocker's head, so
 that item's head holds its blockers' commits; take only its own. This helper

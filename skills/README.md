@@ -18,8 +18,9 @@ and `receiving-code-review`.
 
 ## Install
 
-Gas City installs the skills from the pack, under the import name; the Codex harness is not served: a city that imports `weforge-method`
-gives its sessions `weforge-method.ship`, `weforge-method.reshape`,
+Gas City installs the skills from the pack under the import name. The pack does
+not serve the Codex harness. A city that imports `weforge-method` gives its
+sessions `weforge-method.ship`, `weforge-method.reshape`,
 `weforge-method.radicle` and `weforge-method.documentation`.
 
 ## Documentation on its own

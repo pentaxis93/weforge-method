@@ -44,6 +44,41 @@ fn the_pack_imports_nothing() {
     assert_eq!(pack.keys().collect::<Vec<_>>(), ["pack"]);
 }
 
+fn flake_text() -> String {
+    fs::read_to_string(Path::new(ROOT).join("flake.nix"))
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn the_installed_package_does_not_run_tests() {
+    assert!(
+        flake_text().contains("doCheck = false;"),
+        "the installed package must disable its tests"
+    );
+}
+
+#[test]
+fn the_programs_check_runs_the_packages_tests() {
+    assert!(
+        flake_text().contains(
+            "checks.${system}.programs = self.packages.${system}.default.overrideAttrs (_: { \
+             doCheck = true; });"
+        ),
+        "checks.programs must enable tests on the installed package"
+    );
+}
+
+#[test]
+fn the_package_names_the_forge_as_its_main_program() {
+    assert!(
+        flake_text().contains("meta.mainProgram = \"weforge-forge\";"),
+        "the package must name weforge-forge as its main program"
+    );
+}
+
 #[test]
 fn no_pack_directory_shadows_a_method_directory() {
     let owned = [

@@ -49,11 +49,9 @@ checkout it names.
    `[defaults.rig.imports.weforge-method]` and
    `[defaults.rig.imports.weforge-superpowers]` in `city.toml`, to the merged
    commit. The two packs come from one checkout, so they move together. Run
-   `gc import install` to update `packs.lock`, and commit the files and merge
-   them as a patch. Then pull the merge into `~/cities/weforge` and install it
-   there:
-
-       gc import install
+   `gc import install` there to update `packs.lock`, and commit the files and
+   merge them as a patch. Then pull the merge into `~/cities/weforge` and run
+   the same command there to install the pin.
 
    The city's pin moves only once the installed build is compatible with it, so
    take step 3 after step 2 when the commit changes a program's contract.

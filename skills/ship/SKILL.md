@@ -5,10 +5,11 @@ description: Use when an open patch needs to be carried through reshape, review,
 
 # Ship
 
-`/weforge-method.ship <patch>` in a city's session carries an open patch to verified delivery: reshape, review where needed, merge
-on the forge, and delivery through the project's procedure. For a release
-already on the target branch, `/weforge-method.ship <release>` starts at delivery. A
-request can set an earlier endpoint, such as "merged, no delivery".
+`/weforge-method.ship <patch>` in a city's session carries an open patch to
+verified delivery: reshape, review where needed, merge on the forge, and
+delivery through the project's procedure. For a release already on the target
+branch, `/weforge-method.ship <release>` starts at delivery. A request can set
+an earlier endpoint, such as "merged, no delivery".
 
 The project's instructions name the practice that reviews a change and the
 practice that handles review findings. On Radicle, forge operations follow the
@@ -31,28 +32,28 @@ removed lines, without line numbers, context or blob IDs.
 git diff -U0 --no-color --no-ext-diff "$BASE" "$HEAD" | grep -v -e '^@@' -e '^index ' | sha256sum
 ```
 
-Invoke [weforge-method.reshape](../reshape/SKILL.md) on the patch's range, on the
-current target branch, then publish any rewrite as a new revision of the same
-patch. When reshape returns findings it left unresolved or that would change the
-intended outcome, such as a requirement within the agreed scope that the patch
-does not meet, stop and report them: the patch merges once each is resolved or
-the caller removes it from scope. A change of scope approved in review goes into
-the patch description.
+Invoke [weforge-method.reshape](../reshape/SKILL.md) on the patch's range, on
+the current target branch, then publish any rewrite as a new revision of the
+same patch. When reshape returns findings it left unresolved or that would
+change the intended outcome, such as a requirement within the agreed scope
+that the patch does not meet, stop and report them: the patch merges once each
+is resolved or the caller removes it from scope. A change of scope approved in
+review goes into the patch description.
 
 ## 2. Review
 
-Read back the base and head again after reshape and any rebase, and recompute the
-fingerprint. A clean rebase, reordering or rewording leaves it unchanged; edited
-content changes it. Reviews count when they come from the running identity or a
-repository delegate. Review the change with the project's review practice unless
-the patch records a counting accepting review of a revision whose fingerprint,
-computed from the range the patch reports for that revision, equals the current
-one, and no counting rejecting review of such a revision. A rebase that needed
-conflict resolution is new content and is always reviewed, as is work that
-arrives without an accepting review. Handle findings with the receiving
-practice and publish fixes as a further revision. Then record an accepting
-review of the revision now published, its message summarising the review and
-the fixes.
+Read back the base and head again after reshape and any rebase, and recompute
+the fingerprint. A clean rebase, reordering or rewording leaves it unchanged;
+edited content changes it. Reviews count when they come from the running
+identity or a repository delegate. Review the change with the project's review
+practice unless the patch records a counting accepting review of a revision
+whose fingerprint, computed from the range the patch reports for that
+revision, equals the current one, and no counting rejecting review of such a
+revision. A rebase that needed conflict resolution is new content and is
+always reviewed, as is work that arrives without an accepting review. Handle
+findings with the receiving practice and publish fixes as a further revision.
+Then record an accepting review of the revision now published, its message
+summarising the review and the fixes.
 
 ## 3. Merge
 
@@ -68,22 +69,23 @@ before delivery.
 
 Once the forge records the patch as merged, bring the main checkout, the first
 entry of `git worktree list`, up to the merged commit: with the target branch
-checked out there, run `git merge --ff-only "$HEAD"` in it. Git refuses when the
-checkout holds local changes to, or untracked files at, paths the merge touches,
-or when its branch holds commits the merged commit lacks; leave the checkout as
-it is then, and report what blocked it, with the files or commit IDs found there.
-A main checkout on another branch or a detached HEAD is reported and left as it
-is. Report any local changes that remain there after a fast-forward too. Delivery
-runs from the patch's worktree, so a refused fast-forward does not hold it up.
+checked out there, run `git merge --ff-only "$HEAD"` in it. Git refuses when
+the checkout holds local changes to, or untracked files at, paths the merge
+touches, or when its branch holds commits the merged commit lacks; leave the
+checkout as it is then, and report what blocked it, with the files or commit
+IDs found there. A main checkout on another branch or a detached HEAD is
+reported and left as it is. Report any local changes that remain there after a
+fast-forward too. Delivery runs from the patch's worktree, so a refused
+fast-forward does not hold it up.
 
 ## 4. Deliver
 
-Follow the delivery procedure named in the project's instructions; when they name
-none, the run ends at the merge, and the report says so. Run the procedure from
-the merged commit in the patch's worktree, with its prerequisites, and verify the
-delivered identity and behavior at the target. A delivery result already present
-at the target is confirmed rather than repeated: never republish an immutable
-artifact, recreate a tag or redeploy.
+Follow the delivery procedure named in the project's instructions; when they
+name none, the run ends at the merge, and the report says so. Run the
+procedure from the merged commit in the patch's worktree, with its
+prerequisites, and verify the delivered identity and behavior at the target. A
+delivery result already present at the target is confirmed rather than
+repeated: never republish an immutable artifact, recreate a tag or redeploy.
 
 Once delivery is verified, or the run has ended at the merge, the patch's
 worktree and local branch are discarded. Remove the worktree with

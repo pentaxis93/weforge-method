@@ -29,6 +29,7 @@
         version = "0.1.0";
         src = ./.;
         cargoLock.lockFile = ./Cargo.lock;
+        doCheck = false;
         nativeCheckInputs = [
           pkgs.curl
           pkgs.git
@@ -41,6 +42,7 @@
         ];
         preCheck = "export HOME=$TMPDIR";
         postInstall = "rm $out/bin/weforge-test-double";
+        meta.mainProgram = "weforge-forge";
       };
     in
     {
@@ -48,7 +50,9 @@
         default = package;
         weforge-method = package;
       };
-      checks.${system}.programs = self.packages.${system}.default;
+      checks.${system}.programs = self.packages.${system}.default.overrideAttrs (_: {
+        doCheck = true;
+      });
       devShells.${system}.default = pkgs.mkShell {
         packages = [
           (rust-bin.stable."1.98.1".default.override {

@@ -6,8 +6,8 @@ description: Use when opening, updating, reviewing, reading back, merging or del
 # Radicle
 
 Resolve `rad` and `git-remote-rad` from the project's toolchain and check
-`rad --version` and the relevant `--help`; the installed help is authoritative,
-and the examples here match Radicle 1.10.2. The
+`rad --version` and the relevant `--help`; the installed help is
+authoritative, and the examples here match Radicle 1.10.2. The
 [patch manual](https://github.com/radicle-dev/heartwood/blob/7f5de25223c43ee90365fbbca85fc1bdfb41797f/rad-patch.1.adoc)
 explains the push refs.
 
@@ -18,10 +18,10 @@ target branch is only ever fast-forwarded.
 ## Inspect the repository
 
 Inspect `rad self`, `rad inspect --identity`, `git remote -v`,
-`rad patch list --all` and, for an existing patch, `rad patch show <patch-id> -v`.
-Establish the RID, the canonical default branch and the Radicle remote; the
-examples call it `rad`. Before opening a patch, check that an existing one does
-not already carry the same content.
+`rad patch list --all` and, for an existing patch,
+`rad patch show <patch-id> -v`. Establish the RID, the canonical default
+branch and the Radicle remote; the examples call it `rad`. Before opening a
+patch, check that an existing one does not already carry the same content.
 
 ## Open a patch
 

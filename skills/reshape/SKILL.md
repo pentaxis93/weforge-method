@@ -66,12 +66,12 @@ scope, is reported rather than made, while independent preparation continues.
 Inspect responsibility boundaries, state ownership, dependencies and failure
 recovery across the whole selected work. A timer that keeps repairing
 permissions, cleanup that compensates for incorrect ownership, polling around
-native lifecycle support, duplicated protections, extra identities or stores, and
-operations that cannot change independently can each reveal a mistaken
-constraint. Trace each consequential mechanism to the invariant it preserves and
-the source of that requirement. Keep mechanisms an actual constraint justifies;
-improve or remove those that only compensate for a weaker design. Passing tests
-and conformance to an earlier plan leave this judgment open.
+native lifecycle support, duplicated protections, extra identities or stores,
+and operations that cannot change independently can each reveal a mistaken
+constraint. Trace each consequential mechanism to the invariant it preserves
+and the source of that requirement. Keep mechanisms an actual constraint
+justifies; improve or remove those that only compensate for a weaker design.
+Passing tests and conformance to an earlier plan leave this judgment open.
 
 Resolve justified architectural omissions and improvements before constructing
 history, updating source, rationale and checks together. Findings that would
@@ -81,16 +81,17 @@ work.
 ## Complete the maintained explanation
 
 Where the selected work includes consequential documentation, invoke
-[weforge-method.documentation](../documentation/SKILL.md) with the selected material,
-the reader or maintainer tasks, the changes allowed, the technical sources and
-what you need back, in ordinary language. `/weforge-method.documentation` improves the selection, and `improve` says so
+[weforge-method.documentation](../documentation/SKILL.md) with the selected
+material, the reader or maintainer tasks, the changes allowed, the technical
+sources and what you need back, in ordinary language.
+`/weforge-method.documentation` improves the selection, and `improve` says so
 explicitly; `assess`, or a request for findings only, returns findings without
 edits. Always give it a target, so its default target never widens reshape's
-selection. Judge whether the explanation helps readers see why the work matters,
-reason about the system and accomplish their tasks; accuracy is necessary but
-not enough. Reshape remains responsible for resolving or reporting each
-consequential finding it returns. When the documentation skill is unavailable,
-say so and apply reshape's own judgment to the explanation.
+selection. Judge whether the explanation helps readers see why the work
+matters, reason about the system and accomplish their tasks; accuracy is
+necessary but not enough. Reshape remains responsible for resolving or
+reporting each consequential finding it returns. When the documentation skill
+is unavailable, say so and apply reshape's own judgment to the explanation.
 
 Write for the users and maintainers of the finished system. Regenerate each
 affected prose section as a whole, stating the current design directly and
@@ -112,9 +113,9 @@ part of the selected work and stay where the methodology puts them. Keep
 maintained operational material whose current use depends on exact evidence,
 and remove obsolete material and its references within scope.
 
-Keep genuine authorship, required attribution and valid trailers. Reassess review
-attestations against what they actually covered, and keep a passing check, a
-check not run and a check that could not run distinct.
+Keep genuine authorship, required attribution and valid trailers. Reassess
+review attestations against what they actually covered, and keep a passing
+check, a check not run and a check that could not run distinct.
 
 ## Construct coherent commits
 
@@ -124,21 +125,22 @@ purpose they complete, and split independent work where that helps a reader.
 Write each message from the resulting patch, following the repository's
 conventions.
 
-Inspect subjects, bodies, trailers, diffs and intermediate trees across the whole
-outgoing history, including relevant merge ancestry and a parentless root.
-Cleanup and explanation reach the commits where material was introduced; a clean
-head or a final deletion commit leaves that material in history. Keep references
-to rewritten commits meaningful and valid. Leave excluded or published ancestry
-as it is, and report residue that lies outside the selection.
+Inspect subjects, bodies, trailers, diffs and intermediate trees across the
+whole outgoing history, including relevant merge ancestry and a parentless
+root. Cleanup and explanation reach the commits where material was introduced;
+a clean head or a final deletion commit leaves that material in history. Keep
+references to rewritten commits meaningful and valid. Leave excluded or
+published ancestry as it is, and report residue that lies outside the
+selection.
 
 ## Verify the settled result
 
-Account for deliberate content edits and identify the polished final tree before
-reconstructing history, then verify that the reconstruction preserves it. Compare
-the old and new ranges and inspect every resulting commit, its parsed trailers
-and its intermediate tree. Run the project's checks on the final tree, and on
-intermediate commits where their behavior matters. `git range-diff` supplies
-comparison evidence.
+Account for deliberate content edits and identify the polished final tree
+before reconstructing history, then verify that the reconstruction preserves
+it. Compare the old and new ranges and inspect every resulting commit, its
+parsed trailers and its intermediate tree. Run the project's checks on the
+final tree, and on intermediate commits where their behavior matters.
+`git range-diff` supplies comparison evidence.
 
 The work is finished when it fulfills its purpose with no known material
 omission, incoherence or unjustified residue. Support that judgment with the

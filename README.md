@@ -231,12 +231,10 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts the programs on the
-system `PATH`; Babbie has had the first four there since the 2026-11-04 deploy,
-and `weforge-hand`, `weforge-channel` and `weforge-watchdog` arrive with the
-first deploy of a merge that contains them. The
-city pins the pack in `pack.toml` and `packs.lock` as above. weforge-method is
-public and registered with seed.weforge.build.
+input and installs the package `weforge-method`, which puts all eight programs
+on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
+`packs.lock` as above. weforge-method is public and registered with
+seed.weforge.build.
 
 The [delivery procedure](docs/delivery.md) covers how a merge reaches Babbie and
 the city. The [roadmap](docs/roadmap.md) describes where the project is heading.

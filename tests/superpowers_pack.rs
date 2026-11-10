@@ -348,6 +348,35 @@ fn the_packs_prompts_are_recorded_copies() {
 }
 
 #[test]
+fn the_task_reviews_lanes_park() {
+    let record = read_toml(&pack_dir().join("upstream.toml"));
+    let copies = record["copies"].as_array().unwrap();
+    let paragraph = copies
+        .iter()
+        .find_map(|copy| copy.get("appended_text").and_then(|text| text.as_str()))
+        .expect("the record contains the parking paragraph");
+    for lane in [
+        "spec-compliance-review",
+        "apply-spec-compliance-findings",
+        "code-quality-review",
+        "apply-code-quality-findings",
+    ] {
+        let path = format!("assets/workflows/superpowers-task-review/{{target}}.{lane}.md");
+        assert!(
+            copies
+                .iter()
+                .any(|copy| copy["path"].as_str() == Some(path.as_str())),
+            "{path} is not recorded"
+        );
+        let text = fs::read_to_string(pack_dir().join(&path)).unwrap();
+        assert!(
+            text.ends_with(paragraph),
+            "{path} does not append the parking paragraph"
+        );
+    }
+}
+
+#[test]
 fn the_task_reviews_lanes_read_the_context_path_from_the_workflow_root() {
     let recorded = recorded_paths();
     for lane in ["spec-compliance-review", "code-quality-review"] {

@@ -1,0 +1,20 @@
+Apply Superpowers spec-compliance findings.
+
+Use implementation target {{implementation_target}} for code changes. Read the
+spec compliance report from `code_review.spec_report_path`. If it approves,
+write a no-op apply summary. If it requires changes, make the smallest code or
+test updates needed to satisfy the approved task scope and rerun focused
+verification.
+
+Write the spec-fix summary under the task artifact directory with resolved
+finding ids, changed files, tests run, and any blocker. Close with
+`gc.outcome=pass` and `code_review.spec_apply_path=<spec-fix summary path>`.
+
+Do not set `code_review.verdict` or `code_review.report_path`; code quality
+still has to run after this lane.
+
+Do not invoke provider-native subagents. This Gas City fanout lane is the
+delegation mechanism.
+
+
+When a command fails, ask: can this be changed by editing the repository? A failure outside the code would also fail on a correct tree: a tool or command missing (`tool-missing`), no space (`no-space`), a host or service unreachable such as the compute client, store, forge or registry (`host-unreachable`), permission denied (`permission-denied`), a resource exhausted (`resource-exhausted`), or an infrastructure timeout (`infrastructure-timeout`). A compile error, failing test, lint finding or flaky test is the code's, and you keep working it. Never work around the environment by editing the repository: do not change build routing, Nix or Cargo configuration, test runners or environment scripts to get past such a failure. A missing command or permission error introduced by the worktree's own changes (`weforge.worktree.base..HEAD`, such as a script path, binary name or mode bit) is the code's and must be fixed. A reviewer whose verification fails outside the code parks instead of recording it as a finding. To park, read the change slug from the task bead's label and the claimed step's previous `weforge.park.count` (zero if absent), then let `<n>` be that count plus one. Run `gc bd update "$CLAIMED_BEAD_ID" --status blocked --assignee "" --set-metadata 'gc.work_outcome=blocked' --set-metadata "gc.failure_reason=<class>: <first line of the error>" --set-metadata "weforge.park.count=<n>"`, choosing one of the six classes above, then send one mail: `gc mail send mayor --notify --dedup weforge.parked:<step bead id>:<n> -s "<slug>: parked <step> in <rig>" -m "<rig>, <task title>, <step>, <reason>"`. The subject carries the slug; the body names the rig, task title, step and reason without store identifiers or credentials. This park overrides any instruction above it to close the step or record `gc.outcome`; after parking, close nothing, write no `gc.outcome`, and end.

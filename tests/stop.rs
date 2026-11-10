@@ -960,3 +960,171 @@ fn without_a_city_it_is_refused_with_2() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(f.h.calls().is_empty());
 }
+
+/// A manifest of the three tasks with the rows given, each `(item root, status)`;
+/// a row with no item root is one gc has not yet materialized.
+fn manifest_of(rows: [(Option<&str>, &str); 3]) -> String {
+    let rows: Vec<Value> = rows
+        .iter()
+        .zip(MEMBERS)
+        .enumerate()
+        .map(|(index, ((item, status), member))| {
+            let mut row = json!({"index": index, "member_id": member, "status": status});
+            if let Some(item) = item {
+                row["item_root_id"] = json!(item);
+            }
+            row
+        })
+        .collect();
+    json!({"version": 1, "rows": rows}).to_string()
+}
+
+/// No call names `id` as the bead to read or to change.
+fn untouched(f: &Fixture, id: &str) -> bool {
+    !f.calls().iter().any(|args| {
+        args.iter()
+            .any(|arg| arg == id || arg.ends_with(&format!("={id}")))
+    })
+}
+
+#[test]
+fn a_separate_drain_part_way_through_expansion_closes_what_exists_and_releases_every_task() {
+    let mut f = Fixture::new();
+    f.manifest = Some(manifest_of([
+        (Some("wf-i1"), "wired"),
+        (None, "pending"),
+        (None, "pending"),
+    ]));
+
+    let output = f.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(f.deletes(), [ROOT, HELPER, "wf-i1"]);
+    assert_eq!(
+        starting(&output, "released:"),
+        [
+            "released: wf-t1 wf-drain",
+            "released: wf-t2 wf-drain",
+            "released: wf-t3 wf-drain",
+        ]
+    );
+    assert!(
+        untouched(&f, "wf-i2") && untouched(&f, "wf-i3"),
+        "{:?}",
+        f.calls()
+    );
+    assert!(
+        !f.calls()
+            .iter()
+            .any(|args| args.iter().any(String::is_empty)),
+        "{:?}",
+        f.calls()
+    );
+}
+
+#[test]
+fn a_shared_drain_with_rows_not_yet_materialized_closes_the_roots_it_has() {
+    let mut f = Fixture::new();
+    f.items = ["closed", "open", "open"];
+    f.manifest = Some(manifest_of([
+        (Some("wf-i1"), "succeeded"),
+        (Some("wf-i2"), "root-created"),
+        (None, "pending"),
+    ]));
+
+    let output = f.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(f.deletes(), [ROOT, HELPER, "wf-i2"]);
+    assert_eq!(
+        starting(&output, "left:"),
+        ["left: wf-i1 item-root already closed"]
+    );
+    assert_eq!(starting(&output, "released:").len(), 3);
+    assert!(untouched(&f, "wf-i3"), "{:?}", f.calls());
+}
+
+#[test]
+fn a_pending_task_reserved_to_another_drain_is_left() {
+    let mut f = Fixture::new();
+    f.reservations = [Some(DRAIN), Some("wf-other"), Some(DRAIN)];
+    f.manifest = Some(manifest_of([
+        (Some("wf-i1"), "wired"),
+        (None, "pending"),
+        (None, "pending"),
+    ]));
+
+    let output = f.run(&[ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        starting(&output, "released:"),
+        ["released: wf-t1 wf-drain", "released: wf-t3 wf-drain"]
+    );
+    assert!(!f.calls().contains(&release("wf-t2")), "{:?}", f.calls());
+}
+
+#[test]
+fn a_row_without_an_item_root_that_claims_one_fails_before_any_mutation() {
+    for status in ["wired", "root-created", "succeeded"] {
+        let mut f = Fixture::new();
+        f.manifest = Some(manifest_of([
+            (Some("wf-i1"), "wired"),
+            (None, status),
+            (None, "pending"),
+        ]));
+
+        let output = f.run(&[ROOT, "--rig", RIG]);
+
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{status}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("item_root_id"),
+            "{status}: {}",
+            stderr(&output)
+        );
+        assert!(mutations(&f).is_empty(), "{status}: {:?}", f.calls());
+        assert!(lines(&output).is_empty(), "{status}");
+    }
+}
+
+#[test]
+fn a_row_with_an_invalid_item_root_or_member_fails_before_any_mutation() {
+    for (field, value) in [
+        ("item_root_id", json!("")),
+        ("item_root_id", json!(7)),
+        ("item_root_id", json!(["wf-i2"])),
+        ("member_id", json!("")),
+        ("member_id", Value::Null),
+    ] {
+        let mut f = Fixture::new();
+        let mut manifest: Value = serde_json::from_str(&manifest_of([
+            (Some("wf-i1"), "wired"),
+            (None, "pending"),
+            (None, "pending"),
+        ]))
+        .unwrap();
+        manifest["rows"][1][field] = value.clone();
+        f.manifest = Some(manifest.to_string());
+
+        let output = f.run(&[ROOT, "--rig", RIG]);
+
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{field}={value}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains(field),
+            "{field}={value}: {}",
+            stderr(&output)
+        );
+        assert!(mutations(&f).is_empty(), "{field}={value}: {:?}", f.calls());
+        assert!(lines(&output).is_empty(), "{field}={value}");
+    }
+}

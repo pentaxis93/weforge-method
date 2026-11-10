@@ -36,7 +36,8 @@ pub struct Args {
 /// One row of the drain's manifest.
 struct Row {
     member: String,
-    item_root: String,
+    /// The row's item workflow; `None` while gc has not created it.
+    item_root: Option<String>,
 }
 
 /// A city, a rig and the directory gc runs in, for the calls to gc.
@@ -103,10 +104,10 @@ fn stop(args: &Args, env: &Env) -> Result<(), Stop> {
             closed.push(helper.clone());
         }
     }
-    for row in rows.iter().rev() {
-        let bead = gc.show(&row.item_root)?;
+    for item_root in rows.iter().rev().filter_map(|row| row.item_root.as_ref()) {
+        let bead = gc.show(item_root)?;
         if gc.close_root(&bead, "item-root", &mut open_before)? {
-            closed.push(row.item_root.clone());
+            closed.push(item_root.clone());
         }
     }
 
@@ -126,7 +127,8 @@ fn find_city(args: &Args, env: &Env) -> Result<PathBuf, Stop> {
         .ok_or_else(|| Stop::Refused("the city is unknown: set GC_CITY or pass --city".into()))
 }
 
-/// The drain's rows, in order.
+/// The drain's rows, in order. A row whose item workflow gc has not created
+/// has no `item_root_id`; a row that is past that step must have one.
 fn manifest(drain: &Value) -> Result<Vec<Row>, Stop> {
     let text = meta(drain, "gc.drain_manifest.v1")
         .ok_or_else(|| Stop::Failed("the drain records no gc.drain_manifest.v1".into()))?;
@@ -137,17 +139,31 @@ fn manifest(drain: &Value) -> Result<Vec<Row>, Stop> {
         .ok_or_else(|| Stop::Failed("gc.drain_manifest.v1 has no rows array".into()))?
         .iter()
         .map(|row| {
-            let field = |name: &str| {
-                row[name]
-                    .as_str()
-                    .filter(|value| !value.is_empty())
-                    .map(String::from)
-                    .ok_or_else(|| Stop::Failed(format!("a manifest row has no {name}")))
+            let member = row["member_id"]
+                .as_str()
+                .filter(|value| !value.is_empty())
+                .map(String::from)
+                .ok_or_else(|| Stop::Failed("a manifest row has no member_id".into()))?;
+            let item_root = match &row["item_root_id"] {
+                Value::Null => None,
+                Value::String(id) if !id.is_empty() => Some(id.clone()),
+                _ => {
+                    return Err(Stop::Failed(format!(
+                        "the manifest row of {member} has an invalid item_root_id"
+                    )));
+                }
             };
-            Ok(Row {
-                member: field("member_id")?,
-                item_root: field("item_root_id")?,
-            })
+            // A status that is not one of these may precede the item workflow.
+            let created = matches!(
+                row["status"].as_str(),
+                None | Some("root-created" | "wired" | "succeeded")
+            );
+            if created && item_root.is_none() {
+                return Err(Stop::Failed(format!(
+                    "the manifest row of {member} has no item_root_id"
+                )));
+            }
+            Ok(Row { member, item_root })
         })
         .collect()
 }

@@ -27,23 +27,23 @@ In this order, stopping at the first command that fails:
 
 1. Reads the build root, finds the drain bead among the beads whose
    `gc.root_bead_id` is the root, and reads its `gc.drain_manifest.v1` rows
-   (each item root and the task it belongs to, in order) and the root's
-   `weforge.publish.helper_root`.
+   (each task and its item root, in order; a row gc has not yet expanded has
+   no item root) and the root's `weforge.publish.helper_root`.
 2. Deletes with `gc convoy delete --force` the build root, so that the drain
    control closes and nothing above the items advances; then the publish
    helper's root when there is one; then each item root, in the reverse of the
-   manifest's order, a dependant before its blocker. A root that is already
-   closed is left as it is, because a forced delete rewrites the outcome of
-   beads that finished.
+   manifest's order, a dependant before its blocker; a row with no item root has
+   none to delete. A root that is already closed is left as it is, because a
+   forced delete rewrites the outcome of beads that finished.
 3. Sweeps: every bead that is not closed (open, in progress or blocked) and
    whose `gc.drain_control_id` is the drain's, or whose `gc.root_bead_id` is
    one of the roots it closed, gets `gc.outcome=skipped` and is closed with the
    reason "Stopped with its build by weforge-stop".
-4. Releases: each task of the manifest whose `gc.exclusive_drain_reservation`
-   names the drain loses that key, since only the drain's own terminal
-   handlers release its reservations and gc's drain refuses a task reserved to
-   another control. A task with no reservation, or one that names another
-   control, is left as it is.
+4. Releases: each task of the manifest, expanded or not, whose
+   `gc.exclusive_drain_reservation` names the drain loses that key, since only
+   the drain's own terminal handlers release its reservations and gc's drain
+   refuses a task reserved to another control. A task with no reservation, or
+   one that names another control, is left as it is.
 
 Beyond that release it touches neither the part's tasks nor the input convoy:
 no status, close or other key of a task.

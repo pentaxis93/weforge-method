@@ -54,7 +54,7 @@ pack ships.
   review loop is spent. The pack copies the two prompts,
   `superpowers-task-review/{target}.spec-compliance-review.md` and
   `{target}.code-quality-review.md` under `assets/workflows/`, each with those
-  words added after the key as the only change.
+  words added after the key. Both also append the parking paragraph below.
 - **The root-record shadow.** Three steps of the continuation must record a
   key on the workflow root, where a gate or a later step reads it, and their
   prompts do not say so, while Gas City's worker role lets a worker update only
@@ -85,9 +85,28 @@ pack ships.
   them, and no other prompt. Gascity's stable override interface names asset and
   formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.
+- **The parking paragraph.** The ten prompts that run commands—the item
+  lane's three, the task review's four and the convoy review's three—append
+  the same paragraph. A failure outside the code parks the step in bd's
+  `blocked` status, records `gc.work_outcome=blocked` and `gc.failure_reason`,
+  clears its assignee and sends the Mayor one mail. The lane ends without
+  closing the step or recording `gc.outcome`; its dependants wait. The Mayor
+  removes the cause and resumes the step in place, keeping the worktree and
+  the stages that passed. A reviewer parks a verification failure outside
+  the code instead of recording it as a finding.
+  [ADR 0023](../../docs/adr/0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md)
+  records the rule and the resume.
 - **A doctor check,** `weforge-superpowers:formulas-win`. In every rig it reads
   the compiled formulas and reports one whose check paths are not the shadow's,
   or from which `superpowers-build-from-convoy` does not resolve.
+
+When an item fails for the code's reasons, the WeForge pack's stacked
+`prepare-worktree` requires its blockers to have passed and fails without
+creating a worktree. The dependent item's later steps each fail on the missing
+worktree before the item closes failed, at the cost of a short hop per step.
+Upstream `main`'s predecessor-failed drain removes those hops; the pin bump that
+takes it retires that cost. A parked item holds the chain at its open root and
+never reaches this path.
 
 ## Staged for upstream
 
@@ -97,7 +116,11 @@ The continuation is the Superpowers pack's to have, and the check-path fix is a
 change of one string per formula. The context-path wording, four words in each
 of two prompts, the root-record wording of three more and the worker role's
 exception are upstream's to have as well; on the operator's word they are not yet
-staged, so `docs/upstream/` holds no document for them. Upstream's prompts describe many
+staged, so `docs/upstream/` holds no document for them. Two more pieces are
+upstream's to have: the parking paragraph and the convoy review's hold on a
+failed drain, supplied by the WeForge pack's `prepare-review`. On the operator's
+word this change prepares no contribution for either. Each retires at the pin
+bump that takes upstream's answer. Upstream's prompts describe many
 gated artifacts in the root-record shadow's unnamed form; the pack copies only
 the three the continuation runs with its separate drain, and the same-session
 drain's `implement-item` keeps upstream's sentence. When a pin bump takes
@@ -111,9 +134,11 @@ upstream's file at that commit. Each formula copy's header names the same
 commit; a prompt copy carries no header, since a Markdown prompt's `#` line is
 a heading, and the fragment copy carries none either, since its first line
 must open its definition. Every file under `assets/` and
-`template-fragments/` must be in the record. The tests undo
-the copy's one substitution and require the digest to equal the record's, so
-that a copy holds no difference nobody chose. The WeForge pack
+`template-fragments/` must be in the record. A copy substitutes one string,
+appends one paragraph, or both, as its record says. The tests remove the
+recorded appended paragraph and undo the recorded substitution where present,
+then require the digest to equal the record's, so that a copy holds no
+difference nobody chose. The WeForge pack
 keeps a record of its own, and a test requires both records to name one commit.
 
 A pin bump of the gascity packs rewrites both records at once. The

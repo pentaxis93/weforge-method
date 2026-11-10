@@ -60,12 +60,15 @@ checkout it names.
 
 The gascity packs have a pin of their own. Both packs copy files from
 gascity-packs, and each pack's `upstream.toml` lists its copies with the commit
-they were taken from and the SHA-256 of each upstream file. When the city's
+they were taken from and the SHA-256 of each upstream file. A copy substitutes
+one string, appends one paragraph, or both, as its record says. When the city's
 `gc`, `superpowers` and roles imports move to a new gascity-packs commit,
 re-read each copy that the two records list against upstream at that commit,
 carry upstream's changes into the copy, and rewrite both records' `commit` and
 `sha256` values from the pack cache with `sha256sum`, so that both name the new
-commit. The tests then pass only on a faithful copy.
+commit. The tests remove any recorded appended paragraph and undo any recorded
+substitution before checking the upstream digest, so they pass only on a
+faithful copy.
 
 A pin bump also re-reads the pack's shadows that are its own text, not recorded
 copies: the publish pointers and `build-from-convoy-base/prepare-review.md`.

@@ -1,0 +1,330 @@
+//! Stop a build whole: close its root, its publish helper and its item
+//! workflows, sweep what they leave open, and release the tasks the drain had
+//! reserved. gc's forced convoy delete closes a root and every bead with its
+//! `gc.root_bead_id`, the drain control among them, and leaves the item
+//! workflows open and each convoy member reserved to the closed drain; this
+//! command retires when the city's gc carries #7944, whose run cancel walks the
+//! item workflows.
+//!
+//! Exit 0 done, 1 a command it ran failed, 2 usage or refused.
+
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::hand::Stop;
+use crate::process;
+
+type Env = HashMap<OsString, OsString>;
+
+const RESERVATION: &str = "gc.exclusive_drain_reservation";
+const CLOSED_BY_STOP: &str = "Stopped with its build by weforge-stop";
+
+/// What the command was asked for.
+pub struct Args {
+    /// The build's root bead.
+    pub build_root: String,
+    /// The rig whose store holds the build, when it is not the root ID's prefix's.
+    pub rig: Option<String>,
+    /// The city, when `GC_CITY` does not name it.
+    pub city: Option<PathBuf>,
+}
+
+/// One row of the drain's manifest.
+struct Row {
+    member: String,
+    item_root: String,
+}
+
+/// A city, a rig and the directory gc runs in, for the calls to gc.
+struct Gc<'a> {
+    city: &'a Path,
+    rig: String,
+    here: PathBuf,
+    env: &'a Env,
+}
+
+/// Run the command; the status is its exit code.
+pub fn run(args: Args, env: &Env) -> i32 {
+    match stop(&args, env) {
+        Ok(()) => 0,
+        Err(Stop::Refused(message)) => {
+            eprintln!("stop: {message}");
+            2
+        }
+        Err(Stop::Failed(message)) => {
+            eprintln!("stop: {message}");
+            1
+        }
+    }
+}
+
+fn stop(args: &Args, env: &Env) -> Result<(), Stop> {
+    let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
+    let city = find_city(args, env)?;
+    let mut gc = Gc {
+        city: &city,
+        rig: String::new(),
+        here,
+        env,
+    };
+    gc.rig = match &args.rig {
+        Some(rig) => rig.clone(),
+        None => gc.rig_of(&args.build_root)?,
+    };
+    let root_id = args.build_root.as_str();
+
+    let root = gc.show(root_id)?;
+    if meta(&root, "gc.kind") != Some("workflow") {
+        return Err(Stop::Refused(format!("{root_id} is not a workflow root")));
+    }
+    let under_root = gc.list(&format!("gc.root_bead_id={root_id}"))?;
+    let drain = under_root
+        .iter()
+        .find(|bead| meta(bead, "gc.kind") == Some("drain"))
+        .ok_or_else(|| Stop::Refused(format!("{root_id} has no drain step under it")))?;
+    let drain_id = text(drain, "id").to_string();
+    let rows = manifest(drain)?;
+    let helper = meta(&root, "weforge.publish.helper_root").map(String::from);
+
+    // The roots it closes, in the order it closes them, and the beads under
+    // them that were not closed before their root's delete.
+    let mut closed = Vec::new();
+    let mut open_before = HashMap::new();
+    if gc.close_root(&root, "build-root", &mut open_before)? {
+        closed.push(root_id.to_string());
+    }
+    if let Some(helper) = &helper {
+        let bead = gc.show(helper)?;
+        if gc.close_root(&bead, "helper-root", &mut open_before)? {
+            closed.push(helper.clone());
+        }
+    }
+    for row in rows.iter().rev() {
+        let bead = gc.show(&row.item_root)?;
+        if gc.close_root(&bead, "item-root", &mut open_before)? {
+            closed.push(row.item_root.clone());
+        }
+    }
+
+    gc.sweep(&drain_id, &closed, &open_before)?;
+    gc.release(&drain_id, &rows)
+}
+
+/// The city: `--city`, else `GC_CITY`.
+fn find_city(args: &Args, env: &Env) -> Result<PathBuf, Stop> {
+    args.city
+        .clone()
+        .or_else(|| {
+            env.get(OsStr::new("GC_CITY"))
+                .filter(|city| !city.is_empty())
+                .map(PathBuf::from)
+        })
+        .ok_or_else(|| Stop::Refused("the city is unknown: set GC_CITY or pass --city".into()))
+}
+
+/// The drain's rows, in order.
+fn manifest(drain: &Value) -> Result<Vec<Row>, Stop> {
+    let text = meta(drain, "gc.drain_manifest.v1")
+        .ok_or_else(|| Stop::Failed("the drain records no gc.drain_manifest.v1".into()))?;
+    let manifest: Value = serde_json::from_str(text)
+        .map_err(|error| Stop::Failed(format!("gc.drain_manifest.v1: {error}")))?;
+    manifest["rows"]
+        .as_array()
+        .ok_or_else(|| Stop::Failed("gc.drain_manifest.v1 has no rows array".into()))?
+        .iter()
+        .map(|row| {
+            let field = |name: &str| {
+                row[name]
+                    .as_str()
+                    .filter(|value| !value.is_empty())
+                    .map(String::from)
+                    .ok_or_else(|| Stop::Failed(format!("a manifest row has no {name}")))
+            };
+            Ok(Row {
+                member: field("member_id")?,
+                item_root: field("item_root_id")?,
+            })
+        })
+        .collect()
+}
+
+/// A metadata value that is a non-empty string.
+fn meta<'a>(bead: &'a Value, key: &str) -> Option<&'a str> {
+    bead["metadata"][key]
+        .as_str()
+        .filter(|value| !value.is_empty())
+}
+
+fn text<'a>(bead: &'a Value, key: &str) -> &'a str {
+    bead[key].as_str().unwrap_or("")
+}
+
+/// The session that held a claim on the bead: its name, else its ID, else its
+/// assignee.
+fn session(bead: &Value) -> Option<&str> {
+    meta(bead, "gc.session_name")
+        .or_else(|| meta(bead, "gc.session_id"))
+        .or(Some(text(bead, "assignee")).filter(|assignee| !assignee.is_empty()))
+}
+
+fn say(line: &str) {
+    println!("{line}");
+    let _ = std::io::stdout().flush();
+}
+
+impl Gc<'_> {
+    /// Run gc against the city and return what it wrote.
+    fn call(&self, rest: &[&str]) -> Result<String, Stop> {
+        let mut args = vec![OsString::from("--city"), self.city.into()];
+        args.extend(rest.iter().map(OsString::from));
+        let output = process::run(OsStr::new("gc"), &args, &self.here, self.env, &[])?;
+        Ok(output.stdout)
+    }
+
+    fn json(&self, rest: &[&str]) -> Result<Value, Stop> {
+        serde_json::from_str(&self.call(rest)?)
+            .map_err(|error| Stop::Failed(format!("gc {}: {error}", rest.join(" "))))
+    }
+
+    /// `gc bd` in the build's rig.
+    fn bd(&self, rest: &[&str]) -> Result<String, Stop> {
+        let mut args = vec!["bd", "--rig", &self.rig];
+        args.extend(rest);
+        self.call(&args)
+    }
+
+    /// The rig whose prefix is the root ID's, from the city's rig list.
+    fn rig_of(&self, root: &str) -> Result<String, Stop> {
+        let prefix = root.split('-').next().unwrap_or(root);
+        let listing = self.json(&["rig", "list", "--json"])?;
+        let matches: Vec<&str> = listing["rigs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|rig| rig["prefix"].as_str() == Some(prefix))
+            .filter_map(|rig| rig["name"].as_str())
+            .collect();
+        match matches[..] {
+            [rig] => Ok(rig.to_string()),
+            [] => Err(Stop::Refused(format!("no rig has the prefix {prefix}"))),
+            _ => Err(Stop::Refused(format!(
+                "several rigs have the prefix {prefix}: {}; pass --rig",
+                matches.join(", ")
+            ))),
+        }
+    }
+
+    /// `bd show <id> --json`, the bead itself.
+    fn show(&self, id: &str) -> Result<Value, Stop> {
+        let shown = serde_json::from_str::<Value>(&self.bd(&["show", id, "--json"])?)
+            .map_err(|error| Stop::Failed(format!("gc bd show {id}: {error}")))?;
+        match shown {
+            Value::Array(mut beads) if !beads.is_empty() => Ok(beads.remove(0)),
+            bead @ Value::Object(_) => Ok(bead),
+            _ => Err(Stop::Refused(format!("no bead {id}"))),
+        }
+    }
+
+    /// Every bead, closed ones too, whose metadata has `field` (`key=value`).
+    fn list(&self, field: &str) -> Result<Vec<Value>, Stop> {
+        let listed = serde_json::from_str::<Value>(&self.bd(&[
+            "list",
+            "--all",
+            "--json",
+            "-n",
+            "0",
+            "--metadata-field",
+            field,
+        ])?)
+        .map_err(|error| Stop::Failed(format!("gc bd list {field}: {error}")))?;
+        Ok(listed.as_array().cloned().unwrap_or_default())
+    }
+
+    /// Delete the root's convoy with `--force`, unless it is closed already.
+    /// Returns whether it closed the root. The beads under the root that are
+    /// not closed are read first and kept in `open_before`, for the delete
+    /// closes them and the sweep then finds them closed.
+    fn close_root(
+        &self,
+        root: &Value,
+        kind: &str,
+        open_before: &mut HashMap<String, Value>,
+    ) -> Result<bool, Stop> {
+        let id = text(root, "id");
+        if text(root, "status") == "closed" {
+            say(&format!("left: {id} {kind} already closed"));
+            return Ok(false);
+        }
+        for bead in self.list(&format!("gc.root_bead_id={id}"))? {
+            if text(&bead, "status") != "closed" {
+                open_before.insert(text(&bead, "id").to_string(), bead);
+            }
+        }
+        self.call(&["convoy", "--rig", &self.rig, "delete", "--force", id])?;
+        say(&format!("closed: {id} {kind}"));
+        held(root);
+        Ok(true)
+    }
+
+    /// Close each bead that is not closed and belongs to the drain or to a
+    /// root it closed, with its outcome skipped. A bead that was open before
+    /// its root's delete and is closed now was closed by that delete: it is
+    /// named for its session, and not closed again.
+    fn sweep(
+        &self,
+        drain_id: &str,
+        roots: &[String],
+        open_before: &HashMap<String, Value>,
+    ) -> Result<(), Stop> {
+        let mut fields = vec![format!("gc.drain_control_id={drain_id}")];
+        fields.extend(roots.iter().map(|root| format!("gc.root_bead_id={root}")));
+        let mut seen = HashSet::new();
+        for field in fields {
+            for bead in self.list(&field)? {
+                let id = text(&bead, "id");
+                if !seen.insert(id.to_string()) {
+                    continue;
+                }
+                if text(&bead, "status") == "closed" {
+                    if let Some(before) = open_before
+                        .get(id)
+                        .filter(|_| !roots.iter().any(|root| root == id))
+                    {
+                        held(before);
+                    }
+                    continue;
+                }
+                self.bd(&["update", id, "--set-metadata", "gc.outcome=skipped"])?;
+                self.bd(&["close", id, "--reason", CLOSED_BY_STOP])?;
+                say(&format!("closed: {id} swept"));
+                held(&bead);
+            }
+        }
+        Ok(())
+    }
+
+    /// Unset the reservation of each task that names the drain; one that names
+    /// another control, or none, is left.
+    fn release(&self, drain_id: &str, rows: &[Row]) -> Result<(), Stop> {
+        for row in rows {
+            let member = self.show(&row.member)?;
+            if meta(&member, RESERVATION) == Some(drain_id) {
+                self.bd(&["update", &row.member, "--unset-metadata", RESERVATION])?;
+                say(&format!("released: {} {drain_id}", row.member));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Name the session that held a claim on a bead it closed, so that the Mayor
+/// reads it in `gc session list`.
+fn held(bead: &Value) {
+    if let Some(session) = session(bead) {
+        say(&format!("session: {session} held {}", text(bead, "id")));
+    }
+}

@@ -35,6 +35,10 @@ name = "weforge-hand"
 path = "src/bin/hand.rs"
 
 [[bin]]
+name = "weforge-stop"
+path = "src/bin/stop.rs"
+
+[[bin]]
 name = "weforge-merged-check"
 path = "src/bin/merged_check.rs"
 

@@ -377,6 +377,67 @@ fn the_task_reviews_lanes_park() {
 }
 
 #[test]
+fn the_convoy_reviews_lanes_park() {
+    let record = read_toml(&pack_dir().join("upstream.toml"));
+    let copies = record["copies"].as_array().unwrap();
+    let paragraph = copies
+        .iter()
+        .find_map(|copy| copy.get("appended_text").and_then(|text| text.as_str()))
+        .expect("the record contains the parking paragraph");
+    for lane in [
+        "request-code-review",
+        "gap-analysis-review",
+        "process-code-review",
+    ] {
+        let path = format!("assets/workflows/superpowers-code-review/{{target}}.{lane}.md");
+        assert!(
+            copies
+                .iter()
+                .any(|copy| copy["path"].as_str() == Some(path.as_str())),
+            "{path} is not recorded"
+        );
+        let text = fs::read_to_string(pack_dir().join(&path)).unwrap();
+        assert!(
+            text.ends_with(paragraph),
+            "{path} does not append the parking paragraph"
+        );
+    }
+}
+
+#[test]
+fn the_ten_command_running_prompts_are_copied() {
+    let mut expected = [
+        "assets/workflows/superpowers-development/verify-test-fails.md",
+        "assets/workflows/superpowers-development/verify-test-passes.md",
+        "assets/workflows/superpowers-development/implement-change.md",
+        "assets/workflows/superpowers-task-review/{target}.spec-compliance-review.md",
+        "assets/workflows/superpowers-task-review/{target}.apply-spec-compliance-findings.md",
+        "assets/workflows/superpowers-task-review/{target}.code-quality-review.md",
+        "assets/workflows/superpowers-task-review/{target}.apply-code-quality-findings.md",
+        "assets/workflows/superpowers-code-review/{target}.request-code-review.md",
+        "assets/workflows/superpowers-code-review/{target}.gap-analysis-review.md",
+        "assets/workflows/superpowers-code-review/{target}.process-code-review.md",
+    ];
+    let record = read_toml(&pack_dir().join("upstream.toml"));
+    let mut appended: Vec<&str> = record["copies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|copy| copy.get("appended_text").is_some())
+        .map(|copy| copy["path"].as_str().unwrap())
+        .collect();
+    appended.sort();
+    expected.sort();
+    assert_eq!(
+        appended, expected,
+        "the ten command-running prompts are recorded"
+    );
+    for path in expected {
+        assert!(pack_dir().join(path).is_file(), "{path} is not copied");
+    }
+}
+
+#[test]
 fn the_task_reviews_lanes_read_the_context_path_from_the_workflow_root() {
     let recorded = recorded_paths();
     for lane in ["spec-compliance-review", "code-quality-review"] {

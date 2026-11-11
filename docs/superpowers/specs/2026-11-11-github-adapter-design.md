@@ -301,8 +301,11 @@ serves the old prompts, and it must serve them unchanged.
 - **`reviews <id>`** returns the recorded reviews: each one's verdict, head,
   fingerprint and author, and whether it counts. A review counts when its
   author is the running identity or someone with authority over the
-  repository: a delegate on Radicle, an owner, member or collaborator on
-  GitHub. A Radicle review recorded before this change has no fingerprint and
+  repository: a delegate on Radicle, and on GitHub an account to which
+  GitHub's reading of permissions gives write access or more. The
+  association GitHub prints beside a comment is not used: it calls an
+  invited reader a collaborator, and on a public repository anyone may post
+  a comment that carries the fixed part. A Radicle review recorded before this change has no fingerprint and
   is reported without one.
 
 `delete` withdraws a proposal the project has decided against. `push-ref`
@@ -321,7 +324,12 @@ commands, which read what a fine-grained token cannot.
 that does not point at github.com is an error that says so. The adapter
 pushes and fetches at the HTTPS address it derives from that remote, whatever
 form the remote's own URL has, so that every write is made with the token
-and none with an SSH key that reaches further than the token does.
+and none with an SSH key that reaches further than the token does. Every git
+command of the adapter that reaches GitHub clears the credential helpers the
+machine has configured, names `gh`'s as the only one, and forbids git to
+prompt. Git then authenticates through `gh` or fails at once: it never uses
+a broader credential that another helper holds, and never waits at a
+terminal no one is at.
 
 **The environment.** The gate that runs the merged check replaces `HOME` and
 strips the login `PATH`. The Radicle adapter already restores both for its
@@ -350,7 +358,9 @@ children, and the GitHub adapter does the same, through the same code.
   otherwise refuses `proposal-exists` and names it.
 - `state` maps a pull request that is open, draft included, to `open`, a
   merged one to `merged` with GitHub's merge commit, and one closed without
-  merging to `archived`. `head` is the pull request's head commit, which
+  merging to `archived`. It reports `merged_commit` for a merged pull request
+  alone: while one is open, GitHub's field of that name holds a trial merge,
+  which the adapter never reports. `head` is the pull request's head commit, which
   stays the tested commit after any merge method, so the merged check holds
   as written. A pull request merged or closed on GitHub by a person reads the
   same way, and publish's recovery already handles both.
@@ -359,9 +369,16 @@ children, and the GitHub adapter does the same, through the same code.
   that failed, timed out or was cancelled makes it `fail`; otherwise at least
   one success makes it `pass`. With no run and no status, it is `none` when
   the repository has no workflow at all. When it has workflows and none has
-  yet run on this head, it is `pending`: a pull request whose checks have not
-  started must never read as one that has none. `state --wait` turns that
-  `pending` into `none` once a settling time has passed with no run.
+  yet run on this head, time alone decides: `pending` until a settling time
+  has passed since GitHub last recorded an update to the pull request, and
+  `none` after it. A pull request whose checks have not started must never
+  read as one that has none, and a push to its branch is such an update, so
+  the clock never starts before the head arrived; a later comment only
+  lengthens the wait. The time is GitHub's and not the program's, which keeps
+  nothing between calls, so every reading after it gives the same `none`,
+  `merge`'s own among them. A repository whose workflows never run on a pull
+  request is therefore merged after the settling time and not held for ever.
+  `state --wait` only waits: it decides nothing a plain `state` would not.
 - `merge` reads the repository's own settings and merges by the first method
   it allows of rebase, merge commit and squash: the first two keep reshape's
   commits, and squash is used only where the repository allows nothing else.
@@ -369,8 +386,9 @@ children, and the GitHub adapter does the same, through the same code.
   unless that branch's head is the proposal's `base`; this is the defence
   against merging onto commits the tree was not tested with. It names the
   head it expects, so GitHub refuses if the pull request moved. Afterwards it
-  fetches the default branch again and compares the merged commit's tree with
-  the tested head's. They differ only if the default branch moved in the
+  fetches the default branch again and compares the tested head's tree with
+  the tree of the commit GitHub's merge call returned, not of whatever the
+  branch's tip has become since. They differ only if the default branch moved in the
   moment between the check and GitHub's merge. That merge stands and cannot
   be taken back, so the verb reports an error that says so; publish parks on
   it and mails the Mayor once, and a resumed step then finds the proposal
@@ -380,9 +398,14 @@ children, and the GitHub adapter does the same, through the same code.
   `blocked`. After a confirmed merge it deletes the pull request's branch,
   and reports a branch it could not delete without failing.
 - `delete` closes the pull request and deletes its branch.
-- `push-ref` pushes the one ref. With a lease it reads what GitHub holds for
-  the ref, refuses `stale-lease` with that commit when it differs, replaces
-  the ref under git's own lease, and reads it back.
+- `push-ref` pushes the one ref. A ref GitHub does not hold yet is created
+  by a plain push, which needs no lease. With a lease it reads what GitHub
+  holds for the ref, refuses `stale-lease` with that commit when it differs,
+  or with none when the ref is absent, replaces the ref under git's own
+  lease, and reads it back. If another writer moves the ref between the
+  reading and the push, git's lease rejects the push; the adapter reads the
+  ref again and refuses `stale-lease` with what GitHub now holds. That is a
+  refusal, never an error.
 - `review` writes the record as a comment on the pull request, and `reviews`
   reads the comments that carry the fixed part.
 
@@ -429,17 +452,23 @@ follows.
 
 ### The callers
 
-**Publish.** `propose` passes the slug as the branch. Before the merge, the
-`open-pr` step reads `state --wait`; a `ci` still `pending` when the wait
-ends, and a `ci` of `fail`, park the step through the handler it already
-has, which mails the Mayor once. The steps' wording stops assuming Radicle:
+**Publish.** Its steps keep Gas City's names, which do not say what the
+pack's steps do: `push` proposes, and `open-pr` merges. `push` passes the
+slug as the branch and waits for nothing. `open-pr`, the merge step, reads
+`state --wait` wherever it reads the proposal before deciding on a merge, on
+a resume as on a first run, so a head rebuilt after `target-moved` is waited
+for as the first was. A `ci` still `pending` when the wait ends, and a `ci`
+of `fail`, park the step through the handler it already has, which mails the
+Mayor once and resumes in place. The steps' wording stops assuming Radicle:
 a merge "advances the target", it does not "fast-forward" it, and
 `announced` is said of the forge and not of seeds.
 
 **The merged check, the bridge, the hand command and the stacked worktree**
 call the same verbs with the repository's path and need no change. The
 bridge publishes a scope to the forge its repository names because
-`weforge-forge` resolves it.
+`weforge-forge` resolves it: the path the bridge hands over is the city's
+directory or a rig's checkout, each a working tree that holds the project's
+file.
 
 **Ship.** The skill becomes forge-neutral. It reads the proposal with
 `state`, publishes a rewrite with `propose --id`, decides whether to review
@@ -468,8 +497,11 @@ refs/heads/<slug>`, and the Mayor's briefs say so.
 
 **The check that there is one path.** A test in the pack reads its skills,
 prompts, formulas, orders, commands, agents and fragments and fails on any
-`rad`, `gh` or forge-reaching `git` command outside a short list it names:
-the `radicle` skill's issue and inspection commands. The city's prompt and
+`rad` or `gh` command, and on any of git's commands that reach a remote:
+`push`, `fetch`, `pull`, `clone`, `ls-remote`, and `remote add` or `remote
+set-url`. Git's local commands, such as `rebase`, `merge-base` and
+`rev-parse`, are not its concern. It allows a short list it names: the
+`radicle` skill's issue and inspection commands. The city's prompt and
 orders are read the same way in the city's part, and the result is recorded
 in the change's evidence.
 
@@ -517,7 +549,8 @@ a test, and `WEFORGE_FORGE_CMD` names the program.
      and the variable removed;
    - the GitHub adapter's `default-branch` and `push-ref`, with the
      repository, the environment and the credential;
-   - its `propose`, `state` with `ci` and the wait, `merge` and `delete`;
+   - its `propose` and `state`, with `ci` and the wait;
+   - its `merge` and `delete`;
    - `review` and `reviews` on both adapters;
    - the callers: publish's steps, `ship`, the forge skill, the `radicle`
      skill, the Mayor's fragment and the hand's prompt;
@@ -534,9 +567,12 @@ a test, and `WEFORGE_FORGE_CMD` names the program.
    for a second path. weforge-commons: CONTRIBUTING says delivery is by the
    forge a repository names, and keeps its Radicle forms for the
    repositories that name Radicle. Hands.
-7. *The drill.* The Mayor adds the scratch repository as a rig of the city,
-   runs the four proofs below, removes the rig, and a hand deletes the
-   repository once the evidence is recorded.
+7. *The drill.* The Mayor adds the scratch repository as a rig of the city
+   and runs the four proofs below. The teardown has an order. The rig leaves
+   the bridge's allowlist and then the city, and one run of the bridge and
+   one of the wake's sweep pass without it. Only then, with the evidence
+   recorded, does a hand delete the repository, so that no order reaches for
+   a repository that is gone and mails the Mayor about it.
 
 Two sentences of the arc's record read differently after this change, and
 the Mayor revises them: its eighth change says the forge choice is a rig's
@@ -591,6 +627,10 @@ revised from it:
   refusal reasons.
 - Whether all the operator's repositories, for the token, include one made
   after it.
+- That a push to a pull request's branch moves the time GitHub records as
+  the pull request's last update, on which the settling time rests.
+- Which of the token's permissions the reading of an account's access to a
+  repository needs.
 
 The builder also decides: the fixed part of a review's record and how
 `reviews` recognises it; the shapes of GitHub's answers captured for the

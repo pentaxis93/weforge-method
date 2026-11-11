@@ -1,7 +1,8 @@
 # The Mayor: the loop in the city
 
 Date: 2026-11-10. Status: approved by the operator on 2026-11-11, after an
-outside review and one round of changes. Home: weforge-method, the WeForge
+outside review and one round of changes, and revised on 2026-11-11 from the
+plan's spike. Home: weforge-method, the WeForge
 pack. Slug: `loop-in-city`. Change 6 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`. The change's
@@ -130,17 +131,26 @@ session, in the plan. Nothing derived from the plan is committed beside it.
   - An order with no `scope` is registered once for each rig that imports
     its pack. Every rig's bead events land in the one city log.
   - gc 1.5.1 gives an event order that has never run the whole log; main
-    seeds it at the log's head.
-  - `bead.closed` carries the closed bead whole, its `gc.*` metadata
-    included, from the city's store and every rig's. No field names the
-    rig; the ID's prefix does.
+    seeds it at the log's head. `gc events` reads through the supervisor's
+    API, and only a watch takes a sequence number:
+    `gc events --watch --type <type> --after <seq> --timeout <d>` prints
+    every buffered event after it and exits.
+  - `bead.closed` is emitted by the controller's cache when it sees a close,
+    and carries the closed bead whole, its `gc.*` metadata included, from
+    the city's store and every rig's: nested under `payload.bead` in the
+    API's stream, flat in the log file. The beads of a workflow carry
+    `gc.root_store_ref`, `rig:<name>`; other beads name no rig, and the ID's
+    prefix does.
   - No event reports a bead going to bd's `blocked` status: gc's cache maps
     every status but `closed` and `in_progress` to `open`.
-  - `session.crashed` has one emitter: a session whose pane exists and whose
-    process is dead, once per episode. A pane that is gone, a session
-    closed, and a session alive but idle emit nothing of the kind. A session
-    started by `gc session new`, as a hand is, stays in the reconciler's
-    desired state while open and is woken again after it dies.
+  - `session.crashed` has one emitter: a session that tmux counts as running
+    whose agent's process is gone, once per episode. A pane that is gone, a
+    session closed, a session alive but idle, and a dead pane that tmux
+    keeps as a corpse emit nothing of the kind, and the city's log holds no
+    `session.crashed` since 3 November 2026. A session started by
+    `gc session new`, as a hand is, stays in the reconciler's desired state
+    while open and is started again after it dies, which emits
+    `session.woke` and no reason.
   - `gc mail send --notify` nudges a running session and wakes a sleeping
     one. `--dedup <key>` suppresses a send while a message with that key
     stands un-archived in the same mailbox.
@@ -229,7 +239,7 @@ orders run it, each `scope = "city"` with `no_work_gate = true`:
 
 | Order | Trigger | The Mayor is mailed when |
 | --- | --- | --- |
-| `wake-closed` | event, `bead.closed` | a build ends, merged or failed; an item root or a loop's control bead closes failed |
+| `wake-closed` | event, `bead.closed` | a build ends, merged or failed: a workflow's root, a spent loop or a step outside a loop closes failed |
 | `wake-crashed` | event, `session.crashed` | a session's process dies in its pane |
 | `wake-sweep` | cooldown, 5 minutes | a hand the Mayor charged has not started, has gone quiet or is gone; a step sits blocked and no mail said so; a machine's health check is down |
 
@@ -240,16 +250,23 @@ whole-log first batch mails nothing old. The program reads a bead's payload
 in both forms `gc events` gives it, nested and flat.
 
 **A build's end.** `wake-closed` mails for two kinds of close. The first is
-a failure: a closed bead whose `gc.outcome` is `fail` and which is a workflow
-root (`gc.kind=workflow`, a build's root or a drain item's), or the control
-bead of a retry or a check loop that has spent its attempts. The second is a
-build that ends well: a build's own root closing `pass`, which it does once
-publish has merged the part. Work has stopped then too, and the Mayor closes
-what the merge completes and slings what is next. A build mails once for its
-end, not once for each workflow root beneath it, its item roots and its
-publish helper among them. A step that fails inside a loop that will try
-again is not an incident, and neither is a close of `skipped` or `canceled`,
-which is what a build stopped by the Mayor leaves.
+a failure: a closed bead whose `gc.outcome` is `fail`, which belongs to a
+workflow (a workflow root itself, `gc.kind=workflow`, or a bead under one,
+with `gc.root_bead_id`), and which is not one attempt of a loop
+(`gc.attempt` unset). That takes a workflow root that fails, a loop's control
+bead that has spent its attempts, and a step that fails with no loop around
+it. The last is the night's third failure: a worktree step closed failed and
+its item root stayed open, so no root's close would have told anyone. The
+second kind is a build that ends well: a build's own root closing `pass`,
+which it does once publish has merged the part. Work has stopped then too,
+and the Mayor closes what the merge completes and slings what is next. A
+build mails once for its end, not once for each workflow root beneath it, its
+item roots and its publish helper among them: a bead's build is its root,
+or, for an item's root, the root of the drain control it names
+(`gc.drain_control_id`), and for the publish helper's root, the build it
+records (`weforge.publish.caller_root`). A step that fails inside a loop that
+will try again is not an incident, and neither is a close of `skipped` or
+`canceled`, which is what a build stopped by the Mayor leaves.
 
 **One incident, one mail.** The failures that follow the first under one
 build are folded into the first's mail while the Mayor has not yet read it.
@@ -263,7 +280,10 @@ program keeps the mail it sent for each build in its own state.
 naming the session. Gas City restarts a pool's worker and returns its claim
 to the pool, so the Mayor need not act on most of them; it is told because a
 crash is rare and its cause, a provider's limit or an outage, is seldom one
-session's alone.
+session's alone. A hand whose process dies is most often not a crash in Gas
+City's sense: tmux keeps its dead pane, the reconciler starts the hand again
+with its conversation, and the hand, given no turn, falls quiet. The sweep
+finds it gone before the restart or quiet after it.
 
 **The sweep.** `wake-sweep` reads state, for the three cases that fire no
 event:
@@ -507,27 +527,33 @@ plan. For a part it:
 4. prints the part, the convoy and the sling's variables.
 
 Run again after a plan's revision, it makes only what is new. Upstream's
-script knows what it has made from the record it wrote into `tasks.md`, so
-the command carries that record into the file it rewrites, each task keyed
-by its number in the plan. A task whose brief changed has its bead's
-description rewritten while no session has claimed it; a task the revision
-removed is named in the command's output and left for the Mayor. The command
-refuses a part whose section it cannot read as the form above, and guesses
-nothing.
+script knows what it has made from the record it wrote into `tasks.md`, and
+on a rerun makes only the keys that record lacks and rewrites no bead it
+made, so the command carries that record into the file it rewrites, each
+task keyed by its number in the plan. A task whose brief changed has its
+bead's description rewritten by the command while no session has claimed
+it; a task the revision removed is named in the command's output and left
+for the Mayor. The command refuses a part whose section it cannot read as
+the form above, and guesses nothing.
+
+Upstream's script makes beads in a rig's scope alone: every call it makes
+names `--rig`, and the city's scope is not a rig. The command therefore
+refuses a part whose repository is not a rig, and that gap is upstream's,
+recorded as a finding. Such a part's beads are made as CONTRIBUTING's
+planning moment says, by the session the Mayor charges with it.
 
 **The working directory** is outside the checkout, under the rig's worktrees
-directory, where a build's item worktrees already go; a part of a repository
-that is not a rig has its under the city's. It holds the three files, the IDs
-the script records and every report the build writes. None of it is
-committed, and the rig's checkout holds no file of a build.
+directory, where a build's item worktrees already go. It holds the three
+files, the IDs the script records and every report the build writes. None of
+it is committed, and the rig's checkout holds no file of a build.
 
 **The sling** is the skill's, as shipped: the part's convoy, the continuation
 the city names, and the variables the command printed, the forge's two flags
 among them.
 
-**A part worked by a hand** gets its beads from the same command and no
-sling. The Mayor starts a hand and charges it by mail, and the hand finds its
-part by the slug.
+**A part worked by a hand** in a rig gets its beads from the same command
+and no sling. The Mayor starts a hand and charges it by mail, and the hand
+finds its part by the slug.
 
 **The final report** is the one thing a build adds to the repository.
 Publish writes it into the proposal as one commit, at `docs/evidence/` under
@@ -538,15 +564,19 @@ within the step's attempts, as Gas City's artifact gates work, and a stray
 ID does not park a finished build. The epic's close names those files, so a
 change's evidence is written by the loop.
 
-**The spike.** Running upstream's skill as shipped is the unknown, so the
-plan opens with a spike in a scratch city on the city's pins. It answers:
-whether the script runs on Babbie and what it makes; whether the continuation
-takes the skill's three files, at paths outside the checkout; whether a task
-the script made drains and closes as today's do once it is put beneath a
-part's epic; whether publish finds what it needs; and whether anything still
-writes into the checkout.
-What it finds revises this spec. A gap in upstream's way is recorded as a
-finding and not patched over, unless it stops the build.
+**The spike.** Running upstream's skill as shipped was the unknown, so the
+plan opened with a spike in a scratch city on the city's pins, and its
+answers are in the plan. The script runs on Babbie as shipped and makes the
+tasks, their chain and the convoy, in a rig's scope alone. A task it made,
+put beneath a part's epic, has today's tasks' type, parent, labels and
+priority, and its `gc.plan.*` keys are read by nothing in Gas City. No gate
+on the continuation's route checks the three input files against a schema;
+the steps that read them are agents' steps, which the route audit before
+the first derived build reads. Publish finds the part, the convoy and the
+slug from the build root, the convoy's tasks and the part's labels, and a
+build whose artifact root is absolute and outside the checkout writes
+nothing into it. A gap in upstream's way is recorded as a finding and not
+patched over, unless it stops the build.
 
 **The fallback** is known to run: the form of today's hand-written inputs.
 If the skill's form does not run, the command writes that form, and the
@@ -716,8 +746,8 @@ commit and a restart. The watchdog watches the Mayor throughout.
 
 ## Left to the builder
 
-- What the spike settles: the three files' form, the script on Babbie, the
-  paths outside the checkout, and what publish needs.
+- The three files' wording, within the form the plan gives them from what
+  the spike settled.
 - `wake-closed`'s exact tests. It must mail for each of the night's three
   failures, replayed from that night's archived beads and events, and mail
   once, for the merge alone, through each of parking and recovery's two

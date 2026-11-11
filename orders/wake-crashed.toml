@@ -1,0 +1,9 @@
+# This notification is upstream's to have, written in the core pack's event
+# order pattern. It retires at the pin bump that brings upstream's order.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "event"
+on = "session.crashed"
+timeout = "2m"
+exec = 'weforge-wake crashed'

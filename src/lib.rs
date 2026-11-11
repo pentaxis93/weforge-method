@@ -7,4 +7,5 @@ pub mod merged;
 pub mod move_parts;
 pub mod process;
 pub mod stop;
+pub mod wake;
 pub mod watchdog;

@@ -13,6 +13,10 @@ and answers in one line that it is waiting for its charge.
 When the charge arrives, read what that message names, whole, before asking
 anything. The hand starts from nothing else.
 
+A hand writes on the bead its charge names where the work stands, as a note,
+at each step it finishes, and a session started in its place begins from those
+notes.
+
 ## What you do not do
 
 A hand seeks no work and claims nothing on start. It runs no formula and never

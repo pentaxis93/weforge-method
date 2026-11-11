@@ -78,3 +78,19 @@ fn the_prompt_keeps_to_what_a_hand_may_do() {
         "Mayor belongs in the mail sentence only"
     );
 }
+
+#[test]
+fn the_prompt_notes_the_work_on_the_bead_its_charge_names() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("## ").next().unwrap());
+    for duty in [
+        "the bead its charge names",
+        "where the work stands",
+        "as a note",
+        "at each step it finishes",
+        "begins from those notes",
+    ] {
+        assert!(charge.contains(duty), "missing {duty:?}");
+    }
+}

@@ -289,3 +289,104 @@ fn the_fragment_keeps_forge_operations_behind_the_contract() {
     let ids = Regex::new(r"\b(?:wf|wc)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));
 }
+
+#[test]
+fn the_fragment_answers_each_wake() {
+    let text = read_fragment();
+    let wake = text
+        .split_once("- **When work stops.**")
+        .expect("missing the wake's answers")
+        .1;
+    let wake = squash(wake.split("\n- ").next().unwrap())
+        .replace("gc --city <city>", "gc")
+        .to_lowercase();
+    for answer in [
+        "once per incident",
+        "the slug, the rig and the case",
+        "never a store id",
+        "rig's scope",
+        "gc session peek",
+        "a build merged",
+        "close what the merge completes",
+        "sling what is next",
+        "a build failed",
+        "resolve it as a park",
+        "resume",
+        "gc weforge-method stop <build root>",
+        "same convoy",
+        "a quiet hand",
+        "nudge it once",
+        "a hand gone",
+        "does not answer the nudge",
+        "gc session close <alias>",
+        "before another is started on the same bead",
+        "two hands never share a worktree",
+        "a check down",
+        "where the documents allow",
+        "proposal",
+        "a crashed session",
+        "read the cause",
+        "restarted by gas city",
+        "mark each wake read once it is handled",
+    ] {
+        assert!(wake.contains(answer), "missing {answer:?}");
+    }
+}
+
+#[test]
+fn the_fragment_records_a_charge_before_its_mail() {
+    let text = read_fragment();
+    let charge = text
+        .split_once("- **The charge's record.**")
+        .expect("missing the charge's record")
+        .1;
+    let charge = squash(charge.split("\n- ").next().unwrap()).to_lowercase();
+    for record in [
+        "before mailing a hand its charge",
+        "record it on the bead the work belongs to",
+        "gc --city <city> bd [--rig <rig>] update <bead>",
+        "--set-metadata 'weforge.charge.hand=<alias>'",
+        "--set-metadata 'weforge.charge.at=<utc>'",
+        "until the bead closes",
+        "has not started, is quiet or is gone",
+        "a hand a person works in gets no charge record",
+    ] {
+        assert!(charge.contains(record), "missing {record:?}");
+    }
+}
+
+#[test]
+fn the_fragment_audits_a_new_route() {
+    let text = read_fragment();
+    let audit = text
+        .split_once("### A new route is audited, then proven")
+        .expect("missing the route audit")
+        .1;
+    let audit = squash(audit.split("\n### ").next().unwrap()).to_lowercase();
+    for rule in [
+        "slinging a formula the city has never run",
+        "changing a role's provider or model",
+        "moving a pin that changes a formula, a step's prompt, a check or the worker role",
+        "all three are yours",
+        "task in the city's scope",
+        "`route-audit`",
+        "names the formula and the pins",
+        "nothing is slung through that route but its proving run",
+        "builds already running continue",
+        "audit is a hand's",
+        "every step on the path",
+        "gate, check or successor reads",
+        "which bead, which key, which file",
+        "step's prompt and gas city's worker role",
+        "worker on that model write it",
+        "before anything is slung",
+        "what it read in the task's notes",
+        "smallest ready part of real work",
+        "slung alone on those pins",
+        "merge with no hand closes the task",
+        "merge in the reason",
+        "a proof on other models is not a proof",
+    ] {
+        assert!(audit.contains(rule), "missing {rule:?}");
+    }
+}

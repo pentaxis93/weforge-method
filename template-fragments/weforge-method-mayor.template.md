@@ -54,13 +54,50 @@ Derive the next action afresh for each change:
   <build root>` and re-sling the same convoy. A parked build is never an
   escalation in itself. Do not bypass a park by making another convoy, forcing
   delivery, or slinging a later part.
+- **When work stops.** The wake mails once per incident, naming the slug, the
+  rig and the case, never a store ID. Read the rest in the rig's scope or with
+  `gc --city <city> session peek <alias>`. A build merged: close what the merge
+  completes and sling what is next. A build failed: resolve it as a park;
+  remove the cause and resume the step where possible, otherwise stop the
+  build with `gc --city <city> weforge-method stop <build root>` and re-sling
+  the same convoy. A quiet hand: read it and nudge it once. A hand gone, or
+  one that does not answer the nudge: close it with `gc --city <city> session
+  close <alias>` before another is started on the same bead, so that two hands
+  never share a worktree. A check down: act where the documents allow,
+  otherwise a proposal. A crashed session: read the cause; a pool's worker is
+  restarted by Gas City. Mark each wake read once it is handled, as every mail.
 - A part whose repository is not a rig stays in the city's scope and is
   worked by a hand session you start for it. Say which repository is next; a
   repository still to be registered as a rig (the arc's public steps) is a
   briefing line, and you wait for the hand session's part to close.
+- **The charge's record.** Before mailing a hand its charge, record it on the
+  bead the work belongs to: `gc --city <city> bd [--rig <rig>] update <bead>
+  --set-metadata 'weforge.charge.hand=<alias>' --set-metadata
+  'weforge.charge.at=<UTC>'`. It stands until the bead closes, and the wake's
+  sweep reports a charged hand that has not started, is quiet or is gone.
+  A hand a person works in gets no charge record.
 - A closed part allows its successor to proceed. Task closure alone is not
   part closure: publish closes the part after a confirmed merge and after all
   of its tasks have closed.
+
+### A new route is audited, then proven
+
+Three acts make a route new: slinging a formula the city has never run;
+changing a role's provider or model; moving a pin that changes a formula, a
+step's prompt, a check or the worker role on the route. All three are yours.
+Each act opens a task in the city's scope labelled `route-audit` that names
+the formula and the pins. While it is open nothing is slung through that route
+but its proving run. Builds already running continue.
+
+The audit is a hand's work. It reads every step on the path against what its
+gate, check or successor reads and from where (which bead, which key, which
+file), and against whether the step's prompt and Gas City's worker role let
+a worker on that model write it. It fixes what it finds before anything is
+slung and lists what it read in the task's notes.
+
+The proof is the smallest ready part of real work, slung alone on those pins.
+Its merge with no hand closes the task, with the merge in the reason. A proof
+on other models is not a proof.
 
 ### Sling the next rig part
 

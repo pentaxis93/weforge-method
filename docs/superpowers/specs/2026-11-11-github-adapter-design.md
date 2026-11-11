@@ -194,8 +194,8 @@ projects*, as a rig of the WeForge city or as a city of its own: real work,
 but the first puts the project in the wrong ecosystem's city with that
 city's store in it, and the second founds a city by hand before the
 definition that is to build cities exists, and spends the factory release's
-proof. *A private scratch repository that a hand creates and deletes*:
-chosen.
+proof. *A private scratch repository that a hand creates and the operator deletes
+when the drill is done*: chosen.
 
 ## Design
 
@@ -252,7 +252,8 @@ with the file committed. A file that is not valid TOML, or a name that is
 neither `github` nor `radicle`, is an error, never a default.
 
 `--forge <name>` remains as the explicit override for tests and for a
-checkout whose file is not written yet. The `WEFORGE_FORGE` environment variable is removed, since a variable
+checkout whose file is not written yet. The `WEFORGE_FORGE` environment
+variable is removed, since a variable
 set somewhere in a session's environment would silently overrule the
 project's own word. `WEFORGE_FORGE_CMD` is unchanged: it names the
 executable that the bridge and the merged check run in place of
@@ -305,7 +306,8 @@ serves the old prompts, and it must serve them unchanged.
   GitHub's reading of permissions gives write access or more. The
   association GitHub prints beside a comment is not used: it calls an
   invited reader a collaborator, and on a public repository anyone may post
-  a comment that carries the fixed part. A Radicle review recorded before this change has no fingerprint and
+  a comment that carries the fixed part. A Radicle review recorded before
+  this change has no fingerprint and
   is reported without one.
 
 `delete` withdraws a proposal the project has decided against. `push-ref`
@@ -360,7 +362,8 @@ children, and the GitHub adapter does the same, through the same code.
   merged one to `merged` with GitHub's merge commit, and one closed without
   merging to `archived`. It reports `merged_commit` for a merged pull request
   alone: while one is open, GitHub's field of that name holds a trial merge,
-  which the adapter never reports. `head` is the pull request's head commit, which
+  which the adapter never reports. `head` is the pull request's head
+  commit, which
   stays the tested commit after any merge method, so the merged check holds
   as written. A pull request merged or closed on GitHub by a person reads the
   same way, and publish's recovery already handles both.
@@ -388,7 +391,8 @@ children, and the GitHub adapter does the same, through the same code.
   head it expects, so GitHub refuses if the pull request moved. Afterwards it
   fetches the default branch again and compares the tested head's tree with
   the tree of the commit GitHub's merge call returned, not of whatever the
-  branch's tip has become since. They differ only if the default branch moved in the
+  branch's tip has become since. They differ only if the default branch
+  moved in the
   moment between the check and GitHub's merge. That merge stands and cannot
   be taken back, so the verb reports an error that says so; publish parks on
   it and mails the Mayor once, and a resumed step then finds the proposal
@@ -422,9 +426,19 @@ themselves.
 
 On Babbie the credential is one fine-grained personal access token whose
 resource owner is the operator's personal account, covering all of its
-repositories, with no expiry, and with these repository permissions: read
-and write on contents, pull requests, issues, Actions, workflows and
-administration, and read on commit statuses. The operator creates it and
+repositories, with no expiry, and with these permissions: read and write on
+contents, pull requests, issues and workflows; read on Actions and on commit
+statuses; and the permission GitHub calls repository creation. It carries
+no administration. No verb of the contract needs it, and with it any
+unattended session could delete or transfer a repository, or make a private
+one public. Actions is read-only for the same reason: reading a commit's
+runs is all `ci` does, and re-running or cancelling a run is a power no part
+of the factory could use, since nothing reaches GitHub but the contract. The
+agents must still be able to create repositories, which is what the
+creation permission is for. GitHub announced it for fine-grained tokens on
+2026-10-13, and its documentation shows it on the fork call alone, so the
+trial confirms that it creates a repository; if it does not, the token takes
+administration, for that reason. The operator creates the token and
 places it as a secret; weforge-infra declares the secret, readable by the
 operator's account alone, and pentaxis93-nix-config declares `gh` among
 Babbie's tools. The secret reaches `gh` by `gh`'s own means: as its stored
@@ -433,9 +447,10 @@ adapter reads and passes to its children in their environment. The plan's
 trial settles which. In neither case is the token an argument, a URL or
 anything printed, and the path of a secret is not a secret.
 
-The boundary is the operator's: the agents have full control of the
-operator's own repositories and no power to file an issue, a pull request or
-a comment in anyone else's. The token enforces it, and the Method states it,
+The boundary is the operator's: the agents work freely in the operator's own
+repositories, short of deleting one, transferring it or changing who can see
+it, and have no power to file an issue, a pull request or a comment in
+anyone else's. The token enforces it, and the Method states it,
 in the forge skill and the README. GitHub's documentation supports it, with
 one unanswered report of such a token opening an issue in a public
 repository it did not own. So the claim is tested before it is relied on:
@@ -538,7 +553,8 @@ a test, and `WEFORGE_FORGE_CMD` names the program.
    `gh`; the deploy runs as weforge-infra's procedure directs. Hands, and one
    act of the operator's.
 3. *The trial, in the plan phase.* A hand creates the private scratch
-   repository under the operator's account: a small Rust crate, an
+   repository under the operator's account, with the token: a small Rust
+   crate, an
    `AGENTS.md` with a `Checks:` line, one Actions workflow and the file that
    names GitHub. On it the hand settles what Left to the builder lists, and
    runs the boundary test. The spec is revised from what it finds before the
@@ -571,8 +587,9 @@ a test, and `WEFORGE_FORGE_CMD` names the program.
    and runs the four proofs below. The teardown has an order. The rig leaves
    the bridge's allowlist and then the city, and one run of the bridge and
    one of the wake's sweep pass without it. Only then, with the evidence
-   recorded, does a hand delete the repository, so that no order reaches for
-   a repository that is gone and mails the Mayor about it.
+   recorded, is the repository deleted, so that no order reaches for a
+   repository that is gone and mails the Mayor about it. The token cannot
+   delete a repository, so the deletion is the operator's.
 
 Two sentences of the arc's record read differently after this change, and
 the Mayor revises them: its eighth change says the forge choice is a rig's
@@ -627,6 +644,8 @@ revised from it:
   refusal reasons.
 - Whether all the operator's repositories, for the token, include one made
   after it.
+- Whether the repository creation permission lets the token create a
+  repository, and otherwise that administration does.
 - That a push to a pull request's branch moves the time GitHub records as
   the pull request's last update, on which the settling time rests.
 - Which of the token's permissions the reading of an account's access to a
@@ -640,12 +659,14 @@ and numbers of the records; and the scratch repository's name.
 
 ## For the operator, waiting
 
-One act is the operator's, and the trial waits on it: create a fine-grained
-personal access token on GitHub, with the personal account as its resource
-owner, all repositories, no expiry, and the permissions listed under The
-credential and its boundary; and place it as the secret weforge-infra's part
-declares, by that repository's procedure. Nothing else in this change needs
-a hand outside the city.
+Two acts are the operator's. The trial waits on the first: create a
+fine-grained personal access token on GitHub, with the personal account as
+its resource owner, all repositories, no expiry, and the permissions listed
+under The credential and its boundary; and place it as the secret
+weforge-infra's part declares, by that repository's procedure. The second
+ends the drill: delete the scratch repository once the Mayor reports its
+evidence recorded and its rig removed. Nothing else in this change needs a
+hand outside the city.
 
 ## Inputs
 

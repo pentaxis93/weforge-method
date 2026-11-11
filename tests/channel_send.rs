@@ -8,7 +8,7 @@ mod support;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -168,30 +168,14 @@ impl FakeCurl {
         fs::create_dir_all(&bin).unwrap();
         fs::create_dir_all(&scratch).unwrap();
         let script = bin.join("curl");
-        write(
+        // Link an immutable fixture. Writing an executable here can leave a
+        // writable descriptor inherited by another test's concurrently spawned
+        // child, making execution intermittently fail with ETXTBSY.
+        symlink(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/channel-send-curl.sh"),
             &script,
-            r#"#!/bin/sh
-{
-  for a in "$@"; do printf 'arg:%s\n' "$a"; done
-  printf 'stdin:%s\n' "$(cat)"
-  for a in "$@"; do
-    case "$a" in
-      @*)
-        f="${a#@}"
-        printf 'body:%s\n' "$(tr '\n' '|' < "$f")"
-        printf 'filemode:%s\n' "$(stat -c %a "$f")"
-        printf 'dirmode:%s\n' "$(stat -c %a "$(dirname "$f")")"
-        ;;
-    esac
-  done
-  printf '%s\n' --
-} >> "$STUB_LOG"
-echo "curl: (22) The requested URL returned error: 500 for $STUB_SECRET_URL" >&2
-[ -n "$STUB_CURL_KILL" ] && kill -9 $$
-exit "${STUB_CURL_EXIT:-0}"
-"#,
-        );
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        )
+        .unwrap();
         let ping_file = root.join("ping");
         write(&ping_file, &format!("http://hc.invalid/ping/{SECRET}\n"));
         FakeCurl {

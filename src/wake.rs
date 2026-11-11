@@ -80,6 +80,38 @@ struct Hand {
 struct Episode {
     start: String,
     mailed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hand_case: Option<HandCase>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+enum HandCase {
+    #[serde(rename = "hand-not-started")]
+    NotStarted,
+    #[serde(rename = "hand-quiet")]
+    Quiet,
+    #[serde(rename = "hand-gone")]
+    Gone,
+}
+
+impl HandCase {
+    const ALL: [Self; 3] = [Self::NotStarted, Self::Quiet, Self::Gone];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::NotStarted => "hand-not-started",
+            Self::Quiet => "hand-quiet",
+            Self::Gone => "hand-gone",
+        }
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Self::NotStarted => "has not started",
+            Self::Quiet => "is quiet",
+            Self::Gone => "is gone",
+        }
+    }
 }
 
 struct Wake<'a> {
@@ -89,7 +121,7 @@ struct Wake<'a> {
 }
 
 impl Wake<'_> {
-    fn sweep(&self, state: &mut State) -> Result<(), String> {
+    fn sweep(&self, state: &mut State, path: &Path) -> Result<(), String> {
         let now = Utc::now(self.env).map_err(|_| "cannot read the current UTC time")?;
         let quiet = self
             .env
@@ -165,7 +197,7 @@ impl Wake<'_> {
             let case = if let Some(session) = session {
                 hand.seen = true;
                 if !matches!(text(session, "state"), Some("active" | "asleep")) {
-                    Some(("hand-gone", "is gone"))
+                    Some(HandCase::Gone)
                 } else {
                     // Gas City's Manager.EnrichInfo overlays last_active with
                     // the runtime's GetLastActivity for active sessions. Use
@@ -182,29 +214,42 @@ impl Wake<'_> {
                         })
                         .ok_or("a hand session has no valid last_active time")?;
                     if (now.since(active).max(0) as u64) > quiet {
-                        Some(("hand-quiet", "is quiet"))
+                        Some(HandCase::Quiet)
                     } else {
                         hand.episode = None;
                         None
                     }
                 }
             } else if hand.seen {
-                Some(("hand-gone", "is gone"))
+                Some(HandCase::Gone)
             } else if (now.since(at).max(0) as u64) > quiet {
-                Some(("hand-not-started", "has not started"))
+                Some(HandCase::NotStarted)
             } else {
                 None
             };
-            if let Some((case, words)) = case {
+            if let Some(case) = case {
                 let episode = hand.episode.get_or_insert_with(|| Episode {
-                    start: if case == "hand-not-started" {
+                    start: if matches!(case, HandCase::NotStarted) {
                         charge.to_owned()
                     } else {
                         now.to_string()
                     },
                     mailed: false,
+                    hand_case: Some(case),
                 });
                 if !episode.mailed {
+                    if episode.hand_case.is_none() {
+                        // Older pending state has no case. The mail store is
+                        // the only record of a delivery before its flag saved.
+                        if self.hand_mail_exists(alias, &episode.start)? {
+                            episode.mailed = true;
+                            continue;
+                        }
+                        episode.hand_case = Some(case);
+                    }
+                    let case = episode.hand_case.unwrap();
+                    let words = case.words();
+                    let case = case.key();
                     let slug = self.slug(bead, &rigs)?.or_else(|| {
                         let labels = bead["labels"]
                             .as_array()?
@@ -222,8 +267,20 @@ impl Wake<'_> {
                         "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
                         self.city.display()
                     );
-                    self.sweep_mail(case, alias, &episode.start, &subject, &body)?;
-                    episode.mailed = true;
+                    let start = episode.start.clone();
+                    // Persist the pending identity while holding the state lock.
+                    // A delivered mail can then be retried with the same key if
+                    // the process stops before saving its mailed flag.
+                    save_state(path, state)?;
+                    self.sweep_mail(case, alias, &start, &subject, &body)?;
+                    state
+                        .hands
+                        .get_mut(alias)
+                        .unwrap()
+                        .episode
+                        .as_mut()
+                        .unwrap()
+                        .mailed = true;
                     mailed = true;
                     println!(
                         "mailed: {case} {}",
@@ -285,6 +342,7 @@ impl Wake<'_> {
                     episode: Episode {
                         start: now.to_string(),
                         mailed: false,
+                        hand_case: None,
                     },
                 });
             if entry.fingerprint != fingerprint {
@@ -293,6 +351,7 @@ impl Wake<'_> {
                     episode: Episode {
                         start: now.to_string(),
                         mailed: false,
+                        hand_case: None,
                     },
                 };
             }
@@ -322,8 +381,10 @@ impl Wake<'_> {
                     body.push_str(&format!(" --label {slug}"));
                 }
                 body.push('.');
-                self.sweep_mail("step-blocked", id, &entry.episode.start, &subject, &body)?;
-                entry.episode.mailed = true;
+                let start = entry.episode.start.clone();
+                save_state(path, state)?;
+                self.sweep_mail("step-blocked", id, &start, &subject, &body)?;
+                state.blocked.get_mut(id).unwrap().episode.mailed = true;
                 mailed = true;
                 println!("mailed: step-blocked {rig}");
             }
@@ -347,17 +408,20 @@ impl Wake<'_> {
                                 .or_insert_with(|| Episode {
                                     start: now.to_string(),
                                     mailed: false,
+                                    hand_case: None,
                                 });
                         if !episode.mailed {
                             let body = format!("A check is down.\nCheck: {}.", check.name);
+                            let start = episode.start.clone();
+                            save_state(path, state)?;
                             self.sweep_mail(
                                 "check-down",
                                 &check.name,
-                                &episode.start,
+                                &start,
                                 "wake: a check is down",
                                 &body,
                             )?;
-                            episode.mailed = true;
+                            state.checks.get_mut(&check.name).unwrap().mailed = true;
                             mailed = true;
                             println!("mailed: check-down the city");
                         }
@@ -373,6 +437,41 @@ impl Wake<'_> {
         Ok(())
     }
 
+    fn hand_mail_exists(&self, alias: &str, start: &str) -> Result<bool, String> {
+        let digest = self.sweep_digest(alias, start)?;
+        let keys = HandCase::ALL.map(|case| format!("weforge.wake.{}.{digest}", case.key()));
+        let messages = self.json(&[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "message",
+            "--status",
+            "open",
+            "--assignee",
+            "mayor",
+        ])?;
+        let messages = messages
+            .as_array()
+            .ok_or("gc bd list did not return mail beads")?;
+        Ok(messages.iter().any(|message| {
+            text(&message["metadata"], "mail.dedup_key")
+                .is_some_and(|key| keys.iter().any(|candidate| candidate == key))
+        }))
+    }
+
+    fn sweep_digest(&self, identity: &str, start: &str) -> Result<String, String> {
+        let incident = format!("{identity}:{start}");
+        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()))?;
+        let digest = digest.split_whitespace().next().unwrap_or("");
+        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("sha256sum did not return a SHA-256 digest".into());
+        }
+        Ok(digest[..12].to_owned())
+    }
+
     fn sweep_mail(
         &self,
         case: &str,
@@ -381,13 +480,8 @@ impl Wake<'_> {
         subject: &str,
         body: &str,
     ) -> Result<(), String> {
-        let incident = format!("{identity}:{start}");
-        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()))?;
-        let digest = digest.split_whitespace().next().unwrap_or("");
-        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err("sha256sum did not return a SHA-256 digest".into());
-        }
-        let key = format!("weforge.wake.{case}.{}", &digest[..12]);
+        let digest = self.sweep_digest(identity, start)?;
+        let key = format!("weforge.wake.{case}.{digest}");
         self.gc(&[
             "mail",
             "send",
@@ -830,23 +924,28 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
     let result = match args.command {
         Command::Closed => wake.closed(&mut state),
         Command::Crashed => wake.crashed(&mut state),
-        Command::Sweep => wake.sweep(&mut state),
+        Command::Sweep => wake.sweep(&mut state, &path),
     };
-    if state.last_seq.is_some() || matches!(args.command, Command::Sweep) {
-        let staged = dir.join(format!("{file}.tmp"));
-        let save = fs::write(
-            &staged,
-            serde_json::to_vec(&state).expect("state serializes"),
-        )
-        .and_then(|()| fs::rename(&staged, &path));
-        if let Err(error) = save {
-            if let Err(message) = &result {
-                eprintln!("wake: {message}");
-            }
-            return Err(Fault::Failed(format!("cannot save wake state: {error}")));
+    if (state.last_seq.is_some() || matches!(args.command, Command::Sweep))
+        && let Err(message) = save_state(&path, &state)
+    {
+        if let Err(reason) = &result {
+            eprintln!("wake: {reason}");
         }
+        return Err(Fault::Failed(message));
     }
     result.map_err(Fault::Failed)
+}
+
+/// Atomically replace state under the caller's lock, including pending episodes.
+fn save_state(path: &Path, state: &State) -> Result<(), String> {
+    let staged = path.with_extension("json.tmp");
+    fs::write(
+        &staged,
+        serde_json::to_vec(state).expect("state serializes"),
+    )
+    .and_then(|()| fs::rename(&staged, path))
+    .map_err(|error| format!("cannot save wake state: {error}"))
 }
 
 /// Keep the returned descriptor open for the entire read/mail/write operation.

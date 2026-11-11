@@ -1410,6 +1410,7 @@ struct SweepTest {
     roots: Vec<Value>,
     checks: Option<Value>,
     mail_failure: bool,
+    mail_delay: u64,
 }
 
 impl SweepTest {
@@ -1425,6 +1426,7 @@ impl SweepTest {
             roots: vec![],
             checks: None,
             mail_failure: false,
+            mail_delay: 0,
         }
     }
 
@@ -1440,6 +1442,10 @@ impl SweepTest {
     }
 
     fn run(&mut self, mail: Option<(&str, &str)>) -> Output {
+        self.command(mail).output().unwrap()
+    }
+
+    fn command(&mut self, mail: Option<(&str, &str)>) -> Command {
         self.t.answers.clear();
         rigs(&mut self.t);
         answer_json(
@@ -1484,29 +1490,23 @@ impl SweepTest {
         for root in &self.roots {
             show(&mut self.t, root["id"].as_str().unwrap(), root.clone());
         }
-        if self
-            .beads
-            .iter()
-            .any(|b| b["status"] == "blocked" && b["metadata"].get("gc.root_bead_id").is_some())
-        {
-            answer_json(
-                &mut self.t,
-                &[
-                    "bd",
-                    "list",
-                    "--json",
-                    "-n",
-                    "0",
-                    "--type",
-                    "message",
-                    "--status",
-                    "open",
-                    "--assignee",
-                    "mayor",
-                ],
-                json!(self.messages),
-            );
-        }
+        answer_json(
+            &mut self.t,
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "message",
+                "--status",
+                "open",
+                "--assignee",
+                "mayor",
+            ],
+            json!(self.messages),
+        );
         if let Some((case, start)) = mail {
             let words = match case {
                 "hand-not-started" => "has not started",
@@ -1574,7 +1574,7 @@ impl SweepTest {
                 if self.mail_failure {
                     json!({"code":1,"stderr":"mail unavailable"})
                 } else {
-                    json!({})
+                    json!({"sleep_after_secs":self.mail_delay})
                 },
             );
         }
@@ -1606,7 +1606,7 @@ impl SweepTest {
         if let Some(quiet) = &self.quiet {
             command.env("WEFORGE_WAKE_QUIET", quiet);
         }
-        command.output().unwrap()
+        command
     }
 
     fn mails(&self) -> usize {
@@ -1975,4 +1975,316 @@ fn a_failed_sweep_mail_retries_the_same_episode_key() {
         .collect::<Vec<_>>();
     assert_eq!(keys.len(), 2);
     assert_eq!(keys[0], keys[1]);
+}
+
+// Exercise the send/save boundary for every sweep episode, including replacement
+// of an existing episode after a new charge or park fingerprint.
+fn pending_sweep(case: &str) -> (SweepTest, &str, &str) {
+    let mut t = SweepTest::new();
+    let mut start = "2026-11-11T06:00:00Z";
+    let mail_case = match case {
+        "step-blocked" | "reparked" => {
+            t.blocked();
+            if case == "reparked" {
+                success(&t.run(Some(("step-blocked", start))));
+                t.beads[0]["metadata"]["weforge.park.count"] = json!("2");
+                start = "2026-11-11T06:05:00Z";
+            }
+            "step-blocked"
+        }
+        "check-down" => {
+            t.checks("down");
+            "check-down"
+        }
+        _ => {
+            t.charge("open");
+            if case == "hand-not-started" {
+                start = "2026-11-11T05:00:00Z";
+            } else {
+                t.session("active", "2026-11-11T05:00:00Z");
+                if case == "hand-gone" {
+                    t.session("stopped", "2026-11-11T05:00:00Z");
+                } else if case == "recharged" {
+                    success(&t.run(Some(("hand-quiet", start))));
+                    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T06:01:00Z");
+                    start = "2026-11-11T06:05:00Z";
+                }
+            }
+            if case == "recharged" {
+                "hand-quiet"
+            } else {
+                case
+            }
+        }
+    };
+    if matches!(case, "reparked" | "recharged") {
+        t.now = "2026-11-11T06:05:00Z".into();
+    }
+    (t, mail_case, start)
+}
+
+const PENDING_SWEEP_CASES: [&str; 7] = [
+    "hand-not-started",
+    "hand-quiet",
+    "hand-gone",
+    "step-blocked",
+    "check-down",
+    "reparked",
+    "recharged",
+];
+
+#[test]
+fn a_sweep_sends_nothing_when_its_pending_episode_cannot_be_saved() {
+    for case in PENDING_SWEEP_CASES {
+        for failure in ["write", "rename"] {
+            let (mut t, mail_case, start) = pending_sweep(case);
+            let before = t.mails();
+            let obstruction = t.t.state.join(if failure == "write" {
+                "wake-sweep.json.tmp"
+            } else {
+                "wake-sweep.json"
+            });
+            if obstruction.is_file() {
+                fs::rename(&obstruction, t.t.state.join("prior-state.json")).unwrap();
+            }
+            fs::create_dir(&obstruction).unwrap();
+            let output = t.run(Some((mail_case, start)));
+            assert_eq!(output.status.code(), Some(1), "{case}: {failure}");
+            assert!(String::from_utf8_lossy(&output.stderr).contains("cannot save wake state"));
+            assert_eq!(
+                t.mails(),
+                before,
+                "{case}: {failure}: no mail before durable identity"
+            );
+            fs::remove_dir(obstruction).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_sweep_reuses_its_pending_key_after_delivery_and_failed_mailed_state_save() {
+    for case in PENDING_SWEEP_CASES {
+        let (mut t, mail_case, start) = pending_sweep(case);
+        let before = t.mails();
+        deliver_without_saving_mailed(&mut t, mail_case, start);
+        t.now = "2026-11-11T06:10:00Z".into();
+        success(&t.run(Some((mail_case, start))));
+        let mails =
+            t.t.h
+                .calls()
+                .into_iter()
+                .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
+                .map(|call| call["argv"].clone())
+                .collect::<Vec<_>>();
+        assert_eq!(mails.len(), before + 2, "{case}");
+        assert_eq!(
+            mails[before],
+            mails[before + 1],
+            "{case}: retry keeps dedup key"
+        );
+        success(&t.run(None));
+        assert_eq!(
+            t.mails(),
+            before + 2,
+            "{case}: persisted delivery suppresses retry"
+        );
+    }
+}
+
+fn deliver_without_saving_mailed(t: &mut SweepTest, case: &str, start: &str) {
+    let before = t.mails();
+    t.mail_delay = 2;
+    let mut child = t
+        .command(Some((case, start)))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    // A writer may be partway through its final JSONL line while polled.
+    let delivered = || {
+        fs::read_to_string(&t.t.h.log)
+            .unwrap_or_default()
+            .split_inclusive('\n')
+            .filter(|line| line.ends_with('\n'))
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
+            .count()
+    };
+    while delivered() == before {
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "{case}: exited before mail"
+        );
+        assert!(Instant::now() < deadline, "{case}: did not reach mail");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // The mail double flushes its successful answer before pausing. Prevent
+    // the following save, leaving only the pre-send state on disk.
+    let staged = t.t.state.join("wake-sweep.json.tmp");
+    fs::create_dir(&staged).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1), "{case}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot save wake state"));
+    fs::remove_dir(staged).unwrap();
+    t.mail_delay = 0;
+}
+
+#[test]
+fn a_pending_hand_keeps_its_full_key_across_status_changes() {
+    for (initial, next) in [
+        ("hand-quiet", "hand-gone"),
+        ("hand-gone", "hand-quiet"),
+        ("hand-not-started", "hand-quiet"),
+        ("hand-not-started", "hand-gone"),
+        ("hand-quiet", "missing"),
+    ] {
+        let (mut t, _, start) = pending_sweep(initial);
+        deliver_without_saving_mailed(&mut t, initial, start);
+        match next {
+            "hand-quiet" => t.session("active", "2026-11-11T05:00:00Z"),
+            "hand-gone" => t.session("stopped", "2026-11-11T05:00:00Z"),
+            "missing" => t.sessions.clear(),
+            _ => unreachable!(),
+        }
+        t.now = "2026-11-11T06:10:00Z".into();
+        success(&t.run(Some((initial, start))));
+        let mails =
+            t.t.h
+                .calls()
+                .into_iter()
+                .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
+                .map(|call| call["argv"].clone())
+                .collect::<Vec<_>>();
+        assert_eq!(mails.len(), 2, "{initial} -> {next}");
+        assert_eq!(mails[0], mails[1], "{initial} -> {next}: identical retry");
+        success(&t.run(None));
+        assert_eq!(t.mails(), 2, "{initial} -> {next}: suppress after save");
+    }
+}
+
+#[test]
+fn a_legacy_pending_hand_uses_mail_records_after_its_status_changes() {
+    for (initial, next) in [
+        ("hand-quiet", "hand-gone"),
+        ("hand-gone", "hand-quiet"),
+        ("hand-not-started", "hand-quiet"),
+        ("hand-not-started", "hand-gone"),
+    ] {
+        let (mut t, _, start) = pending_sweep(initial);
+        success(&t.run(Some((initial, start))));
+        let mail =
+            t.t.h
+                .calls()
+                .into_iter()
+                .find(|c| c["argv"][2] == "mail")
+                .unwrap();
+        let argv = mail["argv"].as_array().unwrap();
+        let key = argv[argv.iter().position(|a| a == "--dedup").unwrap() + 1].clone();
+        t.messages = vec![json!({"metadata":{"mail.dedup_key":key},"labels":["read"]})];
+        let path = t.t.state.join("wake-sweep.json");
+        let mut state: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let episode = &mut state["hands"]["loop-in-city-hand"]["episode"];
+        episode["mailed"] = json!(false);
+        episode.as_object_mut().unwrap().remove("hand_case");
+        fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
+        t.session(
+            if next == "hand-quiet" {
+                "active"
+            } else {
+                "stopped"
+            },
+            "2026-11-11T05:00:00Z",
+        );
+        t.now = "2026-11-11T06:10:00Z".into();
+        success(&t.run(None));
+        success(&t.run(None));
+        assert_eq!(
+            t.mails(),
+            1,
+            "{initial} -> {next}: legacy delivery already exists"
+        );
+    }
+}
+
+#[test]
+fn an_unsent_legacy_pending_hand_is_upgraded_before_delivery() {
+    let (mut t, _, start) = pending_sweep("hand-quiet");
+    t.mail_failure = true;
+    assert_eq!(t.run(Some(("hand-quiet", start))).status.code(), Some(1));
+    let path = t.t.state.join("wake-sweep.json");
+    let mut state: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    state["hands"]["loop-in-city-hand"]["episode"]
+        .as_object_mut()
+        .unwrap()
+        .remove("hand_case");
+    fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
+    t.mail_failure = false;
+    t.messages = vec![json!({"metadata":{"mail.dedup_key":"weforge.wake.hand-quiet.unrelated"}})];
+    deliver_without_saving_mailed(&mut t, "hand-quiet", start);
+    let pending: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        pending["hands"]["loop-in-city-hand"]["episode"]["hand_case"],
+        "hand-quiet"
+    );
+    t.session("stopped", "2026-11-11T05:00:00Z");
+    success(&t.run(Some(("hand-quiet", start))));
+}
+
+#[test]
+fn a_legacy_hand_mails_nothing_when_its_delivery_record_cannot_be_read() {
+    for response in [
+        json!({"code":1,"stderr":"store unavailable"}),
+        json!({"stdout":"{}"}),
+    ] {
+        let (mut t, _, start) = pending_sweep("hand-quiet");
+        t.mail_failure = true;
+        assert_eq!(t.run(Some(("hand-quiet", start))).status.code(), Some(1));
+        let path = t.t.state.join("wake-sweep.json");
+        let mut state: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        state["hands"]["loop-in-city-hand"]["episode"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hand_case");
+        fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
+        let before = t.mails();
+        t.mail_failure = false;
+        let mut command = t.command(None);
+        // Replace only the migration lookup's answer; other commands stay strict.
+        let fixture = t.t.h.root.path().join("answers.json");
+        let key = json!([
+            "gc",
+            [
+                "--city",
+                t.t.city.to_str().unwrap(),
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "message",
+                "--status",
+                "open",
+                "--assignee",
+                "mayor"
+            ]
+        ])
+        .to_string();
+        t.t.answers.insert(key, json!([response]));
+        fs::write(fixture, Value::Object(t.t.answers.clone()).to_string()).unwrap();
+        let output = command.output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(t.mails(), before);
+        let pending: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            pending["hands"]["loop-in-city-hand"]["episode"]["mailed"],
+            false
+        );
+        assert!(
+            pending["hands"]["loop-in-city-hand"]["episode"]
+                .get("hand_case")
+                .is_none()
+        );
+    }
 }

@@ -1,6 +1,6 @@
 # The GitHub adapter: one path to a project's forge
 
-Date: 2026-11-11. Status: proposed for the operator's approval, after an
+Date: 2026-11-11. Status: approved by the operator on 2026-11-11, after an
 outside review and one round of changes. Home: weforge-method, the WeForge
 pack. Slug: `github-adapter`. Change 9 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's
@@ -194,8 +194,8 @@ projects*, as a rig of the WeForge city or as a city of its own: real work,
 but the first puts the project in the wrong ecosystem's city with that
 city's store in it, and the second founds a city by hand before the
 definition that is to build cities exists, and spends the factory release's
-proof. *A private scratch repository that a hand creates and the operator deletes
-when the drill is done*: chosen.
+proof. *A private scratch repository that a hand creates and the operator
+deletes when the drill is done*: chosen.
 
 ## Design
 

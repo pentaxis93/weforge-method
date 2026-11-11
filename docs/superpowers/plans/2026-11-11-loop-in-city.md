@@ -13,8 +13,10 @@ record in the weforge repository,
 > dispatched path (`superpowers-build-from-convoy` over one convoy each,
 > slung by the Mayor), and part 8 is the third, made into beads by
 > `gc weforge-method derive` from its section of this plan. A task's brief is
-> what its bead carries; an implementer reads its bead, this plan's Global
-> Constraints and the Decisions it names, and nothing else of the plan.
+> what its bead carries. For parts 1 and 5 the bead carries the brief with
+> this plan's Global Constraints and Decisions, and nothing else of the plan
+> is needed; a derived part's bead carries its task's section alone, which is
+> written to stand by itself.
 > Parts 2, 3, 4, 6 and 7 are worked by hands and by the Mayor. Steps use
 > checkbox (`- [ ]`) syntax.
 
@@ -292,9 +294,14 @@ brief can carry them.
 
 - **`weforge-wake`'s interface.** `weforge-wake closed|crashed|sweep [--city
   <path>]`, the city otherwise from `GC_CITY`; the orders run it by name.
-  Its state is one JSON file, `$GC_PACK_STATE_DIR/wake.json`, written whole
-  by rename after each run: the last sequence number handled per event type,
-  the mail sent for each build, and the sweep's episodes. Standard output,
+  Each subcommand keeps its own state file, `$GC_PACK_STATE_DIR/wake-closed.json`,
+  `wake-crashed.json` and `wake-sweep.json`, so that the three orders never
+  write one file; each run holds an exclusive lock on its file's
+  `<file>.lock` (`flock` through `libc`, which the crate already depends on)
+  from its read to its write, a run that cannot take the lock within 30
+  seconds exits 0 printing `busy:`, and the file is written whole by rename.
+  `closed` keeps its last sequence number and the mail sent for each build;
+  `crashed` its last sequence number; `sweep` its episodes. Standard output,
   one line each, carries no store ID: `seeded: <type> at <seq>`, `mailed:
   <case> <rig>`, `folded: <case> <rig>`, `quiet: nothing stopped`. Exit 0
   done; 1 a command it ran failed, after which it records nothing past the
@@ -333,21 +340,23 @@ brief can carry them.
   `weforge.charge.hand=<the hand's alias>` and
   `weforge.charge.at=<UTC, RFC 3339>`, set by the Mayor before it mails the
   charge, standing until the bead closes.
-- **The sweep's rules.** A charged hand (an open bead with
-  `weforge.charge.hand`, in the city's scope or a rig's) whose alias names no
-  open session in `gc --city <city> session list --json` has not started
-  while no session of that alias has been seen since the charge, and is gone
-  after one has; a session whose `state` is not `active` or `asleep` is gone;
-  an `active` one whose `last_active` is older than the quiet limit is quiet.
+- **The sweep's rules.** A charged hand (a bead not closed, whether `open`,
+  `in_progress` or `blocked`, with `weforge.charge.hand`, in the city's scope
+  or a rig's) whose alias names no open session in `gc --city <city> session
+  list --json` has not started while no session of that alias has been seen
+  since the charge, and is gone after one has; a session whose `state` is
+  neither `active` nor `asleep` is gone; an `active` or `asleep` one whose
+  `last_active` is older than the quiet limit is quiet.
   The quiet limit is `WEFORGE_WAKE_QUIET` (default `15m`), the order's
   setting. Each case mails once per episode; an episode ends when the hand
   is seen active again or the bead closes. A blocked step is a bead in bd's
-  `blocked` status under a workflow; the lanes that park record what they
-  mailed, and the sweep mails only for a blocked step that carries none of
-  `weforge.park.count` (a lane's park), a helper root's
-  `gc.build.publish_status=parked` (publish's), or its build root's
-  `weforge.build.failed_items` (the convoy review's hold), once per step and
-  episode. A check is down when the Healthchecks API lists its `status` as
+  `blocked` status under a workflow. The lanes that park mail with a dedup key
+  that names the episode: `weforge.parked:<step>:<weforge.park.count>` for a
+  lane's park, `weforge.publish.parked:<helper root>:<weforge.publish.resumed_at,
+  or none>` for publish's, `weforge.build.drain_failed:<build root>` for the
+  convoy review's hold. The sweep mails for a blocked step only when no
+  message to the Mayor carrying the key of its current episode stands in the
+  city's mail, read or unread, once per step and episode. A check is down when the Healthchecks API lists its `status` as
   `down`; `city-healthy` and `mayor-escalation` are skipped; one mail per
   check each time it goes down.
 - **The Healthchecks read** is the channel's carrier's, in
@@ -398,21 +407,27 @@ brief can carry them.
   <numbers>)`; `## Testing`, each task's `Verify:` paragraph under its
   number; `## Rollout`, `One convoy of the part's tasks in order, slung
   through the city's continuation; publish merges it through the forge.`;
-  `## Open Questions`, `None.`. `tasks.md`: the skill's front matter with
+  `## Open Questions`, `The approved plan, <path>, Part <n>, leaves none
+  open.`, its source named. `tasks.md`: the skill's front matter with
   `requirements_file` and `implementation_plan_file`; `# Tasks: <title>`; a
-  `## Bead Creation Payload` with `target_rig`, `labels: [<slug>]` and one
-  convoy, key `part-<n>`, title `<repository>: <title> (<slug>)`, whose
-  beads are the tasks, key `<n>.<m>`, `type: task`, the change epic's
-  priority, the task's brief as `description`, and `dependencies` the task
-  before. Every path in them is absolute.
+  `## Bead Creation Payload` whose fenced `yaml` block is a JSON object
+  (JSON is YAML, and every string is then a quoted scalar, keys like `8.1`
+  included) with `target_rig`, `labels: [<slug>]` and one convoy, key
+  `part-<n>`, title `<repository>: <title> (<slug>)`, `description` the
+  part's prose, whose beads are the tasks, key `<n>.<m>`, `type: task`, the
+  change epic's priority, the task's brief as `description`, and
+  `dependencies` the task before. Every path in them is absolute. The fixed
+  sentences are the command's interface, and the only text it writes; no
+  planning goes into them.
 - **Publish's evidence.** A new step of the pack's `publish` helper,
   `write-evidence` between `preflight` and `push`, routed to `gc.publisher`,
   writes the final report rewritten as the change's evidence at
   `<artifact_root>/evidence.md` and records `weforge.publish.evidence_path`
   on the helper root; it is gated by `[steps.check]` `max_attempts = 3`, exec
   `../assets/scripts/checks/evidence.sh`, which runs `weforge-evidence-check`
-  on the recorded file. `weforge-evidence-check <file> [--city <path>]`
-  exits 1 naming each line that holds `<prefix>-<id>` for any prefix in `gc
+  on the recorded file (`weforge-evidence-check --bead <step>`, which finds
+  the file from the step's root). `weforge-evidence-check <file> | --bead
+  <step> [--city <path>]` exits 1 naming each line that holds `<prefix>-<id>` for any prefix in `gc
   --city <city> rig list --json` (the city's included), 0 otherwise. `push`
   adds the file as the proposal's last commit at
   `docs/evidence/<YYYY-MM>-<slug>.md`, or `<YYYY-MM>-<slug>-<k>.md` with the
@@ -511,10 +526,13 @@ Args, env: &Env) -> i32` and runs `gc` as the pack's programs do
 (`src/process.rs`, bounded calls as the watchdog's `run_bounded`), always
 with `--city`.
 
-State: `$GC_PACK_STATE_DIR/wake.json`, refused (exit 2) when the variable is
-unset; read at start, written whole by rename to a temporary file in the
-same directory after the run; an absent or unreadable file is no state. It
-holds, per event type, the last sequence number handled.
+State: each subcommand's own file, `$GC_PACK_STATE_DIR/wake-<subcommand>.json`,
+refused (exit 2) when the variable is unset; an exclusive `flock` on
+`<file>.lock` (through `libc`) held from the read to the write, a run that
+cannot take it within 30 seconds printing `busy:` and exiting 0; written whole
+by rename to a temporary file in the same directory after the run; an absent
+or unreadable file is no state. `crashed`'s file holds the last sequence
+number handled.
 
 Reading: with no recorded sequence number for the type, run `gc --city
 <city> events --seq`, record it, print `seeded: session.crashed at <seq>`,
@@ -553,7 +571,9 @@ naming the rigs, and the state at 12); `a_payload_reads_nested_and_flat`;
 `the_mail_carries_no_id_and_no_pane` (no call's arguments contain the
 `session_id` or any text of the envelope's `message`);
 `a_failed_send_records_nothing_past_it` (the second send fails: exit 1,
-state at 11); `no_state_dir_is_refused_with_2`; and in `tests/order.rs`'s
+state at 11); `no_state_dir_is_refused_with_2`;
+`a_held_lock_makes_a_second_run_busy` (a second run started while the first
+holds the lock prints `busy:`, exits 0 and writes nothing); and in `tests/order.rs`'s
 style, `the_crash_order_runs_the_wake_on_its_event` (the TOML's fields as
 above).
 
@@ -596,7 +616,7 @@ its payload's `metadata`:
 - Anything else is not an incident: `skipped`, `canceled`, a pass of an item
   root or the helper, an attempt of a loop (`gc.attempt` set).
 
-One incident, one mail: the state records, per build root, the message ID
+One incident, one mail: `wake-closed.json` records, per build root, the message ID
 of the last mail sent for it (`gc mail send --json` returns it). A failure
 under a build whose recorded mail still stands in `gc --city <city> mail
 inbox mayor --json` (unread) is folded: no mail, `folded: build-failed
@@ -662,32 +682,38 @@ Commit: subject `Wake the Mayor once for a build that merges and once for one th
 `weforge-wake sweep` (the spec's "The sweep" and "The charge's record"; the
 plan's Decisions, "The sweep's rules", "The charge's record" and "The
 Healthchecks read"). Each run reads state, mails once per episode, and
-records the episodes in `wake.json`.
+records the episodes in `wake-sweep.json`, under Task 1.1's lock.
 
-- **A waiting hand.** For every open bead with `weforge.charge.hand`, in the
-  city's scope (`gc --city <city> bd list --json -n 0 --status open`) and
-  each rig's (`gc --city <city> bd --rig <rig> list --json -n 0 --status
-  open`, the rigs from `gc --city <city> rig list --json`), filtered on the
+- **A waiting hand.** For every bead not closed (`open`, `in_progress` or
+  `blocked`) with `weforge.charge.hand`, in the city's scope (`gc --city
+  <city> bd list --json -n 0 --status <each>`) and each rig's (`gc --city
+  <city> bd --rig <rig> list --json -n 0 --status <each>`, the rigs from `gc
+  --city <city> rig list --json`), filtered on the
   key: the alias is the key's value, the charge's time `weforge.charge.at`.
   In `gc --city <city> session list --json`, find the open session (`closed`
   false) whose `alias` is that alias. None, and none seen since the charge:
   `<slug>: a hand has not started` once the charge is older than the quiet
   limit; none after one was seen, or a `state` other than `active` or
-  `asleep`: `<slug>: a hand is gone`; `active` with `last_active` older
-  than the quiet limit: `<slug>: a hand is quiet`. The quiet limit is
+  `asleep`: `<slug>: a hand is gone`; `active` or `asleep` with
+  `last_active` older than the quiet limit: `<slug>: a hand is quiet`. The quiet limit is
   `WEFORGE_WAKE_QUIET`, a duration `<n>m` or `<n>s`, default `15m`. One mail
   per hand per episode; an episode ends when the hand is seen with
   `last_active` within the limit, or when its bead closes; then a later
   episode mails again. How a hand waiting on a long command reads as active
-  is the builder's: read Gas City's own fields first and record in a
-  comment what it showed.
+  is the builder's: read Gas City's own fields first (`last_active`, the
+  session's state) and record in a comment what they showed; a test pins the
+  choice, a hand whose session shows that activity read as not quiet.
 - **A blocked step.** For every bead in bd's `blocked` status under a
   workflow (`gc.root_bead_id` set) in each rig's scope (`--status blocked`):
-  when it carries `weforge.park.count`, or its root carries
-  `gc.build.publish_status=parked` or `weforge.build.failed_items`, a lane
-  mailed and the sweep sends nothing; otherwise `<slug>: a step is blocked in
-  <rig>`, once per step and episode (an episode ends when the step leaves
-  `blocked`). Its slug is found as Task 1.2 finds a build's.
+  the lane that parked it mailed with a dedup key naming the episode, which
+  the Decisions list (`weforge.parked:<step>:<weforge.park.count>`, publish's
+  and the convoy review's). When a message to the Mayor carrying that key
+  stands in the city's mail, read or unread, the sweep sends nothing;
+  otherwise `<slug>: a step is blocked in <rig>`, once per step and episode
+  (an episode ends when the step leaves `blocked`). How a message's dedup key
+  is read from the mail store is the builder's, from Gas City's mail beads
+  as `gc mail send --dedup` records it. Its slug is found as Task 1.2 finds a
+  build's.
 - **A health check.** When `WEFORGE_WAKE_CHECKS_KEY` is set: a new function
   of the channel's carrier in `src/channel/carrier.rs`, beside its pings,
   reads the file it names (as `read_ping_file` reads a ping file) and runs
@@ -716,8 +742,12 @@ Tests: `a_charge_with_no_session_has_not_started`;
 `a_hand_quiet_past_the_limit_mails_once_per_episode` (three runs: quiet,
 still quiet, active, quiet again: two mails); `a_closed_or_missing_session_is_gone`;
 `the_quiet_limit_is_the_orders_setting`; `a_bead_with_no_charge_is_never_reported`;
-`a_parked_step_is_left_to_its_lane` (each of the three marks);
-`a_blocked_step_no_lane_mailed_mails_once`;
+`a_charge_on_a_bead_in_progress_or_blocked_is_swept`; `an_asleep_hand_past_the_limit_is_quiet`;
+`a_hand_showing_activity_is_not_quiet` (the builder's chosen signal);
+`a_parked_step_whose_lane_mailed_is_left` (each of the three keys, the mail
+read or unread); `a_step_parked_again_without_its_mail_mails_once` (a park
+count moved past the last mail's key); `a_blocked_step_no_lane_mailed_mails_once`;
+`the_sweep_and_the_closed_order_keep_separate_state`;
 `a_check_that_goes_down_mails_once_and_the_channels_two_are_skipped`;
 `the_key_never_reaches_an_argument` (the key's text is in no logged call's
 arguments, and is the double's standard input to `curl`);
@@ -772,8 +802,9 @@ builder's:
   check down: act where the documents allow, otherwise a proposal. A crashed
   session: read the cause; a pool's worker is restarted by Gas City. Mark
   each wake read once it is handled, as every mail.
-- In the section on the hand (where the fragment says how a hand is
-  started and charged), **the charge's record**: before mailing a hand its
+- In "Read the stores on every start, prime and briefing", a new bullet
+  after the one on a part whose repository is not a rig (the only place the
+  fragment speaks of a hand), **the charge's record**: before mailing a hand its
   charge, record it on the bead the work belongs to, `gc --city <city> bd
   [--rig <rig>] update <bead> --set-metadata weforge.charge.hand=<alias>
   --set-metadata weforge.charge.at=<UTC>`; it stands until the bead closes,
@@ -918,9 +949,9 @@ scope; the city's scope says of them the slug, the rig and the state.
 
 **Requirements**
 
-1. Babbie declares the secret `healthchecks_read_key`, sourced from
-   Bitwarden's `HEALTHCHECKS_READ_API_KEY` and readable by the operator's
-   user alone.
+1. Babbie's secret `healthchecks_read_key` is sourced from Bitwarden's
+   `HEALTHCHECKS_READ_API_KEY`, and declared, readable by the operator's user
+   alone, once the key is held.
 2. Babbie's `pentaxis93-nix-config` input names part 2's merged commit.
 3. The key is held, the merged commit deployed from a workstation, and the
    sweep can read the checks.
@@ -943,48 +974,52 @@ scope; the city's scope says of them the slug, the rig and the state.
       cannot make." The proposal is the record; it stays open until the
       operator acts, and nothing else waits on it (Task 3.3).
 
-#### Task 3.2: the declaration and the pin
+#### Task 3.2: the source and the pin
 
 **Covers:** 1, 2
 
-- [ ] **Step 1: the declaration.** In `ops/src/cmd/vm_create.rs`'s `source`,
+- [ ] **Step 1: the source.** In `ops/src/cmd/vm_create.rs`'s `source`,
       `"healthchecks_read_key" if machine == "babbie" =>
       Some(Source::Env("HEALTHCHECKS_READ_API_KEY"))`, with a unit test
-      beside the existing ones for the mapping; in
-      `os/guest/babbie/default.nix`, beside the ping files,
-      `sops.secrets.healthchecks_read_key = { owner = "pentaxis93"; mode =
-      "0400"; };` with a comment naming the WeForge pack's wake as its
-      reader; in `os/checks.nix`, beside the ping files' assertions, the
-      owner and mode; in `docs/prerequisites.md`, the Bitwarden variable
-      (read-only API key, read by the wake's sweep on Babbie); in
-      `docs/operations.md`'s Babbie section, a sentence beside the ping
-      files on `/run/secrets/healthchecks_read_key`, which the city's
-      `wake-sweep` order reads through `WEFORGE_WAKE_CHECKS_KEY`.
+      beside the existing ones for the mapping; in `docs/prerequisites.md`,
+      the Bitwarden variable (a read-only API key, read by the wake's sweep
+      on Babbie). A source with no declaration changes no machine, so this
+      merges whether or not the key is held.
 - [ ] **Step 2: the pin.** `flake.nix`'s `pentaxis93-nix-config` `rev` to
       part 2's merged commit; `bin/nix flake lock --update-input
       pentaxis93-nix-config`.
-- [ ] **Step 3: the checks.** `free -m`; `tests/run --check ops`, then
-      `tests/run --quick`, then the full `tests/run`, one at a time,
-      detached, logs under `/var/mnt/scratch/loop-in-city/part-3/`; every
-      check passes, `guest-babbie` and `fixture-policy` among them.
-- [ ] **Step 4: commit.** `babbie: declare the wake's read-only Healthchecks
-      key` and `babbie: take the WeForge pack with the wake`, two commits.
+- [ ] **Step 3: commit.** `babbie: name the wake's read-only Healthchecks
+      key's source` and `babbie: take the WeForge pack with the wake`, two
+      commits.
 
-#### Task 3.3: the key held
+#### Task 3.3: the declaration, with the key held
 
 **Covers:** 1, 3
 
-- [ ] When the operator has stored the key (the proposal's bead says so, or
-      `bin/ops secrets reconcile babbie` no longer refuses on the variable):
-      on the same branch, `bin/ops secrets reconcile babbie`, which fills
-      the declared secret into `os/guest/babbie/secrets.yaml`, encrypted, and
-      commits; its output is captured to a private file and read for
-      `done:` or `unchanged:` alone, never pasted. Close the proposal with
+- [ ] Only once the operator has stored the key (the proposal's bead says so),
+      since a declared secret with no value in the sops file cannot be
+      deployed. On the same branch: in `os/guest/babbie/default.nix`, beside
+      the ping files, `sops.secrets.healthchecks_read_key = { owner =
+      "pentaxis93"; mode = "0400"; };` with a comment naming the WeForge
+      pack's wake as its reader; in `os/checks.nix`, beside the ping files'
+      assertions, its owner and mode; in `docs/operations.md`'s Babbie
+      section, a sentence beside the ping files on
+      `/run/secrets/healthchecks_read_key`, which the city's `wake-sweep`
+      order reads through `WEFORGE_WAKE_CHECKS_KEY`; commit `babbie: declare
+      the wake's read-only Healthchecks key`; then `bin/ops secrets reconcile
+      babbie`, which fills the secret into `os/guest/babbie/secrets.yaml`,
+      encrypted, and commits, its output captured to a private file and read
+      for `done:` or `unchanged:` alone, never pasted. Close the proposal with
       `weforge.escalation.closed_by=mayor` and the reason "the key is held".
-      If the operator has not acted when Task 3.2 is merged and ready to
-      deploy, the part merges and deploys without it (the sweep's row is
-      absent in a city that sets no key), and this task, its reconcile and a
-      deploy follow with part 6's (Task 6.2), the task left open meanwhile.
+- [ ] If the operator has not acted when Task 3.2 is ready, the part merges
+      and deploys without the declaration (the sweep's row is absent in a
+      city that sets no key), and this task follows on part 6's branch
+      (Task 6.2), left open meanwhile; if the operator has still not acted
+      then, it waits on the proposal alone and blocks nothing.
+- [ ] **The checks.** `free -m`; `tests/run --check ops`, then `tests/run
+      --quick`, then the full `tests/run`, one at a time, detached, logs under
+      `/var/mnt/scratch/loop-in-city/part-3/`; every check passes,
+      `guest-babbie` and `fixture-policy` among them.
 - [ ] Push with the full refspec (`git push -o no-sync rad
       loop-in-city-wake:refs/heads/loop-in-city-wake`, `git branch -vv`
       first); the hand mails the Mayor; the Mayor opens and merges the patch
@@ -1114,8 +1149,13 @@ its drill bead, as a note: the fault's time (`date -u
 for the failed close), the wake's mail (subject and its `created_at` from
 `gc mail read <id> --json`), and the time of the Mayor's turn that took it
 (the first tool call of that turn), and the two intervals, fault to mail and
-mail to turn. A fault whose mail has not come within 30 minutes is a
-finding, and the drill's condition is not met.
+mail to turn. The bounds the spec's "within minutes" means here: a failed
+close's mail within two order ticks of the close (one minute); a charged
+hand's within the quiet limit plus one sweep (20 minutes) of the charge or
+the fault, since the sweep waits the quiet limit by design; a mail later
+than its bound is recorded as a finding of its latency, and one that has not
+come within 30 minutes ends that fault's wait and the drill's condition is
+not met.
 
 - [ ] **The failed close.** On weforge-method's `main` checkout, make the
       drill task's worktree path a worktree at a commit with no parent:
@@ -1148,9 +1188,12 @@ finding, and the drill's condition is not met.
       --no-attach`; record the charge on its drill bead; mail the charge: "A
       drill of the wake. Note on the bead your charge names that you are
       waiting, then wait; do nothing else." When the note is on the bead,
-      kill the hand's agent: its pane's process from `tmux list-panes -t
-      <session_name> -F '#{pane_pid}'` (the session name from `gc session
-      list --json`), `kill -9 <pid>`. Expected: `wake-crashed` mails if Gas
+      kill the hand's agent: the session's `session_key` and `session_name`
+      from `gc session list --json`; the agent is the process whose
+      arguments carry that `session_key` (`ps -eo pid,ppid,args`), and it is
+      the pane's process or its descendant (`tmux list-panes -t
+      <session_name> -F '#{pane_pid}'`); record both pids and the agent's
+      arguments, then `kill -9 <agent pid>`. Expected: `wake-crashed` mails if Gas
       City counts it a crash, otherwise the sweep mails `a hand is gone`
       before the reconciler restarts it or `a hand is quiet` after; the note
       records which order and case woke the Mayor. Then `gc session close
@@ -1240,17 +1283,20 @@ is missing and where (`no part 8`, `part 8 has no **Requirements** list`,
 `task 8.2 names no **Covers:**`, `task 8.2 covers 3, which the part does not
 list`, `task numbers are not 8.1, 8.2, … in order`), and nothing is guessed.
 Rendering is the Decisions' layout exactly; the text of every section is the
-plan's or the spec's, verbatim, or the Decisions' fixed sentences; the YAML
-payload is written so that a description with any character survives (a
-block scalar `|-`), and `tasks_md`'s front matter has `status: approved`.
+plan's or the spec's, verbatim, or the Decisions' fixed sentences; the
+payload is one JSON object written with `serde_json` inside the fenced
+`yaml` block, so that every value is a quoted scalar and a description with
+any character survives, and `tasks_md`'s front matter has `status:
+approved`.
 
 Tests in `tests/derive.rs`: `this_plans_part_8_reads_and_renders` (read this
 repository's own `docs/superpowers/plans/2026-11-11-loop-in-city.md`, part
 8: two tasks, 8.1 and 8.2, each brief equal to its section less its
 checklist, the requirements as the part lists them; the rendered
-`tasks_md`'s payload, parsed with the `serde_json`-free YAML reading the test
-does by line, has `target_rig: weforge-commons`, `labels: [loop-in-city]`,
-keys `8.1` and `8.2`, `8.2` depending on `8.1`); `a_brief_is_carried_verbatim`
+`tasks_md`'s payload, parsed back with `serde_json`, has `target_rig`
+`weforge-commons`, `labels` `["loop-in-city"]`, one convoy with its
+`description`, bead keys the strings `"8.1"` and `"8.2"`, `"8.2"` depending
+on `"8.1"`); `a_brief_is_carried_verbatim`
 (a fixture brief with backticks, colons, `#` and a code block round-trips
 through the payload byte for byte); `the_requirements_file_is_the_specs_and_the_parts_text`
 (Problem Statement equals the fixture spec's Intent; User Stories the
@@ -1293,11 +1339,15 @@ without either), `--dry-run`. In order:
 2. The change's epic: `gc --city <city> bd list --label <slug> -t epic
    --no-parent --json` in the city's scope, exactly one, else a refusal; its
    priority is the part's and the tasks'.
-3. The part: `gc --city <city> bd --rig <rig> list --label <slug> --label
-   member:<repository> -t epic --json`; exactly one is reused, none is made
-   with `create "<repository>: <title> (<slug>)" -t epic -l <slug> -l
-   member:<repository> -p <priority> -d "<the part's prose>" --silent`,
-   several is a refusal.
+3. The part: among `gc --city <city> bd --rig <rig> list --label <slug>
+   --label member:<repository> -t epic --all --json`, the one whose
+   `weforge.plan.part` is `<n>`, so that a change's several parts in one rig
+   are told apart; exactly one is reused, none is made with `create
+   "<repository>: <title> (<slug>)" -t epic -l <slug> -l member:<repository>
+   -p <priority> -d "<the part's prose>" --metadata '{"weforge.plan.part":
+   "<n>"}' --silent`, several is a refusal. A part made before this command,
+   with no `weforge.plan.part`, is not taken. With `--dry-run` nothing is
+   made in the store: the line is `part: <id>`, or `part: would be made`.
 4. The working directory, `<realpath of <rig path>/worktrees>/weforge-build.<slug>.<n>/`
    (the rig's path from `gc --city <city> rig list --json`; a rig with no
    `worktrees` directory is a refusal); made if absent. When `tasks.md` exists
@@ -1308,9 +1358,11 @@ without either), `--dry-run`. In order:
    build-from-convoy --json`'s `search_paths` whose
    `../assets/scripts/create_beads_from_tasks.py` exists; none is a refusal.
    Run `python3 <script> <dir>/tasks.md --city <city> --dry-run`, then,
-   unless `--dry-run`, the same without it, with `--force` when the carried
-   status is `created`. A nonzero exit is exit 1 with the script's standard
-   error.
+   unless `--dry-run`, the same without it; both calls carry `--force` when
+   the carried status is `created`, since the script refuses that status
+   before it reads `--dry-run`. A nonzero exit is exit 1 with the script's
+   standard error. With `--dry-run`, steps 6 and 7 print what they would do
+   and write nothing in the store.
 6. Read the `## Created Beads` table the script wrote: for each task key, its
    bead; a key made by this run (absent before) is printed `made:`; each
    task bead without a parent is put beneath the part, `gc --city <city> bd
@@ -1332,7 +1384,9 @@ recorded and answered by the double (it writes a `## Created Beads` table
 into the given `tasks.md` as upstream's script does): `it_makes_the_part_runs_the_script_twice_and_reparents`
 (the logged calls: the epic list, the part's create, `python3 … --dry-run`,
 `python3 …`, then one `update <id> --parent <part>` per task, in order);
-`a_rerun_reuses_the_part_and_makes_only_the_new`; `a_changed_brief_is_rewritten_while_unclaimed`;
+`a_rerun_reuses_the_part_and_makes_only_the_new` (both script calls carry
+`--force` once the file says `created`); `two_parts_of_one_rig_are_told_apart_by_their_number`;
+`a_dry_run_writes_nothing_in_the_store`; `a_changed_brief_is_rewritten_while_unclaimed`;
 `a_claimed_task_is_left`; `a_removed_task_is_named_and_left`;
 `a_repository_that_is_not_a_rig_is_refused_with_2`; `no_change_epic_is_refused_with_2`;
 `the_checkout_gains_no_file` (the plan's repository, a temporary git
@@ -1381,13 +1435,14 @@ errors from `gc.attempt_log` on the loop's control bead and remove each named
 ID in place, as the gascity pack's artifact gates are repaired. Never write
 into the delivery worktree or the checkout here.
 
-`assets/scripts/checks/evidence.sh`: POSIX `sh`, as `merged.sh` is: read the
-step's `gc.root_bead_id`, then that root's `weforge.publish.evidence_path`
-(by `gc bd show --json`, read with the program, not `jq`), and `exec
-weforge-evidence-check <path>`; a missing path fails naming the key.
+`assets/scripts/checks/evidence.sh`: POSIX `sh`, as `merged.sh` is: `exec
+weforge-evidence-check --bead "$GC_BEAD_ID"`. With `--bead <step>` the
+program reads the step with `gc bd show <step> --json`, its
+`gc.root_bead_id`, that root's `weforge.publish.evidence_path`, and checks
+that file; a missing key fails naming it.
 
-`weforge-evidence-check <file> [--city <path>]` (`src/evidence.rs`,
-`src/bin/evidence_check.rs`): the prefixes are every `prefix` of `gc --city
+`weforge-evidence-check <file> | --bead <step> [--city <path>]`
+(`src/evidence.rs`, `src/bin/evidence_check.rs`): the prefixes are every `prefix` of `gc --city
 <city> rig list --json`, the city's included; a store ID is a word
 `<prefix>-<lowercase base36>` optionally followed by `.<n>` groups, bounded
 by non-word characters; it prints `<line>: <id>` for each and exits 1, or
@@ -1618,7 +1673,8 @@ starts, branch `loop-in-city-mayor` in each repository.
 - [ ] `gc weforge-method hand weforge-infra loop-in-city-mayor --no-attach`:
       `flake.nix`'s `pentaxis93-nix-config` `rev` to Task 6.1's merged
       commit, `bin/nix flake lock --update-input pentaxis93-nix-config`, and
-      Task 3.3's reconcile if it waited; the checks as Task 3.2's Step 3;
+      Task 3.3's declaration and reconcile if it waited and the key is now
+      held; the checks as Task 3.3's;
       commit `babbie: take the WeForge pack with derive and the evidence
       check`; push with the full refspec; the Mayor merges. The deploy is
       Task 3.4's, its proposal, its run from Oreb with the unit
@@ -1716,7 +1772,9 @@ prompt, and the route audit's task is open for part 8.
       `superpowers-review` and `publish`; every step's prompt and check
       script those name, as the city compiles them; Gas City's worker role as
       the integration pack copies it; and the skill's three files `derive`
-      writes for part 8 with `--dry-run` (Task 8.0). For every step on the
+      writes for part 8, which the hand makes by running `gc weforge-method
+      derive <this plan> --part 8 --dry-run` itself (it makes nothing in the
+      store). For every step on the
       path: what its gate, check or successor reads, and from which bead, key
       or file; whether its prompt and the worker role let a worker on Codex
       Sol write it; and, for `prepare-convoy`, the pack's `prepare-review`,
@@ -1877,10 +1935,12 @@ Commit: subject `State the loop in CONTRIBUTING with the phase beads and derived
 
 #### Task 8.0: derive, before the sling
 
-- [ ] After Task 7.4, the fresh Mayor runs `gc weforge-method derive
+- [ ] The dry run, `gc weforge-method derive
       /var/home/pentaxis93/src/weforge-method/docs/superpowers/plans/2026-11-11-loop-in-city.md
-      --part 8 --dry-run` (for Task 7.3's reading), then, once the route
-      audit's reads are noted and nothing is to fix, without `--dry-run`. It
+      --part 8 --dry-run`, is Task 7.3's to run, before Task 7.4: it makes
+      nothing in the store and writes the three files the audit reads. After
+      Task 7.4, once the route audit's reads are noted and nothing is to fix,
+      the fresh Mayor runs it without `--dry-run`. It
       prints `part:`, `convoy:`, `made: 8.1`, `made: 8.2` and the sling's
       lines, the working directory
       `/var/mnt/worktrees/weforge-commons/weforge-build.loop-in-city.8/`.
@@ -1896,9 +1956,12 @@ Commit: subject `State the loop in CONTRIBUTING with the phase beads and derived
       <convoy> --on superpowers-build-from-convoy` with each `var:` line
       `derive` printed as `--var <line>`, the inherited `drain_policy=separate`
       and `review_mode=agent` standing. Record the sling's time on the part.
-- [ ] **Touch nothing** until the merge. The wake reports what stops; a park
-      is resumed by the fragment's rule, and any other hand between the sling
-      and the merge is recorded, and the condition is then not met.
+- [ ] **Touch nothing** until the merge. The spec's condition is a merge
+      with no hand, and a resume is a hand: if the build parks or fails, the
+      Mayor resolves it by the fragment's rule so that the work merges, the
+      proof is recorded as failed with what stopped it, and the final drill's
+      condition is met by the next derived part slung by a Mayor on the cut
+      prompt and merged with no hand (Left to the Mayor).
 - [ ] **At the merge,** the wake's `build merged` mail reaches the Mayor.
       Check and record on the change's epic: the merge on weforge-commons'
       `main` carries ADR 0019, ADR 0013's amendment, the README's row and
@@ -1936,7 +1999,11 @@ its description (the brief with the Global Constraints, and for parts 1 and
 joins the parts. The city's scope is the Mayor's: parts 2, 3, 4, 6 and 7 and
 their tasks, the drill's four city beads, the route audit's task and the
 deploy phase bead are the Mayor's to create; part 3's part and tasks are in
-weforge-infra's scope; part 8's are `derive`'s.
+weforge-infra's scope; part 8's epic is the Mayor's, made at the plan's
+approval with `weforge.plan.part=8`, the title `weforge-commons: the loop's
+record and CONTRIBUTING (loop-in-city)` and Part 8's prose as its
+description, and its tasks are `derive`'s (Left to the Mayor, "The plan
+bead's bootstrap").
 
 ## What each part waits on
 
@@ -1958,7 +2025,7 @@ weforge-infra's scope; part 8's are `derive`'s.
 | --- | --- |
 | stage one's drill passed with no check-in, timer or watcher: a failed close by a workflow's own machinery, a charged hand that never started, one whose process was killed and one whose pane was removed each woke the Mayor, each timed | Task 4.2's comment on the epic; Task 4.3's four drill beads and the epic's comment |
 | a build's clean end woke the Mayor: the first part dispatched under the wake reached it with no watcher | Task 5.6, part 5's merge and its `build merged` mail |
-| the final drill passed: part 8 planned in the plan's form, made by `derive`, slung by a fresh Mayor on the cut prompt, merged with no hand, the checkout holding no file of the build, the proposal carrying the final report by slug, the audit's task closed on the merge, and the phase beads closed in order | Tasks 8.0 and 8.3; the route audit's task's close; the phase beads' closes: plan (on this plan's merge and the beads made), build (every part closed), deploy (Tasks 3.4, 6.2) |
+| the final drill passed: part 8 planned in the plan's form, made by `derive`, slung by a fresh Mayor on the cut prompt, merged with no hand, the checkout holding no file of the build, the proposal carrying the final report by slug, the audit's task closed on the merge, and the phase beads closed in order | Tasks 8.0 and 8.3; the route audit's task's close; the phase beads' closes: plan (on this plan's merge and the beads made, part 8's tasks the bootstrap's exception, Left to the Mayor), build (every part closed), deploy (Tasks 3.4, 6.2) |
 | the Mayor handed off at a seam on the advisory's line and came back with a briefing read from the store, its position memory gone | Task 7.4's comment and its thread |
 | ADR 0019 on weforge-commons' `main` with CONTRIBUTING; ADRs 0024 and 0025 in this repository's series; the five findings closed on their merges | part 8's merge; parts 1 and 5; below |
 
@@ -1989,6 +2056,24 @@ Within the spec and the decisions above:
 ## Left to the Mayor
 
 Points the spec cannot be planned around as written, planned around here:
+
+- **The plan bead's bootstrap.** The spec closes the plan's bead on the
+  approved plan merged "with every part's beads made from it", and slings
+  nothing while it is open; but part 8's beads are made by `derive`, which
+  part 5 builds. This change is the one that cannot meet that rule as
+  written. Planned around: at its approval the Mayor makes every part's beads
+  that exist to be made by hand (parts 2, 3, 4, 6 and 7, the drill's city
+  beads; parts 1, 5 and the drill's part are this session's), and part 8's
+  epic beside them in weforge-commons' scope with `weforge.plan.part=8`, so
+  that `derive` finds it; it closes the plan's bead with a reason that says
+  part 8's tasks are made by `derive` at Task 8.0, the bootstrap's one
+  exception, rather than leaving the bead open and slinging nothing. Every
+  later change meets the rule as written.
+- **A final drill that needs a hand.** If part 8's build parks or fails, the
+  Mayor's resume is a hand and the proof fails (Task 8.3). The work still
+  merges, and the next derived part slung by a Mayor on the cut prompt and
+  merged with no hand is the proof; which part is the Mayor's to choose, and
+  the epic stays open until it merges.
 
 - **Upstream's script reaches rigs alone.** `derive` refuses a part of a
   repository that is not a rig (the spec's revision). pentaxis93-nix-config
@@ -2023,4 +2108,62 @@ Points the spec cannot be planned around as written, planned around here:
 
 ## The review's round
 
-To be written after the review.
+A fresh Codex session (`gpt-6.1-sol`, medium reasoning, read only), given
+only the spec, the arc's record, the Mayor's fragment, the previous change's
+plan, this plan and its nine build inputs, reviewed them on 2026-11-11 and
+answered "approve with changes". It found the plan to build the spec with no
+substantial task outside it; no glue the principles would remove and no
+upstream default changed; the deployment order sound, programs on Babbie
+before the orders or formulas that call them; every convoy one chain; the
+three requirements hashes matching; stage one's drill and the handoff's
+proof as the completion asks; and the spike's revision of the spec justified
+by what the spike recorded, with the limit that agents' acceptance of the
+skill's files and a derived build's drain are proven only by part 8. Its
+review is kept at `/var/mnt/scratch/loop-in-city/review.md`.
+
+Taken, and applied above:
+
+- **The plan bead's bootstrap.** Part 8's beads cannot exist before `derive`,
+  so the plan bead's condition could not be met as written; Left to the
+  Mayor now settles it as this change's one exception, with part 8's epic
+  made at the approval and the exception named in the bead's close.
+- **`derive` against upstream.** A rerun's dry run now carries `--force`
+  too, since the script refuses `status: created` before it reads
+  `--dry-run`; the payload is JSON in the `yaml` fence, so keys like `8.1`
+  are strings, and its convoy carries the `description` the script requires;
+  a part is found by `weforge.plan.part` as well as its labels, so that a
+  change's several parts in one rig are told apart; `--dry-run` makes
+  nothing in the store; `Open Questions` names its source.
+- **The sweep's coverage.** Charges are read on beads that are open, in
+  progress or blocked, not open alone; an asleep hand past the limit is
+  quiet; a blocked step's lane is taken to have mailed only when a message
+  with its episode's dedup key stands, not when a marker exists; a test pins
+  how a long command reads as active.
+- **Shared state.** The three orders keep separate state files, each run
+  under a lock, with a test of an overlapping run.
+- **The audit's ordering.** Task 7.3 runs `derive --dry-run` itself before
+  Task 7.4, which removes the cycle with Task 8.0.
+- **The missing key.** A declared secret without its value cannot deploy, so
+  the declaration moves into Task 3.3 with the reconcile, made only once the
+  key is held; Task 3.2 carries the source mapping and the pin alone.
+- **The final drill's strict condition.** A resume is a hand: a part 8 that
+  parks is recorded as a failed proof, and the next derived part merged with
+  no hand is the proof.
+- **The briefs.** Task 1.4 names an insertion point the fragment has; the
+  evidence check takes `--bead <step>` and finds its file itself; the
+  agentic workers' note says a derived bead carries its task's section
+  alone; the drill's kill finds the agent's process by its session key
+  rather than assuming the pane's; the drill's latency has bounds, the
+  30-minute limit kept as the wait's end.
+
+Declined:
+
+- **Carrying the Global Constraints into derived briefs.** The spec makes a
+  task's section its whole brief, and the command re-arranges and never
+  composes; a constraint a derived task needs is written in its section, as
+  part 8's two now say the public-text rule, rather than appended by the
+  command from text written for another repository.
+- **A YAML parser in the tests.** The payload is JSON, which PyYAML reads as
+  YAML; the tests parse it with `serde_json`, and Task 8.0's dry run through
+  upstream's script is the compatibility proof, without a Python dependency
+  in the crate's checks.

@@ -1,6 +1,6 @@
 # The Mayor: the loop in the city
 
-Date: 2026-11-10. Status: proposed for the operator's approval, after an
+Date: 2026-11-10. Status: approved by the operator on 2026-11-11, after an
 outside review and one round of changes. Home: weforge-method, the WeForge
 pack. Slug: `loop-in-city`. Change 6 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's

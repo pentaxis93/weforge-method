@@ -73,15 +73,17 @@ pack ships.
   or close exactly one explicit claimed bead id", while steps on the
   continuation's path must record on the workflow root or the source anchor, as
   their prompts say: the three above, and the WeForge pack's stacked
-  `prepare-worktree`, which records the source anchor's worktree. A Codex worker
-  keeps to the role and refuses the step's record, even where its prompt names
+  `prepare-worktree`, which records the source anchor's worktree. Superpowers'
+  `close-source-anchor` must close the source anchor. A Codex worker keeps to
+  the role and refuses the step's record or close, even where its prompt names
   the bead. The pack copies the fragment,
   `template-fragments/gc-role-worker.template.md`, with both rules kept and one
   exception added after the second, naming both: where the claimed bead's
-  description or result contract tells the worker to update another bead, such
-  as the workflow root or the source anchor, it updates that bead by the id the
-  contract gives or tells it how to find, and never closes it. That is the only
-  change. It reaches every role that includes the fragment, the reviewers among
+  description or result contract tells the worker to update or close another
+  bead, such as the workflow root or the source anchor, it updates or closes
+  that bead by the id the contract gives or tells it how to find, and closes no
+  bead but the claimed one and those the contract tells it to close. That is
+  the only change. It reaches every role that includes the fragment, the reviewers among
   them, and no other prompt. Gascity's stable override interface names asset and
   formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.

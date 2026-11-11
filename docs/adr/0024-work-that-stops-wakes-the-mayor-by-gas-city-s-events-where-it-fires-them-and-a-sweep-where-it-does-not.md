@@ -1,0 +1,112 @@
+# 24. Work that stops wakes the Mayor, by Gas City's events where it fires them and a sweep where it does not
+
+Date: 2026-11-11
+
+## Status
+
+Proposed
+
+## Context
+
+On the night of 9 to 10 November, three failures that were not parks reached
+the Mayor only at its own check-in, 30, 20 and 26 minutes late. One was a step
+that failed outside a loop while its item root stayed open: waiting for the
+root's close would never have reported it. A park already mails the Mayor
+([ADR 0023](0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md));
+a failure and a merge mailed no one. A hand the Mayor charged could die
+without reaching anyone, and a machine's failed health check reached a phone
+but never the Mayor. The Mayor's periodic check-in and watchers beside each
+build filled these gaps by asking repeatedly whether something had stopped.
+
+The arc's two principles govern the answer. A distribution supplies the
+minimum glue, first seeking what Gas City already does. Users adapt to the
+system: upstream's defaults run as shipped, and no default changes before it
+has run. Gas City fires events for a closed bead and a crashed session;
+polling those would duplicate its vocabulary. Event orders alone cannot
+report a quiet hand, a blocked step whose lane sent no mail, or a machine's
+health check. A sweep covers those gaps without inventing events upstream
+does not fire.
+
+A route also needs proof before real work depends on it. Its prompts can
+direct workers to write one bead or key while a gate reads another, or ask
+for writes the worker role forbids. Finding each mismatch in another failed
+build costs a run and delays the next part.
+
+## Decision
+
+The pack supplies one program, `weforge-wake`, beside the watchdog, and three
+city-scoped orders with no work gate. `wake-closed` reads `bead.closed`;
+`wake-crashed` reads `session.crashed`. Each keeps the sequence number it
+last handled under `GC_PACK_STATE_DIR`. Its first run records the log's head
+and mails nothing, so old incidents do not become new notifications.
+`wake-sweep` runs every five minutes for the cases that fire no event.
+
+A failure is a failed close in a workflow that is not one attempt of a loop:
+`gc.outcome=fail`, a workflow root or a bead with `gc.root_bead_id`, and no
+`gc.attempt`. This includes a spent loop's control and a failed step whose
+item root remains open. An attempt that will retry is not an incident. A
+build's own root closing successfully after publish merges it is the other
+end `wake-closed` reports; successful item roots are not separate build ends.
+Skipped and canceled closes do not wake the Mayor.
+
+One incident sends one mail to the Mayor with `--notify`. Failures under one
+build fold into its first mail while that mail is unread. Once read, a later
+failure under that build is a new incident. The mail names the change's slug
+where known, the rig and the case, with a session or check name where needed,
+and says where to look. It carries no store ID, pane text, task title or
+failure reason: the mail is public and a rig may be private. The Mayor reads
+the detail in the rig's scope or with `gc session peek`.
+
+The sweep reports a charged hand that has not started, is quiet or is gone;
+a workflow step in bd's `blocked` status whose current episode no lane mailed;
+and a health check that goes down. Each episode mails once. The Mayor records
+the charge before mailing the hand: `weforge.charge.hand` holds its alias and
+`weforge.charge.at` the UTC time on the bead the work belongs to. The record
+stands until the bead closes. It is the Mayor's record, not a claim, and
+covers a hand before its first turn. A person's interactive hand has no such
+record. The hand notes its progress on the bead for a replacement to read.
+
+Healthchecks remains the detector for machines that cannot report their own
+failure. The channel's carrier reads the checks with a read-only key from the
+file `WEFORGE_WAKE_CHECKS_KEY` names. With no key, that case is absent. The
+sweep skips `city-healthy` and `mayor-escalation`, the checks the channel drives,
+and mails once each time another check goes down. The carrier remains the
+only code that knows Healthchecks.
+
+The Mayor's fragment gives the responses. A merge closes what it completes
+and releases the next part. A failure is resolved as a park: remove the cause
+and resume where possible, otherwise stop the build and re-sling its convoy.
+A quiet hand is read and nudged once; a gone or unresponsive hand is closed
+before its replacement starts on the same bead, so two hands never share a
+worktree. A down check is acted on where the documents allow, otherwise it
+becomes a proposal. A crashed pool worker is restarted by Gas City. The Mayor
+marks each wake read when handled.
+
+Three acts make a route new: first slinging a formula, changing a role's
+provider or model, and moving a pin that changes a formula, step prompt,
+check or worker role. Each opens a task in the city's scope labelled
+`route-audit`, naming the formula and pins. While open, only its proving run
+is slung through that route; already running builds continue. A hand audits
+every step against what its gate, check or successor reads and from which
+bead, key or file, and whether its prompt and worker role permit those writes.
+It fixes findings before the sling and lists what it read in the task's notes.
+The smallest ready part of real work then proves the route, alone on those
+pins. Its merge without a hand closes the audit with the merge in the reason.
+A proof under other role settings does not prove this route.
+
+## Consequences
+
+Delivering and proving the wake lets the Mayor's check-in on itself and its
+watchers beside builds retire. The watchdog stays unchanged behind the wake:
+mail left unread past an hour reaches the operator as any mail to the Mayor
+does. Gas City's stall timeouts stay unset.
+
+A killed hand may leave a dead pane that Gas City restarts without giving it
+a turn. The sweep reports it gone before restart or quiet afterward; the
+crash event alone is insufficient.
+
+`wake-closed` and `wake-crashed` are upstream's to have, written as core event
+orders whose commands read the stream and mail a recipient. Each retires at
+the pin bump that brings upstream's own. This change prepares no upstream
+contribution. Clean close's future move of the city's pin inherits the audit
+rule: touching a route's files opens its audit task before further slings.

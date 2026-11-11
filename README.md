@@ -61,9 +61,9 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 (`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
 `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
-`weforge-channel` and `weforge-watchdog`, eight programs built from the crate at
-the repository root. The flake's package `weforge-method` installs all eight:
-its `postInstall` removes only the test double, so a program the crate declares
+`weforge-channel`, `weforge-watchdog` and `weforge-wake`, nine programs built
+from the crate at the repository root. The flake's package `weforge-method`
+installs all nine: its `postInstall` removes only the test double, so a program the crate declares
 needs no change to the flake. `nix flake check` builds the crate and runs its
 tests, including those that need `bd` and Dolt. The pack's orders, commands and
 gate call the programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still
@@ -150,6 +150,21 @@ part's tasks form one chain, each blocked by the one before it alone, since the
 stacked worktree joins nothing. The bridge publishes scopes and touches no
 claim; gc's orphan sweep and lease recovery release claims.
 
+Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
+orders. `wake-closed` reads `bead.closed` and mails when a build merges or a
+workflow fails outside a retry attempt; failures under the same build fold
+into one mail until the Mayor reads it. `wake-crashed` reads `session.crashed`
+and mails when a session crashes. Every five minutes, `wake-sweep` mails for a
+charged hand that has not started, is quiet or is gone, a blocked step no lane
+mailed, or a health check that is down. Before mailing a hand its charge, the
+Mayor records `weforge.charge.hand` (the alias) and `weforge.charge.at` (UTC) on
+the bead; the record stands until it closes. A person's interactive hand has
+no charge record. The health checks are read through the channel's carrier
+with a read-only key, when configured. Each wake names the slug, rig and case
+and points to where the Mayor reads the details. The two event orders are
+upstream's to have and retire at the pin bump that brings upstream's own
+([ADR 0024](docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
+
 Agents, orders and builds in a WeForge city write to the Mayor, never to
 `human`, and the Mayor resolves nearly everything. When a decision does need the
 operator, the Mayor sends one escalation: a proposal that says what it intends,
@@ -231,7 +246,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all eight programs
+input and installs the package `weforge-method`, which puts all nine programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

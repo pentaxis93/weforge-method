@@ -33,10 +33,10 @@ through merge and delivery.
   the forge and the planning store and check that the pack's formulas win in
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
-  `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`,
-  `weforge-channel` and `weforge-watchdog`, installed by the flake's package
-  `weforge-method` and tested by `nix flake check`. The pack calls them by name
-  on `PATH`.
+  `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
+  `weforge-channel`, `weforge-watchdog` and `weforge-wake`, installed by the
+  flake's package `weforge-method` and tested by `nix flake check`. The pack
+  calls them by name on `PATH`.
 - The Mayor's channel: the MCP server `weforge-channel serve` and its tool
   `escalate`, which send the operator one proposal under lazy consensus and
   record it as a bead labelled `escalation`, and the command `gc weforge-method
@@ -45,6 +45,20 @@ through merge and delivery.
   the Mayor.
 - The watchdog: the `watchdog` order, which reaches the operator by the same
   carrier when the Mayor cannot act, and runs the lifecycle's clock.
+- The wake: `weforge-wake` and three city-scoped orders. `wake-closed` mails
+  for a build that merges or fails outside a retry attempt; `wake-crashed`
+  mails for a crashed session. The five-minute `wake-sweep` covers a charged
+  hand that has not started, is quiet or is gone, a blocked step no lane
+  mailed, and a down health check. One incident sends one mail; failures fold
+  under their build until read. The Mayor's fragment describes the response
+  and the charge's record
+  ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
+- The route audit: a formula's first use, a role's provider or model change,
+  or a pin move that changes a formula, prompt, check or worker role opens a
+  city-scope `route-audit` task. A hand checks each step's outputs against its
+  consumers and the worker's authority, then the smallest ready real part
+  proves the route alone on those pins. Its merge without a hand closes the
+  audit; already running builds continue.
 - The bridge's outcome: each run declares its failed scopes in gc's order
   outcome, and the same failure on three runs in a row mails the Mayor once.
 - The hand, the pack's session for a person: the agent `weforge-method.hand` at

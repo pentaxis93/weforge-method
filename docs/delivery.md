@@ -1,14 +1,14 @@
 # Delivering WeForge Method
 
 WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's eight Rust programs, and the weforge city, which holds the pack. A merge
+pack's nine Rust programs, and the weforge city, which holds the pack. A merge
 to `main` is delivered when pentaxis93-nix-config's `weforge-method` input names
 it, Babbie has been rebuilt from it, and the city's pin in `packs.lock` has
 moved to a commit compatible with the installed build.
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
-`weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-channel` and
-`weforge-watchdog`, built from this repository's flake package
+`weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-channel`,
+`weforge-watchdog` and `weforge-wake`, built from this repository's flake package
 `weforge-method`. The pack's orders,
 commands and gate call them by name on `PATH`, so a pack commit and an installed build must agree on the programs'
 contracts. Babbie also writes the environment's
@@ -73,6 +73,12 @@ copies: the publish pointers and `build-from-convoy-base/prepare-review.md`.
 Read each against upstream's step of the same name at the new commit, and carry
 over what upstream changed.
 
+A pin bump that brings upstream's own wake orders retires the pack's
+`wake-closed` and `wake-crashed`, each when its replacement arrives, so the
+city runs one of each. A pin move that changes a formula, step prompt, check
+or worker role also opens the route audit described in
+[ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
+
 ## Where the pack's formulas win
 
 Gas City resolves a formula name to the highest formula layer that defines it,
@@ -119,10 +125,17 @@ the order in which the operator files them.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-channel weforge-watchdog
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-channel weforge-watchdog weforge-wake
 
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
 names the merged commit.
+
+Check the city's orders with `gc --city <city> order list`: `wake-closed`,
+`wake-crashed` and `wake-sweep` must each appear once. The first run of each
+event order, `wake-closed` and `wake-crashed`, prints `seeded:` and mails
+nothing: it records the current event sequence rather than replaying old
+incidents. Later runs read events after that sequence. `wake-sweep` runs every
+five minutes for the cases that fire no event.
 
 A bridge run that has gone through every scope exits 0, so gc does not mark it
 failed and the supervisor's journal keeps none of its output. Read the run's

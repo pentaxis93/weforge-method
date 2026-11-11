@@ -10,7 +10,7 @@
 
 use std::env;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
@@ -81,9 +81,16 @@ fn answers(tool: &str, args: &[String]) {
     let path = PathBuf::from(var("STUB_FIXTURE").unwrap_or_default());
     let mut fixture = read_json(&path);
     let log = var("STUB_LOG").unwrap_or_else(|| die("STUB_LOG is not set"));
+    let mut input = String::new();
+    if tool == "curl" && args.windows(2).any(|pair| pair == ["--config", "-"]) {
+        std::io::stdin()
+            .read_to_string(&mut input)
+            .expect("curl config input");
+    }
     append_line(
         &log,
         &json!({
+            "stdin": input,
             "tool": tool,
             "argv": args,
             "cwd": cwd().display().to_string(),

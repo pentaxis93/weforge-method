@@ -460,22 +460,6 @@ fn an_explicit_city_overrides_the_environment() {
 }
 
 #[test]
-fn sweep_is_accepted_but_not_yet_implemented() {
-    let t = WakeTest::new();
-    let output = t.command().arg("sweep").output().unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        )
-        .contains("not yet")
-    );
-    assert!(t.calls().is_empty());
-}
-
-#[test]
 fn a_held_lock_makes_a_second_run_busy() {
     let mut t = WakeTest::new();
     t.cursor(10);
@@ -664,6 +648,87 @@ fn rigs(t: &mut WakeTest) {
             {"name":"weforge", "prefix":"wf", "hq":true}
         ]}),
     );
+}
+
+#[test]
+fn a_charge_with_no_session_has_not_started() {
+    let mut t = WakeTest::new();
+    rigs(&mut t);
+    answer_json(
+        &mut t,
+        &["session", "list", "--json"],
+        json!({"sessions": []}),
+    );
+    let charge = json!({
+        "id": "wf-charge", "status": "open", "labels": ["loop-in-city"],
+        "metadata": {
+            "weforge.charge.hand": "loop-in-city-hand",
+            "weforge.charge.at": "2026-01-01T00:00:00Z",
+            "weforge.publish.slug": "loop-in-city"
+        }
+    });
+    for status in ["open", "in_progress", "blocked"] {
+        answer_json(
+            &mut t,
+            &["bd", "list", "--json", "-n", "0", "--status", status],
+            if status == "open" {
+                json!([charge])
+            } else {
+                json!([])
+            },
+        );
+        answer_json(
+            &mut t,
+            &[
+                "bd",
+                "--rig",
+                "weforge-method",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                status,
+            ],
+            json!([]),
+        );
+    }
+    let body = format!(
+        "Hand loop-in-city-hand has not started.\nRead gc --city {} session peek loop-in-city-hand.",
+        t.city.display()
+    );
+    t.answer(
+        &[
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "--from",
+            "weforge-wake",
+            "--dedup",
+            "weforge.wake.hand-not-started.0084c9b2b2d4",
+            "-s",
+            "loop-in-city: a hand has not started",
+            "-m",
+            &body,
+        ],
+        json!({}),
+    );
+
+    let output = t.command().arg("sweep").output().unwrap();
+    success(&output);
+    let calls = t.calls();
+    let mail = calls
+        .iter()
+        .filter(|args| args[0] == "mail")
+        .collect::<Vec<_>>();
+    assert_eq!(mail.len(), 1);
+    assert!(t.state.join("wake-sweep.json").is_file());
+    assert!(!t.state.join("wake-closed.json").exists());
+    assert!(!t.state.join("wake-crashed.json").exists());
+    let record: Value =
+        serde_json::from_slice(&fs::read(t.state.join("wake-sweep.json")).unwrap()).unwrap();
+    assert!(record.is_object());
 }
 
 fn show(t: &mut WakeTest, id: &str, value: Value) {
@@ -1330,4 +1395,584 @@ fn the_closed_state_survives_a_bad_later_event_and_ignores_old_sequences() {
     assert_eq!(closed_state(&t)["last_seq"], 11);
     assert!(sent(&t).is_empty());
     assert!(!String::from_utf8_lossy(&output.stderr).contains("private"));
+}
+
+// A sweep run answers only the calls this scenario permits. Repeated runs keep
+// the program's state, while giving each run a fresh strict command fixture.
+struct SweepTest {
+    t: WakeTest,
+    beads: Vec<Value>,
+    city_beads: Vec<Value>,
+    sessions: Vec<Value>,
+    now: String,
+    quiet: Option<String>,
+    messages: Vec<Value>,
+    roots: Vec<Value>,
+    checks: Option<Value>,
+    mail_failure: bool,
+}
+
+impl SweepTest {
+    fn new() -> Self {
+        Self {
+            t: WakeTest::new(),
+            beads: vec![],
+            city_beads: vec![],
+            sessions: vec![],
+            now: "2026-11-11T06:00:00Z".into(),
+            quiet: None,
+            messages: vec![],
+            roots: vec![],
+            checks: None,
+            mail_failure: false,
+        }
+    }
+
+    fn charge(&mut self, status: &str) {
+        self.beads.push(json!({"id":"wm-charge", "status":status, "labels":["loop-in-city"],
+            "metadata":{"weforge.charge.hand":"loop-in-city-hand", "weforge.charge.at":"2026-11-11T05:00:00Z",
+                "weforge.publish.slug":"loop-in-city"}}));
+    }
+
+    fn session(&mut self, state: &str, at: &str) {
+        self.sessions = vec![json!({"alias":"loop-in-city-hand", "closed":false,
+            "state":state, "last_active":at, "created_at":"2026-11-11T05:00:00Z"})];
+    }
+
+    fn run(&mut self, mail: Option<(&str, &str)>) -> Output {
+        self.t.answers.clear();
+        rigs(&mut self.t);
+        answer_json(
+            &mut self.t,
+            &["session", "list", "--json"],
+            json!({"sessions":self.sessions}),
+        );
+        for status in ["open", "in_progress", "blocked"] {
+            let city = self
+                .city_beads
+                .iter()
+                .filter(|b| b["status"] == status)
+                .cloned()
+                .collect::<Vec<_>>();
+            let rig = self
+                .beads
+                .iter()
+                .filter(|b| b["status"] == status)
+                .cloned()
+                .collect::<Vec<_>>();
+            answer_json(
+                &mut self.t,
+                &["bd", "list", "--json", "-n", "0", "--status", status],
+                json!(city),
+            );
+            answer_json(
+                &mut self.t,
+                &[
+                    "bd",
+                    "--rig",
+                    "weforge-method",
+                    "list",
+                    "--json",
+                    "-n",
+                    "0",
+                    "--status",
+                    status,
+                ],
+                json!(rig),
+            );
+        }
+        for root in &self.roots {
+            show(&mut self.t, root["id"].as_str().unwrap(), root.clone());
+        }
+        if self
+            .beads
+            .iter()
+            .any(|b| b["status"] == "blocked" && b["metadata"].get("gc.root_bead_id").is_some())
+        {
+            answer_json(
+                &mut self.t,
+                &[
+                    "bd",
+                    "list",
+                    "--json",
+                    "-n",
+                    "0",
+                    "--type",
+                    "message",
+                    "--status",
+                    "open",
+                    "--assignee",
+                    "mayor",
+                ],
+                json!(self.messages),
+            );
+        }
+        if let Some((case, start)) = mail {
+            let words = match case {
+                "hand-not-started" => "has not started",
+                "hand-quiet" => "is quiet",
+                "hand-gone" => "is gone",
+                "step-blocked" => "is blocked",
+                "check-down" => "is down",
+                _ => panic!("unknown case"),
+            };
+            let identity = match case {
+                "step-blocked" => "wm-step",
+                "check-down" => "machine",
+                _ => "loop-in-city-hand",
+            };
+            let incident = format!("{identity}:{start}");
+            let mut hash = Command::new("sha256sum")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            use std::io::Write;
+            hash.stdin
+                .take()
+                .unwrap()
+                .write_all(incident.as_bytes())
+                .unwrap();
+            let digest = String::from_utf8(hash.wait_with_output().unwrap().stdout).unwrap();
+            let key = format!("weforge.wake.{case}.{}", &digest[..12]);
+            let subject = if case == "check-down" {
+                "wake: a check is down".into()
+            } else if case == "step-blocked" {
+                "loop-in-city: a step is blocked in weforge-method".into()
+            } else {
+                format!("loop-in-city: a hand {words}")
+            };
+            let body = format!(
+                "Hand loop-in-city-hand {words}.\nRead gc --city {} session peek loop-in-city-hand.",
+                self.t.city.display()
+            );
+            let body = if case == "check-down" {
+                "A check is down.\nCheck: machine.".into()
+            } else if case == "step-blocked" {
+                format!(
+                    "A step is blocked in weforge-method.\nRead gc --city {} bd --rig weforge-method list --label loop-in-city.",
+                    self.t.city.display()
+                )
+            } else {
+                body
+            };
+            self.t.answer(
+                &[
+                    "mail",
+                    "send",
+                    "mayor",
+                    "--notify",
+                    "--from",
+                    "weforge-wake",
+                    "--dedup",
+                    &key,
+                    "-s",
+                    &subject,
+                    "-m",
+                    &body,
+                ],
+                if self.mail_failure {
+                    json!({"code":1,"stderr":"mail unavailable"})
+                } else {
+                    json!({})
+                },
+            );
+        }
+        if let Some(answer) = &self.checks {
+            let key = json!([
+                "curl",
+                [
+                    "--silent",
+                    "--show-error",
+                    "--fail",
+                    "--max-time",
+                    "30",
+                    "--config",
+                    "-",
+                    "https://healthchecks.io/api/v3/checks/"
+                ]
+            ])
+            .to_string();
+            self.t.answers.insert(key, json!([answer]));
+        }
+        let mut command = self.t.command();
+        if self.checks.is_some() {
+            command.env(
+                "WEFORGE_WAKE_CHECKS_KEY",
+                self.t.h.root.path().join("checks-key"),
+            );
+        }
+        command.arg("sweep").env("WEFORGE_NOW", &self.now);
+        if let Some(quiet) = &self.quiet {
+            command.env("WEFORGE_WAKE_QUIET", quiet);
+        }
+        command.output().unwrap()
+    }
+
+    fn mails(&self) -> usize {
+        self.t
+            .h
+            .calls()
+            .iter()
+            .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
+            .count()
+    }
+}
+
+#[test]
+fn a_hand_quiet_past_the_limit_mails_once_per_episode() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:30:00Z");
+    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
+    success(&t.run(None));
+    t.session("active", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T07:00:00Z".into();
+    success(&t.run(Some(("hand-quiet", "2026-11-11T07:00:00Z"))));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn a_closed_or_missing_session_is_gone() {
+    for closed in [false, true] {
+        let mut t = SweepTest::new();
+        t.charge("open");
+        t.session("active", "2026-11-11T06:00:00Z");
+        success(&t.run(None));
+        if closed {
+            t.sessions[0]["closed"] = json!(true);
+        } else {
+            t.sessions.clear();
+        }
+        success(&t.run(Some(("hand-gone", "2026-11-11T06:00:00Z"))));
+        success(&t.run(None));
+        assert_eq!(t.mails(), 1);
+    }
+}
+
+#[test]
+fn the_quiet_limit_is_the_orders_setting() {
+    for limit in ["61m", "3601s"] {
+        let mut t = SweepTest::new();
+        t.charge("open");
+        t.quiet = Some(limit.into());
+        success(&t.run(None));
+        assert_eq!(t.mails(), 0);
+        t.now = "2026-11-11T06:02:00Z".into();
+        success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+    }
+}
+
+#[test]
+fn a_bead_with_no_charge_is_never_reported() {
+    let mut t = SweepTest::new();
+    t.beads.push(json!({"id":"wm-work", "status":"open"}));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_charge_on_a_bead_in_progress_or_blocked_is_swept() {
+    for status in ["in_progress", "blocked"] {
+        let mut t = SweepTest::new();
+        t.charge(status);
+        success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+        assert_eq!(t.mails(), 1);
+    }
+}
+
+#[test]
+fn an_asleep_hand_past_the_limit_is_quiet() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("asleep", "2026-11-11T05:00:00Z");
+    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
+}
+
+#[test]
+fn a_hand_showing_activity_is_not_quiet() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:59Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_hand_in_a_failed_state_is_gone() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("failed", "2026-11-11T06:00:00Z");
+    success(&t.run(Some(("hand-gone", "2026-11-11T06:00:00Z"))));
+}
+
+#[test]
+fn a_closed_charge_ends_its_episode() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+    t.beads.clear();
+    success(&t.run(None));
+    t.charge("open");
+    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:01:00Z");
+    success(&t.run(Some(("hand-not-started", "2026-11-11T05:01:00Z"))));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn an_invalid_charge_time_does_not_echo_its_value() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.beads[0]["metadata"]["weforge.charge.at"] = json!("private invalid timestamp");
+    let output = t.run(None);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("private invalid timestamp"));
+}
+
+impl SweepTest {
+    fn blocked(&mut self) {
+        self.beads
+            .push(json!({"id":"wm-step", "status":"blocked", "metadata":{
+            "gc.root_bead_id":"wm-root", "weforge.park.count":"1"}}));
+        self.roots.push(json!({"id":"wm-root", "metadata":{
+            "gc.kind":"workflow", "weforge.publish.slug":"loop-in-city"}}));
+    }
+}
+
+#[test]
+fn a_parked_step_whose_lane_mailed_is_left() {
+    for key in [
+        "weforge.parked:wm-step:1",
+        "weforge.publish.parked:wm-root:none",
+        "weforge.build.drain_failed:wm-root",
+    ] {
+        for read in [false, true] {
+            let mut t = SweepTest::new();
+            t.blocked();
+            t.messages.push(
+                json!({"issue_type":"message", "assignee":"mayor", "status":"open",
+                "labels": if read {vec!["read"]} else {vec![]}, "metadata":{"mail.dedup_key":key}}),
+            );
+            success(&t.run(None));
+            assert_eq!(t.mails(), 0);
+        }
+    }
+}
+
+#[test]
+fn a_blocked_step_no_lane_mailed_mails_once() {
+    let mut t = SweepTest::new();
+    t.blocked();
+    success(&t.run(Some(("step-blocked", "2026-11-11T06:00:00Z"))));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    // Leaving blocked ends the episode, even if there is no park-count change.
+    t.beads[0]["status"] = json!("in_progress");
+    success(&t.run(None));
+    t.beads[0]["status"] = json!("blocked");
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some(("step-blocked", "2026-11-11T06:05:00Z"))));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn a_step_parked_again_without_its_mail_mails_once() {
+    let mut t = SweepTest::new();
+    t.blocked();
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key":"weforge.parked:wm-step:1"}}));
+    success(&t.run(None));
+    t.beads[0]["metadata"]["weforge.park.count"] = json!("2");
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some(("step-blocked", "2026-11-11T06:05:00Z"))));
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn the_sweep_and_the_closed_order_keep_separate_state() {
+    let mut t = SweepTest::new();
+    t.blocked();
+    let before = json!({"last_seq":42,"last_mail":{"wm-old":"wf-mail"}}).to_string();
+    fs::write(t.t.state.join("wake-closed.json"), &before).unwrap();
+    success(&t.run(Some(("step-blocked", "2026-11-11T06:00:00Z"))));
+    assert_eq!(
+        fs::read_to_string(t.t.state.join("wake-closed.json")).unwrap(),
+        before
+    );
+}
+
+impl SweepTest {
+    fn checks(&mut self, status: &str) {
+        if self.checks.is_none() {
+            self.t.h.link("curl");
+        }
+        fs::write(
+            self.t.h.root.path().join("checks-key"),
+            "synthetic-loop-in-city-key\n",
+        )
+        .unwrap();
+        self.checks = Some(json!({"stdout":json!({"checks":[
+            {"name":"machine", "status":status},
+            {"name":"city-healthy", "status":"down"},
+            {"name":"mayor-escalation", "status":"down"}
+        ]}).to_string()}));
+    }
+}
+
+#[test]
+fn a_check_that_goes_down_mails_once_and_the_channels_two_are_skipped() {
+    let mut t = SweepTest::new();
+    t.checks("up");
+    success(&t.run(None));
+    t.checks("down");
+    success(&t.run(Some(("check-down", "2026-11-11T06:00:00Z"))));
+    success(&t.run(None));
+    t.checks("up");
+    success(&t.run(None));
+    t.checks("down");
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some(("check-down", "2026-11-11T06:05:00Z"))));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn the_key_never_reaches_an_argument() {
+    let mut t = SweepTest::new();
+    t.checks("up");
+    success(&t.run(None));
+    let calls = t.t.h.calls();
+    for call in &calls {
+        assert!(
+            !call["argv"]
+                .to_string()
+                .contains("synthetic-loop-in-city-key")
+        );
+    }
+    let curls = calls
+        .iter()
+        .filter(|call| call["tool"] == "curl")
+        .collect::<Vec<_>>();
+    assert_eq!(curls.len(), 1);
+    assert_eq!(
+        curls[0]["stdin"],
+        "header = \"X-Api-Key: synthetic-loop-in-city-key\"\n"
+    );
+}
+
+#[test]
+fn no_key_no_check_row() {
+    let mut t = SweepTest::new();
+    let output = t.run(None);
+    success(&output);
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("check"));
+    assert!(t.t.h.calls().iter().all(|call| call["tool"] != "curl"));
+}
+
+#[test]
+fn a_failed_checks_read_exposes_no_key_and_keeps_the_episode() {
+    let mut t = SweepTest::new();
+    t.checks("down");
+    success(&t.run(Some(("check-down", "2026-11-11T06:00:00Z"))));
+    t.checks =
+        Some(json!({"code":22,"stderr":"synthetic-loop-in-city-key private server response"}));
+    let output = t.run(None);
+    assert_eq!(output.status.code(), Some(0));
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("checks"));
+    assert!(!error.contains("synthetic-loop-in-city-key"));
+    assert!(!error.contains("private server response"));
+    t.checks("down");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn an_invalid_checks_file_cannot_inject_curl_config() {
+    let mut t = SweepTest::new();
+    t.checks("down");
+    fs::write(
+        t.t.h.root.path().join("checks-key"),
+        "synthetic-loop-in-city-key\nurl = bad",
+    )
+    .unwrap();
+    let output = t.run(None);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("synthetic-loop-in-city-key"));
+    assert!(t.t.h.calls().iter().all(|call| call["tool"] != "curl"));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_charged_tasks_label_names_its_wake() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.beads[0]["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("weforge.publish.slug");
+    success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+}
+
+#[test]
+fn an_invalid_quiet_setting_is_reported_without_a_panic() {
+    for setting in ["🤨", "18446744073709551615m", "-1m", "2h", ""] {
+        let mut t = SweepTest::new();
+        t.quiet = Some(setting.into());
+        let output = t.run(None);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("WEFORGE_WAKE_QUIET"));
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("panicked"));
+    }
+}
+
+#[test]
+fn an_invalid_checks_response_exposes_none_of_its_body() {
+    let mut t = SweepTest::new();
+    t.checks("up");
+    t.checks = Some(json!({"stdout":"private response synthetic-loop-in-city-key"}));
+    let output = t.run(None);
+    assert_eq!(output.status.code(), Some(0));
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("invalid check list"));
+    assert!(!error.contains("private response"));
+    assert!(!error.contains("synthetic-loop-in-city-key"));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn an_asleep_hand_with_gas_citys_zero_activity_time_is_quiet() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    // Gas City's live activity overlay runs only for active sessions. An
+    // asleep row can therefore expose Go's zero time rather than a timestamp.
+    t.session("asleep", "0001-01-01T00:00:00Z");
+    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
+}
+
+#[test]
+fn a_failed_sweep_mail_retries_the_same_episode_key() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:00:00Z");
+    t.mail_failure = true;
+    let output = t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z")));
+    assert_eq!(output.status.code(), Some(1));
+    t.mail_failure = false;
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
+    success(&t.run(None));
+    let calls = t.t.h.calls();
+    let keys = calls
+        .iter()
+        .filter(|c| c["tool"] == "gc" && c["argv"][2] == "mail")
+        .map(|c| {
+            let args = c["argv"].as_array().unwrap();
+            let index = args.iter().position(|v| v == "--dedup").unwrap();
+            args[index + 1].clone()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
 }

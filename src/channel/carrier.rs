@@ -149,6 +149,63 @@ pub fn read_ping_file(path: &Path) -> Result<String, PingFileError> {
     }
 }
 
+/// A check's public state, without any credential or API response details.
+#[derive(Debug, serde::Deserialize)]
+pub struct Check {
+    pub name: String,
+    pub status: String,
+}
+
+/// Read the check list with a key confined to curl's stdin configuration.
+/// Failures use our own words: curl's output may contain the credential.
+pub fn read_checks(
+    key_file: &Path,
+    env: &HashMap<OsString, OsString>,
+    deadline: Instant,
+) -> Result<Vec<Check>, String> {
+    let key = read_ping_file(key_file).map_err(|error| match error.problem {
+        PingFileProblem::Missing => "checks key file is missing".to_owned(),
+        PingFileProblem::Unreadable(_) => "checks key file cannot be read".to_owned(),
+        PingFileProblem::Empty => "checks key file is empty".to_owned(),
+        PingFileProblem::NotOneUrl => "checks key file must hold a single token".to_owned(),
+    })?;
+    let bound = deadline
+        .saturating_duration_since(Instant::now())
+        .min(Duration::from_secs(35));
+    if bound.is_zero() {
+        return Err("checks read ran out of time".into());
+    }
+    let args = [
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--max-time",
+        "30",
+        "--config",
+        "-",
+        "https://healthchecks.io/api/v3/checks/",
+    ]
+    .map(OsString::from);
+    let config = format!("header = \"X-Api-Key: {}\"\n", escape(&key));
+    let output = run_bounded(
+        OsStr::new("curl"),
+        &args,
+        Path::new("/"),
+        env,
+        &[],
+        Some(config.as_bytes()),
+        bound,
+    )
+    .map_err(|error| format!("checks read failed: curl exited {}", error.status))?;
+    #[derive(serde::Deserialize)]
+    struct Checks {
+        checks: Vec<Check>,
+    }
+    serde_json::from_str::<Checks>(&output.stdout)
+        .map(|response| response.checks)
+        .map_err(|_| "checks read returned an invalid check list".into())
+}
+
 /// A Healthchecks check, pinged with `curl`.
 #[derive(Debug, Clone)]
 pub struct Healthchecks {

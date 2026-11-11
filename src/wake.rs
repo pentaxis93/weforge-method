@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::channel::carrier;
+use crate::clock::Utc;
 use crate::process;
 
 type Env = HashMap<OsString, OsString>;
@@ -53,6 +55,31 @@ struct State {
     last_seq: Option<u64>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     last_mail: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    hands: HashMap<String, Hand>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    blocked: HashMap<String, Blocked>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    checks: HashMap<String, Episode>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Blocked {
+    fingerprint: String,
+    episode: Episode,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Hand {
+    charge: String,
+    seen: bool,
+    episode: Option<Episode>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Episode {
+    start: String,
+    mailed: bool,
 }
 
 struct Wake<'a> {
@@ -62,6 +89,322 @@ struct Wake<'a> {
 }
 
 impl Wake<'_> {
+    fn sweep(&self, state: &mut State) -> Result<(), String> {
+        let now = Utc::now(self.env).map_err(|_| "cannot read the current UTC time")?;
+        let quiet = self
+            .env
+            .get(OsStr::new("WEFORGE_WAKE_QUIET"))
+            .map(|value| value.to_str().ok_or("WEFORGE_WAKE_QUIET is not text"))
+            .transpose()?
+            .unwrap_or("15m");
+        let (digits, multiplier) = if let Some(digits) = quiet.strip_suffix('m') {
+            (digits, 60)
+        } else if let Some(digits) = quiet.strip_suffix('s') {
+            (digits, 1)
+        } else {
+            return Err("WEFORGE_WAKE_QUIET must be <n>m or <n>s".into());
+        };
+        let quiet = digits
+            .parse::<u64>()
+            .ok()
+            .filter(|_| digits.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|n| n.checked_mul(multiplier))
+            .ok_or("WEFORGE_WAKE_QUIET must be <n>m or <n>s")?;
+        let rigs = self.json(&["rig", "list", "--json"])?;
+        let listing = rigs["rigs"]
+            .as_array()
+            .ok_or("gc rig list did not return rigs")?;
+        let sessions = self.json(&["session", "list", "--json"])?;
+        let sessions = sessions["sessions"]
+            .as_array()
+            .ok_or("gc session list did not return sessions")?;
+        let mut beads = Vec::new();
+        // The city's store is scanned once. The hq row in rig list names that
+        // same store; each other rig is selected explicitly.
+        for scope in
+            std::iter::once(None).chain(listing.iter().filter(|r| r["hq"] != true).map(Some))
+        {
+            for status in ["open", "in_progress", "blocked"] {
+                let mut args = vec!["bd"];
+                if let Some(rig) = scope {
+                    args.extend(["--rig", text(rig, "name").ok_or("rig has no name")?]);
+                }
+                args.extend(["list", "--json", "-n", "0", "--status", status]);
+                let values = self.json(&args)?;
+                beads.extend(
+                    values
+                        .as_array()
+                        .ok_or("gc bd list did not return beads")?
+                        .iter()
+                        .cloned(),
+                );
+            }
+        }
+        let mut charged = HashSet::new();
+        let mut mailed = false;
+        for bead in &beads {
+            let metadata = &bead["metadata"];
+            let Some(alias) = text(metadata, "weforge.charge.hand") else {
+                continue;
+            };
+            if !charged.insert(alias.to_owned()) {
+                continue;
+            }
+            let charge = text(metadata, "weforge.charge.at").ok_or("a charge has no UTC time")?;
+            let at = Utc::parse(charge).map_err(|_| "a charge has an invalid UTC time")?;
+            let hand = state.hands.entry(alias.to_owned()).or_default();
+            if hand.charge != charge {
+                *hand = Hand {
+                    charge: charge.to_owned(),
+                    ..Hand::default()
+                };
+            }
+            let session = sessions
+                .iter()
+                .find(|s| text(s, "alias") == Some(alias) && s["closed"] == false);
+            let case = if let Some(session) = session {
+                hand.seen = true;
+                if !matches!(text(session, "state"), Some("active" | "asleep")) {
+                    Some(("hand-gone", "is gone"))
+                } else {
+                    // Gas City's Manager.EnrichInfo overlays last_active with
+                    // the runtime's GetLastActivity for active sessions. Use
+                    // that public signal, including activity during a command.
+                    // Asleep rows have no live overlay and may carry Go's zero
+                    // time: it means no recorded activity, older than the limit.
+                    let active = text(session, "last_active")
+                        .and_then(|s| {
+                            if s == "0001-01-01T00:00:00Z" {
+                                Some(Utc(0))
+                            } else {
+                                Utc::parse(s).ok()
+                            }
+                        })
+                        .ok_or("a hand session has no valid last_active time")?;
+                    if (now.since(active).max(0) as u64) > quiet {
+                        Some(("hand-quiet", "is quiet"))
+                    } else {
+                        hand.episode = None;
+                        None
+                    }
+                }
+            } else if hand.seen {
+                Some(("hand-gone", "is gone"))
+            } else if (now.since(at).max(0) as u64) > quiet {
+                Some(("hand-not-started", "has not started"))
+            } else {
+                None
+            };
+            if let Some((case, words)) = case {
+                let episode = hand.episode.get_or_insert_with(|| Episode {
+                    start: if case == "hand-not-started" {
+                        charge.to_owned()
+                    } else {
+                        now.to_string()
+                    },
+                    mailed: false,
+                });
+                if !episode.mailed {
+                    let slug = self.slug(bead, &rigs)?.or_else(|| {
+                        let labels = bead["labels"]
+                            .as_array()?
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .filter(|label| !label.is_empty() && !label.starts_with("member:"))
+                            .collect::<Vec<_>>();
+                        match labels[..] {
+                            [slug] => Some(slug.to_owned()),
+                            _ => None,
+                        }
+                    });
+                    let subject = format!("{}: a hand {words}", slug.as_deref().unwrap_or("wake"));
+                    let body = format!(
+                        "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
+                        self.city.display()
+                    );
+                    self.sweep_mail(case, alias, &episode.start, &subject, &body)?;
+                    episode.mailed = true;
+                    mailed = true;
+                    println!(
+                        "mailed: {case} {}",
+                        rig_of(text(bead, "id").ok_or("charged bead has no ID")?, &rigs)?.1
+                    );
+                }
+            }
+        }
+        state.hands.retain(|alias, _| charged.contains(alias));
+        let blocked = beads
+            .iter()
+            .filter(|b| {
+                b["status"] == "blocked" && text(&b["metadata"], "gc.root_bead_id").is_some()
+            })
+            .collect::<Vec<_>>();
+        let messages = if blocked.is_empty() {
+            Value::Array(vec![])
+        } else {
+            self.json(&[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "message",
+                "--status",
+                "open",
+                "--assignee",
+                "mayor",
+            ])?
+        };
+        let messages = messages
+            .as_array()
+            .ok_or("gc bd list did not return mail beads")?;
+        let mut parked = HashSet::new();
+        for bead in blocked {
+            let id = text(bead, "id").ok_or("blocked step has no ID")?;
+            parked.insert(id.to_owned());
+            let metadata = &bead["metadata"];
+            let root = self.build_root(bead, &rigs)?;
+            let root_id = text(&root, "id").ok_or("blocked step's build has no ID")?;
+            let workflow_id =
+                text(metadata, "gc.root_bead_id").ok_or("blocked step has no workflow")?;
+            let workflow = if workflow_id == root_id {
+                root.clone()
+            } else {
+                self.show(workflow_id, &rigs)?
+            };
+            let count = text(metadata, "weforge.park.count").unwrap_or("0");
+            let resumed =
+                text(&workflow["metadata"], "weforge.publish.resumed_at").unwrap_or("none");
+            let fingerprint = format!("{workflow_id}:{count}:{resumed}");
+            let entry = state
+                .blocked
+                .entry(id.to_owned())
+                .or_insert_with(|| Blocked {
+                    fingerprint: fingerprint.clone(),
+                    episode: Episode {
+                        start: now.to_string(),
+                        mailed: false,
+                    },
+                });
+            if entry.fingerprint != fingerprint {
+                *entry = Blocked {
+                    fingerprint,
+                    episode: Episode {
+                        start: now.to_string(),
+                        mailed: false,
+                    },
+                };
+            }
+            let keys = [
+                format!("weforge.parked:{id}:{count}"),
+                format!("weforge.publish.parked:{workflow_id}:{resumed}"),
+                format!("weforge.build.drain_failed:{root_id}"),
+            ];
+            // SendDeduped stores mail.dedup_key on an open message bead.
+            // Marking read adds a label; it does not close the message.
+            let lane_mailed = messages.iter().any(|m| {
+                text(&m["metadata"], "mail.dedup_key")
+                    .is_some_and(|key| keys.iter().any(|candidate| candidate == key))
+            });
+            if !entry.episode.mailed && !lane_mailed {
+                let (store, rig) = rig_of(id, &rigs)?;
+                let slug = self.slug(&root, &rigs)?;
+                let subject = format!(
+                    "{}: a step is blocked in {rig}",
+                    slug.as_deref().unwrap_or("wake")
+                );
+                let mut body = format!(
+                    "A step is blocked in {rig}.\nRead gc --city {} bd --rig {store} list",
+                    self.city.display()
+                );
+                if let Some(slug) = slug {
+                    body.push_str(&format!(" --label {slug}"));
+                }
+                body.push('.');
+                self.sweep_mail("step-blocked", id, &entry.episode.start, &subject, &body)?;
+                entry.episode.mailed = true;
+                mailed = true;
+                println!("mailed: step-blocked {rig}");
+            }
+        }
+        state.blocked.retain(|id, _| parked.contains(id));
+        if let Some(key_file) = self.env.get(OsStr::new("WEFORGE_WAKE_CHECKS_KEY")) {
+            match carrier::read_checks(Path::new(key_file), self.env, self.deadline) {
+                Ok(checks) => {
+                    let mut down = HashSet::new();
+                    for check in checks {
+                        if check.status != "down"
+                            || matches!(check.name.as_str(), "city-healthy" | "mayor-escalation")
+                        {
+                            continue;
+                        }
+                        down.insert(check.name.clone());
+                        let episode =
+                            state
+                                .checks
+                                .entry(check.name.clone())
+                                .or_insert_with(|| Episode {
+                                    start: now.to_string(),
+                                    mailed: false,
+                                });
+                        if !episode.mailed {
+                            let body = format!("A check is down.\nCheck: {}.", check.name);
+                            self.sweep_mail(
+                                "check-down",
+                                &check.name,
+                                &episode.start,
+                                "wake: a check is down",
+                                &body,
+                            )?;
+                            episode.mailed = true;
+                            mailed = true;
+                            println!("mailed: check-down the city");
+                        }
+                    }
+                    state.checks.retain(|name, _| down.contains(name));
+                }
+                Err(reason) => eprintln!("wake: {reason}"),
+            }
+        }
+        if !mailed {
+            println!("quiet: nothing stopped");
+        }
+        Ok(())
+    }
+
+    fn sweep_mail(
+        &self,
+        case: &str,
+        identity: &str,
+        start: &str,
+        subject: &str,
+        body: &str,
+    ) -> Result<(), String> {
+        let incident = format!("{identity}:{start}");
+        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()))?;
+        let digest = digest.split_whitespace().next().unwrap_or("");
+        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("sha256sum did not return a SHA-256 digest".into());
+        }
+        let key = format!("weforge.wake.{case}.{}", &digest[..12]);
+        self.gc(&[
+            "mail",
+            "send",
+            "mayor",
+            "--notify",
+            "--from",
+            "weforge-wake",
+            "--dedup",
+            &key,
+            "-s",
+            subject,
+            "-m",
+            body,
+        ])?;
+        Ok(())
+    }
+
     fn closed(&self, state: &mut State) -> Result<(), String> {
         let Some(after) = state.last_seq else {
             let head = self.gc(&["events", "--seq"])?;
@@ -466,7 +809,7 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
     let file = match args.command {
         Command::Crashed => "wake-crashed.json",
         Command::Closed => "wake-closed.json",
-        Command::Sweep => return Err(Fault::Refused("not yet".into())),
+        Command::Sweep => "wake-sweep.json",
     };
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     let path = dir.join(file);
@@ -487,9 +830,9 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
     let result = match args.command {
         Command::Closed => wake.closed(&mut state),
         Command::Crashed => wake.crashed(&mut state),
-        Command::Sweep => unreachable!(),
+        Command::Sweep => wake.sweep(&mut state),
     };
-    if state.last_seq.is_some() {
+    if state.last_seq.is_some() || matches!(args.command, Command::Sweep) {
         let staged = dir.join(format!("{file}.tmp"));
         let save = fs::write(
             &staged,

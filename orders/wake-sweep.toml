@@ -1,0 +1,14 @@
+# loop-in-city: the city sets the sweep's quiet limit and optional checks key
+# file in city.toml:
+# [[orders.overrides]]
+# name = "wake-sweep"
+# [orders.overrides.env]
+# WEFORGE_WAKE_QUIET = "15m"
+# WEFORGE_WAKE_CHECKS_KEY = "/run/secrets/healthchecks-read-key"
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "5m"
+timeout = "2m"
+exec = 'weforge-wake sweep'

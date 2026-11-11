@@ -151,3 +151,25 @@ fn the_closed_order_runs_the_wake_on_bead_closed() {
     assert_eq!(order["timeout"].as_str(), Some("2m"));
     assert_eq!(order["exec"].as_str(), Some("weforge-wake closed"));
 }
+
+#[test]
+fn the_sweep_order_runs_on_a_five_minute_cooldown() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-sweep.toml");
+    let text = fs::read_to_string(path).expect("sweep wake order is missing");
+    let data: Table = text.parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order.len(), 6);
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
+    assert_eq!(order["interval"].as_str(), Some("5m"));
+    assert_eq!(order["timeout"].as_str(), Some("2m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-wake sweep"));
+    for phrase in [
+        "[[orders.overrides]]",
+        "WEFORGE_WAKE_QUIET",
+        "WEFORGE_WAKE_CHECKS_KEY",
+    ] {
+        assert!(text.contains(phrase));
+    }
+}

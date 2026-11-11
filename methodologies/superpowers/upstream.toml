@@ -78,7 +78,7 @@ path = "template-fragments/gc-role-worker.template.md"
 upstream_path = "gascity/template-fragments/gc-role-worker.template.md"
 sha256 = "16d07ebfb6ad531d9452dcd37a634bdcbd9b82a095570f20c97a48ab9ab47b3f"
 upstream_text = "Update or close exactly one explicit claimed bead id. Quote every metadata"
-copy_text = "Update or close exactly one explicit claimed bead id. One exception, to this and to using no bead id but the claim's: where the claimed bead's description or result contract tells you to update another bead, such as the workflow root or the source anchor, update that bead by the id the contract gives or tells you how to find, and never close it. Quote every metadata"
+copy_text = "Update or close exactly one explicit claimed bead id. One exception, to this and to using no bead id but the claim's: where the claimed bead's description or result contract tells you to update or close another bead, such as the workflow root or the source anchor, update or close that bead by the id the contract gives or tells you how to find, and close no bead but the claimed one and those the contract tells you to close. Quote every metadata"
 
 [[copies]]
 path = "assets/workflows/superpowers-development/verify-test-fails.md"

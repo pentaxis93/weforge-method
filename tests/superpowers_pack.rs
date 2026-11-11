@@ -511,12 +511,16 @@ fn the_worker_role_lets_a_step_write_the_beads_its_contract_names() {
     assert!(
         text.contains(
             "One exception, to this and to using no bead id but the claim's: where the claimed \
-             bead's description or result contract tells you to update another bead, such as the \
-             workflow root or the source anchor, update that bead by the id the contract gives or \
-             tells you how to find, and never close it."
+             bead's description or result contract tells you to update or close another bead, \
+             such as the workflow root or the source anchor, update or close that bead by the id \
+             the contract gives or tells you how to find, and close no bead but the claimed one \
+             and those the contract tells you to close."
         ),
         "{ROLE} does not admit the beads a step's contract names"
     );
+    // close-source-anchor closes the source anchor, so the role forbids no
+    // close a contract asks for.
+    assert!(!text.contains("never close it"), "{ROLE} forbids the anchor's close");
 }
 
 #[test]

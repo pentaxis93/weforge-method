@@ -183,6 +183,23 @@ fn success(output: &Output) {
 }
 
 #[test]
+fn a_first_run_over_old_failures_mails_nothing() {
+    let mut t = WakeTest::new();
+    t.answer(&["events", "--seq"], json!({"stdout": "250\n"}));
+    let output = t.command().arg("closed").output().unwrap();
+    success(&output);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "seeded: bead.closed at 250\n"
+    );
+    let recorded: Value =
+        serde_json::from_slice(&fs::read(t.state.join("wake-closed.json")).unwrap()).unwrap();
+    assert_eq!(recorded["last_seq"], 250);
+    assert_eq!(t.calls(), vec![vec!["events", "--seq"]]);
+    assert!(!t.state.join("wake-crashed.json").exists());
+}
+
+#[test]
 fn each_crash_after_the_last_mails_once() {
     let t = delivery();
     let output = t.run();
@@ -443,20 +460,18 @@ fn an_explicit_city_overrides_the_environment() {
 }
 
 #[test]
-fn closed_and_sweep_are_accepted_but_not_yet_implemented() {
+fn sweep_is_accepted_but_not_yet_implemented() {
     let t = WakeTest::new();
-    for subcommand in ["closed", "sweep"] {
-        let output = t.command().arg(subcommand).output().unwrap();
-        assert_eq!(output.status.code(), Some(2));
-        assert!(
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            )
-            .contains("not yet")
-        );
-    }
+    let output = t.command().arg("sweep").output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+        .contains("not yet")
+    );
     assert!(t.calls().is_empty());
 }
 
@@ -597,4 +612,722 @@ fn a_first_run_seeds_at_the_head_and_mails_nothing() {
     );
     assert_eq!(calls[0]["tool"], "gc");
     assert_eq!(calls[0]["argv"], head);
+}
+
+// Closed-event tests use the same strict double; all store answers name a rig.
+fn closed_cursor(t: &WakeTest, seq: u64) {
+    fs::write(
+        t.state.join("wake-closed.json"),
+        json!({"last_seq":seq}).to_string(),
+    )
+    .unwrap();
+}
+
+fn closed_state(t: &WakeTest) -> Value {
+    serde_json::from_slice(&fs::read(t.state.join("wake-closed.json")).unwrap()).unwrap()
+}
+
+fn closed_watch(t: &mut WakeTest, after: u64, events: &[Value]) {
+    t.answer(
+        &[
+            "events",
+            "--watch",
+            "--type",
+            "bead.closed",
+            "--after",
+            &after.to_string(),
+            "--timeout",
+            "5s",
+        ],
+        json!({"stdout": events.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")}),
+    );
+}
+
+fn bead(id: &str, metadata: Value) -> Value {
+    json!({"id": id, "status": "closed", "metadata": metadata})
+}
+
+fn closed_event(seq: u64, bead: Value, nested: bool) -> Value {
+    json!({"seq":seq, "type":"bead.closed", "payload": if nested {json!({"bead":bead})} else {bead}})
+}
+
+fn answer_json(t: &mut WakeTest, args: &[&str], value: Value) {
+    t.answer(args, json!({"stdout":value.to_string()}));
+}
+
+fn rigs(t: &mut WakeTest) {
+    answer_json(
+        t,
+        &["rig", "list", "--json"],
+        json!({"rigs":[
+            {"name":"weforge-method", "prefix":"wm", "hq":false},
+            {"name":"weforge", "prefix":"wf", "hq":true}
+        ]}),
+    );
+}
+
+fn show(t: &mut WakeTest, id: &str, value: Value) {
+    let rig = if id.starts_with("wf-") {
+        "weforge"
+    } else {
+        "weforge-method"
+    };
+    answer_json(
+        t,
+        &["bd", "--rig", rig, "show", id, "--json"],
+        json!([value]),
+    );
+}
+
+fn closed_mail_args(
+    t: &WakeTest,
+    root: &str,
+    case: &str,
+    seq: u64,
+    slug: Option<&str>,
+) -> Vec<String> {
+    use std::io::Write;
+    let mut hash = Command::new("sha256sum")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    write!(hash.stdin.take().unwrap(), "{root}:{case}:{seq}").unwrap();
+    let hash = hash.wait_with_output().unwrap();
+    assert!(hash.status.success());
+    let hash = String::from_utf8(hash.stdout).unwrap();
+    let rig = if root.starts_with("wf-") {
+        "the city"
+    } else {
+        "weforge-method"
+    };
+    let lookup_rig = if root.starts_with("wf-") {
+        "weforge"
+    } else {
+        rig
+    };
+    let mut body = format!(
+        "A build {case} in {rig}.\nRead gc --city {} bd --rig {lookup_rig} list",
+        t.city.display()
+    );
+    if let Some(slug) = slug {
+        body.push_str(&format!(" --label {slug}"));
+    }
+    body.push('.');
+    vec![
+        "mail".into(),
+        "send".into(),
+        "mayor".into(),
+        "--notify".into(),
+        "--from".into(),
+        "weforge-wake".into(),
+        "--dedup".into(),
+        format!("weforge.wake.closed.{}", &hash[..12]),
+        "-s".into(),
+        format!("{}: a build {case} in {rig}", slug.unwrap_or("wake")),
+        "-m".into(),
+        body,
+        "--json".into(),
+    ]
+}
+
+fn closed_mail(
+    t: &mut WakeTest,
+    root: &str,
+    case: &str,
+    seq: u64,
+    slug: Option<&str>,
+    answer: Value,
+) {
+    let args = closed_mail_args(t, root, case, seq, slug);
+    t.answer(&args.iter().map(String::as_str).collect::<Vec<_>>(), answer);
+}
+
+fn mail_ok() -> Value {
+    json!({"stdout":json!({"schema_version":"1","ok":true,"command":"mail.send","action":"send","id":"notice-one"}).to_string()})
+}
+
+fn inbox(t: &mut WakeTest, unread: bool) {
+    answer_json(
+        t,
+        &["mail", "inbox", "mayor", "--json"],
+        json!({"schema_version":"1","recipient":"mayor","messages":if unread {json!([{"id":"notice-one","read":false}])} else {json!([])}}),
+    );
+}
+
+fn sent(t: &WakeTest) -> Vec<Vec<String>> {
+    t.calls()
+        .into_iter()
+        .filter(|a| a.starts_with(&["mail".into(), "send".into()]))
+        .collect()
+}
+
+#[test]
+fn an_attempt_skip_or_cancel_is_not_an_incident() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    let events = vec![
+        closed_event(
+            11,
+            bead(
+                "wm-t1",
+                json!({"gc.kind":"workflow","gc.outcome":"skipped"}),
+            ),
+            true,
+        ),
+        closed_event(
+            12,
+            bead(
+                "wm-t2",
+                json!({"gc.kind":"workflow","gc.outcome":"canceled"}),
+            ),
+            false,
+        ),
+        closed_event(
+            13,
+            bead(
+                "wm-t3",
+                json!({"gc.kind":"workflow","gc.outcome":"fail","gc.attempt":"1"}),
+            ),
+            true,
+        ),
+        closed_event(
+            14,
+            bead(
+                "wm-t4",
+                json!({"gc.kind":"workflow","gc.outcome":"pass","gc.drain_control_id":"wm-t5"}),
+            ),
+            true,
+        ),
+        closed_event(
+            15,
+            bead(
+                "wm-t6",
+                json!({"gc.kind":"workflow","gc.outcome":"pass","weforge.publish.caller_root":"wm-t7"}),
+            ),
+            true,
+        ),
+        closed_event(16, bead("wm-t8", json!({"gc.outcome":"fail"})), true),
+    ];
+    closed_watch(&mut t, 10, &events);
+    success(&t.command().arg("closed").output().unwrap());
+    assert!(sent(&t).is_empty());
+    assert_eq!(closed_state(&t)["last_seq"], 16);
+    assert_eq!(t.calls().len(), 1);
+}
+
+fn failed_build() -> WakeTest {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    let root = bead(
+        "wm-t1",
+        json!({"gc.kind":"workflow","weforge.publish.slug":"loop-in-city"}),
+    );
+    let events = vec![11, 12]
+        .into_iter()
+        .map(|seq| {
+            closed_event(
+                seq,
+                bead(
+                    "wm-t2",
+                    json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+                ),
+                seq == 11,
+            )
+        })
+        .collect::<Vec<_>>();
+    closed_watch(&mut t, 10, &events);
+    // Rig listing may be cached for the run or read again at each hop.
+    for _ in 0..8 {
+        rigs(&mut t);
+    }
+    show(&mut t, "wm-t1", root.clone());
+    show(&mut t, "wm-t1", root);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    t
+}
+
+#[test]
+fn a_failure_after_the_first_was_read_mails_again() {
+    let mut t = failed_build();
+    inbox(&mut t, false);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        12,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    success(&t.command().arg("closed").output().unwrap());
+    assert_eq!(sent(&t).len(), 2);
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
+}
+
+#[test]
+fn unread_failure_is_folded_and_the_closed_mail_carries_no_id() {
+    let mut t = failed_build();
+    inbox(&mut t, true);
+    let output = t.command().arg("closed").output().unwrap();
+    success(&output);
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("folded: build-failed weforge-method")
+    );
+    let mails = sent(&t);
+    assert_eq!(mails.len(), 1);
+    for arg in &mails[0] {
+        for id in ["wm-t1", "wm-t2"] {
+            assert!(!arg.contains(id), "{arg}");
+        }
+    }
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+}
+
+fn replay(name: &str) -> (WakeTest, Output) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/wake")
+        .join(name);
+    let events = fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .collect::<Vec<_>>();
+    let mut t = WakeTest::new();
+    let after = events[0]["seq"].as_u64().unwrap() - 1;
+    closed_cursor(&t, after);
+    let closed = events
+        .iter()
+        .filter(|e| e["type"] == "bead.closed")
+        .map(|e| closed_event(e["seq"].as_u64().unwrap(), e["payload"].clone(), true))
+        .collect::<Vec<_>>();
+    closed_watch(&mut t, after, &closed);
+    let mut states = std::collections::HashMap::<String, Value>::new();
+    for event in &events {
+        let b = &event["payload"];
+        states.insert(b["id"].as_str().unwrap().into(), b.clone());
+        if event["type"] != "bead.closed" {
+            continue;
+        }
+        let m = &b["metadata"];
+        let merge = m["gc.outcome"] == "pass"
+            && m["gc.kind"] == "workflow"
+            && [
+                "gc.root_bead_id",
+                "gc.drain_control_id",
+                "weforge.publish.caller_root",
+            ]
+            .iter()
+            .all(|k| m.get(k).is_none());
+        let failure = m["gc.outcome"] == "fail"
+            && m.get("gc.attempt").is_none()
+            && (m["gc.kind"] == "workflow" || m.get("gc.root_bead_id").is_some());
+        if !merge && !failure {
+            continue;
+        }
+        rigs(&mut t);
+        let mut root = b.clone();
+        if failure {
+            let mut id = m["gc.root_bead_id"]
+                .as_str()
+                .unwrap_or(b["id"].as_str().unwrap())
+                .to_string();
+            loop {
+                root = states
+                    .get(&id)
+                    .expect("replay root is known at the event")
+                    .clone();
+                show(&mut t, &id, root.clone());
+                if let Some(drain) = root["metadata"]["gc.drain_control_id"].as_str() {
+                    let control = states
+                        .get(drain)
+                        .expect("replay drain is known at the event");
+                    show(&mut t, drain, control.clone());
+                    id = control["metadata"]["gc.root_bead_id"]
+                        .as_str()
+                        .unwrap()
+                        .into();
+                } else if let Some(caller) =
+                    root["metadata"]["weforge.publish.caller_root"].as_str()
+                {
+                    id = caller.into();
+                } else {
+                    break;
+                }
+            }
+        }
+        let slug = root["metadata"]["weforge.publish.slug"].as_str();
+        if slug.is_none()
+            && let Some(convoy) = root["metadata"]["gc.input_convoy_id"].as_str()
+        {
+            answer_json(
+                &mut t,
+                &[
+                    "bd",
+                    "--rig",
+                    "weforge-method",
+                    "dep",
+                    "list",
+                    convoy,
+                    "--type",
+                    "tracks",
+                    "--json",
+                ],
+                json!([]),
+            );
+        }
+        inbox(&mut t, true);
+        closed_mail(
+            &mut t,
+            root["id"].as_str().unwrap(),
+            if merge { "merged" } else { "failed" },
+            event["seq"].as_u64().unwrap(),
+            slug,
+            mail_ok(),
+        );
+    }
+    let output = t.command().arg("closed").output().unwrap();
+    (t, output)
+}
+
+#[test]
+fn the_night_mails_once_for_each_failure() {
+    for name in ["part3-run1.jsonl", "part3-run2.jsonl", "part3-run3.jsonl"] {
+        let (t, output) = replay(name);
+        success(&output);
+        let mails = sent(&t);
+        assert_eq!(mails.len(), 1, "{name}");
+        assert!(
+            mails[0]
+                .iter()
+                .any(|a| a.contains(": a build failed in weforge-method")),
+            "{name}"
+        );
+        if name == "part3-run1.jsonl" {
+            assert!(
+                String::from_utf8_lossy(&output.stdout)
+                    .contains("folded: build-failed weforge-method")
+            );
+        }
+    }
+}
+
+#[test]
+fn each_clean_build_mails_once_for_its_merge() {
+    for name in ["part3-run4.jsonl", "part4.jsonl", "drill.jsonl"] {
+        let (t, output) = replay(name);
+        success(&output);
+        let mails = sent(&t);
+        assert_eq!(mails.len(), 1, "{name}");
+        assert!(
+            mails[0]
+                .iter()
+                .any(|a| a == "parking-recovery: a build merged in weforge-method"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn an_item_root_and_the_helper_fold_into_their_build() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    closed_watch(
+        &mut t,
+        10,
+        &[
+            closed_event(
+                11,
+                bead(
+                    "wm-t2",
+                    json!({"gc.kind":"workflow","gc.outcome":"fail","gc.drain_control_id":"wf-t3"}),
+                ),
+                true,
+            ),
+            closed_event(
+                12,
+                bead(
+                    "wm-t4",
+                    json!({"gc.outcome":"fail","gc.root_bead_id":"wf-t5"}),
+                ),
+                true,
+            ),
+        ],
+    );
+    for _ in 0..8 {
+        rigs(&mut t);
+    }
+    show(
+        &mut t,
+        "wm-t2",
+        bead(
+            "wm-t2",
+            json!({"gc.kind":"workflow","gc.drain_control_id":"wf-t3"}),
+        ),
+    );
+    show(
+        &mut t,
+        "wf-t3",
+        bead("wf-t3", json!({"gc.root_bead_id":"wm-t1"})),
+    );
+    show(
+        &mut t,
+        "wf-t5",
+        bead(
+            "wf-t5",
+            json!({"gc.kind":"workflow","weforge.publish.caller_root":"wm-t1"}),
+        ),
+    );
+    for _ in 0..2 {
+        show(
+            &mut t,
+            "wm-t1",
+            bead(
+                "wm-t1",
+                json!({"gc.kind":"workflow","weforge.publish.slug":"loop-in-city"}),
+            ),
+        );
+    }
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    inbox(&mut t, true);
+    success(&t.command().arg("closed").output().unwrap());
+    assert_eq!(sent(&t).len(), 1);
+    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
+}
+
+#[test]
+fn the_slug_comes_from_the_root_or_the_convoys_first_task() {
+    for root_slug in [true, false] {
+        let mut t = WakeTest::new();
+        closed_cursor(&t, 10);
+        rigs(&mut t);
+        let metadata = if root_slug {
+            json!({"gc.kind":"workflow","gc.outcome":"pass","weforge.publish.slug":"loop-in-city","gc.input_convoy_id":"wf-t2"})
+        } else {
+            json!({"gc.kind":"workflow","gc.outcome":"pass","gc.input_convoy_id":"wf-t2"})
+        };
+        closed_watch(
+            &mut t,
+            10,
+            &[closed_event(11, bead("wm-t1", metadata), true)],
+        );
+        if !root_slug {
+            answer_json(
+                &mut t,
+                &[
+                    "bd", "--rig", "weforge", "dep", "list", "wf-t2", "--type", "tracks", "--json",
+                ],
+                json!([{"id":"wm-t3","dependency_type":"tracks"},{"id":"wm-t4","dependency_type":"tracks"}]),
+            );
+            let mut task = bead("wm-t3", json!({}));
+            task["labels"] = json!(["member:weforge-method", "loop-in-city"]);
+            show(&mut t, "wm-t3", task);
+        }
+        closed_mail(
+            &mut t,
+            "wm-t1",
+            "merged",
+            11,
+            Some("loop-in-city"),
+            mail_ok(),
+        );
+        success(&t.command().arg("closed").output().unwrap());
+        assert_eq!(sent(&t).len(), 1);
+        if root_slug {
+            assert!(!t.calls().iter().any(|a| a.iter().any(|v| v == "dep")));
+        }
+    }
+}
+
+#[test]
+fn a_merge_always_mails_and_city_scope_has_a_readable_name() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    rigs(&mut t);
+    let mut state = closed_state(&t);
+    state["last_mail"] = json!({"wf-t1":"notice-one"});
+    fs::write(t.state.join("wake-closed.json"), state.to_string()).unwrap();
+    closed_watch(
+        &mut t,
+        10,
+        &[closed_event(
+            11,
+            bead("wf-t1", json!({"gc.kind":"workflow","gc.outcome":"pass"})),
+            false,
+        )],
+    );
+    closed_mail(&mut t, "wf-t1", "merged", 11, None, mail_ok());
+    success(&t.command().arg("closed").output().unwrap());
+    assert_eq!(sent(&t).len(), 1);
+    assert!(!t.calls().iter().any(|a| a.iter().any(|v| v == "inbox")));
+}
+
+#[test]
+fn the_closed_mail_carries_no_id() {
+    for name in [
+        "part3-run1.jsonl",
+        "part3-run2.jsonl",
+        "part3-run3.jsonl",
+        "part3-run4.jsonl",
+        "part4.jsonl",
+        "drill.jsonl",
+    ] {
+        let (t, output) = replay(name);
+        success(&output);
+        let text = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/wake")
+                .join(name),
+        )
+        .unwrap();
+        let events = text
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .collect::<Vec<_>>();
+        let mut ids = std::collections::HashSet::new();
+        for e in &events {
+            ids.insert(e["payload"]["id"].as_str().unwrap());
+            for key in [
+                "gc.root_bead_id",
+                "gc.drain_control_id",
+                "gc.input_convoy_id",
+                "weforge.publish.caller_root",
+            ] {
+                if let Some(id) = e["payload"]["metadata"][key]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                {
+                    ids.insert(id);
+                }
+            }
+        }
+        for args in sent(&t) {
+            for arg in args {
+                for id in &ids {
+                    assert!(!arg.contains(id), "{name}: mail contains {id}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_failed_closed_send_keeps_progress_and_retries_the_same_incident() {
+    let mut t = failed_build();
+    inbox(&mut t, false);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        12,
+        Some("loop-in-city"),
+        json!({"code":1,"stderr":"mail service unavailable"}),
+    );
+    let output = t.command().arg("closed").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(closed_state(&t)["last_seq"], 11);
+    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
+    t.answers.clear();
+    closed_watch(
+        &mut t,
+        11,
+        &[closed_event(
+            12,
+            bead(
+                "wm-t2",
+                json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+            ),
+            true,
+        )],
+    );
+    rigs(&mut t);
+    show(
+        &mut t,
+        "wm-t1",
+        bead(
+            "wm-t1",
+            json!({"gc.kind":"workflow","weforge.publish.slug":"loop-in-city"}),
+        ),
+    );
+    inbox(&mut t, false);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        12,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    success(&t.command().arg("closed").output().unwrap());
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+    let mails = sent(&t);
+    assert_eq!(mails.len(), 3);
+    assert_eq!(mails[1], mails[2], "retry uses the same dedup key");
+    assert_ne!(
+        mails[0], mails[1],
+        "different event has a different dedup key"
+    );
+}
+
+#[test]
+fn a_failed_ancestry_lookup_keeps_the_closed_event_for_retry() {
+    let mut t = failed_build();
+    let key = json!([
+        "gc",
+        [
+            "--city",
+            t.city.to_str().unwrap(),
+            "bd",
+            "--rig",
+            "weforge-method",
+            "show",
+            "wm-t1",
+            "--json"
+        ]
+    ])
+    .to_string();
+    t.answers
+        .insert(key, json!([{"code":1,"stderr":"store unavailable"}]));
+    let output = t.command().arg("closed").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(closed_state(&t)["last_seq"], 10);
+    assert!(sent(&t).is_empty());
+}
+
+#[test]
+fn the_closed_state_survives_a_bad_later_event_and_ignores_old_sequences() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    closed_watch(
+        &mut t,
+        10,
+        &[
+            closed_event(
+                10,
+                bead("wm-t1", json!({"gc.kind":"workflow","gc.outcome":"pass"})),
+                true,
+            ),
+            closed_event(11, bead("wm-t2", json!({"gc.outcome":"skipped"})), true),
+            json!({"payload":{"bead":{"private":"not a valid event"}}}),
+        ],
+    );
+    let output = t.command().arg("closed").output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(closed_state(&t)["last_seq"], 11);
+    assert!(sent(&t).is_empty());
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("private"));
 }

@@ -136,3 +136,18 @@ fn the_order_runs_the_watchdog_on_a_cooldown() {
     assert_eq!(order["timeout"].as_str(), Some("2m"));
     assert_eq!(order["exec"].as_str(), Some("weforge-watchdog"));
 }
+
+#[test]
+fn the_closed_order_runs_the_wake_on_bead_closed() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-closed.toml");
+    assert!(path.is_file(), "closed wake order is missing");
+    let data: Table = fs::read_to_string(path).unwrap().parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order.len(), 6);
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("event"));
+    assert_eq!(order["on"].as_str(), Some("bead.closed"));
+    assert_eq!(order["timeout"].as_str(), Some("2m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-wake closed"));
+}

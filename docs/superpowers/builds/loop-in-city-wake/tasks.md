@@ -43,15 +43,15 @@ One part, `weforge-method: the wake (loop-in-city)`, of 5 tasks in one chain.
 
 ## Implementation Convoy
 
-The part's convoy holds TASK1, TASK2, TASK3, TASK4, TASK5, in that order.
+The part's convoy holds wm-j3plw.1, wm-j3plw.2, wm-j3plw.3, wm-j3plw.4, wm-j3plw.5, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | TASK1 | `weforge-wake`, its state, and `wake-crashed`. |
-| R2 | covered | TASK2 | `wake-closed`: a build's end, merged or failed. |
-| R3 | covered | TASK3 | `wake-sweep`: the waiting hand, the blocked step, the health check. |
-| R4 | covered | TASK1 | The three orders (Tasks 1.1 to 1.3). |
-| R5 | covered | TASK4 | The hand's sentence; the fragment's wake, charge and audit. |
-| R6 | covered | TASK5 | ADR 0024, the README, the roadmap and delivery. |
+| R1 | covered | wm-j3plw.1 | `weforge-wake`, its state, and `wake-crashed`. |
+| R2 | covered | wm-j3plw.2 | `wake-closed`: a build's end, merged or failed. |
+| R3 | covered | wm-j3plw.3 | `wake-sweep`: the waiting hand, the blocked step, the health check. |
+| R4 | covered | wm-j3plw.1 | The three orders (Tasks 1.1 to 1.3). |
+| R5 | covered | wm-j3plw.4 | The hand's sentence; the fragment's wake, charge and audit. |
+| R6 | covered | wm-j3plw.5 | ADR 0024, the README, the roadmap and delivery. |

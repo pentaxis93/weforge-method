@@ -1459,7 +1459,7 @@ target as the other commits are.
 Tests: `tests/evidence.rs`: `an_id_of_any_scope_fails_naming_its_line`;
 `a_slug_and_a_commit_pass`; `a_word_that_only_looks_like_a_prefix_passes`
 (`wm-` alone, `wmx-1`, `swm-a1` with `wm` a prefix); `ids_with_children_are_found`
-(`wm-gg7s.3`); `the_city_prefix_counts`. `tests/publish.rs`, in its style:
+(`wm-x1y2.3`); `the_city_prefix_counts`. `tests/publish.rs`, in its style:
 `the_evidence_step_sits_between_preflight_and_push_behind_its_check`
 (the formula's order, needs, check and attempts); `the_evidence_prompt_names_its_record_and_repair`
 (`weforge.publish.evidence_path`, `gc.attempt_log`, "slug", "store ID");

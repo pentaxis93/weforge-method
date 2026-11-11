@@ -46,7 +46,7 @@ As publish, I write the final report as the change's evidence, checked for store
 
 ## Example Mapping
 
-Given this plan's Part 8, then `derive` renders two tasks, 8.2 depending on 8.1, each brief verbatim, and every path absolute. Given a part of pentaxis93-nix-config, then `derive` refuses with exit 2, naming upstream's script reaching rigs alone. Given a rerun after a brief changed and its task unclaimed, then that bead's description is rewritten and nothing else is made. Given an evidence file holding `wm-gg7s.3`, then `weforge-evidence-check` exits 1 naming its line, and the step repairs it before `push`.
+Given this plan's Part 8, then `derive` renders two tasks, 8.2 depending on 8.1, each brief verbatim, and every path absolute. Given a part of pentaxis93-nix-config, then `derive` refuses with exit 2, naming upstream's script reaching rigs alone. Given a rerun after a brief changed and its task unclaimed, then that bead's description is rewritten and nothing else is made. Given an evidence file holding `wm-x1y2.3`, then `weforge-evidence-check` exits 1 naming its line, and the step repairs it before `push`.
 
 ## Acceptance Criteria
 

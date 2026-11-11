@@ -33,10 +33,10 @@ One part, `weforge-method: the wake's drill (loop-in-city)`, of 1 task.
 
 ## Implementation Convoy
 
-The part's convoy holds TASK1.
+The part's convoy holds wm-pljn7.1.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | TASK1 | Leave the repository as it is. |
+| R1 | covered | wm-pljn7.1 | Leave the repository as it is. |

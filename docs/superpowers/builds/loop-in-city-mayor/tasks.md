@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:defd0d72b9a05ab29761f95b0267bccef3c8a520f53eab913c3913dddfa9a5ea
+      hash: sha256:1e822aca548cfdef4ace960545e97217e810420db605121fe35d877357a5f927
       ids: [R1, R2, R3, R4, R5]
   coverage:
     - id: R1
@@ -41,14 +41,14 @@ One part, `weforge-method: derive, publish's evidence, the fragment and the reco
 
 ## Implementation Convoy
 
-The part's convoy holds TASK1, TASK2, TASK3, TASK4, TASK5, in that order.
+The part's convoy holds wm-yte2p.1, wm-yte2p.2, wm-yte2p.3, wm-yte2p.4, wm-yte2p.5, in that order.
 
 ## Work Items
 
 | ID | Status | Bead | Work |
 | --- | --- | --- | --- |
-| R1 | covered | TASK1 | `derive` reads a plan's part and renders the three files. |
-| R2 | covered | TASK2 | `gc weforge-method derive` makes the part and runs upstream's script. |
-| R3 | covered | TASK3 | Publish's evidence step, its check and the evidence commit. |
-| R4 | covered | TASK4 | The fragment re-poured; the radicle skill's two sentences. |
-| R5 | covered | TASK5 | ADR 0025, ADR 0022's amendment, the README, the roadmap and delivery. |
+| R1 | covered | wm-yte2p.1 | `derive` reads a plan's part and renders the three files. |
+| R2 | covered | wm-yte2p.2 | `gc weforge-method derive` makes the part and runs upstream's script. |
+| R3 | covered | wm-yte2p.3 | Publish's evidence step, its check and the evidence commit. |
+| R4 | covered | wm-yte2p.4 | The fragment re-poured; the radicle skill's two sentences. |
+| R5 | covered | wm-yte2p.5 | ADR 0025, ADR 0022's amendment, the README, the roadmap and delivery. |

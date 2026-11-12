@@ -740,6 +740,50 @@ fn rigs(t: &mut WakeTest) {
 }
 
 #[test]
+fn the_sweep_lists_each_scope_once() {
+    let mut t = WakeTest::new();
+    answer_json(
+        &mut t,
+        &["rig", "list", "--json"],
+        json!({"rigs":[
+            {"name":"weforge-method", "prefix":"wm", "hq":false},
+            {"name":"weforge", "prefix":"wf", "hq":true},
+            {"name":"other", "prefix":"ot", "hq":false}
+        ]}),
+    );
+    answer_json(
+        &mut t,
+        &["session", "list", "--json"],
+        json!({"sessions":[]}),
+    );
+    let mut expected = Vec::new();
+    for rig in [None, Some("weforge-method"), Some("other")] {
+        let mut scope = vec!["bd"];
+        if let Some(rig) = rig {
+            scope.extend(["--rig", rig]);
+        }
+        scope.extend(["list", "--json", "-n", "0", "--status"]);
+        // Permit both forms so the old sweep fails on its extra reads.
+        for status in ["open", "in_progress", "blocked", "open,in_progress,blocked"] {
+            let mut args = scope.clone();
+            args.push(status);
+            answer_json(&mut t, &args, json!([]));
+        }
+        scope.push("open,in_progress,blocked");
+        expected.push(scope);
+    }
+
+    success(&t.command().arg("sweep").output().unwrap());
+    let calls = t
+        .calls()
+        .into_iter()
+        .filter(|args| args[0] == "bd" && args.iter().any(|arg| arg == "list"))
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 3, "one list call per scope: {calls:?}");
+    assert_eq!(calls, expected);
+}
+
+#[test]
 fn a_charge_with_no_session_has_not_started() {
     let mut t = WakeTest::new();
     rigs(&mut t);
@@ -756,32 +800,34 @@ fn a_charge_with_no_session_has_not_started() {
             "weforge.publish.slug": "loop-in-city"
         }
     });
-    for status in ["open", "in_progress", "blocked"] {
-        answer_json(
-            &mut t,
-            &["bd", "list", "--json", "-n", "0", "--status", status],
-            if status == "open" {
-                json!([charge])
-            } else {
-                json!([])
-            },
-        );
-        answer_json(
-            &mut t,
-            &[
-                "bd",
-                "--rig",
-                "weforge-method",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--status",
-                status,
-            ],
-            json!([]),
-        );
-    }
+    answer_json(
+        &mut t,
+        &[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--status",
+            "open,in_progress,blocked",
+        ],
+        json!([charge]),
+    );
+    answer_json(
+        &mut t,
+        &[
+            "bd",
+            "--rig",
+            "weforge-method",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--status",
+            "open,in_progress,blocked",
+        ],
+        json!([]),
+    );
     let body = format!(
         "Hand loop-in-city-hand has not started.\nRead gc --city {} session peek loop-in-city-hand.",
         t.city.display()
@@ -1614,40 +1660,56 @@ impl SweepTest {
             &["session", "list", "--json"],
             json!({"sessions":self.sessions}),
         );
-        for status in ["open", "in_progress", "blocked"] {
-            let city = self
-                .city_beads
-                .iter()
-                .filter(|b| b["status"] == status)
-                .cloned()
-                .collect::<Vec<_>>();
-            let rig = self
-                .beads
-                .iter()
-                .filter(|b| b["status"] == status)
-                .cloned()
-                .collect::<Vec<_>>();
-            answer_json(
-                &mut self.t,
-                &["bd", "list", "--json", "-n", "0", "--status", status],
-                json!(city),
-            );
-            answer_json(
-                &mut self.t,
-                &[
-                    "bd",
-                    "--rig",
-                    "weforge-method",
-                    "list",
-                    "--json",
-                    "-n",
-                    "0",
-                    "--status",
-                    status,
-                ],
-                json!(rig),
-            );
-        }
+        let city = self
+            .city_beads
+            .iter()
+            .filter(|b| {
+                matches!(
+                    b["status"].as_str(),
+                    Some("open" | "in_progress" | "blocked")
+                )
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        let rig = self
+            .beads
+            .iter()
+            .filter(|b| {
+                matches!(
+                    b["status"].as_str(),
+                    Some("open" | "in_progress" | "blocked")
+                )
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        answer_json(
+            &mut self.t,
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "open,in_progress,blocked",
+            ],
+            json!(city),
+        );
+        answer_json(
+            &mut self.t,
+            &[
+                "bd",
+                "--rig",
+                "weforge-method",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "open,in_progress,blocked",
+            ],
+            json!(rig),
+        );
         for root in &self.roots {
             show(&mut self.t, root["id"].as_str().unwrap(), root.clone());
         }

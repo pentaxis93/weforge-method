@@ -169,21 +169,26 @@ impl Wake<'_> {
         for scope in
             std::iter::once(None).chain(listing.iter().filter(|r| r["hq"] != true).map(Some))
         {
-            for status in ["open", "in_progress", "blocked"] {
-                let mut args = vec!["bd"];
-                if let Some(rig) = scope {
-                    args.extend(["--rig", text(rig, "name").ok_or("rig has no name")?]);
-                }
-                args.extend(["list", "--json", "-n", "0", "--status", status]);
-                let values = self.json(&args)?;
-                beads.extend(
-                    values
-                        .as_array()
-                        .ok_or("gc bd list did not return beads")?
-                        .iter()
-                        .cloned(),
-                );
+            let mut args = vec!["bd"];
+            if let Some(rig) = scope {
+                args.extend(["--rig", text(rig, "name").ok_or("rig has no name")?]);
             }
+            args.extend([
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "open,in_progress,blocked",
+            ]);
+            let values = self.json(&args)?;
+            beads.extend(
+                values
+                    .as_array()
+                    .ok_or("gc bd list did not return beads")?
+                    .iter()
+                    .cloned(),
+            );
         }
         let mut charged = HashSet::new();
         let mut mailed = false;

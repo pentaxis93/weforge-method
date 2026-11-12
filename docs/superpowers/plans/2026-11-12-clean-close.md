@@ -1482,7 +1482,32 @@ order within each part. Part 6 is derive's (Decisions).
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
-| (filled when made) | | |
+| Part 1 | weforge-method | wm-z3esr |
+| Task 1.1 | weforge-method | wm-z3esr.1 |
+| Task 1.2 | weforge-method | wm-z3esr.2 |
+| Task 1.3 | weforge-method | wm-z3esr.3 |
+| Task 1.4 | weforge-method | wm-z3esr.4 |
+| Task 1.5 | weforge-method | wm-z3esr.5 |
+| Task 1.6 | weforge-method | wm-z3esr.6 |
+| Task 1.7 | weforge-method | wm-z3esr.7 |
+| Task 1.8 | weforge-method | wm-z3esr.8 |
+| Part 2 | the city | wf-eiy5.5 |
+| Task 2.1 | the city | wf-eiy5.5.1 |
+| Part 3 | weforge-infra | wi-ts4u |
+| Task 3.1 | weforge-infra | wi-ts4u.1 |
+| Task 3.2 | weforge-infra | wi-ts4u.2 |
+| Part 4 | the city | wf-eiy5.6 |
+| Task 4.1 | the city | wf-eiy5.6.1 |
+| Task 4.2 | the city | wf-eiy5.6.2 |
+| Part 5 | weforge-method | wm-e74me |
+| Task 5.1 | weforge-method | wm-e74me.1 |
+| Task 5.2 | weforge-method | wm-e74me.2 |
+| Task 5.3 | weforge-method | wm-e74me.3 |
+| Task 5.4 | weforge-method | wm-e74me.4 |
+| Task 5.5 | weforge-method | wm-e74me.5 |
+| Part 7 | the city | wf-eiy5.7 |
+| Task 7.1 | the city | wf-eiy5.7.1 |
+| Task 7.2 | the city | wf-eiy5.7.2 |
 
 ## What each part waits on
 

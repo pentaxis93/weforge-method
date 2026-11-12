@@ -520,7 +520,10 @@ fn the_worker_role_lets_a_step_write_the_beads_its_contract_names() {
     );
     // close-source-anchor closes the source anchor, so the role forbids no
     // close a contract asks for.
-    assert!(!text.contains("never close it"), "{ROLE} forbids the anchor's close");
+    assert!(
+        !text.contains("never close it"),
+        "{ROLE} forbids the anchor's close"
+    );
 }
 
 #[test]

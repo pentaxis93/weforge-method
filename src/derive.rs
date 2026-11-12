@@ -1,0 +1,497 @@
+//! Read an approved plan's part and rearrange its text into build inputs.
+//!
+//! This is the pure library half of `weforge-derive`: the caller resolves paths,
+//! supplies the change's priority and time, and writes the returned files.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::path::PathBuf;
+
+use serde_json::json;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormError(pub String);
+
+impl fmt::Display for FormError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for FormError {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    pub number: u32,
+    pub repository: String,
+    pub title: String,
+    pub slug: String,
+    /// Relative to the repository holding the plan, until the caller resolves it.
+    pub spec_path: PathBuf,
+    pub prose: String,
+    /// The original numbered list, including continuation lines and spacing.
+    pub requirements: String,
+    pub tasks: Vec<Task>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Task {
+    pub number: String,
+    pub title: String,
+    /// The complete task section, with only `- [ ]` lines removed.
+    pub brief: String,
+    pub covers: Vec<u32>,
+    pub verify: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spec {
+    pub intent: String,
+    pub non_goals: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Context {
+    pub slug: String,
+    pub rig: String,
+    pub rig_root: PathBuf,
+    pub work_dir: PathBuf,
+    pub spec_path: PathBuf,
+    pub plan_path: PathBuf,
+    pub priority: u8,
+    /// A UTC RFC 3339 timestamp supplied by the caller.
+    pub time: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Files {
+    pub requirements_md: String,
+    pub implementation_plan_md: String,
+    pub tasks_md: String,
+}
+
+struct Line<'a> {
+    start: usize,
+    end: usize,
+    text: &'a str,
+    code: bool,
+}
+
+struct Heading<'a> {
+    start: usize,
+    end: usize,
+    level: usize,
+    text: &'a str,
+}
+
+// A fenced example can contain exactly the headings and field markers we read.
+// Track fences before interpreting any of those lines as part of the plan.
+fn lines(text: &str) -> Vec<Line<'_>> {
+    let mut result = Vec::new();
+    let mut offset = 0;
+    let mut fence: Option<(u8, usize)> = None;
+    for raw in text.split_inclusive('\n') {
+        let text = raw.trim_end_matches(['\n', '\r']);
+        let unindented = text.trim_start_matches(' ');
+        let indentation = text.len() - unindented.len();
+        let mut code = fence.is_some();
+        if indentation <= 3 {
+            let marker = unindented.as_bytes().first().copied().unwrap_or(0);
+            let width = unindented
+                .bytes()
+                .take_while(|byte| *byte == marker)
+                .count();
+            if let Some((open_marker, open_width)) = fence {
+                if marker == open_marker
+                    && width >= open_width
+                    && unindented[width..].trim().is_empty()
+                {
+                    fence = None;
+                }
+            } else if matches!(marker, b'`' | b'~') && width >= 3 {
+                fence = Some((marker, width));
+                code = true;
+            }
+        }
+        result.push(Line {
+            start: offset,
+            end: offset + raw.len(),
+            text,
+            code,
+        });
+        offset += raw.len();
+    }
+    result
+}
+
+fn headings(text: &str) -> Vec<Heading<'_>> {
+    lines(text)
+        .into_iter()
+        .filter_map(|line| {
+            let level = line.text.bytes().take_while(|byte| *byte == b'#').count();
+            if line.code || !(1..=6).contains(&level) || !line.text[level..].starts_with(' ') {
+                return None;
+            }
+            Some(Heading {
+                start: line.start,
+                end: line.end,
+                level,
+                text: &line.text[level + 1..],
+            })
+        })
+        .collect()
+}
+
+fn backticked(text: &str, marker: &str) -> Option<String> {
+    for line in lines(text).into_iter().filter(|line| !line.code) {
+        if let Some((_, value)) = line.text.split_once(marker) {
+            let value = value.trim_start().strip_prefix('`')?.split_once('`')?.0;
+            return (!value.is_empty()).then(|| value.to_owned());
+        }
+    }
+    None
+}
+
+/// Read exactly the named part, refusing missing fields and broken task chains.
+pub fn read_part(plan: &str, n: u32) -> Result<Part, FormError> {
+    let all_headings = headings(plan);
+    let prefix = format!("Part {n}:");
+    let matches: Vec<_> = all_headings
+        .iter()
+        .filter(|h| h.level == 3 && h.text.starts_with(&prefix))
+        .collect();
+    let heading = match matches.as_slice() {
+        [] => return Err(FormError(format!("no part {n}"))),
+        [heading] => *heading,
+        _ => return Err(FormError(format!("plan has more than one part {n}"))),
+    };
+    let (repository, title) = heading.text[prefix.len()..]
+        .trim_start()
+        .split_once(", ")
+        .filter(|(repository, title)| !repository.is_empty() && !title.is_empty())
+        .ok_or_else(|| FormError(format!("part {n} has no repository and title")))?;
+    let end = all_headings
+        .iter()
+        .find(|h| h.start > heading.start && h.level <= 3)
+        .map_or(plan.len(), |h| h.start);
+    let body = &plan[heading.end..end];
+    let task_headings: Vec<_> = all_headings
+        .iter()
+        .filter(|h| h.start >= heading.end && h.start < end && h.level == 4)
+        .collect();
+    let list_end = task_headings.first().map_or(end, |h| h.start);
+    let requirements_line = lines(body)
+        .into_iter()
+        .find(|line| {
+            !line.code && line.text == "**Requirements**" && heading.end + line.start < list_end
+        })
+        .ok_or_else(|| FormError(format!("part {n} has no **Requirements** list")))?;
+    let requirements = &plan[heading.end + requirements_line.end..list_end];
+    let mut requirement_numbers = BTreeSet::new();
+    for line in lines(requirements).into_iter().filter(|line| !line.code) {
+        if let Some((number, text)) = line.text.split_once(". ")
+            && !number.is_empty()
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            let number: u32 = number
+                .parse()
+                .map_err(|_| FormError(format!("part {n} has an invalid requirement number")))?;
+            if number == 0 || text.is_empty() || !requirement_numbers.insert(number) {
+                return Err(FormError(format!(
+                    "part {n} has an invalid **Requirements** list"
+                )));
+            }
+        }
+    }
+    if requirement_numbers.is_empty() {
+        return Err(FormError(format!("part {n} has no **Requirements** list")));
+    }
+    if task_headings.is_empty() {
+        return Err(FormError(format!("part {n} has no tasks")));
+    }
+    let mut tasks = Vec::new();
+    for (index, task_heading) in task_headings.iter().enumerate() {
+        let number = format!("{n}.{}", index + 1);
+        let title = task_heading
+            .text
+            .strip_prefix(&format!("Task {number}: "))
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| FormError(format!("task numbers are not {n}.1, {n}.2, … in order")))?;
+        let task_end = task_headings.get(index + 1).map_or(end, |h| h.start);
+        let section = &plan[task_heading.start..task_end];
+        let task_lines = lines(section);
+        let covers_lines: Vec<_> = task_lines
+            .iter()
+            .filter(|line| !line.code && line.text.starts_with("**Covers:**"))
+            .collect();
+        let covers_text = match covers_lines.as_slice() {
+            [line] => line.text.strip_prefix("**Covers:**").unwrap().trim(),
+            [] => return Err(FormError(format!("task {number} names no **Covers:**"))),
+            _ => {
+                return Err(FormError(format!(
+                    "task {number} has more than one **Covers:**"
+                )));
+            }
+        };
+        if covers_text.is_empty() {
+            return Err(FormError(format!("task {number} names no **Covers:**")));
+        }
+        let mut covers = Vec::new();
+        for token in covers_text.split(',') {
+            let covered: u32 = token
+                .trim()
+                .parse()
+                .map_err(|_| FormError(format!("task {number} has invalid **Covers:** numbers")))?;
+            if !requirement_numbers.contains(&covered) {
+                return Err(FormError(format!(
+                    "task {number} covers {covered}, which the part does not list"
+                )));
+            }
+            covers.push(covered);
+        }
+        let verify_start = task_lines
+            .iter()
+            .position(|line| !line.code && line.text.starts_with("Verify:"))
+            .ok_or_else(|| FormError(format!("task {number} has no Verify: paragraph")))?;
+        let verify_end = task_lines
+            .iter()
+            .skip(verify_start + 1)
+            .find(|line| line.text.trim().is_empty())
+            .map_or(section.len(), |line| line.start);
+        let verify = section[task_lines[verify_start].start..verify_end]
+            .trim_end_matches(['\r', '\n'])
+            .to_owned();
+        let brief = section
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with("- [ ]"))
+            .collect();
+        tasks.push(Task {
+            number,
+            title: title.to_owned(),
+            brief,
+            covers,
+            verify,
+        });
+    }
+    // Metadata belongs to the plan's header, not to an example in a task brief.
+    let header_end = all_headings
+        .iter()
+        .find(|h| h.level == 3 && h.text.starts_with("Part "))
+        .map_or(plan.len(), |h| h.start);
+    let header = &plan[..header_end];
+    let slug =
+        backticked(header, "Slug:").ok_or_else(|| FormError("plan names no Slug:".into()))?;
+    let spec_path = backticked(header, "**Spec:**")
+        .ok_or_else(|| FormError("plan names no **Spec:** path".into()))?;
+    Ok(Part {
+        number: n,
+        repository: repository.to_owned(),
+        title: title.to_owned(),
+        slug,
+        spec_path: spec_path.into(),
+        prose: body[..requirements_line.start].into(),
+        requirements: requirements.into(),
+        tasks,
+    })
+}
+
+/// Read the spec's Intent and Non-goals sections without rewriting their text.
+pub fn read_spec(spec: &str) -> Result<Spec, FormError> {
+    fn section(spec: &str, title: &str) -> Result<String, FormError> {
+        let all = headings(spec);
+        let matches: Vec<_> = all
+            .iter()
+            .filter(|h| h.level == 2 && h.text == title)
+            .collect();
+        let h = match matches.as_slice() {
+            [] => return Err(FormError(format!("spec has no ## {title} section"))),
+            [h] => *h,
+            _ => {
+                return Err(FormError(format!(
+                    "spec has more than one ## {title} section"
+                )));
+            }
+        };
+        let end = all
+            .iter()
+            .find(|next| next.start > h.start && next.level <= 2)
+            .map_or(spec.len(), |next| next.start);
+        Ok(spec[h.end..end].to_owned())
+    }
+    Ok(Spec {
+        intent: section(spec, "Intent")?,
+        non_goals: section(spec, "Non-goals")?,
+    })
+}
+
+fn scalar(text: &str) -> String {
+    serde_json::to_string(text).expect("a string always serializes as JSON")
+}
+
+fn front_matter(context: &Context, phase: &str, references: &[(&str, PathBuf)]) -> String {
+    let mut result = format!(
+        "---\nplan_slug: {}\nphase: {}\nrig: {}\nrig_root: {}\nartifact_root: {}\n",
+        scalar(&context.slug),
+        phase,
+        scalar(&context.rig),
+        scalar(&context.rig_root.to_string_lossy()),
+        scalar(&context.work_dir.to_string_lossy())
+    );
+    for (key, path) in references {
+        result.push_str(&format!("{key}: {}\n", scalar(&path.to_string_lossy())));
+    }
+    result.push_str(&format!(
+        "status: approved\ncreated_at: {}\nupdated_at: {}\n---\n",
+        scalar(&context.time),
+        scalar(&context.time)
+    ));
+    result
+}
+
+fn section(output: &mut String, title: &str, text: &str) {
+    output.push_str(&format!("## {title}\n"));
+    output.push_str(text);
+    if !output.ends_with('\n') {
+        output.push('\n');
+    }
+}
+
+/// Render the Decisions' three-file layout with no filesystem or process access.
+///
+/// All paths in `context` must already be absolute. The caller resolves them;
+/// rendering must not guess a working directory from the process environment.
+///
+/// # Panics
+///
+/// Panics if any context path is relative.
+pub fn render(part: &Part, spec: &Spec, context: &Context) -> Files {
+    for path in [
+        &context.rig_root,
+        &context.work_dir,
+        &context.spec_path,
+        &context.plan_path,
+    ] {
+        assert!(
+            path.is_absolute(),
+            "derive render requires absolute context paths"
+        );
+    }
+    let mut requirements_md = front_matter(context, "requirements", &[]);
+    requirements_md.push_str(&format!("\n# Requirements: {}\n\n", part.title));
+    section(&mut requirements_md, "Problem Statement", &spec.intent);
+    section(&mut requirements_md, "Solution", &part.prose);
+    section(&mut requirements_md, "User Stories", &part.requirements);
+    section(&mut requirements_md, "Out Of Scope", &spec.non_goals);
+    section(
+        &mut requirements_md,
+        "Other Notes",
+        &format!(
+            "\nSpec: {}. Plan: {}, Part {}.\n",
+            context.spec_path.display(),
+            context.plan_path.display(),
+            part.number
+        ),
+    );
+
+    let requirements_file = context.work_dir.join("requirements.md");
+    let mut implementation_plan_md = front_matter(
+        context,
+        "implementation-plan",
+        &[("requirements_file", requirements_file.clone())],
+    );
+    implementation_plan_md.push_str(&format!("\n# Implementation Plan: {}\n\n", part.title));
+    section(&mut implementation_plan_md, "Summary", &part.prose);
+    section(
+        &mut implementation_plan_md,
+        "Current System",
+        "\nAs each task's brief describes it.\n\n",
+    );
+    let mut proposed = String::from("\n");
+    let mut testing = String::from("\n");
+    for task in &part.tasks {
+        let covers = task
+            .covers
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        proposed.push_str(&format!(
+            "Task {}: {} (requirements {covers})\n",
+            task.number, task.title
+        ));
+        testing.push_str(&format!("Task {}:\n\n{}\n\n", task.number, task.verify));
+    }
+    proposed.push('\n');
+    section(
+        &mut implementation_plan_md,
+        "Proposed Implementation",
+        &proposed,
+    );
+    section(&mut implementation_plan_md, "Testing", &testing);
+    section(
+        &mut implementation_plan_md,
+        "Rollout",
+        "\nOne convoy of the part's tasks in order, slung through the city's continuation; publish merges it through the forge.\n\n",
+    );
+    section(
+        &mut implementation_plan_md,
+        "Open Questions",
+        &format!(
+            "\nThe approved plan, {}, Part {}, leaves none open.\n",
+            context.plan_path.display(),
+            part.number
+        ),
+    );
+
+    let beads: Vec<_> = part
+        .tasks
+        .iter()
+        .enumerate()
+        .map(|(index, task)| {
+            let dependencies: Vec<_> = index
+                .checked_sub(1)
+                .map(|previous| part.tasks[previous].number.clone())
+                .into_iter()
+                .collect();
+            json!({
+                "key": task.number,
+                "title": task.title,
+                "type": "task",
+                "priority": context.priority,
+                "description": task.brief,
+                "dependencies": dependencies
+            })
+        })
+        .collect();
+    let payload = json!({
+        "target_rig": context.rig,
+        "labels": [context.slug],
+        "convoys": [{
+            "key": format!("part-{}", part.number),
+            "title": format!("{}: {} ({})", part.repository, part.title, context.slug),
+            "description": part.prose,
+            "beads": beads
+        }]
+    });
+    let mut tasks_md = front_matter(
+        context,
+        "tasks",
+        &[
+            ("requirements_file", requirements_file),
+            (
+                "implementation_plan_file",
+                context.work_dir.join("implementation-plan.md"),
+            ),
+        ],
+    );
+    tasks_md.push_str(&format!(
+        "\n# Tasks: {}\n\n## Bead Creation Payload\n\n```yaml\n{}\n```\n",
+        part.title,
+        serde_json::to_string_pretty(&payload).expect("the payload contains only JSON values")
+    ));
+    Files {
+        requirements_md,
+        implementation_plan_md,
+        tasks_md,
+    }
+}

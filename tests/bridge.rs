@@ -3,6 +3,7 @@ mod support;
 
 use std::collections::HashMap;
 use std::fs;
+use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output};
@@ -60,6 +61,350 @@ fn read_json(path: &Path) -> Value {
 }
 
 #[test]
+fn a_second_run_skips_every_hub_while_the_lock_is_held() {
+    let b = Bridge::new();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(b.base.join("bridge.lock"))
+        .expect("open the stable lock beside the hubs directory");
+    // SAFETY: lock owns a live descriptor, and flock only changes its lock.
+    assert_eq!(
+        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+        0,
+        "hold the bridge lock"
+    );
+
+    let ran = b.ok(&[]);
+    assert!(
+        b.calls(None, None).is_empty(),
+        "a competing bridge run must skip scope discovery and every hub: {}",
+        ran.report()
+    );
+    let report = ran.report();
+    assert_eq!(report.lines().count(), 1, "{report}");
+    assert!(report.contains("another run") && report.contains("lock"));
+    assert_eq!(
+        fs::read_to_string(&b.outcome).unwrap(),
+        "",
+        "a skipped run declares no scope outcome"
+    );
+
+    drop(lock);
+    b.ok(&[]);
+    assert!(b.has("bd", &b.city, &["sql", PUSH]));
+}
+
+#[test]
+fn hub_maintenance_settings_are_written_once_before_any_push() {
+    let b = Bridge::new();
+    // Include a newly created hub and its seed push.
+    b.set_remote(&b.rig1, "", None);
+    b.ok(&[]);
+    let first = b.calls(None, None);
+    for root in [&b.city, &b.rig1, &b.rig2] {
+        let hub = b.hubs.join(format!("{}.git", Bridge::name(root)));
+        let hub = hub.display().to_string();
+        let push = first
+            .iter()
+            .position(|call| {
+                (call["cwd"] == root.display().to_string() && args_of(call) == ["sql", PUSH])
+                    || args_of(call) == ["push", "-q", &hub, "main"]
+            })
+            .expect("a push to this hub");
+        for (key, value) in [
+            ("gc.auto", "0"),
+            ("maintenance.auto", "false"),
+            ("receive.autoGc", "false"),
+        ] {
+            let configured = first
+                .iter()
+                .position(|call| args_of(call) == ["-C", &hub, "config", "--local", key, value])
+                .expect("hub maintenance setting");
+            assert!(
+                configured < push,
+                "{key} must precede even the first seed push"
+            );
+        }
+    }
+    b.ok(&[]);
+    let writes = b
+        .calls(Some("git"), None)
+        .iter()
+        .filter(|call| {
+            let args = args_of(call);
+            args.len() == 6 && args[2..4] == ["config", "--local"] && args[4] != "--get"
+        })
+        .count();
+    assert_eq!(
+        writes, 9,
+        "three settings per hub, unchanged on the next run"
+    );
+}
+
+#[test]
+fn hub_gc_follows_fetch_only_when_objects_need_it() {
+    for (loose, packs, needs_gc) in [(0, 0, false), (0, 1, false), (1, 1, true), (0, 2, true)] {
+        let b = Bridge::new();
+        b.set_state(&b.city, "loose", json!(loose));
+        b.set_state(&b.city, "packs", json!(packs));
+        b.ok(&[]);
+        let hub = b.hubs.join("weforge.git").display().to_string();
+        let root = b.city.display().to_string();
+        let args: Vec<Vec<String>> = b
+            .calls(None, Some(&b.city))
+            .iter()
+            .map(|call| args_of(call).into_iter().map(str::to_string).collect())
+            .collect();
+        let push = position(&args, &["sql", PUSH]);
+        let fetch = position(
+            &args,
+            &[
+                "-C",
+                &root,
+                "fetch",
+                &format!("file://{hub}"),
+                "+refs/dolt/data:refs/dolt/data",
+            ],
+        );
+        let count = position(&args, &["-C", &hub, "count-objects", "-v"]);
+        let check = position(&args, &["-C", &hub, "cat-file", "-e", "refs/dolt/data"]);
+        assert!(push < fetch && fetch < count && count < check);
+        let gc = args
+            .iter()
+            .position(|args| args == &["-C", &hub, "gc", "--quiet"]);
+        assert_eq!(gc.is_some(), needs_gc, "loose={loose}, packs={packs}");
+        if let Some(gc) = gc {
+            assert!(count < gc && gc < check);
+        }
+    }
+}
+
+#[test]
+fn every_hub_dolt_and_branch_ref_is_checked() {
+    let b = Bridge::new();
+    b.set_state(
+        &b.city,
+        "hub_branches",
+        json!(["refs/heads/main", "refs/heads/nested/branch"]),
+    );
+    b.ok(&[]);
+    let hub = b.hubs.join("weforge.git").display().to_string();
+    for name in [
+        "refs/dolt/data",
+        "refs/heads/main",
+        "refs/heads/nested/branch",
+    ] {
+        assert!(
+            b.has("git", &b.city, &["-C", &hub, "cat-file", "-e", name]),
+            "unchecked {name}"
+        );
+    }
+}
+
+#[test]
+fn a_missing_branch_object_fails_its_scope_and_reaches_the_existing_failure_mail() {
+    let b = Bridge::new();
+    let name = "refs/heads/nested/broken";
+    b.set_state(&b.city, "hub_branches", json!(["refs/heads/main", name]));
+    b.set_state(&b.city, "missing_ref", json!(name));
+    for now in [FIRST, SECOND, THIRD] {
+        b.run_bridge(&[], json!({}), &[("WEFORGE_NOW", now)]);
+        let failures = b.declared_scopes();
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].0, "weforge");
+        assert!(
+            failures[0]
+                .1
+                .contains(&b.hubs.join("weforge.git").display().to_string())
+        );
+        assert!(failures[0].1.contains(name));
+        assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+    }
+    let mails: Vec<Value> = b
+        .calls(Some("gc"), None)
+        .into_iter()
+        .filter(|call| args_of(call).contains(&"mail"))
+        .collect();
+    assert_eq!(mails.len(), 1, "the existing third-run failure mail");
+    assert!(args_of(&mails[0]).join(" ").contains(name));
+}
+
+#[test]
+fn a_real_hub_missing_its_dolt_object_names_the_hub_and_ref_even_when_push_or_fetch_fails() {
+    for push_status in [0, 1] {
+        let b = Bridge::new();
+        // Only git is real; gc and bd remain deterministic command doubles.
+        fs::remove_file(b.harness.bin.join("git")).unwrap();
+        let git = |root: &Path, args: &[&str]| {
+            let output = Command::new("git")
+                .args(args)
+                .current_dir(root)
+                .env_clear()
+                .envs(&b.env)
+                .output()
+                .expect("real git");
+            assert!(
+                output.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        let hub = b.hubs.join("weforge.git");
+        let hub_text = hub.display().to_string();
+        git(&b.base, &["init", "-q", "--bare", "-b", "main", &hub_text]);
+        git(&b.city, &["init", "-q", "-b", "main"]);
+        git(
+            &b.city,
+            &[
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.test",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "seed",
+            ],
+        );
+        git(&b.city, &["push", "-q", &hub_text, "main"]);
+        fs::create_dir_all(hub.join("refs/dolt")).unwrap();
+        let missing = "1234567890123456789012345678901234567890\n";
+        fs::write(hub.join("refs/dolt/data"), missing).unwrap();
+
+        let city = b.city.display().to_string();
+        let remote = b.own_hub(&b.city);
+        let mut answers = serde_json::Map::new();
+        for (tool, args, answer) in [
+            (
+                "gc",
+                vec!["--city", &city, "rig", "list", "--json"],
+                json!({"stdout":"{\"rigs\":[]}"}),
+            ),
+            ("bd", COMMIT.to_vec(), json!({})),
+            (
+                "bd",
+                vec!["config", "get", "sync.remote"],
+                json!({"stdout":remote}),
+            ),
+            (
+                "bd",
+                vec![
+                    "sql",
+                    "--json",
+                    "SELECT url FROM dolt_remotes WHERE name = 'origin'",
+                ],
+                json!({"stdout":json!([{"url":remote}]).to_string()}),
+            ),
+            (
+                "bd",
+                vec!["sql", PUSH],
+                json!({"code":push_status, "stderr":if push_status == 0 { "" } else { "injected push failure" }}),
+            ),
+        ] {
+            answers.insert(
+                serde_json::to_string(&(tool, args)).unwrap(),
+                json!([answer]),
+            );
+        }
+        let fixture = b.base.join("answers.json");
+        write_json(&fixture, Value::Object(answers));
+        let ran = b.run_bridge(
+            &[],
+            json!({}),
+            &[("STUB_FIXTURE", fixture.to_str().unwrap())],
+        );
+        assert_eq!(ran.status, 0, "{}", ran.report());
+        let failures = b.declared_scopes();
+        assert_eq!(failures.len(), 1, "{}", ran.report());
+        assert!(failures[0].1.contains(&hub_text), "{:?}", failures);
+        assert!(failures[0].1.contains("refs/dolt/data"), "{:?}", failures);
+        assert_eq!(
+            fs::read_to_string(hub.join("refs/dolt/data")).unwrap(),
+            missing,
+            "no repair"
+        );
+    }
+}
+
+#[test]
+fn a_real_hub_missing_its_dolt_object_during_seed_names_the_hub_and_ref() {
+    let b = Bridge::new();
+    // Exercise the seed push against real Git, with only bd and gc doubled.
+    fs::remove_file(b.harness.bin.join("git")).unwrap();
+    fs::create_dir_all(&b.hubs).unwrap();
+    let hub = b.hubs.join("rig1.git");
+    let hub_text = hub.display().to_string();
+    let initialized = Command::new("git")
+        .args(["init", "-q", "--bare", "-b", "main", &hub_text])
+        .env_clear()
+        .envs(&b.env)
+        .output()
+        .expect("real git");
+    assert!(initialized.status.success());
+    fs::create_dir_all(hub.join("refs/dolt")).unwrap();
+    let missing = "1234567890123456789012345678901234567890\n";
+    fs::write(hub.join("refs/dolt/data"), missing).unwrap();
+
+    let city = b.city.display().to_string();
+    let mut answers = serde_json::Map::new();
+    for (tool, args, answer, count) in [
+        (
+            "gc",
+            vec!["--city", &city, "rig", "list", "--json"],
+            json!({"stdout":json!({"rigs":[{"name":"rig1","path":b.rig1,"hq":false}]}).to_string()}),
+            1,
+        ),
+        ("bd", COMMIT.to_vec(), json!({}), 1),
+        (
+            "bd",
+            vec!["config", "get", "sync.remote"],
+            json!({"stdout":""}),
+            2,
+        ),
+        (
+            "bd",
+            vec![
+                "sql",
+                "--json",
+                "SELECT url FROM dolt_remotes WHERE name = 'origin'",
+            ],
+            json!({"stdout":"[]"}),
+            2,
+        ),
+    ] {
+        answers.insert(
+            serde_json::to_string(&(tool, args)).unwrap(),
+            json!(vec![answer; count]),
+        );
+    }
+    let fixture = b.base.join("answers.json");
+    write_json(&fixture, Value::Object(answers));
+    let ran = b.run_bridge(
+        &[],
+        json!({}),
+        &[("STUB_FIXTURE", fixture.to_str().unwrap())],
+    );
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    assert!(ran.stdout.contains("git push -q"), "{}", ran.report());
+    let failures = b.declared_scopes();
+    let (_, reason) = failures.iter().find(|(name, _)| name == "rig1").unwrap();
+    assert!(reason.contains(&hub_text), "{reason}");
+    assert!(reason.contains("refs/dolt/data"), "{reason}");
+    let error = b.error_of(&b.rig1).expect("retained seed failure");
+    assert_eq!(error["text"], *reason);
+    assert_eq!(
+        fs::read_to_string(hub.join("refs/dolt/data")).unwrap(),
+        missing,
+        "no repair"
+    );
+    assert!(!hub.join("refs/heads/main").exists(), "seed push failed");
+}
+
+#[test]
 fn a_syncs_output_survives_the_bridge_being_killed() {
     let b = Bridge::new();
     let city = b.city.display().to_string();
@@ -109,6 +454,18 @@ fn a_syncs_output_survives_the_bridge_being_killed() {
             json!([answer]),
         );
     }
+    let hub = b.hubs.join("weforge.git").display().to_string();
+    for (key, value) in [
+        ("gc.auto", "0"),
+        ("maintenance.auto", "false"),
+        ("receive.autoGc", "false"),
+    ] {
+        answers.insert(
+            serde_json::to_string(&("git", ["-C", &hub, "config", "--local", "--get", key]))
+                .unwrap(),
+            json!([{"stdout":value}]),
+        );
+    }
     write_json(&fixture, Value::Object(answers));
 
     // Reap the bridge and kill its sleeping descendants even if the test panics.
@@ -148,11 +505,22 @@ fn a_syncs_output_survives_the_bridge_being_killed() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let still_running = running.0.try_wait().unwrap().is_none();
+    let calls_before = b.calls(None, None).len();
+    let skipped = b.ok(&[]);
+    assert_eq!(
+        b.calls(None, None).len(),
+        calls_before,
+        "the running bridge must exclude a competing run: {}",
+        skipped.report()
+    );
     running
         .0
         .kill()
         .expect("kill the bridge while its child sleeps");
     running.0.wait().expect("reap the bridge");
+    // Its sleeping child is still alive: only the bridge must own the lock.
+    let restarted = b.ok(&[]);
+    assert!(restarted.stdout.contains(PUSH), "{}", restarted.report());
     drop(running);
     assert!(
         still_running,
@@ -495,7 +863,11 @@ fn publishes_the_city_then_each_rig_in_order() {
         let git = b.calls(Some("git"), Some(root));
         let hub = b.hubs.join(format!("{}.git", Bridge::name(root)));
         assert_eq!(
-            args_of(&git[0]),
+            args_of(
+                git.iter()
+                    .find(|call| args_of(call).contains(&"fetch"))
+                    .expect("root fetch")
+            ),
             [
                 "-C",
                 &root.display().to_string(),
@@ -557,7 +929,11 @@ fn a_failing_scope_does_not_stop_the_next() {
     let ran = b.run_bridge(&[], json!({"rig1": {format!("sql {PUSH}"): 1}}), &[]);
     assert_eq!(ran.status, 0, "{}", ran.report());
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
-    assert!(b.calls(Some("git"), Some(&b.rig1)).is_empty());
+    assert!(
+        b.all_args("git", &b.rig1)
+            .iter()
+            .all(|args| !args.iter().any(|arg| arg == "fetch" || arg == "push"))
+    );
     assert!(ran.stderr.contains("rig1"));
     assert_eq!(
         b.declared(),
@@ -1492,7 +1868,11 @@ fn a_refused_hub_push_is_neither_forced_nor_forwarded() {
         .filter(|a| *a == &["sql", PUSH])
         .count();
     assert_eq!(pushes, 1);
-    assert!(b.calls(Some("git"), Some(&b.city)).is_empty());
+    assert!(
+        b.all_args("git", &b.city)
+            .iter()
+            .all(|args| !args.iter().any(|arg| arg == "fetch" || arg == "push"))
+    );
     assert!(b.calls(Some("forge"), None).is_empty());
     assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
 }

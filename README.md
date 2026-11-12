@@ -237,7 +237,9 @@ A city configures the pack in `city.toml` and uses its migration command:
   A scope that fails another way is declared in the order's outcome, and the
   same failure on three runs in a row mails the Mayor once. The bridge exits 0
   once it has run every scope, so that gc reads the outcome, and a run that
-  cannot start fails.
+  cannot start fails. Each hub runs no maintenance of its own; the bridge is
+  its only writer, holds one stable lock for its run and repacks the hub
+  between pushes when loose objects or multiple packs call for it.
 - Put an `.mcp.json` at the city's root so that the Mayor's session loads the
   channel. It names the program by name, since the Mayor's `PATH` resolves it,
   and the file that holds the escalation check's ping URL:

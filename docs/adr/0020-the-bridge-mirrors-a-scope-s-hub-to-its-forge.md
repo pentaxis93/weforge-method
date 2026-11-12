@@ -8,6 +8,8 @@ Proposed
 
 Amended 2026-11-09 by [ADR 0023](0023-a-failure-outside-the-code-parks-the-work-and-a-park-resumes-in-place.md): the bridge publishes and touches no claim.
 
+Amended 2026-11-12: the bridge owns its hubs' maintenance, one run at a time.
+
 ## Context
 
 The bridge publishes each scope's Dolt history to a hub of its own and, for the
@@ -72,3 +74,28 @@ sending the history it reports.
 
 The bridge publishes scopes and touches no claim: it runs no `bd reclaim`, and
 Gas City's orphan sweep and lease recovery alone release a claim.
+
+## Amendment: the bridge owns hub maintenance
+
+A hub's automatic maintenance can repack it beside the bridge's push. A push
+can then leave a ref naming an object the hub lacks, stopping publication
+until a person repairs it. The bridge is the hubs' only writer, so it also
+owns their maintenance and runs one at a time.
+
+Each run holds an exclusive, nonblocking kernel `flock` on `bridge.lock` in
+the directory containing `hub.git` and `hubs/`, normally
+`~/.local/share/weforge/beads/`. This location survives a pack pin move. A
+competing run exits successfully with one line saying another run holds the
+lock and touches no hub. The lock file stays in place; killing the process
+releases its lock.
+
+Before a hub receives its first push in a run, including a seed push, the
+bridge sets `gc.auto` to `0`, `maintenance.auto` to `false` and `receive.autoGc`
+to `false`, leaving settings already so set alone. The hub runs no maintenance
+of its own. After the scope's push and its root's fetch, the bridge runs
+`git gc --quiet` in the hub when `git count-objects -v` reports any loose
+objects or more than one pack. It then checks that `refs/dolt/data` and every
+`refs/heads/*` resolve to objects. A missing object fails the scope with the
+hub and ref named, including when push or fetch encounters it first. The
+existing repeated-failure mail carries that reason to the Mayor; the bridge
+repairs nothing itself.

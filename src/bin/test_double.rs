@@ -469,6 +469,54 @@ fn bridge_git(root: &Path, args: &[String], state: &Map<String, Value>) {
         a.drain(..2);
     }
     match a.as_slice() {
+        ["config", "--local", "--get", key] => {
+            let path = root.join(".beads/stub-hub-config.json");
+            let config = if path.exists() {
+                read_json(&path)
+            } else {
+                json!({})
+            };
+            match config[work.display().to_string()][key].as_str() {
+                Some(value) => println!("{value}"),
+                None => exit(1),
+            }
+        }
+        ["config", "--local", key, value] => {
+            let path = root.join(".beads/stub-hub-config.json");
+            let mut config = if path.exists() {
+                read_json(&path)
+            } else {
+                json!({})
+            };
+            config[work.display().to_string()][key] = json!(value);
+            fs::write(path, config.to_string()).expect("hub config");
+        }
+        ["count-objects", "-v"] => {
+            println!(
+                "count: {}",
+                state.get("loose").and_then(Value::as_u64).unwrap_or(0)
+            );
+            println!(
+                "packs: {}",
+                state.get("packs").and_then(Value::as_u64).unwrap_or(1)
+            );
+        }
+        ["gc", "--quiet"] => {}
+        ["for-each-ref", "--format=%(refname)", "refs/heads/"] => {
+            let refs = state
+                .get("hub_branches")
+                .cloned()
+                .unwrap_or(json!(["refs/heads/main"]));
+            for name in refs.as_array().expect("hub branches") {
+                println!("{}", name.as_str().expect("ref name"));
+            }
+        }
+        ["cat-file", "-e", name] => {
+            if state.get("missing_ref").and_then(Value::as_str) == Some(name) {
+                eprintln!("missing object for {name}");
+                exit(1);
+            }
+        }
         ["init", "--bare", "-b", "main", hub, ..] => {
             let hub = PathBuf::from(hub);
             check(!hub.exists(), || {

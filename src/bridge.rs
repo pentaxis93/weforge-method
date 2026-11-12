@@ -34,8 +34,10 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
@@ -78,6 +80,7 @@ pub struct Args {
 pub enum BridgeError {
     Command(CommandError),
     Failed(String),
+    MissingObject { hub: PathBuf, reference: String },
 }
 
 impl fmt::Display for BridgeError {
@@ -85,6 +88,11 @@ impl fmt::Display for BridgeError {
         match self {
             BridgeError::Command(error) => error.fmt(f),
             BridgeError::Failed(message) => f.write_str(message),
+            BridgeError::MissingObject { hub, reference } => write!(
+                f,
+                "hub {}: ref {reference} does not resolve to an object",
+                hub.display()
+            ),
         }
     }
 }
@@ -330,6 +338,129 @@ fn file_uri(path: &Path) -> String {
     uri
 }
 
+fn hub_path(remote: &str) -> Result<PathBuf> {
+    let path = remote
+        .strip_prefix("git+file://")
+        .filter(|path| path.starts_with('/'))
+        .ok_or_else(|| {
+            BridgeError::Failed(format!("sync.remote '{remote}' is not a git+file:// hub"))
+        })?;
+    let mut bytes = Vec::new();
+    let mut rest = path.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        if byte == b'%' {
+            let decoded = after
+                .get(..2)
+                .and_then(|hex| {
+                    let high = (hex[0] as char).to_digit(16)?;
+                    let low = (hex[1] as char).to_digit(16)?;
+                    Some((high * 16 + low) as u8)
+                })
+                .ok_or_else(|| BridgeError::Failed(format!("invalid hub URL '{remote}'")))?;
+            bytes.push(decoded);
+            rest = &after[2..];
+        } else {
+            bytes.push(byte);
+            rest = after;
+        }
+    }
+    Ok(PathBuf::from(OsString::from_vec(bytes)))
+}
+
+fn hub_git(env: &Env, root: &Path, hub: &Path, args: &[&str], allowed: &[i32]) -> Result<Output> {
+    let mut command = cmd(&["git", "-C", &text(hub)]);
+    command.extend(args.iter().map(|arg| arg.to_string()));
+    Ok(exec(env, root, &command, allowed, Streams::Captured)?)
+}
+
+/// Disable every automatic entry point before a seed or Dolt push can write.
+fn configure_hub(env: &Env, root: &Path, hub: &Path) -> Result<()> {
+    for (key, value) in [
+        ("gc.auto", "0"),
+        ("maintenance.auto", "false"),
+        ("receive.autoGc", "false"),
+    ] {
+        let current = hub_git(env, root, hub, &["config", "--local", "--get", key], &[1])?;
+        if current.status != 0 || current.stdout.trim() != value {
+            hub_git(env, root, hub, &["config", "--local", key, value], &[])?;
+        }
+    }
+    Ok(())
+}
+
+fn check_hub_refs(env: &Env, root: &Path, hub: &Path) -> Result<()> {
+    let check = |name: &str| -> Result<()> {
+        let found = hub_git(env, root, hub, &["cat-file", "-e", name], &any_status())?;
+        if found.status != 0 {
+            return Err(BridgeError::MissingObject {
+                hub: hub.to_path_buf(),
+                reference: name.to_string(),
+            });
+        }
+        Ok(())
+    };
+    check(DOLT_REF)?;
+    let branches = hub_git(
+        env,
+        root,
+        hub,
+        &["for-each-ref", "--format=%(refname)", "refs/heads/"],
+        &[],
+    )?;
+    for name in branches.stdout.lines().filter(|name| !name.is_empty()) {
+        check(name)?;
+    }
+    Ok(())
+}
+
+/// A corrupt ref can stop push, fetch or gc before the scheduled ref check.
+fn hub_failure(env: &Env, root: &Path, hub: &Path, error: BridgeError) -> BridgeError {
+    match check_hub_refs(env, root, hub) {
+        Err(error @ BridgeError::MissingObject { .. }) => error,
+        _ => error,
+    }
+}
+
+fn push_to_hub(env: &Env, root: &Path, hub: &Path) -> Result<()> {
+    let pushed = sql(env, root, PUSH, &any_status(), Streams::Inherit)?;
+    if pushed.status != OK {
+        let error = CommandError {
+            program: "bd".into(),
+            status: pushed.status,
+            output: pushed.stderr,
+        }
+        .into();
+        return Err(hub_failure(env, root, hub, error));
+    }
+    Ok(())
+}
+
+fn maintain_hub(env: &Env, root: &Path, hub: &Path) -> Result<()> {
+    let counts = hub_git(env, root, hub, &["count-objects", "-v"], &[])?;
+    let count = |key: &str| -> Result<u64> {
+        counts
+            .stdout
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                (name == key)
+                    .then(|| value.trim().parse::<u64>().ok())
+                    .flatten()
+            })
+            .ok_or_else(|| {
+                BridgeError::Failed(format!(
+                    "hub {}: invalid {key} in count-objects",
+                    hub.display()
+                ))
+            })
+    };
+    if count("count")? > 0 || count("packs")? > 1 {
+        hub_git(env, root, hub, &["gc", "--quiet"], &[])
+            .map_err(|error| hub_failure(env, root, hub, error))?;
+    }
+    check_hub_refs(env, root, hub)
+}
+
 /// A private directory that is removed when it goes out of scope.
 struct TempDir(PathBuf);
 
@@ -381,6 +512,7 @@ fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()
         let command = cmd(&["git", "init", "--bare", "-b", "main", &text(&hub)]);
         exec(env, root, &command, &[], Streams::Inherit)?;
     }
+    configure_hub(env, root, &hub)?;
     // An interrupted seed push leaves a bare directory without its required main.
     let command = cmd(&[
         "git",
@@ -416,7 +548,8 @@ fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()
         ]);
         exec(env, seed, &commit, &[], Streams::Inherit)?;
         let push = cmd(&["git", "push", "-q", &text(&hub), "main"]);
-        exec(env, seed, &push, &[], Streams::Inherit)?;
+        exec(env, seed, &push, &[], Streams::Inherit)
+            .map_err(|error| hub_failure(env, root, &hub, error.into()))?;
     }
     if !current.is_empty() {
         sql(
@@ -430,7 +563,7 @@ fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()
     let add = format!("CALL DOLT_REMOTE('add', 'origin', {})", sql_string(&remote));
     sql(env, root, &add, &[], Streams::Inherit)?;
     commit_configuration(env, root)?;
-    sql(env, root, PUSH, &[], Streams::Inherit)?;
+    push_to_hub(env, root, &hub)?;
     let set = cmd(&["bd", "config", "set", "sync.remote", &remote]);
     exec(env, root, &set, &[], Streams::Inherit)?;
     Ok(())
@@ -461,18 +594,9 @@ fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) 
     if current != remote {
         return failed(format!("origin '{current}' is not sync.remote '{remote}'"));
     }
-    if !remote.starts_with("git+file://") {
-        return failed(format!("sync.remote '{remote}' is not a git+file:// hub"));
-    }
-    let pushed = sql(env, root, PUSH, &any_status(), Streams::Inherit)?;
-    if pushed.status != OK {
-        return Err(CommandError {
-            program: "bd".into(),
-            status: pushed.status,
-            output: pushed.stderr,
-        }
-        .into());
-    }
+    let hub_path = hub_path(&remote)?;
+    configure_hub(env, root, &hub_path)?;
+    push_to_hub(env, root, &hub_path)?;
     let hub = remote.strip_prefix("git+").unwrap_or(&remote);
     let fetch = cmd(&[
         "git",
@@ -482,7 +606,9 @@ fn sync_scope_with(env: &Env, city: &Path, name: &str, root: &Path, push: bool) 
         hub,
         &format!("+{DOLT_REF}:{DOLT_REF}"),
     ]);
-    exec(env, root, &fetch, &[], Streams::Inherit)?;
+    exec(env, root, &fetch, &[], Streams::Inherit)
+        .map_err(|error| hub_failure(env, root, &hub_path, error.into()))?;
+    maintain_hub(env, root, &hub_path)?;
     if push {
         return Publication::open(env, city, name, root)?.publish();
     }
@@ -1074,6 +1200,9 @@ fn error_text(error: &BridgeError, env: &Env) -> String {
             first_line(&error.output)
         ),
         BridgeError::Failed(message) => format!("bridge: {}", first_line(message)),
+        // Hub locations and ref names are stable identifiers, even when a
+        // configured hub is under TMPDIR; keep both in the outcome and mail.
+        BridgeError::MissingObject { .. } => return redact(&format!("bridge: {error}")),
     };
     let tmpdir = env
         .get(OsStr::new("TMPDIR"))
@@ -1190,6 +1319,32 @@ fn declare(file: &Path, outcome: &str, reason: &str, failed: &[(String, String)]
     Ok(())
 }
 
+/// The stable inode stays in place; the kernel releases its lock on exit.
+fn run_lock(hubs: &Path) -> Result<Option<File>> {
+    let directory = hubs
+        .parent()
+        .ok_or_else(|| BridgeError::Failed("hubs directory has no parent".into()))?;
+    fs::create_dir_all(directory)?;
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join("bridge.lock"))?;
+    loop {
+        // SAFETY: file owns a live descriptor; flock only changes its lock.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            return Ok(Some(file));
+        }
+        let error = std::io::Error::last_os_error();
+        match error.kind() {
+            ErrorKind::Interrupted => continue,
+            ErrorKind::WouldBlock => return Ok(None),
+            _ => return Err(error.into()),
+        }
+    }
+}
+
 /// Publish the city, then each rig; returns 0 once every scope has run.
 pub fn run(args: Args, env: &Env) -> i32 {
     let outcome_file = env
@@ -1225,6 +1380,17 @@ pub fn run(args: Args, env: &Env) -> i32 {
     };
     let city = resolve(&expand_user(&city, env));
     let hubs = resolve(&expand_user(&args.hubs, env));
+    let _lock = match run_lock(&hubs) {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            println!("bridge: another run holds the lock");
+            return OK;
+        }
+        Err(error) => {
+            let why = format!("bridge: cannot lock hubs: {error}");
+            return cannot_run(&why, &why);
+        }
+    };
     let push = push_allowlist(&args, env);
     let discovered = match scopes(env, &city) {
         Ok(discovered) => discovered,

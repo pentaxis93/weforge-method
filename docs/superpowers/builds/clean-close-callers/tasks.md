@@ -50,7 +50,9 @@ The part's convoy holds its 5 tasks in plan order, made by the Mayor at the slin
 | ID | Status | Task | Work |
 | --- | --- | --- | --- |
 | R1 | covered | 5.1 | `push` proposes the stacked worktree's last head. |
-| R1, R2 | covered | 5.2 | The merge step confirms; the pointers close the build. |
+| R1 | covered | 5.2 | The merge step confirms; the pointers close the build. |
+| R2 | covered | 5.2 | The merge step confirms; the pointers close the build. |
 | R3 | covered | 5.3 | `ship`, the hand's prompt and the `radicle` skill. |
 | R4 | covered | 5.4 | The fragment carries the closure. |
-| R5, R6 | covered | 5.5 | The help, the order's comment and the documents. |
+| R5 | covered | 5.5 | The help, the order's comment and the documents. |
+| R6 | covered | 5.5 | The help, the order's comment and the documents. |

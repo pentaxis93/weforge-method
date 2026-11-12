@@ -124,9 +124,10 @@ merge is removed only on a decision someone recorded.
     its ticks. `gc session close` closes the bead through its own store
     handle and does not wake the controller, which sees the close at its
     cache's next reconcile, every 30 to 120 seconds by the store's size,
-    with a patrol tick every 30 seconds: the catalog can be written into a
-    closed session's directory for about two and a half minutes after the
-    close, by the source's bound. The Mayor saw that on 12 November: a
+    with a patrol tick every 30 seconds: read in the source, the catalog
+    can be written into a closed session's directory until that reconcile
+    and the tick after it, an estimate of about two and a half minutes after
+    the close that the source does not bound and the drill measures. The Mayor saw that on 12 November: a
     hand's directory, removed after its session's close, came back holding
     that one file, and `hand` refused the next session for the slug. Seven
     hand directories on the machine hold that one file and nothing else.
@@ -159,14 +160,14 @@ merge is removed only on a decision someone recorded.
     running city's `.gc/site.toml` copied in, `gc rig list` there, which
     both `formulas-win` checks run first, opens every rig's store through
     the running city's store proxies. With each rig bound instead to an
-    empty directory of the copy's own, it opens none, and `gc formula
-    --rig` resolves the same formulas byte for byte, since a rig's formulas
-    come from the city's configuration and the pack cache. Each `gc rig
+    empty directory of the copy's own, it opens none: the compiled
+    `publish` of the rig the spike compared was the same JSON, the city's
+    path aside, and both `formulas-win` checks passed in a copy so bound. Each `gc rig
     list` in a copy also starts a Dolt server for the copy's own scope, with
     a watchdog that restarts it, and both outlive the command. `gc lint`
     takes the pack's directory as its argument. The Superpowers check runs
     longer than the doctor's default minute a check.
-  - `gc session wait --on-beads <ids> --sleep` records a wait on the
+  - `gc session wait --on-beads <ids> --note <text> --sleep` records a wait on the
     session and refuses without a controller. The controller drains the
     session and kills its process; when the beads close, it starts the
     session again as a new process that resumes its conversation, with the
@@ -316,9 +317,10 @@ what it found. Then:
    both the pane's process tree and its process group, so that it outlives
    the close; the caller's own copy ends there, saying so.
 2. It removes the worktree and what remains of its directory. Since Gas
-   City may write its catalog there for about two and a half minutes after
-   the close, it looks again until that time has passed and removes a
-   directory that has come back holding nothing but that litter.
+   City may write its catalog there after the close, for an estimated two
+   and a half minutes, it looks again for that long, and removes a directory
+   that has come back holding nothing but that litter, saying when it came
+   back.
 3. It deletes the local branch, while its tip is the commit it proved
    merged, and the branch's remote-tracking refs.
 4. It deletes the branch on the forge with `delete-ref`, under a lease on
@@ -393,7 +395,10 @@ list and serves every worktree of the clone, so a session's files never show
 as untracked there and never reach a patch.
 
 It never removes a worktree whose session is open, a worktree of an open
-task, or anything holding a commit that is not on the default branch. Those
+task, or anything holding a commit that is not on the default branch, but
+for the item worktrees of a build whose merge is confirmed, which `close
+build` removes whatever they hold, since a rebased delivery leaves their
+own commits off the default branch. Those
 it lists, with any untracked file in a rig's checkout that it cannot tie to
 a build. `--dry-run` lists what it would remove, close or move, and changes
 nothing.
@@ -544,7 +549,9 @@ before that task closes.
 
 The plan's spike ran steps 1 to 5 at weforge-method's head, step 1 on a
 scratch clone of the checkout and the rest in a scratch copy of the city,
-and none of them reached the running city's stores. The copy's `gc` reads
+and none of them reached the running city's stores, with every `gc` call
+under an environment that named no city, store or runtime but the copy's
+own. The copy's `gc` reads
 the machine's supervisor and lists the tmux server of the city's name,
 which is the running city's, and changes neither.
 
@@ -610,7 +617,7 @@ directory after the merge.
 **The pointer's wait.** Today the pointer's session polls for the helper's
 whole run, 25 minutes and 10k tokens in parking and recovery's drill, and
 through any park. Gas City's own form for it is `gc session wait --on-beads
-<helper root> --sleep`, which drains the waiting session, kills its process
+<helper root> --note <text> --sleep`, which drains the waiting session, kills its process
 and starts it again, resuming its conversation, when the beads close
 (Constraints). Whether a publisher's session resumed that way, its step
 still claimed, takes the step up again and finishes it is shown only by a
@@ -796,7 +803,7 @@ The change is complete when:
   pin's program rewrites the packs' versions and nothing else, so the
   override stands until that task removes it.
 - **The pointer's wait on a publisher's session.** Whether `gc session wait
-  --on-beads <helper root> --sleep` holds a publisher's session with its
+  --on-beads <helper root> --note <text> --sleep` holds a publisher's session with its
   pointer step claimed and wakes it to finish the step needs a controller,
   so it is tried in the running city, on a step of no build.
 
@@ -807,10 +814,11 @@ what this spec states as measured. Two points it could not settle:
 
 - the pointer's wait on `gc session wait --sleep`, which is the Mayor's run
   above, and which this change does not build;
-- when Gas City's last write into a closed session's directory comes. The
-  source bounds it at about two and a half minutes after the close, and
-  `close hand` looks again for that long; the drill's hand half reads the
-  time of the last write against the close.
+- when Gas City's last write into a closed session's directory comes. Read
+  in the source, it comes by the controller's next cache reconcile and the
+  tick after it, estimated at about two and a half minutes after the close;
+  `close hand` looks again for that long, and the drill's hand half reads
+  the time of the last write against the close.
 
 The builder also decides: the lines `close` and `pin` print and their exit
 codes within the forms above; the keys under which a merge is recorded on a

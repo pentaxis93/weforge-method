@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:08158bdd62a712438f1b1032ab2c79eef6e475980f0cf8563676a3b554d27f3b
+      hash: sha256:2764fed356d6502b3b6c31f22d0fbad28769a7b705c4d1922ea63b1f006d9494
       ids: [R1, R2, R3, R4, R5, R6, R7, R8]
   coverage:
     - id: R1
@@ -50,10 +50,10 @@ Eight tasks in one chain: `delete-ref` and `branches`, and the forge's help; the
 1. Task 1.1 (R1, R2): `src/forge.rs` (or the Radicle adapter behind the seam), `src/bin/forge.rs`, `tests/forge.rs`; commit `Add delete-ref and branches to the forge contract's Radicle adapter, and describe the forge as it is`.
 2. Task 1.2 (R2): `src/version.rs`, `src/lib.rs`, every `src/bin/*.rs` but the double, `flake.nix`, `tests/version.rs`, `tests/pack.rs`; commit `Make every program print the commit it was built from`.
 3. Task 1.3 (R3): `src/litter.rs`, `src/lib.rs`, `src/hand.rs`, `commands/hand/help.md`, `tests/hand_command.rs`, `tests/hand.rs`; commit `Take a directory holding only a session's files as absent in hand, and print the worktree's real path`.
-4. Task 1.4 (R4): `src/close.rs`, `src/bin/close.rs`, `src/merged.rs`, `src/lib.rs`, `Cargo.toml`, `commands/close/{run.sh,help.md}`, `tests/close_hand.rs`; commit `Add weforge-close hand, which removes what a hand's merged work left, run as gc weforge-method close`.
+4. Task 1.4 (R4): `src/close.rs`, `src/bin/close.rs`, `src/merged.rs`, `src/lib.rs`, `Cargo.toml`, `commands/close/{run.sh,help.md}`, `README.md` and `docs/delivery.md` (the program lists), `tests/close_hand.rs`; commit `Add weforge-close hand, which removes what a hand's merged work left, run as gc weforge-method close`.
 5. Task 1.5 (R5): `src/close.rs` or `src/close/build.rs`, `tests/close_build.rs`, `tests/fixtures/close/`; commit `Add weforge-close build, which removes what a merged build left and closes its convoy and part`.
 6. Task 1.6 (R6): `src/close.rs` or `src/close/sweep.rs`, `doctor/left-behind/{doctor.toml,run.sh,help.md}`, `commands/close/help.md`, `tests/close_sweep.rs`, `tests/doctor.rs`; commit `Add weforge-close sweep for what merged work already left, and the left-behind check that runs its dry run`.
-7. Task 1.7 (R7): `src/pin.rs`, `src/bin/pin.rs`, `src/lib.rs`, `Cargo.toml`, `orders/pin.toml`, `commands/pin/{run.sh,help.md}`, `doctor/pin-level/{doctor.toml,run.sh,help.md}`, `tests/pin.rs`, `tests/order.rs`, `tests/doctor.rs`; commit `Add weforge-pin and its order, which bring the city's pin level with the pack whenever its programs are installed, and the pin-level check`.
+7. Task 1.7 (R7): `src/pin.rs`, `src/bin/pin.rs`, `src/lib.rs`, `Cargo.toml`, `orders/pin.toml`, `commands/pin/{run.sh,help.md}`, `doctor/pin-level/{doctor.toml,run.sh,help.md}`, `README.md` and `docs/delivery.md` (the program lists), `tests/pin.rs`, `tests/order.rs`, `tests/doctor.rs`; commit `Add weforge-pin and its order, which bring the city's pin level with the pack whenever its programs are installed, and the pin-level check`.
 8. Task 1.8 (R8): two new records in `docs/adr/`, `docs/adr/0011-discarded-work-is-deleted-not-archived.md`, `docs/adr/0019-the-weforge-pack-is-the-method-in-the-city.md`; commit `Record that the step that confirms a merge removes what the work left, and that the pin follows the pack by an order`.
 
 | ID | Status |

@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:08158bdd62a712438f1b1032ab2c79eef6e475980f0cf8563676a3b554d27f3b
+      hash: sha256:2764fed356d6502b3b6c31f22d0fbad28769a7b705c4d1922ea63b1f006d9494
       ids: [R1, R2, R3, R4, R5, R6, R7, R8]
   coverage:
     - id: R1
@@ -53,7 +53,8 @@ The part's convoy holds its 8 tasks in plan order, made by the Mayor at the slin
 
 | ID | Status | Task | Work |
 | --- | --- | --- | --- |
-| R1, R2 | covered | 1.1 | `delete-ref` and `branches` on the Radicle adapter, and the forge's help. |
+| R1 | covered | 1.1 | `delete-ref` and `branches` on the Radicle adapter, and the forge's help. |
+| R2 | covered | 1.1 | `delete-ref` and `branches` on the Radicle adapter, and the forge's help. |
 | R2 | covered | 1.2 | Every program prints the commit it was built from. |
 | R3 | covered | 1.3 | The litter, and `hand` taking a directory of litter as absent. |
 | R4 | covered | 1.4 | `weforge-close hand`, its command and its help. |

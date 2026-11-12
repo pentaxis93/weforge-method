@@ -130,7 +130,8 @@ way the repository itself is set up to merge.
   repository, `pentaxis93/weforge-adapter-trial`, and its answers are stated
   where the design uses them. GitHub accepted the token's creation of that
   repository, which was made after the token, and every read and write the
-  token made on it. The trial's log and the answers it captured are kept at
+  token made on it but two it was meant to be refused: a change of the
+  repository's settings and a read of the Checks API. The trial's log and the answers it captured are kept at
   `/var/mnt/scratch/github-adapter/plan/`.
 - **Babbie has `gh` 2.102.0 and the factory's token.** The operator created
   the token and placed it as a secret on 2026-11-11; it is
@@ -398,11 +399,12 @@ that `gh` is found on the restored `PATH` (on Babbie,
   When it has workflows and none has yet run on this head, time alone
   decides: `pending` until a settling time of 120 seconds has passed since
   GitHub last recorded an update to the pull request, its `updated_at`, and
-  `none` after it. On the trial's repository a run appeared 3 to 5 seconds
-  after the update that started it, so the settling time is 24 times the
-  longest. A pull request whose checks have not started must never read as
-  one that has none, and a push to its branch moves `updated_at`, so the
-  clock never starts before the head arrived; a later comment moves it too
+  `none` after it. In the trial's five samples a run appeared 3 to 5 seconds
+  after the update that started it; the settling time is a margin chosen
+  over them, 24 times the longest, not a bound GitHub states. A pull request
+  whose checks have not started must never read as one that has none. A
+  push to its branch moved `updated_at` within a second, so the clock starts
+  with the head's arrival and not before it; a later comment moved it too
   and only lengthens the wait. The time is GitHub's and not the program's,
   which keeps nothing between calls, so every reading after it gives the same
   `none`, `merge`'s own among them. A repository whose workflows never run on

@@ -17,49 +17,6 @@ fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// POSIX-shell word splitting for the plain quoting the fragment uses.
-fn shlex(line: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let mut started = false;
-    let mut quote: Option<char> = None;
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
-            (Some('"'), '\\') => word.extend(chars.next()),
-            (Some(_), c) => word.push(c),
-            (None, '\'' | '"') => {
-                quote = Some(c);
-                started = true;
-            }
-            (None, '\\') => {
-                word.extend(chars.next());
-                started = true;
-            }
-            (None, c) if c.is_whitespace() => {
-                if started {
-                    words.push(std::mem::take(&mut word));
-                    started = false;
-                }
-            }
-            (None, c) => {
-                word.push(c);
-                started = true;
-            }
-        }
-    }
-    assert!(quote.is_none(), "unterminated quote in {line:?}");
-    if started {
-        words.push(word);
-    }
-    words
-}
-
-fn strs(words: &[&str]) -> Vec<String> {
-    words.iter().map(|w| w.to_string()).collect()
-}
-
 #[test]
 fn the_fragment_is_a_named_template() {
     let text = read_fragment();
@@ -75,8 +32,6 @@ fn the_fragment_names_the_mayors_duties() {
     let commands = text.replace("gc --city <city>", "gc");
     for duty in [
         "continuation formula",
-        "gc ready --json",
-        "gc bd --rig <rig>",
         "mail",
         "P1",
         "priority order",
@@ -85,7 +40,6 @@ fn the_fragment_names_the_mayors_duties() {
         "predecessor",
         "unslung",
         "running",
-        "orphan sweep",
         "start",
         "prime",
         "briefing",
@@ -114,19 +68,6 @@ fn the_fragment_names_the_mayors_duties() {
     ] {
         assert!(commands.contains(duty), "missing {duty:?}");
     }
-}
-
-#[test]
-fn the_fragment_names_gcs_two_claim_mechanisms() {
-    let text = squash(&read_fragment());
-    for claim in [
-        "A claim whose holder died is released by gc's orphan sweep",
-        "one whose lease expired by gc's lease recovery",
-        "nothing else in the city releases a claim",
-    ] {
-        assert!(text.contains(claim), "missing {claim:?}");
-    }
-    assert!(!text.contains("reclaim"), "the Mayor reclaims no claim");
 }
 
 #[test]
@@ -177,76 +118,6 @@ fn the_fragment_mails_no_one_but_a_session_that_must_act() {
     assert!(text.contains(
         "0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus.md"
     ));
-}
-
-#[test]
-fn convoy_commands_name_the_city_and_keep_delivery_enabled() {
-    let text = read_fragment().replace("\\\n", " ");
-    let commands: Vec<Vec<String>> = text
-        .lines()
-        .filter(|line| line.starts_with("gc "))
-        .map(shlex)
-        .collect();
-    assert!(
-        !commands.is_empty(),
-        "the Mayor needs runnable command examples"
-    );
-    for command in &commands {
-        assert_eq!(command[..3], strs(&["gc", "--city", "<city>"])[..]);
-    }
-    assert!(commands.contains(&strs(&[
-        "gc",
-        "--city",
-        "<city>",
-        "convoy",
-        "--rig",
-        "<rig>",
-        "create",
-        "--json",
-        "<slug>",
-        "<first-task>",
-    ])));
-    assert!(commands.contains(&strs(&[
-        "gc",
-        "--city",
-        "<city>",
-        "convoy",
-        "--rig",
-        "<rig>",
-        "add",
-        "<convoy>",
-        "<next-task>",
-    ])));
-    let slings: Vec<&Vec<String>> = commands.iter().filter(|c| c[3] == "sling").collect();
-    assert_eq!(slings.len(), 1);
-    let sling = slings[0];
-    assert_eq!(
-        sling[3..8],
-        strs(&[
-            "sling",
-            "<rig>/gc.run-operator",
-            "<convoy>",
-            "--on",
-            "<continuation>"
-        ])[..]
-    );
-    let flags: Vec<&String> = sling[8..].iter().step_by(2).collect();
-    assert_eq!(flags.len(), 7);
-    assert!(flags.iter().all(|flag| *flag == "--var"));
-    let mut values: Vec<&str> = sling[9..].iter().step_by(2).map(String::as_str).collect();
-    values.sort();
-    values.dedup();
-    let mut expected = vec![
-        "artifact_root=docs/superpowers/builds/<slug>/",
-        "requirements_path=docs/superpowers/builds/<slug>/requirements.md",
-        "plan_path=docs/superpowers/builds/<slug>/implementation-plan.md",
-        "decomposition_path=docs/superpowers/builds/<slug>/tasks.md",
-        "interaction_mode=autonomous",
-        "push=true",
-        "open_pr=true",
-    ];
-    expected.sort();
-    assert_eq!(values, expected);
 }
 
 #[test]
@@ -388,5 +259,196 @@ fn the_fragment_audits_a_new_route() {
         "a proof on other models is not a proof",
     ] {
         assert!(audit.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_fragment_leaves_upstream_mechanics_to_upstream() {
+    let text = squash(&read_fragment());
+    for retired in [
+        "convoy create",
+        "convoy add",
+        "bd --rig <rig> create",
+        "dep add",
+        "--var artifact_root",
+        "docs/superpowers/builds/",
+        "gc.build.requirements.v1",
+        "gc.build.plan.v1",
+        "gc.build.decomposition.v1",
+        "ready --json",
+        "list --label",
+        "Always pass `--city",
+        "orphan sweep",
+        "lease recovery",
+    ] {
+        assert!(!text.contains(retired), "retains {retired:?}");
+    }
+    let commands = text.replace("gc --city <city>", "gc");
+    assert!(!commands.contains("convoy --rig <rig> create"));
+    assert!(!commands.contains("convoy --rig <rig> add"));
+    assert!(!commands.contains("bd create"));
+}
+
+#[test]
+fn approved_plans_are_derived_before_the_citys_continuation_is_slung() {
+    let text = squash(&read_fragment()).to_lowercase();
+    for rule in [
+        "gc weforge-method derive <plan> --part <n>",
+        "each part of an approved plan",
+        "`gc.mayor`",
+        "variables `derive` printed",
+        "a hand",
+        "no sling",
+        "not a rig",
+        "CONTRIBUTING",
+        "planning moment",
+        "plans approved before this change",
+        "committed inputs",
+        "`push=true`",
+        "`open_pr=true`",
+        "required",
+        "Disabled flags prevent delivery",
+    ] {
+        assert!(text.contains(&rule.to_lowercase()), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_fragment_keeps_relationships_and_observations_in_their_scope() {
+    let text = squash(&read_fragment());
+    for rule in [
+        "slug",
+        "parts",
+        "No parent or blocking edge",
+        "across scopes",
+        "Order between parts is yours",
+        "rig work in that rig",
+        "city coordination",
+        "repositories outside the rigs in the city scope",
+        "Name what you filed in your next briefing before slinging it",
+        "Public text, including mail, names each change by its slug",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_fragment_names_who_closes_each_phase() {
+    let text = squash(&read_fragment()).to_lowercase();
+    for rule in [
+        "epic and phase beads",
+        "when it opens a change",
+        "nothing of a change is slung while its plan bead is open",
+        "brainstorm",
+        "approved spec",
+        "brainstorm's session",
+        "rewrites the epic's brief from the spec",
+        "approved plan merged",
+        "every part's beads made",
+        "mayor",
+        "plan's review passes",
+        "build",
+        "every part that carries the slug is closed in every scope",
+        "deploy",
+        "parts' deploy tasks are closed",
+        "weforge-commons",
+        "contributing",
+        "part 8",
+        "`main`",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_fragment_hands_off_at_a_seam_and_records_the_context_trial() {
+    let text = squash(&read_fragment()).to_lowercase();
+    for rule in [
+        "seam",
+        "nothing is in the mayor's own hands for any change",
+        "a build running in the city",
+        "first line",
+        "handoff is due",
+        "next seam",
+        "second",
+        "overdue",
+        "nothing of its own is half-done",
+        "nothing forces",
+        "never in the middle of an exchange with the operator",
+        "whatever is not yet a record becomes one",
+        "stores hold the position, the claims, the proposals and the decisions",
+        "gc handoff",
+        "only what is in motion and where its record is",
+        "memory",
+        "the why",
+        "read the stores, read the note, give the briefing",
+        "first week",
+        "context at each handoff and after each fresh briefing",
+        "comment on the arc's epic",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_fragment_records_before_briefing_or_acting() {
+    let text = squash(&read_fragment()).to_lowercase();
+    for rule in [
+        "record first",
+        "briefing is the store read out",
+        "nothing enters it that is not a record first",
+        "what the operator tells the mayor",
+        "on the bead it concerns",
+        "in the operator's words",
+        "before it is acted on",
+        "proposal's bead before the mayor closes it",
+        "mayor's own calls",
+        "comment on the change's epic when made",
+        "with its reason",
+        "private rig's record is written in that rig's scope",
+        "city's scope says of it the slug, the rig and the state",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_fragment_states_the_mayors_posture_and_upstream_boundary() {
+    let text = squash(&read_fragment()).to_lowercase();
+    for rule in [
+        "what the plans did not foresee",
+        "decide, act on and record with its reason",
+        "no step waits for the operator's word",
+        "a session someone is attached to is not a present operator",
+        "no formal approvals but the checkpoints",
+        "upstream is prepared, never filed",
+        "operator files",
+        "by hand, one at a time",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_fragment_names_no_person_device_or_pane() {
+    let text = read_fragment().to_lowercase();
+    assert!(text.contains("the operator"));
+    for name in ["pentaxis93", "babbie", "tmux", "pane", "claude", "codex"] {
+        assert!(!text.contains(name), "names {name:?}");
+    }
+    let private_path = Regex::new(r"/(?:var/home|home|users)/").unwrap();
+    assert!(!private_path.is_match(&text));
+}
+
+#[test]
+fn the_fragment_keeps_ping_files_with_the_channel() {
+    let text = squash(&read_fragment());
+    for rule in [
+        "/run/secrets/pings/",
+        "channel's alone",
+        "never read, print or pass them anywhere",
+        "the tool reads the one it needs",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
     }
 }

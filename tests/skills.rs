@@ -63,6 +63,26 @@ fn radicles_merge_comment_names_the_slug() {
     assert!(text.contains(required), "radicle must say: {required}");
 }
 
+#[test]
+fn radicle_syncs_after_a_merge_pushed_without_sync() {
+    let text = squashed(&skill("radicle"));
+    assert!(
+        text.contains("After a merge pushed with `-o no-sync`, run `rad sync`."),
+        "radicle must replicate a merge pushed without sync"
+    );
+}
+
+#[test]
+fn radicle_pushes_a_branch_by_its_full_refspec() {
+    let text = squashed(&skill("radicle"));
+    assert!(
+        text.contains(
+            "Push a branch by its full refspec, never a branch that tracks the default branch."
+        ),
+        "radicle must prevent a branch's tracking configuration from selecting the push target"
+    );
+}
+
 fn markdown_files(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();

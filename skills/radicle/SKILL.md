@@ -14,6 +14,7 @@ explains the push refs.
 `-o no-sync` pushes without waiting for network replication. A refused push is a
 blocker to report. Patch updates that rewrite history use an explicit lease; the
 target branch is only ever fast-forwarded.
+Push a branch by its full refspec, never a branch that tracks the default branch.
 
 ## Inspect the repository
 
@@ -62,6 +63,8 @@ wherever that head is checked out, such as the patch's worktree:
 ```sh
 git push -o no-sync rad "$HEAD:refs/heads/$TARGET"
 ```
+
+After a merge pushed with `-o no-sync`, run `rad sync`.
 
 If the target has moved, rebase the patch onto it and publish a new revision
 first. Once the target contains the patch head, Radicle records the patch as

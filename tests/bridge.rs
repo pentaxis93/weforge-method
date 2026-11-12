@@ -405,6 +405,170 @@ fn a_real_hub_missing_its_dolt_object_during_seed_names_the_hub_and_ref() {
 }
 
 #[test]
+fn a_real_hub_missing_main_during_setup_names_the_hub_and_ref() {
+    let b = Bridge::new();
+    // Git is real; bd and gc use canned answers without a live store or forge.
+    fs::remove_file(b.harness.bin.join("git")).unwrap();
+    let git = |root: &Path, args: &[&str]| {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .env_clear()
+            .envs(&b.env)
+            .output()
+            .expect("real git");
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    fs::create_dir_all(&b.hubs).unwrap();
+    let hub = b.hubs.join("rig1.git");
+    let hub_text = hub.display().to_string();
+    git(&b.base, &["init", "-q", "--bare", "-b", "main", &hub_text]);
+    let missing = "1234567890123456789012345678901234567890\n";
+    fs::write(hub.join("refs/heads/main"), missing).unwrap();
+    // Keep the Dolt ref healthy so diagnosis must identify the broken main.
+    let object = git(&b.base, &["-C", &hub_text, "hash-object", "-w", "--stdin"]);
+    fs::create_dir_all(hub.join("refs/dolt")).unwrap();
+    fs::write(hub.join("refs/dolt/data"), object).unwrap();
+
+    // A healthy scope after rig1 must finish despite rig1's failed setup.
+    git(&b.rig2, &["init", "-q", "-b", "main"]);
+    git(
+        &b.rig2,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.test",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "seed",
+        ],
+    );
+    let healthy_hub = b.hubs.join("rig2.git").display().to_string();
+    git(
+        &b.base,
+        &[
+            "clone",
+            "-q",
+            "--bare",
+            b.rig2.to_str().unwrap(),
+            &healthy_hub,
+        ],
+    );
+    git(
+        &b.base,
+        &[
+            "-C",
+            &healthy_hub,
+            "update-ref",
+            "refs/dolt/data",
+            "refs/heads/main",
+        ],
+    );
+    let remote = b.own_hub(&b.rig2);
+    let city = b.city.display().to_string();
+    let mut answers = serde_json::Map::new();
+    for (tool, args, replies) in [
+        (
+            "gc",
+            vec!["--city", &city, "rig", "list", "--json"],
+            vec![json!({"stdout":json!({"rigs":[
+                {"name":"rig1","path":b.rig1,"hq":false},
+                {"name":"rig2","path":b.rig2,"hq":false},
+            ]}).to_string()})],
+        ),
+        ("bd", COMMIT.to_vec(), vec![json!({}); 2]),
+        (
+            "bd",
+            vec!["config", "get", "sync.remote"],
+            vec![
+                json!({"stdout":""}),
+                json!({"stdout":""}),
+                json!({"stdout":remote}),
+                json!({"stdout":remote}),
+            ],
+        ),
+        (
+            "bd",
+            vec![
+                "sql",
+                "--json",
+                "SELECT url FROM dolt_remotes WHERE name = 'origin'",
+            ],
+            vec![
+                json!({"stdout":"[]"}),
+                json!({"stdout":"[]"}),
+                json!({"stdout":json!([{"url":remote}]).to_string()}),
+                json!({"stdout":json!([{"url":remote}]).to_string()}),
+            ],
+        ),
+        ("bd", vec!["sql", PUSH], vec![json!({})]),
+    ] {
+        answers.insert(
+            serde_json::to_string(&(tool, args)).unwrap(),
+            json!(replies),
+        );
+    }
+    let fixture = b.base.join("answers.json");
+    write_json(&fixture, Value::Object(answers));
+    let ran = b.run_bridge(
+        &[],
+        json!({}),
+        &[("STUB_FIXTURE", fixture.to_str().unwrap())],
+    );
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    let failures = b.declared_scopes();
+    let (_, reason) = failures.iter().find(|(name, _)| name == "rig1").unwrap();
+    assert_eq!(
+        reason,
+        &format!("bridge: hub {hub_text}: ref refs/heads/main does not resolve to an object")
+    );
+    let error = b.error_of(&b.rig1).expect("retained setup failure");
+    assert_eq!(error["text"], *reason);
+    assert_eq!(
+        fs::read_to_string(hub.join("refs/heads/main")).unwrap(),
+        missing,
+        "no repair"
+    );
+    assert!(
+        !failures.iter().any(|(name, _)| name == "rig2"),
+        "{}",
+        ran.report()
+    );
+    assert_eq!(
+        git(&b.rig2, &["rev-parse", "refs/dolt/data"]),
+        git(
+            &b.base,
+            &["-C", &healthy_hub, "rev-parse", "refs/heads/main"]
+        ),
+        "healthy scope fetched its hub after the failed setup"
+    );
+    assert!(b.error_of(&b.rig2).is_none());
+}
+
+#[test]
+fn an_unrelated_main_probe_failure_keeps_its_command_error() {
+    let b = Bridge::new();
+    b.set_remote(&b.rig1, "", None);
+    let hub = b.hubs.join("rig1.git").display().to_string();
+    let probe = format!("-C {hub} show-ref --verify --quiet refs/heads/main");
+    let ran = b.run_bridge(&[], json!({"rig1": {probe: 128}}), &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    let failures = b.declared_scopes();
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].0, "rig1");
+    assert_eq!(failures[0].1, "git exited 128: injected failure");
+    assert!(b.has("bd", &b.rig2, &["sql", PUSH]));
+}
+
+#[test]
 fn a_syncs_output_survives_the_bridge_being_killed() {
     let b = Bridge::new();
     let city = b.city.display().to_string();

@@ -413,7 +413,7 @@ fn check_hub_refs(env: &Env, root: &Path, hub: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A corrupt ref can stop push, fetch or gc before the scheduled ref check.
+/// A corrupt ref can stop setup, push, fetch or gc before the scheduled ref check.
 fn hub_failure(env: &Env, root: &Path, hub: &Path, error: BridgeError) -> BridgeError {
     match check_hub_refs(env, root, hub) {
         Err(error @ BridgeError::MissingObject { .. }) => error,
@@ -523,7 +523,8 @@ fn ensure_hub_with(env: &Env, name: &str, root: &Path, hubs: &Path) -> Result<()
         "--quiet",
         "refs/heads/main",
     ]);
-    let seeded = exec(env, root, &command, &[1], Streams::Inherit)?;
+    let seeded = exec(env, root, &command, &[1], Streams::Inherit)
+        .map_err(|error| hub_failure(env, root, &hub, error.into()))?;
     if seeded.status == 1 {
         let directory = TempDir::new(env)?;
         let seed = directory.0.as_path();

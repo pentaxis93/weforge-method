@@ -1,9 +1,9 @@
 # City capacity: the Mayor runs the city to its subscriptions' burn, and a card shows it
 
-Date: 2026-11-12. Status: the brainstorm's draft, with the outside review's
-round taken, awaiting the operator's approval. Home: weforge-method, the WeForge pack. Slug:
-`city-capacity`. A change of the cockpit milestone, beside the city upgrade's
-arc and not one of its changes.
+Date: 2026-11-12. Status: approved by the operator on 2026-11-12, after an
+outside review and one round of changes. Home: weforge-method, the WeForge
+pack. Slug: `city-capacity`. A change of the cockpit milestone, beside the
+city upgrade's arc and not one of its changes.
 
 ## Intent
 

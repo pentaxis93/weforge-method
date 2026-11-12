@@ -1294,6 +1294,30 @@ order within each part.
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
+| Part 1 | weforge-method | wm-mgcdx |
+| Task 1.1 | weforge-method | wm-mgcdx.1 |
+| Task 1.2 | weforge-method | wm-mgcdx.2 |
+| Task 1.3 | weforge-method | wm-mgcdx.3 |
+| Task 1.4 | weforge-method | wm-mgcdx.4 |
+| Task 1.5 | weforge-method | wm-mgcdx.5 |
+| Task 1.6 | weforge-method | wm-mgcdx.6 |
+| Task 1.7 | weforge-method | wm-mgcdx.7 |
+| Task 1.8 | weforge-method | wm-mgcdx.8 |
+| Part 5 | weforge-method | wm-vhpdn |
+| Task 5.1 | weforge-method | wm-vhpdn.1 |
+| Task 5.2 | weforge-method | wm-vhpdn.2 |
+| Task 5.3 | weforge-method | wm-vhpdn.3 |
+| Part 6 | weforge-commons | wc-8t5o |
+| Task 6.1 | weforge-commons | wc-8t5o.1 |
+| Task 6.2 | weforge-commons | wc-8t5o.2 |
+| Part 3 | weforge-infra | wi-2pjc |
+| Task 3.1 | weforge-infra | wi-2pjc.1 |
+| Task 3.2 | weforge-infra | wi-2pjc.2 |
+| Part 2 | the city | wf-xlnu.5 |
+| Task 2.1 | the city | wf-xlnu.5.1 |
+| Part 4 | the city | wf-xlnu.6 |
+| Task 4.1 | the city | wf-xlnu.6.1 |
+| Task 4.2 | the city | wf-xlnu.6.2 |
 
 ## What each part waits on
 

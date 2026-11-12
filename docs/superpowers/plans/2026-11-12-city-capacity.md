@@ -1,7 +1,7 @@
 # City capacity: implementation plan
 
 Date: 2026-11-12. Status: planned by the Mayor's session on 2026-11-12,
-awaiting the Mayor's approval. Slug: `city-capacity`. Home: weforge-method,
+approved by the Mayor on 2026-11-12. Slug: `city-capacity`. Home: weforge-method,
 the WeForge pack. A change of the cockpit milestone, planned from the
 approved spec `docs/superpowers/specs/2026-11-12-city-capacity-design.md` in
 this repository, as revised on 2026-11-12 from this plan's spike.

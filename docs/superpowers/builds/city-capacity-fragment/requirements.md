@@ -40,13 +40,13 @@ As a hand charged on a phase bead, I set it in progress as I start.
 
 - R1: The fragment's Capacity section states the spec's rule whole: no count of slots, the target, the three levers, reading the card, the order of the Mayor's provider's points, the brainstorm's gate, who initiates, premium models, and the readings file in record first, naming no provider, model or figure.
 - R2: The briefing opens with the card, headed and given its Room line by the Mayor, and is given again when a line's stage, a meter's word or a route has changed; record first reads the lines in flight in priority order, and the position header names the lines in flight in place of the slot.
-- R3: Standing proofs replace the section on a new route: the four acts, a proof belonging to a pair, the test of a proven pair, the proving run opened and ended by the route tool, and the standing set.
+- R3: Standing proofs replace the section on a new route: the three acts that make a route new and the move between proven models that does not, a proof belonging to a pair, the test of a proven pair, the proving run opened and ended by the route tool, and the standing set.
 - R4: The Mayor makes a change's epic and phase beads when it writes the handover brief, and the fragment says who sets each phase bead in progress and that a plan labels its deploy tasks `deploy`.
 - R5: The hand's prompt has a hand set the phase bead of its charge in progress as it starts.
 
 ## Example Mapping
 
-Given the fragment, then it holds `no count of slots`, `Lift`, `Hold`, `Swap` and `the brainstorm's gate`, and no `slot`, no provider's name and no `95`. Given the section on routes, then it says a proof belongs to a pair and names `route prove` and `route proved`. Given the hand's prompt, then it says a hand sets its phase bead in progress.
+Given the fragment, then it holds `no count of slots`, `Lift`, `Hold`, `Swap` and `the brainstorm's gate`, and no `focus slot`, no `the change in the slot`, no provider's name and no `95`. Given the section on routes, then it says a proof belongs to a pair and names `route prove` and `route proved`. Given the hand's prompt, then it says a hand sets its phase bead in progress.
 
 ## Acceptance Criteria
 

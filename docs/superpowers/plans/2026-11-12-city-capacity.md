@@ -105,6 +105,9 @@ Every dispatched task's brief includes these.
   (`src/lib.rs`, `Cargo.toml`, `README.md`, `docs/delivery.md`,
   `tests/pack.rs`, the fragment) names its change by content, and the task
   applies it to the text it finds.
+- The spec is on weforge-method's `main` at its path. A brief that names a
+  passage of it, as "the spec's "The card"", means that passage, read there
+  whole; the brief and the Decisions win where they are more exact.
 - Historical records under `docs/evidence/` and `docs/superpowers/` keep
   their words; only the documents a task names are rewritten.
 - A part's blockers form one chain: each task is blocked by the one before
@@ -127,10 +130,11 @@ line's test is added to the task that owns it.
 3. **Claude's reset moves by a second.** Readings of one window whose
    `resets_at` differ by up to a second are one window to the projection, and
    a reset that moved by a week is a new window (Task 1.3).
-4. **A meter that failed after good readings.** The card shows the last good
-   reading with `as of` and its time and the failure's kind, with no
-   projection, spare or word; a meter never read shows as missing (Tasks 1.3,
-   1.6).
+4. **A meter that failed after good readings.** Within two hours of its last
+   good reading the row is worked from it and names the failure's kind;
+   past two hours it shows that reading with `as of` and its time and the
+   kind, with no projection, spare or word; a meter never read shows as
+   missing (Tasks 1.3, 1.6).
 5. **A line nobody looks idle on.** A change with a step in `blocked`, or a
    build running in a rig with no task in progress, is never `idle` (Task
    1.4).
@@ -386,17 +390,45 @@ brief can carry them.
   `on pace` from `behind` to `ahead`, `behind` below `behind`, `early` with
   no projection while `gone < 0.1`. A shorter window shows `over` above 100
   and no other word. The gated meter shows no projection and no word but
-  `gated`, its spare `target - percent`. A meter whose newest successful
-  run is older than `stale_hours` shows `as of <Ddd HH:MMZ>` and nothing
+  `gated`, its spare `target - percent`. A meter whose newest good reading
+  is older than `stale_hours` shows `as of <Ddd HH:MMZ>` and nothing
   computed; a provider whose newest run failed adds `· <kind> since <Ddd
-  HH:MMZ>` (the first of the failures that followed its last good reading);
-  a meter never read is `missing: <kind>`; a provider whose reader is
-  `none` is `no gauge`.
+  HH:MMZ>` (the first of the failures that followed its last good reading)
+  to each of its rows, computed or not. A reading with no `resets_at` (a
+  Codex window whose reset passed) shows its `0%` and `resets unknown`,
+  with nothing computed. The rows are every meter the readings name, and
+  for each provider of the table with none, one row under the provider's
+  own name: `missing: <kind>` when it has only failures, `missing: never
+  read` when it has nothing, and `no gauge` when its reader is `none`.
 - **Lines, stages and parts** are the spec's rules, read from `gc --city
   <city> bd list --all --json -n 0` in the city's scope and, once per rig of
   `gc --city <city> rig list --json`, `gc --city <city> bd --rig <rig> list
-  --all --json -n 0`. A line's slug is the epic's one label with no `:`.
-  Lines in a stage run by priority, then by creation. A part is being built
+  --all --json -n 0`. A line is an epic of the city's scope whose status is
+  `open`, `in_progress` or `blocked`, whose priority is below 4, and which
+  has a child labelled `phase:brainstorm`, `phase:plan`, `phase:build` or
+  `phase:deploy`. Its slug is the epic's one label with no `:`. Its stage
+  is read from the first of its phase beads, in that order, that is not
+  closed:
+
+  | First phase bead not closed | Its status | Stage, note |
+  | --- | --- | --- |
+  | brainstorm | open | briefed |
+  | brainstorm | in progress | brainstorm |
+  | plan | open | queued, `waits for its plan` |
+  | plan | in progress | plan |
+  | build | open | queued, `planned, waits to build` |
+  | build | in progress | build |
+  | deploy | open | deploy, `waits` |
+  | deploy | in progress | deploy |
+
+  A line with every phase bead closed is in deploy with nothing left and
+  shows `waits` (its epic is the Mayor's to close). Queues count `briefed`
+  for the operator and `queued` for the city. A part is, in a rig's scope,
+  an epic labelled with the slug and a `member:` label; in the city's scope,
+  a child of the line's epic with no `phase:` label that has children of
+  its own or a `member:` label. A part's tasks are its children; a task of
+  the change is any bead labelled with the slug. Lines in a stage run by
+  priority, then by creation. A part is being built
   when it is open and one of its tasks is no longer `open`. The bar has a
   cell per part, `▮` closed and `▯` not, ten cells beyond ten parts with
   `round(closed × 10 / parts)` filled; a change of one part, and the tasks
@@ -452,9 +484,15 @@ brief can carry them.
 - **Proven.** A pair is `<group>=<model>` at the group's effort on the
   model's provider. It is proven when a bead labelled `route-proof` in the
   city's scope, closed, with `weforge.capacity.proof.result=proved` and the
-  pair in `weforge.capacity.proof.pairs`, was created after the newest bead
-  labelled `route-audit` (any status). Read with `gc --city <city> bd list
-  --label route-proof --all --json -n 0` and the same for `route-audit`.
+  pair in `weforge.capacity.proof.pairs` and a `weforge.capacity.proof.merge`
+  or, for the janitor's city proof alone, a `weforge.capacity.proof.run`,
+  was created after the newest bead labelled `route-audit` (any status).
+  Read with `gc --city <city> bd list --label route-proof --all --json -n
+  0` and the same for `route-audit`.
+- **One route change at a time.** Every form of `route` that writes takes an
+  exclusive `flock` on `<dir>/routes.lock` before it reads the state and
+  holds it until its reload has returned, so that two swaps never write
+  over each other; a form that cannot take it in 30 seconds is refused.
 - **The `route-proof` task:** city scope, type task, P1, labels
   `route-proof`, title `weforge: route proof of <pairs> in <rig>`,
   metadata `weforge.capacity.proof.rig`, `weforge.capacity.proof.pairs`
@@ -463,7 +501,9 @@ brief can carry them.
   (`weforge-method:<12 hex> gascity-packs:<12 hex>`, the `version`s of
   `[imports.weforge-method]` and `[imports.gc]` in the city's `pack.toml`),
   and on its close `weforge.capacity.proof.result` (`proved` or `failed`)
-  and `weforge.capacity.proof.merge`. Its description names the rig, the
+  and `weforge.capacity.proof.merge` (40 hex), or for the janitor's city
+  proof `weforge.capacity.proof.run` (the order run it names, in the
+  Mayor's words, with no figure). Its description names the rig, the
   formula, the pairs and the pins, that nothing else is slung in the rig
   while it is open, and, for a Codex pair while the override stands, that a
   resumed session runs Sol at high. Close reasons: `Proved by the merge
@@ -485,14 +525,19 @@ brief can carry them.
   `set: <group|role> <model>@<effort> for <the city|rig>`, `opened:
   route-proof <task>`, `sling: <formula> in <rig>, alone, until the proof
   ends`, `closed: route-proof <task> <proved|failed>`, `removed: proof
-  entries in <rig>`, `reloaded: soft`, `recorded: capacity <bead>`,
+  entries in <rig>`, `reloaded: soft`, `warning: the reload could not
+  keep <sessions>; they may drain` when Gas City's standard error says
+  `soft reload: failed to accept config drift` (the session names after
+  it), `recorded: capacity <bead>`,
   `refused: <why>`, then the routes as `show` prints them. These lines name
   store IDs and are the Mayor's, never public text.
 - **`models`' lines:** `newer: <provider> <family> <newest id> than
   <table's id>`, `unknown: <agent> runs <model>, which the table does not
   hold` (every agent's and provider's `option_defaults.model` in `gc --city
   <city> config show`), `stale: <provider>'s model list was fetched <date>`,
-  `unreadable: <provider> <kind>`; `level` when none. Exit 0 level, 1 a
+  `unreadable: <provider> <kind>`; `level` when none. Its first line is
+  always the count of each, `<n> newer, <n> unknown, <n> stale, <n>
+  unreadable`, the lines above after it. Exit 0 level, 1 a
   warning, 2 nothing could be read. A family is `claude-<family>-...` and
   `gpt-<version>-<family>`; the newest Claude model of a family has the
   latest `created_at`, the newest Codex one the highest version among
@@ -595,8 +640,9 @@ Tests in `tests/capacity_table.rs`: `the_weforge_table_loads_with_its_groups_and
 `group_of_role("dog")` is `janitor`); `a_default_outside_its_range_is_refused`;
 `an_unknown_reader_is_refused`; `a_relative_dir_is_the_city_s`;
 `readings_append_and_load_in_order`; `readings_older_than_eight_weeks_are_dropped`;
-`an_unparsable_line_is_skipped`; `the_city_comes_from_the_flag_else_gc_city_else_refused`;
-`each_entry_says_not_yet` (exit 2).
+`an_unparsable_line_is_skipped`; `the_city_comes_from_the_flag_else_gc_city_else_refused`.
+The `not yet` stubs carry no test of their own: each later task's tests
+replace them.
 
 Verify: `cargo test --test capacity_table --test pack`.
 
@@ -647,6 +693,12 @@ argument; Review Focus 2); `codex_s_newest_rate_limits_are_read`
 (`primary` and `secondary`, from the newest of three files);
 `a_passed_codex_reset_is_an_empty_window`; `no_codex_gauge_is_no_gauge`;
 `the_meter_prints_no_figure`; `a_failed_reader_does_not_stop_the_other`;
+`what_curl_echoes_reaches_no_text` (the double's `curl` writes the token
+and a figure to its standard output and its standard error, then exits 22,
+and again exits 28 after a delay past a bound the test sets short: neither
+reaches the meter's output, an error or the readings file, since the
+reader never puts `curl`'s output or `CommandError`'s `output` into text;
+Review Focus 2);
 and in `tests/order.rs`'s manner,
 `the_capacity_meter_order_runs_hourly_city_scoped`.
 
@@ -718,13 +770,17 @@ say, and the wake implements the trait; nothing else of the wake changes.
 `src/capacity/pipeline.rs`: `pub struct Stores { city: Vec<Value>, rigs:
 Vec<(String, Vec<Value>)> }`, `pub fn read(city: &Path, env: &Env) ->
 (Stores, Vec<String>)` (the scopes it could not read), and the pure `pub fn
-pipeline(stores: &Stores, resolve: &dyn Fn(&Value) -> Option<String>) ->
+pipeline(stores: &Stores, resolve: &dyn Fn(&Value) -> Result<Option<String>, String>) ->
 Pipeline` with `Pipeline { lines: Vec<Line>, queues: (usize, usize), limits:
 Limits }`, `Line { slug, priority, stage: Stage, note: Option<&'static
 str>, parts: (usize, usize), tasks: Option<(usize, usize)>, deploy:
 Option<(usize, usize)>, reason: Option<Reason> }`, `Stage` the seven
 stages less shaping, `Reason { Parked, Held(String), Idle }`; `resolve`
-gives a blocked step's or a build root's slug through `workflow`.
+gives a blocked step's or a build root's slug through `workflow`, as
+`workflow::slug` does; an `Err` puts `<rig>: a build's change could not be
+read` in `Pipeline`'s `unreadable: Vec<String>`, which the card prints, and
+the step or build counts for no line. The stage table, the line and the
+part are as the Decisions give them.
 
 Tests in `tests/capacity_pipeline.rs`, from fixtures shaped as `bd list
 --json` prints them: `the_first_phase_bead_not_closed_is_the_stage` (each
@@ -782,8 +838,9 @@ proved it).
 - `route proved <task> --merge <commit>` and `route failed <task> --reason
   <text>`: set the result metadata (and the merge), close the task with its
   reason, remove the proof's entries, reload. `proved` for the janitor's
-  city proof takes `--run <text>` naming the order's run in place of a
-  merge.
+  city proof takes `--run <text>` in place of `--merge`, recorded as
+  `weforge.capacity.proof.run`; `--run` on a proof of another group is
+  refused.
 
 `commands/route/run.sh` is `#!/bin/sh` and `exec weforge-capacity route
 "$@"`; `commands/route/help.md` in `commands/hand/help.md`'s form: the five
@@ -804,7 +861,11 @@ the sixteen roles has an entry; Review Focus 1); `the_rendering_holds_every_role
 `prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries`;
 `prove_refuses_while_the_rig_has_a_proof_open`; `proved_closes_removes_and_reloads`;
 `failed_closes_with_its_reason`; `a_closed_proof_s_entries_are_warned_of`
-(Review Focus 6); `a_failed_reload_leaves_the_file_written_and_exits_1`.
+(Review Focus 6); `a_failed_reload_leaves_the_file_written_and_exits_1`;
+`an_empty_or_short_routes_file_is_rewritten_whole` (Review Focus 1);
+`two_sets_at_once_are_serialized` (two processes started together: both
+swaps are in the state and the file, one after the other);
+`the_janitor_s_proof_ends_on_a_run`.
 
 Verify: `cargo test --test capacity_route`.
 
@@ -833,9 +894,11 @@ json(card: &Card) -> Value`, where `pub fn build(table, readings, state,
 proofs, audits, pipeline, now) -> Card`. The Pipeline block lists every
 stage in order with its zero; the Burn block's header is `Burn      used /
 window gone → at reset · to spare`; the Routes line names each group's
-model by its class name and, in brackets, the standing alternate on the
-other provider and whether it is proven, and is left out where the table
-has one provider; a warning of Task 1.5 follows it as `Routes    warning:
+city-wide model by its class name and, in brackets, the standing
+alternate on the other provider and whether it is proven, followed by `,
+<n> set apart` when a role or a rig entry of the group runs another model
+(`route show` names them), and is left out where the table has one
+provider; a warning of Task 1.5 follows it as `Routes    warning:
 ...`. `commands/capacity/run.sh` is `exec weforge-capacity card "$@"`;
 `commands/capacity/help.md` in `commands/hand/help.md`'s form: what each
 block shows and where it is read from, that the Room line and the heading
@@ -980,9 +1043,33 @@ Mayor's form for a hand's branch.
 The deploy restarts Babbie, so it is the Mayor's proposal with a deadline
 first, by the escalation's form. Then from Oreb or Mani, detached, `bin/deploy
 --skip-checks .#metal-1`, as `docs/operations.md` describes. Verify on
-Babbie: `command -v weforge-capacity` prints its path, and `weforge-capacity
-meter --city <a scratch directory holding a copy of the city's table with
-its dir in that directory>` records a line per meter. This task carries the
+Babbie: `command -v weforge-capacity` prints its path, and in a new
+directory `/var/mnt/scratch/city-capacity/deploy-check/` holding this
+`capacity.toml` alone,
+
+```toml
+dir = "/var/mnt/scratch/city-capacity/deploy-check/readings"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+builds = 2
+mayor_provider = "claude"
+gated = "claude:Fable"
+brainstorm_cost = 2
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+codex = { id = "gpt-6.1-sol", name = "Sol" }
+```
+
+`weforge-capacity meter --city /var/mnt/scratch/city-capacity/deploy-check`
+prints a `recorded:` or `failed:` line per meter and `readings/readings.jsonl`
+holds them; read the file's lines for their meters alone, and print no
+figure into a bead or mail. This task carries the
 label `deploy`; the change's deploy phase closes with it.
 
 ### One delivery with clean close's
@@ -1016,7 +1103,8 @@ The routes file must exist before `city.toml` names it, so the work is two
 patches, each merged by the Mayor's form for a hand's branch and pulled into
 `~/cities/weforge` before the next step. In a city worktree on the branch:
 
-1. Write `capacity.toml` as the Decisions' example, and the `AGENTS.md`
+1. Write `capacity.toml` as the plan's Decisions, "The city's table", give
+   it (this task's bead carries the Decisions after its brief), and the `AGENTS.md`
    lines of step 4; `gc lint .`; commit, push with `git push -o no-sync rad
    refs/heads/city-capacity:refs/heads/city-capacity`, and mail the Mayor,
    who merges and pulls.
@@ -1119,8 +1207,11 @@ point's phrase: `no count of slots`, `the target`, `Lift`, `Hold`, `Swap`,
 brainstorm`, `No convoy role runs on` a premium model, `its word and never
 its figures`); `the_fragment_names_no_provider_model_or_figure` (no
 `Claude`, `Codex`, `Fable`, `Sonnet`, `Opus`, `Sol`, `95`);
-`the_briefing_opens_with_the_card`; `nothing_assumes_a_slot` (no `slot`,
-no `at P1 in priority order`).
+`the_briefing_opens_with_the_card`; `nothing_assumes_a_slot` (no `the
+change in the slot`, no `focus slot`, no `at P1 in priority order`; the
+one `slot` left is in `no count of slots`). The existing
+`the_fragment_names_the_mayors_duties` asserts `P1` among its duties;
+that entry becomes `lines`, since this task removes the fragment's `P1`.
 
 Verify: `cargo test --test fragment`.
 
@@ -1162,7 +1253,10 @@ when its first task starts; a plan gives its deploy tasks the label
 Tests in `tests/fragment.rs`: `standing_proofs_replace_the_new_route` (the
 phrases `a proof belongs to a pair`, `route prove`, `route proved`, `the
 standing set`, and no `A proof on other models is not a proof`); the
-existing route audit assertions asserting the four acts instead of three;
+existing route audit assertions (`all three are yours` among them, or
+what clean close made of it) asserting the three acts of Standing proofs,
+`a formula the city has never run`, `a pin move` and `a change to the
+table`, and `between two proven models is not`;
 `a_change_opens_at_its_brief_with_its_phase_beads`; `who_sets_each_phase_bead_in_progress`.
 
 Verify: `cargo test --test fragment`.
@@ -1340,6 +1434,7 @@ order within each part.
 | Part 5 merged with no hand on Sol and part 6 on Sonnet and Opus, each proof closed on its merge, `route show` listing the four pairs proven | The two `route-proof` tasks closed `Proved by the merge <commit>`; `gc weforge-method route show` after part 6 |
 | The Mayor moved the implementing group to Sonnet and back with `route set`, each swap on the capacity bead with its reason | The capacity bead's two comments; `route show` after each |
 | The two records are in this repository's series | Task 1.8 merged |
+| The follow-up checks, dated in the outline when the change completes | At the first reset of each subscription after a full window under the rule, the Mayor reads the meter's last reading before the reset: from 90% to 100% with no halt passes; lower with an empty queue is the queue's finding |
 
 ## Left to the builder
 
@@ -1370,10 +1465,70 @@ order within each part.
 - **The shared delivery** with clean close's parts 2 and 3, on the day.
 - **The restart's proposal** for part 3's deploy, by the escalation's form.
 - **The table's audit**, charged to a hand after part 4 (Task 4.2).
-- **The interim meter** retires when part 4's order has recorded a day.
+- **The swap to Sonnet and back,** after part 6's proof has closed: `gc
+  weforge-method route set implement claude-sonnet-5-5 --reason <a meter
+  and its word>`, the next briefing naming it, then `route set implement
+  gpt-6.1-sol --reason <...>` the same way; `route show` after each, and
+  the capacity bead's two comments, are the completion's evidence.
+- **The follow-up checks** dated in the outline when the change completes,
+  as the completion map says.
+- **The interim meter** retires when the order brings its readings: the
+  deploy of part 3 brings the program, and the order runs once part 4 has
+  moved the pin and given the city its table, which is when the interim
+  meter's timer stops.
 - **Everything else the spec leaves to the Mayor:** the card by hand until
   part 5, the outline, the route audit of Codex's override when
   stability-sweep-1 retires it, the change that measures models, and the
   bands and the brainstorm's cost tuned from the readings.
 
 ## The review's round
+
+One outside review, by a fresh reader given only the spec,
+`docs/delivery.md` and this plan, read only
+(`/var/mnt/scratch/city-capacity/plan/review.md`). It ran the upstream
+validator on the nine build inputs (all passed) and read the code and Gas
+City's source. Each point was checked against the code before it was taken.
+
+Taken:
+
+- The swap to Sonnet and back and the follow-up checks had no owner: both
+  are under Left to the Mayor, and the follow-up checks are in the
+  completion map.
+- The interim meter's retirement is stated as the spec states it, with
+  when the order first runs.
+- A failed run within two hours of a good reading leaves the row computed
+  and names the failure; only a reading past two hours is shown `as of`, as
+  the spec says. A Codex window whose reset passed, a provider never read
+  and a provider with the reader `none` each have their row.
+- The soft reload is stated as the source has it: each open session it
+  can, a session whose record it cannot write may still drain
+  (`cmd/gc/soft_reload.go` 133-149), and `route` warns when Gas City says
+  so.
+- Task 1.1's test of the `not yet` stubs would have broken at Task 1.2; it
+  is gone.
+- The stage table, the line and the part are in the Decisions, which every
+  part 1 brief carries; the resolver returns `Result<Option<String>,
+  String>`, as `wake.rs`'s `slug` does, and an error is printed as
+  unreadable.
+- The janitor's proof ends on `weforge.capacity.proof.run`, which the test
+  of a proven pair names; every route mutation holds `routes.lock`, with a
+  test of two at once; an empty or short routes file is rewritten, with a
+  test.
+- The Routes line says when a role or rig entry runs another model; the
+  check's first line is defined in `models`' lines.
+- Task 3.2 has its own scratch table; Task 4.1's bead carries the
+  Decisions.
+- Task 5.1's tests contradicted each other (`no count of slots` against no
+  `slot`), and the fragment's existing test asserts `P1`: both are now
+  stated; Task 5.2 asserts three acts, as the spec's first amendment has
+  them, not four, and part 5's requirements say the same.
+- The reader's tests have `curl` echo the token and a figure on both of its
+  streams and fail, past a bound and not, since `CommandError` keeps a
+  command's output (`src/process.rs`).
+
+Declined, with the reason:
+
+- *Carry the spec's passages into each brief.* The spec is on `main` at its
+  path when every part is slung, and clean close's briefs name its passages
+  the same way; a Global Constraint now says a named passage is read there
+  whole, and the Decisions carry every rule a test pins.

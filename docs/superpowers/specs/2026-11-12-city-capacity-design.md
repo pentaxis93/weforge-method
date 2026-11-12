@@ -113,9 +113,12 @@ judgement, since lines differ in weight in ways only the Mayor sees.
   rig. `gc sling` takes no model. A change of configuration takes effect on
   `gc reload`. A session's model is part of the configuration Gas City
   records for it, so a changed model is drift, and a plain reload drains the
-  sessions that drifted; `--soft` records the new configuration on every
-  open session instead, so that it runs on as it started, and every session
-  started after it starts from the new configuration.
+  sessions that drifted; `--soft` records the new configuration on each
+  open session it can instead, so that it runs on as it started, and every
+  session started after it starts from the new configuration. A session
+  whose record it cannot write, which it names on standard error, may still
+  drain, and a session whose agent the new configuration no longer has is
+  left to Gas City's usual drain.
 - **A fragment of the configuration.** `city.toml`'s top-level `include`
   names files that every load of the configuration merges, a path relative
   to the city or absolute, in git or not. A fragment's `[[patches.agent]]`

@@ -11,5 +11,5 @@ scope = "city"
 no_work_gate = true
 trigger = "cooldown"
 interval = "5m"
-timeout = "2m"
+timeout = "4m"
 exec = 'weforge-watchdog'

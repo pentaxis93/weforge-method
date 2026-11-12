@@ -32,8 +32,8 @@ use crate::process::{CommandError, Output, run_bounded};
 /// The variable that names the file holding the dead-man's ping URL.
 pub const PING_VARIABLE: &str = "WEFORGE_WATCHDOG_CITY_PING";
 
-/// What the run may take, within the order's two-minute timeout.
-const BUDGET: Duration = Duration::from_secs(100);
+/// What the run may take, within the order's four-minute timeout.
+const BUDGET: Duration = Duration::from_secs(210);
 /// What the conditions leave of the budget for the dead-man's ping: one full
 /// `curl` attempt (`--max-time 30`).
 const PING_RESERVE: Duration = Duration::from_secs(30);
@@ -41,7 +41,7 @@ const PING_RESERVE: Duration = Duration::from_secs(30);
 /// killed a moment after it started is not run.
 const CALL_FLOOR: Duration = Duration::from_secs(5);
 /// How long one `gc` command that reads a session, mail or an order may take.
-const READ_BOUND: Duration = Duration::from_secs(20);
+const READ_BOUND: Duration = Duration::from_secs(45);
 /// How long the store may take to answer.
 const STORE_BOUND: Duration = Duration::from_secs(60);
 
@@ -62,6 +62,7 @@ const SCAN_REACH_SECS: u64 = 7 * 24 * 60 * 60;
 const STATE_FILE: &str = "watchdog.json";
 const MAYOR_DOWN_SINCE: &str = "mayor_down_since";
 const LAST_RUN: &str = "last_run";
+const LAST_LINES: &str = "last_lines";
 
 const RAN_OUT: &str = "not evaluated: the run's time ran out";
 
@@ -256,19 +257,26 @@ pub fn run(env: &Env) -> i32 {
         state.fields.insert(LAST_RUN.into(), now.to_string().into());
     }
     let bridge = bridge(&watch);
-    // Saved before the lines are printed: a first sighting is a wait only
-    // when this run could keep it for the next.
-    let saved = state.save();
-    let mayor = match (first_seen, saved) {
-        (Some(down), Err(why)) => unkept(mayor, &down, &why),
-        _ => mayor,
-    };
-    let conditions = [
+    let mut conditions = [
         ("1", "The Mayor", mayor),
         ("2", "The store", store_answers),
         ("3", "The escalations", escalations),
         ("4", "The bridge", bridge),
     ];
+    let lines: Vec<String> = conditions
+        .iter()
+        .map(|(number, name, verdict)| format!("{number}. {name}: {verdict}"))
+        .collect();
+    state.fields.insert(
+        LAST_LINES.into(),
+        serde_json::json!({"at": now.to_string(), "lines": lines}),
+    );
+    // Save the diagnostics before the ping. A first sighting is a wait only
+    // when it was kept; if saving fails, report that failure instead.
+    if let (Some(down), Err(why)) = (first_seen, state.save()) {
+        let mayor = &mut conditions[0].2;
+        *mayor = unkept(mayor.clone(), &down, &why);
+    }
     let mut failures: Vec<&str> = Vec::new();
     for (number, name, verdict) in &conditions {
         println!("{number}. {name}: {verdict}");

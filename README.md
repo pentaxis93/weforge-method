@@ -215,8 +215,13 @@ proposal whose ping failed, reminds the operator, mails the Mayor what the
 operator commented or closed, mails the Mayor when a proposal passed, and keeps
 the escalation check up while none is open. The run pings the dead-man's check
 `city-healthy` up when every condition holds, and down with the reasons when one
-does not. If the city itself is down, nothing pings and Healthchecks alerts
-after its grace.
+does not. Each session, mail or order read is allowed 45 seconds; a store too
+slow to answer that read within the bound fails its condition. The run has a
+210-second budget within the order's four-minute timeout. Before pinging, it
+keeps the condition lines as printed and the run's time in `watchdog.json`'s
+`last_lines` field (`at` and `lines`) in the pack's state directory, so that the
+operator can read a down's reason there. If the city itself is down, nothing
+pings and Healthchecks alerts after its grace.
 
 A city configures the pack in `city.toml` and uses its migration command:
 

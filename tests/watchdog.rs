@@ -256,6 +256,19 @@ impl Watch {
             .push(json!({"stdout": "", "code": 0, "sleep_secs": secs}));
     }
 
+    /// Delay an already queued answer, keeping its JSON response.
+    fn delay_gc_answer(&mut self, args: &[&str], secs: u64) {
+        let mut full = vec!["--city".to_string(), self.city.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        let key = serde_json::to_string(&json!(["gc", full])).unwrap();
+        let answer = self.answers[&key]
+            .as_array_mut()
+            .unwrap()
+            .last_mut()
+            .unwrap();
+        answer["sleep_secs"] = json!(secs);
+    }
+
     /// The next runs are given no state directory.
     fn without_state_directory(&mut self) {
         self.kept_in = None;
@@ -344,6 +357,94 @@ fn assert_held(line: &str) {
         line.ends_with(": held") || line.contains(": held:"),
         "not held: {line}"
     );
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn each_run_keeps_its_printed_condition_lines_and_time() {
+    let mut watch = Watch::new();
+    // Diagnostics do not depend on a configured or reachable ping endpoint.
+    fs::remove_file(&watch.ping).unwrap();
+    watch.all_hold();
+    let first = watch.run();
+    let first_lines = first.lines();
+    assert_eq!(first_lines.len(), 4);
+    first_lines.iter().for_each(|line| assert_held(line));
+    assert_eq!(
+        watch.state_file().get("last_lines"),
+        Some(&json!({"at": NOW, "lines": first_lines}))
+    );
+
+    watch.sessions(Some(("active", false)));
+    watch.inbox(&[]);
+    watch.store("dolt server unreachable", 1);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    let second = watch.run();
+    assert!(second.lines()[1].contains("dolt server unreachable"));
+    let state = watch.state_file();
+    assert_eq!(
+        state.get("last_lines"),
+        Some(&json!({"at": NOW, "lines": second.lines()}))
+    );
+    assert_eq!(state.get("last_run"), Some(&json!(NOW)));
+    assert!(!json!(state).to_string().contains(SECRET));
+}
+
+#[test]
+fn condition_lines_are_kept_even_when_the_ping_cannot_be_sent() {
+    let mut watch = Watch::new();
+    fs::remove_file(&watch.ping).unwrap();
+    asleep_and_well(&mut watch);
+    let first = watch.run();
+    assert_eq!(first.code, 1);
+    assert!(first.lines()[0].contains("first seen"));
+    assert_eq!(
+        watch.state_file().get("last_lines"),
+        Some(&json!({"at": NOW, "lines": first.lines()}))
+    );
+
+    asleep_and_well(&mut watch);
+    let second = watch.run();
+    assert_eq!(second.code, 1);
+    assert!(second.lines()[0].contains("failed: the Mayor's session is asleep"));
+    assert_eq!(
+        watch.state_file().get("last_lines"),
+        Some(&json!({"at": NOW, "lines": second.lines()}))
+    );
+}
+
+#[test]
+#[ignore = "needs curl on PATH and waits 30 seconds for the gc read"]
+fn a_gc_read_answering_after_30_seconds_holds_its_condition() {
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.delay_gc_answer(&["session", "list", "--json"], 30);
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_held(outcome.lines()[0]);
+    assert_eq!(watch.pings(), vec![("POST".into(), Watch::success_path())]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH and waits for the 45-second gc read bound"]
+fn a_gc_read_answering_after_50_seconds_fails_with_the_45_second_bound() {
+    let mut watch = Watch::new();
+    watch.all_hold();
+    watch.delay_gc_answer(&["session", "list", "--json"], 50);
+    let started = Instant::now();
+    let outcome = watch.run();
+    let took = started.elapsed();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.lines()[0].contains("failed: `gc session list --json`: timed out after 45s"),
+        "{:?}",
+        outcome.lines()
+    );
+    assert!(took < Duration::from_secs(50), "the run took {took:?}");
+    let requests = watch.endpoint.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, Watch::fail_path());
+    assert!(requests[0].body.contains("timed out after 45s"));
 }
 
 #[test]
@@ -809,7 +910,7 @@ fn strs(args: &[String]) -> Vec<&str> {
 }
 
 #[test]
-#[ignore = "needs curl on PATH and waits out the run's budget, about 70 seconds"]
+#[ignore = "needs curl on PATH and waits for the store's bounds, about 120 seconds"]
 fn a_store_that_hangs_gives_a_fail_ping_within_the_budget() {
     let mut watch = Watch::new();
     // The store never answers: the open read, condition 2's probe and the
@@ -828,28 +929,36 @@ fn a_store_that_hangs_gives_a_fail_ping_within_the_budget() {
     let took = started.elapsed();
 
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    assert!(took < Duration::from_secs(100), "the run took {took:?}");
+    // The two bd reads take 30 seconds each, and the store probe takes 60.
+    // The larger budget lets all three finish and still evaluates the bridge.
+    assert!(took >= Duration::from_secs(110), "the run took {took:?}");
+    assert!(took < Duration::from_secs(210), "the run took {took:?}");
     let requests = watch.endpoint.requests();
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert_eq!(requests[0].path, Watch::fail_path());
     assert!(
-        requests[0].body.lines().any(|line| line == RAN_OUT),
+        requests[0]
+            .body
+            .contains("the city's store did not answer within 60 seconds"),
         "{:?}",
         requests[0].body
     );
     assert!(
-        outcome.lines()[2].contains(RAN_OUT),
+        outcome.lines()[2].contains("the closed escalations:"),
         "{:?}",
         outcome.lines()
     );
+    assert!(!requests[0].body.contains(RAN_OUT));
+    assert_held(outcome.lines()[3]);
     assert!(!watch.everything(&outcome).contains(SECRET));
 }
 
 #[test]
-#[ignore = "needs curl on PATH and waits out the run's budget, about 70 seconds"]
+#[ignore = "needs curl on PATH and waits out the run's budget, about 180 seconds"]
 fn beads_after_the_deadline_are_not_attended_and_the_run_still_fails_in_time() {
     let mut watch = Watch::new();
-    let beads: Vec<Value> = ["a", "b", "c", "d", "e"]
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    let beads: Vec<Value> = names
         .iter()
         .map(|name| {
             json!({
@@ -865,7 +974,7 @@ fn beads_after_the_deadline_are_not_attended_and_the_run_still_fails_in_time() {
     watch.all_hold();
     watch.bd(&strs(&Watch::open_args()), &Value::Array(beads).to_string());
     // Every bead's comments hang past the store's own bound.
-    for name in ["a", "b", "c", "d", "e"] {
+    for name in names {
         watch.slow_bd(&["comments", &format!("wf-{name}")], 300);
     }
 
@@ -874,14 +983,15 @@ fn beads_after_the_deadline_are_not_attended_and_the_run_still_fails_in_time() {
     let took = started.elapsed();
 
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    assert!(took < Duration::from_secs(100), "the run took {took:?}");
+    assert!(took >= Duration::from_secs(170), "the run took {took:?}");
+    assert!(took < Duration::from_secs(210), "the run took {took:?}");
     let requests = watch.endpoint.requests();
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert_eq!(requests[0].path, Watch::fail_path());
     let body: Vec<&str> = requests[0].body.lines().collect();
     assert!(body.contains(&RAN_OUT), "{body:?}");
-    // The time ran out on the third bead's call at the latest, and that is the
-    // run's failure, not a bead's.
+    // Six 30-second comment reads use the condition window. The timeout is
+    // the run's failure, not a bead's; the seventh and eighth are not started.
     assert!(
         body.iter()
             .all(|line| !line.ends_with("the run's time ran out") || *line == RAN_OUT),
@@ -895,8 +1005,8 @@ fn beads_after_the_deadline_are_not_attended_and_the_run_still_fails_in_time() {
         .map(|call| call["argv"][1].as_str().unwrap().to_string())
         .collect();
     assert!(
-        !commented.contains(&"wf-d".to_string()) && !commented.contains(&"wf-e".to_string()),
+        !commented.contains(&"wf-g".to_string()) && !commented.contains(&"wf-h".to_string()),
         "{commented:?}"
     );
-    assert!(commented.len() <= 3, "{commented:?}");
+    assert_eq!(commented.len(), 6, "{commented:?}");
 }

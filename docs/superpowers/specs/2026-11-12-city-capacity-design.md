@@ -1,7 +1,8 @@
 # City capacity: the Mayor runs the city to its subscriptions' burn, and a card shows it
 
 Date: 2026-11-12. Status: approved by the operator on 2026-11-12, after an
-outside review and one round of changes. Home: weforge-method, the WeForge
+outside review and one round of changes. Revised the same day from the
+plan's spike. Home: weforge-method, the WeForge
 pack. Slug: `city-capacity`. A change of the cockpit milestone, beside the
 city upgrade's arc and not one of its changes.
 
@@ -110,10 +111,21 @@ judgement, since lines differ in weight in ways only the Mayor sees.
 - **Gas City enforces no slots**, and sets a role's provider and model in
   the city's configuration, by `[[patches.agent]]`, for the city or for one
   rig. `gc sling` takes no model. A change of configuration takes effect on
-  `gc reload`, which by default drains sessions whose configuration
-  drifted; `--soft` accepts the drift for open sessions instead. The
-  configuration composes from several files: `gc config` names includes,
-  and the binary's configuration carries `include` and `includes` keys.
+  `gc reload`. A session's model is part of the configuration Gas City
+  records for it, so a changed model is drift, and a plain reload drains the
+  sessions that drifted; `--soft` records the new configuration on every
+  open session instead, so that it runs on as it started, and every session
+  started after it starts from the new configuration.
+- **A fragment of the configuration.** `city.toml`'s top-level `include`
+  names files that every load of the configuration merges, a path relative
+  to the city or absolute, in git or not. A fragment's `[[patches.agent]]`
+  tables apply after `city.toml`'s, in their order, and a patch's
+  `option_defaults` merge key by key, so a later table for one rig's role
+  wins over an earlier one for every rig. A fragment that is absent fails
+  every load: `gc config show` and `gc rig list` refuse with `loading
+  fragment`, and so do the controller and every command that reads the
+  configuration, while `gc lint` does not read it. An empty fragment loads,
+  and the roles it would have patched run on the workspace's defaults.
 - **Gas City's `opus` alias resolves to an old model** in 1.5.1, so
   `city.toml` spells every model's full identifier.
 - **Claude's gauge** is served by the endpoint Claude Code's own `/usage`
@@ -121,13 +133,28 @@ judgement, since lines differ in weight in ways only the Mayor sees.
   token of `~/.claude/.credentials.json` as a bearer and the header
   `anthropic-beta: oauth-2025-04-20`. It is not a documented interface. Its
   `limits` array gave, on 12 November, a row of kind `weekly_all` and a row
-  of kind `weekly_scoped` whose scope named the model Fable, each with
-  `percent` and `resets_at`; `seven_day_breakdown.window_started_at` gave
-  the window's start, seven days before the reset. The token lives eight
-  hours, and Claude Code renews it when a session next makes a request
-  after it has run out: on 12 November the file was written at 14:44Z with
-  an expiry of 22:44Z and was not rewritten through an afternoon of
-  sessions.
+  of kind `weekly_scoped`, each with `percent` and `resets_at`. The scoped
+  row names its model in `scope.model.display_name`, `Fable`, with
+  `scope.model.id` null. `resets_at` carries fractional seconds that differ
+  by up to a second from one call to the next.
+  `seven_day_breakdown.window_started_at` gives the window's start, seven
+  days before the reset, and `seven_day_breakdown.as_of` the time of the
+  gauge. A token the endpoint refuses is answered 401, `authentication_error`.
+  An order's command runs with the supervisor's environment, as the city's
+  user with that user's home, and the credentials file is that user's, mode
+  0600: from such an environment the endpoint answered on 12 November with
+  the token given on `curl`'s standard input and in no argument. The token
+  lives eight hours, and Claude Code renews it when a session next makes a
+  request after it has run out: on 12 November the file was written at
+  14:44Z with an expiry of 22:44Z and was not rewritten through an afternoon
+  of sessions.
+- **The providers' model lists** are read without spending tokens. Claude's
+  models endpoint, `GET https://api.anthropic.com/v1/models`, answers the
+  same token and header with every model's `id` and `created_at`. Codex
+  writes its list to `~/.codex/models_cache.json` when it runs, with
+  `fetched_at` and each model's `slug` and `visibility`; on 12 November it
+  listed `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6.1-terra` and `gpt-6-luna` as
+  the newest of their families.
 - **Codex's gauge** is written by Codex into each session file under
   `~/.codex/sessions`, in `token_count` events whose `rate_limits.primary`
   holds `used_percent`, `window_minutes` and `resets_at`. It moves only when
@@ -256,11 +283,18 @@ While parts are being built, the tasks closed of those parts' tasks follow
 the bar. Parts come first because the plan fixes their number, where a
 part's tasks grow as its build files what it finds, and a count that grows
 reads as work undone. A change with one part shows that part's tasks in
-the bar. In deploy the bar is the deploy tasks closed of them. A part is
-what CONTRIBUTING calls one: in a rig's scope, an epic that carries the
-slug and `member:<repository>`; in the city's scope, a child of the
-change's epic that is not a phase bead and has tasks of its own or carries
-a `member:` label.
+the bar. In deploy the bar is the deploy tasks closed of them: a deploy
+task is a task of the change, in any scope, that carries the label
+`deploy`, which its plan gives it, since nothing else in the store marks
+one. A part is what CONTRIBUTING calls one: in a rig's scope, an epic that
+carries the slug and `member:<repository>`; in the city's scope, a child
+of the change's epic that is not a phase bead and has tasks of its own or
+carries a `member:` label. Read against every scope on 12 November, the
+rule found the parts of every open change planned since loop-in-city. Three
+older beads stand for parts without being parts by it: two changes planned
+before it gave a part in the city's scope as tasks directly beneath the
+epic, and one as a single task with no `member:` label. Their stores are
+brought level before the card reads them (Left to the Mayor).
 
 After the count a line that nothing is working says why, in one of three
 words. `parked`, when a bead of the change is in the `blocked` status,
@@ -394,7 +428,11 @@ fails appends a line with the time, the provider and the kind of failure,
 and nothing from the response.
 
 The readings file is on the machine, outside git and outside the store, in
-a directory the order's settings name. It is the record of the gauges, as
+a directory the city's table names, beside the routes file. The state
+directory Gas City gives a pack's order and command is named by the pack's
+cached copy, so it moves at every move of the pin; the city's directory
+stays where it is, and the meter, the card and the route tool read the same
+one. It is the record of the gauges, as
 Gas City's usage log is the record of its calls, and the card's Burn rows
 enter the briefing from it. The run drops readings older than eight weeks.
 
@@ -402,10 +440,13 @@ Two readers exist at first.
 
 - `claude-oauth-usage` asks the endpoint named under Constraints and
   records each row of `limits`: `weekly_all` as Claude's meter, and each
-  `weekly_scoped` row under its scope's model name. It reads the access
-  token from the credentials file and uses it once. It never refreshes the
-  token, never writes it and never puts it or the response's body in an
-  error. A refused token is a failed reading of the kind `unauthorized`,
+  `weekly_scoped` row under its scope's model's display name, `Fable` on
+  12 November. Its reset is `resets_at` to the second, its window's length
+  the reset less `window_started_at`, and the gauge's own timestamp
+  `as_of`. It reads the access token from the credentials file and uses it
+  once, on `curl`'s standard input. It never refreshes the token, never
+  writes it and never puts it or the response's body in an error. A refused
+  token, answered 401 or 403, is a failed reading of the kind `unauthorized`,
   recorded as such. The token is renewed only by a Claude session's
   request, so through a stretch with no session past the token's eight
   hours every run fails that way, and the first run after a session has
@@ -516,8 +557,8 @@ The classes, as the operator gave them on 12 November:
 | --- | --- | --- | --- |
 | premium | Fable (`claude-fable-5-2`) | Astra (`gpt-6-astra`) | the operator's brainstorms, on Fable; the Mayor's design-grade compositions, on either. Never a convoy role |
 | heavyweight | Opus (`claude-opus-5-5`) | Sol (`gpt-6.1-sol`) | convoy roles; long orchestration is always Opus |
-| middleweight | Sonnet (`claude-sonnet-5-5`) | Terra | convoy roles, research and other fan-out |
-| lightweight | Haiku (`claude-haiku-5-5`) | Luna | janitors, and coding that is defined in advance |
+| middleweight | Sonnet (`claude-sonnet-5-5`) | Terra (`gpt-6.1-terra`) | convoy roles, research and other fan-out |
+| lightweight | Haiku (`claude-haiku-5-5`) | Luna (`gpt-6-luna`) | janitors, and coding that is defined in advance |
 
 Long orchestration is outside the table: the Mayor, every hand, and the
 sessions that brainstorm, plan and decompose stay on Opus, whose window of
@@ -561,20 +602,26 @@ newest model. The table spells full identifiers, since Gas City's alias
 cannot be trusted, and a doctor check of the pack,
 `weforge-method:models-current`, warns when a provider offers a newer model
 of a family than the table names, and when the city's resolved
-configuration names a model the table does not hold. Where a provider's
-newest model cannot be read without spending tokens, the table carries the
-date its identifiers were last checked and the check warns when that is
-more than fourteen days old. A newer identifier is a change to the table,
-and so a new route.
+configuration names a model the table does not hold. It reads Claude's
+newest models from the models endpoint named under Constraints, the newest
+of a family being the one with the latest `created_at` among the
+identifiers that name it, and Codex's from the list Codex keeps, among the
+models it lists as visible. That list is only as fresh as Codex's last run,
+so the check warns when its `fetched_at` is more than fourteen days old. A
+newer identifier is a change to the table, and so a new route.
 
 ### The routes and their tool
 
 The models the groups run on today are `[[patches.agent]]` tables in
 `city.toml`. They move to a routes file, which `city.toml` includes and
 which the route tool alone writes. The file is on the machine and outside
-git, so a swap needs no patch; when it is absent the tool writes it from
-the table's defaults, which are the models of the table above. `city.toml`
-keeps the patches of the roles outside the table.
+git, so a swap needs no patch. Since an absent fragment fails every load of
+the configuration, the file is written before `city.toml` names it and is
+never removed while it does: the tool writes it whole, by rename, with an
+entry for every role of every group, from the table's defaults, which are
+the models of the table above, when it is absent, and before it runs any
+command that loads the configuration. `city.toml` keeps the patches of the
+roles outside the table.
 
 `weforge-capacity route`, run as `gc weforge-method route`, has these
 forms.
@@ -587,8 +634,8 @@ forms.
   model outside the range, and a model not proven on the current pins,
   saying what would prove it. While Codex's command override names a model,
   it refuses any other Codex model, saying why. It writes the routes file,
-  reloads the city so that sessions already running keep their model and
-  are not drained, records the swap with its reason as a comment on the
+  reloads the city with `gc reload --soft`, so that sessions already
+  running keep their model and are not drained, records the swap with its reason as a comment on the
   city's capacity bead, a standing bead in the city's scope labelled
   `capacity`, and prints the routes as they now stand. The Mayor names each
   swap in its next briefing.
@@ -768,7 +815,21 @@ queue is the queue's finding, not the rule's.
   gauges; it retires when part 3's deploy brings the order.
 - **The stores brought level.** Phase beads for the open changes that
   predate them; priorities by the new table, the deferred change and the
-  arc's epic among them; the capacity bead.
+  arc's epic among them; the capacity bead. The three older beads the part
+  rule does not find (The pipeline): stability-sweep-1's city part given as
+  tasks beneath the epic gains a part that carries `member:weforge`, with
+  its tasks moved beneath it; its single-task part and github-adapter's
+  city part given as tasks gain the `member:` label of their repository or
+  a part of the same form. The open changes' deploy tasks gain the label
+  `deploy`.
+- **Whether a command renews Claude's token without spending tokens.** The
+  spike could not run it, since a command that might renew the token is
+  one it may not run. The smallest run that settles it: after a stretch
+  with no Claude session, once the meter has recorded `unauthorized`, run
+  `claude auth status` once, and read whether the credentials file's
+  modification time and `expiresAt` moved, and whether the next run of the
+  meter reads. If it renews the token, the order may run it first, by a
+  change to the meter's order; the meter itself never renews it.
 - **The outline.** The Current focus capacity line and the question of 6
   November with its answer are rewritten to this change, and the two
   follow-up checks dated. The change's own item still says "slots the Mayor
@@ -792,33 +853,20 @@ queue is the queue's finding, not the rule's.
 
 ## Left to the builder
 
-The plan opens with a spike in a scratch city on the city's pins. It
-settles:
+The plan's spike, in a scratch city on the city's pins, settled the rest of
+what this spec left open; its answers are stated above, and the plan makes
+the builder's decisions. Two points it could not run:
 
-- that `city.toml` can include a file outside git that carries
-  `[[patches.agent]]` tables, and what the city does when that file is
-  absent. If it cannot, the routes file is tracked in the city's
-  repository, the tool writes it in place, and the Mayor brings `main`
-  level afterwards with a patch of the same content, as it does for what
-  `gc` writes there;
-- which reload gives new sessions the new model and leaves running sessions
-  as they are;
-- that the order's process can read Claude's credentials file and reach the
-  endpoint, and what the endpoint returns to a token past its life;
-- how Claude's token stays fresh: whether anything but a session's next
-  request renews it, and, if a quiet stretch does leave it expired, whether
-  a Claude Code command that spends no tokens renews it, which the order
-  could run first. The meter never renews it itself;
-- how each provider's newest model of a family is read without spending
-  tokens, and Terra's and Luna's identifiers;
-- that the rule for a part finds the parts of every change open on the day,
-  whose shapes differ.
-
-The builder also decides: the readings file's form and directory; the
-table's and the routes file's keys; the lines `route` prints and the exit
-codes of all three; the capacity bead's title; the keys a `route-proof`
-task carries; how a rig with a build running is told; the names and numbers
-of the records.
+- **A soft reload with a model changed.** Read in Gas City's source and not
+  run, since a controller for a scratch city is a supervisor's. The first
+  run that changes a model, the standing set's proving run in part 6, shows
+  it: a session open before `route prove` keeps its model, and a session of
+  a proved role started after it runs the proof's model.
+- **The endpoint's answer to a token past its life.** Not measured, since
+  an old token cannot be kept without writing it. A token the endpoint
+  refuses is answered 401, and the reader takes 401 and 403 alike as
+  `unauthorized`; the first quiet stretch records the answer, as the
+  completion condition requires.
 
 ## Inputs
 
@@ -837,3 +885,8 @@ of the records.
   12 November.
 - The two researchers' reports of 12 November on each role's load and on
   how builds went on each model, kept with the brainstorm's session.
+- The plan's spike of 12 November, its log and results under
+  `/var/mnt/scratch/city-capacity/plan/`: a scratch copy of the city with
+  its routes in an untracked fragment, Gas City's source at v1.5.1, the
+  endpoint, the providers' model lists, and the stores read against the
+  part rule.

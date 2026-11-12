@@ -708,10 +708,14 @@ patterns of the one-path test; and the names and numbers of the records.
 
 ## For the operator, waiting
 
-One act remains the operator's, and it ends the drill: delete the scratch
+Two acts remain the operator's, and the Mayor asks for both by door 3 with
+`waits`. The first is asked at the drill's start: a repository in an
+organisation of the operator's that is not archived and admits a token of no
+expiry, on which the boundary test's push is run again, or the push's waiver,
+which is a change of this spec. The second ends the drill: delete the scratch
 repository once the Mayor reports its evidence recorded and its rig removed.
-The token, the other, was created and placed on 2026-11-11. Nothing else in
-this change needs a hand outside the city.
+The token was created and placed on 2026-11-11. Nothing else in this change
+needs a hand outside the city.
 
 ## Inputs
 

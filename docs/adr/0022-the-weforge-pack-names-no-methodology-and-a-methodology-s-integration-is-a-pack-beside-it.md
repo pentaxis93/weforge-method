@@ -6,6 +6,10 @@ Date: 2026-11-09
 
 Proposed
 
+Amended 2026-11-11 by [ADR 0025](0025-the-mayor-reads-three-layers-and-a-part-s-beads-and-build-inputs-are-derived-from-the-approved-plan.md): the
+fragment and the city's prompt are cut to three layers, which ADR 0022 left
+to this change.
+
 Amends ADRs [4](0004-upstream-methodologies-are-dependencies.md), [18](0018-the-weforge-pack-is-founded-at-the-repository-s-root.md) and [19](0019-the-weforge-pack-is-the-method-in-the-city.md).
 
 ## Context

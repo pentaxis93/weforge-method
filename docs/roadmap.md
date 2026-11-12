@@ -34,9 +34,31 @@ through merge and delivery.
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
   `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
-  `weforge-channel`, `weforge-watchdog` and `weforge-wake`, installed by the
-  flake's package `weforge-method` and tested by `nix flake check`. The pack
+  `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive` and
+  `weforge-evidence-check`, installed by the flake's package `weforge-method`
+  and tested by `nix flake check`. The pack
   calls them by name on `PATH`.
+- Derived builds: `gc weforge-method derive <plan> --part <n>` re-arranges the
+  approved spec and plan's part into upstream's three files outside the checkout,
+  runs upstream's bead creation script unmodified, puts the tasks beneath the
+  part and prints the convoy and sling variables. Build files stay under the
+  rig's worktrees directory at `weforge-build.<slug>.<part number>/`. A part
+  must be a rig's; a hand takes a non-rig part through CONTRIBUTING's planning
+  moment. Earlier approved plans retain their committed inputs.
+- Published evidence: publish rewrites the final report by slug, gates it with
+  `weforge-evidence-check` against store IDs from every city scope, and commits
+  it last under `docs/evidence/` by month and slug. The build's other working
+  files are not committed.
+- The Mayor's instruction layers: Gas City's verbatim template and shipped
+  `gc.mayor` skill supply upstream coordination, the city's prompt supplies
+  its facts and settings, and the fragment holds WeForge's duties. The fragment
+  delegates derivation and slinging, and requires record first: the briefing,
+  the operator's words and the Mayor's decisions have records before action.
+- The Mayor's handoff at a seam, when nothing is in its own hands: the advisory
+  makes a handoff due and then overdue, without forcing one mid-exchange.
+  Stores hold the position and decisions, the `gc handoff` note what is in
+  motion and where its record is, and memory the lessons and standing rules
+  ([ADR 0025](adr/0025-the-mayor-reads-three-layers-and-a-part-s-beads-and-build-inputs-are-derived-from-the-approved-plan.md)).
 - The Mayor's channel: the MCP server `weforge-channel serve` and its tool
   `escalate`, which send the operator one proposal under lazy consensus and
   record it as a bead labelled `escalation`, and the command `gc weforge-method

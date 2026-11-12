@@ -28,12 +28,33 @@ path:
 
 1. A hand session brainstorms with `superpowers.brainstorming` and plans with
    `superpowers.writing-plans`. Each stage ends at a checkpoint.
-2. The Mayor makes a convoy of the part's tasks and slings it through the
-   methodology's continuation formula, which the city's prompt names. For
+2. The Mayor derives the part's tasks and convoy from the approved plan with
+   `gc weforge-method derive <plan> --part <n>`, then slings the convoy through
+   the methodology's continuation formula, which the city's prompt names. For
    Superpowers that formula is `superpowers-build-from-convoy`, which the
    integration pack supplies. It runs Superpowers' implement, review and
    repair, and ends at the pack's `publish`, which proposes and merges the
    part through the forge.
+
+Derive reads the plan's selected part and the spec named by its `**Spec:**`
+line. It writes upstream's `requirements.md`, `implementation-plan.md` and
+`tasks.md` outside the checkout, under the rig's worktrees directory at
+`weforge-build.<slug>.<part number>/`, and runs upstream's bead creation script
+unmodified. It prints the part, convoy, task results and sling variables;
+the Mayor uses the upstream Mayor skill's sling with those values. A hand
+uses the same derivation without a sling. The part must belong to a rig;
+the [command's help](commands/derive/help.md) describes the form, reruns and
+refusals. Plans approved before this change keep their committed inputs.
+
+The build's working files stay outside the checkout. Publish rewrites its final
+report as the change's evidence, naming the change by slug, and
+`weforge-evidence-check` rejects any remaining store ID before a proposal is
+made. Publish commits the checked report last at
+`docs/evidence/<YYYY-MM>-<slug>.md`, with a numbered suffix when the name is
+already taken on the delivery base.
+[ADR 0025](docs/adr/0025-the-mayor-reads-three-layers-and-a-part-s-beads-and-build-inputs-are-derived-from-the-approved-plan.md)
+records the instruction layers, derivation, evidence and the Mayor's handoff
+at a seam.
 
 `weforge-method.ship` carries a patch that a hand opens the rest of the way: it
 tidies the patch's history, has the change reviewed where needed, merges it on
@@ -61,12 +82,13 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 (`docs/adr/0014-weforge-writes-its-programs-in-rust.md` in
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
 `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
-`weforge-channel`, `weforge-watchdog` and `weforge-wake`, nine programs built
-from the crate at the repository root. The flake's package `weforge-method`
-installs all nine: its `postInstall` removes only the test double, so a program the crate declares
-needs no change to the flake. `nix flake check` builds the crate and runs its
-tests, including those that need `bd` and Dolt. The pack's orders, commands and
-gate call the programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still
+`weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive` and
+`weforge-evidence-check`, eleven programs built from the crate at the repository
+root. The flake's package `weforge-method` installs all eleven: its `postInstall`
+removes only the test double, so a program the crate declares needs no change to
+the flake. `nix flake check` builds the crate and runs its tests, including those
+that need `bd` and Dolt. The pack's orders, commands and gate call the programs
+by name, found on `PATH`; `WEFORGE_FORGE_CMD` still
 overrides the forge. Every forge operation goes through `weforge-forge`.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
@@ -246,7 +268,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all nine programs
+input and installs the package `weforge-method`, which puts all eleven programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

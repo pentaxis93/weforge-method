@@ -147,10 +147,13 @@ judgement, since lines differ in weight in ways only the Mayor sees.
   user with that user's home, and the credentials file is that user's, mode
   0600: from such an environment the endpoint answered on 12 November with
   the token given on `curl`'s standard input and in no argument. The token
-  lives eight hours, and Claude Code renews it when a session next makes a
-  request after it has run out: on 12 November the file was written at
-  14:44Z with an expiry of 22:44Z and was not rewritten through an afternoon
-  of sessions.
+  lives eight hours, and a working Claude Code session renews it in the
+  last minutes of its life: on 12 November the file, written at 14:44:37Z
+  with an expiry of 22:44:37Z, was not rewritten through an afternoon of
+  sessions, and was rewritten at 22:40:58Z, while sessions were working,
+  with an expiry eight hours on. Nothing else was seen to renew it, and
+  what a session does after a stretch in which the token ran out unrenewed
+  was not seen.
 - **The providers' model lists** are read without spending tokens. Claude's
   models endpoint, `GET https://api.anthropic.com/v1/models`, answers the
   same token and header with every model's `id` and `created_at`. Codex
@@ -450,10 +453,10 @@ Two readers exist at first.
   once, on `curl`'s standard input. It never refreshes the token, never
   writes it and never puts it or the response's body in an error. A refused
   token, answered 401 or 403, is a failed reading of the kind `unauthorized`,
-  recorded as such. The token is renewed only by a Claude session's
-  request, so through a stretch with no session past the token's eight
-  hours every run fails that way, and the first run after a session has
-  worked reads again. In that stretch Claude's gauge can move only by the
+  recorded as such. A Claude session's work is the only renewal seen, so
+  through a stretch with no session past the token's eight hours every run
+  is expected to fail that way, and the first run after a session has
+  worked to read again; the first such stretch shows it. In that stretch Claude's gauge can move only by the
   operator's use elsewhere. A response without the fields it reads is a
   failed reading of the kind `shape`.
 - `codex-session-files` reads the newest `rate_limits` event among Codex's

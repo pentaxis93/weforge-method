@@ -147,7 +147,7 @@ line's test is added to the task that owns it.
 
 ## What the spike settled
 
-Run on 2026-11-12, 18:56Z to 22:50Z with a pause, from Babbie, by this
+Run on 2026-11-12, 18:56Z to 22:46Z with a pause, from Babbie, by this
 plan's session; the log, item by item with each command and its result, is
 `/var/mnt/scratch/city-capacity/plan/notes.md` and `results.md`, the traces
 and probes under `spike/` beside them. Every `gc` call in the scratch city
@@ -204,9 +204,12 @@ its command.
   readers"); an expired token's own answer is left to the first quiet
   stretch.
 - **Claude's token (observed and read).** The credentials file was written
-  at 14:44:37Z with `expiresAt` 22:44:37Z and was not rewritten through the
-  afternoon of sessions; its keys hold a `refreshToken` beside the access
-  token. Claude Code 2.1.312 offers `claude auth status`, which may renew the
+  at 14:44:37Z with `expiresAt` 22:44:37Z, was not rewritten through the
+  afternoon of sessions, and was rewritten at 22:40:58Z, 3 minutes 39
+  seconds before its expiry and while the Mayor and this session were
+  working, with `expiresAt` 2026-11-13T06:40:58Z; its keys hold a
+  `refreshToken` beside the access token. A working session renews it
+  before it runs out; a quiet stretch past its expiry was not seen. Claude Code 2.1.312 offers `claude auth status`, which may renew the
   token without spending any; the spike may not run a command that could, so
   that run is the Mayor's (Left to the Mayor). The meter never renews it.
 - **The model lists (run).** Claude's `GET /v1/models?limit=100`, with the
@@ -1491,6 +1494,11 @@ City's source. Each point was checked against the code before it was taken.
 
 Taken:
 
+- The spec stated how the token is renewed beyond what was seen. Read again
+  after its expiry: the file was rewritten 3 minutes 39 seconds before it,
+  while sessions worked. The spec now states that, that nothing else was
+  seen to renew it, and that a quiet stretch's behaviour is what the first
+  one shows.
 - The swap to Sonnet and back and the follow-up checks had no owner: both
   are under Left to the Mayor, and the follow-up checks are in the
   completion map.

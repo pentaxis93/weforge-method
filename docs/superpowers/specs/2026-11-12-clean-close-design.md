@@ -112,7 +112,12 @@ merge is removed only on a decision someone recorded.
     removes no directory. Its stop spares the calling process, so a session
     can close itself. A session's working directory keeps the skill-catalog
     file under `.gc/tmp`, the materialized skills and, for some providers,
-    hook files; nothing removes them.
+    hook files; nothing removes them. Gas City writes the catalog whenever
+    it resolves a session's template, which the reconciler does on its
+    ticks, so a tick already under way can write it once more after the
+    session's close. The Mayor saw that on 12 November: a hand's directory,
+    removed after its session's close, came back holding that one file, and
+    `hand` refused the next session for the slug.
   - The controller's reaper of closed beads' worktrees is off by default and
     considers only trees under the city's `.gc/worktrees/<rig>/`. The
     worktrees a formula makes at `<rig>/worktrees/<bead>` have no reclaim:
@@ -277,7 +282,10 @@ what it found. Then:
    removes anything, so that nothing is still writing into the directory.
    When the caller is that session, the program first leaves the session's
    process tree, so that it outlives the close.
-2. It removes the worktree and what remains of its directory.
+2. It removes the worktree and what remains of its directory. Since Gas
+   City may write its catalog there once more after the close, it looks
+   again before it ends and removes a directory that has come back holding
+   nothing but that litter.
 3. It deletes the local branch, while its tip is the commit it proved
    merged, and the branch's remote-tracking refs.
 4. It deletes the branch on the forge with `delete-ref`, under a lease on
@@ -295,6 +303,11 @@ The proof protects commits and files. Whether an open hand's conversation
 is finished is the caller's to know, as it is with `gc session close`: a
 hand that has committed nothing closes without a flag, since that is how a
 deploy's or a strategy session's hand ends.
+
+**`hand`** changes with it. A directory at the worktree's path that holds
+nothing but a session's litter is taken as absent: `hand` removes it and
+makes the worktree, where today it refuses. A late write of Gas City's can
+then never keep the next hand of a slug from starting, whenever it lands.
 
 **`--discard`** on `close build` or `close hand` removes work that will
 never merge: a build stopped and given up, a hand whose branch the project
@@ -643,7 +656,8 @@ weforge-method has two parts with the delivery between them.
 
 1. *weforge-method, the programs.* `delete-ref` and `branches` on the
    Radicle adapter;
-   `weforge-close` with its three entries, its command and help; the
+   `weforge-close` with its three entries, its command and help; `hand`
+   taking a directory of litter as absent; the
    programs printing their build commit; `weforge-pin`, its order and
    command; the two doctor checks; the two records. Dispatched, built by
    publish as it stands, so its own build leaves what builds leave today.
@@ -729,7 +743,9 @@ city's pins. It settles:
 - that Radicle deletes a branch of the node's namespace by a push, and how
   its absence is read back;
 - that `close hand`, run from inside the hand, outlives the session's close
-  and leaves no directory behind.
+  and leaves no directory behind;
+- when Gas City's last write into a closed session's directory comes, which
+  sets how long `close hand` looks again.
 
 The builder also decides: the lines `close` and `pin` print and their exit
 codes within the forms above; the keys under which a merge is recorded on a

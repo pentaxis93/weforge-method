@@ -1251,7 +1251,21 @@ Mayor's to create (Left to the Mayor).
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
-| Part 4 | weforge-method | (made below) |
+| Part 4 | weforge-method | wm-o1l1a |
+| Task 4.1 | weforge-method | wm-o1l1a.1 |
+| Task 4.2 | weforge-method | wm-o1l1a.2 |
+| Task 4.3 | weforge-method | wm-o1l1a.3 |
+| Task 4.4 | weforge-method | wm-o1l1a.4 |
+| Task 4.5 | weforge-method | wm-o1l1a.5 |
+| Task 4.6 | weforge-method | wm-o1l1a.6 |
+| Task 4.7 | weforge-method | wm-o1l1a.7 |
+| Part 5 | the city | wf-d7mf.7 |
+| Task 5.1 | the city | wf-d7mf.7.1 |
+| Task 5.3 | the city | wf-d7mf.7.2 |
+| Part 6 | the city | wf-d7mf.8 |
+| Task 6.1 | the city | wf-d7mf.8.1 |
+| Part 7 | the city | wf-d7mf.9 |
+| Tasks 7.1 to 7.6 | the city | wf-d7mf.9.1 to wf-d7mf.9.6 |
 
 ## What each part waits on
 

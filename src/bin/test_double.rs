@@ -75,6 +75,58 @@ fn exit_with(code: i64) -> ! {
     exit(code as i32)
 }
 
+/// Gas City's rule for the sender of `gc mail send`, as 1.5.1 has it in
+/// `cmd/gc/cmd_mail.go`: `--from` takes `human`, `controller`, an open
+/// session's ID or alias or a configured named session; with none it takes the
+/// first of `GC_SESSION_ID`, `GC_ALIAS` and `GC_AGENT` that resolves, or
+/// `human` when all are unset. The double's city has no session, so only the
+/// two reserved names pass, and a refused sender fails as gc fails.
+fn gc_mail_sender(args: &[String]) {
+    if !args.windows(2).any(|pair| pair == ["mail", "send"]) {
+        return;
+    }
+    let reserved = |name: &str| {
+        let name = name.trim();
+        matches!(
+            name.strip_suffix('/').unwrap_or(name),
+            "" | "human" | "controller"
+        )
+    };
+    let from = args
+        .iter()
+        .position(|arg| arg == "--from")
+        .map(|at| args.get(at + 1).cloned().unwrap_or_default())
+        .or_else(|| {
+            args.iter()
+                .find_map(|arg| arg.strip_prefix("--from=").map(str::to_owned))
+        })
+        .filter(|from| !from.is_empty());
+    match from {
+        Some(from) if !reserved(&from) => {
+            // gc names the sender it has already cleared, so it prints "".
+            eprintln!("gc mail send: invalid sender \"\": session not found: {from:?}");
+            exit(1);
+        }
+        Some(_) => {}
+        None => {
+            let mut candidates: Vec<String> = Vec::new();
+            for name in ["GC_SESSION_ID", "GC_ALIAS", "GC_AGENT"] {
+                let value = var(name).unwrap_or_default().trim().to_owned();
+                if !value.is_empty() && !candidates.contains(&value) {
+                    candidates.push(value);
+                }
+            }
+            if !candidates.is_empty() && !candidates.iter().any(|name| reserved(name)) {
+                eprintln!(
+                    "gc mail send: no sender identity resolved (tried [{}])",
+                    candidates.join(" ")
+                );
+                exit(1);
+            }
+        }
+    }
+}
+
 // Answers mode.
 
 fn answers(tool: &str, args: &[String]) {
@@ -99,6 +151,9 @@ fn answers(tool: &str, args: &[String]) {
             "tmux": var("TMUX"),
         }),
     );
+    if tool == "gc" {
+        gc_mail_sender(args);
+    }
     let key = serde_json::to_string(&(tool, args)).expect("a key");
     let answer = fixture
         .get_mut(&key)
@@ -177,6 +232,7 @@ fn bridge(program: &str, args: &[String]) {
     }
     match program {
         "gc" => {
+            gc_mail_sender(args);
             let city = var("GC_CITY").unwrap_or_default();
             let a: Vec<&str> = args.iter().map(String::as_str).collect();
             match a.as_slice() {
@@ -190,6 +246,8 @@ fn bridge(program: &str, args: &[String]) {
                     "send",
                     "mayor",
                     "--notify",
+                    "--from",
+                    "controller",
                     "-s",
                     _,
                     "-m",

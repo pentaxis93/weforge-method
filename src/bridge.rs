@@ -42,6 +42,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::ORDER_MAIL_SENDER;
 use crate::clock::{self, Utc};
 use crate::process::{self, CommandError, Output};
 
@@ -779,6 +780,8 @@ fn send_mail(env: &Env, city: &Path, subject: &str, body: &str, key: &str) -> Re
         "send",
         "mayor",
         "--notify",
+        "--from",
+        ORDER_MAIL_SENDER,
         "-s",
         subject,
         "-m",

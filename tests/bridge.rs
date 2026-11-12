@@ -388,7 +388,8 @@ impl Bridge {
         self.run_bridge(args, json!({}), &[("STUB_FORGE", &forge.to_string())])
     }
 
-    /// Every mail the bridge sent; each is to the Mayor, with `--notify`, never to `human`.
+    /// Every mail the bridge sent; each is to the Mayor, with `--notify`, from
+    /// `controller`, never to `human`.
     fn mails(&self) -> Vec<Value> {
         let mails: Vec<Value> = self
             .calls(Some("gc"), None)
@@ -399,8 +400,12 @@ impl Bridge {
             let args = args_of(mail);
             let city = self.city.display().to_string();
             assert_eq!(args[..2], ["--city", city.as_str()]);
-            assert_eq!(args[3..6], ["send", "mayor", "--notify"], "{args:?}");
-            assert_eq!(args[6], "-s", "{args:?}");
+            assert_eq!(
+                args[3..8],
+                ["send", "mayor", "--notify", "--from", "controller"],
+                "{args:?}"
+            );
+            assert_eq!(args[8], "-s", "{args:?}");
             assert!(!args.contains(&"human"), "{args:?}");
         }
         mails
@@ -916,7 +921,7 @@ fn a_forge_error_mails_the_mayor_once_on_the_third_run() {
     let args = args_of(&mails[0]);
     let city = b.city.display().to_string();
     assert_eq!(
-        args[..7],
+        args[..9],
         [
             "--city",
             city.as_str(),
@@ -924,20 +929,22 @@ fn a_forge_error_mails_the_mayor_once_on_the_third_run() {
             "send",
             "mayor",
             "--notify",
+            "--from",
+            "controller",
             "-s"
         ]
     );
     assert_eq!(
-        args[7],
+        args[9],
         "weforge: the bridge has failed three runs in a row"
     );
-    assert_eq!(args[8], "-m");
+    assert_eq!(args[10], "-m");
     let key = dedup_of(&mails[0]);
     let fingerprint = key
         .strip_prefix("weforge-bridge:weforge:error:")
         .expect(&key);
     assert!(is_fingerprint(fingerprint), "{key}");
-    let body = args[9];
+    let body = args[11];
     assert!(body.contains("fatal: unable to access"), "{body}");
     assert!(body.contains(FIRST) && body.contains(THIRD), "{body}");
     assert!(body.contains("still publishes the other scopes"), "{body}");

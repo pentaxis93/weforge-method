@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
+use crate::ORDER_MAIL_SENDER;
 use crate::channel::carrier::{self, Carrier, Healthchecks, read_ping_file};
 use crate::channel::message::{Proposal, Rendering, render_reminder};
 use crate::channel::store::{Bead, Comment, Store, StoreError};
@@ -713,9 +714,9 @@ fn is_operator(comment: &Comment) -> bool {
     comment.author != "mayor" && !comment.author.starts_with("order:")
 }
 
-/// `gc mail send mayor --notify`, deduplicated by `key`. On failure the step
-/// and why, in words that hold neither the body nor what `gc` echoed unless it
-/// could not run.
+/// `gc mail send mayor --notify --from controller`, deduplicated by `key`. On
+/// failure the step and why, in words that hold neither the body nor what `gc`
+/// echoed unless it could not run.
 fn mail_mayor(
     watch: &Watch,
     subject: &str,
@@ -725,7 +726,18 @@ fn mail_mayor(
     watch
         .gc(
             &[
-                "mail", "send", "mayor", "--notify", "-s", subject, "-m", body, "--dedup", key,
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                ORDER_MAIL_SENDER,
+                "-s",
+                subject,
+                "-m",
+                body,
+                "--dedup",
+                key,
             ],
             READ_BOUND,
         )

@@ -113,6 +113,67 @@ fn answers_mode_sleeps_before_an_answer_that_carries_sleep_secs() {
     assert!(started.elapsed() < std::time::Duration::from_secs(1));
 }
 
+#[test]
+fn answers_mode_refuses_a_mail_sender_as_gc_does() {
+    let h = Harness::new();
+    h.link("gc");
+    let fixture = h.root.path().join("fixture.json");
+    let send = |from: &[&str]| -> Vec<String> {
+        let mut args = vec!["mail", "send", "mayor"];
+        args.extend(from);
+        args.extend(["-s", "subject", "-m", "body"]);
+        args.into_iter().map(String::from).collect()
+    };
+    let mut answers = serde_json::Map::new();
+    for from in [
+        &["--from", "controller"][..],
+        &["--from=human"][..],
+        &["--from", "controller/"][..],
+        &[][..],
+    ] {
+        let key = serde_json::to_string(&json!(["gc", send(from)])).unwrap();
+        answers.insert(key, json!([{"stdout": "Sent message to mayor\n"}]));
+    }
+    fs::write(&fixture, Value::Object(answers).to_string()).unwrap();
+    let mut env = h.env();
+    env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+    env.insert("STUB_LOG".into(), h.log.display().to_string());
+    let run = |from: &[&str], env: &HashMap<String, String>| {
+        let args = send(from);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = call(&h, "gc", &args, h.root.path(), env);
+        (out.status, out.stderr)
+    };
+
+    // The two names gc reserves pass, and so does no --from outside a session.
+    for from in [
+        &["--from", "controller"][..],
+        &["--from=human"][..],
+        &["--from", "controller/"][..],
+        &[][..],
+    ] {
+        assert_eq!(run(from, &env), (0, String::new()), "{from:?}");
+    }
+    // A name that is no session is refused with gc's own words.
+    assert_eq!(
+        run(&["--from", "weforge-wake"], &env),
+        (
+            1,
+            "gc mail send: invalid sender \"\": session not found: \"weforge-wake\"\n".into()
+        )
+    );
+    // So is a session's identity from the environment that names no session.
+    env.insert("GC_ALIAS".into(), "gone".into());
+    env.insert("GC_AGENT".into(), "worker".into());
+    assert_eq!(
+        run(&[], &env),
+        (
+            1,
+            "gc mail send: no sender identity resolved (tried [gone worker])\n".into()
+        )
+    );
+}
+
 struct Bridge {
     h: Harness,
     city: std::path::PathBuf,

@@ -261,7 +261,18 @@ impl Life {
         let key = mail.key();
         self.gc(
             &[
-                "mail", "send", "mayor", "--notify", "-s", &subject, "-m", &body, "--dedup", &key,
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                "controller",
+                "-s",
+                &subject,
+                "-m",
+                &body,
+                "--dedup",
+                &key,
             ],
             "",
             0,
@@ -275,7 +286,18 @@ impl Life {
         let key = mail.key();
         self.gc(
             &[
-                "mail", "send", "mayor", "--notify", "-s", &subject, "-m", &body, "--dedup", &key,
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                "controller",
+                "-s",
+                &subject,
+                "-m",
+                &body,
+                "--dedup",
+                &key,
             ],
             "",
             0,

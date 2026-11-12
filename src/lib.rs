@@ -9,3 +9,11 @@ pub mod process;
 pub mod stop;
 pub mod wake;
 pub mod watchdog;
+
+/// The `--from` of every mail the pack's orders send: the bridge's, the
+/// watchdog's and the wake's. An order runs in no session, and `gc mail send`
+/// takes as a sender only `human`, `controller`, an open session or a configured
+/// named session, refusing any other name; with no `--from`, an order's mail
+/// reads as from `human`, which is a person. `controller` is the sender Gas
+/// City reserves for its own machinery and gives its own orders' mail.
+pub const ORDER_MAIL_SENDER: &str = "controller";

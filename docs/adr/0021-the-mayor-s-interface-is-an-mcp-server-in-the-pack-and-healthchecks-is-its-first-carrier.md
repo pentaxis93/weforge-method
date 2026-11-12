@@ -79,6 +79,13 @@ failed a scope on three runs in a row
 ([ADR 0020](0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md)). Every other
 sender of the pack mails the Mayor with `--notify`, and nothing is mailed to `human`.
 
+An order runs in no session, so a mail an order sends is from `controller`.
+Gas City takes as a sender only `human`, `controller`, an open session or a
+configured named session, and refuses any other name, so an order cannot mail
+under a name of its own. Mail sent with no sender is from `human`, which is
+the operator. `controller` is the name Gas City reserves for its own
+machinery, and the mail's subject says what it is about.
+
 ## Consequences
 
 An escalation reaches the operator's phone as a DOWN alert, and the operator may

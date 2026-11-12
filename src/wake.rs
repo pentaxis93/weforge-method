@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::ORDER_MAIL_SENDER;
 use crate::channel::carrier;
 use crate::clock::Utc;
 use crate::process;
@@ -488,7 +489,7 @@ impl Wake<'_> {
             "mayor",
             "--notify",
             "--from",
-            "weforge-wake",
+            ORDER_MAIL_SENDER,
             "--dedup",
             &key,
             "-s",
@@ -703,7 +704,7 @@ impl Wake<'_> {
             "mayor",
             "--notify",
             "--from",
-            "weforge-wake",
+            ORDER_MAIL_SENDER,
             "--dedup",
             &dedup,
             "-s",
@@ -809,7 +810,7 @@ impl Wake<'_> {
                 "mayor",
                 "--notify",
                 "--from",
-                "weforge-wake",
+                ORDER_MAIL_SENDER,
                 "--dedup",
                 &dedup,
                 "-s",

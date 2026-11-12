@@ -184,6 +184,7 @@ fn answers(tool: &str, args: &[String]) {
             "stdin": input,
             "tool": tool,
             "argv": args,
+            "tasks_md": if tool == "python3" { args.get(1).and_then(|path| fs::read_to_string(path).ok()) } else { None },
             "cwd": cwd().display().to_string(),
             "home": var("HOME"),
             "rad_home": var("RAD_HOME"),
@@ -212,6 +213,25 @@ fn answers(tool: &str, args: &[String]) {
         std::thread::sleep(std::time::Duration::from_secs(secs));
     }
     let code = answer.get("code").and_then(Value::as_i64).unwrap_or(0);
+    // loop-in-city: upstream's successful real run records the created keys
+    // in tasks.md. A dry run never writes that file.
+    if tool == "python3"
+        && code == 0
+        && !args.iter().any(|arg| arg == "--dry-run")
+        && let Some(section) = answer.get("created_beads").and_then(Value::as_str)
+    {
+        let path = Path::new(args.get(1).expect("python3 tasks.md argument"));
+        let text = fs::read_to_string(path).expect("rendered tasks.md");
+        let text = text
+            .split_once("## Created Beads")
+            .map_or(text.as_str(), |(before, _)| before);
+        let text = text.replacen(
+            "status: approved\n",
+            "status: created\ncreated_beads_at: 2026-11-12T00:00:00Z\n",
+            1,
+        );
+        fs::write(path, format!("{}\n\n{section}", text.trim_end())).expect("created tasks.md");
+    }
     let stdout = match answer.get("stdout").and_then(Value::as_str) {
         Some(stdout) => stdout.to_owned(),
         None if tool == "gc" && code == 0 => gc_mail_reply(args, &answer).unwrap_or_default(),

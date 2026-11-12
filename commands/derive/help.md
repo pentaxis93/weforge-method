@@ -1,0 +1,98 @@
+# Derive a part's beads and build inputs
+
+Turn a part of an approved plan into its epic, tasks, convoy and build inputs,
+so the Mayor can sling the convoy with the printed variables. The command
+rearranges the spec and plan's text into upstream's three files and runs
+upstream's bead creation script.
+
+```sh
+gc weforge-method derive <plan> --part <n> [--city <path>] [--dry-run]
+```
+
+- `<plan>` is the approved plan. Its header names the change with `Slug:` and
+  its spec with `**Spec:**`, both backticked. The spec's path is relative to
+  the repository that holds the plan, which may describe another rig's part.
+- `--part <n>` selects `### Part <n>: <repository>, <title>`. Its prose comes
+  before `**Requirements**`, followed by the numbered requirements. Its
+  `#### Task <n>.<m>: <title>` sections each name `**Covers:**` numbers and a
+  `Verify:` paragraph; they are numbered consecutively from `<n>.1`.
+- `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
+  command, does not. Without either the command is refused.
+- `--dry-run` renders the inputs and runs upstream's dry run, printing the
+  proposed changes. It creates no epic, task or convoy and updates no bead.
+
+The part's repository must be a rig in that city. Upstream's script creates
+beads in a rig's scope alone; the command refuses a repository that is not a
+rig. The Mayor charges a hand with such a part through the planning moment
+in CONTRIBUTING instead.
+
+## What it does
+
+In this order, stopping at the first command that fails:
+
+1. Reads the plan's part and the spec's Intent and Non-goals, and finds the
+   rig by its name in `gc rig list --json`.
+2. Finds exactly one city-scope change epic labelled with the slug. Its
+   priority is used for the part and its tasks.
+3. Finds the rig's part epic by its slug and `member:<repository>` labels
+   and its `weforge.plan.part` number, including closed epics. Reuses it,
+   or makes it with the part's prose. Several matches are refused. An old
+   part with no number is left as it is.
+4. Resolves the rig's existing `worktrees` directory and writes
+   `requirements.md`, `implementation-plan.md` and `tasks.md` under
+   `weforge-build.<slug>.<n>/` there. On a rerun, carries the status,
+   `created_beads_at` and Created Beads record from the old `tasks.md`.
+5. Finds `create_beads_from_tasks.py` beside the first formula search path
+   returned by `gc formula show build-from-convoy --json` that supplies it.
+   Runs it on `tasks.md`, first with `--dry-run`, then for real unless this
+   command is itself a dry run. Both calls use `--force` once the carried
+   status is `created`; upstream's script reuses the recorded task keys and
+   makes only new ones.
+6. Puts tasks without a parent beneath the part. On a rerun, rewrites a
+   changed brief only while its task is open and unassigned. Names removed
+   tasks and leaves them for the Mayor.
+7. Prints the part, convoy, task results and sling variables. The Mayor
+   slings the convoy through the city's continuation with the upstream
+   Mayor skill's sling and these variables, including the forge's flags.
+   This command prepares the inputs; the Mayor starts the build.
+
+Every `gc` call names the city. The change epic lookup reads the city's
+store; each part and task operation names `bd --rig <rig>`. All generated
+files stay in the build directory under the rig's worktrees directory.
+
+## Output
+
+On standard output, one line each, with task results between the convoy and
+rig lines. Paths are absolute:
+
+```text
+part: <id>
+convoy: <id>
+made: <task number> <id>
+rewrote: <task number> <id>
+removed: <task number> <id>
+left: <task number> <id> claimed
+rig: <rig>
+var: artifact_root=<dir>/
+var: requirements_path=<dir>/requirements.md
+var: plan_path=<dir>/implementation-plan.md
+var: decomposition_path=<dir>/tasks.md
+var: interaction_mode=autonomous
+var: push=true
+var: open_pr=true
+```
+
+Each task result appears only when that action applies. A dry run prints
+`part: would be made` or `convoy: would be made` when no existing ID is
+available, and `made: <task number> would be made` for new tasks. A proposed
+parent update is `would parent: <task number> <id>`; a proposed brief rewrite
+adds `would rewrite` to its `rewrote:` line. These are previews; no store
+change has been made.
+
+## Exit status
+
+`0` done; `1` a child command or file write failed, with its message on
+standard error; `2` invalid arguments or a refusal, such as an unreadable
+section, a repository that is not a rig, an absent or ambiguous change epic
+or part, a missing worktrees directory, or an upstream script that cannot
+be found.

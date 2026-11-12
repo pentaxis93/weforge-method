@@ -1,8 +1,14 @@
 //! loop-in-city: derive rearranges the approved plan's text into build inputs.
 
-use std::path::PathBuf;
+mod support;
 
-use serde_json::{Value, json};
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+use serde_json::{Map, Value, json};
+use support::Harness;
 use weforge_method::derive::{Context, read_part, read_spec, render};
 
 const PLAN_PATH: &str = "docs/superpowers/plans/2026-11-11-loop-in-city.md";
@@ -12,6 +18,692 @@ const SPEC: &str = include_str!("../docs/superpowers/specs/2026-11-10-loop-in-ci
 const FIXTURE_PLAN: &str = include_str!("fixtures/derive/plan.md");
 const FIXTURE_SPEC: &str = include_str!("fixtures/derive/spec.md");
 const INVALID_PLAN: &str = include_str!("fixtures/derive/invalid-plan.md");
+
+/// loop-in-city: the command sees one city, a plan repository and a separate rig.
+struct CommandFixture {
+    h: Harness,
+    repo: PathBuf,
+    rig: PathBuf,
+    city: PathBuf,
+    plan: PathBuf,
+    script: PathBuf,
+    work: PathBuf,
+    answers: Map<String, Value>,
+    expected_calls: Vec<Value>,
+}
+
+impl CommandFixture {
+    fn new() -> Self {
+        let h = Harness::new();
+        h.link("gc");
+        h.link("python3");
+        symlink(
+            env!("CARGO_BIN_EXE_weforge-derive"),
+            h.bin.join("weforge-derive"),
+        )
+        .unwrap();
+        let repo = h.root.path().join("plan-repo");
+        let rig = h.root.path().join("commons");
+        let city = h.root.path().join("city");
+        fs::create_dir_all(repo.join("tests/fixtures/derive")).unwrap();
+        fs::create_dir_all(rig.join("worktrees")).unwrap();
+        fs::create_dir(&city).unwrap();
+        assert!(
+            Command::new("git")
+                .args(["init", "-q"])
+                .arg(&repo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let plan = repo.join("tests/fixtures/derive/plan.md");
+        fs::write(&plan, FIXTURE_PLAN).unwrap();
+        fs::write(repo.join("tests/fixtures/derive/spec.md"), FIXTURE_SPEC).unwrap();
+        let pack = h.root.path().join("upstream");
+        fs::create_dir_all(pack.join("formulas")).unwrap();
+        fs::create_dir_all(pack.join("assets/scripts")).unwrap();
+        let script = pack.join("assets/scripts/create_beads_from_tasks.py");
+        fs::write(
+            &script,
+            "# loop-in-city: python3's canned answer models this script.\n",
+        )
+        .unwrap();
+        let work = rig.join("worktrees/weforge-build.loop-in-city.8");
+        Self {
+            h,
+            repo,
+            rig,
+            city,
+            plan,
+            script,
+            work,
+            answers: Map::new(),
+            expected_calls: Vec::new(),
+        }
+    }
+
+    fn answer(&mut self, tool: &str, args: Vec<String>, answer: Value) {
+        let key = serde_json::to_string(&json!([tool, args])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(answer);
+        self.expected_calls.push(json!([tool, args]));
+    }
+
+    fn gc(&mut self, args: &[&str], stdout: Value) {
+        let mut full = vec!["--city".to_owned(), self.city.display().to_string()];
+        full.extend(args.iter().map(|s| s.to_string()));
+        self.answer("gc", full, json!({"stdout": stdout.to_string()}));
+    }
+
+    fn creation_answers(&mut self) {
+        self.gc(
+            &["rig", "list", "--json"],
+            json!({"ok": true, "rigs": [{"name": "weforge-commons", "path": self.rig}]}),
+        );
+        self.gc(
+            &[
+                "bd",
+                "list",
+                "--label",
+                "loop-in-city",
+                "-t",
+                "epic",
+                "--no-parent",
+                "--json",
+            ],
+            json!([{"id": "change-epic", "priority": 1}]),
+        );
+        self.gc(
+            &[
+                "bd",
+                "--rig",
+                "weforge-commons",
+                "list",
+                "--label",
+                "loop-in-city",
+                "--label",
+                "member:weforge-commons",
+                "-t",
+                "epic",
+                "--all",
+                "--json",
+            ],
+            json!([]),
+        );
+        let part = read_part(FIXTURE_PLAN, 8).unwrap();
+        let mut args = vec!["--city".to_owned(), self.city.display().to_string()];
+        args.extend(
+            [
+                "bd",
+                "--rig",
+                "weforge-commons",
+                "create",
+                "weforge-commons: carry the plan's text (loop-in-city)",
+                "-t",
+                "epic",
+                "-l",
+                "loop-in-city",
+                "-l",
+                "member:weforge-commons",
+                "-p",
+                "1",
+                "-d",
+            ]
+            .map(str::to_owned),
+        );
+        args.push(part.prose);
+        args.extend([
+            "--metadata".to_owned(),
+            json!({"weforge.plan.part": "8"}).to_string(),
+            "--silent".to_owned(),
+        ]);
+        self.answer("gc", args, json!({"stdout": "part-epic\n"}));
+        self.gc(&["formula", "show", "build-from-convoy", "--json"], json!({"search_paths": [self.script.parent().unwrap().parent().unwrap().parent().unwrap().join("formulas")]}));
+        let script_args = vec![
+            self.script.display().to_string(),
+            self.work.join("tasks.md").display().to_string(),
+            "--city".into(),
+            self.city.display().to_string(),
+        ];
+        let mut dry = script_args.clone();
+        dry.push("--dry-run".into());
+        self.answer(
+            "python3",
+            dry,
+            json!({"stdout": "loop-in-city: dry run passed\n"}),
+        );
+        self.answer("python3", script_args, json!({"created_beads": "## Created Beads\n\n| Key | Kind | Bead ID | Title |\n|---|---|---|---|\n| part-8 | convoy | part-convoy | loop-in-city |\n| 8.1 | bead | task-one | loop-in-city first task |\n| 8.2 | bead | task-two | loop-in-city second task |\n"}));
+        for id in ["task-one", "task-two"] {
+            self.gc(
+                &["bd", "--rig", "weforge-commons", "show", id, "--json"],
+                json!([{"id": id, "status": "open", "assignee": "", "parent": null}]),
+            );
+            self.gc(
+                &[
+                    "bd",
+                    "--rig",
+                    "weforge-commons",
+                    "update",
+                    id,
+                    "--parent",
+                    "part-epic",
+                ],
+                json!({}),
+            );
+        }
+    }
+
+    fn run(&self, extra: &[&str]) -> Output {
+        self.command()
+            .arg("--city")
+            .arg(&self.city)
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+
+    fn command(&self) -> Command {
+        let fixture = self.h.root.path().join("answers.json");
+        fs::write(&fixture, serde_json::to_vec(&self.answers).unwrap()).unwrap();
+        let mut command = Command::new("sh");
+        command
+            .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("commands/derive/run.sh"))
+            .arg(&self.plan)
+            .args(["--part", "8"])
+            .current_dir(&self.repo)
+            .env_clear()
+            .envs(self.h.env())
+            .env("STUB_FIXTURE", fixture)
+            .env("STUB_LOG", &self.h.log);
+        command
+    }
+
+    fn replace_gc(&mut self, args: &[&str], stdout: Value) {
+        let mut full = vec!["--city".to_owned(), self.city.display().to_string()];
+        full.extend(args.iter().map(|s| s.to_string()));
+        self.answers
+            .remove(&serde_json::to_string(&json!(["gc", full])).unwrap());
+        self.gc(args, stdout);
+    }
+
+    fn python_answer(&mut self, dry: bool, force: bool, answer: Value) {
+        let mut args = vec![
+            self.script.display().to_string(),
+            self.work.join("tasks.md").display().to_string(),
+            "--city".into(),
+            self.city.display().to_string(),
+        ];
+        if dry {
+            args.push("--dry-run".into());
+        }
+        if force {
+            args.push("--force".into());
+        }
+        self.answers
+            .remove(&serde_json::to_string(&json!(["python3", args])).unwrap());
+        self.answer("python3", args, answer);
+    }
+
+    fn existing(&mut self, old: &[(&str, &str)]) {
+        self.creation_answers();
+        self.replace_gc(
+            &[
+                "bd",
+                "--rig",
+                "weforge-commons",
+                "list",
+                "--label",
+                "loop-in-city",
+                "--label",
+                "member:weforge-commons",
+                "-t",
+                "epic",
+                "--all",
+                "--json",
+            ],
+            json!([{"id": "part-epic", "metadata": {"weforge.plan.part": "8"}}]),
+        );
+        let mut tasks = fixture_files().tasks_md.replace(
+            "status: approved\n",
+            "status: created\ncreated_beads_at: 2026-11-01T00:00:00Z\n",
+        );
+        tasks.push_str("\n## Created Beads\n\n| Key | Kind | Bead ID | Title |\n|---|---|---|---|\n| part-8 | convoy | part-convoy | loop-in-city |\n");
+        for (key, id) in old {
+            tasks.push_str(&format!("| {key} | bead | {id} | loop-in-city |\n"));
+        }
+        fs::create_dir_all(&self.work).unwrap();
+        fs::write(self.work.join("tasks.md"), tasks).unwrap();
+        self.python_answer(true, true, json!({}));
+        self.python_answer(false, true, json!({"created_beads": "## Created Beads\n\n| Key | Kind | Bead ID | Title |\n|---|---|---|---|\n| part-8 | convoy | part-convoy | loop-in-city |\n| 8.1 | bead | task-one | loop-in-city |\n| 8.2 | bead | task-two | loop-in-city |\n"}));
+        let part = read_part(FIXTURE_PLAN, 8).unwrap();
+        for (task, id) in part.tasks.iter().zip(["task-one", "task-two"]) {
+            self.replace_gc(&["bd", "--rig", "weforge-commons", "show", id, "--json"], json!([{"id": id, "status": "open", "assignee": "", "parent": "part-epic", "description": task.brief}]));
+        }
+    }
+
+    fn success(&self, extra: &[&str]) -> String {
+        let output = self.run(extra);
+        assert!(
+            output.status.success(),
+            "loop-in-city: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn updates(&self) -> Vec<Value> {
+        self.h
+            .calls()
+            .into_iter()
+            .filter(|call| {
+                call["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|word| word == "update" || word == "create")
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn it_makes_the_part_runs_the_script_twice_and_reparents() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    let result = f.run(&[]);
+    assert!(
+        result.status.success(),
+        "loop-in-city derive failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let calls: Vec<_> =
+        f.h.calls()
+            .iter()
+            .map(|call| json!([call["tool"], call["argv"]]))
+            .collect();
+    assert_eq!(calls, f.expected_calls);
+    let tasks = fs::read_to_string(f.work.join("tasks.md")).unwrap();
+    let rendered = payload(&tasks);
+    assert_eq!(rendered["target_rig"], "weforge-commons");
+    assert_eq!(rendered["convoys"][0]["beads"][0]["priority"], 1);
+    assert_eq!(
+        rendered["convoys"][0]["beads"][1]["dependencies"],
+        json!(["8.1"])
+    );
+    assert!(f.work.join("requirements.md").is_file());
+    assert!(f.work.join("implementation-plan.md").is_file());
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(
+        stdout.starts_with("part: part-epic\nconvoy: part-convoy\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("made: 8.1 task-one\n"), "{stdout}");
+    assert!(stdout.contains("made: 8.2 task-two\n"), "{stdout}");
+    assert!(
+        stdout.contains(&format!("var: artifact_root={}/\n", f.work.display())),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn a_rerun_reuses_the_part_and_makes_only_the_new() {
+    let mut f = CommandFixture::new();
+    f.existing(&[("8.1", "task-one")]);
+    let stdout = f.success(&[]);
+    assert!(!stdout.contains("made: 8.1"), "{stdout}");
+    assert!(stdout.contains("made: 8.2 task-two\n"), "{stdout}");
+    assert!(f.updates().is_empty());
+    let calls: Vec<_> =
+        f.h.calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "python3")
+            .collect();
+    assert_eq!(calls.len(), 2);
+    for call in &calls {
+        assert!(
+            call["argv"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s == "--force")
+        );
+        let carried = call["tasks_md"].as_str().unwrap();
+        assert!(carried.contains("status: created\n"));
+        assert!(carried.contains("created_beads_at: 2026-11-01T00:00:00Z\n"));
+        assert!(carried.contains("| 8.1 | bead | task-one |"));
+    }
+}
+
+#[test]
+fn two_parts_of_one_rig_are_told_apart_by_their_number() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    f.replace_gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "list",
+            "--label",
+            "loop-in-city",
+            "--label",
+            "member:weforge-commons",
+            "-t",
+            "epic",
+            "--all",
+            "--json",
+        ],
+        json!([
+            {"id": "different-part", "metadata": {"weforge.plan.part": "7"}},
+            {"id": "legacy-part", "metadata": {}},
+            {"id": "part-epic", "metadata": {"weforge.plan.part": "8"}}
+        ]),
+    );
+    let stdout = f.success(&[]);
+    assert!(stdout.starts_with("part: part-epic\n"));
+    assert!(!f.h.calls().iter().any(|call| {
+        call["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "create")
+    }));
+}
+
+#[test]
+fn a_dry_run_writes_nothing_in_the_store() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    let stdout = f.success(&["--dry-run"]);
+    assert!(stdout.contains("part: would be made\n"), "{stdout}");
+    assert!(f.updates().is_empty());
+    let calls: Vec<_> =
+        f.h.calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "python3")
+            .collect();
+    assert_eq!(calls.len(), 1);
+    assert!(
+        calls[0]["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "--dry-run")
+    );
+    assert!(f.work.join("requirements.md").exists());
+    assert!(f.work.join("implementation-plan.md").exists());
+    assert!(
+        !fs::read_to_string(f.work.join("tasks.md"))
+            .unwrap()
+            .contains("## Created Beads")
+    );
+}
+
+#[test]
+fn a_changed_brief_is_rewritten_while_unclaimed() {
+    let mut f = CommandFixture::new();
+    f.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+    f.replace_gc(&["bd", "--rig", "weforge-commons", "show", "task-one", "--json"], json!([{"id": "task-one", "status": "open", "assignee": "", "parent": "part-epic", "description": "loop-in-city: old brief"}]));
+    let brief = read_part(FIXTURE_PLAN, 8).unwrap().tasks[0].brief.clone();
+    f.gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "update",
+            "task-one",
+            "--description",
+            &brief,
+        ],
+        json!({}),
+    );
+    assert!(f.success(&[]).contains("rewrote: 8.1 task-one\n"));
+    assert_eq!(f.updates().len(), 1);
+}
+
+#[test]
+fn a_claimed_task_is_left() {
+    for (status, assignee) in [("open", "hand"), ("in_progress", ""), ("closed", "")] {
+        let mut f = CommandFixture::new();
+        f.existing(&[("8.1", "task-one"), ("8.2", "task-two")]);
+        f.replace_gc(&["bd", "--rig", "weforge-commons", "show", "task-one", "--json"], json!([{"id": "task-one", "status": status, "assignee": assignee, "parent": "part-epic", "description": "loop-in-city: old brief"}]));
+        assert!(f.success(&[]).contains("left: 8.1 task-one claimed\n"));
+        assert!(f.updates().is_empty());
+    }
+}
+
+#[test]
+fn a_removed_task_is_named_and_left() {
+    let mut f = CommandFixture::new();
+    f.existing(&[
+        ("8.1", "task-one"),
+        ("8.2", "task-two"),
+        ("8.3", "removed-task"),
+    ]);
+    assert!(f.success(&[]).contains("removed: 8.3 removed-task\n"));
+    assert!(f.updates().is_empty());
+    assert!(!f.h.calls().iter().any(|call| {
+        call["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "removed-task")
+    }));
+}
+
+#[test]
+fn a_repository_that_is_not_a_rig_is_refused_with_2() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    f.replace_gc(&["rig", "list", "--json"], json!({"rigs": []}));
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(2));
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("weforge-commons") && error.contains("upstream") && error.contains("rig"),
+        "{error}"
+    );
+    assert!(f.updates().is_empty());
+}
+
+#[test]
+fn no_change_epic_is_refused_with_2() {
+    for epics in [
+        json!([]),
+        json!([{"id": "one", "priority": 1}, {"id": "two", "priority": 1}]),
+    ] {
+        let mut f = CommandFixture::new();
+        f.creation_answers();
+        f.replace_gc(
+            &[
+                "bd",
+                "list",
+                "--label",
+                "loop-in-city",
+                "-t",
+                "epic",
+                "--no-parent",
+                "--json",
+            ],
+            epics,
+        );
+        let output = f.run(&[]);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("epic"));
+        assert!(f.updates().is_empty());
+    }
+}
+
+#[test]
+fn the_checkout_gains_no_file() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    for args in [
+        vec!["add", "."],
+        vec![
+            "-c",
+            "user.name=loop-in-city",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "Start loop-in-city fixture",
+        ],
+    ] {
+        assert!(
+            Command::new("git")
+                .current_dir(&f.repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    f.success(&[]);
+    let status = Command::new("git")
+        .current_dir(&f.repo)
+        .args(["status", "--porcelain"])
+        .output()
+        .unwrap();
+    assert!(status.status.success());
+    assert!(
+        status.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&status.stdout)
+    );
+}
+
+#[test]
+fn it_prints_the_part_the_convoy_and_the_sling() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    let stdout = f.success(&[]);
+    let expected = format!(
+        "part: part-epic\nconvoy: part-convoy\nmade: 8.1 task-one\nmade: 8.2 task-two\nrig: weforge-commons\nvar: artifact_root={0}/\nvar: requirements_path={0}/requirements.md\nvar: plan_path={0}/implementation-plan.md\nvar: decomposition_path={0}/tasks.md\nvar: interaction_mode=autonomous\nvar: push=true\nvar: open_pr=true\n",
+        f.work.display()
+    );
+    assert_eq!(stdout, expected);
+}
+
+#[test]
+fn a_failing_script_exits_1() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    f.python_answer(
+        true,
+        false,
+        json!({"code": 9, "stderr": "loop-in-city: script failed\n"}),
+    );
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("loop-in-city: script failed"));
+    assert_eq!(
+        f.h.calls()
+            .iter()
+            .filter(|call| call["tool"] == "python3")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn two_matching_parts_are_refused() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    f.replace_gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "list",
+            "--label",
+            "loop-in-city",
+            "--label",
+            "member:weforge-commons",
+            "-t",
+            "epic",
+            "--all",
+            "--json",
+        ],
+        json!([
+            {"id": "part-one", "metadata": {"weforge.plan.part": "8"}},
+            {"id": "part-two", "metadata": {"weforge.plan.part": "8"}}
+        ]),
+    );
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(f.updates().is_empty());
+}
+
+#[test]
+fn missing_worktrees_or_upstream_script_is_refused() {
+    for missing in ["worktrees", "script"] {
+        let mut f = CommandFixture::new();
+        f.creation_answers();
+        if missing == "worktrees" {
+            fs::remove_dir(f.rig.join("worktrees")).unwrap();
+        } else {
+            fs::remove_file(&f.script).unwrap();
+        }
+        let output = f.run(&[]);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(missing),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn symlinked_worktrees_resolve_to_absolute_build_paths() {
+    let mut f = CommandFixture::new();
+    fs::remove_dir(f.rig.join("worktrees")).unwrap();
+    let resolved = f.h.root.path().join("resolved-worktrees");
+    fs::create_dir(&resolved).unwrap();
+    symlink(&resolved, f.rig.join("worktrees")).unwrap();
+    f.work = resolved.join("weforge-build.loop-in-city.8");
+    f.creation_answers();
+    let stdout = f.success(&[]);
+    assert!(stdout.contains(&format!("var: artifact_root={}/\n", f.work.display())));
+    let tasks = fs::read_to_string(f.work.join("tasks.md")).unwrap();
+    assert!(tasks.contains(&f.work.join("requirements.md").display().to_string()));
+}
+
+#[test]
+fn the_city_comes_from_gc_city_or_is_required() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    let missing = f.command().output().unwrap();
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("GC_CITY"));
+    assert!(f.h.calls().is_empty());
+    let supplied = f.command().env("GC_CITY", &f.city).output().unwrap();
+    assert!(
+        supplied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&supplied.stderr)
+    );
+}
+
+#[test]
+fn a_rig_without_a_path_is_refused() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    f.replace_gc(
+        &["rig", "list", "--json"],
+        json!({"rigs": [{"name": "weforge-commons"}]}),
+    );
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("resolve"));
+    assert!(!f.work.exists());
+}
 
 fn fixture_context() -> Context {
     Context {

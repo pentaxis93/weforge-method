@@ -43,6 +43,10 @@ name = "weforge-wake"
 path = "src/bin/wake.rs"
 
 [[bin]]
+name = "weforge-derive"
+path = "src/bin/derive.rs"
+
+[[bin]]
 name = "weforge-merged-check"
 path = "src/bin/merged_check.rs"
 

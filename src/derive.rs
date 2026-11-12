@@ -1,13 +1,18 @@
 //! Read an approved plan's part and rearrange its text into build inputs.
 //!
-//! This is the pure library half of `weforge-derive`: the caller resolves paths,
-//! supplies the change's priority and time, and writes the returned files.
+//! The pure reader and renderer accept text and an explicit context. The
+//! command resolves that context, preserves upstream's creation record, and
+//! delegates task and convoy creation to upstream's script.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use serde_json::{Value, json};
+
+use crate::process;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormError(pub String);
@@ -494,4 +499,459 @@ pub fn render(part: &Part, spec: &Spec, context: &Context) -> Files {
         implementation_plan_md,
         tasks_md,
     }
+}
+
+/// Arguments to the command half of derive. The text reader and renderer above
+/// remain independent of the filesystem, process environment and store.
+pub struct Args {
+    pub plan: PathBuf,
+    pub part: u32,
+    pub city: Option<PathBuf>,
+    pub dry_run: bool,
+}
+
+type Env = HashMap<OsString, OsString>;
+
+enum Error {
+    Refused(String),
+    Failed(String),
+}
+
+impl From<FormError> for Error {
+    fn from(error: FormError) -> Self {
+        Self::Refused(error.to_string())
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(error: std::io::Error) -> Self {
+        Self::Failed(error.to_string())
+    }
+}
+
+impl From<process::CommandError> for Error {
+    fn from(error: process::CommandError) -> Self {
+        Self::Failed(error.to_string())
+    }
+}
+
+/// Execute derive, returning 0 on success, 1 for a failed child or write, and 2
+/// for an input or store state that cannot be interpreted without guessing.
+pub fn run(args: Args, env: &Env) -> i32 {
+    match derive(&args, env) {
+        Ok(output) => {
+            print!("{output}");
+            0
+        }
+        Err(Error::Refused(message)) => {
+            eprintln!("derive: {message}");
+            2
+        }
+        Err(Error::Failed(message)) => {
+            eprintln!("derive: {message}");
+            1
+        }
+    }
+}
+
+struct DeriveGc<'a> {
+    city: &'a Path,
+    here: &'a Path,
+    rig: &'a str,
+    env: &'a Env,
+}
+
+impl DeriveGc<'_> {
+    fn call(&self, rest: &[&str]) -> Result<String, Error> {
+        let mut args = vec![OsString::from("--city"), self.city.into()];
+        args.extend(rest.iter().map(OsString::from));
+        Ok(process::run(OsStr::new("gc"), &args, self.here, self.env, &[])?.stdout)
+    }
+
+    fn json(&self, rest: &[&str]) -> Result<Value, Error> {
+        serde_json::from_str(&self.call(rest)?)
+            .map_err(|error| Error::Failed(format!("gc {}: {error}", rest.join(" "))))
+    }
+
+    fn bd(&self, rest: &[&str]) -> Result<String, Error> {
+        let mut args = vec!["bd", "--rig", self.rig];
+        args.extend(rest);
+        self.call(&args)
+    }
+
+    fn show(&self, id: &str) -> Result<Value, Error> {
+        let value: Value = serde_json::from_str(&self.bd(&["show", id, "--json"])?)
+            .map_err(|error| Error::Failed(format!("gc bd show {id}: {error}")))?;
+        if value.is_object() {
+            return Ok(value);
+        }
+        match value.as_array().map(Vec::as_slice) {
+            Some([bead]) => Ok(bead.clone()),
+            _ => Err(Error::Refused(format!("expected one task for {id}"))),
+        }
+    }
+}
+
+fn read_input(path: &Path) -> Result<String, Error> {
+    fs::read_to_string(path)
+        .map_err(|error| Error::Refused(format!("cannot read {}: {error}", path.display())))
+}
+
+fn absolute_input(path: &Path) -> Result<PathBuf, Error> {
+    path.canonicalize()
+        .map_err(|error| Error::Refused(format!("cannot resolve {}: {error}", path.display())))
+}
+
+fn rows(value: &Value) -> Result<&[Value], Error> {
+    value
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| Error::Failed("expected a JSON list".into()))
+}
+
+fn field<'a>(value: &'a Value, name: &str) -> &'a str {
+    value[name].as_str().unwrap_or("")
+}
+
+fn id_of(value: &Value) -> Result<&str, Error> {
+    let id = field(value, "id");
+    if id.is_empty() {
+        Err(Error::Refused("a bead has no ID".into()))
+    } else {
+        Ok(id)
+    }
+}
+
+/// Keep upstream's creation record across a fresh rendering. Store raw front
+/// matter lines: PyYAML may quote a value that our original renderer did not.
+#[derive(Default)]
+struct Created {
+    status: Option<String>,
+    at: Option<String>,
+    section: String,
+    ids: BTreeMap<String, String>,
+}
+
+impl Created {
+    fn read(text: &str) -> Self {
+        let mut record = Self::default();
+        if let Some(front) = text
+            .strip_prefix("---\n")
+            .and_then(|s| s.split_once("\n---").map(|(front, _)| front))
+        {
+            for line in front.lines() {
+                if line.starts_with("status:") {
+                    record.status = Some(line.to_owned());
+                }
+                if line.starts_with("created_beads_at:") {
+                    record.at = Some(line.to_owned());
+                }
+            }
+        }
+        let all = headings(text);
+        if let Some(h) = all
+            .iter()
+            .find(|h| h.level == 2 && h.text == "Created Beads")
+        {
+            let end = all
+                .iter()
+                .find(|next| next.start > h.start && next.level <= 2)
+                .map_or(text.len(), |next| next.start);
+            record.section = text[h.start..end].to_owned();
+            for line in record.section.lines().filter(|line| line.starts_with('|')) {
+                let cells: Vec<_> = line
+                    .trim()
+                    .trim_matches('|')
+                    .split('|')
+                    .map(str::trim)
+                    .collect();
+                if cells.len() < 2
+                    || cells[0] == "Key"
+                    || cells[0].bytes().all(|b| b == b'-' || b == b':')
+                {
+                    continue;
+                }
+                let id = if cells.len() >= 4 { cells[2] } else { cells[1] };
+                if !cells[0].is_empty() && !id.is_empty() {
+                    record.ids.insert(cells[0].to_owned(), id.to_owned());
+                }
+            }
+        }
+        record
+    }
+
+    fn created(&self) -> bool {
+        self.status
+            .as_deref()
+            .and_then(|line| line.split_once(':'))
+            .is_some_and(|(_, value)| value.trim().trim_matches(['\'', '"']) == "created")
+    }
+
+    fn carry(&self, mut text: String) -> String {
+        if let Some(status) = &self.status {
+            text = text.replacen("status: approved", status, 1);
+        }
+        if let Some(at) = &self.at {
+            let end = text[4..].find("\n---").expect("rendered front matter") + 4;
+            text.insert_str(end, &format!("\n{at}"));
+        }
+        if !self.section.is_empty() {
+            text.push_str(&format!("\n{}", self.section));
+        }
+        text
+    }
+}
+
+fn derive(args: &Args, env: &Env) -> Result<String, Error> {
+    let city = args
+        .city
+        .clone()
+        .or_else(|| {
+            env.get(OsStr::new("GC_CITY"))
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+        })
+        .ok_or_else(|| Error::Refused("pass --city or set GC_CITY".into()))?;
+    let city = absolute_input(&city)?;
+    let plan_path = absolute_input(&args.plan)?;
+    let part = read_part(&read_input(&plan_path)?, args.part)?;
+    if part.slug.is_empty()
+        || !part
+            .slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        || part.slug == "."
+        || part.slug == ".."
+    {
+        return Err(Error::Refused(
+            "the plan's slug is not a directory name".into(),
+        ));
+    }
+    let root = process::run(
+        OsStr::new("git"),
+        &["rev-parse".into(), "--show-toplevel".into()],
+        plan_path.parent().expect("absolute file's parent"),
+        env,
+        &[],
+    )?;
+    let repository = absolute_input(Path::new(root.stdout.trim()))?;
+    let spec_path = absolute_input(&repository.join(&part.spec_path))?;
+    let spec = read_spec(&read_input(&spec_path)?)?;
+    let mut gc = DeriveGc {
+        city: &city,
+        here: &repository,
+        rig: &part.repository,
+        env,
+    };
+    let listing = gc.json(&["rig", "list", "--json"])?;
+    let rigs = rows(listing.get("rigs").unwrap_or(&listing))?;
+    let matches: Vec<_> = rigs
+        .iter()
+        .filter(|rig| field(rig, "name") == part.repository)
+        .collect();
+    let rig = match matches.as_slice() {
+        [rig] => *rig,
+        [] => {
+            return Err(Error::Refused(format!(
+                "{} is not a rig; upstream's script makes beads in a rig's scope alone",
+                part.repository
+            )));
+        }
+        _ => {
+            return Err(Error::Refused(format!(
+                "several rigs are named {}",
+                part.repository
+            )));
+        }
+    };
+    let epics = gc.json(&[
+        "bd",
+        "list",
+        "--label",
+        &part.slug,
+        "-t",
+        "epic",
+        "--no-parent",
+        "--json",
+    ])?;
+    let epic = match rows(&epics)? {
+        [epic] => epic,
+        _ => {
+            return Err(Error::Refused(format!(
+                "expected exactly one change epic for {}",
+                part.slug
+            )));
+        }
+    };
+    let priority = epic["priority"]
+        .as_u64()
+        .filter(|p| *p <= 4)
+        .ok_or_else(|| Error::Refused("change epic has no valid priority".into()))?
+        as u8;
+    let member = format!("member:{}", part.repository);
+    let parts: Value = serde_json::from_str(&gc.bd(&[
+        "list", "--label", &part.slug, "--label", &member, "-t", "epic", "--all", "--json",
+    ])?)
+    .map_err(|error| Error::Failed(format!("part list: {error}")))?;
+    let number = part.number.to_string();
+    let matches: Vec<_> = rows(&parts)?
+        .iter()
+        .filter(|bead| bead["metadata"]["weforge.plan.part"].as_str() == Some(&number))
+        .collect();
+    let part_id = match matches.as_slice() {
+        [bead] => Some(id_of(bead)?.to_owned()),
+        [] if args.dry_run => None,
+        [] => {
+            let title = format!("{}: {} ({})", part.repository, part.title, part.slug);
+            let metadata = json!({"weforge.plan.part": number}).to_string();
+            let id = gc.bd(&[
+                "create",
+                &title,
+                "-t",
+                "epic",
+                "-l",
+                &part.slug,
+                "-l",
+                &member,
+                "-p",
+                &priority.to_string(),
+                "-d",
+                &part.prose,
+                "--metadata",
+                &metadata,
+                "--silent",
+            ])?;
+            let id = id.trim();
+            if id.is_empty() {
+                return Err(Error::Failed("part create returned no ID".into()));
+            }
+            Some(id.to_owned())
+        }
+        _ => {
+            return Err(Error::Refused(format!(
+                "several epics match part {}",
+                part.number
+            )));
+        }
+    };
+    let rig_root = absolute_input(Path::new(field(rig, "path")))?;
+    let worktrees = absolute_input(&rig_root.join("worktrees"))?;
+    if !worktrees.is_dir() {
+        return Err(Error::Refused("the rig has no worktrees directory".into()));
+    }
+    let work = worktrees.join(format!("weforge-build.{}.{}", part.slug, part.number));
+    fs::create_dir_all(&work)?;
+    let work = absolute_input(&work)?;
+    let tasks_path = work.join("tasks.md");
+    let before = match fs::read_to_string(&tasks_path) {
+        Ok(text) => Created::read(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Created::default(),
+        Err(error) => return Err(error.into()),
+    };
+    let files = render(
+        &part,
+        &spec,
+        &Context {
+            slug: part.slug.clone(),
+            rig: part.repository.clone(),
+            rig_root,
+            work_dir: work.clone(),
+            spec_path,
+            plan_path,
+            priority,
+            time: crate::clock::now(env)
+                .map_err(|error| Error::Failed(error.to_string()))?
+                .to_string(),
+        },
+    );
+    fs::write(work.join("requirements.md"), files.requirements_md)?;
+    fs::write(
+        work.join("implementation-plan.md"),
+        files.implementation_plan_md,
+    )?;
+    fs::write(&tasks_path, before.carry(files.tasks_md))?;
+    let formula = gc.json(&["formula", "show", "build-from-convoy", "--json"])?;
+    let script = formula["search_paths"].as_array().into_iter().flatten().filter_map(Value::as_str)
+        .map(|path| Path::new(path).join("../assets/scripts/create_beads_from_tasks.py"))
+        .find(|path| path.is_file()).ok_or_else(|| Error::Refused("upstream's create_beads_from_tasks.py script cannot be found in formula search_paths".into()))?;
+    let script = absolute_input(&script)?;
+    gc.here = &work;
+    for dry in [true, false] {
+        if !dry && args.dry_run {
+            break;
+        }
+        let mut script_args = vec![
+            script.clone().into_os_string(),
+            tasks_path.clone().into_os_string(),
+            "--city".into(),
+            city.clone().into_os_string(),
+        ];
+        if dry {
+            script_args.push("--dry-run".into());
+        }
+        if before.created() {
+            script_args.push("--force".into());
+        }
+        process::run(OsStr::new("python3"), &script_args, &work, env, &[])?;
+    }
+    let after = Created::read(&read_input(&tasks_path)?);
+    let convoy_key = format!("part-{}", part.number);
+    let convoy = after
+        .ids
+        .get(&convoy_key)
+        .map(String::as_str)
+        .or(args.dry_run.then_some("would be made"))
+        .ok_or_else(|| Error::Refused("upstream's Created Beads table names no convoy".into()))?;
+    let mut output = format!(
+        "part: {}\nconvoy: {convoy}\n",
+        part_id.as_deref().unwrap_or("would be made")
+    );
+    for task in &part.tasks {
+        let Some(id) = after.ids.get(&task.number) else {
+            if args.dry_run {
+                output.push_str(&format!("made: {} would be made\n", task.number));
+                continue;
+            }
+            return Err(Error::Refused(format!(
+                "Created Beads table names no task {}",
+                task.number
+            )));
+        };
+        let bead = gc.show(id)?;
+        if field(&bead, "parent").is_empty() {
+            if args.dry_run {
+                output.push_str(&format!("would parent: {} {id}\n", task.number));
+            } else {
+                gc.bd(&[
+                    "update",
+                    id,
+                    "--parent",
+                    part_id.as_deref().expect("real run's part"),
+                ])?;
+            }
+        }
+        if !before.ids.contains_key(&task.number) {
+            output.push_str(&format!("made: {} {id}\n", task.number));
+        } else if field(&bead, "description") != task.brief {
+            if field(&bead, "status") == "open" && field(&bead, "assignee").is_empty() {
+                if !args.dry_run {
+                    gc.bd(&["update", id, "--description", &task.brief])?;
+                }
+                output.push_str(&format!(
+                    "rewrote: {} {id}{}\n",
+                    task.number,
+                    if args.dry_run { " would rewrite" } else { "" }
+                ));
+            } else {
+                output.push_str(&format!("left: {} {id} claimed\n", task.number));
+            }
+        }
+    }
+    for (key, id) in &before.ids {
+        if key != &convoy_key && !part.tasks.iter().any(|task| &task.number == key) {
+            output.push_str(&format!("removed: {key} {id}\n"));
+        }
+    }
+    output.push_str(&format!("rig: {}\nvar: artifact_root={}/\nvar: requirements_path={}/requirements.md\nvar: plan_path={}/implementation-plan.md\nvar: decomposition_path={}/tasks.md\nvar: interaction_mode=autonomous\nvar: push=true\nvar: open_pr=true\n", part.repository, work.display(), work.display(), work.display(), work.display()));
+    Ok(output)
 }

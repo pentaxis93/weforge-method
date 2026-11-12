@@ -3,13 +3,14 @@
 Date: 2026-11-12. Status: approved by the operator on 2026-11-12, after an
 outside review and one round of changes. Amended the same day at the
 brainstorm's triage, with the three findings the change's label gained after
-its reading; each is named under Findings. Home: weforge-method, the
+its reading; each is named under Findings. Revised the same day from the
+plan's spike. Home: weforge-method, the
 WeForge pack. Slug: `clean-close`. Change 7 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`. This change
 moves the arc: it takes hands in, gives the forge contract two verbs and has
-an order, not publish, move the city's pin. The arc record's revision is on the
-branch `clean-close` of weforge and merges with this spec.
+an order, not publish, move the city's pin. The arc record's revision for it
+is on weforge's `main`.
 
 ## Intent
 
@@ -110,15 +111,25 @@ merge is removed only on a decision someone recorded.
   and the Mayor's fragment re-poured.
 - **What Gas City removes, read in its source at v1.5.1:**
   - `gc session close` stops the runtime and closes the session's bead. It
-    removes no directory. Its stop spares the calling process, so a session
-    can close itself. A session's working directory keeps the skill-catalog
-    file under `.gc/tmp`, the materialized skills and, for some providers,
-    hook files; nothing removes them. Gas City writes the catalog whenever
-    it resolves a session's template, which the reconciler does on its
-    ticks, so a tick already under way can write it once more after the
-    session's close. The Mayor saw that on 12 November: a hand's directory,
-    removed after its session's close, came back holding that one file, and
-    `hand` refused the next session for the slug.
+    removes no directory. Its stop spares the calling process's own PID
+    alone: it kills the pane leader's process tree and process group, then
+    the tmux session. A process the session started outlives the close only
+    when it has left both, by a fork whose parent exits and a session of its
+    own (`setsid -f`); in the spike one under `setsid` alone, or in the
+    pane's foreground, died before `gc session close` returned. A session's
+    working directory keeps the skill-catalog file under `.gc/tmp`, the
+    materialized skills and, for some providers, hook files; nothing removes
+    them. Gas City writes the catalog whenever it resolves a session's
+    template, and the reconciler re-resolves every open session on each of
+    its ticks. `gc session close` closes the bead through its own store
+    handle and does not wake the controller, which sees the close at its
+    cache's next reconcile, every 30 to 120 seconds by the store's size,
+    with a patrol tick every 30 seconds: the catalog can be written into a
+    closed session's directory for about two and a half minutes after the
+    close, by the source's bound. The Mayor saw that on 12 November: a
+    hand's directory, removed after its session's close, came back holding
+    that one file, and `hand` refused the next session for the slug. Seven
+    hand directories on the machine hold that one file and nothing else.
   - The controller's reaper of closed beads' worktrees is off by default and
     considers only trees under the city's `.gc/worktrees/<rig>/`. The
     worktrees a formula makes at `<rig>/worktrees/<bead>` have no reclaim:
@@ -134,14 +145,33 @@ merge is removed only on a decision someone recorded.
     reload. It stops no process and has no flag for it; the removed scope's
     store processes stay, as the pilot found.
   - `gc import prune` removes pack-cache clones that no registered city's
-    `packs.lock` pins, as a dry run unless `--apply`. `gc import install`
-    has no dry run.
+    `packs.lock` pins, as a dry run unless `--apply`, and keeps a clone
+    younger than `--keep-days`, seven by default. `gc import install` has no
+    dry run. It makes a full `git clone` of a `file://` source and checks
+    the pinned commit out in the clone, so it finds only a commit that a
+    branch or a tag of the source holds: in the spike, a commit that only a
+    remote-tracking ref held failed with `unable to read tree`, and passed
+    once the local branch was fast-forwarded to it.
   - A second checkout of the city is a city to `gc` when `--city` names it.
     Its rigs' paths come only from `.gc/site.toml`, which a fresh worktree
     lacks; without it `gc formula --rig` fails, which is why the Mayor's
-    check of a pin in a city worktree failed on 12 November.
-  - `gc session wait --on-beads <ids> --sleep` holds a session until the
-    beads close.
+    check of a pin in a city worktree failed on 12 November. With the
+    running city's `.gc/site.toml` copied in, `gc rig list` there, which
+    both `formulas-win` checks run first, opens every rig's store through
+    the running city's store proxies. With each rig bound instead to an
+    empty directory of the copy's own, it opens none, and `gc formula
+    --rig` resolves the same formulas byte for byte, since a rig's formulas
+    come from the city's configuration and the pack cache. Each `gc rig
+    list` in a copy also starts a Dolt server for the copy's own scope, with
+    a watchdog that restarts it, and both outlive the command. `gc lint`
+    takes the pack's directory as its argument. The Superpowers check runs
+    longer than the doctor's default minute a check.
+  - `gc session wait --on-beads <ids> --sleep` records a wait on the
+    session and refuses without a controller. The controller drains the
+    session and kills its process; when the beads close, it starts the
+    session again as a new process that resumes its conversation, with the
+    nudge `Wait satisfied`. A claimed bead does not cancel the wait. Read in
+    the source and not run: a controller is the running city's.
 - **The forge contract** is `weforge-forge`, with the verbs
   `default-branch`, `state`, `propose`, `merge`, `delete` and `push-ref`
   today and `review` and `reviews` once the GitHub adapter is built.
@@ -281,12 +311,14 @@ what it found. Then:
 
 1. It closes the session, when one is open under the alias, before it
    removes anything, so that nothing is still writing into the directory.
-   When the caller is that session, the program first leaves the session's
-   process tree, so that it outlives the close.
+   When the caller is that session, the program first runs itself again in
+   a fork whose parent exits and which starts a session of its own, outside
+   both the pane's process tree and its process group, so that it outlives
+   the close; the caller's own copy ends there, saying so.
 2. It removes the worktree and what remains of its directory. Since Gas
-   City may write its catalog there once more after the close, it looks
-   again before it ends and removes a directory that has come back holding
-   nothing but that litter.
+   City may write its catalog there for about two and a half minutes after
+   the close, it looks again until that time has passed and removes a
+   directory that has come back holding nothing but that litter.
 3. It deletes the local branch, while its tip is the commit it proved
    merged, and the branch's remote-tracking refs.
 4. It deletes the branch on the forge with `delete-ref`, under a lease on
@@ -421,9 +453,17 @@ the repository's branches. It is the read `delete-ref` needs: without it a
 caller could remove only a branch whose name it already knew, and the check
 could not see the forge at all.
 
-This change builds both on the Radicle adapter, where a ref is deleted by a
-push and its absence is read back. The GitHub adapter builds them with its
-other verbs (Left to the Mayor).
+This change builds both on the Radicle adapter. There a branch of the
+node's namespace is deleted by a push of the empty ref, `git push -o
+no-sync --force-with-lease=<ref>:<lease> rad :<ref>`, which git refuses as
+`stale info` when the forge holds another commit, and its absence is read
+back from the repository's storage, where `refs/namespaces/<node>/<ref>` no
+longer resolves. Radicle rejects the delete of a ref its storage does not
+hold, so the adapter reads the storage first and answers `{"deleted":
+false}` without a push. `branches` lists `refs/namespaces/<node>/refs/heads/`
+from the same storage. The spike ran each of these on a private repository
+made for it. The GitHub adapter builds both verbs with its other verbs
+(Left to the Mayor).
 
 ### The pin follows the pack
 
@@ -475,33 +515,45 @@ before that task closes.
 
 **The move.** In this order:
 
-1. It brings the checkout the city imports from to the forge's head, since
-   the city installs the pack from that checkout.
+1. It fast-forwards the local default branch of the checkout the city
+   imports from to the forge's head, since the city installs the pack from
+   that checkout and `gc import install` finds only a commit a branch holds.
 2. It makes a scratch worktree of the city at the head of the city's own
-   default branch, and copies the running city's `.gc/site.toml` into it,
-   so that `gc` resolves the rigs there.
+   default branch, and writes its `.gc/site.toml` from the running city's,
+   with each rig's path an empty directory inside the scratch copy, so that
+   `gc` resolves the rigs and their formulas there and opens none of the
+   running rigs' stores.
 3. In the scratch copy it rewrites the `version` of the WeForge packs'
    imports, in `pack.toml` and in every rig's and the default rig's table of
    `city.toml`, to the head, and nothing else in either file.
 4. Naming the scratch copy with `--city` on every call, it runs `gc import
-   install`, `gc lint`, and `gc doctor` with the two `formulas-win` checks.
-5. When every check has passed and the move changes a formula, a step's
+   install`, `gc lint` on the copy's directory, and `gc doctor` with the two
+   `formulas-win` checks and a check timeout of five minutes.
+5. It stops the store processes the checks started for the scratch copy's
+   own scope, the Dolt server and the watchdog that restarts it.
+6. When every check has passed and the move changes a formula, a step's
    prompt, a check or the worker role, it opens the `route-audit` task in
    the city's scope before the pin moves, naming the files that changed and
    the pins, and mails the Mayor.
-6. It commits `pack.toml`, `city.toml` and `packs.lock`, proposes and merges
+7. It commits `pack.toml`, `city.toml` and `packs.lock`, proposes and merges
    the commit on the city's forge through `weforge-forge`, brings the
    running checkout to it, and runs `gc import install` there. This is the
    one repository where the city writes to its own `main` with no review, as
    the arc decided, since the pin is the city's runtime state.
-7. It removes the scratch worktree.
+8. It removes the scratch worktree.
+
+The plan's spike ran steps 1 to 5 at weforge-method's head, step 1 on a
+scratch clone of the checkout and the rest in a scratch copy of the city,
+and none of them reached the running city's stores. The copy's `gc` reads
+the machine's supervisor and lists the tmux server of the city's name,
+which is the running city's, and changes neither.
 
 The move leaves the pack cache alone. A build that was running when the pin
 moved may still read the pack it started under, so the clone of the pin
 just left is pruned later, by the sweep.
 
 **A failed check.** Nothing of the running city was touched. The run
-removes the scratch worktree, records a task in the city's scope with the
+stops the copy's store processes, removes the scratch worktree, records a task in the city's scope with the
 check's output, mails the Mayor once, and does not try that head again while
 the task is open. The clone its install left in the pack cache is the
 sweep's to prune.
@@ -512,12 +564,6 @@ and the programs are the head's. Otherwise it warns, naming which of the
 three is behind and whether a waiting task records it. It also warns while
 an order's override in `city.toml` sets a path, since that is how a program
 runs ahead of Babbie's, and it is there to be removed.
-
-**The fallback.** That a scratch copy with the rigs' bindings can install
-and check a pin is read from the source and not yet run. The plan's spike
-runs it. If it does not hold, the move is the Mayor's order of 12 November,
-which is known to run: commit, bring the running checkout level, check
-there, and on a failure revert the commit and install again.
 
 ### Publish, re-read
 
@@ -564,10 +610,14 @@ directory after the merge.
 **The pointer's wait.** Today the pointer's session polls for the helper's
 whole run, 25 minutes and 10k tokens in parking and recovery's drill, and
 through any park. Gas City's own form for it is `gc session wait --on-beads
-<helper root> --sleep`. The plan's spike tries it on a session of the
-publisher's provider that holds a claimed step. If the session sleeps and
-is woken at the helper's close, the pointer waits that way. If not, the
-pointer stays as it is, and the catalogue's row on it is upstream's, with
+<helper root> --sleep`, which drains the waiting session, kills its process
+and starts it again, resuming its conversation, when the beads close
+(Constraints). Whether a publisher's session resumed that way, its step
+still claimed, takes the step up again and finishes it is shown only by a
+controller, and a controller is the running city's, so the plan's spike
+could not run it. This change leaves the pointer's wait as it is. The run is
+the Mayor's (Left to the Mayor); if it holds, the pointer's wait becomes a
+change of its own. Until then the catalogue's row on it is upstream's, with
 the publish step's listing as an override point already among the
 contributions prepared in `docs/upstream/`.
 
@@ -631,9 +681,9 @@ checks. The README and the roadmap describe `weforge-close`, `weforge-pin`,
   dispatched part's or a hand's, in every repository a session works in. It
   amends the record of the forge contract's verbs with `delete-ref` and
   `branches`, and ADR 0013's ship moment. CONTRIBUTING's ship moment gains the sentence.
-- **The arc's record** is revised on weforge's branch `clean-close`: change
-  7's paragraph, the closure in "The arc in the store", and the convention
-  "the pin follows the pack", each rewritten whole.
+- **The arc's record** carries the revision on weforge's `main`: change 7's
+  paragraph, the closure in "The arc in the store", and the convention "the
+  pin follows the pack", each rewritten whole.
 
 ### Upstream's to have
 
@@ -711,8 +761,8 @@ The change is complete when:
 
 - the installed programs print the commit they were built from, and after
   part 5's merge the `pin` order moved the city's pin to it with no hand,
-  having installed and checked it in the scratch copy first, or by the
-  fallback if the spike chose it, and opened the route-audit task itself;
+  having installed and checked it in the scratch copy first, and opened the
+  route-audit task itself;
 - the dispatched half of the drill left nothing. Part 6 was slung by the
   Mayor and merged with no hand between the sling and the part's close.
   Read on the machine afterwards: no open task, convoy or part of the change
@@ -745,25 +795,22 @@ The change is complete when:
 - **The path override of 12 November** is loop-in-city's delivery task. The
   pin's program rewrites the packs' versions and nothing else, so the
   override stands until that task removes it.
+- **The pointer's wait on a publisher's session.** Whether `gc session wait
+  --on-beads <helper root> --sleep` holds a publisher's session with its
+  pointer step claimed and wakes it to finish the step needs a controller,
+  so it is tried in the running city, on a step of no build.
 
 ## Left to the builder
 
-The plan opens with a spike, as loop-in-city's did, in a scratch city on the
-city's pins. It settles:
+The plan's spike, in a scratch city on the city's pins, settled the rest of
+what this spec states as measured. Two points it could not settle:
 
-- that a scratch worktree of a city with the rigs' bindings copied in
-  installs a pin and runs `gc lint` and the `formulas-win` checks without
-  touching the running city, and otherwise the fallback;
-- that `gc import install` finds, in the checkout the city imports from, a
-  commit the default branch holds after the fast-forward;
-- that `gc session wait --on-beads --sleep` holds and wakes a publisher's
-  session with a claimed step;
-- that Radicle deletes a branch of the node's namespace by a push, and how
-  its absence is read back;
-- that `close hand`, run from inside the hand, outlives the session's close
-  and leaves no directory behind;
-- when Gas City's last write into a closed session's directory comes, which
-  sets how long `close hand` looks again.
+- the pointer's wait on `gc session wait --sleep`, which is the Mayor's run
+  above, and which this change does not build;
+- when Gas City's last write into a closed session's directory comes. The
+  source bounds it at about two and a half minutes after the close, and
+  `close hand` looks again for that long; the drill's hand half reads the
+  time of the last write against the close.
 
 The builder also decides: the lines `close` and `pin` print and their exit
 codes within the forms above; the keys under which a merge is recorded on a

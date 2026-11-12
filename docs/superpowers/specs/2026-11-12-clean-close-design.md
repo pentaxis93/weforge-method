@@ -1,12 +1,13 @@
 # Clean close: nothing is left behind when work merges
 
-Date: 2026-11-12. Status: written by the brainstorm of 2026-11-12, awaiting
-an outside review and the operator's approval. Home: weforge-method, the
+Date: 2026-11-12. Status: written by the brainstorm of 2026-11-12 and
+revised the same day from an outside review's one round, awaiting the
+operator's approval. Home: weforge-method, the
 WeForge pack. Slug: `clean-close`. Change 7 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`. This change
-moves the arc: it takes hands in, gives the forge contract a verb and has an
-order, not publish, move the city's pin. The arc record's revision is on the
+moves the arc: it takes hands in, gives the forge contract two verbs and has
+an order, not publish, move the city's pin. The arc record's revision is on the
 branch `clean-close` of weforge and merges with this spec.
 
 ## Intent
@@ -94,8 +95,8 @@ merge is removed only on a decision someone recorded.
 - A merged build failed or parked because its cleanup failed. The merge
   stands, the failure is recorded, and the check shows what stayed.
 - A publisher agent editing the city's configuration from a rig's step.
-- A second path to the forge. Every removal on the forge goes through
-  `weforge-forge`.
+- A second path to the forge. Every read and every removal on the forge goes
+  through `weforge-forge`.
 - More mail. A merge already wakes the Mayor once.
 
 ## Constraints
@@ -186,9 +187,8 @@ agent edits the city's configuration from a rig's step.
 "changes the contract of a program the pack calls", which someone must judge
 at every merge. *The pin moves only to a pack whose programs are the
 installed ones:* chosen. It needs no judgement, and it is the check the cold
-read asked for. A change to the programs that the pack's text does not need
-then also waits for its deploy, which costs nothing, since the pin has
-nothing of it to carry.
+read asked for. A merge that changes the programs then waits for its deploy
+even where the pack's text does not need them, which costs only the delay.
 
 **How a branch leaves the forge.** A hand publishes its branch, and nothing
 removes it on Radicle; a hand discarded before any proposal has a branch no
@@ -199,7 +199,9 @@ form the GitHub adapter's spec sets, and the old branches would still need
 removing outside the contract. *Radicle's `merge` and `delete` remove any
 branch of the node's at the proposal's head,* with no change to the
 interface: it misses a branch pushed before a rewrite and one never
-proposed.
+proposed. The outside review added a read beside the chosen verb,
+`branches`: the sweep and the check must list the forge's branches, and
+without it they would reach around the contract to do so.
 
 ## Design
 
@@ -221,9 +223,11 @@ A program of the pack, in the crate beside `weforge-hand` and
 | `close sweep [--dry-run]` | the Mayor: once when this change is delivered, after a rig is removed, and when the check lists something | the same things for work already merged, and what a removed rig left running |
 
 Every entry prints one line for each thing it removed and one for each thing
-it left, with the reason, and names no store ID in a line that is not the
-caller's own argument. It exits 0 when done, 1 when a command it ran failed,
-and 2 when it refuses.
+it left, with the reason. An item worktree's path carries its task's ID, so
+this output is store text: the pointer records it on the build root, in the
+rig's scope, and nothing of it goes into mail, a proposal or the evidence.
+An entry exits 0 when done, 1 when a command it ran failed, and 2 when it
+refuses.
 
 **`close build`.** It reads the build root, the publish helper's root the
 build records, and that root's records of the proposal, the tested commit,
@@ -248,6 +252,13 @@ commit. Then, in this order:
    when no bead beneath the part is open. When one is, it records the merge
    on the part and leaves it open.
 
+The beads beneath a part are its tasks. The continuation is slung on the
+convoy, so no build task carries the formula, as one did in the pilot, and
+the build's own workflow, the pointer's step among it, is not beneath the
+part. `close build` therefore closes the part while its own build is still
+open, as the merge step does today, and the build's root closes after it by
+Gas City's own finalizer.
+
 Run again, it removes what is still there and reports the rest as already
 gone. A failure of any step is printed and the later steps still run.
 
@@ -262,49 +273,81 @@ hold no change to a tracked file and no untracked file but the session's own
 litter, which the program names in one list. Otherwise it refuses and says
 what it found. Then:
 
-1. It closes the session, when one is open under the alias. When the caller
-   is that session, this step runs last.
+1. It closes the session, when one is open under the alias, before it
+   removes anything, so that nothing is still writing into the directory.
+   When the caller is that session, the program first leaves the session's
+   process tree, so that it outlives the close.
 2. It removes the worktree and what remains of its directory.
 3. It deletes the local branch, while its tip is the commit it proved
    merged, and the branch's remote-tracking refs.
 4. It deletes the branch on the forge with `delete-ref`, under a lease on
-   the tip the forge holds, when that tip is on the default branch. A tip
-   that is not is left and reported.
+   the tip the forge holds, when that tip is the commit it proved merged or
+   is on the default branch. Any other tip is left and reported.
 5. It brings the repository's main checkout to the merged commit, as `close
    build` does. For the city's own repository that is the running checkout.
 
+Like `close build`, it can be run again. Each step skips what is already
+gone, so a second run finishes a close that failed part-way, and closes a
+branch that has no session or worktree left. A failure of a step is printed
+and the later steps still run.
+
+The proof protects commits and files. Whether an open hand's conversation
+is finished is the caller's to know, as it is with `gc session close`: a
+hand that has committed nothing closes without a flag, since that is how a
+deploy's or a strategy session's hand ends.
+
 **`--discard`** on `close build` or `close hand` removes work that will
 never merge: a build stopped and given up, a hand whose branch the project
-has decided against. It skips the proof of a merge and nothing else. The
-decision is the Mayor's and is recorded on the bead the work belongs to, in
-its words, before the command runs, as the fragment's record-first rule
-already requires. This is ADR 0011's rule, that discarded work is deleted
-and not parked, given its command.
+has decided against. It differs in three things. It skips the proof of a
+merge. Where the work has a proposal, the one the build records or the one
+named with `--proposal`, it first withdraws it with `weforge-forge delete`
+when it is still open. And it removes the branch on the forge whatever its
+tip, under the lease. The decision is the Mayor's and is recorded on the
+bead the work belongs to, in its words, before the command runs, as the
+fragment's record-first rule already requires. This is ADR 0011's rule, that
+discarded work is deleted and not parked, given its command.
 
-**`close sweep`.** It reads every rig's repository and worktrees directory,
-and the city's repository and worktrees directory, which also holds the
-worktrees of repositories that are not rigs. It removes:
+**`close sweep`.** It reads every rig's repository, store and worktrees
+directory, and the city's repository and worktrees directory, which also
+holds the worktrees of repositories that are not rigs. It removes or closes:
 
-- an item worktree whose task is closed and whose part records a merge;
-- a delivery worktree or a working directory whose build's part records a
-  merge;
+- for every build in a rig's store whose helper records a confirmed merge,
+  what `close build` removes and closes: the item worktrees and their
+  parked refs; the delivery worktree, and the copies of it that an older
+  publish renamed and kept, which carry the helper's name, with their
+  branches; the working directory, or the untracked reports under an
+  artifact root inside the checkout; the convoy and the part;
+- an item worktree whose task is closed and whose part records a merge,
+  where the build itself is no longer in the store;
+- a convoy whose children are all closed, with Gas City's own `gc convoy
+  check`, and a part that records a merge and has no open bead beneath it;
 - a hand's worktree whose session is closed and whose branch is merged, with
   the branch;
+- any other worktree under a worktrees root that is clean, whose head is on
+  the default branch, and that no open session or open task names;
 - a local branch that no worktree holds and whose tip is on the forge's
   default branch;
-- a branch in the node's own namespace on the forge whose tip is on the
-  default branch, through `delete-ref`;
+- a branch on the forge whose tip is on the default branch: it lists them
+  with `weforge-forge branches` and removes each with `delete-ref`;
 - a directory under a worktrees root that holds nothing but a session's
   litter, and an empty one that no repository's `worktrees` link names;
-- the store processes of a scope that is no longer the city's or a rig's.
+- the store processes of a scope that is no longer the city's or a rig's;
+- pack-cache clones that no city pins, with `gc import prune --apply` and
+  its own guard for a recent clone.
+
+It also brings each rig's checkout to its forge's head, where the checkout
+is on the default branch and nothing in it blocks.
 
 It never removes a worktree whose session is open, a worktree of an open
 task, or anything holding a commit that is not on the default branch. Those
-it lists. `--dry-run` lists what it would remove and removes nothing.
+it lists, with any untracked file in a rig's checkout that it cannot tie to
+a build. `--dry-run` lists what it would remove, close or move, and changes
+nothing.
 
 **The check.** `weforge-method:left-behind` is a doctor check of the pack
-that runs the sweep's dry run. It errors when merged work is still present,
-warns for what the sweep lists as unmerged and unowned, and names each. The
+that runs the sweep's dry run. It errors when the sweep would remove or
+close something, warns for what the sweep only lists and for a checkout
+behind its forge, and names each. The
 Mayor reads it before closing a change's epic.
 
 **A part whose last task no patch delivers.** A part with a deploy task
@@ -327,25 +370,37 @@ The city's README states it.
 **Telling the Mayor.** The wake already mails once when a build merges.
 Publish and `close` send nothing.
 
-### The forge contract's ninth verb
+### The forge contract's two new verbs
 
-`weforge-forge delete-ref <ref> --lease <commit>` removes exactly that ref
-from the forge, while the forge still holds the leased commit for it.
+**`weforge-forge delete-ref <ref> --lease <commit>`** removes exactly that
+ref from the forge, while the forge still holds the leased commit for it.
 
 - It answers `{"deleted": true, "announced": <bool>}`, and `{"deleted":
   false}` with exit 0 when the forge holds no such ref.
 - It refuses `stale-lease`, with what the forge holds, when that is another
   commit, as `push-ref` does.
-- The lease is required. The default branch is an error, and so is a
-  proposal's own head ref, which is `delete`'s.
+- The lease is required, and the default branch is an error.
+- A proposal is not removed this way. On Radicle a patch's own head ref is
+  an error, since it is `delete`'s. On a forge whose proposals are made from
+  a branch, a branch with an open proposal is refused, `proposal-open`,
+  until `merge` or `delete` has dealt with the proposal.
 - It judges nothing about merges. The caller has read the ref and decided;
   the lease guarantees it removes what the caller saw.
 
-This change builds it on the Radicle adapter, where the forge's storage is
-read for the lease as `push-ref`'s lease reads it, the ref is deleted by a
-push, and its absence is read back. The GitHub adapter builds it with its
-other verbs (Left to the Mayor). The verb is the inverse of `push-ref`: what
-a caller published by one, it can withdraw by the other.
+It is the inverse of `push-ref`: what a caller published by one, it can
+withdraw by the other.
+
+**`weforge-forge branches`** lists the branches a caller could remove:
+`{"branches": [{"name": <name>, "head": <commit>}, ...]}`, the default
+branch left out. On Radicle they are the branches of the node's own
+namespace, read from the forge's storage as a lease is. On GitHub they are
+the repository's branches. It is the read `delete-ref` needs: without it a
+caller could remove only a branch whose name it already knew, and the check
+could not see the forge at all.
+
+This change builds both on the Radicle adapter, where a ref is deleted by a
+push and its absence is read back. The GitHub adapter builds them with its
+other verbs (Left to the Mayor).
 
 ### The pin follows the pack
 
@@ -359,37 +414,41 @@ city's `packs.lock`; the head of the forge's default branch, read through
 `weforge-forge default-branch` in the checkout the city imports the pack
 from; and the installed build, which the programs print. From this change
 on `weforge-forge --version` names the commit the package was built from,
-which the flake hands the build. Between two commits it compares two sets
-of paths, kept as the program's constants and stated in
-`docs/delivery.md`:
-
-- *the pack's text,* what the city reads through the pin: `pack.toml`,
-  `upstream.toml`, `agents/`, `assets/`, `commands/`, `doctor/`, `formulas/`,
-  `orders/`, `skills/`, `template-fragments/` and `methodologies/`;
-- *the programs,* what Babbie builds: `src/`, `Cargo.toml`, `Cargo.lock`,
-  `flake.nix`, `flake.lock`, `nix/` and `rust-toolchain.toml`.
+which the flake hands the build. The installed build is the one on the
+supervisor's own path; a path that an order's override sets does not count.
+The programs are level when nothing differs between the installed commit
+and the head under the paths Babbie builds from, kept as the program's
+constant and stated in `docs/delivery.md`: `src/`, `Cargo.toml`,
+`Cargo.lock`, `flake.nix`, `flake.lock`, `nix/` and `rust-toolchain.toml`.
 
 **The rule.**
 
-| The pack's text, pin to head | The programs, installed to head | The run |
+| The pin | The programs, installed to head | The run |
 | --- | --- | --- |
-| the same | the same | does nothing: the pin is level |
-| differs | the same | moves the pin to the head |
+| is the head | the same | does nothing: the pin is level |
+| is not the head | the same | moves the pin to the head |
 | either | differ | waits |
 
-The pin therefore never names a pack whose programs are not installed. A
-build that prints no commit is read as differing.
+The pin therefore never names a pack whose programs are not installed, and
+once they are installed it names the head. Every merge moves it, one that
+touched only documents or tests too. The brainstorm first had the pin
+compare the pack's text and stay where nothing the city reads had changed.
+The outside review showed what that costs: a list of paths whose first
+omission would leave the pin behind with nothing saying so, and a pin whose
+commit no longer tells a reader whether it is level. A build that prints no
+commit is read as differing.
 
-**Waiting.** A run that waits records it once for that head: a task in the
-city's scope that names the two commits and what differs, and one mail to
-the Mayor. Later runs for the same head add nothing. The Mayor carries the
-gap by the delivery procedure: the input in pentaxis93-nix-config, the pin
-in weforge-infra and the deploy from a workstation. When the installed
-build is level the next run moves the pin, if the pack's text differs, and
-closes the task with the move in the reason. An urgent fix to a program may
-run ahead of Babbie's from a path override in `city.toml`, as on 12
-November; the override is recorded on the waiting task and removed before
-that task closes.
+**Waiting.** A run that waits records it: one task in the city's scope,
+which names the head, the installed commit and what differs, and one mail
+to the Mayor. While the pin waits there is one such task. A run that finds
+the head moved again rewrites the task and mails nothing. The Mayor carries
+the gap by the delivery procedure: the input in pentaxis93-nix-config, the
+pin in weforge-infra and the deploy from a workstation. When the installed
+build is level, the next run moves the pin where it is not the head, and
+closes the task either way, with the outcome in the reason. An urgent fix
+to a program may run ahead of Babbie's from a path override in `city.toml`,
+as on 12 November; the override is recorded on the waiting task and removed
+before that task closes.
 
 **The move.** In this order:
 
@@ -403,26 +462,33 @@ that task closes.
    `city.toml`, to the head, and nothing else in either file.
 4. Naming the scratch copy with `--city` on every call, it runs `gc import
    install`, `gc lint`, and `gc doctor` with the two `formulas-win` checks.
-5. When the move changes a formula, a step's prompt, a check or the worker
-   role, it first opens the `route-audit` task in the city's scope, naming
-   the files that changed and the pins, and mails the Mayor.
-6. When every check passes it commits `pack.toml`, `city.toml` and
-   `packs.lock`, proposes and merges the commit on the city's forge through
-   `weforge-forge`, brings the running checkout to it, runs `gc import
-   install` there, and prunes the pack cache with `gc import prune --apply`.
-   This is the one repository where the city writes to its own `main` with
-   no review, as the arc decided, since the pin is the city's runtime state.
+5. When every check has passed and the move changes a formula, a step's
+   prompt, a check or the worker role, it opens the `route-audit` task in
+   the city's scope before the pin moves, naming the files that changed and
+   the pins, and mails the Mayor.
+6. It commits `pack.toml`, `city.toml` and `packs.lock`, proposes and merges
+   the commit on the city's forge through `weforge-forge`, brings the
+   running checkout to it, and runs `gc import install` there. This is the
+   one repository where the city writes to its own `main` with no review, as
+   the arc decided, since the pin is the city's runtime state.
 7. It removes the scratch worktree.
+
+The move leaves the pack cache alone. A build that was running when the pin
+moved may still read the pack it started under, so the clone of the pin
+just left is pruned later, by the sweep.
 
 **A failed check.** Nothing of the running city was touched. The run
 removes the scratch worktree, records a task in the city's scope with the
 check's output, mails the Mayor once, and does not try that head again while
-the task is open.
+the task is open. The clone its install left in the pack cache is the
+sweep's to prune.
 
 **The check on the pin.** `weforge-method:pin-level` is a doctor check of
-the pack. It reads the three commits and passes when the pin is level and
-the programs are the head's. Otherwise it warns, naming which of the three
-is behind and whether a waiting task records it.
+the pack. It reads the three commits and passes when the pin is the head
+and the programs are the head's. Otherwise it warns, naming which of the
+three is behind and whether a waiting task records it. It also warns while
+an order's override in `city.toml` sets a path, since that is how a program
+runs ahead of Babbie's, and it is there to be removed.
 
 **The fallback.** That a scratch copy with the rigs' bindings can install
 and check a pin is read from the source and not yet run. The plan's spike
@@ -444,11 +510,12 @@ new branch in a new worktree, and a rebuilt copy is renamed and kept.
   rig's repository, each item's base is the head of the item before it, and
   the last head descends from the first base with at least one commit for
   each item. A break parks with its reason, as now.
-- The delivery head is the last item's head. Only when the forge's default
-  branch is no longer the first item's base does `push` rebase the stack
-  onto the new head. A conflict parks.
-- The delivery worktree is made at that head, detached. There is no delivery
-  branch: `propose` takes a commit.
+- The delivery worktree is made at the last item's head, detached. There is
+  no delivery branch: `propose` takes a commit.
+- Only when the forge's default branch is no longer the first item's base
+  does `push` rebase, and it rebases inside the delivery worktree, onto the
+  new head. No item's worktree is rewritten: they stay the source a rebuilt
+  delivery starts from. A conflict parks.
 - The evidence is committed as the last commit, as loop-in-city's part 5
   has it, and the project's checks run on that tree.
 - A delivery that must be rebuilt, for a moved target or changed evidence,
@@ -522,10 +589,10 @@ worktree and branch with it, the skill names `close hand --discard`.
 in its form.
 
 **`docs/delivery.md`.** Its step for the city's pin is replaced by the
-order and its rule, with the two path sets. Its verification reads the
+order and its rule, with the programs' paths. Its verification reads the
 commit the programs print, the `pin` order in `gc order list` and the two
-checks. The README and the roadmap describe `weforge-close`, `weforge-pin`
-and `delete-ref`.
+checks. The README and the roadmap describe `weforge-close`, `weforge-pin`,
+`delete-ref` and `branches`.
 
 ### The records
 
@@ -539,8 +606,8 @@ and `delete-ref`.
 - **weforge-commons,** one record: nothing is left behind when work merges,
   and the step that confirms a merge removes what the work left, a
   dispatched part's or a hand's, in every repository a session works in. It
-  amends the record of the forge contract's verbs with `delete-ref`, and
-  ADR 0013's ship moment. CONTRIBUTING's ship moment gains the sentence.
+  amends the record of the forge contract's verbs with `delete-ref` and
+  `branches`, and ADR 0013's ship moment. CONTRIBUTING's ship moment gains the sentence.
 - **The arc's record** is revised on weforge's branch `clean-close`: change
   7's paragraph, the closure in "The arc in the store", and the convention
   "the pin follows the pack", each rewritten whole.
@@ -565,7 +632,7 @@ scope.
 | Finding | Disposition |
 | --- | --- |
 | Rigs keep merged work's worktrees and branches, and the worktrees root holds empty member directories | Taken whole. `close build` and `close hand` end it; the sweep's first run removes what is there, the five empty directories no `worktrees` link names among it |
-| The city's runtime keeps what removal left | Taken in part. The pack cache is pruned after each pin move with `gc import prune`, which also removes the old pins and the probe's pack; a removed rig's store processes are the sweep's. The rest is left, and the finding's close says so: the scope entry of a removed rig is kept by Gas City for a later re-add, a poller's lock file is kept as the lock itself and holds nothing, and the session logs and name locks are Gas City's own state |
+| The city's runtime keeps what removal left | Taken in part. The sweep prunes the pack cache with `gc import prune`, which removes the old pins and the probe's pack, and stops a removed rig's store processes. The rest is left, and the finding's close says so: the scope entry of a removed rig is kept by Gas City for a later re-add, a poller's lock file is kept as the lock itself and holds nothing, and the session logs and name locks are Gas City's own state |
 | The pin stayed behind after a merge and a deploy, and nothing checks it against the installed build | Taken whole, by the pin's order, its rule and the `pin-level` check |
 | A rig part whose last task no patch delivers is never closed | Taken whole, by the merge recorded on the part, the rule where its closer reads it, and the `left-behind` check |
 
@@ -574,7 +641,8 @@ scope.
 The programs must be on Babbie before a prompt or an order calls them, so
 weforge-method has two parts with the delivery between them.
 
-1. *weforge-method, the programs.* `delete-ref` on the Radicle adapter;
+1. *weforge-method, the programs.* `delete-ref` and `branches` on the
+   Radicle adapter;
    `weforge-close` with its three entries, its command and help; the
    programs printing their build commit; `weforge-pin`, its order and
    command; the two doctor checks; the two records. Dispatched, built by
@@ -588,8 +656,9 @@ weforge-method has two parts with the delivery between them.
    restart.
 4. *weforge, the city.* The pin's first move, run by its program by hand,
    since the order arrives with that pin; the order's settings; then the
-   sweep's first run, on what is already there, part 1's build among it. The
-   Mayor.
+   sweep's first run, on what is already there, part 1's build among it.
+   What the sweep lists and cannot tie to a build, such as the folder of
+   loose reports, the Mayor removes by hand on its own reading. The Mayor.
 5. *weforge-method, the callers.* Publish's prompts re-poured; the
    pointers' last act; `ship`; the hand's prompt; the `radicle` skill's
    sentence; the fragment; the README, the delivery procedure and the
@@ -634,8 +703,8 @@ The change is complete when:
 ## Left to the Mayor
 
 - **The GitHub adapter's plan** is revised before the proof run is slung:
-  its seam and its `push-ref` task gain `delete-ref` on the GitHub adapter,
-  and the forge skill teaches it; its edits to publish's prompts, the
+  its seam and its `push-ref` task gain `delete-ref` and `branches` on the
+  GitHub adapter, and the forge skill teaches both; its edits to publish's prompts, the
   fragment and `ship` are applied to the text this change leaves, the
   merge form for a hand's branch ending with `close hand`; and its step for
   the city's pin is the order's, with no act of the Mayor's but the deploy.
@@ -659,7 +728,8 @@ city's pins. It settles:
   session with a claimed step;
 - that Radicle deletes a branch of the node's namespace by a push, and how
   its absence is read back;
-- that a hand's session ends cleanly when it closes itself.
+- that `close hand`, run from inside the hand, outlives the session's close
+  and leaves no directory behind.
 
 The builder also decides: the lines `close` and `pin` print and their exit
 codes within the forms above; the keys under which a merge is recorded on a

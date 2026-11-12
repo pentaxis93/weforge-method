@@ -1,7 +1,7 @@
 # City capacity: the Mayor runs the city to its subscriptions' burn, and a card shows it
 
-Date: 2026-11-12. Status: the brainstorm's draft, awaiting the outside review
-and the operator's approval. Home: weforge-method, the WeForge pack. Slug:
+Date: 2026-11-12. Status: the brainstorm's draft, with the outside review's
+round taken, awaiting the operator's approval. Home: weforge-method, the WeForge pack. Slug:
 `city-capacity`. A change of the cockpit milestone, beside the city upgrade's
 arc and not one of its changes.
 
@@ -93,8 +93,8 @@ judgement, since lines differ in weight in ways only the Mayor sees.
 ## Anti-goals
 
 - A meter that reaches its wall and stops the Mayor.
-- A card that shows a figure nothing read. A reading that is missing or old
-  is shown as missing.
+- A card that shows a figure nothing read, or an old one as fresh. An old
+  reading is shown with its time, and a missing one as missing.
 - A swap made through a model that was never proven on the current pins,
   above all at the moment a meter is running out.
 - Claude's login token in any text: a bead, a mail, a log line, the readings
@@ -123,8 +123,11 @@ judgement, since lines differ in weight in ways only the Mayor sees.
   `limits` array gave, on 12 November, a row of kind `weekly_all` and a row
   of kind `weekly_scoped` whose scope named the model Fable, each with
   `percent` and `resets_at`; `seven_day_breakdown.window_started_at` gave
-  the window's start, seven days before the reset. Claude Code refreshes the
-  token; it lives about eight hours.
+  the window's start, seven days before the reset. The token lives eight
+  hours, and Claude Code renews it when a session next makes a request
+  after it has run out: on 12 November the file was written at 14:44Z with
+  an expiry of 22:44Z and was not rewritten through an afternoon of
+  sessions.
 - **Codex's gauge** is written by Codex into each session file under
   `~/.codex/sessions`, in `token_count` events whose `rate_limits.primary`
   holds `used_percent`, `window_minutes` and `resets_at`. It moves only when
@@ -212,9 +215,12 @@ not on the card.
 | build | its parts are being built | the city's |
 | deploy | its deploy tasks are being worked, or wait | the city's |
 
-**A line** is an open epic in the city's scope that has no parent, is
-neither deferred nor at P4, and has phase beads beneath it. An arc's epic
-and a milestone's epic have none and are not lines.
+**A line** is an open epic in the city's scope that is neither deferred
+nor at P4 and has phase beads beneath it: children labelled `phase:<name>`,
+the name one of brainstorm, plan, build and deploy. An arc's epic, a
+milestone's and a part have none and are not lines. A change need not have
+every phase: a sweep has no brainstorm, and a change that deploys nothing
+has no deploy.
 
 **The Mayor opens a change when it writes the handover brief**: the epic
 with its slug, and the phase beads beneath it, each blocked by the one
@@ -222,8 +228,9 @@ before. Until then an idea is shaping. This is the moment the fragment
 already gives the Mayor for making a change's epic; this change fixes it at
 the brief, so that "briefed" is a record.
 
-**A line's stage** is its first phase bead, in the order brainstorm, plan,
-build, deploy, that is not closed, read with that bead's status:
+**A line's stage** is the first of its phase beads, in the order
+brainstorm, plan, build, deploy, that is not closed, read with that bead's
+status:
 
 | First phase bead not closed | Its status | Stage |
 | --- | --- | --- |
@@ -242,20 +249,27 @@ the build's by the Mayor at the first part's sling or its first hand's
 charge; the deploy's by the Mayor when its first task starts. Who closes
 each phase bead is unchanged.
 
-**Progress** is shown for a line in build, as its parts closed of its
-parts, and for a line in deploy, as its deploy tasks closed of them. A line
-with fewer than three parts shows its tasks instead, summed across its
-parts, since two cells say too little. A part is what CONTRIBUTING calls
-one: in a rig's scope, an epic that carries the slug and `member:<repository>`;
-in the city's scope, a child of the change's epic that is not a phase bead
-and has tasks of its own or carries a `member:` label. The bar has one cell
-for each part or task, filled when closed, and is scaled to ten cells
-beyond ten.
+**Progress** is shown for a line in build and for a line in deploy. In
+build it is the line's parts closed of its parts, as a bar with one cell
+for each part, filled when closed and scaled to ten cells beyond ten.
+While parts are being built, the tasks closed of those parts' tasks follow
+the bar. Parts come first because the plan fixes their number, where a
+part's tasks grow as its build files what it finds, and a count that grows
+reads as work undone. A change with one part shows that part's tasks in
+the bar. In deploy the bar is the deploy tasks closed of them. A part is
+what CONTRIBUTING calls one: in a rig's scope, an epic that carries the
+slug and `member:<repository>`; in the city's scope, a child of the
+change's epic that is not a phase bead and has tasks of its own or carries
+a `member:` label.
 
-After the count the line says `idle` when no task of the change is in
-progress in any scope. When the Mayor holds a line, it records the reason
-on the epic as `weforge.capacity.hold`, and the line says `held:` and the
-reason; resuming the line unsets it.
+After the count a line that nothing is working says why, in one of three
+words. `parked`, when a bead of the change is in the `blocked` status,
+which is how a lane holds a step it could not finish (ADR 0023); the card
+ties a parked step to its change as the wake's sweep does. `held:` and the
+reason, when the Mayor holds the line: it records the reason on the epic as
+`weforge.capacity.hold`, and resuming the line unsets it. `idle`, when no
+task of the change is in progress in any scope and neither of the others
+holds. A parked build is never shown as idle.
 
 ### The card
 
@@ -265,7 +279,7 @@ route) and whenever the operator asks. It is not on every reply.
 
 ```
 Capacity · Thu 12 Nov, 16:50Z
-Room      city: none · brainstorm: yes, 7 Fable points to spare
+Room      city: none · brainstorm: yes, by holding the city's Claude work
 Queues    for you: 0 briefed · for the city: 1 queued
 Pipeline
   briefed     0
@@ -273,16 +287,16 @@ Pipeline
   queued      1  github-adapter       planned, waits to build
   plan        0
   build       4  loop-in-city         ▮▮▮▮▮▮▯▯▯  6 of 9 parts
-                 stability-sweep-1    ▮▮▯▯▯      2 of 5 tasks
+                 stability-sweep-1    ▯▯         0 of 2 parts · 2 of 5 tasks
                  clean-close          ▯▯▯▯▯▯▯    0 of 7 parts · idle
                  gazette-perspective  ▮▮▯        2 of 3 parts · held: its live day
   deploy      0
 Burn      used / window gone → at reset · to spare
-  Claude  84% / 88% → 95% ·  0   on pace   resets Fri 14:00Z
-  Fable   88% / 88% → 88% ·  7   behind    resets Fri 14:00Z   gated
-  Codex   18% / 13%              early     resets Wed 18:44Z
+  Claude  84% / 88% →  95% ·   0   on pace   resets Fri 14:00Z
+  Fable   88% / 88%        ·   7   gated     resets Fri 14:00Z
+  Codex   18% / 13% → 138% · -43   over      resets Wed 18:44Z
 Routes    implement: Sol (Sonnet unproven) · review: Sol (Opus unproven)
-Limits    builds: weforge-method, weforge-infra (2 of 2) · brainstorms: 1
+Limits    builds 2 of 2: weforge-method, weforge-infra · hands 0 · brainstorms 1
 ```
 
 The lines and stages come from the stores of 12 November as the brainstorm
@@ -293,7 +307,11 @@ not a recorded state.
 **Room** is the Mayor's line, the one judgement on the card. It answers
 two questions in one line each: whether the city can lift another line
 from its queue, and whether a brainstorm can open, each with its reason or
-the time it changes. The program prints everything below it.
+the time it changes. A brainstorm draws on two meters at once, the premium
+model's own and its provider's, so its room is the lesser of the two
+meters' points to spare. Where the provider's meter has none and the city's
+own work on it can be held to make some, the Mayor says that, as the
+example does. The program prints everything below the Room line.
 
 **Queues** counts the two queues by whose move they are. The operator reads
 "0 briefed" as room to shape the next idea, and "queued" as what the city
@@ -305,10 +323,17 @@ stays the same from card to card.
 
 **Burn** has a row for each meter a reader returned. `used` is the newest
 reading. `window gone` is the share of the meter's window that has passed.
-`at reset` is the projection: the reading plus the rate of the last 24
-hours of readings in this window, carried to the reset. `to spare` is the
-target less the projection, in points. The word after it is chosen from
-the projection by bands the city sets:
+`at reset` is the projection: the reading plus a rate carried to the reset.
+The rate is the mean of two. One is the window's own, the reading over the
+time gone, which is exact from the start since a window opens with nothing
+used. The other is that of the last 24 hours of readings. Either alone
+misleads. The last day's rate, carried over the six days that remain early
+in a week, turns one busy day or one quiet one into six, and falls to
+nothing in the hour an idle gauge's last movement leaves the day. The
+window's own rate is slow to show what changed yesterday. Until 24 hours of
+the window have passed the two are one rate. `to spare` is the target less
+the projection, in points. The word after it is chosen from the projection
+by bands the city sets:
 
 | Word | Projection against the target | Start value, target 95 |
 | --- | --- | --- |
@@ -316,16 +341,29 @@ the projection by bands the city sets:
 | `ahead` | above the target's band | above 97 |
 | `on pace` | within the band | 90 to 97 |
 | `behind` | below the band | below 90 |
-| `early` | the window is younger than 24 hours; no projection is shown | |
+| `early` | less than a tenth of the window has passed; no projection is shown | |
 
 The bands choose a word and nothing else. They are the city's settings,
-given here as start values and tuned from the record. A reading's age is
+given here as start values and tuned from the record. The gauges report
+whole points, so a projection made before a tenth of the window has passed
+would move by more than five points on rounding alone, and is not shown.
+From then on it is shown, however early: a provider burning at well over
+its pace on a window's first day is what the card is there to show, as
+Codex's row does.
+
+A reading's age is
 the age of the meter's run that recorded it, not of the gauge's own
 timestamp: Codex's gauge stands still while Codex is idle, and an idle
 gauge read this hour is a fresh reading. A meter whose newest recorded
-reading is older than two hours shows `no reading since` and that
-reading's time, with no figures. A meter of a premium model is marked
-`gated`: the Mayor steers it only at the brainstorm's gate.
+reading is older than two hours shows that reading with `as of` and its
+time, and no projection, spare or word: a figure something read, shown as
+old as it is. Claude's row can be in that state after a quiet night, when
+its token has run out and no session has renewed it (The meter).
+
+A meter of a premium model is marked `gated`: the Mayor steers it only at
+the brainstorm's gate. It is used an episode at a time, so no rate is
+carried forward for it. Its row shows no projection and no word, and its
+`to spare` is the target less the reading.
 
 The target and the bands apply to a provider's longest window, which for
 both providers today is the week. A reader may return a shorter window as
@@ -338,8 +376,10 @@ brackets, the standing alternate with whether it is proven. It tells the
 Mayor at a glance whether the third lever is there to pull.
 
 **Limits** shows the limits no meter shows: which rigs have a convoy's
-build running, against the number Babbie carries, and how many brainstorms
-are in progress, which is the operator's own time.
+build running, against the number Babbie carries; how many charged hands
+are at work on a part, read from the charge's record, since a hand's build
+takes Babbie's store as a convoy's does; and how many brainstorms are in
+progress, which is the operator's own time.
 
 ### The meter
 
@@ -365,9 +405,13 @@ Two readers exist at first.
   `weekly_scoped` row under its scope's model name. It reads the access
   token from the credentials file and uses it once. It never refreshes the
   token, never writes it and never puts it or the response's body in an
-  error. A refused token is a failed reading, recorded as such; the next
-  run finds the token Claude Code has since refreshed. A response without
-  the fields it reads is a failed reading of the kind `shape`.
+  error. A refused token is a failed reading of the kind `unauthorized`,
+  recorded as such. The token is renewed only by a Claude session's
+  request, so through a stretch with no session past the token's eight
+  hours every run fails that way, and the first run after a session has
+  worked reads again. In that stretch Claude's gauge can move only by the
+  operator's use elsewhere. A response without the fields it reads is a
+  failed reading of the kind `shape`.
 - `codex-session-files` reads the newest `rate_limits` event among Codex's
   recent session files, as the interim meter does, and records `primary`,
   and `secondary` where present. An event whose reset has passed is read as
@@ -383,17 +427,22 @@ and a row in the city's table.
 card from the Queues line down, and with `--json` the same facts as data,
 which is what the cockpit's interface will read. It reads the city's scope
 and each rig's through `gc bd`, the readings file, the city's table and
-the routes. It writes nothing.
+the routes. No edge crosses scopes, so the card cannot know which rigs hold
+a line's parts without asking; it asks each rig once, for all the lines
+together. It writes nothing.
 
 ### The Mayor's rule
 
-The fragment gains a section, Capacity. It says:
+The fragment gains a section, Capacity. The fragment is the pack's and
+serves every WeForge city, so it names no provider, no model and no figure:
+it speaks of the Mayor's own provider, a gated meter, the target and a
+brainstorm's cost, and the city's table says what those are. It says:
 
 - **There is no count of slots.** Capacity is each meter's window and the
   machine. How many lines are in plan, build and deploy, and how hard each
   is pushed, is the Mayor's to set.
-- **The target** is the city's: each meter the Mayor steers ends its window
-  at the target, 95% in the weforge city, and none reaches its wall.
+- **The target** is the city's, from its table: each meter the Mayor steers
+  ends its window at the target, and none reaches its wall.
 - **The levers** are three. Lift: start a queued line's plan or sling its
   build. Hold or push: when a part closes, sling the next or record a hold.
   Swap: move a group of roles to another provider's model with the route
@@ -402,34 +451,37 @@ The fragment gains a section, Capacity. It says:
 - **Reading the card.** A meter behind pace has room: lift from the queue,
   lowest priority number first. A meter ahead has none: hold at the next
   part's close, or swap the work toward a provider with points to spare.
-  When the queue is empty the Mayor says so in Room and does nothing else;
-  the operator opens the next brainstorm.
-- **Claude's points are kept in an order.** The Mayor's own running comes
-  first and is never given up. The operator's sessions come second. The
-  city's convoy work and its hands come last: when Claude runs ahead, they
-  yield first, by a swap to another provider where a proven route exists
-  and by waiting where none does. When Claude's meter reaches the target
-  with time left before the reset, the Mayor starts no new work on Claude
-  until the reset, and says so in Room.
+  Where the standing alternate is unproven and its audit is read, the Mayor
+  does not wait for a proof: it slings the next smallest ready part as that
+  alternate's proving run, which moves the work and proves the pair at
+  once. When the queue is empty the Mayor says so in Room and does nothing
+  else; the operator opens the next brainstorm. A city with one provider
+  has no swap, and its card has no Routes line.
+- **The points of the Mayor's own provider are kept in an order.** The
+  Mayor's own running comes first and is never given up. The operator's
+  sessions come second. The city's convoy work and its hands come last:
+  when that provider runs ahead, they yield first, by a swap to another
+  provider where a proven route exists and by waiting where none does. When
+  its meter reaches the target with time left before the reset, the Mayor
+  starts no new work on it until the reset, and says so in Room.
 - **The brainstorm's gate.** Every brainstorm opens through the Mayor, as
-  now. The Mayor opens one when Fable's meter has a brainstorm's cost to
-  spare and Claude's has it too, or can be given it by holding the city's
-  own work on Claude, which yields to the operator's sessions by the order
-  above. Otherwise it tells the operator there is no budget and when there
-  will be, the reset at the latest. A brainstorm's
-  cost is taken as two Fable points, the operator's figure, until the
-  record says otherwise; this brainstorm cost under one in its first ninety
-  minutes. A brainstorm that is running is never cut short. The Mayor holds
-  the whole capacity, Fable included, and this gate is its lever on Fable.
+  now. The Mayor opens one when the gated meter and its provider's meter
+  each have a brainstorm's cost to spare, or the provider's can be given it
+  by holding the city's own work there, which yields to the operator's
+  sessions by the order above. Otherwise it tells the operator there is no
+  budget and when there will be, the reset at the latest. A brainstorm's
+  cost is the city's figure, from its table. A brainstorm that is running
+  is never cut short. The Mayor holds the whole capacity, the gated meter
+  included, and this gate is its lever on that meter.
 - **Who initiates.** The operator opens a brainstorm; the Mayor does not
   call for one. A brainstorm is made by an active and a receiving pole, and
   the active one begins it. While the operator shapes every change, that is
   the operator; a project led by an agent will have that agent in the
   place.
 - **Premium models.** No convoy role runs on one. The Mayor may send a
-  design-grade composition to a Fable or an Astra subagent, choosing by
-  which meter has points to spare. Research and other fan-out run at
-  middleweight at most.
+  design-grade composition to a premium model's subagent, choosing among
+  the providers' by which meter has points to spare. Research and other
+  fan-out run at middleweight at most.
 - **Record first** names the readings file beside the stores as what the
   briefing is read from. A reason the Mayor writes to the store, for a hold
   or a swap, names a meter and its word and never its figures, since the
@@ -452,6 +504,11 @@ of roles with their ranges, each group's formula and its standing set. It
 is where every model the city uses is named by class. `city.toml` keeps the
 few literals Gas City reads there: the providers' defaults, the subagents'
 model, the Mayor's patch and, while it stands, Codex's resume command.
+
+The weforge city's table says: the target is 95; the Mayor's own provider
+is Claude; the gated meter is Fable's; and a brainstorm's cost is two of
+Fable's points, the operator's figure, until the record says otherwise.
+This brainstorm cost under one in its first ninety minutes.
 
 The classes, as the operator gave them on 12 November:
 
@@ -549,6 +606,11 @@ forms.
   remove the rig's entries the proof wrote, so the rig runs the city's
   routes again, and reload.
 
+The entries a proof writes name its task. `route show` and the card's
+Routes line warn when the routes file holds a proof's entries whose task
+is no longer open, which is what a proof closed by another hand, or
+abandoned, would leave: a rig still on the proof's models.
+
 ### Standing proofs
 
 The route rule of ADR 0024 is amended in four places.
@@ -595,6 +657,20 @@ In the weforge city the standing set starts as Sol and Sonnet for the
 implementing group and Sol and Opus for the reviewing group, so one run
 beside the run in use restores it. The janitor's pair is proven by one
 completed run of its order with nothing escalated.
+
+An act unproves every pair, and not only the pairs of the group whose
+prompt or check changed. The outside review asked for the narrower rule.
+It would need a list of which files bear on which group, and a file
+missing from that list would leave a proof standing that should have
+fallen, with nothing saying so. Clean close declined the same kind of list
+for the pin, for that reason. What the breadth costs is one more proving
+run of real work after an act.
+
+While Codex's command override stands, a proof of a Codex pair is of the
+pair as the city runs it: started at the table's effort and, where a
+session is resumed, at high. The proof's task says so. The override's
+retirement changes what runs and is an act; the Mayor opens its
+`route-audit` task when stability-sweep-1 delivers it.
 
 While the pack changes daily, an act will often be recent and an alternate
 unproven. The card's Routes line says so, which is the point: the Mayor
@@ -659,9 +735,11 @@ weforge-method has two parts with the delivery between them.
 The outline's rule is that work completes on its test and a production run
 is a follow-up check. The change is complete when:
 
-- the readings file holds, from the order's own runs, a recorded reading
-  of every meter the two readers return for each of 24 hours in a row, an
-  idle gauge's unchanged reading among them;
+- over 24 hours in a row the order ran each hour and recorded a line for
+  every meter the two readers return: for Codex's a reading in every hour,
+  an idle gauge's unchanged reading among them; for Claude's a reading, or
+  a failure of the kind `unauthorized` in an hour after its token ran out
+  with no Claude session since;
 - the Mayor's briefing opens with the card, its Room line above the
   program's output, and every line on it is a change with phase beads;
 - no document says the city has a count of slots: the record and
@@ -693,7 +771,14 @@ queue is the queue's finding, not the rule's.
   arc's epic among them; the capacity bead.
 - **The outline.** The Current focus capacity line and the question of 6
   November with its answer are rewritten to this change, and the two
-  follow-up checks dated.
+  follow-up checks dated. The change's own item still says "slots the Mayor
+  fills", "equal tiers" and a proposed home, and is rewritten. The rule for
+  a Current focus, in How we use this outline, states capacity as a number
+  of projects for every area; it is reconciled with an area whose queue and
+  capacity are read from a store.
+- **The route audit of Codex's override.** When stability-sweep-1 retires
+  the command override, the Mayor opens the `route-audit` task that act
+  calls for (Standing proofs).
 - **The change that measures models.** The operator wants a first-class way
   to learn which model suits which job, and to stay current, as a line of
   its own. The Mayor writes it into the outline for the operator to shape,
@@ -720,6 +805,10 @@ settles:
   as they are;
 - that the order's process can read Claude's credentials file and reach the
   endpoint, and what the endpoint returns to a token past its life;
+- how Claude's token stays fresh: whether anything but a session's next
+  request renews it, and, if a quiet stretch does leave it expired, whether
+  a Claude Code command that spends no tokens renews it, which the order
+  could run first. The meter never renews it itself;
 - how each provider's newest model of a family is read without spending
   tokens, and Terra's and Luna's identifiers;
 - that the rule for a part finds the parts of every change open on the day,

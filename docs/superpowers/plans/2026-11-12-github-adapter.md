@@ -26,11 +26,11 @@ account owns.
 **Architecture:** the program `weforge-forge` reads the forge's name from the
 project's file and hands each verb to one of two adapters behind one seam
 (Task 4.1). The GitHub adapter drives `gh api` and git over HTTPS with `gh`'s
-credential helper alone (Tasks 4.2 to 4.4); both adapters gain `review` and
-`reviews` (Task 4.5); publish, `ship`, a new forge skill, the `radicle`
+credential helper alone (Tasks 4.2 to 4.5); both adapters gain `review` and
+`reviews` (Task 4.6); publish, `ship`, a new forge skill, the `radicle`
 skill, the Mayor's fragment and the hand's prompt go through the verbs
-(Task 4.6); the documents, the pack's record and a test that there is one
-path finish the part (Task 4.7). Part 4 is built on Radicle through the loop,
+(Task 4.7); the documents, the pack's record and a test that there is one
+path finish the part (Task 4.8). Part 4 is built on Radicle through the loop,
 the arc's proof run. Part 5 delivers it to Babbie, with the token rendered as
 `gh`'s stored login, and moves the city's pin after the programs; part 6
 brings the city and weforge-commons' documents level; part 7 drills the
@@ -118,16 +118,16 @@ line's test is added to the task that owns it.
    own `Date`, and `none` after, so it never reads as one with no checks
    before they could start; the combined status is never read (Task 4.3).
 5. **No merge over a red or unfinished check.** `merge` refuses `ci-pending`
-   and `ci-failed` before it asks GitHub (Task 4.4).
+   and `ci-failed` before it asks GitHub (Task 4.5).
 6. **The tree of the commit GitHub returned.** The merge's tree comparison
    reads the returned commit, not the default branch's tip, so a later merge
-   by someone else is no error (Task 4.4).
+   by someone else is no error (Task 4.5).
 7. **The bridge's refusal.** A plain `push-ref` that GitHub rejects as not a
    fast-forward is refused `target-moved`, which the bridge's mirroring of a
    pruned hub reads (Task 4.2).
 8. **A review that claims no more than it shows.** `reviews` counts no
    comment by an account without write access, whatever GitHub's
-   association beside it says (Task 4.5).
+   association beside it says (Task 4.6).
 
 ---
 
@@ -178,7 +178,7 @@ read. The spec states each answer where its design uses it; in short:
   archived, and the organisation refuses this token every read for its
   lifetime of over 366 days. The four writes succeeded on the scratch
   repository. No write outside the account succeeded; the push's refusal by
-  the token waits on a repository that is not archived (Left to the Mayor).
+  the token waits on a repository that is not archived (Task 7.6).
 
 ## Decisions this plan makes
 
@@ -231,12 +231,30 @@ brief can carry them.
 - **`gh api`.** Every call is `gh api -X <METHOD> <path> [-f key=value]...
   [-F key=value]...`, strings by `-f` (a body's text is passed whole as the
   value) and booleans and numbers by `-F`; `--include` only where a header
-  is read (the pull request's read in `state`); `--paginate --slurp` for a
-  list that can exceed one page (comments). An answer of exit 0 is the JSON
-  body (empty for 204). Exit 1 with `(HTTP <code>)` in standard error is an
-  HTTP answer: the code and the body's `message`, which each verb maps to a
-  result, a refusal or an error. Any other failure is an error with the
+  is read (the pull request's read); `--paginate --slurp` for every list
+  that can exceed one page (Actions runs, commit statuses, comments). One
+  helper, built whole by Task 4.2: `fn api(&self, request: &Request) ->
+  Result<Answer>`, with `pub(crate) struct Request<'a> { method: &'a str,
+  path: String, fields: Vec<Field>, include: bool, paginate: bool }`,
+  `enum Field { Str(String, String), Raw(String, String) }` for `-f` and
+  `-F`, and `enum Answer { Ok { body: Value, headers: Vec<(String, String)>
+  }, Http { code: u16, message: String } }`. Exit 0 is `Answer::Ok`: with
+  `include`, the status line and headers up to the first blank line, then
+  the body; with `paginate`, the body is the array of pages; an empty body
+  (204) is `Value::Null`. Exit 1 with `(HTTP <code>)` in standard error is
+  `Answer::Http`, the code and the body's `message`, which each verb maps to
+  a result, a refusal or an error. Any other failure is an error with the
   first line of standard error.
+- **The pull request's snapshot.** `pub(crate) struct Pull { number: u64,
+  state: String, merged: bool, draft: bool, head_sha: String, head_ref:
+  String, base_ref: String, merge_commit_sha: Option<String>, updated_at:
+  Utc, date: Utc }`, read by `GitHub::pull(number)` (Task 4.3) and used by
+  `state`, `propose --id`, `merge`, `delete` and `review`; the contract's
+  answers carry only the fields the spec names.
+- **Verbs not yet built.** Between Task 4.2 and the task that builds each,
+  a GitHub verb answers `{"error": "<verb> is not built yet for GitHub"}`;
+  `review` and `reviews` join the trait in Task 4.6 with both adapters'
+  implementations.
 - **Identifiers.** A pull request's identifier is its number, printed as a
   string (`"id": "5"`); a non-numeric identifier given to the GitHub adapter
   is `a pull request number is required`.
@@ -249,13 +267,14 @@ brief can carry them.
   `state`: read, and while `ci` is `pending` and the duration has not passed,
   sleep `min(10 s, remaining)` by the program's monotonic clock and read
   again; report the last reading.
-- **`ci` on GitHub.** Runs: `GET repos/o/r/actions/runs?head_sha=<head>&per_page=100`;
+- **`ci` on GitHub.** Runs: `GET repos/o/r/actions/runs?head_sha=<head>&per_page=100`,
+  every page;
   a run whose `status` is not `completed` is pending; a completed run whose
   `conclusion` is `failure`, `timed_out`, `cancelled`, `startup_failure`,
   `action_required` or `stale` fails (each needs a person, or failed);
   `success` passes; `skipped` and `neutral` count as neither. Statuses:
-  `GET repos/o/r/commits/<head>/statuses?per_page=100`, the newest per
-  `context`: `failure` or `error` fails, `pending` is pending, `success`
+  `GET repos/o/r/commits/<head>/statuses?per_page=100`, every page, the
+  newest per `context` across them: `failure` or `error` fails, `pending` is pending, `success`
   passes. Any fail is `fail`; else any pending is `pending`; else any pass is
   `pass`; else `none`. With no run and no status at all: `GET
   repos/o/r/actions/workflows?per_page=1`, `total_count` 0 is `none`;
@@ -270,9 +289,11 @@ brief can carry them.
 - **Refusals.** `merge`: `ci-pending`, `ci-failed`, `target-moved` (the base
   is not the default branch's head, or GitHub's 405 `merge conflicts`),
   `head-moved` (409), `blocked` (every other refusal of the merge call,
-  printed `{"refused": "blocked", "message": "<GitHub's message>"}` through a
-  new `ForgeError::Blocked(String)`), and the proposal's status (`archived`)
-  as on Radicle. `propose`: `branch-taken`, `proposal-exists` (printed with
+  printed `{"refused": "blocked", "message": "<GitHub's message>"}`), and
+  the proposal's status (`archived`) as on Radicle. A refusal that carries a
+  message is `ForgeError::RefusedWith { reason, message }`, added by Task
+  4.1 and printed `{"refused": <reason>, "message": <message>}` with exit 3;
+  `ForgeError::Refused(reason)` prints as today. `propose`: `branch-taken`, `proposal-exists` (printed with
   `"message"` naming the pull request's number), and the status of a
   proposal given by `--id` that is not open. `review`: `head-moved`.
   `push-ref`: `target-moved`, `rejected`, `stale-lease`.
@@ -306,12 +327,18 @@ brief can carry them.
 - **The one-path test** is `tests/one_path.rs`. It reads every file under
   `skills/`, `agents/`, `commands/`, `formulas/`, `orders/`,
   `template-fragments/`, `assets/` and `doctor/`, and the same directories
-  under `methodologies/superpowers/`, line by line, and fails on `\brad\s+[a-z]`,
-  `\bgh\s+[a-z]` and `\bgit\b(?:\s+-[cC]\s+\S+)*\s+(?:push|fetch|pull|clone|ls-remote|remote\s+(?:add|set-url))\b`.
-  It allows, in `skills/radicle/SKILL.md` alone, lines whose command is `rad
-  --version`, `rad self`, `rad inspect`, `rad issue`, `rad patch list`, `rad
-  patch show`, `rad patch diff`, `rad patch cache` or `rad cob show`, and
-  nothing else; the list is the test's constant, named in the skill.
+  under `methodologies/superpowers/`, line by line, and fails on any `rad`
+  or `gh` command, `\b(?:rad|gh)\s+\S` (options before the subcommand
+  included, as in `rad --repo "$RID" patch merge`), and on git's commands
+  that reach a remote, `\bgit\b(?:\s+(?:-[cC]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+(?:push|fetch|pull|clone|ls-remote|remote\s+(?:add|set-url))\b`
+  (as in `git -C "$DIR" push` and `git --git-dir=x fetch`). It allows, in
+  `skills/radicle/SKILL.md` alone, lines whose `rad` command, its options set
+  aside, is `rad --version`, `rad self`, `rad inspect`, `rad issue`, `rad
+  patch list`, `rad patch show`, `rad patch diff`, `rad patch cache` or `rad
+  cob show`, and nothing else; the list is the test's constant, named in the
+  skill. The test's own cases include each of those forms, matched and
+  allowed or refused as above. The patterns are the builder's to tune
+  against prose that names a tool without running it, the cases kept.
 
 ## Parts, in order
 
@@ -326,7 +353,7 @@ and the part's build inputs.
 
 Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
 default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
-dispatched path: one convoy over Tasks 4.1 to 4.7 in that order,
+dispatched path: one convoy over Tasks 4.1 to 4.8 in that order,
 `superpowers-build-from-convoy`, `nix flake check` at publish's preflight,
 publish merging through the forge as Babbie, the Mayor slinging and touching
 nothing until the part's close. `artifact_root=docs/superpowers/builds/github-adapter/`.
@@ -420,6 +447,10 @@ the struct's fields, `branch` unused). `children_env` is today's body of
 `Radicle::with_passwd` up to the `PATH`, with `.radicle/bin` and `.local/bin`
 given by Radicle as `home_bins`; `Radicle` then adds `RAD_HOME` as now. The
 unit test `a_missing_passwd_entry_stops_the_adapter` moves with it.
+`ForgeError` gains `RefusedWith { reason: String, message: String }`, which
+the bin prints `{"refused": <reason>, "message": <message>}` with exit 3
+(the Decisions' refusals); nothing returns it yet, and a unit test of the
+bin's printing covers it.
 
 `src/forge/project.rs`: `pub enum Forge { Radicle, GitHub }` and `pub fn
 resolve(repo: &Path, explicit: Option<&str>) -> Result<Forge>` as the
@@ -477,11 +508,12 @@ GitHub, `gh api` and the children's environment).
 `GitHub::new(repo: &Path) -> Result<GitHub>` builds the environment
 (`children_env(passwd(), &[".local/bin"])` and the five variables of the
 Decisions), reads `origin` and derives the owner, name, HTTPS address and API
-path. Private helpers: `fn api(&self, method: &str, path: &str, fields:
-&[Field]) -> Result<Answer>` (`enum Field { Str(&str, String), Raw(&str,
-String) }` for `-f` and `-F`; `enum Answer { Ok(Value), Http { code: u16,
-message: String } }`) and `fn git_remote(&self, args: &[String]) ->
-Result<Output>` prefixing the three `-c` arguments. Move `Radicle::push`'s
+path. Private helpers: `fn api(&self, request: &Request) -> Result<Answer>`
+whole as the Decisions give it, `include` and `paginate` with it, and `fn
+git_remote(&self, args: &[String]) -> Result<Output>` prefixing the three
+`-c` arguments. `GitHub` implements `Adapter`; its `state`, `propose`,
+`merge` and `delete` answer the Decisions' "not yet built" error until their
+tasks. Move `Radicle::push`'s
 classification of a rejected push into `mod.rs` as `pub(crate) fn
 classify_push(error: CommandError) -> ForgeError` (`[rejected]` with
 `non-fast-forward` or `(fetch first)` is `target-moved`, any other
@@ -535,7 +567,11 @@ with `gh` and `git` only in the fake profile),
 `a_stale_lease_is_refused_with_what_github_holds`,
 `a_lease_on_an_absent_ref_is_stale_with_none`,
 `a_ref_moved_between_reading_and_pushing_is_a_stale_lease`,
-`a_lease_on_a_branch_is_refused`. In `tests/forge_project.rs`,
+`a_lease_on_a_branch_is_refused`, `an_unbuilt_verb_says_so`, and unit tests
+in `github.rs` of the helper's reading: an `--include` answer
+(`trial/out/pr1-include.out`'s form) gives the `Date` header and the body, a
+`--paginate --slurp` answer (`paginate-slurp.out`) the pages, an HTTP error
+the code and message, and a 204 `Value::Null`. In `tests/forge_project.rs`,
 `the_file_naming_github_reaches_the_github_adapter` now expects the GitHub
 calls. `tests/forge.rs` passes unchanged.
 
@@ -549,7 +585,7 @@ Commit: `Add the GitHub adapter's repository, its credential, default-branch and
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-#### Task 4.3: `propose` and `state`, with `ci` and the wait
+#### Task 4.3: `state`, with `base`, `ci` and the wait
 
 **Covers:** 3
 
@@ -559,77 +595,49 @@ Commit: `Add the GitHub adapter's repository, its credential, default-branch and
 
 **Brief:**
 
-The contract's two additions to `propose` and `state`, and the GitHub
-adapter's proposals and readings (the spec's "The contract", `propose`,
-`state` and `ci`; the plan's Decisions on identifiers, `--branch` and
-`--wait`, `ci` on GitHub, `state`'s `base` and the refusals).
+The contract's addition to `state` and the GitHub adapter's reading of a
+pull request (the spec's "The contract", `state` and `ci`; the plan's
+Decisions on identifiers, `--wait`, `ci` on GitHub, `state`'s `base`, the
+pull request's snapshot and `gh api`).
 
-The parser: `propose` gains `--branch <name>`, optional; `state <id>` gains
-`--wait[=<duration>]` (`num_args = 0..=1`, `require_equals = true`,
-`default_missing_value = "300s"`); a duration that is not `<n>`, `<n>s` or
-`<n>m` is `{"error": "invalid duration: <text>"}`. `mod.rs` gains `pub fn
-state_waiting(adapter: &dyn Adapter, id: &str, wait: Option<Duration>) ->
-Result<Value>` as the Decisions give it.
+The parser: `state <id>` gains `--wait[=<duration>]` (`num_args = 0..=1`,
+`require_equals = true`, `default_missing_value = "300s"`); a duration that
+is not `<n>`, `<n>s` or `<n>m` is `{"error": "invalid duration: <text>"}`.
+`mod.rs` gains `pub fn state_waiting(adapter: &dyn Adapter, id: &str, wait:
+Option<Duration>) -> Result<Value>` as the Decisions give it, and the bin
+calls it for `state`.
 
 Radicle: `state` adds `"base"`, the latest author revision's `base` (present
-in Radicle 1.10's revision, as `tests/forge.rs`'s `revision()` captures);
-`propose` ignores `branch`. Nothing else of the Radicle adapter changes.
+in Radicle 1.10's revision, as `tests/forge.rs`'s `revision()` captures).
+Nothing else of the Radicle adapter changes.
 
-GitHub `state(id)`: the number; `gh api --include -X GET
-repos/<o>/<r>/pulls/<n>`, the status line and headers read for `Date` and
-the body for `state`, `merged`, `draft`, `head.sha`, `head.ref`,
-`base.ref`, `merge_commit_sha` and `updated_at`; the mapping of the spec
-(`open` or draft is `open`, `merged` true is `merged` with
-`merge_commit_sha`, closed and not merged is `archived`; `merged_commit`
-null unless merged); `base` by the Decisions' fetches and `merge-base`;
-`ci` by the Decisions. `src/clock.rs` gains `Utc::parse_http_date` for
-`Thu, 12 Nov 2026 00:52:41 GMT`. Answer: `{"status", "head", "base",
+GitHub: `fn pull(&self, number: u64) -> Result<Pull>`, the Decisions'
+snapshot, read with `Request { include: true, .. }` of `GET
+repos/<o>/<r>/pulls/<n>` (the `Date` header from the answer's headers, the
+body for the rest), used by `state` here and by `propose`, `merge`,
+`delete` and `review` in later tasks. `state(id)`: the number; `pull`; the
+mapping of the spec (`open` or draft is `open`, `merged` true is `merged`
+with `merge_commit_sha`, closed and not merged is `archived`;
+`merged_commit` null unless merged); `base` by the Decisions' fetches and
+`merge-base`; `ci` by the Decisions, runs and statuses read with `paginate:
+true` and flattened over every page, the newest status per context taken
+across all pages. `src/clock.rs` gains `Utc::parse_http_date` for `Thu, 12
+Nov 2026 00:52:41 GMT`. Answer: `{"status", "head", "base",
 "merged_commit", "ci"}`.
 
-GitHub `propose(p)`: head and base full SHAs, a one-line title, the body
-read as written; `default_branch()`; `git merge-base --is-ancestor <base>
-refs/weforge/default-branch/<b>` (exit 1 is `the base is not on the default
-branch`). Without `id`: `branch` required; `GET
-repos/<o>/<r>/pulls?head=<o>:<branch>&state=open`; an open pull request at
-the proposed head is returned as the result (`{"id", "revision",
-"announced": true}`), at another head is `proposal-exists` with its number
-in `"message"`; the branch's tip by `ls-remote` of `refs/heads/<branch>`:
-absent or an ancestor of the head (`git merge-base --is-ancestor <tip>
-<head>`) is pushed plainly (`<head>:refs/heads/<branch>`); a tip the local
-repository holds (`git cat-file -e <tip>^{commit}`) that is not an ancestor
-is replaced with `--force-with-lease=refs/heads/<branch>:<tip>`; a tip it
-does not hold, or a lease git finds stale, is `branch-taken`; then `POST
-repos/<o>/<r>/pulls -f title=<title> -f head=<branch> -f base=<b> -f
-body=<body>`; `{"id": "<number>", "revision": <head>, "announced": true}`.
-With `id`: `GET` the pull request; not open is refused with its status as on
-Radicle; a `branch` that differs from its `head.ref` is an error; push the
-head to `head.ref`, plainly when the old head is an ancestor and otherwise
-under a lease on the old head; `PATCH repos/<o>/<r>/pulls/<n> -f
-title=<title> -f body=<body>`; the same answer.
-
 Fixtures from the trial: `pull-open.json` (`trial/out/pr1-get.out`, its
-`merge_commit_sha` the test merge), `pull-opened.json` (`pr1.out`),
-`pull-draft.json` (`prf.out`), `pull-merged.json` (`pr1-m.out`),
-`pull-closed.json` (`close3.out`), the `--include` form from
-`pr1-include.out` (status line, the `Date` header, a blank line, the body),
-`runs-success.json`, `runs-failure.json` (`runs-pr1.json`, `runs-prf.json`),
-runs in progress and queued from `poll-prf.out` stages (write the two
-stages as captured in `poll-prf.log`), `runs-empty.json`
-(`{"total_count": 0, "workflow_runs": []}`), `statuses-empty.json`
-(`statuses.out`), `workflows.json` (`workflows.out`) and a `workflows-none.json`
-of `total_count` 0.
+`merge_commit_sha` the test merge), `pull-draft.json` (`prf.out`),
+`pull-merged.json` (`pr1-m.out`), `pull-closed.json` (`close3.out`), the
+`--include` form from `pr1-include.out` (status line, the `Date` header, a
+blank line, the body), `runs-success.json`, `runs-failure.json`
+(`runs-pr1.json`, `runs-prf.json`), runs in progress and queued from the
+stages `poll-prf.log` records, `runs-empty.json` (`{"total_count": 0,
+"workflow_runs": []}`), `statuses-empty.json` (`statuses.out`),
+`workflows.json` (`workflows.out`) and a `workflows-none.json` of
+`total_count` 0; a `--paginate --slurp` answer is a JSON array of the pages
+(`paginate-slurp.out`).
 
-Tests in `tests/forge_github.rs`: `propose_pushes_the_branch_and_opens_a_pull_request`,
-`propose_keeps_the_description_as_written` (a Markdown body with paragraphs
-and backticks reaches `-f body=` unchanged), `propose_on_github_needs_a_branch`,
-`a_base_off_the_default_branch_is_an_error`,
-`an_own_earlier_push_is_replaced_under_a_lease`,
-`a_tip_never_seen_is_branch_taken`,
-`an_open_pull_request_at_the_same_head_is_returned`,
-`an_open_pull_request_at_another_head_is_proposal_exists`,
-`propose_with_an_id_updates_that_pull_request`,
-`a_rewritten_update_leases_the_previous_head`,
-`state_maps_open_draft_merged_and_closed`,
+Tests in `tests/forge_github.rs`: `state_maps_open_draft_merged_and_closed`,
 `an_open_pull_requests_test_merge_is_never_reported`,
 `state_reports_the_merge_base_as_base`,
 `ci_is_pending_while_a_run_is_queued_or_running`,
@@ -638,13 +646,13 @@ and backticks reaches `-f body=` unchanged), `propose_on_github_needs_a_branch`,
 `ci_is_none_with_no_workflow`,
 `ci_is_pending_within_the_settling_time_and_none_after_it` (`Date` 119 s and
 121 s after `updated_at`), `the_combined_status_is_never_read` (no call's
-path ends in `/status`), `wait_returns_when_ci_settles` (`--wait=30s`,
-pending then pass: two readings, `pass`),
-`wait_reports_pending_when_the_duration_passes` (`--wait=1s`),
-`a_bare_wait_is_not_read_as_a_duration` (`state 5 --wait`),
-`an_invalid_duration_is_an_error`. In `tests/forge.rs`:
-`state_reports_the_revisions_base`, `propose_ignores_a_branch_on_radicle`
-(the same calls with and without `--branch`),
+path ends in `/status`), `a_failure_on_a_later_page_fails_ci` (runs and
+statuses each: the first page passes, the second holds the failure or the
+pending entry), `wait_returns_when_ci_settles` (`--wait=30s`, pending then
+pass: two readings, `pass`), `wait_reports_pending_when_the_duration_passes`
+(`--wait=1s`), `a_bare_wait_is_not_read_as_a_duration` (`state 5 --wait`),
+`an_invalid_duration_is_an_error`, `a_pull_request_id_must_be_a_number`. In
+`tests/forge.rs`: `state_reports_the_revisions_base`,
 `wait_on_radicle_returns_at_once` (one reading), and
 `todays_callers_are_served_unchanged` (each verb with today's arguments
 answers every field it answered before with the same value; `state` adds
@@ -653,14 +661,83 @@ answers every field it answered before with the same value; `state` adds
 Verify: `cargo test --test forge --test forge_github --test forge_project
 --test merged --test bridge`, clippy, fmt.
 
-Commit: `Propose and read GitHub pull requests, with their checks in ci and a wait for them`.
+Commit: `Read a GitHub pull request's state, with its checks in ci and a wait for them`.
 
 - [ ] **Step 1: write the tests and fixtures**; expected: fail.
-- [ ] **Step 2: the parser's additions, the wait, Radicle's base, GitHub's propose and state.**
+- [ ] **Step 2: the parser's addition, the wait, Radicle's base, GitHub's snapshot and state.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-#### Task 4.4: `merge` and `delete`
+#### Task 4.4: `propose`
+
+**Covers:** 3
+
+**Files:**
+- Create: `tests/fixtures/github/` (the answers below)
+- Modify: `src/forge/mod.rs`, `src/forge/github.rs`, `src/forge/radicle.rs`, `src/bin/forge.rs`, `tests/forge.rs`, `tests/forge_github.rs`
+
+**Brief:**
+
+The contract's addition to `propose` and the GitHub adapter's proposals
+(the spec's "The contract" and `propose`; the plan's Decisions on
+identifiers, `--branch`, the pull request's snapshot and the refusals).
+
+The parser: `propose` gains `--branch <name>`, optional, carried in
+`Proposal::branch`. Radicle ignores it; nothing else of the Radicle adapter
+changes.
+
+GitHub `propose(p)`: head and base full SHAs, a one-line title, the body
+read as written; `default_branch()`; `git merge-base --is-ancestor <base>
+refs/weforge/default-branch/<b>` (exit 1 is `the base is not on the default
+branch`). Without `id`: `branch` required; `GET
+repos/<o>/<r>/pulls?head=<o>:<branch>&state=open`; an open pull request at
+the proposed head is returned as the result (`{"id", "revision",
+"announced": true}`), at another head is `ForgeError::RefusedWith {
+reason: "proposal-exists", message: "pull request <n> is open from
+<branch>" }`; the branch's tip by `ls-remote` of `refs/heads/<branch>`:
+absent or an ancestor of the head (`git merge-base --is-ancestor <tip>
+<head>`) is pushed plainly (`<head>:refs/heads/<branch>`); a tip the local
+repository holds (`git cat-file -e <tip>^{commit}`) that is not an ancestor
+is replaced with `--force-with-lease=refs/heads/<branch>:<tip>`; a tip it
+does not hold, or a lease git finds stale, is `branch-taken`; then `POST
+repos/<o>/<r>/pulls -f title=<title> -f head=<branch> -f base=<b> -f
+body=<body>`; `{"id": "<number>", "revision": <head>, "announced": true}`.
+With `id`: `pull(n)`; not open is refused with its status as on Radicle; a
+`branch` that differs from its `head_ref` is an error; push the head to
+`head_ref`, plainly when the old head is an ancestor and otherwise under a
+lease on the old head; `PATCH repos/<o>/<r>/pulls/<n> -f title=<title> -f
+body=<body>`; the same answer.
+
+Fixtures from the trial: `pull-opened.json` (`trial/out/pr1.out`), a list
+of open pull requests from a branch (an array of `pull-open.json`'s shape,
+and `[]`), and the push answers of `push-t1b.err`, `lease-ok.err` and
+`lease-stale.err`.
+
+Tests in `tests/forge_github.rs`: `propose_pushes_the_branch_and_opens_a_pull_request`,
+`propose_keeps_the_description_as_written` (a Markdown body with paragraphs
+and backticks reaches `-f body=` unchanged), `propose_on_github_needs_a_branch`,
+`a_base_off_the_default_branch_is_an_error`,
+`an_own_earlier_push_is_replaced_under_a_lease`,
+`a_tip_never_seen_is_branch_taken`, `a_stale_lease_on_the_branch_is_branch_taken`,
+`an_open_pull_request_at_the_same_head_is_returned`,
+`an_open_pull_request_at_another_head_is_proposal_exists` (exit 3, the
+`message` naming its number), `propose_with_an_id_updates_that_pull_request`,
+`a_rewritten_update_leases_the_previous_head`,
+`an_update_of_a_closed_pull_request_is_refused`. In `tests/forge.rs`:
+`propose_ignores_a_branch_on_radicle` (the same calls with and without
+`--branch`).
+
+Verify: `cargo test --test forge --test forge_github --test forge_project`,
+clippy, fmt.
+
+Commit: `Propose GitHub pull requests from the change's branch, and recover one already opened`.
+
+- [ ] **Step 1: write the tests and fixtures**; expected: fail.
+- [ ] **Step 2: the parser's addition and GitHub's propose.**
+- [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
+- [ ] **Step 4: commit.**
+
+#### Task 4.5: `merge` and `delete`
 
 **Covers:** 4
 
@@ -676,28 +753,26 @@ unfinished check on both forges (the spec's `merge` in "The contract" and in
 merge's results).
 
 `mod.rs`: `pub(crate) fn check_ci(state: &Value) -> Result<()>`, refusing
-`ci-pending` and `ci-failed`; `ForgeError::Blocked(String)`, which the bin
-prints as `{"refused": "blocked", "message": <text>}` with exit 3, and a
-refusal with a message (`proposal-exists`) printed the same way. The Radicle
+`ci-pending` and `ci-failed`. The Radicle
 adapter's `merge` calls `check_ci` after its status check (its `ci` is
 always `none`, so nothing it does changes).
 
-GitHub `merge(id)`: `state(id)`; merged answers `{"merged_commit"}` without
+GitHub `merge(id)`: `pull(n)` and `state(id)`; merged answers `{"merged_commit"}` without
 a call; not open is refused with its status; `check_ci`; `default_branch()`
 and a head other than `state.base` is `target-moved`; `GET
 repos/<o>/<r>` and the first allowed of `rebase`, `merge` and `squash`
 (none allowed is an error); `PUT repos/<o>/<r>/pulls/<n>/merge -f
 merge_method=<m> -f sha=<head>`: 200 gives `sha`; 409 is `head-moved`; 405
 whose message contains `merge conflicts` is `target-moved`; any other HTTP
-refusal is `Blocked(<message>)`. Then `default_branch()` again and `git
+refusal is `RefusedWith { reason: "blocked", message: <GitHub's message> }`. Then `default_branch()` again and `git
 rev-parse <head>^{tree}` against `<sha>^{tree}`; a difference is the error
 `GitHub merged <n> as <sha> onto a default branch that moved: its tree
 differs from the tested tree; the merge stands`. Then `DELETE
-repos/<o>/<r>/git/refs/heads/<head.ref>` (204, or 422 `Reference does not
+repos/<o>/<r>/git/refs/heads/<head_ref>` (204, or 422 `Reference does not
 exist`, is deleted; anything else is `"branch_deleted": false`).
 `{"merged_commit": <sha>, "announced": true, "branch_deleted": <bool>}`.
 
-GitHub `delete(id)`: `GET` the pull request; when open, `PATCH ... -f
+GitHub `delete(id)`: `pull(n)`; when open, `PATCH ... -f
 state=closed`; `DELETE` its branch, 422 being no failure; `{"announced":
 true}`.
 
@@ -738,7 +813,7 @@ Commit: `Merge GitHub pull requests by the repository's own method, never over u
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-#### Task 4.5: `review` and `reviews` on both adapters
+#### Task 4.6: `review` and `reviews` on both adapters
 
 **Covers:** 5
 
@@ -761,7 +836,7 @@ reviews(&self, id: &str) -> Result<Value>`. `mod.rs`: `review_record` and
 including a body that itself begins with a review line (only the record's
 own first line is read).
 
-GitHub `review`: `state`; not open is refused with its status; a head other
+GitHub `review`: `pull(n)` and `state`; not open is refused with its status; a head other
 than `--head` is `head-moved`; `POST repos/<o>/<r>/issues/<n>/comments -f
 body=<record>`; `{"announced": true}`. GitHub `reviews`: `GET user`'s
 `login`; `gh api --paginate --slurp -X GET
@@ -812,7 +887,7 @@ Commit: `Record and read reviews through the forge contract, each naming itself 
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-#### Task 4.6: the callers
+#### Task 4.7: the callers
 
 **Covers:** 6
 
@@ -850,7 +925,16 @@ change below to the text as you find it.
   records its review with `review <id> --head <head> --verdict accept
   --fingerprint <hex> --body-file <summary>`, waits with `state <id>
   --wait`, merges with `merge <id>`, and publishes a delivery's tag with
-  `push-ref refs/tags/<tag>`. On `target-moved` it rebases, proposes the
+  `push-ref refs/tags/<tag>`. After the merge it tells the tested head from
+  the merged commit, which on GitHub differ after a rebase, a merge commit or
+  a squash (the trial's rebase wrote `d378a8e` for the tested `8234d18`): it
+  runs `weforge-forge default-branch`, which fetches the default branch,
+  checks that the merge's `merged_commit` is that branch's head or an
+  ancestor of it, brings the main checkout up with `git merge --ff-only
+  <merged_commit>` in place of today's `"$HEAD"`, and runs delivery, and
+  makes a delivery's tag, from the merged commit checked out in the
+  proposal's worktree. On Radicle the two are the same commit and nothing
+  it does changes. On `target-moved` it rebases, proposes the
   revision and reviews what changed, as now; on `blocked` it stops and
   reports GitHub's message. The issues a change resolves: on Radicle as the
   `radicle` skill's "Issues" describes; on GitHub the description's closing
@@ -900,7 +984,9 @@ Tests: `tests/publish.rs` asserts `--branch` on every propose,
 and `blocked`, and no "fast-forward" in `merge.md`; `tests/skills.rs`
 asserts the forge skill's front matter, the eight verbs, the boundary
 sentence, that `ship` names no `rad`, `gh` or `git push` and names
-`reviews`, `review`, `state --wait`, `merge` and `push-ref`; and moves
+`reviews`, `review`, `state --wait`, `merge` and `push-ref`, and that it
+fast-forwards the main checkout to `merged_commit` and names no `--ff-only
+"$HEAD"`; and moves
 `radicles_merge_comment_names_the_slug` to the "Issues" section's text;
 `tests/fragment.rs`'s `the_fragment_keeps_forge_operations_behind_the_contract`
 allows `push-ref refs/heads/<slug>` alone of the `refs/` it forbids and
@@ -917,7 +1003,7 @@ Commit: `Bring publish, ship, the Mayor and the hands through the forge contract
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
-#### Task 4.7: the documents, the record and the test that there is one path
+#### Task 4.8: the documents, the record and the test that there is one path
 
 **Covers:** 7
 
@@ -1098,7 +1184,7 @@ branch `main`; a hand, branch `github-adapter`.
 - [ ] **Step 3: the reading.** `city.toml`, `pack.toml`, the city's prompt
       and every file under its `orders/`, `formulas/` and
       `template-fragments/` read with the one-path test's three patterns
-      (`grep -nE`); each finding moved to the contract in this branch, or
+      (`grep -nP`, which reads them as written); each finding moved to the contract in this branch, or
       recorded on the part as none. Commit `Deliver by the forge each
       repository names, through the forge contract`; hand over as Task 5.1's
       Step 3.
@@ -1123,7 +1209,8 @@ default branch `main`, rig `weforge-commons` (prefix `wc`); a hand, branch
 The GitHub lifecycle proven on the scratch repository, on the delivered pack
 (the spec's part 7 and Completion). The Mayor's, with hands where named,
 after Task 5.3. The part is in the city's scope; its tasks in this order.
-The part is done when the four proofs are recorded and the rig is gone.
+The part is done when the four proofs and the boundary's push are recorded
+and the rig is gone.
 
 **Requirements**
 
@@ -1136,7 +1223,9 @@ The part is done when the four proofs are recorded and the rig is gone.
 4. The bridge publishes the rig's planning store to the repository; a
    replace under a lease is accepted and read back, and one under a stale
    lease is refused.
-5. The rig leaves in the spec's order, and the operator deletes the
+5. The boundary test's push is refused by the token in a repository of an
+   organisation of the operator's that is not archived and admits the token.
+6. The rig leaves in the spec's order, and the operator deletes the
    repository.
 
 #### Task 7.1: the rig
@@ -1145,7 +1234,9 @@ The part is done when the four proofs are recorded and the rig is gone.
       'credential.helper=!gh auth git-credential' clone
       https://github.com/pentaxis93/weforge-adapter-trial.git
       /var/home/pentaxis93/src/weforge-adapter-trial`, the one git command of
-      the drill outside the contract, since the contract has no clone; its
+      the drill outside the contract, since the contract has no clone, and
+      a setup step of the Mayor's held in no skill, prompt, order, fragment
+      or script, the files the one-path test and Task 6.1 read; its
       `.weforge/config.toml` names `github`, and `weforge-forge --repo <it>
       default-branch` answers `main`.
 - [ ] **Step 2: the rig,** added as the city's procedure adds one, with the
@@ -1204,19 +1295,43 @@ The part is done when the four proofs are recorded and the rig is gone.
 **Covers:** 4
 
 - [ ] **Step 1: the publish.** A bridge run with the rig in its allowlist
-      prints the rig's scope published, and its record holds the commit of
-      `refs/dolt/data` it pushed.
-- [ ] **Step 2: the lease.** `weforge-forge --repo <the rig's checkout>
-      push-ref refs/dolt/data --lease <that commit>` answers exit 0 with
-      `"replaced"` naming it, the adapter having read the ref back.
-- [ ] **Step 3: the stale lease.** The same with `--lease` on a commit GitHub
-      does not hold for the ref (the scratch repository's `main` head)
-      answers exit 3, `{"refused": "stale-lease", "held": <the commit GitHub
-      holds>}`. Record the three answers on the task.
+      prints the rig's scope published; its record names the commit of
+      `refs/dolt/data` it pushed, `A`, and the commit's parent in the store's
+      history, `P`, is read locally (`git rev-parse A^`).
+- [ ] **Step 2: the replace.** With the rig out of the bridge's allowlist
+      for Steps 2 to 4, so that no run pushes between them: the local
+      `refs/dolt/data` set to `P` (`git update-ref refs/dolt/data P A`);
+      `weforge-forge --repo <the rig's checkout> push-ref refs/dolt/data
+      --lease A` answers exit 0 with `"replaced": A`, the adapter having read
+      the ref back as `P`.
+- [ ] **Step 3: the stale lease.** The same command again, `--lease A`, now
+      that GitHub holds `P`, answers exit 3, `{"refused": "stale-lease",
+      "held": P}`.
+- [ ] **Step 4: the restore.** The local ref set back to `A` (`git update-ref
+      refs/dolt/data A P`); `weforge-forge ... push-ref refs/dolt/data` (a
+      fast-forward from `P`) answers exit 0; the rig rejoins the allowlist
+      and the next bridge run passes. Record the four answers on the task.
 
-#### Task 7.6: the teardown
+#### Task 7.6: the boundary's push
 
 **Covers:** 5
+
+- [ ] The trial's push into `tesserine` was refused by the archive, not the
+      token (What the trial settled). Before the drill, the Mayor asks the
+      operator by door 3, with `waits`, for one repository in an
+      organisation of theirs that is not archived and does not refuse a
+      token of no expiry (or for one such repository made or unarchived for
+      the test). A hand reruns the push alone there with the trial's tools
+      (`/var/mnt/scratch/github-adapter/plan/trial/bin/gitx`, a new branch
+      `weforge-boundary-test`): GitHub must refuse it; its answer is
+      recorded on the task. A push that succeeds is deleted at once if the
+      token can delete it, recorded exactly, and stops the drill: the
+      operator decides what follows. The drill's completion waits on this
+      task; only the operator can waive it, as a change of the spec.
+
+#### Task 7.7: the teardown
+
+**Covers:** 6
 
 - [ ] The rig leaves the bridge's allowlist, then the city; one run of the
       bridge and one of `wake-sweep` pass without it; the evidence is
@@ -1232,11 +1347,11 @@ The part is done when the four proofs are recorded and the rig is gone.
 
 Part 4 is slung with the fragment as it stands at the sling (`--on
 <continuation>`, the seven `--var`s, the inherited `drain_policy=separate`),
-its convoy holding Tasks 4.1 to 4.7 in order.
+its convoy holding Tasks 4.1 to 4.8 in order.
 
 ## The beads, before the merge
 
-This planning session creates part 4 and its seven tasks in weforge-method's
+This planning session creates part 4 and its eight tasks in weforge-method's
 scope, with the fragment's command forms, before the Mayor merges this
 branch, so that `tasks.md` names its beads on `main`: the part an epic
 labelled `github-adapter` and `member:weforge-method` at P1 with no parent,
@@ -1245,7 +1360,7 @@ brief from this plan as its description (the brief with the Global
 Constraints and the Decisions), and `bd dep add <later> <earlier>` in plan
 order. In the city's scope it creates parts 5, 6 and 7 as children of the
 change's epic, labelled `github-adapter`, at P1, with their tasks that are
-not in a rig's scope (5.1, 5.3, 6.1, 7.1 to 7.6) as their children, chained
+not in a rig's scope (5.1, 5.3, 6.1, 7.1 to 7.7) as their children, chained
 in plan order within each part. Tasks 5.2 and 6.2 are their rigs' and the
 Mayor's to create (Left to the Mayor).
 
@@ -1259,13 +1374,14 @@ Mayor's to create (Left to the Mayor).
 | Task 4.5 | weforge-method | wm-o1l1a.5 |
 | Task 4.6 | weforge-method | wm-o1l1a.6 |
 | Task 4.7 | weforge-method | wm-o1l1a.7 |
+| Task 4.8 | weforge-method | wm-o1l1a.8 |
 | Part 5 | the city | wf-d7mf.7 |
 | Task 5.1 | the city | wf-d7mf.7.1 |
 | Task 5.3 | the city | wf-d7mf.7.2 |
 | Part 6 | the city | wf-d7mf.8 |
 | Task 6.1 | the city | wf-d7mf.8.1 |
 | Part 7 | the city | wf-d7mf.9 |
-| Tasks 7.1 to 7.6 | the city | wf-d7mf.9.1 to wf-d7mf.9.6 |
+| Tasks 7.1 to 7.7 | the city | wf-d7mf.9.1 to wf-d7mf.9.7 |
 
 ## What each part waits on
 
@@ -1274,7 +1390,7 @@ Mayor's to create (Left to the Mayor).
 | 4 | this plan merged and the arc's eighth change closed |
 | 5 | part 4 merged; 5.2 on 5.1; 5.3 on 5.2's check |
 | 6 | Task 5.3 |
-| 7 | Task 5.3; 7.1 to 7.6 in order |
+| 7 | Task 5.3; 7.1 to 7.7 in order, 7.6's request to the operator sent at the drill's start |
 
 ## The spec's completion condition, mapped
 
@@ -1282,10 +1398,10 @@ Mayor's to create (Left to the Mayor).
 | --- | --- |
 | the proof run passed as the arc's Completion defines it, its effort recorded per task | part 4's sling, publish's merge and the part's close with no hand between; the rig's checkout clean after; the per-task measurement in the arc's evidence |
 | the drill passed on the delivered pack: a dispatched change of two chained tasks merged as a pull request with `ci` read and waited for; a hand's `ship` with its review recorded and read back; the Mayor's merge by the fragment's form; the bridge's publish, a lease replace accepted and read back, a stale lease refused | Tasks 7.4, 7.2, 7.3 and 7.5, each recorded on its task |
-| the boundary test was run with the token and every write outside the account was refused | this plan's trial (`results.md`): every write refused; the push's refusal by the token waits as Left to the Mayor says |
-| the one-path test passes in the pack, and the reading of the city's prompt and orders found none | Task 4.7's test in part 4's merge; Task 6.1's reading |
+| the boundary test was run with the token and every write outside the account was refused | this plan's trial (`results.md`): the issue, the comment and the pull request refused by the token; Task 7.6: the push refused by the token |
+| the one-path test passes in the pack, and the reading of the city's prompt and orders found none | Task 4.8's test in part 4's merge; Task 6.1's reading |
 | no Radicle delivery changed: the pack's own part merged through the same verbs it rewrote | part 4's merge as a Radicle patch through publish, and Task 4.3's `todays_callers_are_served_unchanged` |
-| the three records on weforge-commons' `main`, the record in this repository's series, the finding closed on its merge, the Hub's side filed | parts 1 (done) and 4 (Task 4.7); the finding closed on part 4's merge; the Hub's side filed (Left to the Mayor) |
+| the three records on weforge-commons' `main`, the record in this repository's series, the finding closed on its merge, the Hub's side filed | parts 1 (done) and 4 (Task 4.8); the finding closed on part 4's merge; the Hub's side filed (Left to the Mayor) |
 
 ## Left to the builder
 
@@ -1293,26 +1409,31 @@ Within the spec and the Decisions above:
 
 - What GitHub answers when a rule withholds a merge, which the trial could
   not measure: planned around by `blocked` for every refusal of the merge
-  call that is neither a moved head nor a conflict (Task 4.4).
+  call that is neither a moved head nor a conflict (Task 4.5).
 - The adapters' internals, their error text within the Decisions' forms, and
   the fixtures' reduction from the trial's captures.
 - The skills', the fragment's, the prompts' and the record's prose, given
-  their duties (Tasks 4.6, 4.7).
+  their duties (Tasks 4.7, 4.8).
 
 ## Left to the Mayor
 
 Points the spec cannot be planned around as written, planned around here:
 
-- **The boundary's push.** The trial's push into `tesserine` was refused by
-  the repository's archive, not by the token, and every `tesserine`
-  repository the trial could reach is archived; the organisation also
-  refuses the token whole for its lifetime. The spec's condition (every
-  write outside the account refused) holds, but the push half does not
-  show the token's boundary. The Mayor decides whether that stands, or asks
-  the operator, by door 3 with `waits`, for one unarchived repository in an
-  organisation of theirs that permits the token (or to unarchive one for the
-  test), on which a hand reruns the push alone with the trial's tools before
-  the drill's Task 7.6. The trial's other findings do not wait on it.
+- **The boundary's push.** Task 7.6 needs a repository only the operator
+  can give: every `tesserine` repository the trial could reach is archived,
+  and the organisation refuses a token of no expiry whole. The Mayor sends
+  the request with `waits` when the drill starts, so that the answer is in
+  hand by Task 7.6; the drill's completion waits on it, and only the
+  operator can waive it, as a change of the spec.
+- **The dispatched build's review on GitHub.** The spec's picture of a
+  delivered change on GitHub has one comment recording the factory's
+  review, and its design gives that comment to `ship`; publish's steps, as
+  the spec designs them, record no review, so a part delivered by the
+  dispatched path carries its build's review in its description (the final
+  report) and no review comment. This plan builds the spec's design of
+  publish and adds no review step to it; whether publish should record the
+  build's review through `review` is a change to the spec, which the Mayor
+  files as a finding under the change's label at the plan's approval.
 - **The tasks in other rigs.** Tasks 5.2 (weforge-infra) and 6.2
   (weforge-commons) are made in those rigs' scopes when the Mayor approves
   this plan, as their parts' briefs say.
@@ -1334,9 +1455,63 @@ Points the spec cannot be planned around as written, planned around here:
   not show it, so the drill's Task 7.4 is its first proof.
 - **The drill's part's beads.** Made in the scratch rig's scope by the
   fragment's forms, or by `derive` if loop-in-city's part 5 has delivered
-  it, from Task 7.4's text and the inputs Task 7.2 merged.
+  it, from Task 7.4's text, after Task 7.1 and before Task 7.2, so that the
+  inputs Task 7.2 writes can name them.
 - **The finding taken.** The README's finding is closed by the Mayor on part
   4's merge, its merge in the reason.
 - **Deployed at the time of the drill.** Every merge of a hand's branch
   before Task 5.3 uses the fragment's form then in force (Radicle's); the
-  forms of Task 4.6 bind from the pin's move.
+  forms of Task 4.7 bind from the pin's move.
+
+## The review's round
+
+A fresh Codex session (`gpt-6.1-sol`, medium reasoning, read only), given
+only the spec, weforge-commons' ADR 0020, `docs/delivery.md`, this plan and
+its three build inputs, with the trial's record and the code to check claims
+against, reviewed them on 2026-11-12 and answered "rework". It found the
+architecture within the amended ADR 0020, the delivery ordering programs
+before the pin, and the build inputs in the accepted build's form with the
+requirements hash correct in both. Codex ran as 0.165.0, the client on the
+supervisor's `PATH`: the brief's 0.167.0 path is a link whose store path is
+gone. The review is kept at `/var/mnt/scratch/github-adapter/plan/review.md`.
+
+Taken, and applied above:
+
+- **The boundary's push** is a task of the drill (Task 7.6) that its
+  completion waits on, not a point the Mayor may let stand; only the
+  operator can waive it.
+- **`ship` after a GitHub merge** fast-forwards the main checkout to the
+  merge's `merged_commit` and delivers and tags from it, since on GitHub it
+  differs from the tested head (Task 4.7).
+- **Interfaces between tasks.** The message-bearing refusal is Task 4.1's;
+  the `gh api` helper, with headers and pagination, is defined whole in the
+  Decisions and built by Task 4.2; the GitHub verbs not yet built answer an
+  error until their task; the pull request's snapshot, with its branch, is
+  defined in the Decisions and built by Task 4.3 for the later tasks.
+- **Pagination of `ci`.** Actions runs and commit statuses are read over
+  every page, with a test whose deciding entry is on the second.
+- **Task size.** The old Task 4.3 is two: `state`, with `base`, `ci` and the
+  wait (4.3), and `propose` (4.4); the part has eight tasks in one chain.
+- **The spec's claims.** The timing is stated as five observations and the
+  settling time as the margin chosen over them, and "every read and write"
+  names the two the token was refused.
+- **The drill.** The scratch rig's beads are made before the hand writes the
+  inputs that name them; the lease proof replaces a ref whose local value
+  differs from GitHub's, reads it back, then shows the stale lease, and
+  restores it.
+- **The one-path test** catches commands with options before their
+  subcommand and its cases include them; the city's reading uses `grep -nP`;
+  the drill's clone is named as the Mayor's setup, outside every file the
+  test and the reading cover.
+
+Declined:
+
+- **A review comment from publish.** The spec designs publish's steps
+  without a review and gives the review comment to `ship`; adding a review
+  step to publish, with its recording and recovery, is a change the spec did
+  not design, and the plan builds the spec and nothing beyond it. Left to
+  the Mayor files it as a finding.
+- **Splitting the callers' task.** Task 4.7's prompts, skills and fragment
+  must agree on one wording of the verbs, which their phrase tests pin
+  together; it is prose with no code, and splitting it adds a hop for each
+  half without making either one smaller to verify.

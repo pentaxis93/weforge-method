@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:a3ec0d9d683a01ad773b99276ede2142b8fee00ed65cdc24d75d10928ec989fc
+      hash: sha256:d215a5f605eef287f636fff608bf829bf7365e18ba96dcc0f6b0180fde8f9565
       ids: [R1, R2, R3, R4, R5, R6, R7]
   coverage:
     - id: R1
@@ -37,7 +37,7 @@ trace:
 
 ## Summary
 
-One part, `weforge-method: the GitHub adapter (github-adapter)`, of 7 tasks in one chain, the arc `gascity-adoption`'s proof run.
+One part, `weforge-method: the GitHub adapter (github-adapter)`, of 8 tasks in one chain, the arc `gascity-adoption`'s proof run.
 
 ## Selected Downstream Formulas
 
@@ -45,7 +45,7 @@ One part, `weforge-method: the GitHub adapter (github-adapter)`, of 7 tasks in o
 
 ## Implementation Convoy
 
-The part's convoy holds wm-o1l1a.1, wm-o1l1a.2, wm-o1l1a.3, wm-o1l1a.4, wm-o1l1a.5, wm-o1l1a.6, wm-o1l1a.7, in that order.
+The part's convoy holds wm-o1l1a.1, wm-o1l1a.2, wm-o1l1a.3, wm-o1l1a.4, wm-o1l1a.5, wm-o1l1a.6, wm-o1l1a.7, wm-o1l1a.8, in that order.
 
 ## Work Items
 
@@ -53,8 +53,9 @@ The part's convoy holds wm-o1l1a.1, wm-o1l1a.2, wm-o1l1a.3, wm-o1l1a.4, wm-o1l1a
 | --- | --- | --- | --- |
 | R1 | covered | wm-o1l1a.1 | The forge read from the project's file, the adapters behind one seam. |
 | R2 | covered | wm-o1l1a.2 | The GitHub adapter's repository, credential, `default-branch` and `push-ref`. |
-| R3 | covered | wm-o1l1a.3 | `propose` and `state`, with `ci` and the wait. |
-| R4 | covered | wm-o1l1a.4 | `merge` and `delete`. |
-| R5 | covered | wm-o1l1a.5 | `review` and `reviews` on both adapters. |
-| R6 | covered | wm-o1l1a.6 | The callers: publish, `ship`, the forge skill, the `radicle` skill, the fragment, the hand's prompt. |
-| R7 | covered | wm-o1l1a.7 | The documents, the record and the test that there is one path. |
+| R3 | covered | wm-o1l1a.3 | `state`, with `base`, `ci` and the wait. |
+| R3 | covered | wm-o1l1a.4 | `propose`. |
+| R4 | covered | wm-o1l1a.5 | `merge` and `delete`. |
+| R5 | covered | wm-o1l1a.6 | `review` and `reviews` on both adapters. |
+| R6 | covered | wm-o1l1a.7 | The callers: publish, `ship`, the forge skill, the `radicle` skill, the fragment, the hand's prompt. |
+| R7 | covered | wm-o1l1a.8 | The documents, the record and the test that there is one path. |

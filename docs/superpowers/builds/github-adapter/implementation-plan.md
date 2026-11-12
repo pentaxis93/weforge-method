@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:a3ec0d9d683a01ad773b99276ede2142b8fee00ed65cdc24d75d10928ec989fc
+      hash: sha256:d215a5f605eef287f636fff608bf829bf7365e18ba96dcc0f6b0180fde8f9565
       ids: [R1, R2, R3, R4, R5, R6, R7]
   coverage:
     - id: R1
@@ -37,7 +37,7 @@ trace:
 
 ## Summary
 
-Seven tasks in one chain: the forge read from the project's file, the adapters behind one seam; the GitHub adapter's repository, credential, `default-branch` and `push-ref`; `propose` and `state`, with `ci` and the wait; `merge` and `delete`; `review` and `reviews` on both adapters; the callers; the documents, the record and the test that there is one path. Each task's bead carries its complete brief from the change's plan, `docs/superpowers/plans/2026-11-12-github-adapter.md` (weforge-method), Part 4, with the plan's Global Constraints and Decisions.
+Eight tasks in one chain: the forge read from the project's file, the adapters behind one seam; the GitHub adapter's repository, credential, `default-branch` and `push-ref`; `state`, with `base`, `ci` and the wait; `propose`; `merge` and `delete`; `review` and `reviews` on both adapters; the callers; the documents, the record and the test that there is one path. Each task's bead carries its complete brief from the change's plan, `docs/superpowers/plans/2026-11-12-github-adapter.md` (weforge-method), Part 4, with the plan's Global Constraints and Decisions.
 
 ## Current System
 
@@ -47,11 +47,12 @@ Seven tasks in one chain: the forge read from the project's file, the adapters b
 
 1. Task 4.1 (R1): `src/forge/{mod,radicle,project}.rs`, `src/bin/forge.rs`, `Cargo.toml`, `tests/forge.rs`, `tests/forge_project.rs`; commit `Read a project's forge from its .weforge/config.toml, behind one seam for the adapters`.
 2. Task 4.2 (R2): `src/forge/github.rs`, `src/forge/{mod,radicle}.rs`, `tests/forge_github.rs`, `tests/fixtures/github/`; commit `Add the GitHub adapter's repository, its credential, default-branch and push-ref`.
-3. Task 4.3 (R3): `src/forge/{mod,github,radicle}.rs`, `src/bin/forge.rs`, `src/clock.rs`, `tests/forge.rs`, `tests/forge_github.rs`, fixtures; commit `Propose and read GitHub pull requests, with their checks in ci and a wait for them`.
-4. Task 4.4 (R4): `src/forge/{mod,github,radicle}.rs`, `src/bin/forge.rs`, tests, fixtures; commit `Merge GitHub pull requests by the repository's own method, never over unfinished or failed checks`.
-5. Task 4.5 (R5): `src/forge/{mod,github,radicle}.rs`, `src/bin/forge.rs`, tests, `tests/fixtures/{github,radicle}/`; commit `Record and read reviews through the forge contract, each naming itself as the factory's own`.
-6. Task 4.6 (R6): `assets/workflows/publish/{propose,merge}.md`, `skills/{ship,forge,radicle}/SKILL.md`, `skills/README.md`, the fragment, `agents/hand/prompt.template.md`, `tests/{publish,skills,fragment,hand}.rs`; commit `Bring publish, ship, the Mayor and the hands through the forge contract, and add the forge skill`.
-7. Task 4.7 (R7): `tests/one_path.rs`, a new ADR and ADR 0020's amendment, `README.md`, `docs/delivery.md`, `docs/roadmap.md`, `AGENTS.md`; commit `Record that every forge operation goes through the forge contract to the forge a project names, and test that there is one path`.
+3. Task 4.3 (R3): `src/forge/{mod,github,radicle}.rs`, `src/bin/forge.rs`, `src/clock.rs`, `tests/forge.rs`, `tests/forge_github.rs`, fixtures; commit `Read a GitHub pull request's state, with its checks in ci and a wait for them`.
+4. Task 4.4 (R3): `src/forge/{mod,github,radicle}.rs`, `src/bin/forge.rs`, `tests/forge.rs`, `tests/forge_github.rs`, fixtures; commit `Propose GitHub pull requests from the change's branch, and recover one already opened`.
+5. Task 4.5 (R4): `src/forge/{mod,github,radicle}.rs`, `src/bin/forge.rs`, tests, fixtures; commit `Merge GitHub pull requests by the repository's own method, never over unfinished or failed checks`.
+6. Task 4.6 (R5): `src/forge/{mod,github,radicle}.rs`, `src/bin/forge.rs`, tests, `tests/fixtures/{github,radicle}/`; commit `Record and read reviews through the forge contract, each naming itself as the factory's own`.
+7. Task 4.7 (R6): `assets/workflows/publish/{propose,merge}.md`, `skills/{ship,forge,radicle}/SKILL.md`, `skills/README.md`, the fragment, `agents/hand/prompt.template.md`, `tests/{publish,skills,fragment,hand}.rs`; commit `Bring publish, ship, the Mayor and the hands through the forge contract, and add the forge skill`.
+8. Task 4.8 (R7): `tests/one_path.rs`, a new ADR and ADR 0020's amendment, `README.md`, `docs/delivery.md`, `docs/roadmap.md`, `AGENTS.md`; commit `Record that every forge operation goes through the forge contract to the forge a project names, and test that there is one path`.
 
 | ID | Status |
 | --- | --- |
@@ -69,4 +70,4 @@ No new crate dependency (`toml` moves from the test dependencies); no change to 
 
 ## Verification
 
-Task 4.1: `cargo test --test forge --test forge_project --test bridge --test merged --test hand_command`. Task 4.2: `cargo test --test forge --test forge_project --test forge_github --test bridge`. Task 4.3: `cargo test --test forge --test forge_github --test forge_project --test merged --test bridge`. Task 4.4: `cargo test --test forge --test forge_github --test merged`. Task 4.5: `cargo test --test forge --test forge_github`. Task 4.6: `cargo test --test publish --test skills --test fragment --test hand --test links`. Task 4.7: `cargo test --test one_path --test links --test pack --test skills`, then `nix flake check` detached with its log under `/var/mnt/scratch/github-adapter/`. Each with `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. Preflight: `nix flake check`. On Babbie `cargo` is the compute client; set `CARGO_TARGET_DIR=/var/mnt/scratch/github-adapter/target`.
+Task 4.1: `cargo test --test forge --test forge_project --test bridge --test merged --test hand_command`. Task 4.2: `cargo test --test forge --test forge_project --test forge_github --test bridge`. Task 4.3: `cargo test --test forge --test forge_github --test forge_project --test merged --test bridge`. Task 4.4: `cargo test --test forge --test forge_github --test forge_project`. Task 4.5: `cargo test --test forge --test forge_github --test merged`. Task 4.6: `cargo test --test forge --test forge_github`. Task 4.7: `cargo test --test publish --test skills --test fragment --test hand --test links`. Task 4.8: `cargo test --test one_path --test links --test pack --test skills`, then `nix flake check` detached with its log under `/var/mnt/scratch/github-adapter/`. Each with `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. Preflight: `nix flake check`. On Babbie `cargo` is the compute client; set `CARGO_TARGET_DIR=/var/mnt/scratch/github-adapter/target`.

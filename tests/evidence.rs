@@ -1,0 +1,277 @@
+//! loop-in-city: check evidence through the CLI and strict local gc answers.
+mod support;
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+
+struct Case {
+    h: Harness,
+    city: PathBuf,
+    file: PathBuf,
+    rigs: Value,
+    step: Value,
+    root: Value,
+}
+
+impl Case {
+    fn new(text: &str) -> Self {
+        let h = Harness::new();
+        h.link("gc");
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        let file = h.root.path().join("evidence with spaces.md");
+        fs::write(&file, text).unwrap();
+        let root = json!({"metadata": {"weforge.publish.evidence_path": file}});
+        Self {
+            h,
+            city,
+            file,
+            root,
+            rigs: json!({"rigs": [
+                {"name": "city", "prefix": "hq"},
+                {"name": "method", "prefix": "wm"},
+                {"name": "commons", "prefix": "wc"}
+            ]}),
+            step: json!([{"metadata": {"gc.root_bead_id": "hq-build"}}]),
+        }
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.command().args(args).output().unwrap()
+    }
+
+    fn command(&self) -> Command {
+        let mut answers = Map::new();
+        for (rest, value) in [
+            (vec!["rig", "list", "--json"], &self.rigs),
+            (
+                vec!["bd", "--rig", "method", "show", "wm-step", "--json"],
+                &self.step,
+            ),
+            (
+                vec!["bd", "--rig", "city", "show", "hq-build", "--json"],
+                &self.root,
+            ),
+        ] {
+            let mut args = vec!["--city".to_string(), self.city.display().to_string()];
+            args.extend(rest.into_iter().map(String::from));
+            let key = serde_json::to_string(&json!(["gc", args])).unwrap();
+            answers.insert(key, json!([{"stdout": value.to_string(), "code": 0}]));
+        }
+        let fixture = self.h.root.path().join("answers.json");
+        fs::write(&fixture, Value::Object(answers).to_string()).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_weforge-evidence-check"));
+        command
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .envs(self.h.env())
+            .env("GC_CITY", &self.city)
+            .env("STUB_FIXTURE", fixture)
+            .env("STUB_LOG", &self.h.log);
+        command
+    }
+
+    fn file(&self) -> Output {
+        self.run(&[self.file.to_str().unwrap()])
+    }
+}
+
+fn status(output: &Output, expected: i32) {
+    assert_eq!(
+        output.status.code(),
+        Some(expected),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn an_id_of_any_scope_fails_naming_its_line() {
+    let case = Case::new("# loop-in-city\nwm-a1 and wc-b2\nthen wm-c3\n");
+    let output = case.file();
+    status(&output, 1);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "2: wm-a1\n2: wc-b2\n3: wm-c3\n"
+    );
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn a_slug_and_a_commit_pass() {
+    let output = Case::new("loop-in-city: a4c3816ef06bb1aa03250bb7a97b8634a417b2de\n").file();
+    status(&output, 0);
+    assert!(output.stdout.is_empty());
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn a_word_that_only_looks_like_a_prefix_passes() {
+    let output = Case::new("wm- wmx-1 swm-a1 _wm-a1 éwm-a1 wm-a1_ wm-a1Z WM-a1\n").file();
+    status(&output, 0);
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn ids_with_children_are_found() {
+    let output = Case::new("(wm-x1y2.3), wm-z9.2.17; wm-a1!wm-b2\n").file();
+    status(&output, 1);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "1: wm-x1y2.3\n1: wm-z9.2.17\n1: wm-a1\n1: wm-b2\n"
+    );
+}
+
+#[test]
+fn the_city_prefix_counts() {
+    let output = Case::new("A city build hq-a1\n").file();
+    status(&output, 1);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1: hq-a1\n");
+}
+
+#[test]
+fn bead_mode_reads_the_root_and_names_each_store_and_city() {
+    let case = Case::new("# loop-in-city\nwm-a1\n");
+    let output = case.run(&["--bead", "wm-step"]);
+    status(&output, 1);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "2: wm-a1\n");
+    let args: Vec<_> = case
+        .h
+        .calls()
+        .into_iter()
+        .map(|call| call["argv"].clone())
+        .collect();
+    assert_eq!(
+        args,
+        vec![
+            json!(["--city", case.city, "rig", "list", "--json"]),
+            json!([
+                "--city", case.city, "bd", "--rig", "method", "show", "wm-step", "--json"
+            ]),
+            json!([
+                "--city", case.city, "bd", "--rig", "city", "show", "hq-build", "--json"
+            ]),
+        ]
+    );
+}
+
+#[test]
+fn missing_metadata_fails_naming_the_key() {
+    for key in ["gc.root_bead_id", "weforge.publish.evidence_path"] {
+        for value in [Value::Null, json!(""), json!(" "), json!(42)] {
+            let mut case = Case::new("loop-in-city");
+            if key == "gc.root_bead_id" {
+                case.step[0]["metadata"][key] = value;
+            } else {
+                case.root["metadata"][key] = value;
+            }
+            let output = case.run(&["--bead", "wm-step"]);
+            status(&output, 2);
+            assert!(String::from_utf8_lossy(&output.stderr).contains(key));
+            assert!(output.stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn the_explicit_city_overrides_the_environment() {
+    let case = Case::new("loop-in-city");
+    let output = case
+        .command()
+        .env("GC_CITY", "/wrong-city")
+        .args([
+            case.file.to_str().unwrap(),
+            "--city",
+            case.city.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    status(&output, 0);
+}
+
+#[test]
+fn unreadable_files_and_bad_arguments_exit_two() {
+    let case = Case::new("loop-in-city");
+    fs::remove_file(&case.file).unwrap();
+    status(&case.file(), 2);
+    for args in [
+        vec![],
+        vec!["--bead"],
+        vec!["--unknown"],
+        vec!["--bead", "wm-step", case.file.to_str().unwrap()],
+    ] {
+        status(&case.run(&args), 2);
+    }
+    let output = case
+        .command()
+        .env_remove("GC_CITY")
+        .arg(&case.file)
+        .output()
+        .unwrap();
+    status(&output, 2);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("city"));
+}
+
+#[test]
+fn malformed_prefix_evidence_is_refused() {
+    for rigs in [
+        json!({}),
+        json!({"rigs": []}),
+        json!({"rigs": [{}]}),
+        json!({"rigs": [{"name": "method", "prefix": ""}]}),
+    ] {
+        let mut case = Case::new("loop-in-city");
+        case.rigs = rigs;
+        let output = case.file();
+        status(&output, 2);
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[test]
+fn an_unknown_or_ambiguous_store_is_refused() {
+    for rigs in [
+        json!({"rigs": [{"name": "city", "prefix": "hq"}]}),
+        json!({"rigs": [{"name": "method", "prefix": "wm"}, {"name": "other", "prefix": "wm"}]}),
+    ] {
+        let mut case = Case::new("loop-in-city");
+        case.rigs = rigs;
+        status(&case.run(&["--bead", "wm-step"]), 2);
+    }
+}
+
+#[test]
+fn the_shim_finds_the_checker_by_name_and_passes_the_iteration() {
+    let case = Case::new("wm-a1");
+    symlink(
+        env!("CARGO_BIN_EXE_weforge-evidence-check"),
+        case.h.bin.join("weforge-evidence-check"),
+    )
+    .unwrap();
+    let command = case.command();
+    // Build the same explicit environment for the executable POSIX shim.
+    let env: Vec<_> = command
+        .get_envs()
+        .map(|(key, value)| (key.to_owned(), value.map(ToOwned::to_owned)))
+        .collect();
+    let mut shim = Command::new(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/scripts/checks/evidence.sh"),
+    );
+    shim.current_dir(case.h.root.path()).env_clear();
+    for (key, value) in env {
+        if let Some(value) = value {
+            shim.env(key, value);
+        }
+    }
+    let output = shim.env("GC_BEAD_ID", "wm-step").output().unwrap();
+    status(&output, 1);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1: wm-a1\n");
+    // The real checker remains read-only.
+    assert_eq!(fs::read_to_string(&case.file).unwrap(), "wm-a1");
+}

@@ -32,9 +32,24 @@ metadata = { "gc.run_target" = "gc.run-operator" }
 description_file = "../assets/workflows/publish/preflight.md"
 
 [[steps]]
+id = "write-evidence"
+title = "Write the change's evidence"
+needs = ["preflight"]
+metadata = { "gc.run_target" = "gc.publisher" }
+description_file = "../assets/workflows/publish/write-evidence.md"
+
+[steps.check]
+max_attempts = 3
+
+[steps.check.check]
+mode = "exec"
+path = "../assets/scripts/checks/evidence.sh"
+timeout = "2m"
+
+[[steps]]
 id = "push"
 title = "Propose the assembled change"
-needs = ["preflight"]
+needs = ["write-evidence"]
 metadata = { "gc.run_target" = "gc.publisher" }
 description_file = "../assets/workflows/publish/propose.md"
 

@@ -51,6 +51,10 @@ name = "weforge-merged-check"
 path = "src/bin/merged_check.rs"
 
 [[bin]]
+name = "weforge-evidence-check"
+path = "src/bin/evidence_check.rs"
+
+[[bin]]
 name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 

@@ -1,0 +1,136 @@
+//! Read-only evidence gate: no word naming an ID of any city scope may remain.
+
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::PathBuf;
+
+use regex::Regex;
+use serde_json::Value;
+
+use crate::process;
+
+type Env = HashMap<OsString, OsString>;
+
+/// Exactly one input is selected by the CLI.
+pub enum Input {
+    /// Check this file directly.
+    File(PathBuf),
+    /// Read this iteration's helper root and its recorded evidence path.
+    Bead(String),
+}
+
+/// Check the input using an explicit city, or GC_CITY; return the CLI status.
+pub fn run(input: Input, city: Option<PathBuf>, env: &Env) -> i32 {
+    match check(input, city, env) {
+        Ok(matches) => {
+            for (line, id) in &matches {
+                println!("{line}: {id}");
+            }
+            i32::from(!matches.is_empty())
+        }
+        Err(message) => {
+            eprintln!("evidence-check: {message}");
+            2
+        }
+    }
+}
+
+fn check(input: Input, city: Option<PathBuf>, env: &Env) -> Result<Vec<(usize, String)>, String> {
+    let city = city
+        .filter(|city| !city.as_os_str().is_empty())
+        .or_else(|| {
+            env.get(OsStr::new("GC_CITY"))
+                .filter(|city| !city.is_empty())
+                .map(PathBuf::from)
+        })
+        .ok_or("the city is unknown: set GC_CITY or pass --city")?;
+    let gc = Gc { city, env };
+    let listing = gc.json(&["rig", "list", "--json"])?;
+    let rigs = listing
+        .get("rigs")
+        .and_then(Value::as_array)
+        .filter(|rigs| !rigs.is_empty())
+        .ok_or("rig list has no scopes")?;
+    let mut scopes = Vec::new();
+    for rig in rigs {
+        let prefix = required(rig, "prefix")?;
+        let name = required(rig, "name")?;
+        scopes.push((prefix, name));
+    }
+    let file = match input {
+        Input::File(file) => file,
+        Input::Bead(step) => {
+            let step = gc.show(&step, &scopes)?;
+            let root_id = required(&step["metadata"], "gc.root_bead_id")?;
+            let root = gc.show(root_id, &scopes)?;
+            PathBuf::from(required(
+                &root["metadata"],
+                "weforge.publish.evidence_path",
+            )?)
+        }
+    };
+    let text = fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let prefixes: Vec<_> = scopes
+        .iter()
+        .map(|(prefix, _)| regex::escape(prefix))
+        .collect();
+    let ids = Regex::new(&format!(
+        r"\b(?:{})-[a-z0-9]+(?:\.[0-9]+)*\b",
+        prefixes.join("|")
+    ))
+    .map_err(|error| error.to_string())?;
+    Ok(text
+        .lines()
+        .enumerate()
+        .flat_map(|(index, line)| {
+            ids.find_iter(line)
+                .map(move |id| (index + 1, id.as_str().to_string()))
+        })
+        .collect())
+}
+
+/// Require a nonempty string, keeping the missing key in the diagnostic.
+fn required<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| format!("missing or invalid {key}"))
+}
+
+struct Gc<'a> {
+    city: PathBuf,
+    env: &'a Env,
+}
+
+impl Gc<'_> {
+    fn json(&self, rest: &[&str]) -> Result<Value, String> {
+        let mut args = vec![OsString::from("--city"), self.city.clone().into_os_string()];
+        args.extend(rest.iter().map(OsString::from));
+        let here = std::env::current_dir().map_err(|error| error.to_string())?;
+        let result = process::run(OsStr::new("gc"), &args, &here, self.env, &[])
+            .map_err(|error| error.to_string())?;
+        serde_json::from_str(&result.stdout)
+            .map_err(|error| format!("gc returned invalid JSON: {error}"))
+    }
+
+    fn show(&self, id: &str, scopes: &[(&str, &str)]) -> Result<Value, String> {
+        let prefix = id.split('-').next().unwrap_or(id);
+        let rigs: Vec<_> = scopes
+            .iter()
+            .filter(|(p, _)| *p == prefix)
+            .map(|(_, rig)| *rig)
+            .collect();
+        let rig = match rigs[..] {
+            [rig] => rig,
+            [] => return Err(format!("no rig has the prefix {prefix}")),
+            _ => return Err(format!("several rigs have the prefix {prefix}")),
+        };
+        match self.json(&["bd", "--rig", rig, "show", id, "--json"])? {
+            Value::Array(mut beads) if beads.len() == 1 => Ok(beads.remove(0)),
+            bead @ Value::Object(_) => Ok(bead),
+            _ => Err("bead response must hold exactly one bead".into()),
+        }
+    }
+}

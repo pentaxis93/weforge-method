@@ -2,6 +2,7 @@ pub mod bridge;
 pub mod channel;
 pub mod clock;
 pub mod derive;
+pub mod evidence;
 pub mod forge;
 pub mod hand;
 pub mod merged;

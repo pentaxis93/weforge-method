@@ -85,7 +85,7 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
 
     let steps = data["steps"].as_array().unwrap();
     let ids: Vec<&str> = steps.iter().map(|s| s["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["preflight", "push", "open-pr"]);
+    assert_eq!(ids, ["preflight", "write-evidence", "push", "open-pr"]);
     let needs: Vec<Vec<&str>> = steps
         .iter()
         .map(|s| {
@@ -100,7 +100,15 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
                 .unwrap_or_default()
         })
         .collect();
-    assert_eq!(needs, [vec![], vec!["preflight"], vec!["push"]]);
+    assert_eq!(
+        needs,
+        [
+            vec![],
+            vec!["preflight"],
+            vec!["write-evidence"],
+            vec!["push"]
+        ]
+    );
     let targets: Vec<(usize, &str)> = steps
         .iter()
         .map(|s| {
@@ -113,6 +121,7 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
         [
             (1, "gc.run-operator"),
             (1, "gc.publisher"),
+            (1, "gc.publisher"),
             (1, "gc.publisher")
         ]
     );
@@ -124,6 +133,7 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
         files,
         [
             "../assets/workflows/publish/preflight.md",
+            "../assets/workflows/publish/write-evidence.md",
             "../assets/workflows/publish/propose.md",
             "../assets/workflows/publish/merge.md",
         ]
@@ -131,7 +141,7 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
     for file in files {
         assert!(path.parent().unwrap().join(file).is_file(), "{file}");
     }
-    let check = steps[2]["check"].as_table().unwrap();
+    let check = steps[3]["check"].as_table().unwrap();
     assert_eq!(check["max_attempts"].as_integer(), Some(1));
     let inner = check["check"].as_table().unwrap();
     assert_eq!(inner["mode"].as_str(), Some("exec"));
@@ -144,6 +154,96 @@ fn the_formula_keeps_upstreams_step_ids_and_vars() {
         root().join("assets/scripts/checks/merged.sh")
     );
     assert_eq!(inner["timeout"].as_str(), Some("2m"));
+}
+
+#[test]
+fn the_evidence_step_sits_between_preflight_and_push_behind_its_check() {
+    let data: Table = fs::read_to_string(root().join("formulas/publish.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let steps = data["steps"].as_array().unwrap();
+    let ids: Vec<_> = steps
+        .iter()
+        .map(|step| step["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["preflight", "write-evidence", "push", "open-pr"]);
+    let evidence = &steps[1];
+    assert_eq!(
+        evidence["needs"].as_array().unwrap(),
+        &[toml::Value::from("preflight")]
+    );
+    assert_eq!(
+        evidence["metadata"]["gc.run_target"].as_str(),
+        Some("gc.publisher")
+    );
+    assert_eq!(
+        evidence["description_file"].as_str(),
+        Some("../assets/workflows/publish/write-evidence.md")
+    );
+    assert_eq!(
+        steps[2]["needs"].as_array().unwrap(),
+        &[toml::Value::from("write-evidence")]
+    );
+    let check = &evidence["check"];
+    assert_eq!(check["max_attempts"].as_integer(), Some(3));
+    assert_eq!(check["check"]["mode"].as_str(), Some("exec"));
+    assert_eq!(
+        check["check"]["path"].as_str(),
+        Some("../assets/scripts/checks/evidence.sh")
+    );
+    assert_eq!(check["check"]["timeout"].as_str(), Some("2m"));
+}
+
+#[test]
+fn the_evidence_prompt_names_its_record_and_repair() {
+    let text = prompt("publish/write-evidence.md");
+    for rule in [
+        "weforge.publish.evidence_path",
+        "weforge.publish.artifact_root",
+        "weforge.publish.slug",
+        "gc.attempt_log",
+        "gc.attempt",
+        "slug",
+        "store ID",
+        "front matter",
+        "trace",
+        "in place",
+        "delivery worktree",
+        "checkout",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+}
+
+#[test]
+fn push_commits_the_evidence_last_by_slug() {
+    let text = prompt("publish/propose.md");
+    for rule in [
+        "weforge.publish.evidence_path",
+        "docs/evidence/<YYYY-MM>-<slug>.md",
+        "Record <slug>'s evidence",
+        "last commit",
+        "UTC",
+        "build's sling",
+        "delivery base",
+        "least",
+        "k ≥ 2",
+        "moved target",
+        "evidence_missing",
+        "evidence hash",
+        "weforge.publish.evidence_hash",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    assert!(
+        text.find("Cherry-pick each own commit").unwrap()
+            < text.find("Record <slug>'s evidence").unwrap()
+    );
+    assert!(
+        text.find("Record <slug>'s evidence").unwrap()
+            < text.find("Check that finalization and review").unwrap()
+    );
 }
 
 #[test]

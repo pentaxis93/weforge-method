@@ -9,6 +9,14 @@ Read `final_report={{final_report}}`, the calling workflow's metadata, and the
 implementation convoy's ordered items. Read `weforge.publish.slug` from the
 helper root; it is the delivered change part's slug label, verified by
 preflight. Missing or ambiguous slug evidence uses the park handler below.
+Read the helper root's `weforge.publish.evidence_path`; an absent, empty or
+unreadable evidence path is `evidence_missing` and uses the park handler below.
+Require the recorded absolute path outside the checkout and delivery worktree.
+Run `weforge-evidence-check <evidence_path> --city <city>` before assembly and
+before proposing, including on resume; any failure parks without publication.
+Hash the checked file as SHA-256. Compare this evidence hash with the saved
+`weforge.publish.evidence_hash`; changed or missing evidence also requires fresh
+assembly. A stored hash never substitutes for checking the current file.
 The qualified `one-proposal` value is `assemble`:
 
 1. Ask `weforge-forge default-branch` for `branch` and `head`, with the rig's
@@ -30,7 +38,9 @@ The qualified `one-proposal` value is `assemble`:
      update may have succeeded before its result was recorded. Require that the
      preserved assembly's worktree is clean and its HEAD is that tested commit,
      the saved base is an ancestor of that commit, and the saved successful
-     check and review evidence names that base, tested commit and item-commit list.
+     check and review evidence names that base, tested commit and item-commit list,
+     and the current checked evidence hash equals the saved
+     `weforge.publish.evidence_hash`.
      Then record `state.head` as `weforge.forge.propose.revision` on the helper
      root without another propose call. Missing or inconsistent evidence parks.
    - Any other head is a park; never overwrite another revision without its
@@ -67,12 +77,12 @@ The qualified `one-proposal` value is `assemble`:
    item's commits for comparison with the recorded assembly's
    `weforge.publish.item_commits` on the helper root.
 3. A moved target (the recorded proposal base no longer equals the forge's
-   head) or a changed tree (step 2's ordered item commits differ from the
-   recorded assembly's list) requires fresh assembly. Missing assembly
+   head), changed evidence hash, or a changed tree (step 2's ordered item
+   commits differ from the recorded assembly's list) requires fresh assembly. Missing assembly
    evidence also requires rebuilding; never infer the commits from traces.
-   With an existing open proposal and unchanged base, commits, revision and
-   tested head, reuse the recorded assembly only if its worktree is clean
-   and still at that tested commit; otherwise rebuild it.
+   With an existing open proposal and unchanged base, commits, evidence hash,
+   revision and tested head, reuse the recorded assembly only if its worktree
+   is clean and still at that tested commit; otherwise rebuild it.
    For a new or rebuilt assembly, make a fresh Git worktree of the rig's
    repository from the returned `head`, on a new delivery branch
    `publish-<helper root id>`, at `<rig>/worktrees/publish-<helper root id>`
@@ -88,6 +98,26 @@ The qualified `one-proposal` value is `assemble`:
    do not guess or repair the history. Record the ordered item-commit list
    as `weforge.publish.item_commits` with the completed assembly's tested
    commit, so a later `push` can detect changed inputs.
+   After cherry-picking the items, commit the file at
+   `weforge.publish.evidence_path` as the proposal's last commit, with subject
+   `Record <slug>'s evidence`. Its path is
+   `docs/evidence/<YYYY-MM>-<slug>.md`. Use the month of the build's sling in
+   UTC: read the calling build root named by `weforge.publish.caller_root`
+   and convert its `created_at` timestamp to UTC, never the helper's start or
+   the current month. Missing or unreadable sling time uses the park handler.
+   Require the slug to be one safe filename component. If the path exists on
+   the delivery base, choose the least `<YYYY-MM>-<slug>-<k>.md`, k ≥ 2, absent
+   from that base. Check the delivery base, not an earlier assembly containing
+   this build's own evidence commit. Refuse to overwrite any differing file
+   introduced by an item. Copy the checked text byte for byte; stage only this
+   path and commit it after every item commit and before the final-tree checks.
+   Record the evidence hash as `weforge.publish.evidence_hash` with the
+   completed assembly's tested commit. A moved target or changed evidence
+   rebuilds this last commit from the checked file after the items, selecting
+   the path again against the new delivery base. Never cherry-pick the old
+   evidence commit or add a second copy to an unchanged assembly. Before
+   proposing, require the evidence hash and the assembly's evidence file to
+   match the checked input; a change during assembly parks for a fresh run.
    A future `one-proposal=same-session` path would use the drain's shared
    worktree head. The pilot did not qualify that path: it made no worktree and
    implemented nothing. Use `assemble` here.

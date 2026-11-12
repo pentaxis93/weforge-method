@@ -174,6 +174,77 @@ fn answers_mode_refuses_a_mail_sender_as_gc_does() {
     );
 }
 
+#[test]
+fn answers_mode_replies_to_a_mail_send_as_gc_does_and_records_its_nudges() {
+    let h = Harness::new();
+    h.link("gc");
+    let fixture = h.root.path().join("fixture.json");
+    let nudges = h.root.path().join("nudges.jsonl");
+    let send = |notify: bool| -> Vec<&str> {
+        let mut args = vec!["mail", "send", "mayor"];
+        if notify {
+            args.push("--notify");
+        }
+        args.extend([
+            "--from",
+            "controller",
+            "-s",
+            "subject",
+            "-m",
+            "body",
+            "--json",
+        ]);
+        args
+    };
+    let nudge = ["session", "nudge", "mayor", "You have mail from controller"];
+    let mut answers = serde_json::Map::new();
+    answers.insert(
+        serde_json::to_string(&json!(["gc", send(true)])).unwrap(),
+        json!([{}, {"already_done": true}, {"notified": false}, {"code": 1}]),
+    );
+    answers.insert(
+        serde_json::to_string(&json!(["gc", send(false)])).unwrap(),
+        json!([{"id": "notice-two"}]),
+    );
+    answers.insert(
+        serde_json::to_string(&json!(["gc", nudge])).unwrap(),
+        json!([{}]),
+    );
+    fs::write(&fixture, Value::Object(answers).to_string()).unwrap();
+    let mut env = h.env();
+    env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+    env.insert("STUB_LOG".into(), h.log.display().to_string());
+    env.insert("STUB_NUDGES".into(), nudges.display().to_string());
+    let reply = |args: &[&str]| -> Value {
+        let out = call(&h, "gc", args, h.root.path(), &env);
+        assert_eq!(out.status, 0, "{}", out.stderr);
+        serde_json::from_str(&out.stdout).unwrap()
+    };
+    let recorded = || fs::read_to_string(&nudges).unwrap_or_default();
+
+    let first = reply(&send(true));
+    assert_eq!(first["id"], "notice-one");
+    assert_eq!(first["notified"], true);
+    assert!(first.get("already_done").is_none());
+    assert_eq!(recorded(), "{\"to\":\"mayor\",\"by\":\"mail\"}\n");
+    // A duplicate under --dedup is suppressed with no nudge, and so is a send
+    // whose nudge failed; gc omits the flag that is false.
+    let duplicate = reply(&send(true));
+    assert_eq!(duplicate["already_done"], true);
+    assert!(duplicate.get("notified").is_none());
+    assert!(reply(&send(true)).get("notified").is_none());
+    assert_eq!(call(&h, "gc", &send(true), h.root.path(), &env).status, 1);
+    let quiet = reply(&send(false));
+    assert_eq!(quiet["id"], "notice-two");
+    assert!(quiet.get("notified").is_none());
+    assert_eq!(recorded().lines().count(), 1);
+    assert_eq!(call(&h, "gc", &nudge, h.root.path(), &env).status, 0);
+    assert_eq!(
+        recorded().lines().last(),
+        Some("{\"to\":\"mayor\",\"by\":\"session\"}")
+    );
+}
+
 struct Bridge {
     h: Harness,
     city: std::path::PathBuf,

@@ -49,9 +49,16 @@ build's own root closing successfully after publish merges it is the other
 end `wake-closed` reports; successful item roots are not separate build ends.
 Skipped and canceled closes do not wake the Mayor.
 
-One incident sends one mail to the Mayor with `--notify`. Failures under one
-build fold into its first mail while that mail is unread. Once read, a later
-failure under that build is a new incident. The mail names the change's slug
+One incident sends one mail to the Mayor with `--notify`, and is handled only
+once a nudge follows the mail. Gas City nudges after it writes the mail, and
+under `--dedup` it suppresses a duplicate with no nudge, so a send cut short
+leaves a mail its retry cannot nudge. The wake gives a send and a nudge a
+bound of their own, longer than Babbie's store takes (a send with its nudge
+took 27.8 s on 2026-11-12), reads from `--json` whether Gas City nudged, and
+where it did not sends `gc session nudge` itself, unless the Mayor has read
+the mail. Failures under one build fold into its first mail while that mail is
+unread and once a nudge has followed it. Once read, a later failure under that
+build is a new incident. The mail names the change's slug
 where known, the rig and the case, with a session or check name where needed,
 and says where to look. It carries no store ID, pane text, task title or
 failure reason: the mail is public and a rig may be private. The Mayor reads

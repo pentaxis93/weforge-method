@@ -127,6 +127,45 @@ fn gc_mail_sender(args: &[String]) {
     }
 }
 
+/// Gas City's reply to `gc mail send --json`, as 1.5.1 writes it in
+/// `cmd/gc/cmd_mail.go` when an answer gives no stdout of its own: the
+/// answer's `id` (`notice-one` by default), `already_done` for a duplicate
+/// under `--dedup`, and `notified` when the send nudged its recipient. A
+/// duplicate is never notified; a send with `--notify` is unless the answer
+/// says `"notified": false`, as when gc's nudge fails.
+fn gc_mail_reply(args: &[String], answer: &Value) -> Option<String> {
+    if !args.windows(2).any(|pair| pair == ["mail", "send"]) || !args.iter().any(|a| a == "--json")
+    {
+        return None;
+    }
+    let already_done = answer["already_done"] == true;
+    let notified = answer["notified"]
+        .as_bool()
+        .unwrap_or(!already_done && args.iter().any(|a| a == "--notify"));
+    let mut reply = json!({"schema_version": "1", "ok": true, "command": "mail.send",
+        "action": "send", "id": answer["id"].as_str().unwrap_or("notice-one")});
+    // gc omits a false flag.
+    if already_done {
+        reply["already_done"] = json!(true);
+    }
+    if notified {
+        reply["notified"] = json!(true);
+    }
+    Some(reply.to_string())
+}
+
+/// The session a successful `gc` call nudged: the recipient of a `mail send`
+/// whose reply says `notified`, or the target of `session nudge`.
+fn gc_nudged(args: &[String], stdout: &str) -> Option<(String, &'static str)> {
+    let at = |words: [&str; 2]| args.windows(2).position(|pair| pair == words);
+    if let Some(at) = at(["session", "nudge"]) {
+        return Some((args.get(at + 2)?.clone(), "session"));
+    }
+    let at = at(["mail", "send"])?;
+    let reply: Value = serde_json::from_str(stdout).ok()?;
+    (reply["notified"] == true).then(|| (args[at + 2].clone(), "mail"))
+}
+
 // Answers mode.
 
 fn answers(tool: &str, args: &[String]) {
@@ -167,13 +206,25 @@ fn answers(tool: &str, args: &[String]) {
     fs::write(&path, fixture.to_string())
         .unwrap_or_else(|error| die(&format!("cannot write {}: {error}", path.display())));
     // An answer may be slow: `sleep_secs` is how long before it is given.
+    // A mail is written when its call is logged; a call killed while it is
+    // slow leaves that mail with no nudge, as gc nudges after it writes.
     if let Some(secs) = answer.get("sleep_secs").and_then(Value::as_u64) {
         std::thread::sleep(std::time::Duration::from_secs(secs));
     }
-    print!(
-        "{}",
-        answer.get("stdout").and_then(Value::as_str).unwrap_or("")
-    );
+    let code = answer.get("code").and_then(Value::as_i64).unwrap_or(0);
+    let stdout = match answer.get("stdout").and_then(Value::as_str) {
+        Some(stdout) => stdout.to_owned(),
+        None if tool == "gc" && code == 0 => gc_mail_reply(args, &answer).unwrap_or_default(),
+        None => String::new(),
+    };
+    // STUB_NUDGES, when set, records each nudge a gc call delivered.
+    if tool == "gc"
+        && code == 0
+        && let (Some(path), Some((to, by))) = (var("STUB_NUDGES"), gc_nudged(args, &stdout))
+    {
+        append_line(&path, &json!({"to": to, "by": by}));
+    }
+    print!("{stdout}");
     eprint!(
         "{}",
         answer.get("stderr").and_then(Value::as_str).unwrap_or("")
@@ -184,7 +235,7 @@ fn answers(tool: &str, args: &[String]) {
     if let Some(secs) = answer.get("sleep_after_secs").and_then(Value::as_u64) {
         std::thread::sleep(std::time::Duration::from_secs(secs));
     }
-    exit_with(answer.get("code").and_then(Value::as_i64).unwrap_or(0));
+    exit_with(code);
 }
 
 // Bridge mode.

@@ -95,6 +95,7 @@ impl WakeTest {
                 "{name} crashed.\nRead gc --city {} session list; Gas City restarts a pool's worker and returns its claim.",
                 self.city.display()
             ),
+            "--json".into(),
         ]
     }
 
@@ -111,6 +112,7 @@ impl WakeTest {
         env.insert("GC_PACK_STATE_DIR".into(), self.state.display().to_string());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.insert("STUB_NUDGES".into(), self.nudge_log().display().to_string());
         let mut command = Command::new(
             Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake"),
         );
@@ -120,6 +122,19 @@ impl WakeTest {
 
     fn run(&self) -> Output {
         self.command().arg("crashed").output().unwrap()
+    }
+
+    fn nudge_log(&self) -> PathBuf {
+        self.h.root.path().join("nudges.jsonl")
+    }
+
+    /// The nudges the double's gc delivered, in order: who and by which call.
+    fn nudges(&self) -> Vec<Value> {
+        fs::read_to_string(self.nudge_log())
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
     }
 
     fn calls(&self) -> Vec<Vec<String>> {
@@ -156,18 +171,8 @@ fn delivery() -> WakeTest {
     let mut t = WakeTest::new();
     t.cursor(10);
     t.watch("10", &two_crashes());
-    t.mail(
-        "first worker",
-        "alpha",
-        "664d53537fde",
-        json!({"stdout": "sent\n"}),
-    );
-    t.mail(
-        "second worker",
-        "beta",
-        "d689428adfc2",
-        json!({"stdout": "sent\n"}),
-    );
+    t.mail("first worker", "alpha", "664d53537fde", json!({}));
+    t.mail("second worker", "beta", "d689428adfc2", json!({}));
     t
 }
 
@@ -219,6 +224,7 @@ fn each_crash_after_the_last_mails_once() {
         calls[2],
         t.mail_args("second worker", "beta", "d689428adfc2")
     );
+    assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"mail"}); 2]);
     let mut t = t;
     t.watch("12", &[]);
     let output = t.run();
@@ -287,6 +293,89 @@ fn a_failed_send_records_nothing_past_it() {
     success(&t.run());
     assert_eq!(t.recorded()["last_seq"], 12);
     assert_eq!(t.calls().len(), 5);
+}
+
+const NUDGE: [&str; 4] = ["session", "nudge", "mayor", "You have mail from controller"];
+
+#[test]
+fn a_send_slower_than_twenty_seconds_keeps_its_nudge() {
+    // Babbie's store took 27.8 s for a send and its nudge on 2026-11-12, and
+    // gc nudges only after the mail is written.
+    let mut t = WakeTest::new();
+    t.cursor(10);
+    t.watch("10", &[two_crashes()[0].clone()]);
+    t.mail(
+        "first worker",
+        "alpha",
+        "664d53537fde",
+        json!({"sleep_secs": 22}),
+    );
+    success(&t.run());
+    assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"mail"})]);
+    assert_eq!(t.recorded()["last_seq"], 11);
+}
+
+#[test]
+fn a_send_whose_nudge_failed_is_followed_by_the_wakes_own() {
+    let mut t = WakeTest::new();
+    t.cursor(10);
+    t.watch("10", &[two_crashes()[0].clone()]);
+    t.mail(
+        "first worker",
+        "alpha",
+        "664d53537fde",
+        json!({"notified": false, "stderr": "gc mail send: nudge failed: store busy\n"}),
+    );
+    t.answer(&NUDGE, json!({}));
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        output.stdout,
+        b"mailed: session-crashed alpha\nnudged: session-crashed alpha\n"
+    );
+    assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
+}
+
+#[test]
+fn a_send_cut_off_before_its_nudge_is_nudged_when_retried() {
+    for read in [false, true] {
+        let mut t = WakeTest::new();
+        t.cursor(10);
+        t.watch("10", &[two_crashes()[0].clone()]);
+        // gc writes the mail, then the call ends before its nudge.
+        t.mail(
+            "first worker",
+            "alpha",
+            "664d53537fde",
+            json!({"code": 1, "stderr": "timed out\n"}),
+        );
+        assert_eq!(t.run().status.code(), Some(1));
+        assert!(t.nudges().is_empty());
+        assert_eq!(t.recorded()["last_seq"], 10);
+        t.answers.clear();
+        t.watch("10", &[two_crashes()[0].clone()]);
+        // The retry is the same mail: gc suppresses it and nudges nothing.
+        t.mail(
+            "first worker",
+            "alpha",
+            "664d53537fde",
+            json!({"already_done": true}),
+        );
+        inbox(&mut t, !read);
+        t.answer(&NUDGE, json!({}));
+        let output = t.run();
+        success(&output);
+        assert_eq!(t.recorded()["last_seq"], 11);
+        if read {
+            assert!(t.nudges().is_empty(), "a read mail needs no turn");
+        } else {
+            assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
+            assert_eq!(
+                output.stdout,
+                b"mailed: session-crashed alpha\nnudged: session-crashed alpha\n"
+            );
+        }
+    }
 }
 
 #[test]
@@ -711,6 +800,7 @@ fn a_charge_with_no_session_has_not_started() {
             "loop-in-city: a hand has not started",
             "-m",
             &body,
+            "--json",
         ],
         json!({}),
     );
@@ -809,7 +899,7 @@ fn closed_mail(
 }
 
 fn mail_ok() -> Value {
-    json!({"stdout":json!({"schema_version":"1","ok":true,"command":"mail.send","action":"send","id":"notice-one"}).to_string()})
+    json!({"id":"notice-one"})
 }
 
 fn inbox(t: &mut WakeTest, unread: bool) {
@@ -954,6 +1044,74 @@ fn unread_failure_is_folded_and_the_closed_mail_carries_no_id() {
         }
     }
     assert_eq!(closed_state(&t)["last_seq"], 12);
+    assert_eq!(t.nudges().len(), 1, "a nudged mail folds in silence");
+}
+
+fn one_failure(t: &mut WakeTest, after: u64, seq: u64) {
+    closed_watch(
+        t,
+        after,
+        &[closed_event(
+            seq,
+            bead(
+                "wm-t2",
+                json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+            ),
+            true,
+        )],
+    );
+    rigs(t);
+    show(
+        t,
+        "wm-t1",
+        bead(
+            "wm-t1",
+            json!({"gc.kind":"workflow","weforge.publish.slug":"loop-in-city"}),
+        ),
+    );
+}
+
+#[test]
+fn an_unread_mail_never_nudged_is_nudged_before_it_folds() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    one_failure(&mut t, 10, 11);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        11,
+        Some("loop-in-city"),
+        json!({"notified": false}),
+    );
+    t.answer(&NUDGE, json!({"code": 1, "stderr": "store unavailable\n"}));
+    assert_eq!(
+        t.command().arg("closed").output().unwrap().status.code(),
+        Some(1)
+    );
+    assert_eq!(closed_state(&t)["last_seq"], 10);
+    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
+    assert!(t.nudges().is_empty());
+    // The retry finds that mail unread and never nudged, and nudges it.
+    t.answers.clear();
+    one_failure(&mut t, 10, 11);
+    inbox(&mut t, true);
+    t.answer(&NUDGE, json!({}));
+    let output = t.command().arg("closed").output().unwrap();
+    success(&output);
+    assert_eq!(output.stdout, b"nudged: build-failed weforge-method\n");
+    assert_eq!(closed_state(&t)["last_seq"], 11);
+    assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
+    // A later failure while it stays unread folds in silence.
+    t.answers.clear();
+    one_failure(&mut t, 11, 12);
+    inbox(&mut t, true);
+    let output = t.command().arg("closed").output().unwrap();
+    success(&output);
+    assert_eq!(output.stdout, b"folded: build-failed weforge-method\n");
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+    assert_eq!(t.nudges().len(), 1);
+    assert_eq!(sent(&t).len(), 1);
 }
 
 fn replay(name: &str) -> (WakeTest, Output) {
@@ -1410,6 +1568,8 @@ struct SweepTest {
     roots: Vec<Value>,
     checks: Option<Value>,
     mail_failure: bool,
+    // The mail exists, so gc suppresses the send and nudges nothing.
+    mail_duplicate: bool,
     mail_delay: u64,
 }
 
@@ -1426,6 +1586,7 @@ impl SweepTest {
             roots: vec![],
             checks: None,
             mail_failure: false,
+            mail_duplicate: false,
             mail_delay: 0,
         }
     }
@@ -1570,13 +1731,20 @@ impl SweepTest {
                     &subject,
                     "-m",
                     &body,
+                    "--json",
                 ],
                 if self.mail_failure {
                     json!({"code":1,"stderr":"mail unavailable"})
+                } else if self.mail_duplicate {
+                    json!({"already_done":true})
                 } else {
                     json!({"sleep_after_secs":self.mail_delay})
                 },
             );
+            if self.mail_duplicate {
+                inbox(&mut self.t, true);
+                self.t.answer(&NUDGE, json!({}));
+            }
         }
         if let Some(answer) = &self.checks {
             let key = json!([
@@ -1975,6 +2143,28 @@ fn a_failed_sweep_mail_retries_the_same_episode_key() {
         .collect::<Vec<_>>();
     assert_eq!(keys.len(), 2);
     assert_eq!(keys[0], keys[1]);
+}
+
+#[test]
+fn a_sweep_mail_cut_off_before_its_nudge_is_nudged_on_the_next_run() {
+    let start = "2026-11-11T06:00:00Z";
+    let mut t = SweepTest::new();
+    t.checks("down");
+    t.mail_failure = true;
+    assert_eq!(t.run(Some(("check-down", start))).status.code(), Some(1));
+    assert!(t.t.nudges().is_empty());
+    t.mail_failure = false;
+    t.mail_duplicate = true;
+    let output = t.run(Some(("check-down", start)));
+    success(&output);
+    assert_eq!(
+        output.stdout,
+        b"mailed: check-down the city\nnudged: check-down the city\n"
+    );
+    assert_eq!(t.t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
+    t.mail_duplicate = false;
+    success(&t.run(None));
+    assert_eq!(t.t.nudges().len(), 1, "the episode is mailed and nudged");
 }
 
 // Exercise the send/save boundary for every sweep episode, including replacement

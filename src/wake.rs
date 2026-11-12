@@ -3,6 +3,12 @@
 //! An order's first run starts at the event head. Later runs hold its state
 //! lock while reading events and mailing, and save only through the last
 //! successfully handled event. The dedup key survives a crash between a send and a save.
+//!
+//! A mail is handled once a nudge follows it. gc's `--notify` nudges only after
+//! the mail is written, and a duplicate under `--dedup` is suppressed with no
+//! nudge, so a send cut short leaves a mail that its retry cannot nudge. The
+//! wake reads whether gc nudged and, where it did not, nudges apart from the
+//! mail unless the Mayor has read it.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -25,6 +31,9 @@ type Env = HashMap<OsString, OsString>;
 // Leave time for saving and exiting before the order's two-minute timeout.
 const BUDGET: Duration = Duration::from_secs(100);
 const CALL_BOUND: Duration = Duration::from_secs(20);
+// A send and its nudge took 27.8 s on Babbie's store on 2026-11-12, and a
+// nudge alone 14 to 18 s.
+const MAIL_BOUND: Duration = Duration::from_secs(60);
 const LOCK_WAIT: Duration = Duration::from_secs(30);
 
 /// Which order is running.
@@ -56,6 +65,9 @@ struct State {
     last_seq: Option<u64>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     last_mail: HashMap<String, String>,
+    /// The mail of `last_mail` a nudge followed; one missing folds no failure.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    nudged_mail: HashMap<String, String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     hands: HashMap<String, Hand>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
@@ -269,11 +281,15 @@ impl Wake<'_> {
                         self.city.display()
                     );
                     let start = episode.start.clone();
+                    let label = format!(
+                        "{case} {}",
+                        rig_of(text(bead, "id").ok_or("charged bead has no ID")?, &rigs)?.1
+                    );
                     // Persist the pending identity while holding the state lock.
                     // A delivered mail can then be retried with the same key if
                     // the process stops before saving its mailed flag.
                     save_state(path, state)?;
-                    self.sweep_mail(case, alias, &start, &subject, &body)?;
+                    self.sweep_mail(case, alias, &start, &subject, &body, &label)?;
                     state
                         .hands
                         .get_mut(alias)
@@ -283,10 +299,6 @@ impl Wake<'_> {
                         .unwrap()
                         .mailed = true;
                     mailed = true;
-                    println!(
-                        "mailed: {case} {}",
-                        rig_of(text(bead, "id").ok_or("charged bead has no ID")?, &rigs)?.1
-                    );
                 }
             }
         }
@@ -384,10 +396,16 @@ impl Wake<'_> {
                 body.push('.');
                 let start = entry.episode.start.clone();
                 save_state(path, state)?;
-                self.sweep_mail("step-blocked", id, &start, &subject, &body)?;
+                self.sweep_mail(
+                    "step-blocked",
+                    id,
+                    &start,
+                    &subject,
+                    &body,
+                    &format!("step-blocked {rig}"),
+                )?;
                 state.blocked.get_mut(id).unwrap().episode.mailed = true;
                 mailed = true;
-                println!("mailed: step-blocked {rig}");
             }
         }
         state.blocked.retain(|id, _| parked.contains(id));
@@ -421,10 +439,10 @@ impl Wake<'_> {
                                 &start,
                                 "wake: a check is down",
                                 &body,
+                                "check-down the city",
                             )?;
                             state.checks.get_mut(&check.name).unwrap().mailed = true;
                             mailed = true;
-                            println!("mailed: check-down the city");
                         }
                     }
                     state.checks.retain(|name, _| down.contains(name));
@@ -465,7 +483,7 @@ impl Wake<'_> {
 
     fn sweep_digest(&self, identity: &str, start: &str) -> Result<String, String> {
         let incident = format!("{identity}:{start}");
-        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()))?;
+        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()), CALL_BOUND)?;
         let digest = digest.split_whitespace().next().unwrap_or("");
         if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("sha256sum did not return a SHA-256 digest".into());
@@ -480,10 +498,17 @@ impl Wake<'_> {
         start: &str,
         subject: &str,
         body: &str,
+        label: &str,
     ) -> Result<(), String> {
         let digest = self.sweep_digest(identity, start)?;
-        let key = format!("weforge.wake.{case}.{digest}");
-        self.gc(&[
+        let sent = self.send(&format!("weforge.wake.{case}.{digest}"), subject, body)?;
+        println!("mailed: {label}");
+        self.follow(&sent, label)
+    }
+
+    /// Mail the Mayor, notifying it, and return gc's reply.
+    fn send(&self, dedup: &str, subject: &str, body: &str) -> Result<Value, String> {
+        let sent = self.mail_gc(&[
             "mail",
             "send",
             "mayor",
@@ -491,13 +516,50 @@ impl Wake<'_> {
             "--from",
             ORDER_MAIL_SENDER,
             "--dedup",
-            &key,
+            dedup,
             "-s",
             subject,
             "-m",
             body,
+            "--json",
         ])?;
+        let sent: Value =
+            serde_json::from_str(&sent).map_err(|_| "gc mail send did not return JSON")?;
+        text(&sent, "id").ok_or("gc mail send returned no message ID")?;
+        Ok(sent)
+    }
+
+    /// Nudge the Mayor for a sent mail that gc did not nudge for, unless the
+    /// mail was a duplicate the Mayor has read.
+    fn follow(&self, sent: &Value, label: &str) -> Result<(), String> {
+        if sent["notified"] == true {
+            return Ok(());
+        }
+        if sent["already_done"] == true && !self.unread(text(sent, "id").unwrap())? {
+            return Ok(());
+        }
+        self.nudge(label)
+    }
+
+    fn nudge(&self, label: &str) -> Result<(), String> {
+        let text = format!("You have mail from {ORDER_MAIL_SENDER}");
+        self.mail_gc(&["session", "nudge", "mayor", &text])?;
+        println!("nudged: {label}");
         Ok(())
+    }
+
+    /// Whether the Mayor's inbox, its unread mail, holds this message.
+    fn unread(&self, id: &str) -> Result<bool, String> {
+        let inbox = self.json(&["mail", "inbox", "mayor", "--json"])?;
+        let messages = &inbox["messages"];
+        if inbox.get("messages").is_none() || !messages.is_array() && !messages.is_null() {
+            return Err("gc mail inbox did not return messages".into());
+        }
+        Ok(messages
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|message| text(message, "id") == Some(id)))
     }
 
     fn closed(&self, state: &mut State) -> Result<(), String> {
@@ -658,26 +720,21 @@ impl Wake<'_> {
         };
         let id = text(&root, "id").ok_or("build root has no ID")?;
         let (store_rig, rig) = rig_of(id, rigs)?;
-        if !merged && let Some(last) = state.last_mail.get(id) {
-            let inbox = self.json(&["mail", "inbox", "mayor", "--json"])?;
-            let messages = &inbox["messages"];
-            if !messages.is_array() && !messages.is_null() {
-                return Err("gc mail inbox did not return messages".into());
-            }
-            if inbox.get("messages").is_none() {
-                return Err("gc mail inbox did not return messages".into());
-            }
-            if messages
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|message| text(message, "id") == Some(last.as_str()))
-            {
-                println!("folded: build-failed {rig}");
-                return Ok(());
-            }
-        }
         let case = if merged { "merged" } else { "failed" };
+        let label = format!("build-{case} {rig}");
+        if !merged
+            && let Some(last) = state.last_mail.get(id).cloned()
+            && self.unread(&last)?
+        {
+            // A failure folds into an unread mail once a nudge has followed it.
+            if state.nudged_mail.get(id) == Some(&last) {
+                println!("folded: {label}");
+            } else {
+                self.nudge(&label)?;
+                state.nudged_mail.insert(id.to_owned(), last);
+            }
+            return Ok(());
+        }
         let slug = self.slug(&root, rigs)?;
         let subject = format!(
             "{}: a build {case} in {rig}",
@@ -692,30 +749,18 @@ impl Wake<'_> {
         }
         body.push('.');
         let incident = format!("{id}:{case}:{seq}");
-        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()))?;
+        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()), CALL_BOUND)?;
         let digest = digest.split_whitespace().next().unwrap_or("");
         if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("sha256sum did not return a SHA-256 digest".into());
         }
         let dedup = format!("weforge.wake.closed.{}", &digest[..12]);
-        let sent = self.json(&[
-            "mail",
-            "send",
-            "mayor",
-            "--notify",
-            "--from",
-            ORDER_MAIL_SENDER,
-            "--dedup",
-            &dedup,
-            "-s",
-            &subject,
-            "-m",
-            &body,
-            "--json",
-        ])?;
-        let message = text(&sent, "id").ok_or("gc mail send returned no message ID")?;
-        state.last_mail.insert(id.to_owned(), message.to_owned());
-        println!("mailed: build-{case} {rig}");
+        let sent = self.send(&dedup, &subject, &body)?;
+        let message = text(&sent, "id").unwrap().to_owned();
+        state.last_mail.insert(id.to_owned(), message.clone());
+        println!("mailed: {label}");
+        self.follow(&sent, &label)?;
+        state.nudged_mail.insert(id.to_owned(), message);
         Ok(())
     }
 
@@ -725,6 +770,7 @@ impl Wake<'_> {
         program: &str,
         args: &[OsString],
         input: Option<&[u8]>,
+        bound: Duration,
     ) -> Result<String, String> {
         let left = self.deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -737,16 +783,25 @@ impl Wake<'_> {
             self.env,
             &[],
             input,
-            CALL_BOUND.min(left),
+            bound.min(left),
         )
         .map(|output| output.stdout)
         .map_err(|error| error.to_string())
     }
 
     fn gc(&self, args: &[&str]) -> Result<String, String> {
+        self.gc_within(args, CALL_BOUND)
+    }
+
+    /// A gc call that sends mail or a nudge, under its own longer bound.
+    fn mail_gc(&self, args: &[&str]) -> Result<String, String> {
+        self.gc_within(args, MAIL_BOUND)
+    }
+
+    fn gc_within(&self, args: &[&str], bound: Duration) -> Result<String, String> {
         let mut full = vec!["--city".into(), self.city.as_os_str().to_owned()];
         full.extend(args.iter().map(OsString::from));
-        self.call("gc", &full, None)
+        self.call("gc", &full, None, bound)
     }
 
     fn crashed(&self, state: &mut State) -> Result<(), String> {
@@ -793,7 +848,7 @@ impl Wake<'_> {
                 .unwrap_or("the city");
             // Input on stdin keeps the session ID out of every command's arguments.
             let incident = format!("{session}:{seq}");
-            let digest = self.call("sha256sum", &[], Some(incident.as_bytes()))?;
+            let digest = self.call("sha256sum", &[], Some(incident.as_bytes()), CALL_BOUND)?;
             let digest = digest.split_whitespace().next().unwrap_or("");
             if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 return Err("sha256sum did not return a SHA-256 digest".into());
@@ -804,23 +859,12 @@ impl Wake<'_> {
                 "{name} crashed.\nRead gc --city {} session list; Gas City restarts a pool's worker and returns its claim.",
                 self.city.display()
             );
-            self.gc(&[
-                "mail",
-                "send",
-                "mayor",
-                "--notify",
-                "--from",
-                ORDER_MAIL_SENDER,
-                "--dedup",
-                &dedup,
-                "-s",
-                &subject,
-                "-m",
-                &body,
-            ])?;
+            let sent = self.send(&dedup, &subject, &body)?;
+            let label = format!("session-crashed {rig}");
+            println!("mailed: {label}");
+            self.follow(&sent, &label)?;
             state.last_seq = Some(seq);
             mailed = true;
-            println!("mailed: session-crashed {rig}");
         }
         if !mailed {
             println!("quiet: nothing stopped");

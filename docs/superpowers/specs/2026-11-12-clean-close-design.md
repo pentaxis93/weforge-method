@@ -1,8 +1,9 @@
 # Clean close: nothing is left behind when work merges
 
-Date: 2026-11-12. Status: written by the brainstorm of 2026-11-12 and
-revised the same day from an outside review's one round, awaiting the
-operator's approval. Home: weforge-method, the
+Date: 2026-11-12. Status: approved by the operator on 2026-11-12, after an
+outside review and one round of changes. Amended the same day at the
+brainstorm's triage, with the three findings the change's label gained after
+its reading; each is named under Findings. Home: weforge-method, the
 WeForge pack. Slug: `clean-close`. Change 7 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`. This change
@@ -308,6 +309,10 @@ deploy's or a strategy session's hand ends.
 nothing but a session's litter is taken as absent: `hand` removes it and
 makes the worktree, where today it refuses. A late write of Gas City's can
 then never keep the next hand of a slug from starting, whenever it lands.
+`hand` also prints the worktree's real path, not the path through the rig's
+`worktrees` link, which Nix refuses as a flake's path; `close hand` compares
+paths by their real form; and the hand's prompt tells the session to work
+from `pwd -P`, since a session's working directory is Gas City's to set.
 
 **`--discard`** on `close build` or `close hand` removes work that will
 never merge: a build stopped and given up, a hand whose branch the project
@@ -349,7 +354,11 @@ holds the worktrees of repositories that are not rigs. It removes or closes:
   its own guard for a recent clone.
 
 It also brings each rig's checkout to its forge's head, where the checkout
-is on the default branch and nothing in it blocks.
+is on the default branch and nothing in it blocks. And it writes the names a
+session leaves in a checkout, the litter list, into the `.git/info/exclude`
+of each rig's repository and the city's. That file is a clone's own ignore
+list and serves every worktree of the clone, so a session's files never show
+as untracked there and never reach a patch.
 
 It never removes a worktree whose session is open, a worktree of an open
 task, or anything holding a commit that is not on the default branch. Those
@@ -359,8 +368,9 @@ nothing.
 
 **The check.** `weforge-method:left-behind` is a doctor check of the pack
 that runs the sweep's dry run. It errors when the sweep would remove or
-close something, warns for what the sweep only lists and for a checkout
-behind its forge, and names each. The
+close something, or where a session's litter shows as untracked in a
+checkout. It warns for what the sweep only lists and for a checkout behind
+its forge, and names each. The
 Mayor reads it before closing a change's epic.
 
 **A part whose last task no patch delivers.** A part with a deploy task
@@ -627,7 +637,7 @@ checks. The README and the roadmap describe `weforge-close`, `weforge-pin`,
 
 ### Upstream's to have
 
-Three pieces of this change are glue that Gas City lacks and should have.
+Four pieces of this change are glue that Gas City lacks and should have.
 Each is named so in the pack's documents, and retires at the pin bump that
 brings upstream's own:
 
@@ -635,12 +645,15 @@ brings upstream's own:
   upstream's own doctor check says does not exist yet;
 - a rig's removal that stops its scope's store processes;
 - a convoy's close that holds, or is tried again, when its last child
-  closes.
+  closes;
+- a session's own files kept out of its checkout's status, which Gas City
+  could do where it writes them.
 
 ## Findings this change takes
 
-Four findings are filed under the change's working label, all in the city's
-scope.
+Seven findings are filed under the change's working label, all in the
+city's scope. The last three joined the label after the brainstorm's
+reading and were taken at its triage.
 
 | Finding | Disposition |
 | --- | --- |
@@ -648,6 +661,9 @@ scope.
 | The city's runtime keeps what removal left | Taken in part. The sweep prunes the pack cache with `gc import prune`, which removes the old pins and the probe's pack, and stops a removed rig's store processes. The rest is left, and the finding's close says so: the scope entry of a removed rig is kept by Gas City for a later re-add, a poller's lock file is kept as the lock itself and holds nothing, and the session logs and name locks are Gas City's own state |
 | The pin stayed behind after a merge and a deploy, and nothing checks it against the installed build | Taken whole, by the pin's order, its rule and the `pin-level` check |
 | A rig part whose last task no patch delivers is never closed | Taken whole, by the merge recorded on the part, the rule where its closer reads it, and the `left-behind` check |
+| A Codex session leaves `.codex/` and `.agents/` untracked in the rig's checkout, and Codex's trust of a directory is seeded by hand | Taken in part. The files are the litter `close` already knows, and the sweep writes their names into each clone's `.git/info/exclude`. Committing them to every repository's `.gitignore` was set aside, since an adopter's repository should not carry a tool's names. Where Codex's trust lives is the environment's question, and is filed as a finding of its own for the public steps, which register rigs |
+| Pilot framing left in runtime text | Taken whole. `push`'s passage leaves with the re-pour; the `move-parts` help, the bridge order's comment and `weforge-forge`'s help are re-poured as what the pack does now |
+| `hand` prints a worktree path through the rig's `worktrees` link, which Nix refuses as a flake's path | Taken whole, by the real path `hand` prints, `close hand` comparing real paths, and the prompt's sentence |
 
 ## Parts, in order
 
@@ -657,7 +673,8 @@ weforge-method has two parts with the delivery between them.
 1. *weforge-method, the programs.* `delete-ref` and `branches` on the
    Radicle adapter;
    `weforge-close` with its three entries, its command and help; `hand`
-   taking a directory of litter as absent; the
+   taking a directory of litter as absent and printing the real path;
+   `weforge-forge`'s help re-poured; the
    programs printing their build commit; `weforge-pin`, its order and
    command; the two doctor checks; the two records. Dispatched, built by
    publish as it stands, so its own build leaves what builds leave today.
@@ -675,7 +692,8 @@ weforge-method has two parts with the delivery between them.
    loose reports, the Mayor removes by hand on its own reading. The Mayor.
 5. *weforge-method, the callers.* Publish's prompts re-poured; the
    pointers' last act; `ship`; the hand's prompt; the `radicle` skill's
-   sentence; the fragment; the README, the delivery procedure and the
+   sentence; the fragment; the `move-parts` help and the bridge order's
+   comment re-poured; the README, the delivery procedure and the
    roadmap. Dispatched, built by the prompts it replaces, so the Mayor runs
    `close build` on its build by hand. Its programs are the installed ones,
    so its merge is the first the order follows with no hand, and that move
@@ -711,7 +729,7 @@ The change is complete when:
   unowned is recorded on the change's epic for the operator's decision;
 - the two records are in this repository's series, weforge-commons' record
   and CONTRIBUTING's sentence are on its `main`, the arc's revision is on
-  weforge's `main`, and the four findings are closed with their
+  weforge's `main`, and the seven findings are closed with their
   dispositions.
 
 ## Left to the Mayor
@@ -780,7 +798,7 @@ numbers of the records.
   pins; and the Mayor's merge scripts in its archive.
 - weforge-commons' `CONTRIBUTING.md` and its ADRs 0013, 0015 and 0020 to
   0023.
-- The four findings filed under the change's label in the city's scope.
+- The seven findings filed under the change's label in the city's scope.
 - The operator's words: that cleaning up is one of the big expectations of
   the Mayor; that hands are in, of 12 November 2026; no formal approval
   gates; a distribution supplies the minimum glue, and users adapt to the

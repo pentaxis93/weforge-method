@@ -1,7 +1,7 @@
 # Clean close: implementation plan
 
 Date: 2026-11-12. Status: planned by the Mayor's session on 2026-11-12,
-awaiting the Mayor's approval. Slug: `clean-close`. Home: weforge-method,
+approved by the Mayor on 2026-11-12. Slug: `clean-close`. Home: weforge-method,
 the WeForge pack. Change 7 of the city upgrade (`gascity-adoption`), planned
 from the approved spec
 `docs/superpowers/specs/2026-11-12-clean-close-design.md` in this

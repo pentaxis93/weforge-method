@@ -1,7 +1,8 @@
 # The GitHub adapter: one path to a project's forge
 
 Date: 2026-11-11. Status: approved by the operator on 2026-11-11, after an
-outside review and one round of changes. Home: weforge-method, the WeForge
+outside review and one round of changes, and revised on 2026-11-12 from the
+plan's trial. Home: weforge-method, the WeForge
 pack. Slug: `github-adapter`. Change 9 of the city upgrade, the arc
 `gascity-adoption`, whose record is weforge's
 `docs/superpowers/specs/2026-11-06-gascity-adoption-design.md`: this change's
@@ -112,8 +113,9 @@ way the repository itself is set up to merge.
   or `none`. None of this changes for a Radicle project.
 - **The adapters are tested by doubles.** `tests/forge.rs` runs the program
   against a recording stand-in for `rad` and `git`, with answers captured
-  from Radicle 1.10. The GitHub adapter is tested the same way, so it drives
-  programs and does not link an HTTP client.
+  from Radicle 1.10. The GitHub adapter is tested the same way, with answers
+  captured from GitHub on the trial's repository, so it drives programs and
+  does not link an HTTP client.
 - **What GitHub's documentation says, read on 2026-11-11.** A fine-grained
   personal access token reaches the resources of one owner; it cannot
   contribute to a public repository its owner does not own, nor to one where
@@ -123,10 +125,17 @@ way the repository itself is set up to merge.
   it; the Actions runs of a commit and its commit statuses are readable.
   Every merge the API makes writes at least one new commit: there is no
   fast-forward. Dolt's own documentation pushes `refs/dolt/data` to GitHub.
-  What is undocumented is listed under Left to the builder, and the plan's
-  trial settles it.
-- **Babbie has no `gh` and no GitHub credential.** The token is an act only
-  the operator can do.
+- **What the trial measured, on 2026-11-12.** What the documentation left
+  open was measured from Babbie with the token on a private scratch
+  repository, `pentaxis93/weforge-adapter-trial`, and its answers are stated
+  where the design uses them. GitHub accepted the token's creation of that
+  repository, which was made after the token, and every read and write the
+  token made on it. The trial's log and the answers it captured are kept at
+  `/var/mnt/scratch/github-adapter/plan/`.
+- **Babbie has `gh` 2.102.0 and the factory's token.** The operator created
+  the token and placed it as a secret on 2026-11-11; it is
+  `/run/secrets/github_factory_token`, owned by the operator's account and
+  readable by it alone.
 - **The identity.** weforge-commons' ADR 0019 has the factory work as the
   person, with that person's keys. On GitHub an account is a person's and not
   a machine's, so on Babbie the agents and the operator share the operator's
@@ -284,9 +293,13 @@ serves the old prompts, and it must serve them unchanged.
   request's head and the default branch as fetched. `ship` takes its range
   from it, and `merge` reads from it whether the target has moved. The
   merged check reads the fields it read before.
-- **`state`** takes `--wait[=<duration>]`. With it the verb returns when `ci`
-  is no longer `pending` or the duration has passed, and reports what it then
-  finds. On Radicle `ci` is `none` and the verb returns at once.
+- **`state`** takes `--wait[=<duration>]`, 300 seconds when no duration is
+  given. With it the verb returns when `ci` is no longer `pending` or the
+  duration has passed, and reports what it then finds. On Radicle `ci` is
+  `none` and the verb returns at once. The default covers the settling time
+  and the longest run the trial measured with room, and stays under the ten
+  minutes a session's tool call is given; a project whose checks run longer
+  passes a longer duration.
 - **`merge`** refuses a proposal whose `ci` is `pending` or `fail`, with the
   reasons `ci-pending` and `ci-failed`, so that no caller merges over a red
   or unfinished check by forgetting to look. It refuses `target-moved` when
@@ -303,7 +316,10 @@ serves the old prompts, and it must serve them unchanged.
   fingerprint and author, and whether it counts. A review counts when its
   author is the running identity or someone with authority over the
   repository: a delegate on Radicle, and on GitHub an account to which
-  GitHub's reading of permissions gives write access or more. The
+  GitHub's reading of permissions gives write access or more
+  (`collaborators/{user}/permission`, which needs only the metadata read
+  every fine-grained token carries, and answers `none` for an account with
+  no access). The
   association GitHub prints beside a comment is not used: it calls an
   invited reader a collaborator, and on a public repository anyone may post
   a comment that carries the fixed part. A Radicle review recorded before
@@ -328,14 +344,19 @@ pushes and fetches at the HTTPS address it derives from that remote, whatever
 form the remote's own URL has, so that every write is made with the token
 and none with an SSH key that reaches further than the token does. Every git
 command of the adapter that reaches GitHub clears the credential helpers the
-machine has configured, names `gh`'s as the only one, and forbids git to
-prompt. Git then authenticates through `gh` or fails at once: it never uses
-a broader credential that another helper holds, and never waits at a
-terminal no one is at.
+machine has configured, with `-c credential.helper=`, names `gh`'s as the
+only one, `-c 'credential.helper=!gh auth git-credential'`, and forbids git to
+prompt. The empty helper clears one configured for `https://github.com`
+itself as well as a general one. Git then authenticates through `gh` or
+fails at once: it never uses a broader credential that another helper holds,
+and never waits at a terminal no one is at.
 
 **The environment.** The gate that runs the merged check replaces `HOME` and
 strips the login `PATH`. The Radicle adapter already restores both for its
-children, and the GitHub adapter does the same, through the same code.
+children, and the GitHub adapter does the same, through the same code, so
+that `gh` is found on the restored `PATH` (on Babbie,
+`/run/current-system/sw/bin`) and finds its stored login under the restored
+`HOME`.
 
 **Each verb.**
 
@@ -361,55 +382,77 @@ children, and the GitHub adapter does the same, through the same code.
 - `state` maps a pull request that is open, draft included, to `open`, a
   merged one to `merged` with GitHub's merge commit, and one closed without
   merging to `archived`. It reports `merged_commit` for a merged pull request
-  alone: while one is open, GitHub's field of that name holds a trial merge,
+  alone: while one is open, GitHub's field of that name holds a test merge,
   which the adapter never reports. `head` is the pull request's head
-  commit, which
-  stays the tested commit after any merge method, so the merged check holds
-  as written. A pull request merged or closed on GitHub by a person reads the
-  same way, and publish's recovery already handles both.
-- `ci` is read from the Actions runs of the head commit and from its commit
-  statuses. A run still queued or running makes it `pending`; a run or status
-  that failed, timed out or was cancelled makes it `fail`; otherwise at least
-  one success makes it `pass`. With no run and no status, it is `none` when
-  the repository has no workflow at all. When it has workflows and none has
-  yet run on this head, time alone decides: `pending` until a settling time
-  has passed since GitHub last recorded an update to the pull request, and
-  `none` after it. A pull request whose checks have not started must never
-  read as one that has none, and a push to its branch is such an update, so
-  the clock never starts before the head arrived; a later comment only
-  lengthens the wait. The time is GitHub's and not the program's, which keeps
-  nothing between calls, so every reading after it gives the same `none`,
-  `merge`'s own among them. A repository whose workflows never run on a pull
-  request is therefore merged after the settling time and not held for ever.
-  `state --wait` only waits: it decides nothing a plain `state` would not.
-- `merge` reads the repository's own settings and merges by the first method
-  it allows of rebase, merge commit and squash: the first two keep reshape's
-  commits, and squash is used only where the repository allows nothing else.
-  Before it asks, it fetches the default branch and refuses `target-moved`
-  unless that branch's head is the proposal's `base`; this is the defence
-  against merging onto commits the tree was not tested with. It names the
-  head it expects, so GitHub refuses if the pull request moved. Afterwards it
-  fetches the default branch again and compares the tested head's tree with
-  the tree of the commit GitHub's merge call returned, not of whatever the
-  branch's tip has become since. They differ only if the default branch
-  moved in the
-  moment between the check and GitHub's merge. That merge stands and cannot
-  be taken back, so the verb reports an error that says so; publish parks on
-  it and mails the Mayor once, and a resumed step then finds the proposal
-  merged and records it, the error kept beside it. The comparison detects;
-  it is not a second gate. Where the repository's rules withhold the merge,
-  such as a required approval from another person, the verb refuses with
-  `blocked`. After a confirmed merge it deletes the pull request's branch,
-  and reports a branch it could not delete without failing.
-- `delete` closes the pull request and deletes its branch.
+  commit, which stays the tested commit after a rebase and after a merge
+  commit alike, so the merged check holds as written. A pull request merged
+  or closed on GitHub by a person reads the same way, and publish's recovery
+  already handles both.
+- `ci` is read from the Actions runs of the head commit (`actions/runs` by
+  `head_sha`, where a pull request's runs carry its head commit) and from the
+  list of its commit statuses. The combined status is not read: with no
+  status at all it answers `pending`. A run still queued or running makes
+  `ci` `pending`; a run or status that failed, timed out or was cancelled
+  makes it `fail`; otherwise at least one success makes it `pass`. With no
+  run and no status, it is `none` when the repository has no workflow at all.
+  When it has workflows and none has yet run on this head, time alone
+  decides: `pending` until a settling time of 120 seconds has passed since
+  GitHub last recorded an update to the pull request, its `updated_at`, and
+  `none` after it. On the trial's repository a run appeared 3 to 5 seconds
+  after the update that started it, so the settling time is 24 times the
+  longest. A pull request whose checks have not started must never read as
+  one that has none, and a push to its branch moves `updated_at`, so the
+  clock never starts before the head arrived; a later comment moves it too
+  and only lengthens the wait. The time is GitHub's and not the program's,
+  which keeps nothing between calls, so every reading after it gives the same
+  `none`, `merge`'s own among them. A repository whose workflows never run on
+  a pull request is therefore merged after the settling time and not held for
+  ever. `state --wait` only waits: it decides nothing a plain `state` would
+  not.
+- `merge` reads the repository's own settings, `allow_rebase_merge`,
+  `allow_merge_commit` and `allow_squash_merge`, which the token can read and
+  cannot change, and merges by the first method they allow of rebase, merge
+  commit and squash: the first two keep reshape's commits, and squash is used
+  only where the repository allows nothing else. Before it asks, it fetches
+  the default branch and refuses `target-moved` unless that branch's head is
+  the proposal's `base`; this is the defence against merging onto commits the
+  tree was not tested with. It names the head it expects, so GitHub refuses
+  if the pull request moved. GitHub's merge call is synchronous: it answers
+  with the commit it wrote, and the pull request reads merged at once.
+  Afterwards the verb fetches the default branch again and compares the
+  tested head's tree with the tree of the commit GitHub's merge call
+  returned, not of whatever the branch's tip has become since. They differ
+  only if the default branch moved in the moment between the check and
+  GitHub's merge. That merge stands and cannot be taken back, so the verb
+  reports an error that says so; publish parks on it and mails the Mayor
+  once, and a resumed step then finds the proposal merged and records it, the
+  error kept beside it. The comparison detects; it is not a second gate.
+  GitHub's refusals of the call are refusals of the verb: a head that moved
+  (409, `Head branch was modified`) is `head-moved`; conflicts with the
+  default branch (405, `Pull Request has merge conflicts`) are
+  `target-moved`, since only a moved branch makes them; and every other
+  refusal, a draft (405, `Pull Request is still a draft`) or a merge the
+  repository's rules withhold, such as for a required approval from another
+  person, is `blocked`, with GitHub's message beside the reason. A pull
+  request already merged is reported as merged without a call, as on Radicle;
+  GitHub would answer a second call with the first merge's commit. After a
+  confirmed merge the verb deletes the pull request's branch, and reports a
+  branch it could not delete without failing.
+- `delete` closes the pull request and deletes its branch; a branch already
+  absent (422, `Reference does not exist`) is no failure.
 - `push-ref` pushes the one ref. A ref GitHub does not hold yet is created
-  by a plain push, which needs no lease. With a lease it reads what GitHub
-  holds for the ref, refuses `stale-lease` with that commit when it differs,
-  or with none when the ref is absent, replaces the ref under git's own
-  lease, and reads it back. If another writer moves the ref between the
-  reading and the push, git's lease rejects the push; the adapter reads the
+  by a plain push, which needs no lease. A plain push GitHub rejects as not a
+  fast-forward is refused `target-moved`, which is how the bridge learns that
+  Dolt has cut its hub's history. With a lease it reads what GitHub holds for
+  the ref, refuses `stale-lease` with that commit when it differs, or with
+  none when the ref is absent, replaces the ref under git's own lease, and
+  reads it back. If another writer moves the ref between the reading and the
+  push, git's lease rejects the push (`stale info`); the adapter reads the
   ref again and refuses `stale-lease` with what GitHub now holds. That is a
-  refusal, never an error.
+  refusal, never an error. GitHub accepts and lists `refs/dolt/data`: the
+  trial pushed weforge-method's planning store there, 158 MB whose largest
+  file is Dolt's 50 MiB chunk, below GitHub's 100 MiB limit for a file, and
+  replaced it under a lease.
 - `review` writes the record as a comment on the pull request, and `reviews`
   reads the comments that carry the fixed part.
 
@@ -435,17 +478,25 @@ one public. Actions is read-only for the same reason: reading a commit's
 runs is all `ci` does, and re-running or cancelling a run is a power no part
 of the factory could use, since nothing reaches GitHub but the contract. The
 agents must still be able to create repositories, which is what the
-creation permission is for. GitHub announced it for fine-grained tokens on
-2026-10-13, and its documentation shows it on the fork call alone, so the
-trial confirms that it creates a repository; if it does not, the token takes
-administration, for that reason. The operator creates the token and
-places it as a secret; weforge-infra declares the secret, readable by the
-operator's account alone, and pentaxis93-nix-config declares `gh` among
-Babbie's tools. The secret reaches `gh` by `gh`'s own means: as its stored
-login if `gh` accepts one it cannot rewrite, and otherwise as a file the
-adapter reads and passes to its children in their environment. The plan's
-trial settles which. In neither case is the token an argument, a URL or
-anything printed, and the path of a secret is not a secret.
+creation permission is for: GitHub announced it for fine-grained tokens on
+2026-10-13, and the trial created its private repository with it, without
+administration. The token cannot change a repository's settings: GitHub
+refused it the change of a merge method, 403 `Resource not accessible by
+personal access token`.
+
+The operator created the token and placed it as a secret; weforge-infra
+declares the secret, readable by the operator's account alone, and
+pentaxis93-nix-config declares `gh` among Babbie's tools. The secret reaches
+`gh` as its stored login, which `gh` accepts when it cannot rewrite it: with
+the token in a `hosts.yml` of mode 0400 in a directory of mode 0500, `gh
+auth status` named the login and its file, `gh api` and git through `gh`'s
+helper answered, and `gh` wrote nothing and reported nothing. weforge-infra
+therefore renders the secret as `gh`'s `hosts.yml` for the operator's
+account, `~/.config/gh/hosts.yml`, a file the account can read and not
+write, and the adapter passes no token to its children: `gh` finds the login
+under the restored `HOME`, as it does for a person who has logged in. The
+token is never an argument, a URL or anything printed, and the path of a
+secret is not a secret.
 
 The boundary is the operator's: the agents work freely in the operator's own
 repositories, short of deleting one, transferring it or changing who can see
@@ -464,6 +515,19 @@ that a refusal is not the token failing everywhere. The test records
 GitHub's answer to each attempt. An attempt outside the account that
 succeeds is a finding that stops the drill, and the operator decides what
 follows.
+
+The trial ran it on 2026-11-12 in the operator's organisation `tesserine`, on
+`tesserine/commons`. The issue, the comment and the pull request were each
+refused 403, `Resource not accessible by personal access token`. The push was
+refused 403, `This repository was archived so it is read-only`, a refusal
+that holds for every account: all of `tesserine`'s repositories that the
+trial could reach are archived, so the push was not refused by the token
+there. The same four writes on the scratch repository succeeded. The
+organisation also refuses this token every read, 403, because it forbids a
+fine-grained token whose lifetime exceeds 366 days; any organisation with
+that rule refuses the token whole. No write outside the account succeeded,
+and the push's refusal by the token waits on a repository of an organisation
+of the operator's that is not archived.
 
 ### The callers
 
@@ -552,13 +616,13 @@ a test, and `WEFORGE_FORGE_CMD` names the program.
    it. weforge-infra declares the secret and pentaxis93-nix-config declares
    `gh`; the deploy runs as weforge-infra's procedure directs. Hands, and one
    act of the operator's.
-3. *The trial, in the plan phase.* A hand creates the private scratch
-   repository under the operator's account, with the token: a small Rust
-   crate, an
-   `AGENTS.md` with a `Checks:` line, one Actions workflow and the file that
-   names GitHub. On it the hand settles what Left to the builder lists, and
-   runs the boundary test. The spec is revised from what it finds before the
-   plan is approved.
+3. *The trial, in the plan phase.* The planning hand created the private
+   scratch repository `pentaxis93/weforge-adapter-trial` under the
+   operator's account, with the token: a small Rust crate, an `AGENTS.md`
+   with a `Checks:` line, one Actions workflow and the file that names
+   GitHub. On it the hand measured what the documentation left open, and it
+   ran the boundary test; this spec states what it found. The repository is
+   left with `main` alone, for the drill.
 4. *weforge-method, the build, and the arc's proof run.* One part, its tasks
    in one chain, slung by the Mayor:
    - the forge read from the project's file, the adapters behind one seam,
@@ -574,8 +638,9 @@ a test, and `WEFORGE_FORGE_CMD` names the program.
      roadmap, `AGENTS.md`'s first paragraph, a record in this repository's
      series with an amendment line on its ADR 0020, and the test that there
      is one path.
-5. *Delivery.* pentaxis93-nix-config takes the merged pack and weforge-infra
-   deploys it; then the city's pin moves. Hands and the Mayor, or publish
+5. *Delivery.* pentaxis93-nix-config takes the merged pack, and
+   weforge-infra renders the token's secret as `gh`'s stored login and
+   deploys both; then the city's pin moves. Hands and the Mayor, or publish
    itself where the arc's seventh change has built the pin's move, under the
    constraint that the programs arrive first.
 6. *The documents elsewhere.* weforge, the city: the `Delivery:` line of its
@@ -626,47 +691,25 @@ The change is complete when:
 
 ## Left to the builder
 
-The plan's trial on the scratch repository settles these, and the spec is
-revised from it:
+The trial could not settle one point:
 
-- Whether GitHub accepts `refs/dolt/data` and lists it, so that the lease
-  works as designed.
-- How long after a push a workflow's run appears, and how long the checks of
-  the scratch repository take: the settling time and the default of
-  `--wait`, measured.
-- Whether `gh` serves as git's credential helper with a stored login it
-  cannot rewrite, or needs the token in its environment; and which of the
-  two the secret's declaration then takes.
-- Whether the repository's allowed merge methods are readable with the
-  token, and whether the merge is made by GitHub's synchronous call or its
-  asynchronous one.
-- What GitHub answers when a rule withholds a merge, and the full list of
-  refusal reasons.
-- Whether all the operator's repositories, for the token, include one made
-  after it.
-- Whether the repository creation permission lets the token create a
-  repository, and otherwise that administration does.
-- That a push to a pull request's branch moves the time GitHub records as
-  the pull request's last update, on which the settling time rests.
-- Which of the token's permissions the reading of an account's access to a
-  repository needs.
+- What GitHub answers when a rule withholds a merge. Making a rule needs
+  administration, which the token does not carry, so the answer could not be
+  measured. `merge` refuses it as `blocked` with GitHub's message, as it does
+  every refusal of the merge call that is neither a moved head nor a
+  conflict.
 
 The builder also decides: the fixed part of a review's record and how
-`reviews` recognises it; the shapes of GitHub's answers captured for the
-doubles; how the two adapters share the environment's restoration; the
-patterns of the one-path test; the version of `gh` Babbie pins; the names
-and numbers of the records; and the scratch repository's name.
+`reviews` recognises it; how the doubles reduce the GitHub answers the trial
+captured; how the two adapters share the environment's restoration; the
+patterns of the one-path test; and the names and numbers of the records.
 
 ## For the operator, waiting
 
-Two acts are the operator's. The trial waits on the first: create a
-fine-grained personal access token on GitHub, with the personal account as
-its resource owner, all repositories, no expiry, and the permissions listed
-under The credential and its boundary; and place it as the secret
-weforge-infra's part declares, by that repository's procedure. The second
-ends the drill: delete the scratch repository once the Mayor reports its
-evidence recorded and its rig removed. Nothing else in this change needs a
-hand outside the city.
+One act remains the operator's, and it ends the drill: delete the scratch
+repository once the Mayor reports its evidence recorded and its rig removed.
+The token, the other, was created and placed on 2026-11-11. Nothing else in
+this change needs a hand outside the city.
 
 ## Inputs
 

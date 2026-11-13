@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 pub mod burn;
 pub mod card;
 pub mod meter;
+pub mod models;
 pub mod pipeline;
 pub mod readers;
 pub mod readings;
@@ -57,9 +58,6 @@ pub fn run(args: Args, env: &Env) -> i32 {
         Command::Meter => meter::meter(&table, &city, env),
         Command::Route { command } => routes::run(&table, &city, env, command),
         Command::Card { json } => card::run(&table, &city, env, json),
-        Command::Models => {
-            println!("not yet");
-            2
-        }
+        Command::Models => models::run(&table, &city, env),
     }
 }

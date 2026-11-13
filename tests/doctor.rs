@@ -188,3 +188,42 @@ fn the_check_is_declared_with_a_description() {
         fs::read_to_string(PathBuf::from(ROOT).join("doctor/formulas-win/doctor.toml")).unwrap();
     assert!(text.contains("description = \""));
 }
+
+#[test]
+fn the_models_current_check_warns_and_passes() {
+    for (code, stdout) in [
+        (0, "0 newer, 0 unknown, 0 stale, 0 unreadable\nlevel\n"),
+        (
+            1,
+            "1 newer, 0 unknown, 0 stale, 0 unreadable\nnewer: codex sol gpt-6.2-sol than gpt-6.1-sol\n",
+        ),
+        (2, "0 newer, 0 unknown, 0 stale, 3 unreadable\n"),
+    ] {
+        let h = Harness::new();
+        h.link("weforge-capacity");
+        let fixture = h.root.path().join("answers.json");
+        let answers = json!({serde_json::to_string(&("weforge-capacity", ["models", "--city", CITY])).unwrap(): [{"code": code, "stdout": stdout}]});
+        fs::write(&fixture, answers.to_string()).unwrap();
+        let output = Command::new(PathBuf::from(ROOT).join("doctor/models-current/run.sh"))
+            .env_clear()
+            .envs(h.env())
+            .env("GC_CITY_PATH", CITY)
+            .env("STUB_FIXTURE", &fixture)
+            .env("STUB_LOG", &h.log)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code));
+        assert_eq!(String::from_utf8_lossy(&output.stdout), stdout);
+        assert!(output.stderr.is_empty());
+    }
+    let description: toml::Value = toml::from_str(
+        &fs::read_to_string(PathBuf::from(ROOT).join("doctor/models-current/doctor.toml")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        description["description"].as_str(),
+        Some(
+            "The city's table names each family's newest model, and the city runs none it does not name"
+        )
+    );
+}

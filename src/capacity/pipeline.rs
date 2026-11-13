@@ -1,0 +1,461 @@
+//! Pipeline facts read from the city's and rigs' planning stores.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use super::Env;
+use crate::process;
+
+/// Read each planning scope once, retaining the scopes that answered.
+pub fn read(city: &Path, env: &Env) -> (Stores, Vec<String>) {
+    let mut stores = Stores {
+        city: vec![],
+        rigs: vec![],
+    };
+    let mut unreadable = Vec::new();
+    let json = |args: &[&str]| -> Option<Value> {
+        let mut full = vec![OsString::from("--city"), city.as_os_str().to_owned()];
+        full.extend(args.iter().map(OsString::from));
+        let output = process::run_bounded(
+            "gc".as_ref(),
+            &full,
+            city,
+            env,
+            &[],
+            None,
+            Duration::from_secs(20),
+        )
+        .ok()?;
+        serde_json::from_str(&output.stdout).ok()
+    };
+    match json(&["bd", "list", "--all", "--json", "-n", "0"]).and_then(listing) {
+        Some(rows) => stores.city = rows,
+        None => unreadable.push("the city".into()),
+    }
+    let Some(rigs) = json(&["rig", "list", "--json"])
+        .and_then(|value| value.get("rigs").and_then(Value::as_array).cloned())
+    else {
+        unreadable.push("rigs".into());
+        return (stores, unreadable);
+    };
+    let mut seen = HashSet::new();
+    for rig in rigs {
+        if rig["hq"].as_bool() == Some(true) {
+            continue;
+        }
+        let Some(name) = text(&rig, "name") else {
+            if !unreadable.iter().any(|s| s == "rigs") {
+                unreadable.push("rigs".into());
+            }
+            continue;
+        };
+        if !seen.insert(name.to_owned()) {
+            continue;
+        }
+        match json(&["bd", "--rig", name, "list", "--all", "--json", "-n", "0"]).and_then(listing) {
+            Some(rows) => stores.rigs.push((name.to_owned(), rows)),
+            None => unreadable.push(name.to_owned()),
+        }
+    }
+    (stores, unreadable)
+}
+
+fn listing(value: Value) -> Option<Vec<Value>> {
+    match value {
+        Value::Array(rows) if rows.iter().all(Value::is_object) => Some(rows),
+        _ => None,
+    }
+}
+
+pub struct Stores {
+    pub city: Vec<Value>,
+    pub rigs: Vec<(String, Vec<Value>)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    Briefed,
+    Brainstorm,
+    Queued,
+    Plan,
+    Build,
+    Deploy,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Reason {
+    Parked,
+    Held(String),
+    Idle,
+}
+
+pub struct Line {
+    pub slug: String,
+    pub priority: u64,
+    pub stage: Stage,
+    pub note: Option<&'static str>,
+    pub parts: (usize, usize),
+    pub tasks: Option<(usize, usize)>,
+    pub deploy: Option<(usize, usize)>,
+    pub reason: Option<Reason>,
+}
+
+#[derive(Default)]
+pub struct Limits {
+    pub builds: usize,
+    pub rigs: Vec<String>,
+    pub hands: usize,
+    pub brainstorms: usize,
+}
+
+pub struct Pipeline {
+    pub lines: Vec<Line>,
+    pub queues: (usize, usize),
+    pub limits: Limits,
+    pub unreadable: Vec<String>,
+}
+
+/// Derive card facts without reading stores or deciding what should run.
+pub fn pipeline(
+    stores: &Stores,
+    resolve: &dyn Fn(&Value) -> Result<Option<String>, String>,
+) -> Pipeline {
+    let scopes: Vec<_> = std::iter::once(Scope::new("the city", &stores.city, true))
+        .chain(
+            stores
+                .rigs
+                .iter()
+                .map(|(name, rows)| Scope::new(name, rows, false)),
+        )
+        .collect();
+    let mut running = HashSet::new();
+    let mut parked = HashSet::new();
+    let mut active = HashSet::new();
+    let mut rigs = BTreeSet::new();
+    let mut unreadable = BTreeSet::new();
+    let mut hands = 0;
+    let mut brainstorms = 0;
+    for scope in &scopes {
+        let charged_targets: HashSet<_> = scope
+            .parts
+            .iter()
+            .flat_map(|part| std::iter::once(*part).chain(scope.children(part).iter().copied()))
+            .filter_map(|bead| text(bead, "id"))
+            .collect();
+        for bead in scope.rows {
+            if has_label(bead, "phase:brainstorm") && bead["status"] == "in_progress" {
+                brainstorms += 1;
+            }
+            if bead["status"] != "closed"
+                && text(&bead["metadata"], "weforge.charge.hand").is_some()
+                && text(bead, "id").is_some_and(|id| charged_targets.contains(id))
+            {
+                hands += 1;
+            }
+            let metadata = &bead["metadata"];
+            let build = !scope.city
+                && bead["status"] != "closed"
+                && metadata["gc.kind"] == "workflow"
+                && text(metadata, "gc.input_convoy_id").is_some();
+            let step = bead["status"] == "blocked" && text(metadata, "gc.root_bead_id").is_some();
+            // A running root occupies its rig even when its change is unreadable.
+            if build {
+                rigs.insert(scope.name.to_owned());
+            }
+            if build || step {
+                match resolve(bead) {
+                    Ok(Some(slug)) => {
+                        if build {
+                            running.insert(slug.clone());
+                        }
+                        if step {
+                            parked.insert(slug);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(_) => {
+                        unreadable.insert(format!(
+                            "{}: a build's change could not be read",
+                            scope.name
+                        ));
+                        continue;
+                    }
+                }
+            }
+            if bead["status"] == "in_progress" {
+                active.extend(labels(bead).map(str::to_owned));
+            }
+            if bead["status"] == "blocked" {
+                parked.extend(labels(bead).map(str::to_owned));
+            }
+        }
+    }
+    let city = &scopes[0];
+    let mut lines = Vec::new();
+    for epic in city.rows {
+        let Some(slug) = city.line_slug(epic) else {
+            continue;
+        };
+        let (stage, note) = stage(city.children(epic));
+        let parts: Vec<_> = scopes
+            .iter()
+            .flat_map(|scope| {
+                scope
+                    .parts
+                    .iter()
+                    .filter(move |part| {
+                        if scope.city {
+                            parent(part) == text(epic, "id")
+                        } else {
+                            has_label(part, slug)
+                        }
+                    })
+                    .map(move |part| (*part, scope.children(part)))
+            })
+            .collect();
+        let part_counts = (
+            parts
+                .iter()
+                .filter(|(p, _)| p["status"] == "closed")
+                .count(),
+            parts.len(),
+        );
+        let tasks: Vec<_> = parts
+            .iter()
+            .filter(|(part, tasks)| {
+                parts.len() == 1
+                    || (part["status"] == "open"
+                        && tasks.iter().any(|task| task["status"] != "open"))
+            })
+            .flat_map(|(_, tasks)| tasks.iter().copied())
+            .collect();
+        let task_counts = if parts.len() == 1 || !tasks.is_empty() {
+            Some(counts(&tasks))
+        } else {
+            None
+        };
+        let deploy: Vec<_> = scopes
+            .iter()
+            .flat_map(|scope| scope.rows.iter())
+            .filter(|b| has_label(b, slug) && has_label(b, "deploy"))
+            .collect();
+        let reason = if matches!(stage, Stage::Build | Stage::Deploy) {
+            if parked.contains(slug) {
+                Some(Reason::Parked)
+            } else if let Some(reason) = text(&epic["metadata"], "weforge.capacity.hold") {
+                Some(Reason::Held(reason.to_owned()))
+            } else if !active.contains(slug) && !running.contains(slug) {
+                Some(Reason::Idle)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        lines.push((
+            Line {
+                slug: slug.to_owned(),
+                priority: epic["priority"].as_u64().unwrap(),
+                stage,
+                note,
+                parts: part_counts,
+                tasks: task_counts,
+                deploy: if stage == Stage::Deploy {
+                    Some(counts(&deploy))
+                } else {
+                    None
+                },
+                reason,
+            },
+            text(epic, "created_at").unwrap_or(""),
+        ));
+    }
+    lines.sort_by(|(a, at), (b, bt)| {
+        (a.stage, a.priority, at, &a.slug).cmp(&(b.stage, b.priority, bt, &b.slug))
+    });
+    let lines: Vec<_> = lines.into_iter().map(|(line, _)| line).collect();
+    let queues = (
+        lines.iter().filter(|l| l.stage == Stage::Briefed).count(),
+        lines.iter().filter(|l| l.stage == Stage::Queued).count(),
+    );
+    Pipeline {
+        lines,
+        queues,
+        limits: Limits {
+            builds: rigs.len(),
+            rigs: rigs.into_iter().collect(),
+            hands,
+            brainstorms,
+        },
+        unreadable: unreadable.into_iter().collect(),
+    }
+}
+
+/// Relationships stay within one store, indexed once for progress and limits.
+struct Scope<'a> {
+    name: &'a str,
+    city: bool,
+    rows: &'a [Value],
+    children: HashMap<&'a str, Vec<&'a Value>>,
+    parts: Vec<&'a Value>,
+}
+
+impl<'a> Scope<'a> {
+    fn new(name: &'a str, rows: &'a [Value], city: bool) -> Self {
+        let mut children: HashMap<&str, Vec<&Value>> = HashMap::new();
+        for row in rows {
+            if let Some(parent) = parent(row) {
+                children.entry(parent).or_default().push(row);
+            }
+        }
+        let mut scope = Self {
+            name,
+            city,
+            rows,
+            children,
+            parts: vec![],
+        };
+        if city {
+            let roots: HashSet<_> = rows
+                .iter()
+                .filter(|row| scope.line_slug(row).is_some())
+                .filter_map(|row| text(row, "id"))
+                .collect();
+            scope.parts = rows
+                .iter()
+                .filter(|row| {
+                    parent(row).is_some_and(|id| roots.contains(id))
+                        && !labels(row).any(|label| label.starts_with("phase:"))
+                        && (member(row) || !scope.children(row).is_empty())
+                })
+                .collect();
+        } else {
+            scope.parts = rows
+                .iter()
+                .filter(|row| {
+                    row["issue_type"] == "epic"
+                        && member(row)
+                        && labels(row).any(|label| !label.contains(':'))
+                })
+                .collect();
+        }
+        scope
+    }
+
+    fn children(&self, bead: &Value) -> &[&'a Value] {
+        text(bead, "id")
+            .and_then(|id| self.children.get(id))
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    fn line_slug(&self, epic: &'a Value) -> Option<&'a str> {
+        if epic["issue_type"] != "epic"
+            || !matches!(
+                text(epic, "status"),
+                Some("open" | "in_progress" | "blocked")
+            )
+            || epic["priority"].as_u64().unwrap_or(4) >= 4
+            || !self.children(epic).iter().any(|phase| is_phase(phase))
+        {
+            return None;
+        }
+        change_slug(epic)
+    }
+}
+
+fn counts(beads: &[&Value]) -> (usize, usize) {
+    (
+        beads.iter().filter(|b| b["status"] == "closed").count(),
+        beads.len(),
+    )
+}
+
+fn labels(bead: &Value) -> impl Iterator<Item = &str> {
+    bead["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+fn change_slug(bead: &Value) -> Option<&str> {
+    let mut slugs = labels(bead).filter(|label| !label.contains(':'));
+    let slug = slugs.next()?;
+    if slugs.next().is_none() {
+        Some(slug)
+    } else {
+        None
+    }
+}
+
+fn has_label(bead: &Value, label: &str) -> bool {
+    labels(bead).any(|l| l == label)
+}
+
+fn member(bead: &Value) -> bool {
+    labels(bead).any(|label| label.starts_with("member:"))
+}
+
+fn is_phase(bead: &Value) -> bool {
+    [
+        "phase:brainstorm",
+        "phase:plan",
+        "phase:build",
+        "phase:deploy",
+    ]
+    .iter()
+    .any(|p| has_label(bead, p))
+}
+
+fn parent(bead: &Value) -> Option<&str> {
+    text(bead, "parent").or_else(|| {
+        bead["dependencies"].as_array()?.iter().find_map(|dep| {
+            if dep["type"] == "parent-child"
+                && (dep.get("issue_id").is_none() || dep["issue_id"] == bead["id"])
+            {
+                text(dep, "depends_on_id")
+            } else {
+                None
+            }
+        })
+    })
+}
+
+fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+fn stage(phases: &[&Value]) -> (Stage, Option<&'static str>) {
+    for (label, active) in [
+        ("phase:brainstorm", Stage::Brainstorm),
+        ("phase:plan", Stage::Plan),
+        ("phase:build", Stage::Build),
+        ("phase:deploy", Stage::Deploy),
+    ] {
+        if let Some(phase) = phases
+            .iter()
+            .find(|p| has_label(p, label) && p["status"] != "closed")
+        {
+            return if phase["status"] == "open" {
+                match active {
+                    Stage::Brainstorm => (Stage::Briefed, None),
+                    Stage::Plan => (Stage::Queued, Some("waits for its plan")),
+                    Stage::Build => (Stage::Queued, Some("planned, waits to build")),
+                    _ => (Stage::Deploy, Some("waits")),
+                }
+            } else {
+                (active, None)
+            };
+        }
+    }
+    (Stage::Deploy, Some("waits"))
+}

@@ -1,0 +1,594 @@
+//! city-capacity: pipeline facts from reduced synthetic store listings.
+
+mod support;
+
+use serde_json::{Map, Value, json};
+use std::fs;
+use support::Harness;
+use weforge_method::capacity::pipeline::{Pipeline, Reason, Stage, Stores, pipeline, read};
+
+#[test]
+fn the_first_phase_bead_not_closed_is_the_stage() {
+    let cases = [
+        (1, "open", Stage::Briefed, None, (1, 0)),
+        (1, "in_progress", Stage::Brainstorm, None, (0, 0)),
+        (2, "open", Stage::Queued, Some("waits for its plan"), (0, 1)),
+        (2, "in_progress", Stage::Plan, None, (0, 0)),
+        (
+            3,
+            "open",
+            Stage::Queued,
+            Some("planned, waits to build"),
+            (0, 1),
+        ),
+        (3, "in_progress", Stage::Build, None, (0, 0)),
+        (4, "open", Stage::Deploy, Some("waits"), (0, 0)),
+        (4, "in_progress", Stage::Deploy, None, (0, 0)),
+        (5, "closed", Stage::Deploy, Some("waits"), (0, 0)),
+    ];
+    for (first, status, stage, note, queues) in cases {
+        let mut city: Vec<Value> =
+            serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+        for (index, bead) in city.iter_mut().enumerate().skip(1) {
+            bead["status"] = if index < first { "closed" } else { "open" }.into();
+            if index == first {
+                bead["status"] = status.into();
+            }
+        }
+        // Phase order is semantic, independent of the listing's order.
+        city.reverse();
+        let result = pipeline(&Stores { city, rigs: vec![] }, &|_| {
+            panic!("stage selection needs no build resolution")
+        });
+        assert_eq!(
+            result.lines.len(),
+            1,
+            "one line for the city-capacity epic, first phase {first}, status {status}"
+        );
+        let line = &result.lines[0];
+        assert_eq!(line.slug, "city-capacity");
+        assert_eq!(line.priority, 1);
+        assert_eq!(line.stage, stage, "first phase {first}, status {status}");
+        assert_eq!(line.note, note, "first phase {first}, status {status}");
+        assert_eq!(result.queues, queues);
+        assert!(result.unreadable.is_empty());
+    }
+}
+
+fn build() -> Stores {
+    let mut city: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    for bead in &mut city[1..4] {
+        bead["status"] = "closed".into();
+    }
+    city[3]["status"] = "in_progress".into();
+    Stores { city, rigs: vec![] }
+}
+
+fn bead(id: &str, kind: &str, status: &str, labels: &[&str], parent: Option<&str>) -> Value {
+    let mut value = json!({"id":id,"issue_type":kind,"status":status,"priority":1,
+        "created_at":"2026-11-12T00:00:00Z","labels":labels});
+    if let Some(parent) = parent {
+        value["dependencies"] =
+            json!([{"issue_id":id,"depends_on_id":parent,"type":"parent-child"}]);
+    }
+    value
+}
+
+fn facts(stores: &Stores) -> Pipeline {
+    pipeline(stores, &|_| Ok(None))
+}
+
+fn rig_part(stores: &mut Stores, id: &str, status: &str, tasks: &[&str]) {
+    if stores.rigs.is_empty() {
+        stores.rigs.push(("workshop".into(), vec![]));
+    }
+    let rows = &mut stores.rigs[0].1;
+    rows.push(bead(
+        id,
+        "epic",
+        status,
+        &["city-capacity", "member:workshop"],
+        None,
+    ));
+    for (i, status) in tasks.iter().enumerate() {
+        rows.push(bead(
+            &format!("{id}.{}", i + 1),
+            "task",
+            status,
+            &["city-capacity"],
+            Some(id),
+        ));
+    }
+}
+
+#[test]
+fn an_epic_without_phase_beads_is_no_line() {
+    let mut stores = build();
+    stores.city.truncate(1);
+    assert!(facts(&stores).lines.is_empty());
+}
+
+#[test]
+fn a_deferred_or_p4_epic_is_no_line() {
+    for status in ["deferred", "closed", "tombstone"] {
+        let mut stores = build();
+        stores.city[0]["status"] = status.into();
+        assert!(facts(&stores).lines.is_empty(), "{status}");
+    }
+    let mut stores = build();
+    stores.city[0]["priority"] = 4.into();
+    assert!(facts(&stores).lines.is_empty());
+}
+
+#[test]
+fn rig_parts_are_found_by_slug_and_member() {
+    let mut stores = build();
+    rig_part(&mut stores, "part-one", "closed", &["closed"]);
+    rig_part(&mut stores, "part-two", "open", &["open"]);
+    stores.rigs[0].1.extend([
+        bead(
+            "other",
+            "epic",
+            "open",
+            &["another-change", "member:workshop"],
+            None,
+        ),
+        bead("no-member", "epic", "open", &["city-capacity"], None),
+        bead(
+            "no-epic",
+            "task",
+            "open",
+            &["city-capacity", "member:workshop"],
+            None,
+        ),
+    ]);
+    assert_eq!(facts(&stores).lines[0].parts, (1, 2));
+}
+
+#[test]
+fn rig_parts_with_extra_labels_count_progress_and_charged_hands() {
+    let mut stores = build();
+    rig_part(&mut stores, "part", "open", &["closed", "in_progress"]);
+    stores.rigs[0].1[0]["labels"] = json!(["city-capacity", "member:workshop", "deploy"]);
+    stores.rigs[0].1[0]["metadata"] = json!({"weforge.charge.hand":"part-hand"});
+    stores.rigs[0].1[2]["metadata"] = json!({"weforge.charge.hand":"task-hand"});
+    let result = facts(&stores);
+    assert_eq!(result.lines[0].parts, (0, 1));
+    assert_eq!(result.lines[0].tasks, Some((1, 2)));
+    assert_eq!(result.limits.hands, 2);
+}
+
+#[test]
+fn city_parts_are_children_with_tasks_or_a_member_label() {
+    let mut stores = build();
+    stores.city.extend([
+        bead("local", "task", "open", &[], Some("city-change")),
+        bead("local.1", "task", "open", &[], Some("local")),
+        bead(
+            "member",
+            "task",
+            "closed",
+            &["member:city"],
+            Some("city-change"),
+        ),
+        bead("outside", "epic", "open", &["member:city"], None),
+    ]);
+    assert_eq!(facts(&stores).lines[0].parts, (1, 2));
+}
+
+#[test]
+fn findings_beneath_the_epic_are_no_part() {
+    let mut stores = build();
+    rig_part(&mut stores, "part-one", "open", &["open"]);
+    stores.city.push(bead(
+        "finding",
+        "bug",
+        "open",
+        &["city-capacity"],
+        Some("city-change"),
+    ));
+    assert_eq!(facts(&stores).lines[0].parts, (0, 1));
+}
+
+#[test]
+fn the_bar_counts_parts_and_then_the_started_parts_tasks() {
+    let mut stores = build();
+    rig_part(&mut stores, "finished", "closed", &["closed", "closed"]);
+    rig_part(
+        &mut stores,
+        "started",
+        "open",
+        &["closed", "in_progress", "open"],
+    );
+    rig_part(&mut stores, "waiting", "open", &["open", "open"]);
+    let result = facts(&stores);
+    let line = &result.lines[0];
+    assert_eq!(line.parts, (1, 3));
+    assert_eq!(line.tasks, Some((1, 3)));
+}
+
+#[test]
+fn one_part_counts_its_tasks() {
+    let mut stores = build();
+    rig_part(&mut stores, "only", "open", &["closed", "open", "open"]);
+    let result = facts(&stores);
+    let line = &result.lines[0];
+    assert_eq!(line.parts, (0, 1));
+    assert_eq!(line.tasks, Some((1, 3)));
+}
+
+#[test]
+fn eleven_parts_scale_to_ten_cells() {
+    let mut stores = build();
+    for i in 0..11 {
+        rig_part(
+            &mut stores,
+            &format!("part-{i}"),
+            if i < 8 { "closed" } else { "open" },
+            &[],
+        );
+    }
+    // Preserve raw counts: the card scales eight of eleven to seven filled cells.
+    assert_eq!(facts(&stores).lines[0].parts, (8, 11));
+}
+
+#[test]
+fn deploy_counts_the_tasks_labelled_deploy() {
+    let mut stores = build();
+    stores.city[3]["status"] = "closed".into();
+    stores.city[4]["status"] = "in_progress".into();
+    stores.city.push(bead(
+        "deploy-city",
+        "task",
+        "closed",
+        &["city-capacity", "deploy"],
+        None,
+    ));
+    stores.rigs.push((
+        "workshop".into(),
+        vec![
+            bead(
+                "deploy-rig",
+                "task",
+                "open",
+                &["city-capacity", "deploy"],
+                None,
+            ),
+            bead(
+                "wrong-change",
+                "task",
+                "closed",
+                &["another-change", "deploy"],
+                None,
+            ),
+            bead("ordinary", "task", "open", &["city-capacity"], None),
+        ],
+    ));
+    assert_eq!(facts(&stores).lines[0].deploy, Some((1, 2)));
+}
+
+#[test]
+fn a_blocked_step_parks_its_change() {
+    let mut stores = build();
+    stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"its live day"});
+    let mut step = bead("step", "task", "blocked", &[], None);
+    step["metadata"] = json!({"gc.root_bead_id":"build"});
+    stores.rigs.push(("workshop".into(), vec![step]));
+    let result = pipeline(&stores, &|_| Ok(Some("city-capacity".into())));
+    assert_eq!(result.lines[0].reason, Some(Reason::Parked));
+}
+
+#[test]
+fn a_labelled_blocked_task_parks_without_resolution() {
+    let mut stores = build();
+    stores
+        .city
+        .push(bead("blocked", "task", "blocked", &["city-capacity"], None));
+    assert_eq!(facts(&stores).lines[0].reason, Some(Reason::Parked));
+}
+
+fn running_build() -> Value {
+    let mut root = bead("build", "task", "open", &[], None);
+    root["metadata"] = json!({"gc.kind":"workflow","gc.input_convoy_id":"convoy"});
+    root
+}
+
+#[test]
+fn a_running_build_with_no_task_in_progress_is_not_idle() {
+    let mut stores = build();
+    stores.rigs.push(("workshop".into(), vec![running_build()]));
+    let result = pipeline(&stores, &|_| Ok(Some("city-capacity".into())));
+    assert_eq!(result.lines[0].reason, None);
+    assert_eq!(result.limits.builds, 1);
+    assert_eq!(result.limits.rigs, ["workshop"]);
+}
+
+#[test]
+fn a_line_with_nothing_running_is_idle() {
+    assert_eq!(facts(&build()).lines[0].reason, Some(Reason::Idle));
+}
+
+#[test]
+fn a_hold_shows_its_reason() {
+    let mut stores = build();
+    stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"its live day"});
+    assert_eq!(
+        facts(&stores).lines[0].reason,
+        Some(Reason::Held("its live day".into()))
+    );
+}
+
+#[test]
+fn queues_count_briefed_and_queued() {
+    let mut stores = build();
+    stores.city[1]["status"] = "open".into();
+    let mut second = build().city;
+    second[0]["id"] = "second".into();
+    second[0]["labels"] = json!(["another-change"]);
+    second[3]["status"] = "open".into();
+    for (i, row) in second.iter_mut().enumerate().skip(1) {
+        row["id"] = format!("second.{i}").into();
+        row["dependencies"] = json!([{"issue_id":format!("second.{i}"),"depends_on_id":"second","type":"parent-child"}]);
+    }
+    stores.city.extend(second);
+    assert_eq!(facts(&stores).queues, (1, 1));
+}
+
+#[test]
+fn limits_count_rigs_building_hands_on_parts_and_brainstorms() {
+    let mut stores = build();
+    stores.city[1]["status"] = "in_progress".into();
+    stores.city[2]["metadata"] = json!({"weforge.charge.hand":"plan-hand"});
+    stores.city[2]["status"] = "open".into();
+    rig_part(&mut stores, "part", "open", &["in_progress", "closed"]);
+    stores.rigs[0].1[0]["metadata"] = json!({"weforge.charge.hand":"part-hand"});
+    stores.rigs[0].1[1]["metadata"] = json!({"weforge.charge.hand":"task-hand"});
+    stores.rigs[0].1[2]["metadata"] = json!({"weforge.charge.hand":"closed-hand"});
+    stores.rigs[0].1.extend([running_build(), running_build()]);
+    stores
+        .rigs
+        .push(("second-shop".into(), vec![running_build()]));
+    let result = pipeline(&stores, &|_| Ok(Some("city-capacity".into())));
+    assert_eq!(result.limits.builds, 2);
+    assert_eq!(result.limits.rigs, ["second-shop", "workshop"]);
+    assert_eq!(result.limits.hands, 2);
+    assert_eq!(result.limits.brainstorms, 1);
+}
+
+#[test]
+fn resolution_errors_are_sanitized_and_contribute_to_no_line() {
+    let mut stores = build();
+    let mut step = bead("step", "task", "blocked", &[], None);
+    step["metadata"] = json!({"gc.root_bead_id":"build"});
+    stores
+        .rigs
+        .push(("workshop".into(), vec![running_build(), step]));
+    let result = pipeline(&stores, &|_| {
+        Err("private store identifier and error body".into())
+    });
+    assert_eq!(
+        result.unreadable,
+        ["workshop: a build's change could not be read"]
+    );
+    assert_eq!(result.lines[0].reason, Some(Reason::Idle));
+}
+
+#[test]
+fn a_labelled_blocked_step_with_failed_resolution_parks_no_line() {
+    for city_scope in [true, false] {
+        let mut stores = build();
+        let mut step = bead("step", "task", "blocked", &["city-capacity"], None);
+        step["metadata"] = json!({"gc.root_bead_id":"build"});
+        let scope = if city_scope {
+            stores.city.push(step);
+            "the city"
+        } else {
+            stores.rigs.push(("workshop".into(), vec![step]));
+            "workshop"
+        };
+        let result = pipeline(&stores, &|_| Err("private store error".into()));
+        assert_eq!(result.lines[0].reason, Some(Reason::Idle));
+        assert_eq!(
+            result.unreadable,
+            [format!("{scope}: a build's change could not be read")]
+        );
+        assert_eq!(result.limits.builds, 0);
+    }
+}
+
+#[test]
+fn a_labelled_running_root_with_failed_resolution_only_occupies_its_rig() {
+    for status in ["in_progress", "blocked", "open"] {
+        let mut stores = build();
+        let mut root = running_build();
+        root["status"] = status.into();
+        root["labels"] = json!(["city-capacity"]);
+        stores.rigs.push(("workshop".into(), vec![root]));
+        let result = pipeline(&stores, &|_| Err("private store error".into()));
+        assert_eq!(result.lines[0].reason, Some(Reason::Idle), "{status}");
+        assert_eq!(
+            result.unreadable,
+            ["workshop: a build's change could not be read"]
+        );
+        assert_eq!(result.limits.builds, 1);
+        assert_eq!(result.limits.rigs, ["workshop"]);
+    }
+}
+
+#[test]
+fn completed_builds_do_not_run_or_require_resolution() {
+    let mut stores = build();
+    let mut root = running_build();
+    root["status"] = "closed".into();
+    stores.rigs.push(("workshop".into(), vec![root]));
+    let result = pipeline(&stores, &|_| panic!("closed build must not resolve"));
+    assert_eq!(result.lines[0].reason, Some(Reason::Idle));
+    assert_eq!(result.limits.builds, 0);
+}
+
+#[test]
+fn in_progress_labelled_work_prevents_idle() {
+    let mut stores = build();
+    stores.city.push(bead(
+        "work",
+        "task",
+        "in_progress",
+        &["city-capacity"],
+        None,
+    ));
+    assert_eq!(facts(&stores).lines[0].reason, None);
+}
+
+#[test]
+fn missing_phases_are_skipped() {
+    let mut stores = build();
+    stores.city.drain(1..3);
+    assert_eq!(facts(&stores).lines[0].stage, Stage::Build);
+}
+
+#[test]
+fn part_tasks_never_cross_scope_boundaries() {
+    let mut stores = build();
+    rig_part(&mut stores, "same", "open", &["closed"]);
+    stores.rigs.push((
+        "other".into(),
+        vec![bead(
+            "stray",
+            "task",
+            "open",
+            &["city-capacity"],
+            Some("same"),
+        )],
+    ));
+    assert_eq!(facts(&stores).lines[0].tasks, Some((1, 1)));
+}
+
+#[test]
+fn lines_sort_by_stage_then_priority_then_creation() {
+    let mut stores = build();
+    for (i, priority, at) in [
+        (1, 2, "2026-11-11T00:00:00Z"),
+        (2, 1, "2026-11-11T00:00:00Z"),
+    ] {
+        let root = format!("line-{i}");
+        let mut epic = bead(&root, "epic", "open", &[&format!("change-{i}")], None);
+        epic["priority"] = priority.into();
+        epic["created_at"] = at.into();
+        stores.city.push(epic);
+        stores.city.push(bead(
+            &format!("{root}.1"),
+            "task",
+            "in_progress",
+            &["phase:build"],
+            Some(&root),
+        ));
+    }
+    let slugs: Vec<_> = facts(&stores).lines.into_iter().map(|l| l.slug).collect();
+    assert_eq!(slugs, ["change-2", "city-capacity", "change-1"]);
+}
+
+fn store_read(answers: &[(&[&str], Value)]) -> (Stores, Vec<String>, Vec<Value>) {
+    let h = Harness::new();
+    h.link("gc");
+    let city = h.root.path().join("city");
+    fs::create_dir(&city).unwrap();
+    let mut fixture = Map::new();
+    for (args, answer) in answers {
+        let mut full = vec!["--city".to_owned(), city.display().to_string()];
+        full.extend(args.iter().map(|s| s.to_string()));
+        fixture.insert(json!(["gc", full]).to_string(), json!([answer]));
+    }
+    let path = h.root.path().join("answers.json");
+    fs::write(&path, Value::Object(fixture).to_string()).unwrap();
+    let mut env: weforge_method::capacity::Env = h
+        .env()
+        .into_iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect();
+    env.insert("STUB_FIXTURE".into(), path.into_os_string());
+    env.insert("STUB_LOG".into(), h.log.clone().into_os_string());
+    let (stores, unreadable) = read(&city, &env);
+    (stores, unreadable, h.calls())
+}
+
+#[test]
+fn stores_are_read_once_per_scope_with_an_explicit_city() {
+    let city: Value = serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    let (stores, unreadable, calls) = store_read(&[
+        (
+            &["bd", "list", "--all", "--json", "-n", "0"],
+            json!({"stdout":city.to_string()}),
+        ),
+        (
+            &["rig", "list", "--json"],
+            json!({"stdout":json!({"rigs":[{"name":"hq","hq":true},{"name":"workshop"}]}).to_string()}),
+        ),
+        (
+            &[
+                "bd", "--rig", "workshop", "list", "--all", "--json", "-n", "0",
+            ],
+            json!({"stdout":"[]"}),
+        ),
+    ]);
+    assert!(unreadable.is_empty());
+    assert_eq!(stores.city.len(), 5);
+    assert_eq!(stores.rigs.len(), 1);
+    assert_eq!(calls.len(), 3);
+    assert!(calls.iter().all(|c| c["argv"][0] == "--city"));
+}
+
+#[test]
+fn an_unreadable_scope_does_not_hide_readable_scopes() {
+    let (stores, unreadable, _) = store_read(&[
+        (
+            &["bd", "list", "--all", "--json", "-n", "0"],
+            json!({"stdout":"private error body","code":1}),
+        ),
+        (
+            &["rig", "list", "--json"],
+            json!({"stdout":json!({"rigs":[{"name":"broken"},{"name":"workshop"}]}).to_string()}),
+        ),
+        (
+            &[
+                "bd", "--rig", "broken", "list", "--all", "--json", "-n", "0",
+            ],
+            json!({"stdout":"{}"}),
+        ),
+        (
+            &[
+                "bd", "--rig", "workshop", "list", "--all", "--json", "-n", "0",
+            ],
+            json!({"stdout":"[]"}),
+        ),
+    ]);
+    assert_eq!(unreadable, ["the city", "broken"]);
+    assert!(stores.city.is_empty());
+    assert_eq!(stores.rigs.len(), 1);
+    assert_eq!(stores.rigs[0].0, "workshop");
+}
+
+#[test]
+fn a_phase_label_never_makes_a_city_child_a_part() {
+    let mut stores = build();
+    stores.city.extend([
+        bead(
+            "phase-other",
+            "task",
+            "open",
+            &["phase:other", "member:city"],
+            Some("city-change"),
+        ),
+        bead("phase-other.1", "task", "open", &[], Some("phase-other")),
+    ]);
+    assert_eq!(facts(&stores).lines[0].parts, (0, 0));
+}
+
+#[test]
+fn a_rig_member_without_a_change_slug_is_no_charged_part() {
+    let mut stores = build();
+    let mut member = bead("member", "epic", "open", &["member:workshop"], None);
+    member["metadata"] = json!({"weforge.charge.hand":"unrelated-hand"});
+    stores.rigs.push(("workshop".into(), vec![member]));
+    assert_eq!(facts(&stores).limits.hands, 0);
+}

@@ -25,6 +25,7 @@ use crate::ORDER_MAIL_SENDER;
 use crate::channel::carrier;
 use crate::clock::Utc;
 use crate::process;
+use crate::workflow::{self, StoreRead, rig_of};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -268,7 +269,7 @@ impl Wake<'_> {
                     let case = episode.hand_case.unwrap();
                     let words = case.words();
                     let case = case.key();
-                    let slug = self.slug(bead, &rigs)?.or_else(|| {
+                    let slug = workflow::slug(self, bead, &rigs)?.or_else(|| {
                         let labels = bead["labels"]
                             .as_array()?
                             .iter()
@@ -339,7 +340,7 @@ impl Wake<'_> {
             let id = text(bead, "id").ok_or("blocked step has no ID")?;
             parked.insert(id.to_owned());
             let metadata = &bead["metadata"];
-            let root = self.build_root(bead, &rigs)?;
+            let root = workflow::build_root(self, bead, &rigs)?;
             let root_id = text(&root, "id").ok_or("blocked step's build has no ID")?;
             let workflow_id =
                 text(metadata, "gc.root_bead_id").ok_or("blocked step has no workflow")?;
@@ -386,7 +387,7 @@ impl Wake<'_> {
             });
             if !entry.episode.mailed && !lane_mailed {
                 let (store, rig) = rig_of(id, &rigs)?;
-                let slug = self.slug(&root, &rigs)?;
+                let slug = workflow::slug(self, &root, &rigs)?;
                 let subject = format!(
                     "{}: a step is blocked in {rig}",
                     slug.as_deref().unwrap_or("wake")
@@ -632,84 +633,6 @@ impl Wake<'_> {
         Ok(())
     }
 
-    fn json(&self, args: &[&str]) -> Result<Value, String> {
-        serde_json::from_str(&self.gc(args)?).map_err(|_| "gc did not return JSON".into())
-    }
-
-    fn show(&self, id: &str, rigs: &Value) -> Result<Value, String> {
-        let (rig, _) = rig_of(id, rigs)?;
-        let value = self.json(&["bd", "--rig", rig, "show", id, "--json"])?;
-        let value = match value {
-            Value::Array(mut beads) if beads.len() == 1 => beads.remove(0),
-            value @ Value::Object(_) => value,
-            _ => return Err("gc bd show did not return one bead".into()),
-        };
-        if value["id"].as_str() != Some(id) {
-            return Err("gc bd show returned a different bead".into());
-        }
-        Ok(value)
-    }
-
-    /// Follow item and publish roots to the build without exposing IDs in mail.
-    fn build_root(&self, bead: &Value, rigs: &Value) -> Result<Value, String> {
-        let mut id = text(&bead["metadata"], "gc.root_bead_id")
-            .or_else(|| text(bead, "id"))
-            .ok_or("failed bead has no root or ID")?
-            .to_owned();
-        let mut seen = HashSet::new();
-        loop {
-            if !seen.insert(id.clone()) {
-                return Err("build ancestry contains a cycle".into());
-            }
-            let root = self.show(&id, rigs)?;
-            let metadata = &root["metadata"];
-            if let Some(drain) = text(metadata, "gc.drain_control_id") {
-                if !seen.insert(drain.to_owned()) {
-                    return Err("build ancestry contains a cycle".into());
-                }
-                let control = self.show(drain, rigs)?;
-                id = text(&control["metadata"], "gc.root_bead_id")
-                    .ok_or("drain control has no build root")?
-                    .to_owned();
-            } else if let Some(caller) = text(metadata, "weforge.publish.caller_root") {
-                id = caller.to_owned();
-            } else {
-                return Ok(root);
-            }
-        }
-    }
-
-    fn slug(&self, root: &Value, rigs: &Value) -> Result<Option<String>, String> {
-        if let Some(slug) = text(&root["metadata"], "weforge.publish.slug") {
-            return Ok(Some(slug.to_owned()));
-        }
-        let Some(convoy) = text(&root["metadata"], "gc.input_convoy_id") else {
-            return Ok(None);
-        };
-        let (rig, _) = rig_of(convoy, rigs)?;
-        let members = self.json(&[
-            "bd", "--rig", rig, "dep", "list", convoy, "--type", "tracks", "--json",
-        ])?;
-        let members = members
-            .as_array()
-            .ok_or("gc bd dep list did not return a list")?;
-        let Some(first) = members.first() else {
-            return Ok(None);
-        };
-        let task = self.show(text(first, "id").ok_or("convoy member has no ID")?, rigs)?;
-        let labels = task["labels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter(|label| !label.is_empty() && !label.starts_with("member:"))
-            .collect::<Vec<_>>();
-        Ok(match labels[..] {
-            [slug] => Some(slug.to_owned()),
-            _ => None,
-        })
-    }
-
     fn closed_incident(
         &self,
         bead: &Value,
@@ -721,7 +644,7 @@ impl Wake<'_> {
         let root = if merged {
             bead.clone()
         } else {
-            self.build_root(bead, rigs)?
+            workflow::build_root(self, bead, rigs)?
         };
         let id = text(&root, "id").ok_or("build root has no ID")?;
         let (store_rig, rig) = rig_of(id, rigs)?;
@@ -740,7 +663,7 @@ impl Wake<'_> {
             }
             return Ok(());
         }
-        let slug = self.slug(&root, rigs)?;
+        let slug = workflow::slug(self, &root, rigs)?;
         let subject = format!(
             "{}: a build {case} in {rig}",
             slug.as_deref().unwrap_or("wake")
@@ -878,35 +801,31 @@ impl Wake<'_> {
     }
 }
 
+impl StoreRead for Wake<'_> {
+    fn json(&self, args: &[&str]) -> Result<Value, String> {
+        serde_json::from_str(&self.gc(args)?).map_err(|_| "gc did not return JSON".into())
+    }
+
+    fn show(&self, id: &str, rigs: &Value) -> Result<Value, String> {
+        let (rig, _) = rig_of(id, rigs)?;
+        let value = self.json(&["bd", "--rig", rig, "show", id, "--json"])?;
+        let value = match value {
+            Value::Array(mut beads) if beads.len() == 1 => beads.remove(0),
+            value @ Value::Object(_) => value,
+            _ => return Err("gc bd show did not return one bead".into()),
+        };
+        if value["id"].as_str() != Some(id) {
+            return Err("gc bd show returned a different bead".into());
+        }
+        Ok(value)
+    }
+}
+
 fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
     value
         .get(name)
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
-}
-
-/// Return the store's name for commands and its readable name for mail.
-fn rig_of<'a>(id: &str, listing: &'a Value) -> Result<(&'a str, &'a str), String> {
-    let prefix = id.split('-').next().unwrap_or(id);
-    let rigs = listing["rigs"]
-        .as_array()
-        .ok_or("gc rig list did not return rigs")?;
-    let matches = rigs
-        .iter()
-        .filter(|rig| rig["prefix"].as_str() == Some(prefix))
-        .collect::<Vec<_>>();
-    let [rig] = matches[..] else {
-        return Err("build prefix does not identify one rig".into());
-    };
-    let name = text(rig, "name").ok_or("rig has no name")?;
-    Ok((
-        name,
-        if rig["hq"].as_bool() == Some(true) {
-            "the city"
-        } else {
-            name
-        },
-    ))
 }
 
 fn field<'a>(value: &'a Value, name: &str) -> Result<&'a str, String> {

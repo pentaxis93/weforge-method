@@ -796,7 +796,13 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
     let number = part.number.to_string();
     let matches: Vec<_> = rows(&parts)?
         .iter()
-        .filter(|bead| bead["metadata"]["weforge.plan.part"].as_str() == Some(&number))
+        // A part made by hand holds the number bd stored, a part derive made
+        // the string; both name the same part.
+        .filter(|bead| match &bead["metadata"]["weforge.plan.part"] {
+            Value::String(text) => *text == number,
+            Value::Number(value) => value.as_u64() == Some(u64::from(part.number)),
+            _ => false,
+        })
         .collect();
     let part_id = match matches.as_slice() {
         [bead] => Some(id_of(bead)?.to_owned()),

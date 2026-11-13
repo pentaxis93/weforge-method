@@ -415,6 +415,45 @@ fn two_parts_of_one_rig_are_told_apart_by_their_number() {
 }
 
 #[test]
+fn a_part_number_stored_as_a_number_is_found() {
+    // bd keeps `--set-metadata weforge.plan.part=8` as the number 8, so a part
+    // made by hand at a plan's approval carries no string.
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    f.replace_gc(
+        &[
+            "bd",
+            "--rig",
+            "weforge-commons",
+            "list",
+            "--label",
+            "loop-in-city",
+            "--label",
+            "member:weforge-commons",
+            "-t",
+            "epic",
+            "--all",
+            "--json",
+        ],
+        json!([
+            {"id": "different-part", "metadata": {"weforge.plan.part": 7}},
+            {"id": "part-epic", "metadata": {"weforge.plan.part": 8}}
+        ]),
+    );
+    let stdout = f.success(&["--dry-run"]);
+    assert!(stdout.starts_with("part: part-epic\n"), "{stdout}");
+    let stdout = f.success(&[]);
+    assert!(stdout.starts_with("part: part-epic\n"), "{stdout}");
+    assert!(!f.h.calls().iter().any(|call| {
+        call["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "create")
+    }));
+}
+
+#[test]
 fn a_dry_run_writes_nothing_in_the_store() {
     let mut f = CommandFixture::new();
     f.creation_answers();

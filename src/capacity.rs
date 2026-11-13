@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+pub mod burn;
 pub mod meter;
 pub mod readers;
 pub mod readings;

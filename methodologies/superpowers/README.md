@@ -101,6 +101,15 @@ pack ships.
   `superpowers-code-review/{target}.md` under `assets/workflows/`, naming instead
   the script its gate runs, the `gc.check_path` on the validation loop's control
   bead, as the only change.
+- **The repair-commit shadow.** The convoy review's fix lane repairs the
+  findings and says nothing of committing them, while publish takes each
+  convoy item's own commits and nothing else, and finalize fails a build whose
+  approved repairs are uncommitted. The pack copies the prompt,
+  `superpowers-code-review/{target}.process-code-review.md` under
+  `assets/workflows/`, telling the lane to commit its repairs on the head of
+  the convoy's last item that holds the files, in a stacked convoy its last
+  item, and to name the commit in its summary, as the only change besides the
+  parking paragraph.
 - **The parking paragraph.** The ten prompts that run commands—the item
   lane's three, the task review's four and the convoy review's three—append
   the same paragraph. A failure outside the code parks the step in bd's

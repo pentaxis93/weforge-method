@@ -524,6 +524,22 @@ fn the_convoy_reviews_validator_is_the_gates_script() {
     );
 }
 
+#[test]
+fn the_convoy_reviews_fix_lane_commits_its_repairs() {
+    // Publish takes each item's commits alone; an uncommitted repair is lost
+    // and finalize fails the build over it.
+    let path = "assets/workflows/superpowers-code-review/{target}.process-code-review.md";
+    let text = squashed(path);
+    for words in [
+        "Commit the repairs before closing",
+        "in a convoy whose items stack, the last item",
+        "no store ID",
+        "name the commit in the review-fix summary",
+    ] {
+        assert!(text.contains(words), "{path} lacks {words}");
+    }
+}
+
 const ROLE: &str = "template-fragments/gc-role-worker.template.md";
 
 #[test]

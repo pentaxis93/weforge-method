@@ -1,0 +1,573 @@
+//! city-capacity: the read-only card from synthetic stores and readings.
+
+mod support;
+
+use serde_json::{Map, Value, json};
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use support::Harness;
+
+const TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+builds = 2
+mayor_provider = "claude"
+gated = "claude:Fable"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+codex = { id = "gpt-6.1-sol", name = "Sol" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+codex = { id = "gpt-6.1-terra", name = "Terra" }
+
+[groups.implement]
+roles = ["superpowers.implementer"]
+min = "middleweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "gpt-6.1-sol"
+standing = ["gpt-6.1-sol", "claude-sonnet-5-5"]
+effort = { claude = "high", codex = "high" }
+
+[groups.review]
+roles = ["superpowers.code-reviewer"]
+min = "heavyweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "gpt-6.1-sol"
+standing = ["gpt-6.1-sol", "claude-opus-5-5"]
+effort = { claude = "high", codex = "medium" }
+"#;
+
+struct CardCity {
+    h: Harness,
+    city: PathBuf,
+    answers: PathBuf,
+}
+
+impl CardCity {
+    fn new() -> Self {
+        let h = Harness::new();
+        h.link("gc");
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        fs::write(city.join("capacity.toml"), TABLE).unwrap();
+        fs::create_dir(city.join("state")).unwrap();
+        let readings: Vec<_> = ["claude", "claude:Fable", "codex"]
+            .into_iter()
+            .map(|meter| {
+                json!({
+                    "at":"2026-11-12T12:00:00Z",
+                    "provider":meter.split(':').next().unwrap(),
+                    "meter":meter,
+                    "percent":70,
+                    "resets_at":"2026-11-14T12:00:00Z",
+                    "window_seconds":604800
+                })
+                .to_string()
+            })
+            .collect();
+        fs::write(
+            city.join("state/readings.jsonl"),
+            readings.join("\n") + "\n",
+        )
+        .unwrap();
+
+        let mut fixture = Map::new();
+        for (args, stdout) in [
+            (
+                vec!["bd", "list", "--all", "--json", "-n", "0"],
+                include_str!("fixtures/capacity/phases.json").to_owned(),
+            ),
+            (
+                vec!["rig", "list", "--json"],
+                json!({"rigs":[
+                    {"name":"hq","prefix":"city","hq":true},
+                    {"name":"workshop","prefix":"rig"}
+                ]})
+                .to_string(),
+            ),
+            (
+                vec![
+                    "bd", "--rig", "workshop", "list", "--all", "--json", "-n", "0",
+                ],
+                "[]".to_owned(),
+            ),
+        ] {
+            let mut full = vec!["--city".to_owned(), city.display().to_string()];
+            full.extend(args.into_iter().map(str::to_owned));
+            fixture.insert(json!(["gc", full]).to_string(), json!([{"stdout":stdout}]));
+        }
+        let answers = h.root.path().join("answers.json");
+        fs::write(&answers, Value::Object(fixture).to_string()).unwrap();
+        Self { h, city, answers }
+    }
+
+    fn card(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
+            .arg("card")
+            .args(args)
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(self.h.env())
+            .env("GC_CITY", &self.city)
+            .env("WEFORGE_NOW", "2026-11-12T12:00:00Z")
+            .env("STUB_FIXTURE", &self.answers)
+            .env("STUB_LOG", &self.h.log)
+            .output()
+            .unwrap()
+    }
+
+    fn answer(&self, args: &[&str], answer: Value) {
+        let mut fixture: Value = serde_json::from_slice(&fs::read(&self.answers).unwrap()).unwrap();
+        let mut full = vec!["--city".to_owned(), self.city.display().to_string()];
+        full.extend(args.iter().map(|s| s.to_string()));
+        fixture[json!(["gc", full]).to_string()] = json!([answer]);
+        fs::write(&self.answers, fixture.to_string()).unwrap();
+    }
+
+    fn city_rows(&self, rows: Value) {
+        self.answer(
+            &["bd", "list", "--all", "--json", "-n", "0"],
+            json!({"stdout":rows.to_string()}),
+        );
+    }
+}
+
+#[test]
+fn the_card_has_the_spec_s_blocks_in_order() {
+    let city = CardCity::new();
+    let output = city.card(&[]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "card must print store facts: status {:?}, stdout {text:?}, stderr {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let headers: Vec<_> = text
+        .lines()
+        .filter(|line| !line.starts_with(' '))
+        .map(|line| line.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(headers, ["Queues", "Pipeline", "Burn", "Routes", "Limits"]);
+    assert!(text.contains("Burn      used / window gone → at reset · to spare"));
+    let pipeline = text
+        .split("Pipeline\n")
+        .nth(1)
+        .unwrap()
+        .split("Burn")
+        .next()
+        .unwrap();
+    let stages: Vec<_> = pipeline
+        .lines()
+        .map(|line| line.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(
+        stages,
+        ["briefed", "brainstorm", "queued", "plan", "build", "deploy"]
+    );
+    let burn = text
+        .split("Burn      ")
+        .nth(1)
+        .unwrap()
+        .split("Routes")
+        .next()
+        .unwrap();
+    let meters: Vec<_> = burn
+        .lines()
+        .skip(1)
+        .map(|line| line.split_whitespace().next().unwrap())
+        .collect();
+    assert_eq!(meters, ["Claude", "Fable", "Codex"]);
+    assert_eq!(
+        city.h.calls().len(),
+        3,
+        "one read per scope and the rig listing"
+    );
+}
+
+fn successful(output: Output) -> String {
+    assert!(
+        output.status.success(),
+        "{:?}: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn an_empty_stage_shows_its_zero() {
+    let city = CardCity::new();
+    city.city_rows(json!([]));
+    let text = successful(city.card(&[]));
+    for stage in ["briefed", "brainstorm", "queued", "plan", "build", "deploy"] {
+        let row = text
+            .lines()
+            .find(|line| line.split_whitespace().next() == Some(stage))
+            .unwrap();
+        assert_eq!(row.split_whitespace().collect::<Vec<_>>(), [stage, "0"]);
+    }
+}
+
+#[test]
+fn the_json_holds_the_same_facts() {
+    let city = CardCity::new();
+    let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
+    assert_eq!(data["at"], "2026-11-12T12:00:00Z");
+    assert_eq!(data["queues"], json!({"briefed":1,"queued":0}));
+    assert_eq!(data["pipeline"].as_array().unwrap().len(), 6);
+    let line = &data["pipeline"][0]["lines"][0];
+    assert_eq!(line["slug"], "city-capacity");
+    assert_eq!(line["priority"], 1);
+    assert_eq!(line["parts"], json!({"closed":0,"total":0}));
+    for key in ["note", "tasks", "deploy", "reason"] {
+        assert!(line.get(key).is_some(), "missing {key}");
+    }
+    assert_eq!(data["burn"].as_array().unwrap().len(), 3);
+    let burn = &data["burn"][0];
+    for key in [
+        "label",
+        "meter",
+        "state",
+        "percent",
+        "gone",
+        "projection",
+        "spare",
+        "word",
+        "resets_at",
+        "as_of",
+        "failure",
+    ] {
+        assert!(burn.get(key).is_some(), "missing {key}");
+    }
+    assert_eq!(burn["label"], "Claude");
+    assert_eq!(burn["percent"], 70);
+    assert_eq!(burn["projection"], 98);
+    assert_eq!(burn["spare"], -3);
+    assert_eq!(burn["word"], "ahead");
+    assert_eq!(data["routes"][0]["model"], "heavyweight");
+    assert_eq!(data["routes"][0]["alternate"], "Sonnet");
+    assert_eq!(data["routes"][0]["proven"], false);
+    assert_eq!(
+        data["limits"],
+        json!({"builds":0,"build_limit":2,"rigs":[],"hands":0,"brainstorms":0})
+    );
+    assert_eq!(data["warnings"], json!([]));
+}
+
+#[test]
+fn no_store_id_is_printed() {
+    let rows: Value = serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        let text = successful(city.card(&args));
+        for row in rows.as_array().unwrap() {
+            assert!(
+                !text.contains(row["id"].as_str().unwrap()),
+                "store ID leaked: {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_old_reading_is_shown_with_its_time_and_nothing_computed() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        fs::write(
+            city.city.join("state/readings.jsonl"),
+            json!({
+                "at":"2026-11-12T08:00:00Z", "provider":"claude", "meter":"claude", "percent":70,
+                "resets_at":"2026-11-14T12:00:00Z", "window_seconds":604800
+            })
+            .to_string()
+                + "\n",
+        )
+        .unwrap();
+        let text = successful(city.card(&args));
+        if args.is_empty() {
+            let row = text
+                .lines()
+                .find(|l| l.trim_start().starts_with("Claude"))
+                .unwrap();
+            assert!(
+                row.contains("70%") && row.contains("as of Thu 08:00Z"),
+                "{row}"
+            );
+            assert!(
+                !row.contains('→')
+                    && !row.contains("ahead")
+                    && !row.contains("on pace")
+                    && !row.contains(" · "),
+                "{row}"
+            );
+        } else {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            let row = &value["burn"][0];
+            assert_eq!(row["state"], "old");
+            assert_eq!(row["as_of"], "2026-11-12T08:00:00Z");
+            for key in ["gone", "projection", "spare", "word"] {
+                assert!(row[key].is_null(), "computed {key}");
+            }
+        }
+    }
+}
+
+fn closed_proof() -> Value {
+    json!({"id":"closed-proof", "status":"closed", "labels":["route-proof"], "metadata":{}})
+}
+
+#[test]
+fn a_closed_proof_s_entries_are_warned_on_the_routes_line() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        city.city_rows(json!([closed_proof()]));
+        fs::write(city.city.join("state/routes.json"), json!({"proofs":{"closed-proof":{"rig":"workshop","pairs":{"implement":"claude-sonnet-5-5"}}}}).to_string()).unwrap();
+        let text = successful(city.card(&args));
+        assert!(!text.contains("closed-proof"));
+        if args.is_empty() {
+            assert!(
+                text.lines().any(|l| l.starts_with("Routes    warning:")
+                    && l.contains("workshop")
+                    && l.contains("closed")
+                    && l.contains("implement")),
+                "{text}"
+            );
+        } else {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert!(
+                data["warnings"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|w| w.as_str().unwrap().contains("workshop"))
+            );
+        }
+    }
+}
+
+#[test]
+fn one_provider_has_no_routes_line() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        let mut table: toml::Value = toml::from_str(TABLE).unwrap();
+        table["providers"].as_table_mut().unwrap().remove("claude");
+        for (_, group) in table["groups"].as_table_mut().unwrap().iter_mut() {
+            group["standing"] = toml::Value::Array(vec![toml::Value::String("gpt-6.1-sol".into())]);
+        }
+        fs::write(
+            city.city.join("capacity.toml"),
+            toml::to_string(&table).unwrap(),
+        )
+        .unwrap();
+        let text = successful(city.card(&args));
+        if args.is_empty() {
+            assert!(!text.contains("Routes"));
+        } else {
+            assert_eq!(
+                serde_json::from_str::<Value>(&text).unwrap()["routes"],
+                json!([])
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_rig_is_named_and_exits_1() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        city.answer(
+            &[
+                "bd", "--rig", "workshop", "list", "--all", "--json", "-n", "0",
+            ],
+            json!({"code":1,"stderr":"opaque-store-id"}),
+        );
+        let output = city.card(&args);
+        assert_eq!(output.status.code(), Some(1));
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains("unreadable: workshop"), "{text}");
+        assert!(!text.contains("opaque-store-id"));
+        if !args.is_empty() {
+            serde_json::from_str::<Value>(&text).unwrap();
+        }
+        assert_eq!(city.h.calls().len(), 3);
+    }
+}
+
+#[test]
+fn the_card_writes_nothing_even_with_no_state_directory() {
+    let city = CardCity::new();
+    fs::remove_dir_all(city.city.join("state")).unwrap();
+    let before = fs::read(city.city.join("capacity.toml")).unwrap();
+    let text = successful(city.card(&[]));
+    assert!(text.contains("missing: never read"));
+    assert!(!city.city.join("state").exists());
+    assert_eq!(fs::read(city.city.join("capacity.toml")).unwrap(), before);
+    assert_eq!(fs::read_dir(&city.city).unwrap().count(), 1);
+}
+
+#[test]
+fn routes_show_proof_validity_and_count_different_role_and_rig_entries() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        city.city_rows(json!([{"id":"proved-pair", "status":"closed", "labels":["route-proof"], "created_at":"2026-11-11T00:00:00Z", "metadata":{
+            "weforge.capacity.proof.result":"proved", "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
+            "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }}]));
+        fs::write(city.city.join("state/routes.json"), json!({
+            "roles":{"superpowers.implementer":"claude-sonnet-5-5"},
+            "rigs":{"workshop":{"groups":{"implement":"gpt-6.1-terra"},"roles":{"superpowers.code-reviewer":"gpt-6.1-sol"}}}
+        }).to_string()).unwrap();
+        let text = successful(city.card(&args));
+        if args.is_empty() {
+            assert!(
+                text.contains("implement: heavyweight (Sonnet proven), 2 set apart"),
+                "{text}"
+            );
+        } else {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["routes"][0]["proven"], true);
+            assert_eq!(data["routes"][0]["set_apart"], 2);
+            assert_eq!(data["routes"][1]["set_apart"], 0);
+        }
+        assert!(!text.contains("proved-pair") && !text.contains("aaaaaaaa"));
+    }
+}
+
+#[test]
+fn a_running_build_is_resolved_without_relisting_a_scope() {
+    let city = CardCity::new();
+    let mut rows: Value =
+        serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    rows[1]["status"] = "closed".into();
+    rows[2]["status"] = "closed".into();
+    rows[3]["status"] = "in_progress".into();
+    city.city_rows(rows);
+    let rig = json!([
+        {"id":"rig-part", "issue_type":"epic", "status":"open", "labels":["city-capacity","member:workshop"],"metadata":{"weforge.charge.hand":"worker"}},
+        {"id":"rig-task", "issue_type":"task", "status":"closed", "parent":"rig-part", "labels":["city-capacity"]},
+        {"id":"rig-task2", "issue_type":"task", "status":"in_progress", "parent":"rig-part", "labels":["city-capacity"]},
+        {"id":"rig-root", "status":"open", "metadata":{"gc.kind":"workflow","gc.input_convoy_id":"rig-convoy"}}
+    ]);
+    city.answer(
+        &[
+            "bd", "--rig", "workshop", "list", "--all", "--json", "-n", "0",
+        ],
+        json!({"stdout":rig.to_string()}),
+    );
+    city.answer(
+        &[
+            "bd",
+            "--rig",
+            "workshop",
+            "dep",
+            "list",
+            "rig-convoy",
+            "--type",
+            "tracks",
+            "--json",
+        ],
+        json!({"stdout":"[{\"id\":\"rig-task\"}]"}),
+    );
+    let text = successful(city.card(&[]));
+    assert!(
+        text.contains("1 of 2 tasks") && text.contains("▮▯"),
+        "{text}"
+    );
+    assert!(text.contains("builds 1 of 2: workshop · hands 1"), "{text}");
+    assert!(!text.contains("idle") && !text.contains("rig-root"));
+    let calls = city.h.calls();
+    assert_eq!(calls.len(), 4, "listings once and the convoy's tracks");
+    assert!(
+        calls.iter().all(|call| call["argv"][0] == "--city"
+            && call["argv"][1] == city.city.display().to_string())
+    );
+}
+
+#[test]
+fn a_newer_audit_leaves_the_standing_alternate_unproven() {
+    let city = CardCity::new();
+    city.city_rows(json!([
+        {"id":"old-proof", "status":"closed", "labels":["route-proof"], "created_at":"2026-11-10T00:00:00Z", "metadata":{
+            "weforge.capacity.proof.result":"proved", "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
+            "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+        {"id":"new-audit", "labels":["route-audit"], "created_at":"2026-11-11T00:00:00Z"}
+    ]));
+    let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
+    assert_eq!(data["routes"][0]["proven"], false);
+}
+
+#[test]
+fn unreadable_readings_do_not_hide_the_store_facts() {
+    let city = CardCity::new();
+    fs::remove_file(city.city.join("state/readings.jsonl")).unwrap();
+    fs::create_dir(city.city.join("state/readings.jsonl")).unwrap();
+    let output = city.card(&[]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("city-capacity") && text.contains("unreadable: readings"),
+        "{text}"
+    );
+    assert_eq!(city.h.calls().len(), 3);
+}
+
+#[test]
+fn invalid_route_state_is_reported_and_never_replaced() {
+    let city = CardCity::new();
+    fs::write(city.city.join("state/routes.json"), "broken state").unwrap();
+    let output = city.card(&["--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        data["warnings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("unreadable: routes"))
+    );
+    assert_eq!(
+        fs::read_to_string(city.city.join("state/routes.json")).unwrap(),
+        "broken state"
+    );
+    assert!(!city.city.join("state/routes.toml").exists());
+}
+
+#[test]
+fn burn_words_and_reset_times_keep_the_spec_s_columns() {
+    let city = CardCity::new();
+    let path = city.city.join("state/readings.jsonl");
+    let readings = fs::read_to_string(&path).unwrap();
+    let lines: Vec<_> = readings
+        .lines()
+        .map(|line| {
+            let mut reading: Value = serde_json::from_str(line).unwrap();
+            if reading["meter"] == "claude" {
+                reading["percent"] = 65.into();
+            }
+            reading.to_string()
+        })
+        .collect();
+    fs::write(path, lines.join("\n") + "\n").unwrap();
+    let text = successful(city.card(&[]));
+    let columns: Vec<_> = text
+        .lines()
+        .filter_map(|line| line.find("resets ").map(|at| line[..at].chars().count()))
+        .collect();
+    assert_eq!(columns.len(), 3);
+    assert!(
+        columns.iter().all(|column| *column == columns[0]),
+        "unaligned resets: {text}"
+    );
+}

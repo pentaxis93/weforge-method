@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub mod burn;
+pub mod card;
 pub mod meter;
 pub mod pipeline;
 pub mod readers;
@@ -55,7 +56,8 @@ pub fn run(args: Args, env: &Env) -> i32 {
     match args.command {
         Command::Meter => meter::meter(&table, &city, env),
         Command::Route { command } => routes::run(&table, &city, env, command),
-        Command::Card { .. } | Command::Models => {
+        Command::Card { json } => card::run(&table, &city, env, json),
+        Command::Models => {
             println!("not yet");
             2
         }

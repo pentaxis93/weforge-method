@@ -525,6 +525,50 @@ fn the_convoy_reviews_validator_is_the_gates_script() {
 }
 
 #[test]
+fn the_implement_steps_validator_is_the_gates_script() {
+    // weforge-commons and weforge-explorer hold no .gc/scripts/checks.
+    let path = "assets/workflows/superpowers-development/implement.md";
+    assert!(
+        recorded_paths().contains(&path.to_string()),
+        "{path} is not recorded"
+    );
+    let text = squashed(path);
+    assert!(
+        text.contains(
+            "this step is gated by the script its gate runs, the `gc.check_path` recorded on \
+             the validation loop control bead (the dependent of this step bead)"
+        ),
+        "{path} does not name the gate's script"
+    );
+    assert!(
+        !text.contains("gated by `.gc/scripts/checks/"),
+        "{path} still names the rig's own copy"
+    );
+}
+
+#[test]
+fn the_task_reviews_lanes_name_the_reviewer_prompt_where_the_session_has_it() {
+    // Claude workers searched the whole filesystem for "the installed" file.
+    for (lane, file) in [
+        ("spec-compliance-review", "spec-reviewer-prompt.md"),
+        ("code-quality-review", "code-quality-reviewer-prompt.md"),
+    ] {
+        let path = format!("assets/workflows/superpowers-task-review/{{target}}.{lane}.md");
+        let text = squashed(&path);
+        for words in [
+            format!("`$GC_DIR/.claude/skills/superpowers.subagent-driven-development/{file}`"),
+            format!("`$GC_DIR/.agents/skills/superpowers.subagent-driven-development/{file}`"),
+        ] {
+            assert!(text.contains(&words), "{path} lacks {words}");
+        }
+        assert!(
+            !text.contains("installed `subagent-driven-development/"),
+            "{path} still names the file without a path"
+        );
+    }
+}
+
+#[test]
 fn the_convoy_reviews_fix_lane_commits_its_repairs() {
     // Publish takes each item's commits alone; an uncommitted repair is lost
     // and finalize fails the build over it.
@@ -602,6 +646,27 @@ fn the_worker_role_lets_a_step_write_the_beads_its_contract_names() {
     assert!(
         !text.contains("never close it"),
         "{ROLE} forbids the anchor's close"
+    );
+}
+
+#[test]
+fn the_worker_role_lets_a_step_park() {
+    // The parking paragraph and prepare-review's hold close nothing; a Codex
+    // model refuses a step whose prompt and role disagree.
+    let text = fs::read_to_string(pack_dir().join(ROLE))
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        text.contains(
+            "One case closes nothing: where the claimed bead's description tells you to park \
+             or hold it, make the update and send the mail it gives, then close no bead, write \
+             no `gc.outcome`, claim nothing more, and run `gc runtime drain-ack` and exit. That \
+             park or hold stands in place of \
+             this section's close and of Continue below."
+        ),
+        "{ROLE} does not admit a step's park"
     );
 }
 

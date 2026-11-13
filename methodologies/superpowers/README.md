@@ -55,6 +55,14 @@ pack ships.
   `superpowers-task-review/{target}.spec-compliance-review.md` and
   `{target}.code-quality-review.md` under `assets/workflows/`, each with those
   words added after the key. Both also append the parking paragraph below.
+- **The reviewer-prompt shadow.** The same two lanes tell the reviewer to use
+  "the installed" `subagent-driven-development/spec-reviewer-prompt.md` and
+  `code-quality-reviewer-prompt.md`, with no path, and Claude workers searched
+  the whole filesystem for them. Both files are in the pack's skill, which the
+  session's skill directory names `superpowers.subagent-driven-development`.
+  The two copies name each file by that path, under `$GC_DIR/.claude/skills/`
+  for Claude and `$GC_DIR/.agents/skills/` for Codex, the only change besides
+  the context path's words and the parking paragraph.
 - **The root-record shadow.** Three steps of the continuation must record a
   key on the workflow root, where a gate or a later step reads it, and their
   prompts do not say so, while Gas City's worker role lets a worker update only
@@ -66,7 +74,7 @@ pack ships.
   `superpowers-development/implement.md`, `build-from-review-base/finalize.md`
   and `build-from-review-base/repair-review.md` under `assets/workflows/`, each
   naming the workflow root, in upstream's words for such a record, as the only
-  change.
+  change besides `implement.md`'s validator below.
 - **The worker-role shadow.** Gas City's worker role, the fragment
   `gc-role-worker` that every gascity and Superpowers role's prompt includes,
   says "Use no bead id except one from immediately preceding claim" and "Update
@@ -82,9 +90,16 @@ pack ships.
   description or result contract tells the worker to update or close another
   bead, such as the workflow root or the source anchor, it updates or closes
   that bead by the id the contract gives or tells it how to find, and closes no
-  bead but the claimed one and those the contract tells it to close. That is
-  the only change. It reaches every role that includes the fragment, the reviewers among
-  them, and no other prompt. Gascity's stable override interface names asset and
+  bead but the claimed one and those the contract tells it to close. After it
+  the copy names the one case that closes nothing, since the parking paragraph
+  and `prepare-review`'s hold close nothing and write no `gc.outcome` while the
+  role's Close and Continue say to close and claim on, and a Codex model
+  refuses a step whose prompt and role disagree: where the claimed bead's
+  description tells the worker to park or hold it, it makes the update and
+  sends the mail given, closes no bead, writes no `gc.outcome`, claims nothing
+  more, and runs `gc runtime drain-ack` and exits. Nothing else changes. It
+  reaches every role that includes the fragment, the reviewers among them, and
+  no other prompt. Gascity's stable override interface names asset and
   formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.
 - **The artifact-root shadow.** The convoy review's setup step says an
@@ -96,11 +111,13 @@ pack ships.
   `assets/workflows/`, saying that an absolute path stands as given and a
   relative one is relative to the rig repository root, as the only change.
 - **The validator shadow.** The convoy review's closing step tells the worker
-  to run `.gc/scripts/checks/build-artifact-valid.sh` from the rig root, a copy
-  that only rigs made under an older Gas City hold. The pack copies the prompt,
+  to run `.gc/scripts/checks/build-artifact-valid.sh` from the rig root, and
+  Superpowers' `implement` says it is gated by that script: a copy that only
+  rigs made under an older Gas City hold. The pack copies the closing prompt,
   `superpowers-code-review/{target}.md` under `assets/workflows/`, naming instead
   the script its gate runs, the `gc.check_path` on the validation loop's control
-  bead, as the only change.
+  bead, as the only change; its copy of `superpowers-development/implement.md`
+  names the same script, beside the root-record wording.
 - **The repair-commit shadow.** The convoy review's fix lane repairs the
   findings and says nothing of committing them, while publish takes each
   convoy item's own commits and nothing else, and finalize fails a build whose
@@ -151,9 +168,10 @@ Each piece is written as the contribution it is staged to be, and
 [`docs/upstream/`](../../docs/upstream/README.md) holds the document for each.
 The continuation is the Superpowers pack's to have, and the check-path fix is a
 change of one string per formula. The context-path wording, four words in each
-of two prompts, the root-record wording of three more, the convoy review's
-artifact root and validator, and the worker role's exception are upstream's to
-have as well; on the operator's word they are not yet
+of two prompts and their reviewer prompts' path, the root-record wording of
+three more, the convoy review's artifact root, the validator of the convoy
+review and of `implement`, and the worker role's exception and park are
+upstream's to have as well; on the operator's word they are not yet
 staged, so `docs/upstream/` holds no document for them. Two more pieces are
 upstream's to have: the parking paragraph and the convoy review's hold on a
 failed drain, supplied by the WeForge pack's `prepare-review`. On the operator's

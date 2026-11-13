@@ -1,7 +1,13 @@
 Review the Superpowers task for spec compliance.
 
-Use the installed `subagent-driven-development/spec-reviewer-prompt.md`
-guidance as source material, but execute it as this Gas City fanout lane. Check
+Use the `spec-reviewer-prompt.md` guidance of the pack's
+`superpowers.subagent-driven-development` skill as source material, but execute
+it as this Gas City fanout lane. Read it at
+`$GC_DIR/.claude/skills/superpowers.subagent-driven-development/spec-reviewer-prompt.md`
+in a Claude session or
+`$GC_DIR/.agents/skills/superpowers.subagent-driven-development/spec-reviewer-prompt.md`
+in a Codex session, `$GC_DIR` being the directory the session started in,
+and search for it nowhere else. Check
 only whether the implementation satisfies the approved requirements, plan task,
 and decomposition bead without unapproved scope creep.
 

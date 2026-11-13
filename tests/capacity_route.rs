@@ -224,12 +224,29 @@ impl Routes {
         )
         .unwrap();
         fs::write(city.join("pack.toml"), "[imports.weforge-method]\nversion = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\n[imports.gc]\nversion = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\n").unwrap();
-        Self {
+        let mut routes = Self {
             h,
             city,
             fixture: Map::new(),
             sequence: std::cell::Cell::new(0),
-        }
+        };
+        routes.agents(None);
+        routes
+    }
+
+    fn agents(&mut self, missing: Option<&str>) {
+        let table = table::load(&self.city).unwrap();
+        let agents: Vec<_> = table.groups.values().flat_map(|group| &group.roles)
+            .flat_map(|role| [
+                json!({"qualified_name": role, "name": role}),
+                json!({"qualified_name": format!("workshop/{role}"), "dir": "workshop", "name": role}),
+            ])
+            .filter(|agent| missing.is_none_or(|role| agent["qualified_name"] != format!("workshop/{role}")))
+            .collect();
+        self.answer(
+            &["agent", "list", "--json"],
+            json!({"stdout": json!({"agents": agents}).to_string()}),
+        );
     }
 
     fn answer(&mut self, args: &[&str], answer: Value) {
@@ -498,7 +515,8 @@ fn set_writes_reloads_soft_and_records_on_the_capacity_bead() {
     );
     assert!(r.fragment().contains("claude-sonnet-5-5"));
     let calls = r.h.calls();
-    assert_eq!(calls[2]["argv"][2], "reload");
+    assert_eq!(calls[0]["argv"][2], "agent");
+    assert_eq!(calls[3]["argv"][2], "reload");
     assert_eq!(calls.last().unwrap()["argv"][3], "comments");
 }
 
@@ -589,6 +607,57 @@ fn proof_create(r: &mut Routes, rig: &str, group: &str, model: &str) {
         json!({"stdout":"{\"id\":\"proof-example\"}"}),
     );
     r.answer(&["reload", "--soft"], json!({}));
+}
+
+#[test]
+fn invalid_rig_targets_are_refused_before_state_proof_or_reload_changes() {
+    for operation in ["set", "prove"] {
+        for (rig, missing, expected) in [
+            ("typo", None, "typo"),
+            (
+                "workshop",
+                Some("superpowers.review-fixer"),
+                "superpowers.review-fixer",
+            ),
+        ] {
+            let mut r = Routes::new();
+            r.state(json!({"city":{},"roles":{},"rigs":{},"proofs":{}}));
+            r.set_answers("implement", "claude-sonnet-5-5", Some(rig), json!({}), true);
+            proof_create(&mut r, rig, "implement", "claude-sonnet-5-5");
+            // A role missing from this rig still exists at city scope. Checking
+            // bare role names instead of resolved identities must not pass.
+            r.agents(missing);
+            r.run(&["show"], 0);
+            let before_state = fs::read(r.city.join("state/routes.json")).unwrap();
+            let before_fragment = r.fragment();
+            fs::remove_file(&r.h.log).unwrap();
+            let args = if operation == "set" {
+                vec![
+                    "set",
+                    "implement",
+                    "claude-sonnet-5-5",
+                    "--rig",
+                    rig,
+                    "--reason",
+                    "city-capacity swap",
+                ]
+            } else {
+                vec!["prove", "--rig", rig, "implement=claude-sonnet-5-5"]
+            };
+            let text = r.run(&args, 2);
+            assert!(text.contains(expected), "{text}");
+            assert_eq!(
+                fs::read(r.city.join("state/routes.json")).unwrap(),
+                before_state
+            );
+            assert_eq!(r.fragment(), before_fragment);
+            assert!(
+                !r.h.calls()
+                    .iter()
+                    .any(|call| call["argv"][2] == "reload" || call["argv"][3] == "create")
+            );
+        }
+    }
 }
 
 #[test]

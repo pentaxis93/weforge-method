@@ -385,6 +385,44 @@ fn nonempty(value: &str, name: &str) -> Result<(), String> {
     }
 }
 
+// Use resolved identities: the TOML config dump omits import binding names.
+// Wildcard city swaps need a match somewhere; rig swaps and city proofs need
+// each exact target that render will publish, including every role in a group.
+fn validate_targets(
+    table: &Table,
+    agents: &[Value],
+    subjects: &[&str],
+    rig: Option<&str>,
+    city_proof: bool,
+) -> Result<(), String> {
+    for subject in subjects {
+        let roles: Vec<&str> = if let Some(group) = table.groups.get(*subject) {
+            group.roles.iter().map(String::as_str).collect()
+        } else {
+            vec![*subject]
+        };
+        for role in roles {
+            let target = rig.map(|rig| format!("{rig}/{role}"));
+            if !agents.iter().any(|agent| {
+                let identity = agent["qualified_name"].as_str().unwrap_or_default();
+                if let Some(target) = &target {
+                    identity == target
+                } else if city_proof {
+                    identity == role
+                } else {
+                    identity.rsplit('/').next() == Some(role)
+                }
+            }) {
+                return Err(format!(
+                    "route target {} is absent from the resolved city configuration",
+                    target.as_deref().unwrap_or(role)
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn proof_pairs(
     table: &Table,
     city: &Path,
@@ -756,6 +794,34 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         env,
         failed: false,
     };
+    let targets = match &command {
+        Command::Set { subject, rig, .. } => Some((vec![subject.as_str()], rig.as_deref(), false)),
+        Command::Prove { rig, pairs } => Some((
+            pairs
+                .iter()
+                .map(|pair| pair.split_once('=').expect("validated pair").0)
+                .collect(),
+            (rig != "city").then_some(rig.as_str()),
+            rig == "city",
+        )),
+        _ => None,
+    };
+    if let Some((subjects, rig, city_proof)) = targets {
+        let Some(listing) = gc.json(&["agent", "list", "--json"]) else {
+            return Ok(true);
+        };
+        let Some(agents) = listing["agents"].as_array().filter(|agents| {
+            agents.iter().all(|agent| {
+                agent["qualified_name"]
+                    .as_str()
+                    .is_some_and(|name| !name.is_empty())
+            })
+        }) else {
+            eprintln!("route: invalid gc agent listing");
+            return Ok(true);
+        };
+        validate_targets(table, agents, &subjects, rig, city_proof)?;
+    }
     let proofs = gc.list("route-proof");
     let audits = gc.list("route-audit");
     let (Some(mut proofs), Some(audits)) = (proofs, audits) else {

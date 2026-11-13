@@ -420,6 +420,40 @@ fn codex_s_newest_rate_limits_are_read() {
 }
 
 #[test]
+fn codex_selects_the_newest_gauge_across_files_despite_a_later_non_gauge_write() {
+    let t = MeterTest::codex();
+    let older = codex_event(18.0);
+    let mut newer = codex_event(62.6);
+    newer["timestamp"] = json!("2026-11-12T21:59:30Z");
+    newer["payload"]["rate_limits"]["secondary"]["used_percent"] = json!(28.0);
+    t.session("newer-gauge", &[newer], 100);
+    t.session("resumed", &[older, json!({"type": "non-gauge"})], 200);
+
+    assert_eq!(t.run().status.code(), Some(0));
+    let readings = t.readings();
+    assert_eq!(readings.len(), 2);
+    assert_eq!(readings[0]["percent"], 63);
+    assert_eq!(readings[1]["percent"], 28);
+    for reading in readings {
+        assert_eq!(reading["gauge_at"], "2026-11-12T21:59:30Z");
+    }
+}
+
+#[test]
+fn codex_compares_fractional_gauge_timestamps_before_truncating_the_reading() {
+    let t = MeterTest::codex();
+    let mut older = codex_event(18.0);
+    older["timestamp"] = json!("2026-11-12T21:59:00.10+00:00");
+    let mut newer = codex_event(62.6);
+    newer["timestamp"] = json!("2026-11-12T21:59:00.9Z");
+    t.session("newer-gauge", &[newer], 100);
+    t.session("resumed", &[older], 200);
+    assert_eq!(t.run().status.code(), Some(0));
+    assert_eq!(t.readings()[0]["percent"], 63);
+    assert_eq!(t.readings()[0]["gauge_at"], "2026-11-12T21:59:00Z");
+}
+
+#[test]
 fn a_passed_codex_reset_is_an_empty_window() {
     let t = MeterTest::codex();
     let mut event = codex_event(99.0);

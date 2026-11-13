@@ -218,52 +218,70 @@ fn codex(env: &Env, provider: &str, now: Utc) -> Result<Vec<Reading>, Failure> {
         })
         .collect();
     files.sort_by(|a, b| b.cmp(a));
+    let mut newest = None;
     for (_, path) in files.into_iter().take(10) {
         let Ok(bytes) = fs::read(path) else { continue };
         for line in String::from_utf8_lossy(&bytes).lines().rev() {
             let Ok(event) = serde_json::from_str::<Value>(line) else {
                 continue;
             };
-            let Some(limits) = rate_limits(&event) else {
+            if rate_limits(&event).is_none() {
                 continue;
-            };
-            let gauge_at = event.get("timestamp").map(timestamp).transpose()?;
-            let mut readings = Vec::new();
-            for (key, meter) in [
-                ("primary", provider.to_owned()),
-                ("secondary", format!("{provider}:secondary")),
-            ] {
-                let Some(window) = limits.get(key).filter(|v| !v.is_null()) else {
-                    continue;
-                };
-                let percent = window["used_percent"]
-                    .as_f64()
-                    .filter(|n| n.is_finite() && *n >= 0.0 && n.round() <= u32::MAX as f64)
-                    .ok_or(Failure::Shape)?
-                    .round() as u32;
-                let reset = window["resets_at"]
-                    .as_u64()
-                    .map(Utc)
-                    .ok_or(Failure::Shape)?;
-                let seconds = window["window_minutes"]
-                    .as_u64()
-                    .and_then(|n| n.checked_mul(60))
-                    .filter(|n| *n > 0)
-                    .ok_or(Failure::Shape)?;
-                readings.push(Reading::Meter {
-                    at: now,
-                    provider: provider.to_owned(),
-                    meter,
-                    percent: if reset <= now { 0 } else { percent },
-                    resets_at: (reset > now).then_some(reset),
-                    window_seconds: Some(seconds),
-                    gauge_at,
-                });
             }
-            return Ok(readings);
+            let gauge_at = event.get("timestamp").map(timestamp).transpose()?;
+            // Keep subsecond ordering even though readings store whole seconds.
+            let fraction = event["timestamp"]
+                .as_str()
+                .and_then(|text| text.split_once('.'))
+                .map(|(_, fraction)| {
+                    fraction
+                        .trim_end_matches('Z')
+                        .trim_end_matches("+00:00")
+                        .trim_end_matches('0')
+                })
+                .unwrap_or_default()
+                .to_owned();
+            let order = (gauge_at, fraction);
+            if newest.as_ref().is_none_or(|(at, _)| order > *at) {
+                newest = Some((order, event));
+            }
         }
     }
-    Err(Failure::NoGauge)
+    let ((gauge_at, _), event) = newest.ok_or(Failure::NoGauge)?;
+    let limits = rate_limits(&event).expect("selected gauge");
+    let mut readings = Vec::new();
+    for (key, meter) in [
+        ("primary", provider.to_owned()),
+        ("secondary", format!("{provider}:secondary")),
+    ] {
+        let Some(window) = limits.get(key).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let percent = window["used_percent"]
+            .as_f64()
+            .filter(|n| n.is_finite() && *n >= 0.0 && n.round() <= u32::MAX as f64)
+            .ok_or(Failure::Shape)?
+            .round() as u32;
+        let reset = window["resets_at"]
+            .as_u64()
+            .map(Utc)
+            .ok_or(Failure::Shape)?;
+        let seconds = window["window_minutes"]
+            .as_u64()
+            .and_then(|n| n.checked_mul(60))
+            .filter(|n| *n > 0)
+            .ok_or(Failure::Shape)?;
+        readings.push(Reading::Meter {
+            at: now,
+            provider: provider.to_owned(),
+            meter,
+            percent: if reset <= now { 0 } else { percent },
+            resets_at: (reset > now).then_some(reset),
+            window_seconds: Some(seconds),
+            gauge_at,
+        });
+    }
+    Ok(readings)
 }
 
 fn children(path: &Path) -> Vec<PathBuf> {

@@ -95,6 +95,12 @@ pack ships.
   `superpowers-code-review/{target}.setup-superpowers-code-review.md` under
   `assets/workflows/`, saying that an absolute path stands as given and a
   relative one is relative to the rig repository root, as the only change.
+- **The validator shadow.** The convoy review's closing step tells the worker
+  to run `.gc/scripts/checks/build-artifact-valid.sh` from the rig root, a copy
+  that only rigs made under an older Gas City hold. The pack copies the prompt,
+  `superpowers-code-review/{target}.md` under `assets/workflows/`, naming instead
+  the script its gate runs, the `gc.check_path` on the validation loop's control
+  bead, as the only change.
 - **The parking paragraph.** The ten prompts that run commands—the item
   lane's three, the task review's four and the convoy review's three—append
   the same paragraph. A failure outside the code parks the step in bd's
@@ -125,8 +131,8 @@ Each piece is written as the contribution it is staged to be, and
 The continuation is the Superpowers pack's to have, and the check-path fix is a
 change of one string per formula. The context-path wording, four words in each
 of two prompts, the root-record wording of three more, the convoy review's
-artifact root, and the worker role's exception are upstream's to have as
-well; on the operator's word they are not yet
+artifact root and validator, and the worker role's exception are upstream's to
+have as well; on the operator's word they are not yet
 staged, so `docs/upstream/` holds no document for them. Two more pieces are
 upstream's to have: the parking paragraph and the convoy review's hold on a
 failed drain, supplied by the WeForge pack's `prepare-review`. On the operator's

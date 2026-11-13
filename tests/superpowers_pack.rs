@@ -505,6 +505,25 @@ fn the_convoy_reviews_artifact_root_may_be_absolute() {
     );
 }
 
+#[test]
+fn the_convoy_reviews_validator_is_the_gates_script() {
+    // A rig made after Gas City stopped installing .gc/scripts holds no copy.
+    let path = "assets/workflows/superpowers-code-review/{target}.md";
+    assert!(
+        recorded_paths().contains(&path.to_string()),
+        "{path} is not recorded"
+    );
+    let text = squashed(path);
+    assert!(
+        text.contains("where `<check path>` is the `gc.check_path` recorded on the validation loop control bead"),
+        "{path} does not name the gate's script"
+    );
+    assert!(
+        !text.contains("<claimed-step-id> .gc/scripts/checks/"),
+        "{path} still runs the rig's own copy"
+    );
+}
+
 const ROLE: &str = "template-fragments/gc-role-worker.template.md";
 
 #[test]

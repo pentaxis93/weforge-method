@@ -133,3 +133,10 @@ upstream_path = "superpowers/assets/workflows/superpowers-code-review/{target}.s
 sha256 = "8aa41beab14e16bf2785f4f70a1e8fdd20f063acde2196355f8d1a2f9cf58409"
 upstream_text = "`<artifact_root>` is relative to the rig repository root. Create and write\nthese files there, and record the same rig-relative paths in root metadata."
 copy_text = "`<artifact_root>` is the build's artifact root. An absolute path stands as\ngiven, inside the rig repository or outside it; a relative one is relative to\nthe rig repository root. Create and write these files there, and record the\nsame paths in root metadata."
+
+[[copies]]
+path = "assets/workflows/superpowers-code-review/{target}.md"
+upstream_path = "superpowers/assets/workflows/superpowers-code-review/{target}.md"
+sha256 = "7390a971fb4835702dde6faf94979c805c3fbce9acb2862d9df82c2ced5adb9f"
+upstream_text = "  fix any error before setting `gc.outcome=pass`:\n  `GC_BEAD_ID=<claimed-step-id> .gc/scripts/checks/build-artifact-valid.sh`."
+copy_text = "  fix any error before setting `gc.outcome=pass`:\n  `GC_BEAD_ID=<claimed-step-id> <check path>`, where `<check path>` is the\n  `gc.check_path` recorded on the validation loop control bead (the dependent\n  of this step bead), the script its gate runs. A rig need hold no copy of\n  it under `.gc/scripts/checks`."

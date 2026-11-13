@@ -1238,10 +1238,13 @@ For each of Claude and Codex: under a Gas City home of its own,
 `/var/mnt/scratch/factory-definition/babbie/<provider>/gchome` with
 `supervisor.toml` setting a free port, and its own `XDG_RUNTIME_DIR`,
 `TMUX_TMPDIR` and `TMPDIR` there, the real `HOME` so that the harness's
-login is the operator's: start `<profile>/bin/gc supervisor run` in the
-foreground through the account's login shell, detached; make the city by
-Decisions "Making a city" from that provider's copy; `gc register` it with
-that home. Read: the Mayor's session starts, on that provider, in
+login is the operator's: make the city by Decisions "Making a city" from
+that provider's copy, with `--no-start`; write its entry into that home's
+`cities.toml` by hand (`[[cities]]`, `path`, `name`), never with `gc
+register`, which tries to start a platform supervisor and with the real
+`HOME` would drive the account's units; then start `<profile>/bin/gc
+supervisor run` in the foreground through the account's login shell,
+detached, with that home. Read: the Mayor's session starts, on that provider, in
 `.gc/agents/mayor`; it answers a mail sent to `mayor` (`gc mail send mayor
 -s 'factory-definition scratch' -m 'Reply with the city path.'`, then `gc
 session peek mayor`); its channel is projected for that harness; `gc
@@ -1273,7 +1276,8 @@ WeForge's choices put back: `city.toml` (the include list, the Claude
 provider and Codex's beside it with their models, `[defaults.rig.imports]`
 and the four rigs with `default_branch`, `prefix` where today's has one and
 the four path imports `gc rig add` would write, with each `[[rigs.patches]]`
-kept); `overrides.toml` (the roles on Codex at their efforts, the Mayor's
+kept); `pack.toml` the template's, every import a path and no
+`[[named_session]]`, which the defaults carry; `overrides.toml` (the roles on Codex at their efforts, the Mayor's
 `args` for Remote Control on `weforge-method.mayor`, the dog's model, and
 every other patch of today's `city.toml` that is not the defaults'); no
 `[orders]`; `weforge.toml` (the watchdog's and the channel's ping files, the
@@ -1313,9 +1317,12 @@ the diff on the part.
 The Mayor makes a seam as the fragment says: holds the next sling of every
 line, waits until no workflow is open in any rig, and records the holds.
 Then, in this order, recording each with its time: `gc session list` saved;
-merge the branch by the Mayor's form for a hand's branch; `systemctl --user
-stop gascity.service`; `systemctl --user enable --now
-weforge-factory.service`; wait for `gc supervisor status`; read the new
+`ln -s ~/.local/state/nix/profiles/weforge-factory ~/cities/weforge/factory`,
+which the new files' `.gitignore` names; `systemctl --user stop
+gascity.service`, so that the old supervisor never loads the new files;
+merge the branch by the Mayor's form for a hand's branch, which needs no
+supervisor; `systemctl --user enable --now weforge-factory.service`; wait
+for `gc supervisor status`; read the new
 supervisor's `PATH` from `/proc/<its pid>/environ` and set it as the city's
 tmux server's global `PATH` (`tmux -L weforge set-environment -g PATH
 <it>`), so that a session started after the cutover has the factory's

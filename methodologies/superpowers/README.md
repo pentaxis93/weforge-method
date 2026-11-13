@@ -110,6 +110,15 @@ pack ships.
   the convoy's last item that holds the files, in a stacked convoy its last
   item, and to name the commit in its summary, as the only change besides the
   parking paragraph.
+- **The retry-lane shadow.** On a retry the convoy review's two reviewer
+  lanes read the previous fix lane's summary, finding that lane by the step id
+  `write-report.process-code-review`, which is Superpowers' standalone review's.
+  In the convoy's build the lane is `review.process-code-review`, so a reviewer
+  that takes the id as written finds no fix lane and judges the unrepaired
+  baseline. The pack copies both prompts,
+  `superpowers-code-review/{target}.request-code-review.md` and
+  `{target}.gap-analysis-review.md` under `assets/workflows/`, naming the
+  loop's own process lane, as the only change besides the parking paragraph.
 - **The parking paragraph.** The ten prompts that run commands—the item
   lane's three, the task review's four and the convoy review's three—append
   the same paragraph. A failure outside the code parks the step in bd's

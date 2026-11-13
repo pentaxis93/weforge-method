@@ -12,7 +12,7 @@ baseline**. They preserve the original change for traceability, so they may
 continue to show a defect after a repair pass. Before issuing a verdict, inspect
 the current attempt and its repair evidence:
 
-1. List closed lanes for this workflow root with `gc.step_id=write-report.process-code-review`, then select the highest numeric `gc.attempt` that is lower than this lane's attempt.
+1. List closed lanes for this workflow root whose `gc.step_id` is this loop's own process lane, the step id ending in `.process-code-review` beside this lane's (`review.process-code-review` in the convoy's build), then select the highest numeric `gc.attempt` that is lower than this lane's attempt.
 2. If that prior process lane has `code_review.verdict=iterate`, read the
    review-fix summary at workflow-root metadata
    `gc.build.review_fix_summary_path`.

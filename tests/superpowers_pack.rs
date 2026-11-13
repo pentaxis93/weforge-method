@@ -540,6 +540,25 @@ fn the_convoy_reviews_fix_lane_commits_its_repairs() {
     }
 }
 
+#[test]
+fn the_convoy_reviews_lanes_find_their_own_loops_fix_lane() {
+    // In the convoy's build the process lane's step id is
+    // review.process-code-review; upstream names write-report's.
+    for lane in ["request-code-review", "gap-analysis-review"] {
+        let path = format!("assets/workflows/superpowers-code-review/{{target}}.{lane}.md");
+        let text = squashed(&path);
+        assert!(
+            text.contains("this loop's own process lane")
+                && text.contains("`review.process-code-review` in the convoy's build"),
+            "{path} does not find its own loop's process lane"
+        );
+        assert!(
+            !text.contains("gc.step_id=write-report.process-code-review"),
+            "{path} still names write-report's lane"
+        );
+    }
+}
+
 const ROLE: &str = "template-fragments/gc-role-worker.template.md";
 
 #[test]

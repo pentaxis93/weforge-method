@@ -480,6 +480,31 @@ fn the_steps_that_must_write_the_workflow_root_say_so() {
     }
 }
 
+fn squashed(path: &str) -> String {
+    let text = fs::read_to_string(pack_dir().join(path)).unwrap();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn the_convoy_reviews_artifact_root_may_be_absolute() {
+    // A derived build's artifact root is an absolute path outside the
+    // checkout; upstream calls every artifact root rig-relative.
+    let path = "assets/workflows/superpowers-code-review/{target}.setup-superpowers-code-review.md";
+    assert!(
+        recorded_paths().contains(&path.to_string()),
+        "{path} is not recorded"
+    );
+    let text = squashed(path);
+    assert!(
+        text.contains("An absolute path stands as given, inside the rig repository or outside it"),
+        "{path} does not take an absolute artifact root"
+    );
+    assert!(
+        !text.contains("rig-relative"),
+        "{path} still says rig-relative"
+    );
+}
+
 const ROLE: &str = "template-fragments/gc-role-worker.template.md";
 
 #[test]

@@ -87,6 +87,14 @@ pack ships.
   them, and no other prompt. Gascity's stable override interface names asset and
   formula shadowing, not fragments, so this copy relies on Gas City's loader
   order above rather than on the gascity pack's promise.
+- **The artifact-root shadow.** The convoy review's setup step says an
+  artifact root is relative to the rig repository root and that its reports'
+  paths are recorded rig-relative, while a build derived by
+  `gc weforge-method derive` keeps its artifact root, an absolute path, outside
+  the checkout. The pack copies the prompt,
+  `superpowers-code-review/{target}.setup-superpowers-code-review.md` under
+  `assets/workflows/`, saying that an absolute path stands as given and a
+  relative one is relative to the rig repository root, as the only change.
 - **The parking paragraph.** The ten prompts that run commands—the item
   lane's three, the task review's four and the convoy review's three—append
   the same paragraph. A failure outside the code parks the step in bd's
@@ -116,8 +124,9 @@ Each piece is written as the contribution it is staged to be, and
 [`docs/upstream/`](../../docs/upstream/README.md) holds the document for each.
 The continuation is the Superpowers pack's to have, and the check-path fix is a
 change of one string per formula. The context-path wording, four words in each
-of two prompts, the root-record wording of three more and the worker role's
-exception are upstream's to have as well; on the operator's word they are not yet
+of two prompts, the root-record wording of three more, the convoy review's
+artifact root, and the worker role's exception are upstream's to have as
+well; on the operator's word they are not yet
 staged, so `docs/upstream/` holds no document for them. Two more pieces are
 upstream's to have: the parking paragraph and the convoy review's hold on a
 failed drain, supplied by the WeForge pack's `prepare-review`. On the operator's

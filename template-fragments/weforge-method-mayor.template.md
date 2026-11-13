@@ -99,8 +99,10 @@ within the reconciler's ten-minute lease is closed and created again.
 - **The charge's record.** Before mailing a hand its charge, record it on the
   bead the work belongs to: `gc --city <city> bd [--rig <rig>] update <bead>
   --set-metadata 'weforge.charge.hand=<alias>' --set-metadata
-  'weforge.charge.at=<UTC>'`. It stands until the bead closes, and the wake's
-  sweep reports a charged hand that has not started, is quiet or is gone.
+  "weforge.charge.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"`, the time to the second
+  as that command writes it. It stands until the bead closes, and the wake's
+  sweep reports a charged hand that has not started, is quiet or is gone, and
+  a charge whose time it cannot read.
   A hand a person works in gets no charge record.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal

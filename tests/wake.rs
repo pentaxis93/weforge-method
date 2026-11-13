@@ -1617,6 +1617,8 @@ struct SweepTest {
     // The mail exists, so gc suppresses the send and nudges nothing.
     mail_duplicate: bool,
     mail_delay: u64,
+    // More mails the run may send, each as a case and its episode's start.
+    also: Vec<(String, String)>,
 }
 
 impl SweepTest {
@@ -1634,7 +1636,20 @@ impl SweepTest {
             mail_failure: false,
             mail_duplicate: false,
             mail_delay: 0,
+            also: vec![],
         }
+    }
+
+    // A second hand's charge, on a bead of its own, whose time is `at`.
+    fn late_charge(&mut self, at: Option<&str>) {
+        let mut metadata = json!({"weforge.charge.hand":"late-hand",
+            "weforge.publish.slug":"late-change"});
+        if let Some(at) = at {
+            metadata["weforge.charge.at"] = json!(at);
+        }
+        self.beads.push(
+            json!({"id":"wm-late", "status":"open", "labels":["late-change"], "metadata":metadata}),
+        );
     }
 
     fn charge(&mut self, status: &str) {
@@ -1730,17 +1745,24 @@ impl SweepTest {
             ],
             json!(self.messages),
         );
+        let mut mails = self.also.clone();
         if let Some((case, start)) = mail {
+            mails.push((case.to_owned(), start.to_owned()));
+        }
+        for (case, start) in &mails {
+            let (case, start) = (case.as_str(), start.as_str());
             let words = match case {
                 "hand-not-started" => "has not started",
                 "hand-quiet" => "is quiet",
                 "hand-gone" => "is gone",
                 "step-blocked" => "is blocked",
                 "check-down" => "is down",
+                "charge-malformed" => "is malformed",
                 _ => panic!("unknown case"),
             };
             let identity = match case {
                 "step-blocked" => "wm-step",
+                "charge-malformed" => "wm-late",
                 "check-down" => "machine",
                 _ => "loop-in-city-hand",
             };
@@ -1760,6 +1782,8 @@ impl SweepTest {
             let key = format!("weforge.wake.{case}.{}", &digest[..12]);
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
+            } else if case == "charge-malformed" {
+                "late-change: a charge time is malformed".into()
             } else if case == "step-blocked" {
                 "loop-in-city: a step is blocked in weforge-method".into()
             } else {
@@ -1771,6 +1795,11 @@ impl SweepTest {
             );
             let body = if case == "check-down" {
                 "A check is down.\nCheck: machine.".into()
+            } else if case == "charge-malformed" {
+                format!(
+                    "The charge of hand late-hand has no weforge.charge.at the wake reads, so the sweep skips it. Record it as date -u +%Y-%m-%dT%H:%M:%SZ writes it.\nRead gc --city {} bd --rig weforge-method list --metadata-field weforge.charge.hand=late-hand.",
+                    self.t.city.display()
+                )
             } else if case == "step-blocked" {
                 format!(
                     "A step is blocked in weforge-method.\nRead gc --city {} bd --rig weforge-method list --label loop-in-city.",
@@ -1951,13 +1980,52 @@ fn a_closed_charge_ends_its_episode() {
 }
 
 #[test]
-fn an_invalid_charge_time_does_not_echo_its_value() {
+fn a_charge_time_the_wake_cannot_read_is_skipped_and_mailed_once() {
+    // A time without seconds stopped the whole sweep for six hours.
+    for at in [
+        Some("2026-11-11T05:00Z"),
+        Some("private invalid timestamp"),
+        None,
+    ] {
+        let mut t = SweepTest::new();
+        t.late_charge(at);
+        let output = t.run(Some(("charge-malformed", "2026-11-11T06:00:00Z")));
+        success(&output);
+        if let Some(at) = at {
+            assert!(!String::from_utf8_lossy(&output.stdout).contains(at));
+        }
+        t.now = "2026-11-11T06:05:00Z".into();
+        success(&t.run(None));
+        assert_eq!(t.mails(), 1);
+        let recorded: Value =
+            serde_json::from_slice(&fs::read(t.t.state.join("wake-sweep.json")).unwrap()).unwrap();
+        if let Some(at) = at {
+            assert!(!recorded.to_string().contains(at), "{recorded}");
+        }
+    }
+}
+
+#[test]
+fn a_charge_time_the_wake_cannot_read_stops_no_other_report() {
     let mut t = SweepTest::new();
+    t.late_charge(Some("2026-11-11T05:00Z"));
     t.charge("open");
-    t.beads[0]["metadata"]["weforge.charge.at"] = json!("private invalid timestamp");
-    let output = t.run(None);
-    assert_eq!(output.status.code(), Some(1));
-    assert!(!String::from_utf8_lossy(&output.stderr).contains("private invalid timestamp"));
+    t.also = vec![("charge-malformed".into(), "2026-11-11T06:00:00Z".into())];
+    success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn a_charge_time_made_readable_ends_its_episode() {
+    let mut t = SweepTest::new();
+    t.late_charge(Some("2026-11-11T05:00Z"));
+    success(&t.run(Some(("charge-malformed", "2026-11-11T06:00:00Z"))));
+    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:59:00Z");
+    success(&t.run(None));
+    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:59Z");
+    t.now = "2026-11-11T06:10:00Z".into();
+    success(&t.run(Some(("charge-malformed", "2026-11-11T06:10:00Z"))));
+    assert_eq!(t.mails(), 2);
 }
 
 impl SweepTest {

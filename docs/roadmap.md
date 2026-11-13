@@ -70,10 +70,10 @@ through merge and delivery.
 - The wake: `weforge-wake` and three city-scoped orders. `wake-closed` mails
   for a build that merges or fails outside a retry attempt; `wake-crashed`
   mails for a crashed session. The five-minute `wake-sweep` covers a charged
-  hand that has not started, is quiet or is gone, a blocked step no lane
-  mailed, and a down health check. One incident sends one mail; failures fold
-  under their build until read. The Mayor's fragment describes the response
-  and the charge's record
+  hand that has not started, is quiet or is gone, a charge whose time it
+  cannot read, a blocked step no lane mailed, and a down health check. One
+  incident sends one mail; failures fold under their build until read. The
+  Mayor's fragment describes the response and the charge's record
   ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
 - The capacity card: `gc weforge-method capacity` reads queues, pipeline,
   progress, burn, routes and limits from the city's and rigs' stores and

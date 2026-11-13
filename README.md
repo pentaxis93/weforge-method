@@ -178,11 +178,13 @@ orders. `wake-closed` reads `bead.closed` and mails when a build merges or a
 workflow fails outside a retry attempt; failures under the same build fold
 into one mail until the Mayor reads it. `wake-crashed` reads `session.crashed`
 and mails when a session crashes. Every five minutes, `wake-sweep` mails for a
-charged hand that has not started, is quiet or is gone, a blocked step no lane
-mailed, or a health check that is down. Before mailing a hand its charge, the
-Mayor records `weforge.charge.hand` (the alias) and `weforge.charge.at` (UTC) on
-the bead; the record stands until it closes. A person's interactive hand has
-no charge record. The health checks are read through the channel's carrier
+charged hand that has not started, is quiet or is gone, a charge whose time it
+cannot read, a blocked step no lane mailed, or a health check that is down. One
+unreadable charge is skipped and stops no other report. Before mailing a hand
+its charge, the Mayor records `weforge.charge.hand` (the alias) and
+`weforge.charge.at` (UTC to the second, as `date -u +%Y-%m-%dT%H:%M:%SZ` writes
+it) on the bead; the record stands until it closes. A person's interactive hand
+has no charge record. The health checks are read through the channel's carrier
 with a read-only key, when configured. Each wake names the slug, rig and case
 and points to where the Mayor reads the details. The two event orders are
 upstream's to have and retire at the pin bump that brings upstream's own

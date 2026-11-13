@@ -75,6 +75,9 @@ struct State {
     blocked: HashMap<String, Blocked>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     checks: HashMap<String, Episode>,
+    /// Charged beads whose charge time the sweep cannot read, by bead ID.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    unreadable: HashMap<String, Episode>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -192,6 +195,7 @@ impl Wake<'_> {
             );
         }
         let mut charged = HashSet::new();
+        let mut unreadable = HashSet::new();
         let mut mailed = false;
         for bead in &beads {
             let metadata = &bead["metadata"];
@@ -201,8 +205,48 @@ impl Wake<'_> {
             if !charged.insert(alias.to_owned()) {
                 continue;
             }
-            let charge = text(metadata, "weforge.charge.at").ok_or("a charge has no UTC time")?;
-            let at = Utc::parse(charge).map_err(|_| "a charge has an invalid UTC time")?;
+            let Some((charge, at)) = text(metadata, "weforge.charge.at")
+                .and_then(|charge| Some((charge, Utc::parse(charge).ok()?)))
+            else {
+                // One charge the sweep cannot read stops no other report. Its
+                // hand's state stands, and the Mayor hears of it once, without
+                // the value, which may be any text.
+                let id = text(bead, "id").ok_or("charged bead has no ID")?;
+                unreadable.insert(id.to_owned());
+                let episode = state
+                    .unreadable
+                    .entry(id.to_owned())
+                    .or_insert_with(|| Episode {
+                        start: now.to_string(),
+                        mailed: false,
+                        hand_case: None,
+                    });
+                if !episode.mailed {
+                    let start = episode.start.clone();
+                    let slug = self.charge_slug(bead, &rigs)?;
+                    let (store, rig) = rig_of(id, &rigs)?;
+                    let subject = format!(
+                        "{}: a charge time is malformed",
+                        slug.as_deref().unwrap_or("wake")
+                    );
+                    let body = format!(
+                        "The charge of hand {alias} has no weforge.charge.at the wake reads, so the sweep skips it. Record it as date -u +%Y-%m-%dT%H:%M:%SZ writes it.\nRead gc --city {} bd --rig {store} list --metadata-field weforge.charge.hand={alias}.",
+                        self.city.display()
+                    );
+                    save_state(path, state)?;
+                    self.sweep_mail(
+                        "charge-malformed",
+                        id,
+                        &start,
+                        &subject,
+                        &body,
+                        &format!("charge-malformed {rig}"),
+                    )?;
+                    state.unreadable.get_mut(id).unwrap().mailed = true;
+                    mailed = true;
+                }
+                continue;
+            };
             let hand = state.hands.entry(alias.to_owned()).or_default();
             if hand.charge != charge {
                 *hand = Hand {
@@ -269,18 +313,7 @@ impl Wake<'_> {
                     let case = episode.hand_case.unwrap();
                     let words = case.words();
                     let case = case.key();
-                    let slug = workflow::slug(self, bead, &rigs)?.or_else(|| {
-                        let labels = bead["labels"]
-                            .as_array()?
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .filter(|label| !label.is_empty() && !label.starts_with("member:"))
-                            .collect::<Vec<_>>();
-                        match labels[..] {
-                            [slug] => Some(slug.to_owned()),
-                            _ => None,
-                        }
-                    });
+                    let slug = self.charge_slug(bead, &rigs)?;
                     let subject = format!("{}: a hand {words}", slug.as_deref().unwrap_or("wake"));
                     let body = format!(
                         "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
@@ -309,6 +342,7 @@ impl Wake<'_> {
             }
         }
         state.hands.retain(|alias, _| charged.contains(alias));
+        state.unreadable.retain(|id, _| unreadable.contains(id));
         let blocked = beads
             .iter()
             .filter(|b| {
@@ -460,6 +494,22 @@ impl Wake<'_> {
             println!("quiet: nothing stopped");
         }
         Ok(())
+    }
+
+    /// The change a charged bead belongs to, by its workflow or its one label.
+    fn charge_slug(&self, bead: &Value, rigs: &Value) -> Result<Option<String>, String> {
+        Ok(workflow::slug(self, bead, rigs)?.or_else(|| {
+            let labels = bead["labels"]
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|label| !label.is_empty() && !label.starts_with("member:"))
+                .collect::<Vec<_>>();
+            match labels[..] {
+                [slug] => Some(slug.to_owned()),
+                _ => None,
+            }
+        }))
     }
 
     fn hand_mail_exists(&self, alias: &str, start: &str) -> Result<bool, String> {

@@ -211,13 +211,18 @@ fn the_fragment_records_a_charge_before_its_mail() {
         .split_once("- **The charge's record.**")
         .expect("missing the charge's record")
         .1;
-    let charge = squash(charge.split("\n- ").next().unwrap()).to_lowercase();
+    let exact = squash(charge.split("\n- ").next().unwrap());
+    // The wake reads the time with seconds; the command writes it so.
+    assert!(
+        exact.contains(r#"--set-metadata "weforge.charge.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)""#),
+        "missing the charge time's command: {exact}"
+    );
+    let charge = exact.to_lowercase();
     for record in [
         "before mailing a hand its charge",
         "record it on the bead the work belongs to",
         "gc --city <city> bd [--rig <rig>] update <bead>",
         "--set-metadata 'weforge.charge.hand=<alias>'",
-        "--set-metadata 'weforge.charge.at=<utc>'",
         "until the bead closes",
         "has not started, is quiet or is gone",
         "a hand a person works in gets no charge record",

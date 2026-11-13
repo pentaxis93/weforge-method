@@ -137,3 +137,93 @@ fn the_documents_name_every_program_the_package_installs() {
         );
     }
 }
+
+#[test]
+fn capacity_tools_and_their_decisions_are_discoverable() {
+    let document = |name: &str| {
+        fs::read_to_string(Path::new(ROOT).join(name))
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let readme = document("README.md");
+    for entry in [
+        "weforge-capacity meter",
+        "capacity-meter",
+        "gc weforge-method capacity",
+        "gc weforge-method route",
+        "capacity.toml",
+        "routes.toml",
+        "models-current",
+    ] {
+        assert!(readme.contains(entry), "README.md omits {entry}");
+    }
+
+    let delivery = document("docs/delivery.md");
+    for entry in [
+        "gc --city <city> order list",
+        "capacity-meter",
+        "gc weforge-method capacity --help",
+    ] {
+        assert!(delivery.contains(entry), "docs/delivery.md omits {entry}");
+    }
+    let roadmap = document("docs/roadmap.md");
+    for entry in [
+        "gc weforge-method capacity",
+        "capacity-meter",
+        "gc weforge-method route",
+    ] {
+        assert!(roadmap.contains(entry), "docs/roadmap.md omits {entry}");
+    }
+
+    // Find by title so integration can renumber records without changing the test.
+    let records: Vec<_> = fs::read_dir(Path::new(ROOT).join("docs/adr"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    for title in [
+        "A city's capacity is its subscriptions' burn, read by a meter, shown by a card and steered by the Mayor",
+        "A route's proof belongs to a pair and is kept standing",
+    ] {
+        let record = records
+            .iter()
+            .find(|path| {
+                fs::read_to_string(path)
+                    .unwrap()
+                    .lines()
+                    .next()
+                    .is_some_and(|heading| heading.ends_with(title))
+            })
+            .unwrap_or_else(|| panic!("missing architecture record: {title}"));
+        let filename = record.file_name().unwrap().to_str().unwrap();
+        assert!(
+            readme.contains(&format!("docs/adr/{filename}")),
+            "README.md does not link to {filename}"
+        );
+        if title.starts_with("A route's proof") {
+            let wake_record = records
+                .iter()
+                .find(|path| {
+                    path.file_name()
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .starts_with("0024-")
+                })
+                .unwrap();
+            let wake = fs::read_to_string(wake_record).unwrap();
+            let status = wake
+                .split("## Status")
+                .nth(1)
+                .unwrap()
+                .split("## Context")
+                .next()
+                .unwrap();
+            assert!(
+                status.contains("Amended ") && status.contains(filename),
+                "ADR 0024's status must link its standing-proofs amendment"
+            );
+        }
+    }
+}

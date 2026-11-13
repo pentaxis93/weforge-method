@@ -6,6 +6,8 @@ Date: 2026-11-11
 
 Proposed
 
+Amended 2026-11-13 by [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md): a proof belongs to a pair and the standing set is kept proven.
+
 ## Context
 
 On the night of 9 to 10 November, three failures that were not parks reached

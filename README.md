@@ -188,6 +188,20 @@ and points to where the Mayor reads the details. The two event orders are
 upstream's to have and retire at the pin bump that brings upstream's own
 ([ADR 0024](docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
 
+The Mayor reads the city's work and subscriptions' burn with `gc weforge-method
+capacity`, the capacity card. The `capacity-meter` order runs `weforge-capacity
+meter` hourly, recording provider gauges outside git and the store. The city's
+`capacity.toml` names its providers, capacity classes and role groups with their
+ranges. `gc weforge-method route` moves a group or role to a proven model and
+runs proofs; it writes `routes.toml`, the complete routes fragment the city
+includes, and reloads softly. The `models-current` check warns of newer models,
+unknown configured models and a stale model list. The program reports facts;
+the Mayor decides what to lift, hold or swap
+([ADR 0026](docs/adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
+A route's proof belongs to a group on a model at its effort and is kept ready
+through the city's standing set
+([ADR 0027](docs/adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
+
 Agents, orders and builds in a WeForge city write to the Mayor, never to
 `human`, and the Mayor resolves nearly everything. When a decision does need the
 operator, the Mayor sends one escalation: a proposal that says what it intends,

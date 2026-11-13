@@ -1,0 +1,119 @@
+# 26. A city's capacity is its subscriptions' burn, read by a meter, shown by a card and steered by the Mayor
+
+Date: 2026-11-13
+
+## Status
+
+Proposed
+
+## Context
+
+A count of slots does not say how much work a city can carry. Its providers
+have subscription windows, its machine has limits, and its work burns those
+subscriptions at different rates. A queue can wait while a subscription has
+room, or work can reach its wall while another provider has points to spare.
+The Mayor needs the work in flight and the recorded gauges together to decide
+what to start, hold or move.
+
+Gas City's usage log records calls, not a provider's subscription gauge.
+The planning stores hold work and its progress, but no edge crosses their
+scopes. Neither source alone can give the Mayor the city's capacity. Keeping
+the facts in a card and the decisions with the Mayor follows the pack's
+principle: a program reports what it can know and the Mayor acts on it.
+
+The cross-repository change to priority and the queue is proposed in
+weforge-commons' ADR 0024, *A city's capacity is its subscriptions' burn and
+priority orders the queue*, in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`. This
+record decides the pack's meter, card and route tool for `city-capacity`;
+the commons record owns the loop's priority rule.
+
+## Decision
+
+A city's capacity is its subscriptions' burn and its machine's limits, with
+no count of slots. The Mayor steers it from a card. The pack supplies
+`weforge-capacity`, whose `meter`, `card`, `route` and `models` commands read
+one city table, `capacity.toml`, tracked in that city's repository. The table
+names the target, pace bands, freshness and machine limits, providers and
+readers, the Mayor's provider, the gated meter and a brainstorm's cost.
+Capacity classes name each provider's models. Groups name the roles that
+move together, their class ranges, effort per provider, default, proving
+formula and standing alternatives. These are city settings, not pack constants.
+
+The city-scoped `capacity-meter` order runs `weforge-capacity meter` regularly,
+with no work gate. Each provider has a reader. `claude-oauth-usage` reads the
+provider's usage endpoint, taking the existing access token from the local
+credentials file for that request alone and passing it on curl's standard
+input. It neither refreshes nor writes the token. `codex-session-files` reads
+the newest gauge in recent local session files. A provider without a reader
+can be named with `none`, and the card says it has no gauge.
+
+The meter appends the time, provider, meter, used percentage, reset and, where
+known, window length and gauge time to `readings.jsonl`. A failure records
+only its kind. The readings live outside git and the planning stores, in the
+directory the city's table names. That directory stays fixed when a pack pin
+moves, unlike the pack state directory Gas City supplies. Appends are locked
+and old readings are pruned. No token, response body or gauge figure enters
+an order's output or the store; the meter's output names only what it recorded
+or the kind of failure.
+
+The usage endpoint is undocumented. This dependency is taken knowingly
+because it supplies the subscription gauge the Mayor needs. A change to its
+response shape makes the reader record `shape`, without copying the response
+into an error. A meter with no good reading then shows as missing on the card.
+A previous good reading stays visible with the failure and, when old, its
+time rather than computed burn. Restoring the gauge requires adapting the
+reader to the endpoint's new shape; no guessed reading substitutes for it.
+
+`gc weforge-method capacity` runs the card. It reads the city's scope and
+every rig's scope once, together with the table, readings and routes. From
+these it reports queues, the pipeline and each line's progress, burn against
+each window, routes and machine limits, in text or JSON. It writes nothing.
+The Mayor supplies the heading and Room judgement. Burn projects from the
+window's rate and the recent day's rate; early, gated, stale and missing
+gauges remain explicit rather than pretending to be projections.
+
+`gc weforge-method route` shows, sets and proves group or role routes within
+the table's ranges. A normal swap needs a proven pair on the current pins
+([ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
+The tool keeps `routes.json` and renders `routes.toml`, the fragment the city
+includes, outside git beside the readings. It writes the fragment whole by
+rename, with every role's default beneath the overrides, before any command
+loads the configuration. The included file is never removed: an absent
+fragment prevents Gas City from loading the city. Writers lock the route
+state through their reload so concurrent swaps cannot lose each other's work.
+The tool calls `gc reload --soft` to preserve running sessions, warns when
+configuration drift could not be accepted and sessions may drain, and records
+the swap and reason on the city's capacity bead. A failed reload leaves the
+written routes in place for recovery.
+
+The Mayor has three levers. Lift starts a queued line's plan or slings its
+build. Hold or push waits at a part's close or slings its successor. Swap
+moves a group to another provider with room, using the route tool. A running
+build is never stopped for pace; a hold takes effect at a part's close. The
+Mayor's own provider's points have an order: the Mayor's running first, the
+operator's sessions next, and convoy work and hands last. The latter yield
+first by swapping where a proven route exists, or waiting where none does.
+The Mayor preserves a brainstorm's budget through the table's gated meter
+and cost, and starts no new work on its own provider after its target is
+reached with time left before reset. Nothing in the program acts on a threshold.
+
+The `models-current` doctor check warns when a provider offers a newer model
+in a family, the resolved configuration names a model outside the table, or
+the locally cached model list is stale. A table change that introduces a
+model is a route act under ADR 0027, not an automatic upgrade.
+
+## Consequences
+
+The Mayor can choose work from recorded burn and progress without a second
+controller or a patch to city configuration for each swap. A hold or swap
+reason names the meter and its word, never its figures, because the store is
+public. The card's facts do not themselves decide how hard the city runs.
+
+The city must supply its table and include an already rendered routes
+fragment. The readings and routes directory must survive pack pin moves.
+Provider readers and the usage endpoint remain dependencies to maintain;
+explicit missing and stale states keep a failed dependency visible.
+
+The pack supplies the program, commands, order and check. The city's
+configuration and the Mayor's capacity instructions are delivered by their
+parts of city-capacity, and the commons record carries the shared loop change.

@@ -34,10 +34,10 @@ through merge and delivery.
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
   `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
-  `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive` and
-  `weforge-evidence-check`, installed by the flake's package `weforge-method`
-  and tested by `nix flake check`. The pack
-  calls them by name on `PATH`.
+  `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
+  `weforge-evidence-check` and `weforge-capacity`, installed by the flake's
+  package `weforge-method` and tested by `nix flake check`. The pack calls
+  them by name on `PATH`.
 - Derived builds: `gc weforge-method derive <plan> --part <n>` re-arranges the
   approved spec and plan's part into upstream's three files outside the checkout,
   runs upstream's bead creation script unmodified, puts the tasks beneath the
@@ -75,12 +75,25 @@ through merge and delivery.
   under their build until read. The Mayor's fragment describes the response
   and the charge's record
   ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
-- The route audit: a formula's first use, a role's provider or model change,
-  or a pin move that changes a formula, prompt, check or worker role opens a
-  city-scope `route-audit` task. A hand checks each step's outputs against its
-  consumers and the worker's authority, then the smallest ready real part
-  proves the route alone on those pins. Its merge without a hand closes the
-  audit; already running builds continue.
+- The capacity card: `gc weforge-method capacity` reads queues, pipeline,
+  progress, burn, routes and limits from the city's and rigs' stores and
+  local readings. The `capacity-meter` order records provider gauges hourly
+  outside git and the store. The city's `capacity.toml` names its targets,
+  readers, classes and groups; the Mayor chooses what to lift, hold or swap
+  ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
+- The route tool: `gc weforge-method route` shows, sets and proves group or
+  role routes within the table's ranges, writes the included routes fragment
+  and reloads softly. The `models-current` check warns about newer models,
+  unknown configured models and stale model lists.
+- Standing route proofs: a formula's first use, a pin move affecting its
+  formula, prompt, check or worker role, or a table change introducing a model
+  opens a city-scope `route-audit` task and invalidates every pair. A hand
+  audits the path, then the smallest ready real part proves the pairs in use
+  alone in its rig; its merge without a hand closes the audit. The Mayor
+  restores the other standing pairs through subsequent real parts. A proof
+  belongs to a group on a model at its effort; swapping between proven pairs
+  on current pins needs no new audit. Already running builds continue
+  ([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
 - The bridge's outcome: each run declares its failed scopes in gc's order
   outcome, and the same failure on three runs in a row mails the Mayor once.
 - The hand, the pack's session for a person: the agent `weforge-method.hand` at

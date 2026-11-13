@@ -301,6 +301,8 @@ fn the_parking_paragraph_parks_and_never_closes() {
             .unwrap_or_else(|| panic!("{path} has no parking paragraph"));
         for instruction in [
             "editing the repository",
+            "Run every command in the task's worktree",
+            "`rust-toolchain.toml`",
             "weforge.worktree.base..HEAD",
             "--status blocked",
             "--assignee \"\"",

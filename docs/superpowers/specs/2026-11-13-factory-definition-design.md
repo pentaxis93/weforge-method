@@ -355,8 +355,10 @@ a path and none takes a lock entry.
 hands the supervisor's lifecycle to the definition's unit, with the user
 scope named, and turns usage metrics off: `GC_DISABLE_USAGE_METRICS=1`,
 `DO_NOT_TRACK=1` and `DOLT_DISABLE_EVENT_FLUSH=1`, which `gc`'s children,
-`bd` and Dolt, inherit, and which the definition's `bd` and Dolt are wrapped
-with too. None needs a write to the account. The README states the default,
+`bd` and Dolt, inherit, as do the supervisor's sessions through the unit's
+environment; `bd` and Dolt are not wrapped, since a wrapper would rename the
+Dolt server's process that `bd` and Gas City look for. None needs a write to
+the account. The README states the default,
 and an adopter may turn metrics on.
 
 **What is on a session's `PATH`.** One directory, the factory's `bin`,

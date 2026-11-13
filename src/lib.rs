@@ -1,4 +1,5 @@
 pub mod bridge;
+pub mod capacity;
 pub mod channel;
 pub mod clock;
 pub mod derive;

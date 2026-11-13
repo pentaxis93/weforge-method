@@ -15,6 +15,10 @@ name = "weforge-forge"
 path = "src/bin/forge.rs"
 
 [[bin]]
+name = "weforge-capacity"
+path = "src/bin/capacity.rs"
+
+[[bin]]
 name = "weforge-bridge"
 path = "src/bin/bridge.rs"
 
@@ -64,7 +68,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
 libc = "0.2"
+toml = "0.8"
 
 [dev-dependencies]
 tempfile = "3"
-toml = "0.8"

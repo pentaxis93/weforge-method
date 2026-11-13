@@ -1,16 +1,16 @@
 # Delivering WeForge Method
 
 WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's eleven Rust programs, and the weforge city, which holds the pack. A merge
+pack's twelve Rust programs, and the weforge city, which holds the pack. A merge
 to `main` is delivered when pentaxis93-nix-config's `weforge-method` input names
 it, Babbie has been rebuilt from it, and the city's pin in `packs.lock` has
 moved to a commit compatible with the installed build.
 
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-channel`,
-`weforge-watchdog`, `weforge-wake`, `weforge-derive` and
-`weforge-evidence-check`, built from this repository's flake package
-`weforge-method`. The pack's orders,
+`weforge-watchdog`, `weforge-wake`, `weforge-derive`,
+`weforge-evidence-check` and `weforge-capacity`, built from this repository's
+flake package `weforge-method`. The pack's orders,
 commands and gate call them by name on `PATH`, so a pack commit and an installed build must agree on the programs'
 contracts. Babbie also writes the environment's
 `~/.config/weforge/workspace.toml`
@@ -126,7 +126,7 @@ the order in which the operator files them.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity
 
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
 names the merged commit.

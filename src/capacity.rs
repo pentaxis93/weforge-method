@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+pub mod meter;
+pub mod readers;
 pub mod readings;
 pub mod table;
 
@@ -35,15 +37,20 @@ pub fn city(args_city: Option<&Path>, env: &Env) -> Result<PathBuf, String> {
         .ok_or_else(|| "set --city or GC_CITY".to_owned())
 }
 
-/// Refuse unusable input before mutation. Later tasks implement the entries.
+/// Refuse unusable input before mutation, then dispatch the selected entry.
 pub fn run(args: Args, env: &Env) -> i32 {
-    let result = city(args.city.as_deref(), env).and_then(|city| table::load(&city));
-    if let Err(error) = result {
-        eprintln!("capacity: {error}");
-        return 2;
-    }
+    let result = city(args.city.as_deref(), env)
+        .and_then(|city| table::load(&city).map(|table| (city, table)));
+    let (city, table) = match result {
+        Ok(table) => table,
+        Err(error) => {
+            eprintln!("capacity: {error}");
+            return 2;
+        }
+    };
     match args.command {
-        Command::Meter | Command::Card { .. } | Command::Route { .. } | Command::Models => {
+        Command::Meter => meter::meter(&table, &city, env),
+        Command::Card { .. } | Command::Route { .. } | Command::Models => {
             println!("not yet");
             2
         }

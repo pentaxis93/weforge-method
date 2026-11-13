@@ -1,0 +1,9 @@
+# city-capacity: the city's capacity.toml names where the readings go.
+# This order takes no override.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "1h"
+timeout = "2m"
+exec = 'weforge-capacity meter'

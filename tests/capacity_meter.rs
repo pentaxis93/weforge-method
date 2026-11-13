@@ -1,0 +1,520 @@
+//! city-capacity: readers record gauges without exposing them in order output.
+
+mod support;
+
+use std::collections::HashMap;
+use std::fs::{self, File, FileTimes};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::PathBuf;
+use std::process::{Command, Output};
+use std::time::{Duration, Instant, SystemTime};
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+use weforge_method::clock::Utc;
+
+const TOKEN: &str = "sk-ant-oat01-made-up-for-tests";
+const NOW: &str = "2026-11-12T22:00:00Z";
+const CURL_ARGS: [&str; 12] = [
+    "--silent",
+    "--show-error",
+    "--fail-with-body",
+    "--max-time",
+    "30",
+    "--config",
+    "-",
+    "-H",
+    "anthropic-beta: oauth-2025-04-20",
+    "-w",
+    "\\n%{http_code}",
+    "http://capacity.test/api/oauth/usage",
+];
+
+struct MeterTest {
+    h: Harness,
+    city: PathBuf,
+    home: PathBuf,
+    env: HashMap<String, String>,
+    answers: Map<String, Value>,
+}
+
+impl MeterTest {
+    fn new(claude: &str, codex: &str) -> Self {
+        let h = Harness::new();
+        h.link("curl");
+        let city = h.root.path().join("city");
+        let home = h.root.path().join("home");
+        fs::create_dir(&city).unwrap();
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(
+            home.join(".claude/.credentials.json"),
+            json!({"claudeAiOauth": {"accessToken": TOKEN}}).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            city.join("capacity.toml"),
+            format!(
+                r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+builds = 2
+mayor_provider = "claude"
+gated = "claude:Fable"
+brainstorm_cost = 2
+classes = {{}}
+groups = {{}}
+[providers.claude]
+reader = "{claude}"
+[providers.codex]
+reader = "{codex}"
+"#
+            ),
+        )
+        .unwrap();
+        let mut env = h.env();
+        env.remove("CODEX_HOME");
+        env.insert("HOME".into(), home.display().to_string());
+        env.insert("GC_CITY".into(), city.display().to_string());
+        env.insert("WEFORGE_NOW".into(), NOW.into());
+        env.insert(
+            "WEFORGE_CAPACITY_CLAUDE_URL".into(),
+            "http://capacity.test".into(),
+        );
+        env.insert("STUB_LOG".into(), h.log.display().to_string());
+        Self {
+            h,
+            city,
+            home,
+            env,
+            answers: Map::new(),
+        }
+    }
+
+    fn claude() -> Self {
+        Self::new("claude-oauth-usage", "none")
+    }
+    fn codex() -> Self {
+        Self::new("none", "codex-session-files")
+    }
+
+    fn answer(&mut self, answer: Value) {
+        self.answers
+            .insert(json!(["curl", CURL_ARGS]).to_string(), json!([answer]));
+    }
+
+    fn ok(&mut self, body: Value) {
+        self.answer(json!({"stdout": format!("{body}\n200")}));
+    }
+
+    fn run(&self) -> Output {
+        let fixture = self.h.root.path().join("answers.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
+            .arg("meter")
+            .env_clear()
+            .envs(&self.env)
+            .env("STUB_FIXTURE", fixture)
+            .output()
+            .unwrap()
+    }
+
+    fn readings(&self) -> Vec<Value> {
+        fs::read_to_string(self.city.join("state/readings.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    fn session(&self, name: &str, lines: &[Value], modified: u64) {
+        let root = self
+            .env
+            .get("CODEX_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.home.join(".codex"));
+        let dir = root.join("sessions/2026/11/12");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{name}.jsonl"));
+        fs::write(
+            &path,
+            lines
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .unwrap();
+        File::open(path)
+            .unwrap()
+            .set_times(
+                FileTimes::new()
+                    .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(modified)),
+            )
+            .unwrap();
+    }
+
+    fn no_secret(&self, output: &Output) {
+        assert!(!String::from_utf8_lossy(&output.stdout).contains(TOKEN));
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(TOKEN));
+        assert!(
+            !fs::read_to_string(self.city.join("state/readings.jsonl"))
+                .unwrap()
+                .contains(TOKEN)
+        );
+        for call in self.h.calls() {
+            assert!(!call["argv"].to_string().contains(TOKEN));
+        }
+    }
+
+    fn failure(&self, output: &Output, kind: &str) {
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "failed readings must still be written"
+        );
+        assert!(output.stderr.is_empty());
+        assert_eq!(
+            self.readings(),
+            vec![json!({"at": NOW, "provider": "claude", "failure": kind})]
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("failed: claude {kind}\n")
+        );
+        self.no_secret(output);
+    }
+}
+
+fn claude_body() -> Value {
+    json!({
+        "limits": [
+            {"kind": "weekly_all", "percent": 86, "resets_at": "2026-11-13T14:00:01.481725+00:00"},
+            {"kind": "weekly_scoped", "percent": 90, "resets_at": "2026-11-13T14:00:01.481872+00:00",
+             "scope": {"model": {"id": null, "display_name": "Fable"}}}
+        ],
+        "seven_day_breakdown": {
+            "window_started_at": "2026-11-06T14:00:01.481725+00:00",
+            "as_of": "2026-11-12T21:53:13.513655+00:00"
+        }
+    })
+}
+
+fn codex_event(percent: f64) -> Value {
+    json!({"timestamp": "2026-11-12T21:59:00.123Z", "type": "event_msg", "payload": {
+        "type": "token_count", "rate_limits": {
+            "primary": {"used_percent": percent, "resets_at": Utc::parse("2026-11-13T22:00:00Z").unwrap().0, "window_minutes": 10080},
+            "secondary": {"used_percent": 12.6, "resets_at": Utc::parse("2026-11-12T23:00:00Z").unwrap().0, "window_minutes": 300}
+        }
+    }})
+}
+
+#[test]
+fn claude_s_two_limits_are_two_meters() {
+    let mut t = MeterTest::claude();
+    t.ok(claude_body());
+    let output = t.run();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "the meter must record the response"
+    );
+    assert_eq!(output.stdout, b"recorded: claude\nrecorded: claude:Fable\n");
+    assert!(output.stderr.is_empty());
+    let readings = t.readings();
+    assert_eq!(readings.len(), 2);
+    for (reading, (meter, percent)) in readings.iter().zip([("claude", 86), ("claude:Fable", 90)]) {
+        assert_eq!(
+            reading,
+            &json!({
+                "at": NOW, "provider": "claude", "meter": meter,
+                "percent": percent, "resets_at": "2026-11-13T14:00:01Z",
+                "window_seconds": 604800, "gauge_at": "2026-11-12T21:53:13Z"
+            })
+        );
+    }
+}
+
+#[test]
+fn the_token_is_on_curl_s_stdin_alone() {
+    let mut t = MeterTest::claude();
+    t.ok(claude_body());
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    let calls = t.h.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["argv"], json!(CURL_ARGS));
+    assert_eq!(
+        calls[0]["stdin"],
+        format!("header = \"Authorization: Bearer {TOKEN}\"\n")
+    );
+    t.no_secret(&output);
+}
+
+#[test]
+fn a_401_is_unauthorized() {
+    let mut t = MeterTest::claude();
+    t.answer(json!({"stdout": "refused\n401", "code": 22}));
+    t.failure(&t.run(), "unauthorized");
+}
+
+#[test]
+fn a_403_is_unauthorized_and_other_http_statuses_are_named() {
+    for (status, kind) in [(403, "unauthorized"), (429, "http-429"), (503, "http-503")] {
+        let mut t = MeterTest::claude();
+        t.answer(json!({"stdout": format!("refused\n{status}"), "code": 22}));
+        t.failure(&t.run(), kind);
+    }
+}
+
+#[test]
+fn a_body_without_limits_is_shape() {
+    let mut t = MeterTest::claude();
+    t.ok(json!({}));
+    t.failure(&t.run(), "shape");
+}
+
+#[test]
+fn incomplete_or_wrongly_typed_limits_are_shape() {
+    let mut cases = vec![json!({"limits": []}), json!({"limits": {}})];
+    for pointer in [
+        "/limits/0/percent",
+        "/limits/1/scope/model/display_name",
+        "/limits/0/resets_at",
+        "/seven_day_breakdown/window_started_at",
+        "/seven_day_breakdown/as_of",
+    ] {
+        let mut body = claude_body();
+        *body.pointer_mut(pointer).unwrap() = Value::Null;
+        cases.push(body);
+    }
+    let mut body = claude_body();
+    body["limits"][0]["percent"] = json!("86");
+    cases.push(body);
+    for body in cases {
+        let mut t = MeterTest::claude();
+        t.ok(body);
+        t.failure(&t.run(), "shape");
+    }
+}
+
+#[test]
+fn curl_failing_is_unreachable() {
+    let mut t = MeterTest::claude();
+    t.answer(json!({"stderr": "connection failed", "code": 28}));
+    t.failure(&t.run(), "unreachable");
+}
+
+#[test]
+fn no_credentials_file_is_no_credentials() {
+    let t = MeterTest::claude();
+    fs::remove_file(t.home.join(".claude/.credentials.json")).unwrap();
+    t.failure(&t.run(), "no-credentials");
+    assert!(t.h.calls().is_empty());
+}
+
+#[test]
+fn unreadable_token_shapes_are_no_credentials() {
+    for body in [
+        "not json".to_string(),
+        json!({"claudeAiOauth": {"accessToken": ""}}).to_string(),
+        json!({"claudeAiOauth": {"accessToken": "bad\r\nheader"}}).to_string(),
+    ] {
+        let t = MeterTest::claude();
+        fs::write(t.home.join(".claude/.credentials.json"), body).unwrap();
+        t.failure(&t.run(), "no-credentials");
+        assert!(t.h.calls().is_empty());
+    }
+}
+
+#[test]
+fn the_token_is_in_no_text_on_any_path() {
+    for answer in [
+        json!({"stdout": format!("{}\n200", claude_body())}),
+        json!({"stdout": format!("{TOKEN}\n401"), "stderr": TOKEN, "code": 22}),
+        json!({"stdout": format!("{{\"error\":\"{TOKEN}\"}}\n200")}),
+        json!({"stdout": TOKEN, "stderr": TOKEN, "code": 28}),
+    ] {
+        let mut t = MeterTest::claude();
+        t.answer(answer);
+        let output = t.run();
+        assert_eq!(output.status.code(), Some(0));
+        t.no_secret(&output);
+    }
+}
+
+#[test]
+fn what_curl_echoes_reaches_no_text() {
+    for slow in [false, true] {
+        let mut t = MeterTest::claude();
+        t.env
+            .insert("WEFORGE_CAPACITY_CLAUDE_TIMEOUT_MS".into(), "40".into());
+        if slow {
+            // Emit before the delay, so the timeout discards already-written output.
+            let double_dir = t.h.root.path().join("double");
+            fs::create_dir(&double_dir).unwrap();
+            symlink(
+                env!("CARGO_BIN_EXE_weforge-test-double"),
+                double_dir.join("curl"),
+            )
+            .unwrap();
+            let wrapper = t.h.bin.join("curl");
+            fs::remove_file(&wrapper).unwrap();
+            let double = double_dir.join("curl");
+            fs::write(&wrapper, format!(
+                "#!/bin/sh\nprintf '%s\\n' '{TOKEN} 73%'\nprintf '%s\\n' '{TOKEN} 73%' >&2\nexec '{}' \"$@\"\n",
+                double.display()
+            )).unwrap();
+            fs::set_permissions(wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        t.answer(
+            json!({"stdout": format!("{TOKEN} 73%"), "stderr": format!("{TOKEN} 73%"),
+            "code": if slow { 28 } else { 22 }, "sleep_secs": if slow { 2 } else { 0 }}),
+        );
+        let started = Instant::now();
+        let output = t.run();
+        if slow {
+            assert!(
+                started.elapsed() < Duration::from_secs(2),
+                "the bound must stop curl before its answer"
+            );
+        }
+        t.failure(&output, "unreachable");
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("73"));
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("73"));
+        assert!(!json!(t.readings()).to_string().contains("73"));
+    }
+}
+
+#[test]
+fn codex_s_newest_rate_limits_are_read() {
+    let t = MeterTest::codex();
+    t.session("old", &[codex_event(18.0)], 100);
+    t.session(
+        "new",
+        &[
+            codex_event(41.2),
+            codex_event(62.6),
+            json!({"not": "a gauge"}),
+        ],
+        200,
+    );
+    t.session("newest-without-gauge", &[json!({"rate_limits": null})], 300);
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        output.stdout,
+        b"recorded: codex\nrecorded: codex:secondary\n"
+    );
+    let readings = t.readings();
+    assert_eq!(
+        readings,
+        vec![
+            json!({"at": NOW, "provider": "codex", "meter": "codex", "percent": 63,
+            "resets_at": "2026-11-13T22:00:00Z", "window_seconds": 604800, "gauge_at": "2026-11-12T21:59:00Z"}),
+            json!({"at": NOW, "provider": "codex", "meter": "codex:secondary", "percent": 13,
+            "resets_at": "2026-11-12T23:00:00Z", "window_seconds": 18000, "gauge_at": "2026-11-12T21:59:00Z"})
+        ]
+    );
+}
+
+#[test]
+fn a_passed_codex_reset_is_an_empty_window() {
+    let t = MeterTest::codex();
+    let mut event = codex_event(99.0);
+    event["payload"]["rate_limits"]["primary"]["resets_at"] = json!(Utc::parse(NOW).unwrap().0);
+    event["payload"]["rate_limits"]
+        .as_object_mut()
+        .unwrap()
+        .remove("secondary");
+    t.session("passed", &[event], 100);
+    assert_eq!(t.run().status.code(), Some(0));
+    assert_eq!(
+        t.readings(),
+        vec![
+            json!({"at": NOW, "provider": "codex", "meter": "codex", "percent": 0,
+        "window_seconds": 604800, "gauge_at": "2026-11-12T21:59:00Z"})
+        ]
+    );
+}
+
+#[test]
+fn no_codex_gauge_is_no_gauge() {
+    let t = MeterTest::codex();
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"failed: codex no-gauge\n");
+    assert_eq!(
+        t.readings(),
+        vec![json!({"at": NOW, "provider": "codex", "failure": "no-gauge"})]
+    );
+}
+
+#[test]
+fn codex_home_is_honored_and_only_the_ten_newest_files_are_searched() {
+    let mut t = MeterTest::codex();
+    t.env.insert(
+        "CODEX_HOME".into(),
+        t.h.root.path().join("codex").display().to_string(),
+    );
+    t.session("old-gauge", &[codex_event(10.0)], 1);
+    for i in 2..=11 {
+        t.session(&format!("empty-{i}"), &[json!({})], i);
+    }
+    assert_eq!(t.run().status.code(), Some(0));
+    assert_eq!(t.readings()[0]["failure"], "no-gauge");
+    t.session("current", &[codex_event(40.0)], 12);
+    assert_eq!(t.run().status.code(), Some(0));
+    assert_eq!(t.readings()[1]["meter"], "codex");
+}
+
+#[test]
+fn the_meter_prints_no_figure() {
+    let mut t = MeterTest::claude();
+    t.ok(claude_body());
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(!output.stdout.iter().any(u8::is_ascii_digit));
+    assert!(!output.stdout.contains(&b'%'));
+    t.no_secret(&output);
+}
+
+#[test]
+fn a_failed_reader_does_not_stop_the_other() {
+    let mut t = MeterTest::new("claude-oauth-usage", "codex-session-files");
+    t.answer(json!({"stdout": "refused\n401", "code": 22}));
+    t.session("current", &[codex_event(40.0)], 100);
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    let readings = t.readings();
+    assert_eq!(readings.len(), 3);
+    assert_eq!(readings[0]["failure"], "unauthorized");
+    assert_eq!(readings[1]["meter"], "codex");
+    assert!(readings.iter().all(|r| r["at"] == NOW));
+    assert_eq!(
+        output.stdout,
+        b"failed: claude unauthorized\nrecorded: codex\nrecorded: codex:secondary\n"
+    );
+}
+
+#[test]
+fn a_none_reader_records_nothing() {
+    let t = MeterTest::new("none", "none");
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stdout.is_empty());
+    assert!(t.readings().is_empty());
+    assert!(t.h.calls().is_empty());
+}
+
+#[test]
+fn a_readings_write_failure_exits_one_without_recorded_lines() {
+    let mut t = MeterTest::claude();
+    t.ok(claude_body());
+    fs::write(t.city.join("state"), "a file blocks the directory").unwrap();
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&output.stderr).contains(TOKEN));
+}

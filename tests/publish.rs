@@ -250,6 +250,7 @@ fn push_commits_the_evidence_last_by_slug() {
 fn push_writes_the_proposals_title_and_body_in_ascii() {
     let text = prompt("publish/propose.md");
     assert!(text.contains("Write both in ASCII"), "{text}");
+    assert!(text.contains("with no double quote or backslash"), "{text}");
 }
 
 #[test]

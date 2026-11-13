@@ -4,7 +4,7 @@ mod support;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{CStr, OsString};
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -705,7 +705,7 @@ fn propose_folds_a_message_to_ascii_before_the_push() {
             "-o",
             "patch.message=loop-in-city: the city's record -- done",
             "-o",
-            "patch.message=It's \"quoted\"... - 2 >= 1",
+            "patch.message=It's 'quoted'... - 2 >= 1",
             "-o",
             "patch.message=Unknown ? here."
         ],
@@ -720,6 +720,101 @@ fn propose_folds_a_message_to_ascii_before_the_push() {
     let (result, _) = go(&mut f, &args, &[], Repo::Default);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+}
+
+#[test]
+fn propose_folds_every_character_git_would_quote_in_a_push_option() {
+    // Besides a byte above ASCII, git C-quotes a push option holding a double
+    // quote, a backslash, a control character (tab included) or DEL. A body's
+    // line separators are already spaces, so the title carries the rest.
+    let mut f = Forge::new();
+    fs::write(
+        &f.body,
+        "A \"section\" at C:\\path\\to\tthere.\n\nBell\u{7} escape\u{1b} delete\u{7f} unit\u{1f} \u{201c}curly\u{201d}.\n",
+    )
+    .unwrap();
+    f.answer(
+        "git",
+        &v!["rev-parse", "--verify", format!("{BASE}^{{commit}}")],
+        &format!("{BASE}\n"),
+    );
+    let messages = [
+        "patch.message=slug: the 'title' / done ? end",
+        "patch.message=A 'section' at C:/path/to there.",
+        "patch.message=Bell? escape? delete? unit? 'curly'.",
+    ];
+    let push = [
+        vv!["push", "-o", "no-sync", "-o", format!("patch.base={BASE}")],
+        messages.iter().flat_map(|m| vv!["-o", m]).collect(),
+        vv!["rad", format!("{HEAD}:refs/patches")],
+    ]
+    .concat();
+    f.answer_full("git", &push, "", &format!("Patch {PATCH} opened\n"), 0);
+    f.answer("rad", &v!["patch", "set", PATCH], "");
+    f.announce_answer(0);
+    let mut args = f.propose_args(&[]);
+    args[6] = "slug: the \"title\"\t\\ done\u{b}\u{1c}\u{a0}end".into();
+    let (result, _) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+
+    // Real git hands each option to a remote helper; none arrives quoted,
+    // while a raw double quote, last, does.
+    let root = f.root();
+    let probe = root.join("probe");
+    fs::create_dir(&probe).unwrap();
+    let helper = probe.join("git-remote-probe");
+    fs::write(
+        &helper,
+        "#!/bin/sh\nwhile IFS= read -r line; do\n  case \"$line\" in\n    capabilities) printf 'option\\npush\\n\\n' ;;\n    'option push-option '*) printf '%s\\n' \"$line\" >> \"$PROBE_LOG\"; echo ok ;;\n    option*) echo unsupported ;;\n    list*) echo ;;\n    *) exit 0 ;;\n  esac\ndone\n",
+    )
+    .unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    let log = root.join("probe.log");
+    let path = format!("{}:{}", probe.display(), std::env::var("PATH").unwrap());
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .current_dir(&f.repo)
+            .args(args)
+            .env("HOME", &root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("XDG_CONFIG_HOME", &root)
+            .env("PATH", &path)
+            .env("PROBE_LOG", &log)
+            .output()
+            .expect("git runs")
+    };
+    assert!(git(&["init", "-q"]).status.success());
+    let commit = git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "probe",
+    ]);
+    assert!(commit.status.success(), "{commit:?}");
+    let mut replay: Vec<&str> = vec!["push"];
+    for m in &messages {
+        replay.extend(["-o", m]);
+    }
+    replay.extend(["-o", "patch.message=a\"b", "probe::x", "HEAD:refs/heads/x"]);
+    let pushed = git(&replay);
+    let received: Vec<String> = fs::read_to_string(&log)
+        .unwrap_or_else(|error| panic!("the helper logged no option ({error}): {pushed:?}"))
+        .lines()
+        .map(String::from)
+        .collect();
+    let mut expected: Vec<String> = messages
+        .iter()
+        .map(|m| format!("option push-option {m}"))
+        .collect();
+    expected.push("option push-option \"patch.message=a\\\"b\"".into());
+    assert_eq!(received, expected);
 }
 
 fn update_answers(f: &mut Forge, ancestor: i64) -> Vec<String> {

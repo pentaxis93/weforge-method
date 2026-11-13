@@ -133,8 +133,10 @@ The qualified `one-proposal` value is `assemble`:
    its part's slug label from `weforge.publish.slug`, with tests, remaining
    risk, and rollback notes where relevant. Include that slug in the title
    (for example, `<slug>: <summary>`); keep planning-store identifiers out of
-   public text. Write both in ASCII: `weforge-forge propose` folds any other
-   character, to `?` where it has no ASCII form. With no recorded proposal, run
+   public text. Write both in ASCII, with no double quote or backslash:
+   `weforge-forge propose` folds a double quote to `'`, a backslash to `/`,
+   and any other character git would quote to its ASCII form or `?`. With no
+   recorded proposal, run
    `weforge-forge propose --head <full-head> --base <base-head> --title <title>
    --body-file <body-file>` with the delivery worktree as `--repo`. With an
    existing proposal that needs updating after fresh assembly, use

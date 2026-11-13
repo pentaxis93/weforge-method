@@ -30,9 +30,10 @@ patch, check that an existing one does not already carry the same content.
 messages from safely quoted variables. Git refuses a push option that contains a
 newline, so a message goes as one `patch.message` option per paragraph, each on
 a single line: the first is the title and each further one a paragraph of the
-description. Write each in ASCII: git C-quotes an option holding any other
-byte, and git-remote-rad then refuses it as an unknown option. Open a patch
-through the magic ref:
+description. Write each in printable ASCII, with no double quote or backslash:
+git C-quotes an option holding any other byte, a tab included, and
+git-remote-rad then refuses it as an unknown option. Open a patch through the
+magic ref:
 
 ```sh
 git push -o no-sync -o "patch.base=$BASE" \

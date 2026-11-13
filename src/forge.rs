@@ -70,17 +70,21 @@ pub fn check_ref(r: &str) -> Result<()> {
     Ok(())
 }
 
-/// Fold a patch message to ASCII. git C-quotes a push option holding a byte
-/// above ASCII, and git-remote-rad then reads the quoted option's name as
-/// unknown and refuses the push. Typographic punctuation takes its ASCII
-/// form; any other character becomes `?`.
-fn ascii(message: &str) -> String {
+/// Fold a patch message to the characters git passes to a remote helper
+/// unquoted. git C-quotes a push option holding a byte above ASCII, a double
+/// quote, a backslash, a control character (tab included) or DEL, and
+/// git-remote-rad then reads the quoted option's name as unknown and refuses
+/// the push. Every quotation mark becomes `'`, a backslash `/`, other
+/// typographic punctuation its ASCII form, whitespace a space, and any other
+/// character `?`.
+fn unquoted(message: &str) -> String {
     let mut folded = String::with_capacity(message.len());
     for c in message.chars() {
         match c {
-            c if c.is_ascii() => folded.push(c),
-            '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}' | '\u{2032}' => folded.push('\''),
-            '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{201f}' | '\u{2033}' => folded.push('"'),
+            '"' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}' | '\u{2032}' | '\u{201c}'
+            | '\u{201d}' | '\u{201e}' | '\u{201f}' | '\u{2033}' => folded.push('\''),
+            '\\' => folded.push('/'),
+            ' '..='~' => folded.push(c),
             '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2212}' => folded.push('-'),
             '\u{2014}' | '\u{2015}' => folded.push_str("--"),
             '\u{2026}' => folded.push_str("..."),
@@ -422,10 +426,10 @@ impl Radicle {
             .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
         let break_between = Regex::new(r"\n\s*\n").expect("a regex");
-        let mut messages = vec![ascii(title)];
+        let mut messages = vec![unquoted(title)];
         for part in break_between.split(body.trim()) {
             if !part.trim().is_empty() {
-                messages.push(ascii(splitlines(part).join(" ").trim()));
+                messages.push(unquoted(splitlines(part).join(" ").trim()));
             }
         }
         let options: Vec<String> = messages

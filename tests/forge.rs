@@ -684,6 +684,44 @@ fn propose_opens_a_patch_and_returns_its_id() {
     );
 }
 
+#[test]
+fn propose_folds_a_message_to_ascii_before_the_push() {
+    // git C-quotes a push option holding a byte above ASCII, and
+    // git-remote-rad then reads the option's name as unknown.
+    let mut f = Forge::new();
+    fs::write(
+        &f.body,
+        "It\u{2019}s \u{201c}quoted\u{201d}\u{2026} \u{2013} 2 \u{2265} 1\n\nUnknown \u{e9}\u{a0}here.\n",
+    )
+    .unwrap();
+    f.answer(
+        "git",
+        &v!["rev-parse", "--verify", format!("{BASE}^{{commit}}")],
+        &format!("{BASE}\n"),
+    );
+    let push = [
+        vv!["push", "-o", "no-sync", "-o", format!("patch.base={BASE}")],
+        vv![
+            "-o",
+            "patch.message=loop-in-city: the city's record -- done",
+            "-o",
+            "patch.message=It's \"quoted\"... - 2 >= 1",
+            "-o",
+            "patch.message=Unknown ? here."
+        ],
+        vv!["rad", format!("{HEAD}:refs/patches")],
+    ]
+    .concat();
+    f.answer_full("git", &push, "", &format!("Patch {PATCH} opened\n"), 0);
+    f.answer("rad", &v!["patch", "set", PATCH], "");
+    f.announce_answer(0);
+    let mut args = f.propose_args(&[]);
+    args[6] = "loop-in-city: the city\u{2019}s record \u{2014} done".into();
+    let (result, _) = go(&mut f, &args, &[], Repo::Default);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(f.git_calls().last().unwrap(), &json!(push));
+}
+
 fn update_answers(f: &mut Forge, ancestor: i64) -> Vec<String> {
     let mut obj = patch_object();
     obj["revisions"][REVISION]["oid"] = json!(OLD);

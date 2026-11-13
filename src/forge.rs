@@ -70,6 +70,31 @@ pub fn check_ref(r: &str) -> Result<()> {
     Ok(())
 }
 
+/// Fold a patch message to ASCII. git C-quotes a push option holding a byte
+/// above ASCII, and git-remote-rad then reads the quoted option's name as
+/// unknown and refuses the push. Typographic punctuation takes its ASCII
+/// form; any other character becomes `?`.
+fn ascii(message: &str) -> String {
+    let mut folded = String::with_capacity(message.len());
+    for c in message.chars() {
+        match c {
+            c if c.is_ascii() => folded.push(c),
+            '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}' | '\u{2032}' => folded.push('\''),
+            '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{201f}' | '\u{2033}' => folded.push('"'),
+            '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2212}' => folded.push('-'),
+            '\u{2014}' | '\u{2015}' => folded.push_str("--"),
+            '\u{2026}' => folded.push_str("..."),
+            '\u{2192}' => folded.push_str("->"),
+            '\u{2264}' => folded.push_str("<="),
+            '\u{2265}' => folded.push_str(">="),
+            '\u{d7}' => folded.push('x'),
+            c if c.is_whitespace() => folded.push(' '),
+            _ => folded.push('?'),
+        }
+    }
+    folded
+}
+
 fn is_full_sha(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -397,10 +422,10 @@ impl Radicle {
             .map_err(|error| ForgeError::Failed(format!("{body_file}: {error}")))?;
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
         let break_between = Regex::new(r"\n\s*\n").expect("a regex");
-        let mut messages = vec![title.to_string()];
+        let mut messages = vec![ascii(title)];
         for part in break_between.split(body.trim()) {
             if !part.trim().is_empty() {
-                messages.push(splitlines(part).join(" ").trim().to_string());
+                messages.push(ascii(splitlines(part).join(" ").trim()));
             }
         }
         let options: Vec<String> = messages

@@ -247,6 +247,12 @@ fn push_commits_the_evidence_last_by_slug() {
 }
 
 #[test]
+fn push_writes_the_proposals_title_and_body_in_ascii() {
+    let text = prompt("publish/propose.md");
+    assert!(text.contains("Write both in ASCII"), "{text}");
+}
+
+#[test]
 fn push_takes_each_items_commits_from_its_worktree_record() {
     // Stacked tasks hold their blockers' commits; only each task's own are taken.
     let text = prompt("publish/propose.md");

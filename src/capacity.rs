@@ -9,6 +9,7 @@ pub mod meter;
 pub mod pipeline;
 pub mod readers;
 pub mod readings;
+pub mod routes;
 pub mod table;
 
 pub type Env = HashMap<OsString, OsString>;
@@ -21,7 +22,8 @@ pub enum Command {
         json: bool,
     },
     Route {
-        args: Vec<String>,
+        #[command(subcommand)]
+        command: routes::Command,
     },
     Models,
 }
@@ -52,7 +54,8 @@ pub fn run(args: Args, env: &Env) -> i32 {
     };
     match args.command {
         Command::Meter => meter::meter(&table, &city, env),
-        Command::Card { .. } | Command::Route { .. } | Command::Models => {
+        Command::Route { command } => routes::run(&table, &city, env, command),
+        Command::Card { .. } | Command::Models => {
             println!("not yet");
             2
         }

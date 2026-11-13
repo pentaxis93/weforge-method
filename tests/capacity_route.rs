@@ -1,0 +1,1105 @@
+//! city-capacity: route persistence and the standing proof contract.
+
+mod support;
+
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::process::Command;
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+use weforge_method::capacity::table;
+
+const TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97          # a projection above it is ahead
+behind = 90         # a projection below it is behind
+stale_hours = 2
+builds = 2          # rig builds Babbie carries at once
+mayor_provider = "claude"
+gated = "claude:Fable"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable" }
+codex = { id = "gpt-6-astra", name = "Astra" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+codex = { id = "gpt-6.1-sol", name = "Sol" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+codex = { id = "gpt-6.1-terra", name = "Terra" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku" }
+codex = { id = "gpt-6-luna", name = "Luna" }
+
+[groups.implement]
+roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
+         "superpowers.implementer", "superpowers.finisher",
+         "superpowers.review-fixer"]
+min = "middleweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "gpt-6.1-sol"
+standing = ["gpt-6.1-sol", "claude-sonnet-5-5"]
+effort = { claude = "high", codex = "high" }
+
+[groups.review]
+roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
+         "gc.design-test-risk-reviewer", "gc.quality-judge",
+         "gc.review-synthesizer", "superpowers.code-reviewer",
+         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
+         "superpowers.spec-reviewer"]
+min = "heavyweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "gpt-6.1-sol"
+standing = ["gpt-6.1-sol", "claude-opus-5-5"]
+effort = { claude = "high", codex = "medium" }
+
+[groups.janitor]
+roles = ["dog"]
+min = "lightweight"
+max = "middleweight"
+formula = "the dog's orders"
+default = "claude-sonnet-5-5"
+standing = ["claude-sonnet-5-5"]
+effort = { claude = "high", codex = "high" }
+"#;
+
+#[test]
+fn an_absent_routes_file_is_written_from_the_defaults_before_any_gc_call() {
+    let h = Harness::new();
+    let city = h.root.path().join("city");
+    fs::create_dir(&city).unwrap();
+    fs::write(city.join("capacity.toml"), TABLE).unwrap();
+    fs::write(
+        city.join("city.toml"),
+        "[providers.codex]\nresume_command = 'codex resume --model gpt-6.1-sol'\n",
+    )
+    .unwrap();
+    fs::write(
+        city.join("pack.toml"),
+        "[imports.weforge-method]\nversion = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\n[imports.gc]\nversion = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\n",
+    )
+    .unwrap();
+    let table = table::load(&city).unwrap();
+    let routes = table.dir(&city).join("routes.toml");
+    assert!(!routes.exists());
+
+    // The wrapper snapshots the fragment BEFORE forwarding every call to the
+    // answers-mode double. Writing it only after gc returns cannot pass.
+    let snapshots = h.root.path().join("at-call");
+    fs::create_dir(&snapshots).unwrap();
+    let double_dir = h.root.path().join("double");
+    fs::create_dir(&double_dir).unwrap();
+    let double = double_dir.join("gc");
+    symlink(env!("CARGO_BIN_EXE_weforge-test-double"), &double).unwrap();
+    let wrapper = h.bin.join("gc");
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+set -eu
+if [ ! -s "$ROUTES_AT_CALL" ]; then
+    echo 'routes missing before gc' >&2
+    exit 96
+fi
+cp "$ROUTES_AT_CALL" "$ROUTES_SNAPSHOTS/$$.toml"
+exec "$ROUTE_DOUBLE" "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut fixture = Map::new();
+    for label in ["route-proof", "route-audit"] {
+        let args = json!([
+            "--city",
+            city.display().to_string(),
+            "bd",
+            "list",
+            "--label",
+            label,
+            "--all",
+            "--json",
+            "-n",
+            "0"
+        ]);
+        fixture.insert(json!(["gc", args]).to_string(), json!([{"stdout":"[]"}]));
+    }
+    let answers = h.root.path().join("answers.json");
+    fs::write(&answers, Value::Object(fixture).to_string()).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
+        .args(["--city", city.to_str().unwrap(), "route", "show"])
+        .current_dir(&city)
+        .env_clear()
+        .envs(h.env())
+        .env("STUB_FIXTURE", &answers)
+        .env("STUB_LOG", &h.log)
+        .env("ROUTES_AT_CALL", &routes)
+        .env("ROUTES_SNAPSHOTS", &snapshots)
+        .env("ROUTE_DOUBLE", &double)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "route show must render the defaults then read proofs: status {:?}, stdout {}, stderr {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let calls = h.calls();
+    assert_eq!(calls.len(), 2, "proof and audit reads only");
+    for call in &calls {
+        assert_eq!(call["tool"], "gc");
+        assert_eq!(call["argv"][0], "--city");
+        assert_eq!(call["argv"][1], city.display().to_string());
+        assert_eq!(call["argv"][2], "bd");
+    }
+    let captures: Vec<_> = fs::read_dir(&snapshots).unwrap().collect();
+    assert_eq!(
+        captures.len(),
+        calls.len(),
+        "one pre-call snapshot per call"
+    );
+    let mut fragments = vec![fs::read_to_string(&routes).unwrap()];
+    fragments.extend(
+        captures
+            .into_iter()
+            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap()),
+    );
+    for fragment in fragments {
+        let parsed: toml::Value = toml::from_str(&fragment).unwrap();
+        let entries = parsed["patches"]["agent"].as_array().unwrap();
+        assert_eq!(entries.len(), 16, "all sixteen roles at every gc call");
+        for group in table.groups.values() {
+            let model = table.model(&group.default).unwrap();
+            for role in &group.roles {
+                let matches: Vec<_> = entries
+                    .iter()
+                    .filter(|entry| entry["name"].as_str() == Some(role))
+                    .collect();
+                assert_eq!(matches.len(), 1, "exactly one default entry for {role}");
+                let entry = matches[0];
+                assert_eq!(entry["rig"].as_str(), Some("*"));
+                assert_eq!(entry["provider"].as_str(), Some(model.provider.as_str()));
+                assert_eq!(
+                    entry["option_defaults"]["model"].as_str(),
+                    Some(model.id.as_str())
+                );
+                assert_eq!(
+                    entry["option_defaults"]["effort"].as_str(),
+                    Some(group.effort[&model.provider].as_str())
+                );
+            }
+        }
+    }
+}
+
+const MERGE: &str = "cccccccccccccccccccccccccccccccccccccccc";
+
+struct Routes {
+    h: Harness,
+    city: std::path::PathBuf,
+    fixture: Map<String, Value>,
+    sequence: std::cell::Cell<usize>,
+}
+
+impl Routes {
+    fn new() -> Self {
+        let h = Harness::new();
+        h.link("gc");
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        fs::write(city.join("capacity.toml"), TABLE).unwrap();
+        fs::write(
+            city.join("city.toml"),
+            "[providers.codex]\nresume_command = 'codex resume --model gpt-6.1-sol'\n",
+        )
+        .unwrap();
+        fs::write(city.join("pack.toml"), "[imports.weforge-method]\nversion = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\n[imports.gc]\nversion = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\n").unwrap();
+        Self {
+            h,
+            city,
+            fixture: Map::new(),
+            sequence: std::cell::Cell::new(0),
+        }
+    }
+
+    fn answer(&mut self, args: &[&str], answer: Value) {
+        let mut full = vec!["--city".to_owned(), self.city.display().to_string()];
+        full.extend(args.iter().map(|s| s.to_string()));
+        self.fixture
+            .insert(json!(["gc", full]).to_string(), json!([answer]));
+    }
+
+    fn reads(&mut self, proofs: Value, audits: Value) {
+        self.answer(
+            &[
+                "bd",
+                "list",
+                "--label",
+                "route-proof",
+                "--all",
+                "--json",
+                "-n",
+                "0",
+            ],
+            json!({"stdout":proofs.to_string()}),
+        );
+        self.answer(
+            &[
+                "bd",
+                "list",
+                "--label",
+                "route-audit",
+                "--all",
+                "--json",
+                "-n",
+                "0",
+            ],
+            json!({"stdout":audits.to_string()}),
+        );
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let n = self.sequence.get();
+        self.sequence.set(n + 1);
+        let fixture = self.h.root.path().join(format!("answers-{n}.json"));
+        fs::write(&fixture, Value::Object(self.fixture.clone()).to_string()).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"));
+        command
+            .args(["--city", self.city.to_str().unwrap(), "route"])
+            .args(args)
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(self.h.env())
+            .env("STUB_LOG", &self.h.log)
+            .env("STUB_FIXTURE", fixture);
+        command
+    }
+
+    fn run(&self, args: &[&str], code: i32) -> String {
+        let output = self.command(args).output().unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(code), "{args:?}: {text}");
+        text
+    }
+
+    fn state(&self, state: Value) {
+        fs::create_dir_all(self.city.join("state")).unwrap();
+        fs::write(self.city.join("state/routes.json"), state.to_string()).unwrap();
+    }
+
+    fn saved(&self) -> Value {
+        serde_json::from_str(&fs::read_to_string(self.city.join("state/routes.json")).unwrap())
+            .unwrap()
+    }
+
+    fn fragment(&self) -> String {
+        fs::read_to_string(self.city.join("state/routes.toml")).unwrap()
+    }
+
+    fn set_answers(
+        &mut self,
+        subject: &str,
+        model: &str,
+        rig: Option<&str>,
+        reload: Value,
+        capacity_exists: bool,
+    ) {
+        self.reads(json!([proof("implement", model)]), json!([]));
+        self.answer(&["reload", "--soft"], reload);
+        self.answer(
+            &[
+                "bd", "list", "--label", "capacity", "--status", "open", "--json", "-n", "0",
+            ],
+            json!({"stdout":if capacity_exists {"[{\"id\":\"capacity-record\"}]"} else {"[]"}}),
+        );
+        if !capacity_exists {
+            self.answer(
+                &[
+                    "bd",
+                    "create",
+                    "--title",
+                    "weforge: the city's capacity, and the record of its route swaps",
+                    "--type",
+                    "task",
+                    "--priority",
+                    "2",
+                    "--label",
+                    "capacity",
+                    "--json",
+                ],
+                json!({"stdout":"{\"id\":\"capacity-record\"}"}),
+            );
+        }
+        let scope = rig.map(|r| format!(" in {r}")).unwrap_or_default();
+        self.answer(
+            &[
+                "bd",
+                "comments",
+                "add",
+                "capacity-record",
+                &format!("route set {subject} {model}{scope}: city-capacity swap"),
+            ],
+            json!({}),
+        );
+    }
+}
+
+fn proof(group: &str, model: &str) -> Value {
+    json!({"id":"proof-example","issue_type":"task","status":"closed","labels":["route-proof"],"created_at":"2026-11-12T12:00:00Z", "metadata":{
+        "weforge.capacity.proof.result":"proved", "weforge.capacity.proof.pairs":format!("{group}={model}@high"),
+        "weforge.capacity.proof.rig":"workshop", "weforge.capacity.proof.merge":MERGE
+    }})
+}
+
+fn active(rig: &str, group: &str, model: &str) -> Value {
+    json!({"city":{},"roles":{},"rigs":{},"proofs":{"proof-example":{"rig":rig,"pairs":{group:model}}}})
+}
+
+#[test]
+fn the_rendering_holds_every_role() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    r.run(&["show"], 0);
+    let rendered: toml::Value = toml::from_str(&r.fragment()).unwrap();
+    assert_eq!(rendered["patches"]["agent"].as_array().unwrap().len(), 16);
+}
+
+#[test]
+fn show_lists_each_model_in_range_with_its_proof() {
+    let mut r = Routes::new();
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains("implement  gpt-6.1-sol@high (Sol)  range middleweight..heavyweight"),
+        "{text}"
+    );
+    assert!(
+        text.contains("claude-sonnet-5-5@high  proven by cccccccccccc"),
+        "{text}"
+    );
+    assert!(text.contains("gpt-6.1-terra@high  unproven"));
+    assert!(!text.contains("gpt-6-astra@"));
+}
+
+#[test]
+fn a_proof_after_the_newest_audit_proves_and_one_before_does_not() {
+    for (at, expected) in [
+        ("2026-11-12T11:00:00Z", true),
+        ("2026-11-12T12:00:00Z", false),
+        ("2026-11-12T13:00:00Z", false),
+    ] {
+        let mut r = Routes::new();
+        r.reads(json!([proof("implement","claude-sonnet-5-5")]), json!([{"created_at":"2026-11-11T00:00:00Z"},{"created_at":at,"status":"closed","labels":["route-audit"]}]));
+        let text = r.run(&["show"], 0);
+        assert_eq!(
+            text.contains("claude-sonnet-5-5@high  proven by"),
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn set_refuses_outside_the_range() {
+    let r = Routes::new();
+    let text = r.run(
+        &[
+            "set",
+            "review",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        2,
+    );
+    assert!(
+        text.contains("refused:") && text.contains("range"),
+        "{text}"
+    );
+    assert!(r.h.calls().is_empty());
+    assert!(!r.city.join("state/routes.json").exists());
+}
+
+#[test]
+fn set_refuses_an_unproven_model_naming_the_prove() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    let text = r.run(
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        2,
+    );
+    assert!(
+        text.contains("refused:")
+            && text.contains("route prove --rig")
+            && text.contains("implement=claude-sonnet-5-5"),
+        "{text}"
+    );
+    assert!(!r.city.join("state/routes.json").exists());
+}
+
+#[test]
+fn set_refuses_another_codex_model_while_the_override_stands() {
+    let r = Routes::new();
+    let text = r.run(
+        &[
+            "set",
+            "implement",
+            "gpt-6.1-terra",
+            "--reason",
+            "city-capacity swap",
+        ],
+        2,
+    );
+    assert!(
+        text.contains("refused:") && text.contains("override") && text.contains("gpt-6.1-sol"),
+        "{text}"
+    );
+    assert!(r.h.calls().is_empty());
+}
+
+#[test]
+fn set_writes_reloads_soft_and_records_on_the_capacity_bead() {
+    let mut r = Routes::new();
+    r.set_answers("implement", "claude-sonnet-5-5", None, json!({}), true);
+    let text = r.run(
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        0,
+    );
+    assert_eq!(r.saved()["city"]["implement"], "claude-sonnet-5-5");
+    assert!(
+        text.contains("reloaded: soft") && text.contains("recorded: capacity capacity-record"),
+        "{text}"
+    );
+    assert!(r.fragment().contains("claude-sonnet-5-5"));
+    let calls = r.h.calls();
+    assert_eq!(calls[2]["argv"][2], "reload");
+    assert_eq!(calls.last().unwrap()["argv"][3], "comments");
+}
+
+#[test]
+fn set_makes_the_capacity_bead_when_absent() {
+    let mut r = Routes::new();
+    r.set_answers("implement", "claude-sonnet-5-5", None, json!({}), false);
+    r.run(
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        0,
+    );
+    assert!(r.h.calls().iter().any(|c| c["argv"][3] == "create"));
+}
+
+#[test]
+fn a_rig_entry_follows_the_city_s() {
+    let mut r = Routes::new();
+    r.set_answers(
+        "gc.publisher",
+        "claude-sonnet-5-5",
+        Some("workshop"),
+        json!({}),
+        true,
+    );
+    r.run(
+        &[
+            "set",
+            "gc.publisher",
+            "claude-sonnet-5-5",
+            "--rig",
+            "workshop",
+            "--reason",
+            "city-capacity swap",
+        ],
+        0,
+    );
+    assert_eq!(
+        r.saved()["rigs"]["workshop"]["roles"]["gc.publisher"],
+        "claude-sonnet-5-5"
+    );
+    let fragment = r.fragment();
+    let parsed: toml::Value = toml::from_str(&fragment).unwrap();
+    let entries = parsed["patches"]["agent"].as_array().unwrap();
+    assert_eq!(entries.len(), 17);
+    assert_eq!(entries.last().unwrap()["rig"].as_str(), Some("workshop"));
+    assert_eq!(
+        entries.last().unwrap()["name"].as_str(),
+        Some("gc.publisher")
+    );
+}
+
+fn proof_create(r: &mut Routes, rig: &str, group: &str, model: &str) {
+    let formula = if group == "janitor" {
+        "the dog's orders"
+    } else {
+        "superpowers-build-from-convoy"
+    };
+    let pairs = format!("{group}={model}@high");
+    let pins = "weforge-method:aaaaaaaaaaaa gascity-packs:bbbbbbbbbbbb";
+    let metadata=json!({"weforge.capacity.proof.rig":rig,"weforge.capacity.proof.pairs":pairs,"weforge.capacity.proof.formula":formula,"weforge.capacity.proof.pins":pins}).to_string();
+    let description = format!(
+        "Route proof in {rig}. Formula: {formula}. Pairs: {pairs}. Pins: {pins}. Nothing else is slung in {rig} while this proof is open."
+    );
+    r.answer(
+        &[
+            "bd",
+            "create",
+            "--title",
+            &format!("weforge: route proof of {pairs} in {rig}"),
+            "--type",
+            "task",
+            "--priority",
+            "1",
+            "--label",
+            "route-proof",
+            "--description",
+            &description,
+            "--metadata",
+            &metadata,
+            "--json",
+        ],
+        json!({"stdout":"{\"id\":\"proof-example\"}"}),
+    );
+    r.answer(&["reload", "--soft"], json!({}));
+}
+
+#[test]
+fn prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    proof_create(&mut r, "workshop", "implement", "claude-sonnet-5-5");
+    let text = r.run(
+        &["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"],
+        0,
+    );
+    assert_eq!(
+        r.saved()["proofs"]["proof-example"]["pairs"]["implement"],
+        "claude-sonnet-5-5"
+    );
+    assert!(
+        text.contains("opened: route-proof proof-example")
+            && text.contains(
+                "sling: superpowers-build-from-convoy in workshop, alone, until the proof ends"
+            ),
+        "{text}"
+    );
+    let parsed: toml::Value = toml::from_str(&r.fragment()).unwrap();
+    let entries = parsed["patches"]["agent"].as_array().unwrap();
+    assert_eq!(entries.len(), 22);
+    assert!(
+        entries[16..]
+            .iter()
+            .all(|e| e["rig"].as_str() == Some("workshop"))
+    );
+}
+
+#[test]
+fn prove_refuses_while_the_rig_has_a_proof_open() {
+    let mut r = Routes::new();
+    let mut p = proof("implement", "claude-sonnet-5-5");
+    p["status"] = "open".into();
+    r.reads(json!([p]), json!([]));
+    let text = r.run(&["prove", "--rig", "workshop", "review=claude-opus-5-5"], 2);
+    assert!(
+        text.contains("refused:") && text.contains("proof open"),
+        "{text}"
+    );
+    assert!(!r.city.join("state/routes.json").exists());
+}
+
+#[test]
+fn proved_closes_removes_and_reloads() {
+    let mut r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.answer(
+        &[
+            "bd",
+            "update",
+            "proof-example",
+            "--set-metadata",
+            "weforge.capacity.proof.result=proved",
+            "--set-metadata",
+            &format!("weforge.capacity.proof.merge={MERGE}"),
+        ],
+        json!({}),
+    );
+    r.answer(
+        &[
+            "bd",
+            "close",
+            "proof-example",
+            "--reason",
+            &format!("Proved by the merge {MERGE}"),
+        ],
+        json!({}),
+    );
+    r.answer(&["reload", "--soft"], json!({}));
+    let text = r.run(&["proved", "proof-example", "--merge", MERGE], 0);
+    assert!(r.saved()["proofs"].as_object().unwrap().is_empty());
+    assert!(!r.fragment().contains("# proof"));
+    assert!(
+        text.contains("closed: route-proof proof-example proved")
+            && text.contains("removed: proof entries in workshop"),
+        "{text}"
+    );
+    assert_eq!(r.h.calls()[2]["argv"][3], "update");
+    assert_eq!(r.h.calls()[3]["argv"][3], "close");
+}
+
+#[test]
+fn failed_closes_with_its_reason() {
+    let mut r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.answer(
+        &[
+            "bd",
+            "update",
+            "proof-example",
+            "--set-metadata",
+            "weforge.capacity.proof.result=failed",
+        ],
+        json!({}),
+    );
+    r.answer(
+        &[
+            "bd",
+            "close",
+            "proof-example",
+            "--reason",
+            "Failed: city-capacity needs a prompt fix",
+        ],
+        json!({}),
+    );
+    r.answer(&["reload", "--soft"], json!({}));
+    r.run(
+        &[
+            "failed",
+            "proof-example",
+            "--reason",
+            "city-capacity needs a prompt fix",
+        ],
+        0,
+    );
+    assert!(r.saved()["proofs"].as_object().unwrap().is_empty());
+}
+
+#[test]
+fn a_closed_proof_s_entries_are_warned_of() {
+    let mut r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains("warning: proof proof-example is closed and its entries remain in workshop"),
+        "{text}"
+    );
+    assert!(r.saved()["proofs"].get("proof-example").is_some());
+}
+
+#[test]
+fn a_failed_reload_leaves_the_file_written_and_exits_1() {
+    let mut r = Routes::new();
+    r.set_answers(
+        "implement",
+        "claude-sonnet-5-5",
+        None,
+        json!({"code":1,"stderr":"reload failed"}),
+        true,
+    );
+    let text = r.run(
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        1,
+    );
+    assert!(r.fragment().contains("claude-sonnet-5-5"));
+    assert_eq!(r.saved()["city"]["implement"], "claude-sonnet-5-5");
+    assert!(
+        text.contains("recorded: capacity capacity-record"),
+        "record after reload failure: {text}"
+    );
+}
+
+#[test]
+fn an_empty_or_short_routes_file_is_rewritten_whole() {
+    for content in ["", "[[patches.agent]]\nname = 'gc.publisher'\n"] {
+        let mut r = Routes::new();
+        r.reads(json!([]), json!([]));
+        fs::create_dir_all(r.city.join("state")).unwrap();
+        fs::write(r.city.join("state/routes.toml"), content).unwrap();
+        r.run(&["show"], 0);
+        let parsed: toml::Value = toml::from_str(&r.fragment()).unwrap();
+        assert_eq!(parsed["patches"]["agent"].as_array().unwrap().len(), 16);
+    }
+}
+
+#[test]
+fn two_sets_at_once_are_serialized() {
+    let mut r = Routes::new();
+    // A separate fixture per process avoids making the double's JSON file a
+    // competing lock; the production routes state is the shared resource.
+    r.set_answers(
+        "implement",
+        "claude-sonnet-5-5",
+        None,
+        json!({"sleep_secs":1}),
+        true,
+    );
+    let mut a = r.command(&[
+        "set",
+        "implement",
+        "claude-sonnet-5-5",
+        "--reason",
+        "city-capacity swap",
+    ]);
+    r.set_answers(
+        "gc.publisher",
+        "claude-sonnet-5-5",
+        Some("workshop"),
+        json!({}),
+        true,
+    );
+    let mut b = r.command(&[
+        "set",
+        "gc.publisher",
+        "claude-sonnet-5-5",
+        "--rig",
+        "workshop",
+        "--reason",
+        "city-capacity swap",
+    ]);
+    a.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    b.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let a = a.spawn().unwrap();
+    let b = b.spawn().unwrap();
+    for output in [a.wait_with_output().unwrap(), b.wait_with_output().unwrap()] {
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let state = r.saved();
+    assert_eq!(state["city"]["implement"], "claude-sonnet-5-5");
+    assert_eq!(
+        state["rigs"]["workshop"]["roles"]["gc.publisher"],
+        "claude-sonnet-5-5"
+    );
+    let rendered: toml::Value = toml::from_str(&r.fragment()).unwrap();
+    assert_eq!(rendered["patches"]["agent"].as_array().unwrap().len(), 17);
+    let calls = r.h.calls();
+    let reloads: Vec<_> = calls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c["argv"][2] == "reload")
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(reloads.len(), 2);
+    assert!(
+        reloads[1] >= reloads[0] + 5,
+        "the second transaction must wait through first reload"
+    );
+}
+
+#[test]
+fn the_janitor_s_proof_ends_on_a_run() {
+    let mut r = Routes::new();
+    r.state(active("city", "janitor", "claude-sonnet-5-5"));
+    r.reads(json!([]), json!([]));
+    r.answer(
+        &[
+            "bd",
+            "update",
+            "proof-example",
+            "--set-metadata",
+            "weforge.capacity.proof.result=proved",
+            "--set-metadata",
+            "weforge.capacity.proof.run=city-capacity completed order",
+        ],
+        json!({}),
+    );
+    r.answer(
+        &[
+            "bd",
+            "close",
+            "proof-example",
+            "--reason",
+            "Proved by the run city-capacity completed order",
+        ],
+        json!({}),
+    );
+    r.answer(&["reload", "--soft"], json!({}));
+    r.run(
+        &[
+            "proved",
+            "proof-example",
+            "--run",
+            "city-capacity completed order",
+        ],
+        0,
+    );
+    assert!(r.saved()["proofs"].as_object().unwrap().is_empty());
+}
+
+#[test]
+fn proven_contains_only_proven_pairs_and_a_city_run_has_no_merge() {
+    use weforge_method::capacity::routes::proven;
+    let r = Routes::new();
+    let table = table::load(&r.city).unwrap();
+    let mut janitor = proof("janitor", "claude-sonnet-5-5");
+    janitor["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("weforge.capacity.proof.merge");
+    janitor["metadata"]["weforge.capacity.proof.rig"] = "city".into();
+    janitor["metadata"]["weforge.capacity.proof.run"] = "city-capacity completed order".into();
+    let map = proven(
+        &table,
+        &[proof("implement", "claude-sonnet-5-5"), janitor],
+        &[],
+    );
+    assert_eq!(map.len(), 2, "unproven pairs must not appear as proofs");
+    assert_eq!(
+        map.get(&("implement".into(), "claude-sonnet-5-5".into())),
+        Some(&Some(MERGE.into()))
+    );
+    assert_eq!(
+        map.get(&("janitor".into(), "claude-sonnet-5-5".into())),
+        Some(&None)
+    );
+}
+
+#[test]
+fn a_proof_requires_its_current_effort_closed_status_and_evidence() {
+    use weforge_method::capacity::routes::proven;
+    let r = Routes::new();
+    let table = table::load(&r.city).unwrap();
+    for (key, value) in [
+        ("status", json!("open")),
+        ("result", json!("failed")),
+        ("pairs", json!("implement=claude-sonnet-5-5@medium")),
+        ("merge", json!("incomplete")),
+        ("labels", json!([])),
+    ] {
+        let mut p = proof("implement", "claude-sonnet-5-5");
+        if key == "status" || key == "labels" {
+            p[key] = value;
+        } else {
+            p["metadata"][format!("weforge.capacity.proof.{key}")] = value;
+        }
+        assert!(proven(&table, &[p], &[]).is_empty(), "{key}");
+    }
+}
+
+#[test]
+fn proof_entries_name_the_task_and_city_janitor_has_no_rig() {
+    let mut r = Routes::new();
+    r.state(active("city", "janitor", "claude-sonnet-5-5"));
+    r.reads(json!([]), json!([]));
+    r.run(&["show"], 0);
+    let fragment = r.fragment();
+    assert!(fragment.contains("# proof \"proof-example\""), "{fragment}");
+    let parsed: toml::Value = toml::from_str(&fragment).unwrap();
+    let entries = parsed["patches"]["agent"].as_array().unwrap();
+    let last = entries.last().unwrap();
+    assert_eq!(last["name"].as_str(), Some("dog"));
+    assert!(last.get("rig").is_none());
+}
+
+#[test]
+fn run_is_refused_for_an_implementation_proof_before_any_command() {
+    let r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    let text = r.run(
+        &["proved", "proof-example", "--run", "city-capacity order"],
+        2,
+    );
+    assert!(
+        text.contains("refused:") && text.contains("janitor"),
+        "{text}"
+    );
+    assert!(r.h.calls().is_empty());
+    assert!(r.saved()["proofs"].get("proof-example").is_some());
+}
+
+#[test]
+fn a_failed_metadata_write_keeps_the_proof_open_and_its_entries() {
+    let mut r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    r.reads(json!([]), json!([]));
+    r.answer(
+        &[
+            "bd",
+            "update",
+            "proof-example",
+            "--set-metadata",
+            "weforge.capacity.proof.result=failed",
+        ],
+        json!({"code":1}),
+    );
+    r.run(
+        &["failed", "proof-example", "--reason", "city-capacity fix"],
+        1,
+    );
+    assert!(r.saved()["proofs"].get("proof-example").is_some());
+    assert!(!r.h.calls().iter().any(|c| c["argv"][3] == "close"));
+}
+
+#[test]
+fn reload_drift_names_the_sessions_that_may_drain() {
+    let mut r = Routes::new();
+    r.set_answers("implement","claude-sonnet-5-5",None,json!({"stderr":"soft reload: failed to accept config drift on 2 session(s) (workshop/worker-a, workshop/worker-b); affected sessions may still drain\n"}),true);
+    let text = r.run(
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        0,
+    );
+    assert!(text.contains("warning: the reload could not keep workshop/worker-a, workshop/worker-b; they may drain"),"{text}");
+}
+
+#[test]
+fn codex_proof_names_the_override_and_the_current_pins() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    proof_create(&mut r, "workshop", "implement", "gpt-6.1-sol");
+    let mut found = false;
+    let mut fixture = Map::new();
+    for (key, value) in &r.fixture {
+        let mut key: Value = serde_json::from_str(key).unwrap();
+        if let Some(args) = key[1].as_array_mut()
+            && args.get(3) == Some(&json!("create"))
+        {
+            let at = args.iter().position(|v| v == "--description").unwrap() + 1;
+            let description = args[at].as_str().unwrap().to_owned()
+                + " While Codex's command override stands, a resumed session runs Sol at high.";
+            args[at] = description.into();
+            found = true;
+        }
+        fixture.insert(key.to_string(), value.clone());
+    }
+    assert!(found);
+    r.fixture = fixture;
+    r.run(&["prove", "--rig", "workshop", "implement=gpt-6.1-sol"], 0);
+}
+
+#[test]
+fn janitor_proof_opens_city_entries_without_a_rig() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    proof_create(&mut r, "city", "janitor", "claude-sonnet-5-5");
+    r.run(&["prove", "--rig", "city", "janitor=claude-sonnet-5-5"], 0);
+    let parsed: toml::Value = toml::from_str(&r.fragment()).unwrap();
+    let entries = parsed["patches"]["agent"].as_array().unwrap();
+    assert_eq!(entries.len(), 17);
+    assert!(entries.last().unwrap().get("rig").is_none());
+}
+
+#[test]
+fn a_failed_proof_is_not_printed_as_proven() {
+    let mut r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.answer(
+        &[
+            "bd",
+            "update",
+            "proof-example",
+            "--set-metadata",
+            "weforge.capacity.proof.result=failed",
+        ],
+        json!({}),
+    );
+    r.answer(
+        &[
+            "bd",
+            "close",
+            "proof-example",
+            "--reason",
+            "Failed: city-capacity fix",
+        ],
+        json!({}),
+    );
+    r.answer(&["reload", "--soft"], json!({}));
+    let text = r.run(
+        &["failed", "proof-example", "--reason", "city-capacity fix"],
+        0,
+    );
+    assert!(
+        !text.contains("claude-sonnet-5-5@high  proven by"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_unrelated_provider_override_is_not_named_on_a_codex_proof() {
+    let mut r = Routes::new();
+    fs::write(
+        r.city.join("city.toml"),
+        "[providers.claude]\nresume_command = 'claude --model claude-sonnet-5-5'\n",
+    )
+    .unwrap();
+    r.reads(json!([]), json!([]));
+    proof_create(&mut r, "workshop", "implement", "gpt-6.1-sol");
+    r.run(&["prove", "--rig", "workshop", "implement=gpt-6.1-sol"], 0);
+}
+
+#[test]
+fn missing_effort_in_the_table_is_refused_instead_of_panicking() {
+    let r = Routes::new();
+    fs::write(
+        r.city.join("capacity.toml"),
+        TABLE.replace(
+            "effort = { claude = \"high\", codex = \"high\" }",
+            "effort = { claude = \"high\" }",
+        ),
+    )
+    .unwrap();
+    let text = r.run(&["show"], 2);
+    assert!(
+        text.contains("refused:") && text.contains("effort"),
+        "{text}"
+    );
+    assert!(r.h.calls().is_empty());
+}

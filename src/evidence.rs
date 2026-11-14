@@ -101,7 +101,11 @@ fn outside_checkouts(file: &Path) -> Result<(), String> {
             file.display()
         ));
     }
-    match file
+    // Resolve links first, so that a scratch directory linked into a
+    // checkout is judged where its files actually land.
+    let resolved =
+        fs::canonicalize(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    match resolved
         .ancestors()
         .skip(1)
         .find(|dir| dir.join(".git").exists())

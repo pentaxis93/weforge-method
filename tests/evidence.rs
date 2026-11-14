@@ -339,3 +339,21 @@ fn a_relative_evidence_path_is_refused() {
     status(&output, 2);
     assert!(String::from_utf8_lossy(&output.stderr).contains("absolute"));
 }
+
+#[test]
+fn a_scratch_path_linked_into_a_checkout_is_refused() {
+    let mut case = Case::new("unused");
+    let scratch = case.h.root.path().join("scratch/loop-in-city");
+    fs::create_dir_all(scratch.parent().unwrap()).unwrap();
+    let inside = case
+        .h
+        .root
+        .path()
+        .join("rig/docs/superpowers/builds/loop-in-city-5");
+    fs::create_dir_all(&inside).unwrap();
+    symlink(&inside, &scratch).unwrap();
+    derive_made(&mut case, scratch.join("evidence.md"));
+    let output = case.run(&["--bead", "wm-step"]);
+    status(&output, 2);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("lies in a checkout"));
+}

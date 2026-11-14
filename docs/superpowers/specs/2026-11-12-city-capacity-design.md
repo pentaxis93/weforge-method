@@ -276,6 +276,9 @@ status:
 | deploy | open | deploy, "waits" |
 | deploy | in progress | deploy |
 
+A line with every phase bead closed holds no stage and is not listed: its
+epic stays open only for its follow-up checks, which are the Mayor's.
+
 A phase bead goes to in progress when its work starts, set by whoever
 starts it: the brainstorm's and the plan's by their hand, on its charge;
 the build's by the Mayor at the first part's sling or its first hand's
@@ -319,7 +322,7 @@ route) and whenever the operator asks. It is not on every reply.
 
 ```
 Capacity · Thu 12 Nov, 16:50Z
-Room      city: none · brainstorm: yes, by holding the city's Claude work
+Room      lift next: none, both builds running · brainstorm: yes, by holding the city's Claude work
 Queues    for you: 0 briefed · for the city: 1 queued
 Pipeline
   briefed     0

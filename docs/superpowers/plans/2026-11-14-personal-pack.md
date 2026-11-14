@@ -25,7 +25,7 @@ pack and tool.
 
 **Architecture:** part 1 adds to the WeForge pack, after
 `factory-definition`'s part 2 has given the pack the Mayor's agent, the
-template and the template's checks: the section of the Mayor's fragment,
+template and the template's checks, and its part 3 the factory's documents: the section of the Mayor's fragment,
 rendered only when a pack defines `strategy-tool`; the program
 `weforge-own-pack`, which runs `gc weforge-method strategy` (`start`, `owed`,
 `served`) on one standing bead in the city's scope and the doctor check
@@ -92,8 +92,8 @@ Within the spec and its "Left to the builder", settled here so that every
 brief can carry them.
 
 - **The slots.** The charter's line is `factory-definition`'s, as its plan
-  is amended (the change's other hand, before that part 2 is slung): the
-  pack's Mayor prompt opens with `{{- with templateFirst . "mayor-charter"
+  is amended on `main` (`0ffb7dd`, its Task 2.3): the pack's Mayor prompt
+  opens with `{{- with templateFirst . "mayor-charter"
   }}{{ . }}{{ "\n\n" }}{{- end -}}`, then a comment `{{- /* ... */ -}}`, then
   upstream's first line. This plan tests it rendered. The fragment's section
   opens `{{- $tool := templateFirst . "strategy-tool" }}` and `{{- if $tool
@@ -113,41 +113,50 @@ brief can carry them.
   ```sh
   gc weforge-method strategy start [--since <time>] [--again --reason <text>]
   gc weforge-method strategy owed [--change <slug>] [--json]
-  gc weforge-method strategy served --through <time> [<key>...]
+  gc weforge-method strategy served [--through <time>] [<key>...] [--pass <key>...]
   ```
 
-  Times are UTC in RFC 3339 to the second. Exit `0` done; `1` a store could
-  not be read, after which nothing is written; `2` invalid arguments or a
-  refusal.
+  Times are UTC in RFC 3339 to the second. Exit `0` done; `1` the city's
+  scope could not be read, after which nothing is written; `2` invalid
+  arguments or a refusal, `served` with no standing bead among them.
 - **The standing bead** is the one open bead in the city's scope labelled
   `strategy`, a task at P2 titled `weforge: the record of what the operator's
   strategy tool has been served`. Its state is metadata, each value one
   string: `weforge.strategy.begun` and `weforge.strategy.before` (times);
   `weforge.strategy.done` (a JSON array of `{"key", "at", "as"}`, `as` one of
   `served` and `passed`, holding only entries whose record's time is at or
-  after `before`); `weforge.strategy.pipeline` (a JSON object of each line's
-  slug to its stage, absent until the first serving of `position`); and
-  `weforge.strategy.changes` (a JSON object of each open change epic's slug
-  to its `status`, `priority` and the sorted slugs of the change epics it
-  depends on, as last served or passed over). A beginning again is a comment
+  after `before`, and never a `position` key); `weforge.strategy.pipeline` (a
+  JSON object of each line's slug to its stage, absent until the first
+  serving of `position`); and `weforge.strategy.changes` (a JSON object of
+  each change epic's slug to its `status`, `priority`, the sorted slugs of
+  the change epics it `blocks`-depends on, and `at`, the time the entry was
+  written, as last served or passed over). A beginning again is a comment
   on the bead, `begun again at <time>: <reason>`. Nothing of any tool's
-  content is on it.
+  content is on it. A write whose metadata would pass 100 KB is refused
+  with a line naming the count of entries in `done`, which serving the
+  oldest owed key brings down, since one `--set-metadata` value is one
+  argument.
 - **A key** is `<target>:<hook>:<record>`: the target is the change's slug,
   or `city` for `position`; the record is a bead's ID, a comment's ID, a
   mail's ID, or for a change of an epic's fields or of the pipeline, the
   first 12 hex of the SHA-256 of its new value (by `sha256sum` through the
   process seam, as `src/wake.rs` takes one, since the crate has no hash
   dependency).
-- **The reads.** All from the stores; the program reads no event log.
-  `bd list --all --json -n 0` in the city's scope; `bd list --all
-  --include-ephemeral --type message --json -n 0` there for mail; `bd
-  comments <epic> --json` for each change epic whose `comment_count` is not
-  zero and whose `updated_at` is at or after `before`, or every one for
-  `--change`; and for `position`, the crate's own
-  `capacity::pipeline::read` and `pipeline`, the functions the card prints
-  from, so that the two agree and no `capacity.toml` is needed. A change
-  epic is a bead of type `epic` with no parent that carries a label no other
-  epic carries; its phase beads are its children labelled `phase:<name>`.
+- **The reads.** All from the stores; the program reads no event log. One
+  `capacity::pipeline::read`, the reader the card uses, gives the city's
+  and every rig's listing in one snapshot, from which the hooks and
+  `position` are both taken; `bd list --all --include-ephemeral --type
+  message --json -n 0` in the city's scope for mail; and `bd comments <epic>
+  --json` for each change epic whose `comment_count` is not zero and which
+  is open or was closed at or after `before`, or every one for `--change`,
+  since `bd` does not move an epic's `updated_at` when a comment or a
+  dependency is added. `position` is `capacity::pipeline::pipeline` over that
+  snapshot with a resolver that returns `Ok(None)`, since a line's stage does
+  not depend on it, so that it agrees with the card and needs no
+  `capacity.toml`. A change epic is the card's: a bead of type `epic` with no
+  parent, exactly one label without `:`, and at least one child labelled
+  `phase:<name>`, whatever its status, so that an arc's epic and a part's
+  epic are never one; `capacity::pipeline` exposes the rule and uses it.
 - **The strategy hooks' records.** For each change epic:
   - `change-opened`: the epic, at its `created_at`.
   - `spec-approved`: its `phase:brainstorm` bead's close, at its
@@ -160,18 +169,24 @@ brief can carry them.
     labels or the city; and a mail whose `assignee` is `mayor` and whose
     `metadata.from` is a hand's alias (`weforge-method.<name>` or
     `<rig>/weforge-method.<name>`, other than the Mayor's), at its
-    `created_at`, its target the change of the bead in the city's scope whose
-    `weforge.charge.hand` is that alias (the slug it carries, or its change
-    epic's when it is beneath one), else the `<name>` when a change epic
-    carries it, else the city.
+    `created_at`. Its target is the change of the bead, in any scope the
+    snapshot holds, whose `weforge.charge.hand` is that alias: the label it
+    carries that equals a change epic's slug. Failing a charge, it is the
+    longest change slug `s` for which `<name>` is `s` or begins `s-`, else
+    the city. A mail from a hand charged on the standing bead is not
+    listed: that hand served the tool, and the Mayor records its serving.
   - `course-changed`, each a candidate: a proposal's bead opened, at its
-    `created_at`; the epic closed while a phase bead beneath it is open; and
-    each change of the epic's `status` to `deferred`, of its `priority` or of
-    the change epics it depends on, against `weforge.strategy.changes`, at
-    the epic's `updated_at`.
-  - `position`, the city's: owed when the pipeline's stages differ, in any
-    line, from `weforge.strategy.pipeline`, and once when none is recorded,
-    at the time of the read.
+    `created_at`; the epic closed while a phase bead beneath it is open, at
+    its `closed_at`; its `status` become `deferred` or its `priority`
+    changed against its entry in `weforge.strategy.changes`, at the epic's
+    `updated_at`, which `bd update` moves; a `blocks` dependency on another
+    change epic added, at the dependency's own `created_at`; and one
+    removed, which leaves no time in the store, so that it is untimed. An
+    epic with no entry yet gives no candidate.
+  - `position`, the city's: owed when the pipeline differs from
+    `weforge.strategy.pipeline` in any line's stage or in a line added or
+    removed, and once when none is recorded, at the time of the read. It is
+    decided by that comparison alone and never kept in `done`.
 
   Nothing else is listed: no task or part, no rig's bead, no workflow or
   order bead, no other phase bead's close, no metadata change such as a park
@@ -183,50 +198,72 @@ brief can carry them.
   first line `record: begun <time>, done before <time>` and before a last
   line `through: <time of the read>`. `<what>` is a few words read from the
   record (`epic made`, `brainstorm closed`, `comment by <author>`, `mail from
-  <alias>`, `pipeline: <n> lines moved`), never its text. With no standing
-  bead it prints `record: not begun; the Mayor begins it with gc
-  weforge-method strategy start`, lists nothing and writes nothing. With
-  two open beads labelled `strategy` it refuses, naming the count.
+  <alias>`, `pipeline: <n> lines moved`), never its text. An untimed
+  candidate is listed last, its time `-`. With no open standing bead it
+  lists nothing and writes nothing, and prints `record: not begun; the
+  Mayor begins it with gc weforge-method strategy start`, or, when a closed
+  bead labelled `strategy` exists, `record: closed at <time>; begin it again
+  with gc weforge-method strategy start --again --reason <why>`. With two
+  open beads labelled `strategy` it refuses, naming the count.
   `--change <slug>` lists every strategy hook of that change's whole record,
   whatever `done` and `before` hold and whether or not a bead exists,
   `course-changed` from the epic's present `status`, `priority` and
   dependencies as one record. `--json` prints one object with `begun`,
   `before`, `through` and `owed`, each entry `key`, `target`, `hook`,
   `record`, `at`, `what` and `candidate`.
-- **`served`.** Reads the stores again; refuses a key that the listing at
-  that moment does not hold, writing nothing; records each named key as
-  `served`, and every candidate whose time is at or before `--through` and
-  that it was not given as `passed`; leaves every other owed key as it was.
-  When `position` is among the named keys, `weforge.strategy.pipeline`
-  becomes the pipeline read; for each epic whose `course-changed` change is
-  served or passed, its entry in `weforge.strategy.changes` becomes its
-  present fields. It then moves `before` to the time of the oldest record
-  still listed, or to `--through` when none is, never backwards, drops from
-  `done` what lies before it, and writes the state in one `bd update` with
-  each `--set-metadata`. It prints `served: <key>` and `passed: <n>`.
+- **`served`.** Reads the stores again. Each key given, served or with
+  `--pass`, that neither the listing at that moment nor the `--change`
+  listing of its target holds is stale: it prints `stale: <key>` and is
+  left, and the rest of the call goes on. A key whose record lies before
+  `before` is already done and is printed `done: <key>`, so that keys from
+  `owed --change` may be given. Each other key given is recorded `served`,
+  or `passed` with `--pass`. With `--through`, every timed candidate whose
+  time is strictly before it and that was not given is recorded `passed`,
+  so that one call passes over the rest of a listing; without it nothing is
+  passed but what `--pass` names, the form for recording a serving alone. An
+  untimed candidate is passed only by naming it. Every owed key that is not
+  a candidate stays as it was unless named. A `position` key is recorded only
+  when its digest is the present pipeline's, which then becomes
+  `weforge.strategy.pipeline`; otherwise it is stale. For each epic whose
+  `course-changed` key is recorded, and each change epic with no entry, its
+  entry in `weforge.strategy.changes` becomes its present fields. Then
+  `before` moves to the time of the oldest timed record still listed, or to
+  `--through` when none is and it was given, never backwards; `done` drops
+  what lies before it; and the state is written in one `bd update` with
+  each `--set-metadata`. It prints `served: <key>`, `passed: <n>` and any
+  `stale:` lines.
 - **`start`.** Makes the standing bead with `begun` and `before` set to the
   time it is run or `--since`, `weforge.strategy.changes` from the epics as
   they are, and no pipeline, so that `position` is owed once. With an open
-  bead it refuses, naming its `begun`; with `--again --reason <text>` it sets
-  `begun` and `before` again, empties `done`, removes the pipeline, takes
-  `changes` anew and comments the reason. A reason that names a store ID or
-  a URL is refused, since the bead is public.
+  bead it refuses, naming its `begun`; with a closed bead labelled
+  `strategy` and no open one it refuses without `--again`, naming the close,
+  so that a bead lost by accident is never quietly begun again from the
+  present. With `--again --reason <text>` it sets `begun` and `before` again
+  on the open bead, or reopens the closed one, empties `done`, removes the
+  pipeline, takes `changes` anew and comments the reason. A reason that
+  names a store ID or a URL is refused, since the bead is public.
 - **The doctor check** is `doctor/mayor-prompt/` (`weforge-method:mayor-prompt`,
   described `The Mayor's prompt renders whole from every pack the city
   imports`); `run.sh` is `exec weforge-own-pack check --city
   "${GC_CITY_PATH:?GC_CITY_PATH is not set}"`. The check runs `gc --city
   <city> prime --strict mayor`, its output discarded, and reads its
-  standard error: each line beginning `gc: shared template "` is a template
-  that does not parse, named by the import's binding and the file's base
-  name, found among the imported packs' `template-fragments/` and
-  `prompts/shared/`; a line beginning `gc: prompt template ` is a render
-  that failed, named by each template name quoted after `executing` in it.
-  Either is exit 2. It then reads the city's `pack.toml` imports and theirs,
-  path sources only, each relative to its importing pack's directory, and
-  takes each `{{ define "<name>" }}` (with or without `-`) in those
-  directories: a pack whose directory is under the real path of
-  `<city>/factory` is the factory's, every other pack and the city's own
-  root are the owner's. A name both define, other than `mayor-charter`,
+  standard error. When `gc prime` itself exits non-zero, the check exits 2
+  naming its first line, the path in it and nothing more. Each line
+  beginning `gc: shared template "` is a template that does not parse,
+  named by its file's base name and every pack that holds a file of that
+  name in the directories `cmd/gc/prompt.go` loads (each imported pack's
+  `template-fragments/` and `prompts/shared/`, the city's own, and the
+  Mayor's prompt's sibling `shared/` and `template-fragments/`); a line
+  beginning `gc: prompt template ` is a render that failed, named by each
+  template name quoted after `executing` in it and the pack that defines
+  it. Either is exit 2. It then reads the city's `pack.toml` imports and
+  theirs, path sources only, each resolved against its importing pack's
+  directory, and takes each `{{ define "<name>" }}` and `{{ block "<name>"
+  }}` (with or without `-`) in those directories. A pack whose source,
+  joined to the city's path and normalised lexically without following
+  links, lies under `<city>/factory/` is the factory's, since the factory's
+  directories may be links into the store; every other pack and the city's
+  own root are the owner's. A name both define, other than `mayor-charter`,
   `strategy-tool`, `city-facts` and `weforge-methodology`, is a warning,
   exit 1: `<owner's binding> defines <name>, which <factory's binding>
   defines; the binding that sorts last replaces the other`. Otherwise exit
@@ -240,8 +277,7 @@ brief can carry them.
   imported from>/strategy.md`, kept by its first section's rules, read
   before each serving; and `strategy.md`, whose first section, `How this
   file is kept`, says for each strategy hook what is written where, and
-  whose other sections are the changes it holds by slug. It is a file, not
-  a service or an outline, unlike the operator's. A city reaches it as
+  whose other sections are the changes it holds by slug. A city reaches it as
   `factory/packs/weforge-method/assets/own-pack/`, and an owner copies it to
   a directory of their own.
 - **The template's comment.** `factory/template/pack.toml`, after the
@@ -257,15 +293,17 @@ brief can carry them.
 Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
 default branch `main`, rig `weforge-method`. Built by the dispatched path:
 one convoy over Tasks 1.1 to 1.7 in that order, slung after
-`factory-definition`'s part 2 has merged, `nix flake check` at publish's
-preflight. The part is done when the fragment's section, the program with
+`factory-definition`'s part 3 has merged, which is after its part 2 as the
+spec asks: part 2 gives the Mayor's agent, the template and its checks, and
+part 3 rewrites the README and `docs/delivery.md` whole, which Task 1.7
+then adds to. `nix flake check` at publish's preflight. The part is done when the fragment's section, the program with
 its command and doctor check, the example, the template's comment, the
 checks and the documents are on `main`.
 
 What binds every task, since each brief is read alone:
 
 - The spec is `docs/superpowers/specs/2026-11-14-personal-pack-design.md`
-  and this plan's Decisions, in
+  and this plan's Decisions (its section "Decisions this plan makes"), in
   `docs/superpowers/plans/2026-11-14-personal-pack.md` on `main`, carry the
   forms each brief names. A brief that changes a file names its change by
   content, and the task applies it to the text it finds, since
@@ -354,7 +392,11 @@ its own, for when the Mayor's cannot reach the tool: record its charge on
 the standing bead, and have it read this section with `gc prime mayor`,
 since a hand's prompt does not hold it; the charge, the hand's notes and its
 closing mail name changes by slug and strategy hooks by name, and hold
-nothing of the tool, no word of its content and no identifier of its own.
+nothing of the tool, no word of its content and no identifier of its own;
+on the hand's closing mail, record what it served with `gc weforge-method
+strategy served <key>...`, with no `--through`, and unset the charge's two
+keys on the standing bead. Give the tool changes by slug and strategy hooks
+by name, never a key or a store ID.
 The city never waits for the tool: if it cannot be reached, open the change
 from what the operator said, record nothing as served, say once in the
 briefing that the tool is out of reach and what is owed, and go on; the
@@ -370,6 +412,8 @@ once in the table, in the spec's order); `the_section_runs_the_command_at_every_
 (`strategy owed`, `strategy start`, `strategy served`, `--through`);
 `the_section_serves_change_opened_in_both_states`;
 `the_section_lets_a_hand_read_it_with_gc_prime_mayor`;
+`a_hand_s_serving_is_recorded_and_its_charge_unset`;
+`the_tool_is_given_slugs_and_hook_names_never_a_store_id`;
 `the_city_never_waits_for_the_tool`;
 `nothing_the_tool_holds_is_copied_into_the_city_s_scope`;
 `the_section_names_no_tool` (no URL, no path, no `mcp`, and none of the
@@ -407,8 +451,9 @@ and `help.md` as the Decisions give them; the help describes all three
 forms, the state, the keys, what is listed and what never is, the exit
 codes, and that the command calls no tool and knows of none. Add
 `weforge-own-pack` to each list of the pack's programs in `README.md`,
-`docs/delivery.md` and `docs/roadmap.md`, as `tests/pack.rs` requires,
-changing each count in words to match.
+`docs/delivery.md` (its prose list and its `command -v` line) and
+`docs/roadmap.md`, as `tests/pack.rs` requires, changing each count in
+words to match.
 
 Tests in `tests/strategy.rs`, with the test double in answers mode:
 `start_makes_the_standing_bead_with_the_time_it_is_run`;
@@ -416,6 +461,8 @@ Tests in `tests/strategy.rs`, with the test double in answers mode:
 `start_makes_no_second_bead` (an open bead: exit 2, naming its `begun`, and
 no `bd create` call); `start_again_with_a_reason_moves_the_time_and_comments_it`;
 `start_again_without_a_reason_is_refused`;
+`start_with_a_closed_bead_is_refused_without_again`;
+`start_again_reopens_a_closed_bead`;
 `a_reason_naming_a_store_id_is_refused`;
 `two_standing_beads_are_refused`; `an_unreadable_state_names_its_key`;
 `start_takes_the_epics_fields_and_no_pipeline`.
@@ -450,24 +497,42 @@ Decisions say; `--json` and `--change` as they say. A read that fails is
 exit 1 with nothing printed but the line naming the scope, since a partial
 listing would let `served` pass over what it never showed.
 
+Expose the card's rule for a change epic from `src/capacity/pipeline.rs`
+(no parent, one label without `:`, a `phase:*` child) without its status
+and priority filters, and use it in both places.
+
 Fixtures in `tests/fixtures/strategy/`: a city listing with two change
-epics and their phase beads, a proposal, a part and tasks, a workflow bead,
-an epic with a park's and a hold's metadata, the standing bead and an
-arc's epic; their comments; mail from a hand, from the controller, from an
-order and from a build. Tests in `tests/strategy.rs`:
+epics and their phase beads, one of them with a part's epic beneath it
+carrying its slug; an arc's epic with `blocks` edges to both and a comment;
+a proposal; a workflow bead; an epic with `weforge.capacity.hold` set; the
+standing bead, with a hand charged on it; an epic whose `updated_at` is
+older than its newest comment and its newest dependency; their comments;
+a rig's listing with a part, tasks, a parked step bead (blocked, with
+`gc.root_bead_id`) and a bead charged to a hand; mail from a hand charged
+in the city's scope, one charged in a rig's, one with no charge whose name
+is a slug with a suffix, one charged on the standing bead, from the
+controller, from an order and from a build. Tests in `tests/strategy.rs`:
 `each_strategy_hook_is_listed_once`;
+`a_change_with_a_part_epic_is_a_change_and_an_arc_is_not`;
+`a_comment_newer_than_the_epic_s_updated_at_is_listed`;
+`an_added_dependency_is_timed_by_its_own_creation`;
+`a_removed_dependency_is_an_untimed_candidate`;
+`only_blocks_between_change_epics_count`;
 `a_hook_served_or_passed_over_is_not_listed_again`;
 `a_hook_before_the_record_s_start_is_not_listed`;
 `decisions_and_course_changes_are_candidates`;
 `a_comment_on_an_arc_s_epic_or_a_standing_bead_is_not_a_candidate`;
 `mail_from_a_hand_is_a_candidate_and_from_an_order_a_wake_or_a_build_is_not`;
-`a_hand_s_mail_is_the_change_its_charge_names`;
+`a_hand_s_mail_is_the_change_its_charge_names_in_any_scope`;
+`a_hand_s_mail_with_no_charge_is_the_longest_slug_its_name_begins`;
+`a_hand_s_mail_charged_on_the_standing_bead_is_not_listed`;
 `an_epic_closed_with_a_phase_open_is_a_course_change_and_not_a_close`;
 `a_change_of_priority_deferral_or_dependency_is_a_course_change`;
 `a_task_transition_a_park_one_part_s_merge_and_a_hold_for_pace_are_never_listed`;
 `change_lists_a_change_s_whole_record_with_no_bead`;
 `no_standing_bead_lists_nothing_and_writes_nothing` (no `bd update` or
-`bd create` call); `an_unreadable_scope_lists_nothing`;
+`bd create` call); `a_closed_standing_bead_is_named_and_not_begun_again`;
+`an_unreadable_city_scope_lists_nothing`;
 `the_listing_holds_no_tool_and_no_text_of_a_record` (no comment's or
 mail's body in the output).
 
@@ -485,29 +550,43 @@ Commit: subject `Add gc weforge-method strategy owed, which lists the strategy h
 **Covers:** 4
 
 **Files:**
-- Modify: `src/own_pack.rs`, `src/own_pack/state.rs`, `src/own_pack/hooks.rs`, `commands/strategy/help.md`, `tests/strategy.rs`
+- Modify: `src/own_pack.rs`, `src/own_pack/state.rs`, `src/own_pack/hooks.rs`, `src/capacity/pipeline.rs`, `src/capacity/card.rs`, `commands/strategy/help.md`, `tests/strategy.rs`
 
 **Brief:**
 
 What the Mayor served is recorded, and the rest of a listing passed over
 in the same call (the spec's "The command" and "The state"; Decisions
 "`served`", and the rule of `position`). `strategy served` as the Decisions
-say, its write one `bd update` of the standing bead. `position` is read
-with `capacity::pipeline::read` and `pipeline`, each line's slug with its
-stage's name as the card's `--json` prints it.
+say, its write one `bd update` of the standing bead. `position` is
+`capacity::pipeline::pipeline` over the snapshot Task 1.3 reads, with a
+resolver that returns `Ok(None)`, each line's slug with its stage's name as
+the card's `--json` prints it: move the card's private stage names to a
+`Stage::name()` in `src/capacity/pipeline.rs` that the card then uses, so
+that the two never differ. An unreadable rig's scope changes no stage and
+is not a failure here; an unreadable city's scope is exit 1.
 
 Tests in `tests/strategy.rs`: `served_records_the_named_hooks`;
 `one_call_passes_over_the_rest_of_a_listing_s_candidates`;
-`a_candidate_after_the_through_time_stays_listed`;
+`a_candidate_at_or_after_the_through_time_stays_listed`;
+`served_without_through_passes_nothing`;
+`pass_records_a_named_candidate_passed`;
+`an_untimed_candidate_is_passed_only_by_naming_it`;
+`a_stale_key_is_named_and_the_rest_recorded`;
+`keys_from_a_change_listing_before_the_record_are_done`;
+`served_with_no_standing_bead_is_refused`;
+`a_state_past_its_bound_is_refused_naming_the_count`;
+`an_epic_with_no_entry_takes_its_fields_and_gives_no_course_change`;
 `a_hook_left_owed_while_later_ones_are_served_stays_listed` (a
 `change-opened` not named while a later `spec-approved` is; `before` stays
 at its record's time);
 `before_moves_to_the_oldest_record_still_listed_and_never_back`;
-`an_unknown_key_is_refused_and_nothing_is_written`;
-`an_unreadable_scope_writes_nothing`;
+`an_unreadable_city_scope_writes_nothing`;
 `position_is_owed_once_when_none_is_recorded`;
 `position_is_owed_when_a_stage_differs_from_the_pipeline_last_served`;
+`a_line_added_or_removed_is_a_position`;
+`a_pipeline_that_returns_to_an_earlier_one_is_owed_again`;
 `a_served_position_records_the_pipeline`;
+`a_position_whose_pipeline_moved_is_stale`;
 `a_passed_course_change_takes_the_epic_s_fields`;
 `the_pipeline_is_the_card_s` (the stages for the fixture equal what
 `capacity::pipeline::pipeline` gives the card).
@@ -554,6 +633,10 @@ temporary directory holding `pack.toml`, a `factory` link and the packs:
 `no_template_text_is_printed` (the double's error line carries a marker
 string; the output never holds it);
 `a_shared_name_warns_naming_both_bindings`;
+`a_factory_whose_packs_are_a_link_is_still_the_factory_s`;
+`a_block_is_a_definition`;
+`a_file_s_base_name_is_found_in_the_city_s_own_and_the_prompt_s_directories`;
+`a_failing_gc_prime_is_named_by_its_first_line`;
 `the_four_slots_never_warn`; `the_city_s_own_fragments_are_the_owner_s`;
 `a_city_with_no_pack_of_its_owner_s_passes`.
 
@@ -590,7 +673,8 @@ with the programs' package on `PATH`, then:
 
 - with no pack of an owner's, `gc --city city prime --strict mayor`'s
   output begins with the first line of upstream's template in the pack's
-  Mayor prompt, read from that file, and holds none of `charter`,
+  Mayor prompt, read from that file as its first line that does not begin
+  `{{`, and holds none of `charter`,
   `strategy`, `### The operator's strategy tool` and the example's
   placeholder charter, and `weforge-own-pack check --city city` exits 0;
 - with `[imports.own-pack]` added to `city/pack.toml`, `source` the
@@ -639,8 +723,8 @@ say what is done at each, the factory interprets none of them, and a tool
 whose instructions say nothing of a hook has nothing to do; how to make
 one, by copying `factory/packs/weforge-method/assets/own-pack/` to a
 directory of the owner's and editing it; how to enable it, one
-`[imports.<binding>]` line in the city's own `pack.toml` with `source` an
-absolute path, which no upgrade rewrites and removing turns off; that the
+`[imports.<binding>]` table in the city's own `pack.toml` whose `source` is
+an absolute path, which no upgrade rewrites and removing turns off; that the
 Mayor reads a change to the pack at its next start; to run `gc doctor`
 after changing the pack, and what `weforge-method:mayor-prompt` reports; to
 choose a binding and template names that the factory's do not use; that an
@@ -651,8 +735,7 @@ the Mayor begins the record with `gc weforge-method strategy start`; the
 rules of ADR 0028 on names and versions; and that a city with no such pack
 is whole. `docs/roadmap.md`'s current capabilities gain the feature in one
 item. `docs/delivery.md` says that the section and the check reach a city
-with the pack and a Mayor at its next start, and that the city's part of
-`personal-pack` waits on the program's delivery. ADR 0028 keeps its number
+with the pack and a Mayor at its next start. ADR 0028 keeps its number
 unless another record took it at the build, then the next free one with
 every link brought level; it stays Proposed, and its Consequences gain:
 an import whose directory is absent stops the city's load before the pack's
@@ -714,13 +797,21 @@ entry of the operator's strategy tool, which the factory's Mayor prompt
 renders, and names neither's text. Commit with a subject that names no word
 of either.
 
-Verify: in a scratch city made as this plan's spike made one, under
-`/var/mnt/scratch/personal-pack/internal/`, with the pack imported by its
-absolute path and the factory's section present (part 1's fragment, or the
-spike's kept form before part 1 merges), `gc prime --strict mayor` prints
-no `gc: shared template` line and its section holds the entry; the
-scratch city is removed after; `git grep -c` over weforge-internal for the
-entry's first sentence finds the one file.
+Verify: in a scratch city under `/var/mnt/scratch/personal-pack/internal/`,
+made as this plan's spike made one (its log, `/var/mnt/scratch/personal-pack/plan/results.md`,
+gives the commands): every `gc` call under `env -i` with `HOME`, `GC_HOME`,
+`XDG_RUNTIME_DIR`, `TMUX_TMPDIR` and `TMPDIR` inside that directory and the
+three metrics opt-outs; a Dolt identity in that `HOME`; a `factory`
+directory linking `nix build` results of weforge-method's `.#packs` and
+`.#template` at `main`, with the spike's kept section
+(`spike/kept/section.template.md`) put into the WeForge pack's fragment
+in a copy when part 1 has not merged; `gc init --from
+city/factory/template/claude --skip-provider-readiness --no-start city`; no
+supervisor. With the private pack imported by its absolute path, `gc prime
+--strict mayor` prints no `gc: shared template` line and its section holds
+the entry. The scratch city's store processes are stopped and the directory
+removed after. `git grep -c` over weforge-internal for the entry's first
+sentence finds the one file.
 
 #### Task 2.2: the line on `mayor-craft`'s spec
 
@@ -787,8 +878,10 @@ scope. The Mayor's: Task 4.1's files
 are written by a hand the Mayor starts with `gc weforge-method hand city
 personal-pack-city --repo ~/cities/weforge`, since the Mayor writes no
 code; Tasks 4.2 to 4.4 are the Mayor's. After parts 1 to 3 and the delivery
-of part 1's program and pack to Babbie. Done when the change's completion
-condition is met and recorded on its epic.
+of part 1's program and pack to Babbie, and after `factory-definition`'s
+part 5 cutover, from which the city runs from the installed factory and its
+Mayor's prompt is the pack's. Done when the change's completion condition
+is met and recorded on its epic.
 
 **Requirements**
 
@@ -854,13 +947,16 @@ and hands off so that its next start holds the section. Then `gc
 weforge-method strategy start`; then `gc weforge-method strategy owed
 --change city-capacity`, served into the operator's strategy tool by the
 tool's own instructions, through a subagent or a hand as the section says,
-and `gc weforge-method strategy served` with the listing's keys. The
-operator reads `city-capacity`'s item in the tool as true to the store,
-with its original brief kept and no task made twice, and the Mayor records
-the operator's word on this change's epic.
+and then `gc weforge-method strategy served` with that listing's keys and
+no `--through`: those whose records lie before the record's start are
+printed `done:` and the rest recorded served, and nothing else is passed
+over. The operator reads `city-capacity`'s item in the tool as true to the
+store, with its original brief kept and no task made twice, and the Mayor
+records the operator's word on this change's epic.
 
-Verify: `strategy owed` after the serving lists no `city-capacity` key; the
-operator's word is on the epic.
+Verify: `served` printed `done:` or `served:` for every key of the
+`--change` listing and no `stale:` line; `strategy owed` then lists no
+`city-capacity` key; the operator's word is on the epic.
 
 #### Task 4.4: the proofs
 
@@ -882,14 +978,33 @@ to them.
 Verify: each read recorded on this change's epic as the completion's
 evidence, with no text of the charter, the entry or the tool.
 
+## The beads
+
+Made by the Mayor once this plan is approved and merged, as CONTRIBUTING's
+planning moment says; this plan's session makes none. Each part is an epic
+at the change epic's priority, P1; each task a child with
+`--no-inherit-labels -l personal-pack -p 1`, its description the task's
+section; `bd dep add <later> <earlier>` chains each part's tasks in plan
+order.
+
+| Part | Scope | How |
+| --- | --- | --- |
+| 1 | weforge-method | `gc weforge-method derive <this plan> --part 1`, at the sling: the part's epic labelled `personal-pack` and `member:weforge-method`, its seven tasks and its convoy |
+| 2 | the city | beneath the change's epic, `-t epic --parent <epic> -l member:weforge-internal -p 1`, with Tasks 2.1 to 2.3 |
+| 3 | none | the operator's; the line on the epic of Task 3.1 is its record |
+| 4 | the city | beneath the change's epic, `-t epic --parent <epic> -l member:weforge -p 1`, with Tasks 4.1 to 4.4 |
+
+A part's epic beneath the change's epic is never itself a change epic, by
+the card's rule the command takes, so the command lists none of its records.
+
 ## What each part waits on
 
 | Part | Waits on |
 | --- | --- |
-| 1 | this plan merged; `factory-definition`'s part 2 merged, with that plan amended so its Mayor prompt opens with the charter's slot and the city keeps its owner's import |
+| 1 | this plan merged; `factory-definition`'s part 3 merged, after its part 2, whose plan is amended (`0ffb7dd`) so that its Mayor prompt opens with the charter's slot and the city keeps its owner's import |
 | 2 | the operator's adoption of the entry's text (Task 3.1) |
 | 3 | nothing |
-| 4 | parts 1 to 3; part 1's program and pack delivered to Babbie |
+| 4 | parts 1 to 3; part 1's program and pack delivered to Babbie; `factory-definition`'s part 5 cutover read |
 
 ## The spec's completion condition, mapped
 
@@ -909,11 +1024,13 @@ name and the example's place among them.
 
 ## Left to the Mayor
 
-- **The two amendments to `factory-definition`'s plan**, before its part 2
-  is slung. Part 1 tests the charter's line rendered; it does not write it.
-- **The order against `factory-definition`**, and whether part 1's program
-  reaches Babbie by the delivery procedure of the day or with the cutover.
-  Part 4 waits on that delivery.
+- **The order against `factory-definition`.** Part 1 is slung after that
+  change's part 3 merges; whether its program reaches Babbie by the delivery
+  procedure of the day or with the cutover is the Mayor's. Part 4 waits on
+  that delivery and on the cutover. The amendments to that plan are merged
+  (`0ffb7dd`); part 1 tests the charter's line rendered and does not write
+  it.
+- **The beads of parts 1, 2 and 4**, as The beads says.
 - **The route audit** part 1's merge opens: it adds a doctor check and
   changes the fragment.
 - **The hands** for parts 2 and 4, part 2's charged once Task 3.1 is
@@ -928,4 +1045,91 @@ name and the example's place among them.
 
 ## The review's round
 
-To be written after the outside review.
+One outside review, by a fresh reader on Claude Opus, read only, given the
+spec as revised, its record, the spike's log, this plan, the code it
+changes, `factory-definition`'s plan, derive's form, CONTRIBUTING at the
+forge's head and Gas City's source
+(`/var/mnt/scratch/personal-pack/plan/review.md`). It read the live
+city's store with read-only listings to check the plan's reads against the
+shape of real beads, comments and mail. Twenty-five findings: four
+blocking, eight important, thirteen minor. The two that rest on the store's
+behaviour were checked before they were taken: an epic's `updated_at` does
+not move when a comment is added (`city-capacity`'s epic, updated
+2026-11-13, holds comments of 2026-11-14), and the amendment to
+`factory-definition`'s plan is on `main` as `0ffb7dd`, onto which this
+branch is rebased.
+
+Taken:
+
+1. A change epic was "a label no other epic carries", which drops every
+   change with a part's epic in the city's scope and admits arcs: it is the
+   card's rule, exposed from `capacity::pipeline` and used by both
+   (Decisions "The reads"; Task 1.3's fixtures and tests; The beads).
+2. Comments and added dependencies were found through `updated_at`, which
+   `bd` does not move for them: comments are read for every change epic
+   with any, an added dependency is timed by its own `created_at`, a removed
+   one is untimed and passed only by naming it (Decisions "The reads", "The
+   strategy hooks' records", "`served`"; Tasks 1.3, 1.4).
+3. Task 4.3's `served` would refuse the `--change` listing's keys: keys from
+   a change's listing are accepted, those before the record's start printed
+   `done:`, and `served` without `--through` passes nothing (Decisions
+   "`served`"; Task 4.3 and its Verify).
+4. The check's test for the factory's packs followed links, which the
+   factory's directories are: a pack is the factory's by its source,
+   normalised lexically, under `<city>/factory/` (Decisions "The doctor
+   check"; Task 1.5's test of a linked factory).
+5. A hand charged with a serving had no path: the Mayor records the hand's
+   serving with `served <key>...` and no `--through` and unsets the charge,
+   and a mail from a hand charged on the standing bead is not listed
+   (Decisions "The strategy hooks' records"; Task 1.1).
+6. Nothing kept store IDs out of the tool: the section says to give the
+   tool slugs and hook names, never a key or a store ID (Task 1.1).
+7. One stale key refused the whole call: stale keys are printed and left,
+   the rest recorded, and `position` is recorded only when its digest is the
+   present pipeline's (Decisions "`served`"; Task 1.4).
+8. A standing bead closed by accident would be begun again quietly: `owed`
+   names the close and `start` refuses it without `--again` (Decisions
+   "`owed`", "`start`"; Tasks 1.2, 1.3).
+9. A hand's mail was credited by the city's scope alone and by its whole
+   name: charges are read in every scope, a bead's slug is its label that
+   equals a change's, and the fallback is the longest slug the name begins
+   (Decisions "The strategy hooks' records"; Task 1.3).
+10. Part 1's documents depend on `factory-definition`'s part 3, which
+    rewrites them, and part 4 on its part 5: part 1 is slung after that
+    part 3, still after its part 2 as the spec asks, and part 4 waits on the
+    cutover (Part 1's prose; What each part waits on; Left to the Mayor).
+11. Nothing said who makes parts 2's and 4's beads: The beads says, the
+    Mayor after approval, with their forms.
+12. Reusing the card's pipeline needed changes Task 1.4 did not name: its
+    files and brief name `Stage::name()`, the `Ok(None)` resolver, one
+    snapshot and the city's scope alone as a failure.
+13. The base was behind `main`: rebased on `0ffb7dd`, which is cited, and
+    the amendments leave Left to the Mayor.
+14. `done` could outgrow one argument: a write past 100 KB is refused with
+    the count (Decisions "The standing bead"; Task 1.4).
+15. A record in the read's second could be passed unseen: `--through`
+    passes only what is strictly before it.
+16. A `position` key in `done` could hide a return to an earlier pipeline:
+    `position` is decided by comparison alone and never kept in `done`.
+17. Two rules were unstated: only `blocks` between change epics counts, and
+    a line added or removed is a change of the pipeline.
+18. A new epic gave a spurious `course-changed`: an epic with no entry gives
+    none and takes its fields at the next `served`.
+19. Task 1.6's first-line read needed a rule: the prompt file's first line
+    that does not begin `{{`.
+20. The check's lookups were incomplete: every directory `prompt.go` loads,
+    every pack holding the base name, `block` as a definition, the pack that
+    defines a failed template, and `gc prime` failing itself (Decisions "The
+    doctor check"; Task 1.5).
+21. A Decision stated the form of the operator's tool: the phrase is cut.
+22. Task 2.1's Verify needed a procedure: it gives one, from the spike's log.
+23. A change-specific line in `docs/delivery.md`: cut from Task 1.7.
+24. Task 1.3's park fixture was not a park: it is a rig's parked step bead.
+25. Smaller wording: an import is a table with a `source` line, `served`
+    with no standing bead is exit 2, and Task 1.2 names the delivery
+    document's `command -v` line.
+
+Declined in part: of the 25th, the proposal to copy the Decisions' bullets into
+part 1's prose. The plan on `main` stays their one home, which part 1's
+prose and every brief name, so that a worker reads one text and the two
+never drift; the brief of each task names the Decisions it rests on.

@@ -11,7 +11,8 @@ helper root; it is the delivered change part's slug label, verified by
 preflight. Missing or ambiguous slug evidence uses the park handler below.
 Read the helper root's `weforge.publish.evidence_path`; an absent, empty or
 unreadable evidence path is `evidence_missing` and uses the park handler below.
-Require the recorded absolute path outside the checkout and delivery worktree.
+Require the recorded absolute path outside the checkout and delivery worktree,
+in the helper's scratch directory where `write-evidence` writes it.
 Run `weforge-evidence-check <evidence_path> --city <city>` before assembly and
 before proposing, including on resume; any failure parks without publication.
 Hash the checked file as SHA-256. Compare this evidence hash with the saved

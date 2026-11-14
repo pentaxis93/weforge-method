@@ -211,9 +211,23 @@ fn the_evidence_prompt_names_its_record_and_repair() {
         "in place",
         "delivery worktree",
         "checkout",
+        "/var/mnt/scratch/<slug>/publish-<helper root id>/evidence.md",
+        "gc weforge-method derive",
     ] {
         assert!(text.contains(rule), "{rule}");
     }
+}
+
+#[test]
+fn a_derive_made_parts_evidence_never_goes_under_its_artifact_root() {
+    // A part made by derive may carry an artifact root in the rig's checkout,
+    // where no evidence may be written, so the destination never derives from it.
+    let text = prompt("publish/write-evidence.md");
+    assert!(!text.contains("<artifact_root>/evidence.md"));
+    assert!(!text.contains("under the recorded artifact root"));
+    let propose = prompt("publish/propose.md");
+    assert!(propose.contains("the helper's scratch directory"));
+    assert!(propose.contains("outside the checkout and delivery worktree"));
 }
 
 #[test]

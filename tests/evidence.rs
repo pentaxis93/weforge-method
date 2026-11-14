@@ -275,3 +275,67 @@ fn the_shim_finds_the_checker_by_name_and_passes_the_iteration() {
     // The real checker remains read-only.
     assert_eq!(fs::read_to_string(&case.file).unwrap(), "wm-a1");
 }
+
+/// A part made by `gc weforge-method derive` may carry an artifact root in the
+/// rig's checkout; its evidence is written to the helper's scratch directory.
+fn derive_made(case: &mut Case, evidence: PathBuf) {
+    let rig = case.h.root.path().join("rig");
+    let artifact_root = rig.join("docs/superpowers/builds/loop-in-city-5");
+    fs::create_dir_all(rig.join(".git")).unwrap();
+    fs::create_dir_all(&artifact_root).unwrap();
+    fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    fs::write(&evidence, "# loop-in-city\n").unwrap();
+    case.root = json!({"metadata": {
+        "weforge.publish.artifact_root": artifact_root,
+        "weforge.publish.evidence_path": evidence,
+    }});
+}
+
+#[test]
+fn a_derive_made_parts_publish_gets_an_evidence_path_outside_its_checkout() {
+    let mut case = Case::new("unused");
+    let scratch = case
+        .h
+        .root
+        .path()
+        .join("scratch/loop-in-city/publish-hq-build/evidence.md");
+    derive_made(&mut case, scratch);
+    status(&case.run(&["--bead", "wm-step"]), 0);
+}
+
+#[test]
+fn evidence_recorded_in_a_checkout_or_worktree_is_refused() {
+    let mut case = Case::new("unused");
+    let inside = case
+        .h
+        .root
+        .path()
+        .join("rig/docs/superpowers/builds/loop-in-city-5/evidence.md");
+    derive_made(&mut case, inside);
+    let output = case.run(&["--bead", "wm-step"]);
+    status(&output, 2);
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("lies in a checkout"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // A delivery worktree marks itself with a .git file, not a directory.
+    let mut case = Case::new("unused");
+    let worktree = case.h.root.path().join("publish-hq-build");
+    fs::create_dir_all(&worktree).unwrap();
+    fs::write(worktree.join(".git"), "gitdir: elsewhere\n").unwrap();
+    derive_made(&mut case, worktree.join("evidence.md"));
+    let output = case.run(&["--bead", "wm-step"]);
+    status(&output, 2);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("lies in a checkout"));
+}
+
+#[test]
+fn a_relative_evidence_path_is_refused() {
+    let mut case = Case::new("loop-in-city");
+    case.root["metadata"]["weforge.publish.evidence_path"] = json!("evidence.md");
+    fs::write(case.h.root.path().join("evidence.md"), "loop-in-city").unwrap();
+    let output = case.run(&["--bead", "wm-step"]);
+    status(&output, 2);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("absolute"));
+}

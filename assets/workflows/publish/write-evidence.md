@@ -2,22 +2,26 @@ Write the delivered change's evidence before `push` can make or update a proposa
 Resolve this helper's workflow root from the step's `gc.root_bead_id`; keep it
 distinct from the calling build. Read `final_report={{final_report}}`, the final
 report the helper was launched with, and the helper root's
-`weforge.publish.slug` and `weforge.publish.artifact_root`, recorded by preflight.
-Missing or ambiguous input refuses the attempt naming the missing key; never
-invent a report, slug or artifact root.
+`weforge.publish.slug`, recorded by preflight. Missing or ambiguous input
+refuses the attempt naming the missing key; never invent a report or slug.
 
-Write `<artifact_root>/evidence.md` as the final report's text with its YAML
-front matter and its trace removed, including any trace section in the body.
+Write `/var/mnt/scratch/<slug>/publish-<helper root id>/evidence.md`, in the
+helper's scratch directory, making the directory when it is absent, as the
+final report's text with its YAML front matter and its trace removed,
+including any trace section in the body.
 Keep the report's substantive account, verification, risks and rollback notes.
 Name the change by its slug. Remove every store ID: the build root, convoy,
 part, tasks, beads and sessions are named by what they are, never by their IDs.
 Do not replace a store ID with another store ID, and do not copy private handoff
 context or credentials into the text.
 
-Resolve the destination to an absolute path under the recorded artifact root.
-Never write into the delivery worktree or the checkout here. Record
+The destination never derives from `weforge.publish.artifact_root`: a part
+made by `gc weforge-method derive` may carry an artifact root in the rig's
+checkout. Never write the evidence into the artifact root, the delivery
+worktree or the checkout. Record
 `weforge.publish.evidence_path=<that absolute path>` on this helper root.
-The exec gate runs `weforge-evidence-check --bead <step>` and reports every
+The exec gate runs `weforge-evidence-check --bead <step>`: it refuses a path
+that is not absolute or that lies in a checkout or worktree, and reports every
 remaining store ID with its line number; it discovers prefixes from every
 scope of this city, including the city itself.
 

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use serde_json::Value;
@@ -64,10 +64,12 @@ fn check(input: Input, city: Option<PathBuf>, env: &Env) -> Result<Vec<(usize, S
             let step = gc.show(&step, &scopes)?;
             let root_id = required(&step["metadata"], "gc.root_bead_id")?;
             let root = gc.show(root_id, &scopes)?;
-            PathBuf::from(required(
+            let file = PathBuf::from(required(
                 &root["metadata"],
                 "weforge.publish.evidence_path",
-            )?)
+            )?);
+            outside_checkouts(&file)?;
+            file
         }
     };
     let text = fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
@@ -88,6 +90,28 @@ fn check(input: Input, city: Option<PathBuf>, env: &Env) -> Result<Vec<(usize, S
                 .map(move |id| (index + 1, id.as_str().to_string()))
         })
         .collect())
+}
+
+/// The recorded evidence must lie outside every checkout and worktree, where
+/// a build's own tree can neither hold it nor take it into a commit.
+fn outside_checkouts(file: &Path) -> Result<(), String> {
+    if !file.is_absolute() {
+        return Err(format!(
+            "weforge.publish.evidence_path must be absolute: {}",
+            file.display()
+        ));
+    }
+    match file
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join(".git").exists())
+    {
+        Some(tree) => Err(format!(
+            "weforge.publish.evidence_path lies in a checkout at {}; write it under the helper's scratch directory",
+            tree.display()
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Require a nonempty string, keeping the missing key in the diagnostic.

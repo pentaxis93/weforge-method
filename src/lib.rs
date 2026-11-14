@@ -6,6 +6,7 @@ pub mod derive;
 pub mod evidence;
 pub mod forge;
 pub mod hand;
+pub mod litter;
 pub mod merged;
 pub mod move_parts;
 pub mod process;

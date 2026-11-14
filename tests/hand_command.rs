@@ -192,8 +192,12 @@ impl Fixture {
             .collect()
     }
 
+    /// The change's worktree in `directory`, by the directory's real path,
+    /// which is the path the command prints.
     fn worktree(&self, directory: &Path) -> PathBuf {
-        directory.join(format!("weforge-method.{SLUG}"))
+        fs::canonicalize(directory)
+            .unwrap()
+            .join(format!("weforge-method.{SLUG}"))
     }
 
     fn rig_worktree(&self) -> PathBuf {
@@ -353,6 +357,7 @@ fn an_existing_worktree_is_reused() {
 fn a_directory_at_the_path_that_is_not_a_worktree_is_refused() {
     let mut f = Fixture::new();
     fs::create_dir(f.rig_worktree()).unwrap();
+    fs::write(f.rig_worktree().join("notes.md"), "x").unwrap();
     f.rigs();
 
     let output = f.run(&["rig", SLUG]);
@@ -366,11 +371,91 @@ fn a_directory_at_the_path_that_is_not_a_worktree_is_refused() {
 
     // The city form needs no lookup at all.
     let f = Fixture::new();
-    fs::create_dir(f.worktree(&f.city.join(".gc/worktrees"))).unwrap();
+    let path = f.worktree(&f.city.join(".gc/worktrees"));
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("notes.md"), "x").unwrap();
     let repo = f.repo.display().to_string();
     let output = f.run(&["city", SLUG, "--repo", &repo]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(f.calls().is_empty());
+}
+
+#[test]
+fn a_directory_of_litter_is_taken_as_absent() {
+    let mut f = Fixture::new();
+    let path = f.rig_worktree();
+    fs::create_dir_all(path.join(".gc/tmp")).unwrap();
+    fs::write(path.join(".gc/tmp/skill-catalog-x.b64"), "x").unwrap();
+    f.rigs();
+    f.forge_head();
+    f.sessions(json!([]));
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output)[..2],
+        [
+            format!("worktree: {} made", path.display()),
+            format!("branch: {SLUG} made"),
+        ]
+    );
+    // The litter is gone and the path is a worktree of the repository.
+    assert!(!path.join(".gc").exists());
+    assert_eq!(git(&path, &["rev-parse", "--abbrev-ref", "HEAD"]), SLUG);
+    assert_eq!(f.worktrees(), 2);
+}
+
+#[test]
+fn a_directory_with_other_files_is_still_refused() {
+    let mut f = Fixture::new();
+    let path = f.rig_worktree();
+    fs::create_dir_all(path.join(".gc/tmp")).unwrap();
+    fs::write(path.join(".gc/tmp/skill-catalog-x.b64"), "x").unwrap();
+    fs::write(path.join("notes.md"), "x").unwrap();
+    f.rigs();
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains(&path.display().to_string()));
+    // Nothing was removed and nothing else was asked.
+    assert!(path.join(".gc/tmp/skill-catalog-x.b64").is_file());
+    assert!(path.join("notes.md").is_file());
+    assert_eq!(f.calls().len(), 1);
+    assert_eq!(f.worktrees(), 1);
+}
+
+#[test]
+fn the_worktree_path_printed_is_the_real_one() {
+    let mut f = Fixture::new();
+    f.rigs();
+    f.forge_head();
+    f.sessions(json!([]));
+    f.session_new("rig/weforge-method.hand", true);
+    // The rig's `worktrees` is a link to another directory.
+    let link = f.repo.join("worktrees");
+    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+    let real = fs::canonicalize(&link)
+        .unwrap()
+        .join(format!("weforge-method.{SLUG}"));
+    assert_ne!(real, link.join(format!("weforge-method.{SLUG}")));
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let line = stdout(&output).remove(0);
+    let printed = PathBuf::from(
+        line.strip_prefix("worktree: ")
+            .unwrap()
+            .strip_suffix(" made")
+            .unwrap(),
+    );
+    assert_eq!(printed, real);
+    // No component of it is a link: it is its own canonical path.
+    assert_eq!(fs::canonicalize(&printed).unwrap(), printed);
+    assert_eq!(git(&printed, &["rev-parse", "--abbrev-ref", "HEAD"]), SLUG);
 }
 
 #[test]

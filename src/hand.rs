@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::process;
+use crate::{litter, process};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -87,8 +87,12 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     check_slug(&args.slug, &here, env)?;
     let city = find_city(args, env)?;
     let target = resolve_target(args, &city, &here, env)?;
-    let worktree = target
-        .worktrees
+    // The worktrees directory is often a link; the path printed, and the one
+    // git lists, is the real one.
+    fs::create_dir_all(&target.worktrees)
+        .map_err(|error| Stop::Failed(format!("{}: {error}", target.worktrees.display())))?;
+    let worktree = fs::canonicalize(&target.worktrees)
+        .map_err(|error| Stop::Failed(format!("{}: {error}", target.worktrees.display())))?
         .join(format!("weforge-method.{}", args.slug));
     let (made, branch) = ensure_worktree(&target, &worktree, &args.slug, env)?;
     say(&format!(
@@ -252,12 +256,18 @@ pub fn ensure_worktree(
     if present && listed {
         return Ok((false, false));
     }
-    if present {
+    if present && !is_litter_directory(worktree) {
         return Err(Stop::Refused(format!(
             "{} exists and is not a worktree of {}",
             worktree.display(),
             repo.display()
         )));
+    }
+    if present {
+        // A session's files alone are no change's work: take the path as
+        // absent, as a worktree is made at it below.
+        fs::remove_dir_all(worktree)
+            .map_err(|error| Stop::Failed(format!("{}: {error}", worktree.display())))?;
     }
     let branch = format!("refs/heads/{slug}");
     let exists = call(
@@ -288,6 +298,12 @@ pub fn ensure_worktree(
         &[],
     )?;
     Ok((true, true))
+}
+
+/// A directory, not a link to one, holding nothing but a session's files.
+fn is_litter_directory(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+        && litter::only_litter(path).unwrap_or(false)
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {

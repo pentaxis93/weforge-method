@@ -33,7 +33,7 @@ fn the_fragment_names_the_mayors_duties() {
     for duty in [
         "continuation formula",
         "mail",
-        "P1",
+        "lines",
         "priority order",
         "city's scope",
         "topology",
@@ -68,6 +68,131 @@ fn the_fragment_names_the_mayors_duties() {
     ] {
         assert!(commands.contains(duty), "missing {duty:?}");
     }
+}
+
+#[test]
+fn the_fragment_has_the_capacity_rule() {
+    let text = read_fragment();
+    let phases = text
+        .split_once("### The change and its phase beads")
+        .expect("missing the phase duties")
+        .1;
+    assert!(
+        phases
+            .split("\n### ")
+            .nth(1)
+            .is_some_and(|section| section.starts_with("Capacity\n")),
+        "Capacity must follow the phase duties"
+    );
+    let capacity = text
+        .split_once("### Capacity\n")
+        .expect("missing the Capacity section")
+        .1;
+    let capacity = squash(capacity.split("\n### ").next().unwrap()).to_lowercase();
+    for rule in [
+        "no count of slots",
+        "the target",
+        "city's table",
+        "lift",
+        "hold",
+        "swap",
+        "gc weforge-method capacity",
+        "gc weforge-method route",
+        "weforge.capacity.hold",
+        "never stopped for pace",
+        "part's close",
+        "behind",
+        "ahead",
+        "lowest priority number first",
+        "queue is empty",
+        "room",
+        "mayor's own provider",
+        "comes first",
+        "sessions come second",
+        "come last",
+        "until the reset",
+        "the brainstorm's gate",
+        "gated meter",
+        "brainstorm's cost",
+        "never cut short",
+        "the operator opens a brainstorm",
+        "no convoy role runs on",
+        "premium model",
+        "middleweight at most",
+        "its word and never its figures",
+    ] {
+        assert!(capacity.contains(rule), "missing {rule:?}");
+    }
+    let record = text.split_once("### Record first\n").unwrap().1;
+    let record = squash(record.split("\n### ").next().unwrap()).to_lowercase();
+    for source in [
+        "readings file",
+        "stores",
+        "lines",
+        "every open change with phase beads",
+        "priority order",
+    ] {
+        assert!(record.contains(source), "missing {source:?}");
+    }
+}
+
+#[test]
+fn the_fragment_names_no_provider_model_or_figure() {
+    let text = read_fragment();
+    let names = Regex::new(r"(?i)\b(?:Claude|Codex|Fable|Sonnet|Opus|Sol|95)\b").unwrap();
+    assert!(
+        !names.is_match(&text),
+        "names a provider, model or target figure"
+    );
+}
+
+#[test]
+fn the_briefing_opens_with_the_card() {
+    let text = read_fragment();
+    let briefing = text.split_once("### The briefing\n").unwrap().1;
+    let briefing = squash(briefing.split("\n### ").next().unwrap());
+    let heading = briefing
+        .find("Capacity · <the card's time>")
+        .expect("missing the card's heading");
+    let room = briefing
+        .find("Room")
+        .expect("missing the Mayor's Room line");
+    let output = briefing
+        .find("program's output")
+        .expect("missing the program's output");
+    let position = briefing
+        .find("position header")
+        .expect("missing the position header");
+    assert!(heading < room && room < output && output < position);
+    for rule in [
+        "opens with the card",
+        "Mayor writes",
+        "lines in flight",
+        "given again",
+        "in a reply",
+        "a line's stage",
+        "a meter's word",
+        "a route",
+        "has changed",
+        "whenever the operator asks",
+    ] {
+        assert!(briefing.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn nothing_assumes_a_slot() {
+    let text = squash(&read_fragment()).to_lowercase();
+    for retired in [
+        "the change in the slot",
+        "focus slot",
+        "at p1 in priority order",
+    ] {
+        assert!(!text.contains(retired), "retains {retired:?}");
+    }
+    assert!(text.contains("no count of slots"));
+    let slots = Regex::new(r"\bslots?\b").unwrap();
+    assert_eq!(slots.find_iter(&text).count(), 1);
 }
 
 #[test]
@@ -400,7 +525,7 @@ fn the_fragment_records_before_briefing_or_acting() {
     let text = squash(&read_fragment()).to_lowercase();
     for rule in [
         "record first",
-        "briefing is the store read out",
+        "briefing is the stores and the readings file read out",
         "nothing enters it that is not a record first",
         "what the operator tells the mayor",
         "on the bead it concerns",

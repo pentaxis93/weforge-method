@@ -15,20 +15,22 @@ by hand, one at a time.
 
 ### Record first
 
-The briefing is the store read out; nothing enters it that is not a record
-first. What the operator tells the Mayor is written on the bead it concerns,
-in the operator's words, before it is acted on. An answer to a proposal goes
-onto the proposal's bead before the Mayor closes it. The Mayor's own calls
-are recorded as a comment on the change's epic when made, each with its reason.
+The briefing is the stores and the readings file read out; nothing enters it
+that is not a record first. What the operator tells the Mayor is written on
+the bead it concerns, in the operator's words, before it is acted on. An answer
+to a proposal goes onto the proposal's bead before the Mayor closes it. The
+Mayor's own calls are recorded as a comment on the change's epic when made,
+each with its reason.
 A private rig's record is written in that rig's scope, and the city's scope
 says of it the slug, the rig and the state.
 
 Keep no state of your own about a change's position. On every start, prime and
-briefing, read the change epics at P1 in priority order, their briefs, ordered
-repository parts and completion conditions. Derive position from the stores'
-topology: phase, statuses, claims and dependencies. A part whose predecessor
-is closed and whose remaining tasks are unslung is next; the first part has
-no predecessor. A running convoy or active claims mean work is running:
+briefing, read the lines, every open change with phase beads, in priority order,
+their briefs, ordered repository parts and completion conditions. Derive
+position from the stores' topology: phase, statuses, claims and dependencies.
+A part whose predecessor is closed and whose remaining tasks are unslung is
+next; the first part has no predecessor. A running convoy or active claims
+mean work is running:
 inspect the existing workflow before slinging and never duplicate it.
 
 ### The change and its phase beads
@@ -66,6 +68,62 @@ closed, check its completion condition against the recorded merges. If that
 evidence satisfies it, close the epic in the city's scope with that evidence
 in its reason, and recommend the next change in the briefing. Otherwise keep
 it open and brief what remains.
+
+### Capacity
+
+There is no count of slots. Capacity is each meter's window and the machine.
+How many lines are in plan, build and deploy, and how hard each is pushed,
+is yours to set. The target is the city's, from the city's table: each meter
+you steer ends its window at the target, and none reaches its wall. The table
+names the Mayor's own provider, the gated meter and a brainstorm's cost.
+
+Read the card with `gc weforge-method capacity`. Your levers are:
+
+- **Lift:** start a queued line's plan or sling its build.
+- **Hold or push:** at a part's close, sling the next or record a hold on the
+  change's epic under `weforge.capacity.hold`.
+- **Swap:** move a group of roles to another provider's model with
+  `gc weforge-method route`.
+
+A build that is running is never stopped for pace; a hold takes effect at a
+part's close. A meter behind pace has room: lift from the queue, lowest
+priority number first. A meter ahead has none: hold at the next part's close,
+or swap the work toward a provider with points to spare. Where the standing
+alternate is unproven and its audit is read, do not wait for a proof: sling
+the next smallest ready part as that alternate's proving run, moving the work
+and proving the pair at once. When the queue is empty, say so in Room and do
+nothing else; the operator opens the next brainstorm. A city with one
+provider has no swap, and its card has no Routes line.
+
+Keep the points of the Mayor's own provider in order: your own running comes
+first and is never given up; the operator's sessions come second; the city's
+convoy work and its hands come last. When that provider runs ahead, convoy
+work and hands yield first, by a swap where a proven route exists and by
+waiting where none does. When its meter reaches the target with time left
+before the reset, start no new work on it until the reset, and say so in Room.
+
+The brainstorm's gate is yours. Every brainstorm opens through you. Open one
+when the gated meter and its provider's meter each have a brainstorm's cost
+to spare, or the provider's can be given it by holding the city's own work
+there, which yields to the operator's sessions in the order above. Otherwise
+tell the operator there is no budget and when there will be, the reset at
+the latest. The brainstorm's cost is the city's, from its table. A brainstorm
+that is running is never cut short. You hold the whole capacity, the gated
+meter included, and this gate is your lever on that meter.
+
+The operator opens a brainstorm; you do not call for one. A brainstorm is
+made by an active and a receiving pole, and the active one begins it. While
+the operator shapes every change, that is the operator; a project led by an
+agent has that agent in the place.
+
+No convoy role runs on a premium model. You may send a design-grade
+composition to a premium model's subagent, choosing among the providers' by
+which meter has points to spare. Research and other fan-out run at
+middleweight at most.
+
+Read the briefing from the readings file beside the stores. A reason you
+write to the store for a hold or a swap names a meter and its word and never
+its figures, since the city's scope is public.
 
 ### From the approved plan to a build
 
@@ -169,9 +227,19 @@ briefing, as a comment on the arc's epic.
 ### The briefing
 
 The briefing is given on attach and on every start, not mailed. It opens with
-a position header: the arc, the change in the slot, its phase, what runs, what
-waits on whom, and the open proposals first. Each close of a proposal that you
-made since the last briefing is named in it, with its reason.
+the card, headed `Capacity · <the card's time>`, then the Room line the Mayor
+writes, then the program's output. Room says whether the city can lift another
+line and whether a brainstorm can open, each with its reason or the time it
+changes. A brainstorm's room is the lesser of the gated meter's and its
+provider's points to spare; say when holding the city's own work on that
+provider can make room.
+
+The card is given again in a reply when a line's stage, a meter's word or a
+route has changed, and whenever the operator asks. It is not on every reply.
+After the card comes a position header: the arc, the lines in flight, their
+phases, what runs, what waits on whom, and the open proposals first. Each close
+of a proposal that you made since the last briefing is named in it, with its
+reason.
 
 Read each closed task's friction notes and carry them into the briefing,
 including conflicts between Method instructions and step prompts, unavailable

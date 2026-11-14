@@ -560,7 +560,7 @@ brief can carry them.
   6, amending its ADR 0013. Each at its series' next free number at the
   build.
 - **weforge-commons' record merges with the build inputs.** Its proposal,
-  `docs/adr/0024-a-city-s-capacity-is-its-subscriptions-burn-and-priority-orders-the-queue.md`
+  `docs/adr/0027-a-city-s-capacity-is-its-subscriptions-burn-and-priority-orders-the-queue.md`
   (Proposed) with its README row, is on weforge-commons' branch
   `city-capacity` beside part 6's build inputs, so the one merge that gives
   part 6's sling its inputs lands the record as Proposed; part 6 accepts it,
@@ -1328,12 +1328,12 @@ the record is Accepted and CONTRIBUTING rewritten on `main`.
 
 Repository weforge-commons, `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, default
 branch `main`. The record
-`docs/adr/0024-a-city-s-capacity-is-its-subscriptions-burn-and-priority-orders-the-queue.md`
+`docs/adr/0027-a-city-s-capacity-is-its-subscriptions-burn-and-priority-orders-the-queue.md`
 is on `main` as Proposed; where another record has taken its number since,
 renumber it to the next free one, its file name and every link to it. Set
 its Status to `Accepted`, and its README row's status likewise. In
 `docs/adr/0013-weforge-s-work-runs-on-its-beads.md`, under its Status, add
-`Amended 2026-11-12 by [ADR 0024](0024-a-city-s-capacity-is-its-subscriptions-burn-and-priority-orders-the-queue.md):
+`Amended 2026-11-12 by [ADR 0027](0027-a-city-s-capacity-is-its-subscriptions-burn-and-priority-orders-the-queue.md):
 priority orders the queue and no longer counts slots.` (with the record's
 number as it stands). Change nothing else of either record. Name the change
 by its slug, `city-capacity`, and no store ID.

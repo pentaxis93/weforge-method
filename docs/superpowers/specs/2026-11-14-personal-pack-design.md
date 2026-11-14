@@ -1,10 +1,12 @@
 # A person's own pack: a charter read at start, and a strategy tool served at the strategy hooks
 
 Date: 2026-11-14. Status: approved by the operator on 2026-11-14, after an
-outside review and one round of changes. Home: weforge-method, the
-factory's repository (weforge-commons ADR 0024). Slug: `personal-pack`. Work
-beneath the capability of the same name, beside the route to the factory
-release, which the operator moved into the release on 2026-11-14.
+outside review and one round of changes; revised the same day from the
+plan's spike, on what a load does when an import's directory is absent.
+Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
+Slug: `personal-pack`. Work beneath the capability of the same name, beside
+the route to the factory release, which the operator moved into the release
+on 2026-11-14.
 
 ## Intent
 
@@ -159,7 +161,11 @@ that record and is never the record itself.
     (*read*).
   - *An import* is declared in a pack's `pack.toml`. A configuration
     fragment cannot carry one. An import from a plain path is read at every
-    load and takes no lock entry.
+    load and takes no lock entry. A relative path is read from the city's
+    directory, and `~` is not expanded. When the path's directory is absent
+    the whole city's configuration fails to load: a supervisor does not
+    start the city, a reload keeps the configuration it had, and `gc prime`
+    gives Gas City's default worker prompt (*run* by the plan's spike).
   - *A pack's skills* reach a session under the import's binding, as
     `<binding>.<skill>`.
 - **The definition** (weforge-commons ADR 0025; the change
@@ -427,12 +433,13 @@ pipeline last served, and once when none is recorded yet.
 ### Enabling a pack
 
 A city's owner adds one import of their pack to the city's own `pack.toml`.
-The README recommends a plain path, as the factory's own packs are imported:
-it is read at every load, takes no lock entry, and a change to the pack
-reaches the Mayor at its next start. The line is the owner's. The
-`factory-remainder` check does not read it and no upgrade rewrites it, so
-the feature needs no change to weforge-commons ADR 0025. Removing the line
-turns the feature off.
+The README recommends an absolute path, a plain path as the factory's own
+packs are imported: it is read at every load, takes no lock entry, and a
+change to the pack reaches the Mayor at its next start. A path relative to
+the city would not resolve in a scratch copy of the city made elsewhere. The
+line is the owner's. The `factory-remainder` check does not read it and no
+upgrade rewrites it, so the feature needs no change to weforge-commons ADR
+0025. Removing the line turns the feature off.
 
 The template's `pack.toml` gains a comment that says a person's own pack is
 imported there and names the README's section.
@@ -449,16 +456,19 @@ orders and patches, is that person's own to keep working across upgrades.
 | A template does not parse | Gas City passes it over with a line on standard error, the slot renders nothing, and the charter or the tool is dropped with no other sign | A doctor check |
 | A template parses and fails when rendered | The Mayor's whole prompt fails to render, and the Mayor starts on the prompt file's unrendered text | The same check |
 | A pack defines a template name the factory's packs define | It can replace the factory's text, by the order of loading | The same check, as a warning |
-| The import's directory is absent | For the plan's spike to run | The README states what is found |
+| The import's directory is absent | The city's configuration does not load: at the supervisor's next start the city does not start, and `gc prime` gives Gas City's default prompt | Gas City's own doctor check of the configuration, and the README |
 
-The third fault is the one way a person's pack can harm a city, and the
-second loses an owner's words without a sign. The pack gains a doctor check
-that renders the Mayor's prompt as a start would. It fails when a template
-of any pack the city imports does not parse, and when the render fails. It
-warns when a pack other than the factory's defines a template name the
-factory's packs define, the four slots excepted. A path import is read live and never passes through the pin's
-scratch check, so the README tells an owner to run `gc doctor` after
-changing their pack.
+The third and fifth faults are the ways a person's pack can harm a city, and
+the second loses an owner's words without a sign. The fifth stops the city's
+load before any of the WeForge pack's checks can run, so its guard is Gas
+City's own, and the README tells an owner to remove the import before moving
+or removing their pack. The pack gains a doctor check that renders the
+Mayor's prompt as a start would. It fails when a template of any pack the
+city imports does not parse, and when the render fails. It warns when a pack
+other than the factory's defines a template name the factory's packs define,
+the four slots excepted. A path import is read live and never passes through
+the pin's scratch check, so the README tells an owner to run `gc doctor`
+after changing their pack.
 
 ### The surface and its versions
 

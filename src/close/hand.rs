@@ -1,0 +1,708 @@
+//! `close hand`: remove a hand's worktree, session and branches once its work
+//! is merged, or on a recorded decision with `--discard`.
+//!
+//! The close proves before it removes. Without `--discard` the branch's tip
+//! must be merged (an ancestor of the forge's default branch's head, or a
+//! proposal reading merged at the tip); with or without it, a worktree that is
+//! still there must hold no change to a tracked file and no untracked file but
+//! a session's litter. A refusal changes nothing. After that each step skips
+//! what is already gone, and a step that fails is printed while the later
+//! steps still run.
+
+use std::ffi::OsStr;
+use std::fs;
+use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::clock::Utc;
+use crate::hand::{self, Stop, Target};
+use crate::litter::{self, LITTER};
+use crate::merged;
+
+use super::{
+    Env, argv, bring_level, call, find_city, forge, git, is_ancestor, remove_worktree, say, short,
+};
+
+/// How long to look again for Gas City's last write, in seconds.
+const LOOK_AGAIN: &str = "WEFORGE_CLOSE_LOOK_AGAIN";
+const LOOK_AGAIN_DEFAULT: u64 = 150;
+/// How often the look-again reads the path.
+const POLL: Duration = Duration::from_secs(5);
+
+/// What `close hand` was asked for.
+pub struct Args {
+    /// A rig's name, or `city`.
+    pub target: String,
+    /// The change's slug.
+    pub slug: String,
+    /// The repository, for `city` only.
+    pub repo: Option<PathBuf>,
+    /// A proposal that reads merged at the tip, or is withdrawn by `--discard`.
+    pub proposal: Option<String>,
+    /// Skip the proof and remove the branches at any tip.
+    pub discard: bool,
+}
+
+enum Outcome {
+    /// Every step ran; whether one of them failed.
+    Done { failed: bool },
+    /// This was the session being closed: the parent has printed `detached:`.
+    Detached,
+}
+
+/// Run the command; the status is its exit code.
+pub fn run(args: Args, city: Option<PathBuf>, env: &Env) -> i32 {
+    match close(&args, city, env) {
+        Ok(Outcome::Done { failed: false }) | Ok(Outcome::Detached) => 0,
+        Ok(Outcome::Done { failed: true }) => 1,
+        Err(Stop::Refused(message)) => {
+            eprintln!("close hand: {message}");
+            2
+        }
+        Err(Stop::Failed(message)) => {
+            eprintln!("close hand: {message}");
+            1
+        }
+    }
+}
+
+/// What the steps need to know.
+struct Plan<'a> {
+    args: &'a Args,
+    city: PathBuf,
+    here: PathBuf,
+    target: Target,
+    worktree: PathBuf,
+    /// The forge's default branch and its head.
+    branch: String,
+    head: String,
+    /// The commit proved merged, when there was a branch to prove.
+    proved: Option<String>,
+    env: &'a Env,
+}
+
+fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop> {
+    let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
+    hand::check_slug(&args.slug, &here, env)?;
+    let city = find_city(city, env)?;
+    let hand_args = hand::Args {
+        target: args.target.clone(),
+        slug: args.slug.clone(),
+        repo: args.repo.clone(),
+        city: Some(city.clone()),
+        no_attach: true,
+    };
+    let target = hand::resolve_target(&hand_args, &city, &here, env)?;
+    // The worktrees directory is often a link; the path git lists, and the one
+    // printed, is the real one.
+    let worktree = fs::canonicalize(&target.worktrees)
+        .unwrap_or_else(|_| target.worktrees.clone())
+        .join(format!("weforge-method.{}", args.slug));
+
+    let answer = forge(env, &target.repo, &[OsStr::new("default-branch")])?;
+    let full = |value: &serde_json::Value| {
+        value
+            .as_str()
+            .filter(|head| head.len() == 40 && head.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(String::from)
+    };
+    let head = full(&answer["head"]).ok_or_else(|| {
+        Stop::Failed("weforge-forge default-branch gave no full head commit".into())
+    })?;
+    let branch = answer["branch"]
+        .as_str()
+        .filter(|branch| !branch.is_empty())
+        .map(String::from)
+        .ok_or_else(|| Stop::Failed("weforge-forge default-branch gave no branch".into()))?;
+
+    let mut plan = Plan {
+        args,
+        city,
+        here,
+        target,
+        worktree,
+        branch,
+        head,
+        proved: None,
+        env,
+    };
+    plan.proved = plan.prove()?;
+    plan.check_worktree()?;
+    plan.steps()
+}
+
+impl Plan<'_> {
+    fn repo(&self) -> &Path {
+        &self.target.repo
+    }
+
+    fn slug_ref(&self) -> String {
+        format!("refs/heads/{}", self.args.slug)
+    }
+
+    /// The local branch's tip.
+    fn local_tip(&self) -> Result<Option<String>, Stop> {
+        let output = git(
+            self.env,
+            self.repo(),
+            &[
+                OsStr::new("rev-parse"),
+                OsStr::new("--verify"),
+                OsStr::new("--quiet"),
+                OsStr::new(&self.slug_ref()),
+            ],
+            &[1],
+        )?;
+        Ok((output.status == 0).then(|| output.stdout.trim().to_string()))
+    }
+
+    /// The forge's branch of the slug and its head.
+    fn forge_branch(&self) -> Result<Option<String>, Stop> {
+        let listing = forge(self.env, self.repo(), &[OsStr::new("branches")])?;
+        Ok(listing["branches"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|entry| entry["name"].as_str() == Some(self.args.slug.as_str()))
+            .and_then(|entry| entry["head"].as_str())
+            .map(String::from))
+    }
+
+    /// Whether `tip` is merged: in the default branch's head, or read merged
+    /// at the tip from the proposal.
+    fn merged(&self, tip: &str) -> Result<bool, Stop> {
+        if is_ancestor(self.env, self.repo(), tip, &self.head) {
+            return Ok(true);
+        }
+        let Some(id) = &self.args.proposal else {
+            return Ok(false);
+        };
+        let state = forge(
+            self.env,
+            self.repo(),
+            &[OsStr::new("state"), OsStr::new(id)],
+        )?;
+        Ok(merged::merged_commit(&state, tip).is_some())
+    }
+
+    /// The commit proved merged. A refusal names the tip and the head.
+    fn prove(&self) -> Result<Option<String>, Stop> {
+        if self.args.discard {
+            return Ok(None);
+        }
+        let tip = match self.local_tip()? {
+            Some(tip) => tip,
+            // After a run that failed part-way the local branch is gone and
+            // the forge's is what is left to prove.
+            None => match self.forge_branch()? {
+                Some(tip) => tip,
+                None => return Ok(None),
+            },
+        };
+        if self.merged(&tip)? {
+            Ok(Some(tip))
+        } else {
+            Err(Stop::Refused(format!(
+                "the branch {} is at {tip}, which the default branch's head {} does not hold",
+                self.args.slug, self.head
+            )))
+        }
+    }
+
+    /// Whether git lists the worktree.
+    fn listed(&self) -> Result<bool, Stop> {
+        let listing = git(
+            self.env,
+            self.repo(),
+            &[
+                OsStr::new("worktree"),
+                OsStr::new("list"),
+                OsStr::new("--porcelain"),
+            ],
+            &[],
+        )?;
+        Ok(listing
+            .stdout
+            .lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .any(|path| same_path(Path::new(path), &self.worktree)))
+    }
+
+    /// A worktree that is still there holds no change to a tracked file and no
+    /// untracked file but a session's litter.
+    fn check_worktree(&self) -> Result<(), Stop> {
+        if !self.listed()? || fs::symlink_metadata(&self.worktree).is_err() {
+            return Ok(());
+        }
+        // Removing the worktree takes its own HEAD with it. A commit only that
+        // HEAD holds, as after a detached checkout or a rebase stopped at an
+        // edit, would be lost, so the HEAD must be the branch's tip or be
+        // merged. This holds under `--discard` too: a decision about a branch
+        // is no decision about a commit no branch holds.
+        let held = git(
+            self.env,
+            &self.worktree,
+            &[OsStr::new("rev-parse"), OsStr::new("HEAD")],
+            &[],
+        )?
+        .stdout
+        .trim()
+        .to_string();
+        let on_branch = self.local_tip()?.as_deref() == Some(held.as_str());
+        if !on_branch && !is_ancestor(self.env, self.repo(), &held, &self.head) {
+            return Err(Stop::Refused(format!(
+                "{} is at {held}, which is neither the branch {}'s tip nor held by the default branch's head {}",
+                self.worktree.display(),
+                self.args.slug,
+                self.head
+            )));
+        }
+        let status = |untracked: &str| {
+            git(
+                self.env,
+                &self.worktree,
+                &[
+                    OsStr::new("status"),
+                    OsStr::new("--porcelain"),
+                    OsStr::new("-z"),
+                    OsStr::new(untracked),
+                ],
+                &[],
+            )
+            .map(|output| output.stdout)
+        };
+        let tracked = status("--untracked-files=no")?;
+        if let Some(first) = tracked.split('\0').find(|entry| !entry.is_empty()) {
+            return Err(Stop::Refused(format!(
+                "{} has a change to a tracked file: {first}",
+                self.worktree.display()
+            )));
+        }
+        for entry in status("--untracked-files=all")?
+            .split('\0')
+            .filter(|entry| !entry.is_empty())
+        {
+            let path = entry.get(3..).unwrap_or(entry);
+            let litter = entry.starts_with("?? ")
+                && LITTER
+                    .iter()
+                    .any(|name| path.starts_with(&format!("{name}/")));
+            if !litter {
+                return Err(Stop::Refused(format!(
+                    "{} holds a file that is not a session's: {entry}",
+                    self.worktree.display()
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn steps(&self) -> Result<Outcome, Stop> {
+        let mut failed = false;
+        let mut fail = |step: &str, error: Stop| {
+            eprintln!("close hand: {step}: {error}");
+            failed = true;
+        };
+        self.withdraw()?;
+
+        // The session, detaching first when this is the session.
+        let alias = &self.target.alias;
+        match hand::find_session(&self.city, alias, &self.here, self.env) {
+            Err(error) => fail("session", error),
+            Ok(None) => say(&format!("gone: session {alias}")),
+            Ok(Some(id)) => {
+                if self.is_this_session(alias, &id) {
+                    match self.detach()? {
+                        Fork::Parent(pid) => {
+                            say(&format!("detached: {pid}"));
+                            return Ok(Outcome::Detached);
+                        }
+                        Fork::Child => {}
+                    }
+                }
+                let closed = call(
+                    self.env,
+                    &self.here,
+                    "gc",
+                    &argv!["--city", &self.city, "session", "close", alias],
+                    &[],
+                );
+                match closed {
+                    Ok(_) => say(&format!("closed: session {alias}")),
+                    Err(error) => fail("session", error),
+                }
+            }
+        }
+
+        // The worktree, then a look again for Gas City's last write.
+        let mut removed = false;
+        match self.remove_worktree() {
+            Ok(did) => removed = did,
+            Err(error) => fail("worktree", error),
+        }
+        if removed && let Err(error) = self.look_again() {
+            fail("directory", error);
+        }
+
+        // The local branch and its remote-tracking refs.
+        if let Err(error) = self.remove_branch() {
+            fail("branch", error);
+        }
+        // The forge's branch.
+        if let Err(error) = self.remove_forge_branch() {
+            fail("forge-branch", error);
+        }
+        // The main checkout.
+        self.bring_level();
+        Ok(Outcome::Done { failed })
+    }
+
+    /// `--discard` withdraws an open proposal before anything is removed.
+    fn withdraw(&self) -> Result<(), Stop> {
+        let (true, Some(id)) = (self.args.discard, &self.args.proposal) else {
+            return Ok(());
+        };
+        let state = forge(
+            self.env,
+            self.repo(),
+            &[OsStr::new("state"), OsStr::new(id)],
+        )?;
+        if state["status"].as_str() == Some("open") {
+            forge(
+                self.env,
+                self.repo(),
+                &[OsStr::new("delete"), OsStr::new(id)],
+            )?;
+            say(&format!("removed: proposal {id}"));
+        }
+        Ok(())
+    }
+
+    /// The close is being run by the session it closes.
+    fn is_this_session(&self, alias: &str, id: &str) -> bool {
+        let is = |name: &str, value: &str| {
+            self.env
+                .get(OsStr::new(name))
+                .is_some_and(|have| !have.is_empty() && have == OsStr::new(value))
+        };
+        is("GC_ALIAS", alias) || (!id.is_empty() && is("GC_SESSION_ID", id))
+    }
+
+    /// Fork, so that the steps run outside the session's process tree and its
+    /// process group: the child makes its own session and runs the steps only
+    /// when its parent has exited.
+    fn detach(&self) -> Result<Fork, Stop> {
+        let log = self
+            .city
+            .join(".gc/runtime/packs/weforge-method")
+            .join(format!("close-hand-{}.log", self.args.slug));
+        let failed = |path: &Path, error: std::io::Error| {
+            Stop::Failed(format!("{}: {error}", path.display()))
+        };
+        if let Some(parent) = log.parent() {
+            fs::create_dir_all(parent).map_err(|error| failed(parent, error))?;
+        }
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .map_err(|error| failed(&log, error))?;
+        let null =
+            fs::File::open("/dev/null").map_err(|error| failed(Path::new("/dev/null"), error))?;
+        let parent = std::process::id() as libc::pid_t;
+        // SAFETY: `fork` is sound here because no thread but this one is
+        // running: everything before it starts its children through
+        // `process::run`, whose `Command::output` starts no thread, and
+        // nothing in `close` spawns one. The child therefore goes on to run
+        // ordinary Rust code, as a program started fresh would, with no lock
+        // held by a thread that no longer exists.
+        let pid = unsafe { libc::fork() };
+        if pid == -1 {
+            return Err(Stop::Failed(format!(
+                "fork: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+        if pid > 0 {
+            return Ok(Fork::Parent(pid));
+        }
+
+        // The child. A failure from here is printed on standard error, which
+        // is the log once its descriptor is in place, and is the child's
+        // exit; the parent has already reported `detached:`.
+        let os_error =
+            |call: &str| Stop::Failed(format!("{call}: {}", std::io::Error::last_os_error()));
+        // SAFETY: `setsid` takes no argument and touches no memory; it fails
+        // only for a process-group leader, which a fresh child is not.
+        if unsafe { libc::setsid() } == -1 {
+            return Err(os_error("setsid"));
+        }
+        // Standard error first, so that a later failure reaches the log.
+        for (from, onto) in [(&file, 2), (&file, 1), (&null, 0)] {
+            // SAFETY: both descriptors are open, `from` owned by a `File` that
+            // outlives the call, and `dup2` only copies a descriptor.
+            if unsafe { libc::dup2(from.as_raw_fd(), onto) } == -1 {
+                return Err(os_error("dup2"));
+            }
+        }
+        // Run the steps only when the parent, which is the session's own
+        // process tree, has exited.
+        while std::os::unix::process::parent_id() as libc::pid_t == parent {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(Fork::Child)
+    }
+
+    /// Remove the worktree and say so. Returns whether something was removed.
+    fn remove_worktree(&self) -> Result<bool, Stop> {
+        let path = &self.worktree;
+        if self.listed()? {
+            remove_worktree(self.env, self.repo(), path)?;
+            say(&format!("removed: worktree {}", path.display()));
+            return Ok(true);
+        }
+        if fs::symlink_metadata(path).is_err() {
+            say(&format!("gone: worktree {}", path.display()));
+            return Ok(false);
+        }
+        self.settle_directory()
+    }
+
+    /// A directory at the worktree's path that git does not list: removed when
+    /// it holds nothing but litter, else left.
+    fn settle_directory(&self) -> Result<bool, Stop> {
+        let path = &self.worktree;
+        let meta = fs::symlink_metadata(path)
+            .map_err(|error| Stop::Failed(format!("{}: {error}", path.display())))?;
+        let first_other = if meta.is_dir() {
+            if litter::only_litter(path)
+                .map_err(|error| Stop::Failed(format!("{}: {error}", path.display())))?
+            {
+                fs::remove_dir_all(path)
+                    .map_err(|error| Stop::Failed(format!("{}: {error}", path.display())))?;
+                say(&format!("removed: directory {}", path.display()));
+                return Ok(true);
+            }
+            entries(path)
+                .into_iter()
+                .find(|name| !LITTER.contains(&name.as_str()))
+                .unwrap_or_default()
+        } else {
+            "it is not a directory".to_string()
+        };
+        say(&format!(
+            "left: directory {}: it holds {first_other}",
+            path.display()
+        ));
+        Ok(false)
+    }
+
+    /// Look again every five seconds for the seconds the variable gives:
+    /// Gas City writes into a session's directory after it is closed, and a
+    /// directory that comes back holding nothing but litter is removed again.
+    fn look_again(&self) -> Result<(), Stop> {
+        let seconds = self
+            .env
+            .get(OsStr::new(LOOK_AGAIN))
+            .and_then(|value| value.to_str())
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(LOOK_AGAIN_DEFAULT);
+        if seconds == 0 {
+            return Ok(());
+        }
+        let path = &self.worktree;
+        say(&format!(
+            "waiting: {} for Gas City's last write",
+            path.display()
+        ));
+        let deadline = Instant::now() + Duration::from_secs(seconds);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Ok(());
+            }
+            std::thread::sleep(POLL.min(remaining));
+            if fs::symlink_metadata(path).is_err() {
+                continue;
+            }
+            say(&format!(
+                "returned: {} at {}, its newest file written at {}: {}",
+                path.display(),
+                utc(SystemTime::now()),
+                utc(newest(path)),
+                entries(path).join(", ")
+            ));
+            if !self.settle_directory()? {
+                return Ok(());
+            }
+        }
+    }
+
+    /// The local branch, and the remote-tracking refs that follow it. A
+    /// remote-tracking ref holds no work, so it goes whenever the local branch
+    /// is deleted or already gone, and stays only with a branch that is left.
+    fn remove_branch(&self) -> Result<(), Stop> {
+        let slug = &self.args.slug;
+        match self.local_tip()? {
+            None => say(&format!("gone: branch {slug}")),
+            Some(tip) => {
+                if !(self.args.discard || self.proved.as_deref() == Some(tip.as_str())) {
+                    say(&format!(
+                        "left: branch {slug}: its tip {} is not the commit proved merged",
+                        short(&tip)
+                    ));
+                    return Ok(());
+                }
+                git(
+                    self.env,
+                    self.repo(),
+                    &[OsStr::new("branch"), OsStr::new("-D"), OsStr::new(slug)],
+                    &[],
+                )?;
+                say(&format!("removed: branch {slug}"));
+            }
+        }
+        self.remove_tracking_refs()
+    }
+
+    /// Each `refs/remotes/<remote>/<slug>`.
+    fn remove_tracking_refs(&self) -> Result<(), Stop> {
+        let slug = &self.args.slug;
+        let listing = git(
+            self.env,
+            self.repo(),
+            &[
+                OsStr::new("for-each-ref"),
+                OsStr::new("--format=%(refname)"),
+                OsStr::new(&format!("refs/remotes/*/{slug}")),
+            ],
+            &[],
+        )?;
+        for name in listing.stdout.lines() {
+            // `refs/remotes/<remote>/<slug>` alone, not a deeper name that
+            // ends with the slug.
+            let tracking = name
+                .strip_prefix("refs/remotes/")
+                .and_then(|rest| rest.strip_suffix(slug.as_str()))
+                .and_then(|remote| remote.strip_suffix('/'))
+                .is_some_and(|remote| !remote.is_empty() && !remote.contains('/'));
+            if tracking {
+                git(
+                    self.env,
+                    self.repo(),
+                    &[OsStr::new("update-ref"), OsStr::new("-d"), OsStr::new(name)],
+                    &[],
+                )?;
+                say(&format!("removed: branch {name}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The forge's branch of the slug, at the commit proved merged or any
+    /// commit the default branch holds.
+    fn remove_forge_branch(&self) -> Result<(), Stop> {
+        let slug = &self.args.slug;
+        let Some(head) = self.forge_branch()? else {
+            say(&format!("gone: forge-branch {slug}"));
+            return Ok(());
+        };
+        let merged = self.args.discard
+            || self.proved.as_deref() == Some(head.as_str())
+            || is_ancestor(self.env, self.repo(), &head, &self.head);
+        if !merged {
+            say(&format!(
+                "left: forge-branch {slug}: its head {} is not merged",
+                short(&head)
+            ));
+            return Ok(());
+        }
+        forge(
+            self.env,
+            self.repo(),
+            &[
+                OsStr::new("delete-ref"),
+                OsStr::new(&self.slug_ref()),
+                OsStr::new("--lease"),
+                OsStr::new(&head),
+            ],
+        )?;
+        say(&format!("removed: forge-branch {slug}"));
+        Ok(())
+    }
+
+    /// The repository's main checkout, the first worktree git lists, is
+    /// brought level with the default branch's head.
+    fn bring_level(&self) {
+        let main = git(
+            self.env,
+            self.repo(),
+            &[
+                OsStr::new("worktree"),
+                OsStr::new("list"),
+                OsStr::new("--porcelain"),
+            ],
+            &[],
+        )
+        .ok()
+        .and_then(|listing| {
+            listing
+                .stdout
+                .lines()
+                .find_map(|line| line.strip_prefix("worktree ").map(PathBuf::from))
+        })
+        .unwrap_or_else(|| self.repo().to_path_buf());
+        bring_level(self.env, &main, &self.branch, &self.head);
+    }
+}
+
+enum Fork {
+    Parent(i32),
+    Child,
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// The names at the top of a directory, sorted.
+fn entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The newest modification time under `dir`, `dir` itself included.
+fn newest(dir: &Path) -> SystemTime {
+    let mut latest = fs::symlink_metadata(dir)
+        .and_then(|meta| meta.modified())
+        .unwrap_or(UNIX_EPOCH);
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let modified = match entry.file_type() {
+            Ok(kind) if kind.is_dir() => newest(&path),
+            _ => entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .unwrap_or(UNIX_EPOCH),
+        };
+        latest = latest.max(modified);
+    }
+    latest
+}
+
+fn utc(time: SystemTime) -> Utc {
+    Utc(time
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0))
+}

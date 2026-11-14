@@ -34,7 +34,7 @@ through merge and delivery.
   every rig.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
   `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
-  `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
+  `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
   `weforge-evidence-check` and `weforge-capacity`, installed by the flake's
   package `weforge-method` and tested by `nix flake check`. The pack calls
   them by name on `PATH`.

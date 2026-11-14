@@ -66,6 +66,24 @@ fn nonempty<'a>(root: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
         .filter(|value| !value.trim().is_empty())
 }
 
+/// The commit a proposal merged as, when `state` (the forge's answer) reads
+/// merged at the `tested` head with a nonempty merge commit and CI that passed
+/// or is absent. `check` and `weforge-close` both judge a merge by this rule.
+pub fn merged_commit(state: &Value, tested: &str) -> Option<String> {
+    let state = state.as_object()?;
+    let commit = state
+        .get("merged_commit")
+        .and_then(Value::as_str)
+        .filter(|commit| !commit.trim().is_empty())?;
+    let merged = state.get("status").and_then(Value::as_str) == Some("merged")
+        && state.get("head").and_then(Value::as_str) == Some(tested)
+        && matches!(
+            state.get("ci").and_then(Value::as_str),
+            Some("pass" | "none")
+        );
+    merged.then(|| commit.to_string())
+}
+
 /// Check the gate for the bead `GC_BEAD_ID` names; `Err` carries the message.
 pub fn check(env: &Env) -> Result<(), String> {
     let bead_id = env
@@ -109,14 +127,10 @@ pub fn check(env: &Env) -> Result<(), String> {
         .cloned()
         .unwrap_or_else(|| OsString::from(DEFAULT_FORGE));
     let state = read_json(env, &forge, &["--repo", &repository, "state", &proposal])?;
-    let state = state.as_object().ok_or("forge state must be an object")?;
-    let merged_commit = state.get("merged_commit").and_then(Value::as_str);
-    let ci = state.get("ci").and_then(Value::as_str);
-    let merged = state.get("status").and_then(Value::as_str) == Some("merged")
-        && state.get("head").and_then(Value::as_str) == Some(tested.as_str())
-        && merged_commit.is_some_and(|commit| !commit.trim().is_empty())
-        && matches!(ci, Some("pass" | "none"));
-    if !merged {
+    if !state.is_object() {
+        return Err("forge state must be an object".into());
+    }
+    if merged_commit(&state, &tested).is_none() {
         return Err(
             "proposal is not merged at the tested head with a commit and passing or absent CI"
                 .into(),

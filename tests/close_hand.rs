@@ -1,0 +1,947 @@
+//! `gc weforge-method close hand` removes what a hand's merged work left. Each
+//! scenario runs through the launcher `commands/close/run.sh`, which finds the
+//! program by name, with the test double standing in for `gc` and
+//! `weforge-forge` (answers mode) and real `git` on a temporary repository
+//! whose `origin` is a bare repository standing for the forge's storage.
+
+mod support;
+
+use std::collections::HashMap;
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+
+const SLUG: &str = "x";
+const ALIAS: &str = "rig/weforge-method.x";
+
+/// Real git in `dir`, with an identity so that commits work anywhere.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(["-c", "user.name=Close Test", "-c", "user.email=close@test"])
+        .args(args)
+        .current_dir(dir)
+        .env_remove("GIT_DIR")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+struct Fixture {
+    h: Harness,
+    /// The rig's repository on `main`, `worktrees` a link into `store`.
+    repo: PathBuf,
+    /// The city.
+    city: PathBuf,
+    /// The bare repository standing for the forge's storage.
+    forge: PathBuf,
+    /// The hand's worktree, by the real path of its directory.
+    worktree: PathBuf,
+    /// `main` before the hand's work, and the hand's tip.
+    first: String,
+    tip: String,
+    /// The forge's default branch's head.
+    head: String,
+    answers: Map<String, Value>,
+    env: HashMap<String, String>,
+}
+
+impl Fixture {
+    /// A hand with one commit past `main` on `x`, pushed to the forge, whose
+    /// default branch has since taken that commit: a merged change.
+    fn merged() -> Fixture {
+        Fixture::build(true)
+    }
+
+    /// A hand that committed nothing: its branch is at the default branch's head.
+    fn uncommitted() -> Fixture {
+        Fixture::build(false)
+    }
+
+    fn build(commit: bool) -> Fixture {
+        let h = Harness::new();
+        h.link("gc");
+        h.link("weforge-forge");
+        let root = h.root.path().canonicalize().unwrap();
+        let repo = root.join("repo");
+        fs::create_dir(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "First"]);
+        let first = git(&repo, &["rev-parse", "HEAD"]);
+        let store = root.join("store");
+        fs::create_dir_all(store.join("repo")).unwrap();
+        symlink(store.join("repo"), repo.join("worktrees")).unwrap();
+        let city = root.join("city");
+        fs::create_dir_all(city.join(".gc")).unwrap();
+
+        let forge = root.join("forge.git");
+        git(&root, &["init", "-q", "--bare", "-b", "main", "forge.git"]);
+        git(&repo, &["remote", "add", "origin", forge.to_str().unwrap()]);
+
+        let worktree = store.join("repo").join(format!("weforge-method.{SLUG}"));
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                SLUG,
+                worktree.to_str().unwrap(),
+            ],
+        );
+        if commit {
+            fs::write(worktree.join("work.txt"), "the hand's work\n").unwrap();
+            fs::create_dir(worktree.join(".claude")).unwrap();
+            fs::write(worktree.join(".claude/tracked.md"), "kept\n").unwrap();
+            git(&worktree, &["add", "work.txt", ".claude/tracked.md"]);
+            git(&worktree, &["commit", "-q", "-m", "Second"]);
+        }
+        let tip = git(&worktree, &["rev-parse", "HEAD"]);
+        // The remote-tracking refs exist as after a push, then the forge's
+        // default branch takes the hand's commit.
+        git(&repo, &["push", "-q", "origin", "main", SLUG]);
+        git(&forge, &["update-ref", "refs/heads/main", &tip]);
+
+        let mut f = Fixture {
+            h,
+            repo,
+            city,
+            forge,
+            worktree,
+            first,
+            head: tip.clone(),
+            tip,
+            answers: Map::new(),
+            env: HashMap::new(),
+        };
+        f.env.insert("WEFORGE_CLOSE_LOOK_AGAIN".into(), "1".into());
+        f
+    }
+
+    fn expect(&mut self, tool: &str, args: &[String], stdout: &str, code: i64) {
+        let key = serde_json::to_string(&json!([tool, args])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": stdout, "code": code}));
+    }
+
+    fn gc(&mut self, args: &[&str], stdout: &str, code: i64) {
+        let mut full = vec!["--city".to_string(), self.city.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        self.expect("gc", &full, stdout, code);
+    }
+
+    fn forge(&mut self, args: &[&str], stdout: &str, code: i64) {
+        let mut full = vec!["--repo".to_string(), self.repo.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        self.expect("weforge-forge", &full, stdout, code);
+    }
+
+    fn rigs(&mut self) {
+        let rigs = json!({"rigs": [
+            {"name": "hq", "path": self.city.display().to_string(), "hq": true},
+            {"name": "rig", "path": self.repo.display().to_string(), "hq": false},
+        ]});
+        self.gc(&["rig", "list", "--json"], &rigs.to_string(), 0);
+    }
+
+    fn default_branch(&mut self) {
+        let answer = json!({"branch": "main", "head": self.head}).to_string();
+        self.forge(&["default-branch"], &answer, 0);
+    }
+
+    fn open_session(&mut self) {
+        let listing = json!({
+            "ok": true,
+            "schema_version": "1",
+            "sessions": [{
+                "id": "s-1",
+                "alias": ALIAS,
+                "template": "rig/weforge-method.hand",
+                "state": "active",
+                "closed": false,
+                "work_dir": self.worktree.display().to_string(),
+                "title": SLUG,
+                "session_name": "s-hand",
+            }],
+            "summary": {},
+            "filters": {},
+        });
+        self.gc(
+            &["session", "list", "--json", "--state", "all"],
+            &listing.to_string(),
+            0,
+        );
+    }
+
+    /// The forge's default branch has not taken the hand's commit.
+    fn unmerge(&mut self) {
+        git(&self.forge, &["update-ref", "refs/heads/main", &self.first]);
+        self.head = self.first.clone();
+    }
+
+    fn city_arg(&self) -> String {
+        self.city.display().to_string()
+    }
+
+    fn repo_arg(&self) -> String {
+        self.repo.display().to_string()
+    }
+
+    /// Every answer of a close that finds the work merged and everything
+    /// there, in the order the program asks.
+    fn whole_close(&mut self) {
+        self.rigs();
+        self.default_branch();
+        self.open_session();
+        self.gc(&["session", "close", ALIAS], "", 0);
+        let listing = json!({"branches": [{"name": SLUG, "head": self.tip}]}).to_string();
+        self.forge(&["branches"], &listing, 0);
+        let tip = self.tip.clone();
+        self.forge(
+            &["delete-ref", &format!("refs/heads/{SLUG}"), "--lease", &tip],
+            &json!({"deleted": true}).to_string(),
+            0,
+        );
+    }
+
+    /// The calls `whole_close` answers.
+    fn whole_calls(&self) -> Vec<(String, Vec<String>)> {
+        let city = self.city_arg();
+        let repo = self.repo_arg();
+        vec![
+            call("gc", &["--city", &city, "rig", "list", "--json"]),
+            call("weforge-forge", &["--repo", &repo, "default-branch"]),
+            call(
+                "gc",
+                &[
+                    "--city", &city, "session", "list", "--json", "--state", "all",
+                ],
+            ),
+            call("gc", &["--city", &city, "session", "close", ALIAS]),
+            call("weforge-forge", &["--repo", &repo, "branches"]),
+            call(
+                "weforge-forge",
+                &[
+                    "--repo",
+                    &repo,
+                    "delete-ref",
+                    &format!("refs/heads/{SLUG}"),
+                    "--lease",
+                    &self.tip,
+                ],
+            ),
+        ]
+    }
+
+    /// The calls of a close that stopped after reading the head.
+    fn head_calls(&self) -> Vec<(String, Vec<String>)> {
+        self.whole_calls().into_iter().take(2).collect()
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let fixture = self.h.root.path().join("fixture.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        let mut env = self.h.env();
+        // The double's links come first; the directory the crate builds into
+        // holds `weforge-close`, found by the launcher on `PATH`, and also the
+        // real `weforge-forge`, which must not shadow the double's.
+        let bin = self.h.bin.display().to_string();
+        let rest = std::env::var("PATH").unwrap_or_default();
+        let built = option_env!("CARGO_BIN_EXE_weforge-close")
+            .map(|program| Path::new(program).parent().unwrap().display().to_string())
+            .unwrap_or_default();
+        env.insert("PATH".into(), format!("{bin}:{built}:{rest}"));
+        env.insert("GC_CITY".into(), self.city.display().to_string());
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.extend(self.env.clone());
+        Command::new("sh")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/close/run.sh"))
+            .args(args)
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
+    }
+
+    /// The tool and arguments of every call the double logged, in order.
+    fn calls(&self) -> Vec<(String, Vec<String>)> {
+        self.h
+            .calls()
+            .iter()
+            .map(|call| {
+                let argv = call["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap().to_string())
+                    .collect();
+                (call["tool"].as_str().unwrap().to_string(), argv)
+            })
+            .collect()
+    }
+
+    fn branches(&self) -> Vec<String> {
+        git(&self.repo, &["branch", "--format=%(refname:short)"])
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+}
+
+fn stdout(output: &Output) -> Vec<String> {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn call(tool: &str, args: &[&str]) -> (String, Vec<String>) {
+    (
+        tool.to_string(),
+        args.iter().map(|arg| arg.to_string()).collect(),
+    )
+}
+
+/// The index of the line `wanted` in `lines`, failing the test when it is absent.
+fn line_at(lines: &[String], wanted: &str) -> usize {
+    lines
+        .iter()
+        .position(|line| line == wanted)
+        .unwrap_or_else(|| panic!("no line {wanted:?} in {lines:#?}"))
+}
+
+#[test]
+fn a_merged_hand_is_closed_whole() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let closed = line_at(&lines, &format!("closed: session {ALIAS}"));
+    let worktree = line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    let branch = line_at(&lines, &format!("removed: branch {SLUG}"));
+    let forge_branch = line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    let moved = line_at(
+        &lines,
+        &format!(
+            "moved: {} {}..{}",
+            f.repo.display(),
+            &f.first[..12],
+            &f.tip[..12]
+        ),
+    );
+    assert!(
+        closed < worktree && worktree < branch && branch < forge_branch && forge_branch < moved,
+        "the steps ran out of order: {lines:#?}"
+    );
+
+    // The session is closed before the forge is asked about the branch, and
+    // the only calls are the ones the steps make.
+    assert_eq!(f.calls(), f.whole_calls());
+
+    // The worktree and its directory are gone, and git no longer lists it.
+    assert!(!f.worktree.exists(), "{} remains", f.worktree.display());
+    let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains("weforge-method.x"), "{listed}");
+    // The local branch and its remote-tracking ref are deleted.
+    assert_eq!(f.branches(), ["main"]);
+    assert_eq!(git(&f.repo, &["for-each-ref", "refs/remotes/origin/x"]), "");
+    // The main checkout is level with the forge's head.
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.tip);
+}
+
+#[test]
+fn a_hand_that_committed_nothing_closes() {
+    let mut f = Fixture::uncommitted();
+    f.whole_close();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    assert!(
+        !lines.iter().any(|line| line.starts_with("moved:")),
+        "{lines:#?}"
+    );
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn an_unmerged_commit_is_refused_and_nothing_changes() {
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(stdout(&output), Vec::<String>::new());
+    let message = stderr(&output);
+    assert!(message.contains(&f.tip), "{message}");
+    assert!(message.contains(&f.first), "{message}");
+    assert_eq!(f.calls(), f.head_calls().into_iter().collect::<Vec<_>>());
+    assert!(f.worktree.is_dir());
+    assert_eq!(f.branches(), ["main", "x"]);
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.first);
+}
+
+#[test]
+fn a_dirty_worktree_is_refused() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    fs::write(f.worktree.join("work.txt"), "changed after the commit\n").unwrap();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(stdout(&output), Vec::<String>::new());
+    assert!(stderr(&output).contains("work.txt"), "{}", stderr(&output));
+    assert_eq!(f.calls(), f.head_calls());
+    assert!(f.worktree.join("work.txt").is_file());
+    assert_eq!(f.branches(), ["main", "x"]);
+}
+
+#[test]
+fn an_untracked_file_that_is_not_litter_is_refused() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    fs::write(f.worktree.join("notes.md"), "mine\n").unwrap();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("notes.md"), "{}", stderr(&output));
+    assert!(f.worktree.join("notes.md").is_file());
+}
+
+#[test]
+fn the_session_s_litter_is_not_dirt() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    for (directory, file) in [
+        (".gc/tmp", "skill-catalog.b64"),
+        (".agents/skills", "one.md"),
+        (".codex", "state.json"),
+    ] {
+        fs::create_dir_all(f.worktree.join(directory)).unwrap();
+        fs::write(f.worktree.join(directory).join(file), "written\n").unwrap();
+    }
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!f.worktree.exists());
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_tracked_change_under_a_litter_name_is_dirt() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    fs::write(f.worktree.join(".claude/tracked.md"), "changed\n").unwrap();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains(".claude/tracked.md"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(f.worktree.is_dir());
+}
+
+#[test]
+fn a_path_through_the_link_is_the_same_worktree() {
+    // The rig's `worktrees` is a link to the store, so git lists the real
+    // path; the program compares and prints that one.
+    let mut f = Fixture::merged();
+    f.whole_close();
+    let linked = f.repo.join("worktrees").join("weforge-method.x");
+    assert!(linked.is_dir(), "the link reaches the worktree");
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    assert!(
+        !lines.iter().any(|line| line.contains("/repo/worktrees/")),
+        "{lines:#?}"
+    );
+    assert!(!linked.exists());
+}
+
+/// Write `files` under `path` when it is gone, after the program has finished
+/// with the directory and while it is looking again.
+fn write_when_gone(
+    path: PathBuf,
+    files: &'static [(&'static str, &'static str)],
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let start = Instant::now();
+        while path.exists() {
+            if start.elapsed() > Duration::from_secs(20) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        thread::sleep(Duration::from_millis(400));
+        for (name, text) in files {
+            let file = path.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+    })
+}
+
+#[test]
+fn a_late_write_of_litter_is_removed_again() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    f.env.insert("WEFORGE_CLOSE_LOOK_AGAIN".into(), "2".into());
+    let writer = write_when_gone(f.worktree.clone(), &[(".gc/tmp/late.b64", "late\n")]);
+
+    let output = f.run(&["hand", "rig", SLUG]);
+    writer.join().unwrap();
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let path = f.worktree.display();
+    let removed = line_at(&lines, &format!("removed: worktree {path}"));
+    let waiting = line_at(
+        &lines,
+        &format!("waiting: {path} for Gas City's last write"),
+    );
+    let returned = lines
+        .iter()
+        .position(|line| {
+            line.starts_with(&format!("returned: {path} at "))
+                && line.contains(", its newest file written at ")
+                && line.ends_with(": .gc")
+        })
+        .unwrap_or_else(|| panic!("no returned line in {lines:#?}"));
+    let again = line_at(&lines, &format!("removed: directory {path}"));
+    assert!(
+        removed < waiting && waiting < returned && returned < again,
+        "{lines:#?}"
+    );
+    assert!(!f.worktree.exists());
+}
+
+#[test]
+fn a_late_write_of_anything_else_is_left() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    f.env.insert("WEFORGE_CLOSE_LOOK_AGAIN".into(), "2".into());
+    let writer = write_when_gone(
+        f.worktree.clone(),
+        &[(".gc/tmp/late.b64", "late\n"), ("notes.md", "not litter\n")],
+    );
+
+    let output = f.run(&["hand", "rig", SLUG]);
+    writer.join().unwrap();
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let path = f.worktree.display();
+    let returned = lines
+        .iter()
+        .position(|line| line.starts_with(&format!("returned: {path} at ")))
+        .unwrap_or_else(|| panic!("no returned line in {lines:#?}"));
+    let left = line_at(
+        &lines,
+        &format!("left: directory {path}: it holds notes.md"),
+    );
+    assert!(returned < left, "{lines:#?}");
+    assert!(f.worktree.join("notes.md").is_file());
+}
+
+#[test]
+fn a_close_from_inside_detaches_first() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    f.env.insert("GC_ALIAS".into(), ALIAS.into());
+    let log = f
+        .city
+        .join(".gc/runtime/packs/weforge-method/close-hand-x.log");
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    // The parent says where the child went and is gone before the child
+    // closes the session: the child polls every 100 ms for its parent's exit.
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    assert_eq!(lines.len(), 1, "{lines:#?}");
+    let pid = lines[0]
+        .strip_prefix("detached: ")
+        .unwrap_or_else(|| panic!("{lines:#?}"));
+    assert!(pid.parse::<u32>().unwrap() > 0);
+    let close = call("gc", &["--city", &f.city_arg(), "session", "close", ALIAS]);
+    assert!(
+        !f.calls().contains(&close),
+        "the session was closed before the parent exited"
+    );
+
+    // The child's log says it ended with the last step.
+    let start = Instant::now();
+    let text = loop {
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        if text.lines().any(|line| line.starts_with("moved: ")) {
+            break text;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "the child's log: {text}"
+        );
+        thread::sleep(Duration::from_millis(50));
+    };
+    let lines: Vec<String> = text.lines().map(String::from).collect();
+    line_at(&lines, &format!("closed: session {ALIAS}"));
+    line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    assert_eq!(f.calls(), f.whole_calls());
+    assert!(!f.worktree.exists());
+}
+
+#[test]
+fn a_forge_branch_at_another_tip_is_left() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    let elsewhere = "1".repeat(40);
+    let listing = json!({"branches": [{"name": SLUG, "head": elsewhere}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: forge-branch {SLUG}: its head {} is not merged",
+            &elsewhere[..12]
+        ),
+    );
+    assert!(
+        !f.calls()
+            .iter()
+            .any(|(_, args)| args.contains(&"delete-ref".to_string())),
+        "{:#?}",
+        f.calls()
+    );
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_second_run_finishes_what_the_first_left() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+    let delete = [
+        "delete-ref",
+        &format!("refs/heads/{SLUG}"),
+        "--lease",
+        &f.tip.clone(),
+    ];
+    f.forge(&delete, "stale", 1);
+
+    let first = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(first.status.code(), Some(1), "{}", stderr(&first));
+    let lines = stdout(&first);
+    line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(
+        &lines,
+        &format!(
+            "moved: {} {}..{}",
+            f.repo.display(),
+            &f.first[..12],
+            &f.tip[..12]
+        ),
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("removed: forge-branch"))
+    );
+    assert_eq!(f.branches(), ["main"]);
+
+    // The local branch is gone, so the proof is of the forge branch's tip.
+    // A remote-tracking ref is back, as when a person deleted the local
+    // branch and left it: the second run takes it too.
+    git(&f.repo, &["update-ref", "refs/remotes/origin/x", &f.tip]);
+    f.answers = Map::new();
+    fs::remove_file(&f.h.log).unwrap();
+    f.rigs();
+    f.default_branch();
+    f.forge(&["branches"], &listing, 0);
+    f.gc(
+        &["session", "list", "--json", "--state", "all"],
+        &json!({"ok": true, "schema_version": "1", "sessions": [], "summary": {}, "filters": {}})
+            .to_string(),
+        0,
+    );
+    f.forge(&["branches"], &listing, 0);
+    f.forge(&delete, &json!({"deleted": true}).to_string(), 0);
+
+    let second = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(second.status.code(), Some(0), "{}", stderr(&second));
+    assert_eq!(
+        stdout(&second),
+        [
+            format!("gone: session {ALIAS}"),
+            format!("gone: worktree {}", f.worktree.display()),
+            format!("gone: branch {SLUG}"),
+            format!("removed: branch refs/remotes/origin/{SLUG}"),
+            format!("removed: forge-branch {SLUG}"),
+        ]
+    );
+    assert_eq!(git(&f.repo, &["for-each-ref", "refs/remotes/origin/x"]), "");
+}
+
+#[test]
+fn a_proposal_that_reads_merged_at_the_tip_proves_it() {
+    // The forge squashed the change: the default branch does not hold the tip,
+    // but the proposal reads merged at it.
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    let state = json!({
+        "status": "merged",
+        "head": f.tip,
+        "merged_commit": "2".repeat(40),
+        "ci": "none",
+    });
+    f.forge(&["state", "p1"], &state.to_string(), 0);
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+    let tip = f.tip.clone();
+    f.forge(
+        &["delete-ref", &format!("refs/heads/{SLUG}"), "--lease", &tip],
+        &json!({"deleted": true}).to_string(),
+        0,
+    );
+
+    let output = f.run(&["hand", "rig", SLUG, "--proposal", "p1"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn discard_withdraws_an_open_proposal_before_removing_anything_and_removes_any_tip() {
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    f.forge(
+        &["state", "p1"],
+        &json!({"status": "open", "head": f.tip, "merged_commit": null, "ci": "none"}).to_string(),
+        0,
+    );
+    f.forge(&["delete", "p1"], &json!({"deleted": true}).to_string(), 0);
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+    let tip = f.tip.clone();
+    f.forge(
+        &["delete-ref", &format!("refs/heads/{SLUG}"), "--lease", &tip],
+        &json!({"deleted": true}).to_string(),
+        0,
+    );
+
+    let output = f.run(&["hand", "rig", SLUG, "--proposal", "p1", "--discard"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let withdrawn = line_at(&lines, "removed: proposal p1");
+    assert!(
+        withdrawn < line_at(&lines, &format!("closed: session {ALIAS}")),
+        "{lines:#?}"
+    );
+    assert!(
+        withdrawn
+            < line_at(
+                &lines,
+                &format!("removed: worktree {}", f.worktree.display())
+            ),
+        "{lines:#?}"
+    );
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    // The unmerged commit is not asked about: no ancestry proof, no state read
+    // beyond the withdrawal's.
+    let calls = f.calls();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|(_, args)| args.contains(&"state".to_string()))
+            .count(),
+        1
+    );
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_dirty_worktree_is_refused_under_discard_too() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    fs::write(f.worktree.join("work.txt"), "changed after the commit\n").unwrap();
+
+    let output = f.run(&["hand", "rig", SLUG, "--discard"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(f.calls(), f.head_calls());
+    assert!(f.worktree.join("work.txt").is_file());
+}
+
+#[test]
+fn a_checkout_on_another_branch_is_left_with_its_reason() {
+    let mut f = Fixture::merged();
+    git(&f.repo, &["checkout", "-q", "-b", "other"]);
+    f.whole_close();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: checkout {}: it is on other, not main",
+            f.repo.display()
+        ),
+    );
+    assert!(
+        !lines.iter().any(|line| line.starts_with("moved:")),
+        "{lines:#?}"
+    );
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.first);
+}
+
+#[test]
+fn a_commit_only_the_worktree_s_head_holds_is_refused() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    // The branch is merged and the tree is clean, but the worktree's own HEAD
+    // is one commit past it, on no branch: removing the worktree would lose it.
+    git(&f.worktree, &["checkout", "-q", "--detach"]);
+    git(
+        &f.worktree,
+        &["commit", "-q", "--allow-empty", "-m", "Past"],
+    );
+    let held = git(&f.worktree, &["rev-parse", "HEAD"]);
+
+    for extra in [&[][..], &["--discard"][..]] {
+        let mut args = vec!["hand", "rig", SLUG];
+        args.extend(extra);
+        let output = f.run(&args);
+
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert_eq!(stdout(&output), Vec::<String>::new());
+        assert!(stderr(&output).contains(&held), "{}", stderr(&output));
+        assert!(f.worktree.is_dir());
+        assert_eq!(f.branches(), ["main", "x"]);
+    }
+}
+
+#[test]
+fn a_worktree_detached_at_a_merged_commit_closes() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    git(&f.worktree, &["checkout", "-q", "--detach"]);
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!f.worktree.exists());
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_forge_branch_that_is_not_merged_refuses_when_the_local_branch_is_gone() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    git(&f.worktree, &["checkout", "-q", "--detach"]);
+    git(&f.repo, &["branch", "-D", SLUG]);
+    let elsewhere = "1".repeat(40);
+    let listing = json!({"branches": [{"name": SLUG, "head": elsewhere}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(stdout(&output), Vec::<String>::new());
+    assert!(stderr(&output).contains(&elsewhere), "{}", stderr(&output));
+    let mut wanted = f.head_calls();
+    wanted.push(call(
+        "weforge-forge",
+        &["--repo", &f.repo_arg(), "branches"],
+    ));
+    assert_eq!(f.calls(), wanted);
+    assert!(f.worktree.is_dir());
+}

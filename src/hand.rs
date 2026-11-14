@@ -128,7 +128,7 @@ fn call(
 }
 
 /// A slug is a valid branch name and one path component.
-fn check_slug(slug: &str, here: &Path, env: &Env) -> Result<(), Stop> {
+pub fn check_slug(slug: &str, here: &Path, env: &Env) -> Result<(), Stop> {
     if slug.contains('/') {
         return Err(Stop::Refused(format!("the slug {slug:?} holds a slash")));
     }

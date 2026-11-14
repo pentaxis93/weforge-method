@@ -48,7 +48,8 @@ through merge and delivery.
 - Published evidence: publish rewrites the final report by slug, gates it with
   `weforge-evidence-check` against store IDs from every city scope, and commits
   it last under `docs/evidence/` by month and slug. The build's other working
-  files are not committed.
+  files are not committed, so the evidence names them as text, and the check
+  refuses a relative link the delivery tree does not resolve.
 - The Mayor's instruction layers: Gas City's verbatim template and shipped
   `gc.mayor` skill supply upstream coordination, the city's prompt supplies
   its facts and settings, and the fragment holds WeForge's duties. The fragment

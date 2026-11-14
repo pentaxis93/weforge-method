@@ -357,3 +357,98 @@ fn a_scratch_path_linked_into_a_checkout_is_refused() {
     status(&output, 2);
     assert!(String::from_utf8_lossy(&output.stderr).contains("lies in a checkout"));
 }
+
+/// A delivery tree holding the files a change commits, beside the evidence.
+fn delivery_tree(case: &Case, files: &[&str]) -> PathBuf {
+    let tree = case.h.root.path().join("publish-hq-build");
+    for file in files {
+        let path = tree.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "text\n").unwrap();
+    }
+    tree
+}
+
+#[test]
+fn with_a_tree_a_link_that_does_not_resolve_from_docs_evidence_fails() {
+    // A build's report links its own files, which no proposal commits.
+    let case = Case::new(concat!(
+        "# loop-in-city\n",
+        "| Approved requirements | [requirements.md](requirements.md) |\n",
+        "See [the record](../adr/0001-x.md#status) and [a report](reports/r.md).\n",
+        "![diagram](../../img/a.png)\n",
+    ));
+    let tree = delivery_tree(&case, &["docs/adr/0001-x.md"]);
+    let output = case.run(&[
+        case.file.to_str().unwrap(),
+        "--tree",
+        tree.to_str().unwrap(),
+    ]);
+    status(&output, 1);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "2: missing requirements.md\n3: missing reports/r.md\n4: missing ../../img/a.png\n"
+    );
+}
+
+#[test]
+fn with_a_tree_links_that_resolve_and_text_that_is_not_a_link_pass() {
+    // docs/evidence/ need not exist yet: the evidence may be the tree's first.
+    let case = Case::new(concat!(
+        "# loop-in-city\n",
+        "[the record](../adr/0001-x.md) [readme](../../README.md) [here](#risks)\n",
+        "[forge](https://radicle.xyz/x.md) [mail](mailto:a@b.c)\n",
+        "`requirements.md` and `[plan](plan.md)`\n",
+        "```\n[tasks](tasks.md)\n```\n",
+        "~~~\n[report](report.md)\n~~~\n",
+    ));
+    let tree = delivery_tree(&case, &["docs/adr/0001-x.md", "README.md"]);
+    let output = case.run(&[
+        case.file.to_str().unwrap(),
+        "--tree",
+        tree.to_str().unwrap(),
+    ]);
+    status(&output, 0);
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn a_link_that_climbs_out_of_the_tree_fails() {
+    // The fixture file sits beside the tree, so only the climb can refuse it.
+    let case = Case::new("[outside](../../../answers.json)\n");
+    let tree = delivery_tree(&case, &["README.md"]);
+    let output = case.run(&[
+        case.file.to_str().unwrap(),
+        "--tree",
+        tree.to_str().unwrap(),
+    ]);
+    status(&output, 1);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "1: missing ../../../answers.json\n"
+    );
+}
+
+#[test]
+fn without_a_tree_links_are_not_judged_but_ids_still_are() {
+    // write-evidence's gate runs before the delivery tree exists.
+    let output = Case::new("[requirements.md](requirements.md) wm-a1\n").file();
+    status(&output, 1);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1: wm-a1\n");
+}
+
+#[test]
+fn ids_and_missing_links_are_both_reported() {
+    let case = Case::new("[tasks.md](tasks.md)\nwm-a1\n");
+    let tree = delivery_tree(&case, &["README.md"]);
+    let output = case.run(&[
+        case.file.to_str().unwrap(),
+        "--tree",
+        tree.to_str().unwrap(),
+    ]);
+    status(&output, 1);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "2: wm-a1\n1: missing tasks.md\n"
+    );
+}

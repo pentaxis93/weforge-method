@@ -15,6 +15,14 @@ part, tasks, beads and sessions are named by what they are, never by their IDs.
 Do not replace a store ID with another store ID, and do not copy private handoff
 context or credentials into the text.
 
+`push` commits this text at `docs/evidence/<YYYY-MM>-<slug>.md` and commits
+none of the build's own files. Keep a relative link only when its target,
+read from `docs/evidence/`, is a file of the delivered tree, such as a record
+the change adds or one already on the default branch. Write every other
+relative link as its target in a code span, with no link: a link to the
+build's `requirements.md`, plan, `tasks.md` or a report becomes that file's
+name in a code span. Links with a URL stay as they are.
+
 The destination never derives from `weforge.publish.artifact_root`: a part
 made by `gc weforge-method derive` may carry an artifact root in the rig's
 checkout. Never write the evidence into the artifact root, the delivery

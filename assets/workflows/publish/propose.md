@@ -110,7 +110,12 @@ The qualified `one-proposal` value is `assemble`:
    the delivery base, choose the least `<YYYY-MM>-<slug>-<k>.md`, k ≥ 2, absent
    from that base. Check the delivery base, not an earlier assembly containing
    this build's own evidence commit. Refuse to overwrite any differing file
-   introduced by an item. Copy the checked text byte for byte; stage only this
+   introduced by an item. Before committing it, run
+   `weforge-evidence-check <evidence_path> --city <city> --tree <delivery worktree>`,
+   which also reports each relative link that does not resolve from the
+   delivery worktree's `docs/evidence/`; a report is `evidence_link_missing`
+   and parks, so the Mayor can name those files as text in the evidence and
+   resume. Copy the checked text byte for byte; stage only this
    path and commit it after every item commit and before the final-tree checks.
    Record the evidence hash as `weforge.publish.evidence_hash` with the
    completed assembly's tested commit. A moved target or changed evidence

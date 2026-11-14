@@ -596,3 +596,24 @@ fn root_of_binary() -> PathBuf {
         .unwrap()
         .to_path_buf()
 }
+
+#[test]
+fn the_evidence_links_only_what_the_proposal_commits() {
+    // A build's report links its own files, which publish never commits.
+    let text = prompt("publish/write-evidence.md");
+    for rule in [
+        "relative link",
+        "docs/evidence/",
+        "code span",
+        "requirements.md",
+        "tasks.md",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    let propose = prompt("publish/propose.md");
+    let check = "weforge-evidence-check <evidence_path> --city <city> --tree <delivery worktree>";
+    assert!(propose.contains(check), "{propose}");
+    assert!(propose.contains("evidence_link_missing"), "{propose}");
+    assert!(propose.find("Cherry-pick each own commit").unwrap() < propose.find(check).unwrap());
+    assert!(propose.find(check).unwrap() < propose.find("stage only this").unwrap());
+}

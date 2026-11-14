@@ -51,7 +51,8 @@ report as the change's evidence, naming the change by slug, and
 `weforge-evidence-check` rejects any remaining store ID before a proposal is
 made. Publish commits the checked report last at
 `docs/evidence/<YYYY-MM>-<slug>.md`, with a numbered suffix when the name is
-already taken on the delivery base.
+already taken on the delivery base, after the check, given the delivery tree,
+finds that every relative link resolves from there.
 [ADR 0025](docs/adr/0025-the-mayor-reads-three-layers-and-a-part-s-beads-and-build-inputs-are-derived-from-the-approved-plan.md)
 records the instruction layers, derivation, evidence and the Mayor's handoff
 at a seam.

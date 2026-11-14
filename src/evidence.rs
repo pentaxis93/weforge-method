@@ -1,4 +1,5 @@
-//! Read-only evidence gate: no word naming an ID of any city scope may remain.
+//! Read-only evidence gate: no word naming an ID of any city scope may remain,
+//! and, given the delivery tree, no relative link that the tree cannot resolve.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -21,11 +22,13 @@ pub enum Input {
 }
 
 /// Check the input using an explicit city, or GC_CITY; return the CLI status.
-pub fn run(input: Input, city: Option<PathBuf>, env: &Env) -> i32 {
-    match check(input, city, env) {
+/// With a delivery tree, each relative link must resolve from its
+/// `docs/evidence/`, where publish commits the evidence.
+pub fn run(input: Input, city: Option<PathBuf>, tree: Option<PathBuf>, env: &Env) -> i32 {
+    match check(input, city, tree.as_deref(), env) {
         Ok(matches) => {
-            for (line, id) in &matches {
-                println!("{line}: {id}");
+            for (line, found) in &matches {
+                println!("{line}: {found}");
             }
             i32::from(!matches.is_empty())
         }
@@ -36,7 +39,12 @@ pub fn run(input: Input, city: Option<PathBuf>, env: &Env) -> i32 {
     }
 }
 
-fn check(input: Input, city: Option<PathBuf>, env: &Env) -> Result<Vec<(usize, String)>, String> {
+fn check(
+    input: Input,
+    city: Option<PathBuf>,
+    tree: Option<&Path>,
+    env: &Env,
+) -> Result<Vec<(usize, String)>, String> {
     let city = city
         .filter(|city| !city.as_os_str().is_empty())
         .or_else(|| {
@@ -82,14 +90,71 @@ fn check(input: Input, city: Option<PathBuf>, env: &Env) -> Result<Vec<(usize, S
         prefixes.join("|")
     ))
     .map_err(|error| error.to_string())?;
-    Ok(text
+    let mut found: Vec<_> = text
         .lines()
         .enumerate()
         .flat_map(|(index, line)| {
             ids.find_iter(line)
                 .map(move |id| (index + 1, id.as_str().to_string()))
         })
-        .collect())
+        .collect();
+    if let Some(tree) = tree {
+        found.extend(
+            links(&text)
+                .into_iter()
+                .filter(|(_, target)| !resolves(tree, target))
+                .map(|(line, target)| (line, format!("missing {target}"))),
+        );
+    }
+    Ok(found)
+}
+
+/// Each Markdown link's line and target, leaving out fences and code spans,
+/// as weforge-commons' own link check reads them.
+fn links(text: &str) -> Vec<(usize, String)> {
+    let fence = Regex::new(r"(?ms)^```.*?^```|^~~~.*?^~~~").expect("fence pattern");
+    let code = Regex::new(r"`[^`\n]*`").expect("code pattern");
+    let link = Regex::new(r"\[([^\]\n]+)\]\(([^)\s]+)\)").expect("link pattern");
+    // A fence keeps its line breaks, so every later link keeps its line.
+    let unfenced = fence.replace_all(text, |fenced: &regex::Captures| {
+        "\n".repeat(fenced[0].matches('\n').count())
+    });
+    unfenced
+        .lines()
+        .enumerate()
+        .flat_map(|(index, line)| {
+            let uncoded = code.replace_all(line, "code");
+            link.captures_iter(&uncoded)
+                .map(|found| (index + 1, found[2].to_string()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// A URL, an anchor or a mail address needs no file; any other target must
+/// name a file of the tree, read from its `docs/evidence/`, which need not
+/// exist yet, and never climbing out of the tree.
+fn resolves(tree: &Path, target: &str) -> bool {
+    if target.contains("://") || target.starts_with('#') || target.starts_with("mailto:") {
+        return true;
+    }
+    let file = target.split_once('#').map_or(target, |(file, _)| file);
+    let mut parts = vec!["docs", "evidence"];
+    for part in file.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if parts.pop().is_none() {
+                    return false;
+                }
+            }
+            part => parts.push(part),
+        }
+    }
+    parts
+        .iter()
+        .fold(tree.to_path_buf(), |path, part| path.join(part))
+        .exists()
 }
 
 /// The recorded evidence must lie outside every checkout and worktree, where

@@ -1,4 +1,5 @@
-//! Check a file, or a publish iteration's recorded evidence, for store IDs.
+//! Check a file, or a publish iteration's recorded evidence, for store IDs,
+//! and with a delivery tree for relative links that tree cannot resolve.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -8,7 +9,7 @@ use clap::{ArgGroup, Parser};
 use weforge_method::evidence::{self, Input};
 
 #[derive(Parser)]
-#[command(name = "weforge-evidence-check", about = "Check evidence for store IDs.",
+#[command(name = "weforge-evidence-check", about = "Check evidence for store IDs and unresolved links.",
     group(ArgGroup::new("input").required(true).args(["file", "bead"])))]
 struct Cli {
     /// Evidence file to check.
@@ -19,6 +20,9 @@ struct Cli {
     /// City path, otherwise GC_CITY.
     #[arg(long, value_name = "PATH")]
     city: Option<PathBuf>,
+    /// Delivery tree from whose docs/evidence/ every relative link must resolve.
+    #[arg(long, value_name = "PATH")]
+    tree: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -29,5 +33,5 @@ fn main() -> ExitCode {
         _ => unreachable!("clap requires exactly one input"),
     };
     let env = std::env::vars_os().collect::<HashMap<_, _>>();
-    ExitCode::from(evidence::run(input, cli.city, &env) as u8)
+    ExitCode::from(evidence::run(input, cli.city, cli.tree, &env) as u8)
 }

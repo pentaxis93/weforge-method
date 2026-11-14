@@ -40,7 +40,7 @@ As the definition, I hold exactly what a city needs to run, every version exact,
 
 - R1: The pack's programs read the city's `weforge.toml`, with an environment variable first and every integration off without either, and the factory ships the example.
 - R2: The watchdog and the wake keep their state in one directory for each city, outside the city and the store, carried once from where it was.
-- R3: The Mayor's agent, prompt and channel are the pack's, the channel projected into the Mayor's own working directory for either harness, and the channel and the watchdog know the Mayor by its session's name.
+- R3: The Mayor's agent, prompt and channel are the pack's, the prompt opening with the charter's slot, the channel projected into the Mayor's own working directory for either harness, and the channel and the watchdog know the Mayor by its session's name.
 - R4: WeForge's defaults are fragments of the factory, and the template has a Claude copy and a Codex copy from one source, each making a city with `gc init --from` that lints.
 - R5: A test fails on a path, host, secret's path, forge or provider in the template, the defaults or the pack's text outside the allowed places.
 - R6: A doctor check names each of a city's copied lines that is WeForge's and differs from the installed template's copy for its provider.

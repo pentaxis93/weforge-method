@@ -167,6 +167,12 @@ line's test is added to the task that owns it.
    so the Mayor, whose template and servers change, is not restarted in the
    middle of the cutover; it hands off afterwards to start in its new
    directory (Tasks 5.2, 5.3, 5.4).
+10. **The charter across the cutover.** The pack's prompt opens with the
+    charter's slot and renders nothing above Gas City's template when no
+    pack defines `mayor-charter`; the city keeps the import of the private
+    pack that defines it, as a path, so that the Mayor's prompt opens with
+    the charter after the cutover as before, whichever of this change and
+    `personal-pack` builds first (Tasks 2.3, 3.2, 5.1, 5.2, 5.4).
 
 ---
 
@@ -347,9 +353,25 @@ brief can carry them.
   owner's, in `overrides.toml`.
 - **The Mayor.** The WeForge pack gains `agents/mayor/`: `agent.toml` with
   its description, `scope = "city"` and `work_dir = ".gc/agents/mayor"`;
-  `prompt.template.md`, today's city's prompt with its WeForge-city facts
-  removed, whose section on the city names `{{ .CityRoot }}`, says that the
-  city's scope and prefix are `workspace_prefix` in `{{ .CityRoot
+  `prompt.template.md`; and `mcp/weforge-channel.toml` (`name`,
+  `description`, `command = "weforge-channel"`, `args = ["serve"]`, no
+  `env`). The prompt's first line is the charter's slot (personal-pack's
+  spec, "The Mayor's prompt"):
+
+  ```
+  {{- with templateFirst . "mayor-charter" }}{{ . }}{{ "\n\n" }}{{- end -}}
+  ```
+
+  A pack the city imports that defines `mayor-charter` opens the prompt
+  with the charter and one blank line; with none, the prompt begins at the
+  first line of Gas City's template, with nothing above it. A template
+  comment beside the line, `{{- /* ... */ -}}`, says what it is and that it
+  stays above the copy of Gas City's template, which is made again at every
+  bump of Gas City's pin. Below them is today's city's prompt with its
+  WeForge-city facts removed and without the city's own charter lines, a
+  call of two names and the empty `mayor-charter-none` that is the second.
+  Its section on the city names `{{ .CityRoot }}`, says that the city's
+  scope and prefix are `workspace_prefix` in `{{ .CityRoot
   }}/.gc/site.toml` and its rigs those of `gc rig list` (no template field
   carries a city-scoped agent's prefix: `.IssuePrefix` renders empty), then
   `{{ templateFirst . "city-facts" "city-facts-none" }}` (a city defines
@@ -359,9 +381,8 @@ brief can carry them.
   defined by the Superpowers integration as its continuation formula, since
   the WeForge pack names no methodology (ADR 0022) and a city-scoped agent
   sees every pack's fragments, then the fragment `weforge-method-mayor` as
-  today; and `mcp/weforge-channel.toml` (`name`, `description`, `command =
-  "weforge-channel"`, `args = ["serve"]`, no `env`). The channel reads its
-  ping file from the settings file. The Mayor's session keeps the name
+  today. The channel reads its ping file from the settings file. The
+  Mayor's session keeps the name
   `mayor`, but its template becomes `weforge-method.mayor` (`GC_TEMPLATE`, a
   session's `template`), so the channel's `escalate` tool and the
   watchdog's lookup of the Mayor, which compare the template with `mayor`
@@ -790,9 +811,10 @@ defaults and the template, the free-of test and the remainder check are on
    ships the example.
 2. The watchdog and the wake keep their state in one directory for each
    city, outside the city and the store, carried once from where it was.
-3. The Mayor's agent, prompt and channel are the pack's, the channel
-   projected into the Mayor's own working directory for either harness, and
-   the channel and the watchdog know the Mayor by its session's name.
+3. The Mayor's agent, prompt and channel are the pack's, the prompt opening
+   with the charter's slot, the channel projected into the Mayor's own
+   working directory for either harness, and the channel and the watchdog
+   know the Mayor by its session's name.
 4. WeForge's defaults are fragments of the factory, and the template has a
    Claude copy and a Codex copy from one source, each making a city with
    `gc init --from` that lints.
@@ -888,14 +910,19 @@ Commit: subject `Keep the watchdog's and the wake's state in one directory for e
 **Brief:**
 
 The Mayor arrives from the definition (the spec's "The Mayor's prompt" and
-"The Mayor's channel", as revised; Decisions "The Mayor"). Copy the city's
-prompt from `~/cities/weforge/agents/mayor/prompt.template.md` at the build,
-remove every WeForge-city fact (Babbie, metal-1, compute-1, the workstations,
-`/var/home/...` and `/var/mnt/...` paths, the four rigs by name, the
-repository IDs that are the city's), and write the section on the city from
-Gas City's data and commands as the Decisions say, so that the same prompt
-serves any city; keep Gas City's `mayor-slash-note` blocks and the
-`weforge-method-mayor` fragment's call as they are. The Superpowers
+"The Mayor's channel", as revised; personal-pack's spec, "The Mayor's
+prompt"; Decisions "The Mayor"). Copy the city's prompt from
+`~/cities/weforge/agents/mayor/prompt.template.md` at the build; open it
+with the charter's slot and its comment as the Decisions give them, in place
+of the city's own charter lines, so that the charter of any pack the city
+imports opens the Mayor's prompt and a city with none has nothing above Gas
+City's template; remove every WeForge-city fact (Babbie, metal-1, compute-1,
+the workstations, `/var/home/...` and `/var/mnt/...` paths, the four rigs by
+name, the repository IDs that are the city's, and the repository that holds
+its charter); and write the section on the city from Gas City's data and
+commands as the Decisions say, so that the same prompt serves any city; keep
+Gas City's `mayor-slash-note` blocks and the `weforge-method-mayor`
+fragment's call as they are. The Superpowers
 integration's `weforge-methodology` fragment says the methodology's
 continuation formula is `superpowers-build-from-convoy` in the sentence the
 city's prompt uses today. `agent.toml` and the channel's file as the
@@ -906,17 +933,21 @@ by `alias == "mayor"` in `gc session list --json`, then by the same rule on
 work.
 
 Tests in `tests/mayor.rs`: `the_mayor_is_city_scoped_in_its_own_directory`;
-`the_prompt_names_no_city_s_facts` (no host, path, rig name or repository
-ID of WeForge's city); `the_prompt_takes_the_city_from_gas_city` (it holds
-`.CityRoot`, `site.toml`'s `workspace_prefix`, `gc rig list` and both
-`templateFirst` calls, and not `.IssuePrefix`);
+`the_prompt_opens_with_the_charter_s_slot` (its first line is the
+Decisions' line exactly, the next is the template comment, which says the
+line stays above the copy of Gas City's template, and the file names no
+`mayor-charter-none`); `the_prompt_names_no_city_s_facts` (no host, path,
+rig name or repository ID of WeForge's city, and no `weforge-internal`);
+`the_prompt_takes_the_city_from_gas_city` (it holds
+`.CityRoot`, `site.toml`'s `workspace_prefix`, `gc rig list` and the
+`city-facts` and `weforge-methodology` calls, and not `.IssuePrefix`);
 `the_channel_is_the_mayor_s_and_carries_no_secret_path` (the file parses,
 `name` matches its stem, no `env`); `the_methodology_line_is_the_integration_s`;
 in `tests/channel_mcp.rs`, `escalate_is_listed_for_mayor_and_for_weforge_method_mayor`
 and `escalate_is_not_listed_for_another_template`; in `tests/watchdog.rs`,
 `the_mayor_is_found_by_its_alias_and_by_either_template`. Task 3.2's
-account check renders the prompt with `gc prime` and reads the projection
-and the `escalate` tool.
+account check renders the prompt with `gc prime`, with a charter and
+without one, and reads the projection and the `escalate` tool.
 
 Verify: `cargo test --test mayor --test channel_mcp --test watchdog --test fragment --test links`.
 
@@ -1148,7 +1179,11 @@ sling closes, recording the log's end on the part. One machine, one account
   `city-facts`; `gc --city <city> lint <city>` passes, and `gc doctor`
   reports `weforge-method:factory-remainder` passed;
 - `gc prime mayor` renders the Mayor's prompt with the city's path, its
-  prefix and the city-facts text in it;
+  prefix and the city-facts text in it; in the Claude copy's city, which
+  imports a stand-in pack whose fragment defines `mayor-charter` as one
+  line, the prompt opens with that line and one blank line, and in the
+  Codex copy's city, which imports none, it begins at the first line of Gas
+  City's template with nothing above it (Review Focus 10);
 - `gc mcp list --agent mayor` names `<city>/.gc/agents/mayor/` and the
   channel, no `.mcp.json` at the city's root holds a server, and an MCP
   `tools/list` exchange with `weforge-channel serve` under
@@ -1462,7 +1497,13 @@ provider and Codex's beside it with their models, `[defaults.rig.imports]`
 and the four rigs with `default_branch`, `prefix` where today's has one and
 the four path imports `gc rig add` would write, with each `[[rigs.patches]]`
 kept); `pack.toml` the template's, every import a path and no
-`[[named_session]]`, which the defaults carry; the roles on Codex at their
+`[[named_session]]`, which the defaults carry, and beside the template's
+lines the city's own import of its owner's private pack, `weforge-internal`,
+whose fragment defines the Mayor's charter (its `source` the absolute path
+of the pack's directory, `pack/` in the checkout today's `file://` source
+names, with no version, written by hand, since `gc import add` records a
+directory inside a git repository as a `file://` source with a pin; a line
+the remainder check never reads and no upgrade rewrites); the roles on Codex at their
 efforts as rows of `capacity.toml` and the `routes.toml` that `gc
 weforge-method route` renders from them, never in `overrides.toml`, which
 comes later and would keep the route tool from moving them;
@@ -1476,12 +1517,16 @@ outside the repository, the account's `~/.config/weforge/factory.toml` with
 `[pin] follow` = the factory's seed address on `main`; `template-fragments/city-facts.template.md` defining
 `city-facts`: Babbie, metal-1, compute-1, the workstations and the scratch
 archive, from today's prompt and `city.toml`'s head comment; `.gitignore`
-the template's, which keeps today's entries; removed: `packs.lock`, `.mcp.json`, `agents/mayor/`. The
-README's recreation steps, which Gas City 1.5.1 refuses (the finding of the
-city's README), are replaced by making a city from the template as the
-factory's README says, then these choices; `AGENTS.md` says the city is the
-template plus WeForge's choices and where each lives. The hand commits,
-pushes with `git push -o no-sync rad
+the template's, which keeps today's entries; removed: `packs.lock`,
+`.mcp.json` and `agents/mayor/`, the city's copy of the prompt with its own
+charter lines, since the pack's prompt opens with the charter's slot and
+the charter stays in the private pack that `pack.toml` imports. The README's
+recreation steps, which Gas City 1.5.1 refuses (the finding of the city's
+README), are replaced by making a city from the template as the factory's
+README says, then these choices; `AGENTS.md` says the city is the template
+plus WeForge's choices and where each lives, the charter in the private
+pack the city imports. No sentence of the charter is copied into the city's
+files. The hand commits, pushes with `git push -o no-sync rad
 refs/heads/factory-definition:refs/heads/factory-definition`, and mails the
 Mayor.
 
@@ -1504,8 +1549,9 @@ environment Gas City fingerprints, `GC_TEMPLATE` among it, its MCP servers,
 its overlay directory, pre-start and copied files), since each such session
 is restarted by the new supervisor unless the drift is accepted; name every
 session so listed in the cutover's record. Then `gc --city <copy> prime
-mayor` in each, and read that the new prompt holds the city's facts. Record
-the diff on the part.
+mayor` in each, and read that both prompts open with the charter and the
+new one holds the city's facts; the record says that the charter opens
+each and quotes none of it. Record the diff on the part.
 
 #### Task 5.3: the cutover, at a seam
 
@@ -1554,8 +1600,9 @@ NixOS's `gc` and its `GC_SUPERVISOR_SYSTEMD_UNIT=gascity.service` stay in
 the system until then. Then the Mayor hands off (`gc handoff`), so that its
 next incarnation starts fresh in `.gc/agents/mayor`, where the old
 conversation is not found; `gc session unpin mayor`; the new incarnation's
-working directory and channel read. Then lift the holds. Record each on the
-part.
+working directory and channel read, and its prompt opening with the
+charter. Then lift the holds. Record each on the part, saying of the
+charter only that it opens the prompt.
 
 #### Task 5.5: the first switch and the proving run
 
@@ -1861,3 +1908,12 @@ Taken:
 Declined: none. Two were taken in another form than the review proposed:
 13, where the review left the choice open, and 17, where the review's second
 choice was taken.
+
+Amended on 2026-11-14 from `personal-pack`'s approved spec of that day
+(`docs/superpowers/specs/2026-11-14-personal-pack-design.md`, Findings this
+change takes), so that the Mayor's charter survives the cutover in
+whichever order the two changes build: the pack's Mayor prompt opens with
+the charter's slot, which a test holds there, and the city keeps the import
+of its owner's private pack as a path when its copy of the prompt goes
+(Decisions "The Mayor", Review Focus 10, Part 2's requirement 3, Tasks 2.3,
+3.2, 5.1, 5.2 and 5.4).

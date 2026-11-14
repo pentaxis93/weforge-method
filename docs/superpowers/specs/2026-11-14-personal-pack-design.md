@@ -180,7 +180,12 @@ that record and is never the record itself.
 - **Nothing public points at the operator's private tools.** The operator
   required it on 2026-10-29 (weforge-commons ADR 0007 records the
   requirement, and ADR 0013 gives the public name, "the operator's own
-  record"). This spec follows it: it names no tool and describes none.
+  record"). The operator settled its reading on 2026-11-14, in this
+  brainstorm: the tool's name, its content, its identifiers and its address
+  are private, and public text may say that the operator keeps a private
+  record, of what general form, and how the city meets it. The specs
+  approved since 2026-11-12 that speak of it so stand as they are. This spec
+  names no tool.
 - **The charter is private** and is the operator's alone to change (the
   change `mayor-craft`, whose spec is in weforge-internal).
 - **The operator's strategy tool is reached through a connector that only
@@ -531,7 +536,8 @@ No check shows that a Mayor serves a tool well. That is the proof on Babbie.
 | The same plan writes the city's `pack.toml` as the template's, with no import of the city's private pack, and removes the city's copy of the prompt (its Task 5.1) | That plan is amended: the city keeps the import of its owner's pack, as a path (Left to the Mayor) |
 | `mayor-craft`'s spec holds as a non-goal "a place for a charter in the public factory" | Superseded by the operator's decision of 2026-11-14: the place is the factory's and public, and the words stay private. A line on that spec says so, in weforge-internal's part |
 | `mayor-craft` rendered the charter with two names, `mayor-charter` and an empty `mayor-charter-none` the city's prompt defined | Replaced by the one-name line of The Mayor's prompt, which also leaves no blank line above upstream's template. The city's copy of the prompt, and the empty template with it, go at `factory-definition`'s cutover |
-| This change's epic, and the record of the operator's words of 2026-11-14 on the factory release's epic, name the operator's tool in the city's public scope | Brought level in the city's part, in the manner of weforge-commons ADR 0013, which writes "the operator's own record" in the tool's place. The store's history keeps the earlier text |
+| This change's epic, and the record of the operator's words of 2026-11-14 on the factory release's epic, give the name of the operator's tool in the city's public scope | Cleared of the name in the city's part, in the manner of weforge-commons ADR 0013, which writes "the operator's own record" in its place. The store's history keeps the earlier text |
+| weforge-internal's reference of search terms lists the general words for the form of the operator's record beside the tool's name | Cut, in weforge-internal's part, to the name and the pattern of the tool's identifiers, by the operator's reading of 2026-11-14 |
 | The city's `AGENTS.md` describes how a session's brief is written in terms of one person's tool | Rewritten in the city's part, to the strategy hook `change-opened` and the tool's own instructions |
 
 ## Parts, in order
@@ -544,14 +550,15 @@ No check shows that a Mayor serves a tool well. That is the proof on Babbie.
    spec. Dispatched, after `factory-definition`'s part 2, since it needs the
    Mayor's prompt in the pack and the template for its checks.
 2. *weforge-internal.* The entry beside the charter, copied whole from the
-   text the operator adopted; the README's line; and the line on
-   `mayor-craft`'s spec. A hand, since the repository is not a rig.
+   text the operator adopted; the README's line; the line on `mayor-craft`'s
+   spec; and the reference of search terms cut to the tool's name and its
+   identifiers. A hand, since the repository is not a rig.
 3. *The operator's own record.* The operator adopts the passage on the
    strategy hooks in their tool's instructions. It is the operator's, and it
    has a line on the change's epic and no bead.
 4. *weforge, the city.* `AGENTS.md`'s sentences on the charter and on how a
    session's brief is written; this change's epic and the factory release's
-   epic brought level with the requirement on the operator's private tools;
+   epic cleared of the name of the operator's tool;
    then `strategy start` and the first serving; then the proofs. The Mayor,
    with a hand for the files.
 
@@ -597,11 +604,10 @@ hand.
   adopted the entry's text.
 - **The capability's wording in the operator's own record,** which still
   speaks of a separate pack moved out of weforge-internal.
-- **Other public text written since 2026-11-12 that describes the
-  operator's own record by its tool or its form,** in this repository's
-  earlier specs and elsewhere in the city's scope. This change brings level
-  what it wrote and the two epics its part names. Whether the rest is a
-  finding to file is the operator's word to the Mayor.
+- **Any other public text that gives the name of the operator's tool.**
+  This change clears the two epics its city's part names. A search by the
+  name, over the members' repositories and the city's scope, finds whatever
+  else there is, and what it finds is a finding the Mayor files.
 
 ## Left to the builder
 
@@ -646,6 +652,8 @@ the record's number.
   parse, and the charter's line leaving no blank line; the two epics in the
   city's part; and three changes to the private texts, made in the
   operator's own record.
+- The operator's reading of 2026-11-14 of the requirement on their private
+  tools, chosen from three positions the session laid out.
 - Gas City's source at v1.5.1: the rendering of a prompt and its templates,
   `templateFirst`, the appended fragments, the pack specification on
   imports, patches, naming and layers, and `gc prime`.

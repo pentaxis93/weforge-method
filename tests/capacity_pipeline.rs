@@ -24,7 +24,6 @@ fn the_first_phase_bead_not_closed_is_the_stage() {
         (3, "in_progress", Stage::Build, None, (0, 0)),
         (4, "open", Stage::Deploy, Some("waits"), (0, 0)),
         (4, "in_progress", Stage::Deploy, None, (0, 0)),
-        (5, "closed", Stage::Deploy, Some("waits"), (0, 0)),
     ];
     for (first, status, stage, note, queues) in cases {
         let mut city: Vec<Value> =
@@ -53,6 +52,34 @@ fn the_first_phase_bead_not_closed_is_the_stage() {
         assert_eq!(result.queues, queues);
         assert!(result.unreadable.is_empty());
     }
+}
+
+#[test]
+fn a_line_with_every_phase_closed_is_no_longer_in_the_pipeline() {
+    // Its epic stays open for its follow-up checks, which are the Mayor's;
+    // it holds no stage, so neither deploy nor any other stage lists it.
+    let mut city: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    for bead in &mut city[1..] {
+        bead["status"] = "closed".into();
+    }
+    let every = facts(&Stores {
+        city: city.clone(),
+        rigs: vec![],
+    });
+    assert!(every.lines.is_empty());
+    // A change planned with no deploy phase, its build closed.
+    let without: Vec<_> = city
+        .into_iter()
+        .filter(|bead| bead["labels"] != json!(["phase:deploy"]))
+        .collect();
+    assert_eq!(without.len(), 4);
+    let result = facts(&Stores {
+        city: without,
+        rigs: vec![],
+    });
+    assert!(result.lines.is_empty());
+    assert_eq!(result.queues, (0, 0));
 }
 
 fn build() -> Stores {
@@ -336,7 +363,7 @@ fn queues_count_briefed_and_queued() {
 }
 
 #[test]
-fn limits_count_rigs_building_hands_on_parts_and_brainstorms() {
+fn limits_count_rigs_building_hands_and_brainstorms() {
     let mut stores = build();
     stores.city[1]["status"] = "in_progress".into();
     stores.city[2]["metadata"] = json!({"weforge.charge.hand":"plan-hand"});
@@ -349,10 +376,12 @@ fn limits_count_rigs_building_hands_on_parts_and_brainstorms() {
     stores
         .rigs
         .push(("second-shop".into(), vec![running_build()]));
+    // A brainstorm's hand is counted under brainstorms, not again as a hand.
+    stores.city[1]["metadata"] = json!({"weforge.charge.hand":"brainstorm-hand"});
     let result = pipeline(&stores, &|_| Ok(Some("city-capacity".into())));
     assert_eq!(result.limits.builds, 2);
     assert_eq!(result.limits.rigs, ["second-shop", "workshop"]);
-    assert_eq!(result.limits.hands, 2);
+    assert_eq!(result.limits.hands, 3);
     assert_eq!(result.limits.brainstorms, 1);
 }
 
@@ -585,10 +614,18 @@ fn a_phase_label_never_makes_a_city_child_a_part() {
 }
 
 #[test]
-fn a_rig_member_without_a_change_slug_is_no_charged_part() {
+fn a_hand_charged_with_a_task_of_no_part_is_counted_once() {
+    // A hand charged with an audit or a fix is at work as a part's hand is.
     let mut stores = build();
+    let mut audit = bead("audit", "task", "in_progress", &["route-audit"], None);
+    audit["metadata"] = json!({"weforge.charge.hand":"audit-hand"});
+    let mut again = bead("again", "task", "open", &["route-audit"], None);
+    again["metadata"] = json!({"weforge.charge.hand":"audit-hand"});
+    let mut deferred = bead("later", "task", "deferred", &[], None);
+    deferred["metadata"] = json!({"weforge.charge.hand":"deferred-hand"});
     let mut member = bead("member", "epic", "open", &["member:workshop"], None);
-    member["metadata"] = json!({"weforge.charge.hand":"unrelated-hand"});
+    member["metadata"] = json!({"weforge.charge.hand":"fix-hand"});
+    stores.city.extend([audit, again, deferred]);
     stores.rigs.push(("workshop".into(), vec![member]));
-    assert_eq!(facts(&stores).limits.hands, 0);
+    assert_eq!(facts(&stores).limits.hands, 2);
 }

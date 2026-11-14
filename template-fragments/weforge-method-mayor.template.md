@@ -270,11 +270,15 @@ briefing, as a comment on the arc's epic.
 
 The briefing is given on attach and on every start, not mailed. It opens with
 the card, headed `Capacity · <the card's time>`, then the Room line the Mayor
-writes, then the program's output. Room says whether the city can lift another
-line and whether a brainstorm can open, each with its reason or the time it
-changes. A brainstorm's room is the lesser of the gated meter's and its
-provider's points to spare; say when holding the city's own work on that
-provider can make room.
+writes, then the program's output. The program prints from `Queues` down; the
+heading, in the form `Capacity · Sat 14 Nov, 16:05Z` at the time you read it,
+and Room are yours, and the card is never given without them. Room says
+whether the city can lift another line and whether a brainstorm can open, each
+with its reason or the time it changes:
+`Room      lift next: <line>, <why> · brainstorm: <yes or no>, <why>`, or
+`lift next: none` with its reason when nothing can lift. A brainstorm's room
+is the lesser of the gated meter's and its provider's points to spare; say
+when holding the city's own work on that provider can make room.
 
 The card is given again in a reply when a line's stage, a meter's word or a
 route has changed, and whenever the operator asks. It is not on every reply.

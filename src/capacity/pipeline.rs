@@ -137,24 +137,22 @@ pub fn pipeline(
     let mut active = HashSet::new();
     let mut rigs = BTreeSet::new();
     let mut unreadable = BTreeSet::new();
-    let mut hands = 0;
+    let mut hands = HashSet::new();
     let mut brainstorms = 0;
     for scope in &scopes {
-        let charged_targets: HashSet<_> = scope
-            .parts
-            .iter()
-            .flat_map(|part| std::iter::once(*part).chain(scope.children(part).iter().copied()))
-            .filter_map(|bead| text(bead, "id"))
-            .collect();
         for bead in scope.rows {
             if has_label(bead, "phase:brainstorm") && bead["status"] == "in_progress" {
                 brainstorms += 1;
             }
-            if bead["status"] != "closed"
-                && text(&bead["metadata"], "weforge.charge.hand").is_some()
-                && text(bead, "id").is_some_and(|id| charged_targets.contains(id))
+            // Every charged hand at work, whatever its charge, counted once;
+            // a brainstorm's hand is counted under brainstorms instead.
+            if matches!(
+                text(bead, "status"),
+                Some("open" | "in_progress" | "blocked")
+            ) && !has_label(bead, "phase:brainstorm")
+                && let Some(hand) = text(&bead["metadata"], "weforge.charge.hand")
             {
-                hands += 1;
+                hands.insert(hand);
             }
             let metadata = &bead["metadata"];
             let build = !scope.city
@@ -200,7 +198,11 @@ pub fn pipeline(
         let Some(slug) = city.line_slug(epic) else {
             continue;
         };
-        let (stage, note) = stage(city.children(epic));
+        // A line with every phase closed holds no stage: its epic is open
+        // only for its follow-up checks, which are the Mayor's.
+        let Some((stage, note)) = stage(city.children(epic)) else {
+            continue;
+        };
         let parts: Vec<_> = scopes
             .iter()
             .flat_map(|scope| {
@@ -288,7 +290,7 @@ pub fn pipeline(
         limits: Limits {
             builds: rigs.len(),
             rigs: rigs.into_iter().collect(),
-            hands,
+            hands: hands.len(),
             brainstorms,
         },
         unreadable: unreadable.into_iter().collect(),
@@ -434,7 +436,7 @@ fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-fn stage(phases: &[&Value]) -> (Stage, Option<&'static str>) {
+fn stage(phases: &[&Value]) -> Option<(Stage, Option<&'static str>)> {
     for (label, active) in [
         ("phase:brainstorm", Stage::Brainstorm),
         ("phase:plan", Stage::Plan),
@@ -445,7 +447,7 @@ fn stage(phases: &[&Value]) -> (Stage, Option<&'static str>) {
             .iter()
             .find(|p| has_label(p, label) && p["status"] != "closed")
         {
-            return if phase["status"] == "open" {
+            return Some(if phase["status"] == "open" {
                 match active {
                     Stage::Brainstorm => (Stage::Briefed, None),
                     Stage::Plan => (Stage::Queued, Some("waits for its plan")),
@@ -454,8 +456,8 @@ fn stage(phases: &[&Value]) -> (Stage, Option<&'static str>) {
                 }
             } else {
                 (active, None)
-            };
+            });
         }
     }
-    (Stage::Deploy, Some("waits"))
+    None
 }

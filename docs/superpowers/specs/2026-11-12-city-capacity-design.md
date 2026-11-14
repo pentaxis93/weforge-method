@@ -417,9 +417,9 @@ Mayor at a glance whether the third lever is there to pull.
 
 **Limits** shows the limits no meter shows: which rigs have a convoy's
 build running, against the number Babbie carries; how many charged hands
-are at work on a part, read from the charge's record, since a hand's build
-takes Babbie's store as a convoy's does; and how many brainstorms are in
-progress, which is the operator's own time.
+are at work, whatever their charge, read from the charge's record, since a
+hand's work takes Babbie's store as a convoy's does; and how many brainstorms
+are in progress, which is the operator's own time.
 
 ### The meter
 

@@ -424,8 +424,9 @@ brief can carry them.
   | deploy | open | deploy, `waits` |
   | deploy | in progress | deploy |
 
-  A line with every phase bead closed is in deploy with nothing left and
-  shows `waits` (its epic is the Mayor's to close). Queues count `briefed`
+  A line with every phase bead closed, its deploy's or, planned with no
+  deploy, its build's, holds no stage and is not listed: its epic stays open
+  only for its follow-up checks, which are the Mayor's. Queues count `briefed`
   for the operator and `queued` for the city. A part is, in a rig's scope,
   an epic labelled with the slug and a `member:` label; in the city's scope,
   a child of the line's epic with no `phase:` label that has children of
@@ -453,9 +454,10 @@ brief can carry them.
   String>; fn show(&self, id: &str, rigs: &Value) -> Result<Value, String>;
   }`, which the wake implements; `tests/wake.rs` passes unchanged.
 - **Limits.** `builds <n> of <table's builds>: <rigs>`: the rigs with a
-  running build; `hands <n>`: beads not closed in any scope with
-  `weforge.charge.hand`, that are a part or a task of one; `brainstorms
-  <n>`: phase beads `phase:brainstorm` in progress.
+  running build; `hands <n>`: the hands named by `weforge.charge.hand` on
+  beads open, in progress or blocked in any scope, each hand once, whatever
+  its charge (a part, a task, an audit or a fix), save a brainstorm's hand,
+  which `brainstorms <n>` counts: phase beads `phase:brainstorm` in progress.
 - **The card's text** is the spec's from `Queues` down, its columns as the
   spec's example; the Mayor heads it with `Capacity · <Ddd DD Mon,
   HH:MMZ>` and the Room line. `--json` prints `{"at", "queues": {"briefed",

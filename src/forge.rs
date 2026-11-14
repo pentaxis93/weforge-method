@@ -284,7 +284,8 @@ impl Radicle {
         serde_json::from_str(&output.stdout).or_else(|error| failed(error.to_string()))
     }
 
-    pub fn default_branch(&self) -> Result<Value> {
+    /// The name of the repository's default branch, as its identity gives it.
+    fn default_branch_name(&self) -> Result<String> {
         let identity = self.read_json("rad", &["inspect".into(), "--identity".into()])?;
         let branch = field(
             field(field(&identity, "payload")?, "xyz.radicle.project")?,
@@ -295,6 +296,11 @@ impl Radicle {
             None => branch.to_string(),
         };
         check_ref(&format!("refs/heads/{branch}"))?;
+        Ok(branch)
+    }
+
+    pub fn default_branch(&self) -> Result<Value> {
+        let branch = self.default_branch_name()?;
         // Keep the canonical tip separate from branches used by callers.
         let r = format!("refs/weforge/default-branch/{branch}");
         self.run_ok(
@@ -598,6 +604,83 @@ impl Radicle {
             return failed("push succeeded but the forge did not confirm the replaced ref");
         }
         Ok(json!({"announced": self.announce(), "replaced": lease}))
+    }
+
+    /// Delete `r` from the forge, but only while the forge's storage still
+    /// holds the leased commit. The default branch and a patch's head are not
+    /// deleted here. A push git rejects is read again from storage before it
+    /// is reported, so that a ref moved between the read and the push is a
+    /// stale lease.
+    pub fn delete_ref(&self, r: &str, lease: &str) -> Result<Value> {
+        check_ref(r)?;
+        if !is_full_sha(lease) {
+            return failed("a lease must be a full commit SHA");
+        }
+        if r.starts_with("refs/heads/patches/") {
+            return failed("a patch's head is delete's");
+        }
+        if let Some(name) = r.strip_prefix("refs/heads/")
+            && name == self.default_branch_name()?
+        {
+            return failed("the default branch is not deleted");
+        }
+        let (storage, stored_ref) = self.storage_ref(r)?;
+        match self.stored(&storage, &stored_ref)? {
+            None => return Ok(json!({"deleted": false})),
+            Some(held) if held != lease => return Err(ForgeError::StaleLease(Some(held))),
+            Some(_) => {}
+        }
+        let pushed = self.push(&[
+            "-o".into(),
+            "no-sync".into(),
+            format!("--force-with-lease={r}:{lease}"),
+            "rad".into(),
+            format!(":{r}"),
+        ]);
+        if let Err(error) = pushed {
+            return match self.stored(&storage, &stored_ref) {
+                Ok(None) => Ok(json!({"deleted": false})),
+                Ok(Some(held)) if held != lease => Err(ForgeError::StaleLease(Some(held))),
+                _ => Err(error),
+            };
+        }
+        if self.stored(&storage, &stored_ref)?.is_some() {
+            return failed(format!("push succeeded but the forge still holds {r}"));
+        }
+        Ok(json!({"deleted": true, "announced": self.announce()}))
+    }
+
+    /// The branches of the node's namespace but the default branch and the
+    /// patches' heads, in the order git lists them.
+    pub fn branches(&self) -> Result<Value> {
+        let default = self.default_branch_name()?;
+        let (storage, prefix) = self.storage_ref("refs/heads/")?;
+        let listing = self.run_ok(
+            "git",
+            &[
+                "--git-dir".into(),
+                storage.display().to_string(),
+                "for-each-ref".into(),
+                "--format=%(refname) %(objectname)".into(),
+                prefix.clone(),
+            ],
+        )?;
+        let mut branches = Vec::new();
+        for line in listing.stdout.lines().filter(|line| !line.is_empty()) {
+            let Some((name, head)) = line
+                .split_once(' ')
+                .and_then(|(r, head)| Some((r.strip_prefix(prefix.as_str())?, head)))
+            else {
+                return failed(format!(
+                    "the forge's storage listed an unexpected line: {line}"
+                ));
+            };
+            if name == default || name.starts_with("patches/") {
+                continue;
+            }
+            branches.push(json!({"name": name, "head": head}));
+        }
+        Ok(json!({"branches": branches}))
     }
 
     /// The repository's storage under `RAD_HOME`, and `r` within the namespace

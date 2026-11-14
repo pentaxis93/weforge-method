@@ -1,4 +1,4 @@
-//! The weforge-method pack's forge boundary (gascity-pilot).
+//! The WeForge pack's forge contract, with its Radicle adapter.
 //!
 //! Prints one JSON line and exits 0 (a result), 1 (`{"error"}`) or 3
 //! (`{"refused"}`).
@@ -15,7 +15,7 @@ use weforge_method::forge::{ForgeError, Radicle};
 #[derive(Parser)]
 #[command(
     name = "weforge-forge",
-    about = "The weforge-method pack's forge boundary (gascity-pilot).",
+    about = "The WeForge pack's forge contract, with its Radicle adapter.",
     disable_help_subcommand = true
 )]
 struct Cli {
@@ -61,6 +61,14 @@ enum Verb {
         #[arg(long)]
         lease: Option<String>,
     },
+    /// Delete one ref of the node's namespace, only while the forge holds the leased commit.
+    DeleteRef {
+        r#ref: String,
+        #[arg(long, required = true)]
+        lease: String,
+    },
+    /// List the node's branches but the default branch and the patches' heads.
+    Branches,
 }
 
 /// Python's `json.dumps` layout: `", "` and `": "` separators, ASCII only.
@@ -130,6 +138,8 @@ fn execute(cli: &Cli) -> Result<Value, ForgeError> {
             id,
         } => adapter.propose(head, base, title, body_file, id.as_deref()),
         Verb::PushRef { r#ref, lease } => adapter.push_ref(r#ref, lease.as_deref()),
+        Verb::DeleteRef { r#ref, lease } => adapter.delete_ref(r#ref, lease),
+        Verb::Branches => adapter.branches(),
         Verb::DefaultBranch => adapter.default_branch(),
         Verb::State { id } => adapter.state(id),
         Verb::Merge { id } => adapter.merge(id),

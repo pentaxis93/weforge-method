@@ -1475,6 +1475,260 @@ fn a_lease_must_be_a_full_commit_off_the_branches() {
     }
 }
 
+/// The read `delete-ref` makes of a ref in the forge's storage.
+fn stored_args_of(r: &str) -> Vec<String> {
+    vv![
+        "--git-dir",
+        STORAGE,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        format!("refs/namespaces/{NID}/{r}")
+    ]
+}
+
+fn stored_answer_of(f: &mut Forge, r: &str, commit: Option<&str>) {
+    match commit {
+        Some(commit) => f.answer("git", &stored_args_of(r), &format!("{commit}\n")),
+        None => f.answer_full("git", &stored_args_of(r), "", "", 1),
+    }
+}
+
+/// The push namespace the storage reads need, and the identity that names the
+/// default branch.
+fn namespace_answers(f: &mut Forge) {
+    f.env.insert("RAD_HOME".into(), "/rad-home".into());
+    f.answer(
+        "git",
+        &v!["config", "--get", "remote.rad.pushurl"],
+        &format!("rad://z2LuffJQq988nTwt4xePkdaD8kpYE/{NID}\n"),
+    );
+    f.answer("rad", &v!["inspect", "--identity"], &identity().to_string());
+}
+
+fn delete_push(r: &str, lease: &str) -> Vec<String> {
+    vv![
+        "push",
+        "-o",
+        "no-sync",
+        format!("--force-with-lease={r}:{lease}"),
+        "rad",
+        format!(":{r}")
+    ]
+}
+
+#[test]
+fn delete_ref_deletes_under_the_lease_and_reads_the_absence_back() {
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", Some(OLD));
+    f.answer("git", &delete_push("refs/heads/x", OLD), "");
+    stored_answer_of(&mut f, "refs/heads/x", None);
+    f.announce_answer(0);
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", OLD]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"deleted": true, "announced": true}));
+    assert_eq!(f.pushes(), vec![json!(delete_push("refs/heads/x", OLD))]);
+}
+
+#[test]
+fn delete_ref_of_an_absent_ref_pushes_nothing() {
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", None);
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", OLD]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"deleted": false}));
+    assert_eq!(f.pushes(), Vec::<Value>::new());
+}
+
+#[test]
+fn delete_ref_refuses_a_stale_lease_with_what_the_forge_holds() {
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", Some(BASE));
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", OLD]);
+    assert_eq!(result.status, 3, "{}", result.stdout);
+    assert_eq!(payload, json!({"refused": "stale-lease", "held": BASE}));
+    assert_eq!(f.pushes(), Vec::<Value>::new());
+}
+
+#[test]
+fn delete_ref_refuses_the_default_branch_and_a_patch_head() {
+    for (r, error) in [
+        ("refs/heads/main", "the default branch is not deleted"),
+        (
+            &format!("refs/heads/patches/{PATCH}") as &str,
+            "a patch's head is delete's",
+        ),
+    ] {
+        let mut f = Forge::new();
+        namespace_answers(&mut f);
+        stored_answer_of(&mut f, r, Some(OLD));
+        let (result, payload) = run_args(&mut f, &["delete-ref", r, "--lease", OLD]);
+        assert_eq!(result.status, 1, "{r}: {}", result.stdout);
+        assert_eq!(payload, json!({"error": error}), "{r}");
+        assert_eq!(f.pushes(), Vec::<Value>::new(), "{r}");
+        // The refusal comes before any read of the forge's storage.
+        assert!(
+            !f.git_calls()
+                .iter()
+                .any(|c| c.to_string().contains("rev-parse")),
+            "{r}: {:?}",
+            f.git_calls()
+        );
+        // A patch's head is refused before the identity is read too.
+        if r.starts_with("refs/heads/patches/") {
+            assert!(
+                !f.calls().iter().any(|c| c["tool"] == "rad"),
+                "{r}: {:?}",
+                f.calls()
+            );
+        }
+    }
+}
+
+#[test]
+fn delete_ref_requires_a_lease() {
+    let mut f = Forge::new();
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x"]);
+    assert_eq!(result.status, 1, "{}", result.stdout);
+    assert!(payload["error"].as_str().unwrap().contains("lease"));
+    assert_eq!(f.calls(), Vec::<Value>::new());
+
+    let mut f = Forge::new();
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", "abc123"]);
+    assert_eq!(result.status, 1, "{}", result.stdout);
+    assert!(payload["error"].as_str().unwrap().contains("full commit"));
+    assert_eq!(f.calls(), Vec::<Value>::new());
+}
+
+#[test]
+fn delete_ref_fails_when_the_forge_still_holds_the_ref() {
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", Some(OLD));
+    f.answer("git", &delete_push("refs/heads/x", OLD), "");
+    stored_answer_of(&mut f, "refs/heads/x", Some(OLD));
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", OLD]);
+    assert_eq!(result.status, 1, "{}", result.stdout);
+    assert_eq!(
+        payload,
+        json!({"error": "push succeeded but the forge still holds refs/heads/x"})
+    );
+    assert_eq!(f.pushes().len(), 1);
+}
+
+#[test]
+fn delete_ref_reads_a_lease_lost_during_the_push_as_stale() {
+    // The ref moved between the read and the push, so git rejects the lease.
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", Some(OLD));
+    f.answer_full(
+        "git",
+        &delete_push("refs/heads/x", OLD),
+        "",
+        "To rad://z2LuffJQq988nTwt4xePkdaD8kpYE\n ! [rejected]        refs/heads/x (stale info)\nerror: failed to push some refs\n",
+        1,
+    );
+    stored_answer_of(&mut f, "refs/heads/x", Some(BASE));
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", OLD]);
+    assert_eq!(result.status, 3, "{}", result.stdout);
+    assert_eq!(payload, json!({"refused": "stale-lease", "held": BASE}));
+    assert_eq!(f.pushes().len(), 1);
+}
+
+/// A push git rejects as stale, whatever the forge holds afterward.
+fn rejected_delete_push(f: &mut Forge) {
+    f.answer_full(
+        "git",
+        &delete_push("refs/heads/x", OLD),
+        "",
+        "To rad://z2LuffJQq988nTwt4xePkdaD8kpYE\n ! [rejected]        refs/heads/x (stale info)\nerror: failed to push some refs\n",
+        1,
+    );
+}
+
+#[test]
+fn delete_ref_reads_a_ref_gone_during_the_push_as_not_deleted() {
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", Some(OLD));
+    rejected_delete_push(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", None);
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", OLD]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(payload, json!({"deleted": false}));
+    assert_eq!(f.pushes().len(), 1);
+}
+
+#[test]
+fn delete_ref_reports_the_push_when_the_lease_is_still_held() {
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", Some(OLD));
+    rejected_delete_push(&mut f);
+    stored_answer_of(&mut f, "refs/heads/x", Some(OLD));
+    let (result, payload) = run_args(&mut f, &["delete-ref", "refs/heads/x", "--lease", OLD]);
+    assert_eq!(result.status, 3, "{}", result.stdout);
+    assert_eq!(payload, json!({"refused": "rejected"}));
+    assert_eq!(f.pushes().len(), 1);
+}
+
+#[test]
+fn branches_lists_the_namespace_without_the_default_or_patches() {
+    let mut f = Forge::new();
+    namespace_answers(&mut f);
+    let listing = format!(
+        "refs/namespaces/{NID}/refs/heads/feature/a {OLD}\n\
+         refs/namespaces/{NID}/refs/heads/main {BASE}\n\
+         refs/namespaces/{NID}/refs/heads/patches/{PATCH} {HEAD}\n\
+         refs/namespaces/{NID}/refs/heads/zeta {HEAD}\n"
+    );
+    f.answer(
+        "git",
+        &v![
+            "--git-dir",
+            STORAGE,
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            format!("refs/namespaces/{NID}/refs/heads/")
+        ],
+        &listing,
+    );
+    let (result, payload) = run_args(&mut f, &["branches"]);
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert_eq!(
+        payload,
+        json!({"branches": [
+            {"name": "feature/a", "head": OLD},
+            {"name": "zeta", "head": HEAD},
+        ]})
+    );
+    assert_eq!(f.pushes(), Vec::<Value>::new());
+}
+
+#[test]
+fn the_help_names_no_pilot() {
+    let f = Forge::new();
+    let all: Vec<i32> = (1..=255).collect();
+    let env: HashMap<OsString, OsString> =
+        f.env.iter().map(|(k, v)| (k.into(), v.into())).collect();
+    let result = run(
+        env!("CARGO_BIN_EXE_weforge-forge").as_ref(),
+        &[OsString::from("--help")],
+        &f.repo,
+        &env,
+        &all,
+    )
+    .expect("the forge ran");
+    assert_eq!(result.status, 0, "{}", result.stderr);
+    assert!(result.stdout.contains("delete-ref"), "{}", result.stdout);
+    assert!(result.stdout.contains("branches"), "{}", result.stdout);
+    assert!(!result.stdout.contains("pilot"), "{}", result.stdout);
+}
+
 #[test]
 fn an_unknown_forge_is_an_error() {
     let mut f = Forge::new();

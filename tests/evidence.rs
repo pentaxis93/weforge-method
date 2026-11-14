@@ -452,3 +452,18 @@ fn ids_and_missing_links_are_both_reported() {
         "2: wm-a1\n1: missing tasks.md\n"
     );
 }
+
+#[test]
+fn a_tree_that_is_not_a_directory_is_an_error_not_a_finding() {
+    // A mistyped delivery worktree must not park as missing links.
+    let case = Case::new("[the record](../adr/0001-x.md)\n");
+    let absent = case.h.root.path().join("no-such-worktree");
+    let output = case.run(&[
+        case.file.to_str().unwrap(),
+        "--tree",
+        absent.to_str().unwrap(),
+    ]);
+    status(&output, 2);
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("no-such-worktree"));
+}

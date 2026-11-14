@@ -99,6 +99,12 @@ fn check(
         })
         .collect();
     if let Some(tree) = tree {
+        if !tree.is_dir() {
+            return Err(format!(
+                "the delivery tree is not a directory: {}",
+                tree.display()
+            ));
+        }
         found.extend(
             links(&text)
                 .into_iter()

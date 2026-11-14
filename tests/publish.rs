@@ -613,7 +613,10 @@ fn the_evidence_links_only_what_the_proposal_commits() {
     let propose = prompt("publish/propose.md");
     let check = "weforge-evidence-check <evidence_path> --city <city> --tree <delivery worktree>";
     assert!(propose.contains(check), "{propose}");
-    assert!(propose.contains("evidence_link_missing"), "{propose}");
+    assert!(
+        propose.contains("set `gc.failure_class` to `evidence_link_missing`"),
+        "{propose}"
+    );
     assert!(propose.find("Cherry-pick each own commit").unwrap() < propose.find(check).unwrap());
     assert!(propose.find(check).unwrap() < propose.find("stage only this").unwrap());
 }

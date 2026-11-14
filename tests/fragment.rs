@@ -360,14 +360,17 @@ fn the_fragment_records_a_charge_before_its_mail() {
 fn the_fragment_audits_a_new_route() {
     let text = read_fragment();
     let audit = text
-        .split_once("### A new route is audited, then proven")
+        .split_once("### Standing proofs")
         .expect("missing the route audit")
         .1;
     let audit = squash(audit.split("\n### ").next().unwrap()).to_lowercase();
     for rule in [
-        "slinging a formula the city has never run",
-        "changing a role's provider or model",
-        "moving a pin that changes a formula, a step's prompt, a check or the worker role",
+        "a formula the city has never run",
+        "a pin move",
+        "changes a formula, a step's prompt, a check or the worker role",
+        "a change to the table",
+        "names a model or a version it did not hold",
+        "between two proven models is not",
         "all three are yours",
         "task in the city's scope",
         "`route-audit`",
@@ -379,16 +382,91 @@ fn the_fragment_audits_a_new_route() {
         "gate, check or successor reads",
         "which bead, which key, which file",
         "step's prompt and gas city's worker role",
-        "worker on that model write it",
+        "every model within the ranges",
+        "once per act",
         "before anything is slung",
         "what it read in the task's notes",
         "smallest ready part of real work",
-        "slung alone on those pins",
-        "merge with no hand closes the task",
+        "slung alone",
+        "merge with no hand",
         "merge in the reason",
-        "a proof on other models is not a proof",
     ] {
         assert!(audit.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn standing_proofs_replace_the_new_route() {
+    let text = read_fragment();
+    let proofs = text
+        .split_once("### Standing proofs\n")
+        .expect("missing Standing proofs")
+        .1;
+    let proofs = squash(proofs.split("\n### ").next().unwrap()).to_lowercase();
+    for rule in [
+        "a proof belongs to a pair",
+        "a group on a model at its effort",
+        "through one formula",
+        "every rig on those pins",
+        "every pair unproven",
+        "`route-proof`",
+        "opened after the newest",
+        "`route-audit`",
+        "closed on a merge",
+        "route show",
+        "gc weforge-method route prove",
+        "route proved",
+        "route failed",
+        "nothing else is slung in its rig",
+        "other rigs",
+        "proven pairs",
+        "first proving run",
+        "pairs in use",
+        "closes the audit's task",
+        "leaves its pairs unproven",
+        "the standing set",
+        "one model on each provider",
+        "next smallest ready parts",
+        "one run at a time",
+    ] {
+        assert!(proofs.contains(rule), "missing {rule:?}");
+    }
+    assert!(!text.contains("### A new route is audited, then proven"));
+    assert!(!squash(&text).contains("A proof on other models is not a proof"));
+}
+
+#[test]
+fn a_change_opens_at_its_brief_with_its_phase_beads() {
+    let text = read_fragment();
+    let phases = text
+        .split_once("### The change and its phase beads\n")
+        .unwrap()
+        .1;
+    let phases = squash(phases.split("\n### ").next().unwrap()).to_lowercase();
+    for rule in [
+        "the mayor makes a change's epic and phase beads when it writes the handover brief",
+        "each blocked by the one before",
+        "plan labels its deploy tasks `deploy`",
+    ] {
+        assert!(phases.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn who_sets_each_phase_bead_in_progress() {
+    let text = read_fragment();
+    let phases = text
+        .split_once("### The change and its phase beads\n")
+        .unwrap()
+        .1;
+    let phases = squash(phases.split("\n### ").next().unwrap()).to_lowercase();
+    for rule in [
+        "a phase bead goes to in progress when its work starts",
+        "the brainstorm's and the plan's by their hand, on its charge",
+        "the build's by the mayor at the first part's sling or its first hand's charge",
+        "the deploy's by the mayor when its first task starts",
+    ] {
+        assert!(phases.contains(rule), "missing {rule:?}");
     }
 }
 
@@ -467,7 +545,6 @@ fn the_fragment_names_who_closes_each_phase() {
     let text = squash(&read_fragment()).to_lowercase();
     for rule in [
         "epic and phase beads",
-        "when it opens a change",
         "nothing of a change is slung while its plan bead is open",
         "brainstorm",
         "approved spec",

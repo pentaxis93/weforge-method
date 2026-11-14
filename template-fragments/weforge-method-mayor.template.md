@@ -40,9 +40,15 @@ The loop's shape is in weforge-commons' CONTRIBUTING, in
 loop-in-city's part 8 merges are on weforge-commons' `main`, the phase duties
 here state the loop ahead of them.
 
-The Mayor makes a change's epic and phase beads when it opens a change.
-Nothing of a change is slung while its plan bead is open. Phase closure has
-these owners and evidence:
+The Mayor makes a change's epic and phase beads when it writes the handover
+brief, each blocked by the one before in the order brainstorm, plan, build,
+deploy. A change has only the phases its work needs. Its plan labels its deploy
+tasks `deploy`. Nothing of a change is slung while its plan bead is open.
+
+A phase bead goes to in progress when its work starts: the brainstorm's and
+the plan's by their hand, on its charge; the build's by the Mayor at the first
+part's sling or its first hand's charge; the deploy's by the Mayor when its
+first task starts. Phase closure has these owners and evidence:
 
 - The brainstorm's session closes its phase bead on the approved spec and
   rewrites the epic's brief from the spec.
@@ -187,24 +193,60 @@ within the reconciler's ten-minute lease is closed and created again.
   otherwise a proposal. A crashed session: read the cause; a pool's worker is
   restarted by Gas City. Mark each wake read once it is handled, as every mail.
 
-### A new route is audited, then proven
+### Standing proofs
 
-Three acts make a route new: slinging a formula the city has never run;
-changing a role's provider or model; moving a pin that changes a formula, a
-step's prompt, a check or the worker role on the route. All three are yours.
-Each act opens a task in the city's scope labelled `route-audit` that names
-the formula and the pins. While it is open nothing is slung through that route
-but its proving run. Builds already running continue.
+Three acts make a route new: a formula the city has never run; a pin move
+that changes a formula, a step's prompt, a check or the worker role; and a
+change to the table that names a model or a version it did not hold. All three
+are yours. A move between two proven models is not a new route when both are
+proven on the current pins. Each act opens a task in the city's scope labelled
+`route-audit` that names the formula and the pins, and leaves every pair
+unproven. While it is open nothing is slung through that route but its proving
+run. Builds already running continue.
 
-The audit is a hand's work. It reads every step on the path against what its
+A proof belongs to a pair, a group on a model at its effort, through one
+formula, on the pins current when its run merged. It covers the group's roles
+that the formula routes to and holds in every rig on those pins. Each group
+in the city's table names the formula whose proofs gate its swaps. A pair is
+proven by a city-scope `route-proof` task naming it at its effort, opened after
+the newest `route-audit` task, whatever that audit's status, and closed on a
+merge with `weforge.capacity.proof.result=proved`. The pair is recorded in
+`weforge.capacity.proof.pairs` and the merge in `weforge.capacity.proof.merge`.
+The janitor's city proof alone substitutes a completed order run with nothing
+escalated, recorded in `weforge.capacity.proof.run`, for a merge. This is the
+test `route show`, `route set` and the card read; being in the standing set
+does not itself prove a pair.
+
+The audit is a hand's work, once per act, for every model within the ranges
+of the roles on the path. It reads every step on the path against what its
 gate, check or successor reads and from where (which bead, which key, which
 file), and against whether the step's prompt and Gas City's worker role let
-a worker on that model write it. It fixes what it finds before anything is
+a worker on each model write it. It fixes what it finds before anything is
 slung and lists what it read in the task's notes.
 
-The proof is the smallest ready part of real work, slung alone on those pins.
-Its merge with no hand closes the task, with the merge in the reason. A proof
-on other models is not a proof.
+A proving run is the smallest ready part of real work, slung alone in its rig
+with the named pairs. Open it with `gc weforge-method route prove`, which
+creates its `route-proof` task and installs the pairs' temporary route entries.
+The part's merge with no hand ends it through `route proved`, with the merge
+in the reason. One run proves a pair of each group it exercises: a build
+proves its implementing and reviewing pairs together. The first proving run
+after an act is of the pairs in use, and its close closes the audit's task.
+While a proof is open nothing else is slung in its rig; work in other rigs on
+proven pairs goes on.
+
+End a failed proving run through `route failed`; it leaves its pairs unproven.
+A seam between a prompt and a role is a finding for the pack, whose fix is a
+new act. Record a model that could not do the work on the proof's task. Both
+ways of ending a proof remove its temporary entries and reload the routes
+beneath them. `route show` warns when a closed proof's entries remain.
+
+The standing set is the city's table's one model on each provider for each
+group. After an act, prove its other pairs with the next smallest ready parts,
+one run at a time. These are parts the city was going to build; the proof
+costs only that each part is slung alone. Prove a model outside the standing
+set when you want it. A provider's command override can limit the usable set;
+record any difference between start and resume settings on the proof's task.
+Retiring that override changes what runs and is an act.
 
 ### The handoff
 

@@ -437,7 +437,7 @@ brief can carry them.
   Mayor, by Gas City's events where it fires them and a sweep where it does
   not*; ADR 0025, *The Mayor reads three layers, and a part's beads and
   build inputs are derived from the approved plan*, with `Amended 2026-11-11
-  by [ADR 0025](...)` on ADR 0022; weforge-commons ADR 0019, *A change runs
+  by [ADR 0025](...)` on ADR 0022; weforge-commons ADR 0026, *A change runs
   as phase beads under its epic, and the store is built in layers*, amending
   ADR 0013 in place.
 - **The advisory's two messages** are Task 7.2's.
@@ -1812,7 +1812,7 @@ default branch `main`, rig `weforge-commons` (prefix `wc`). The change's final
 drill and the route's proving run: real work the change needs, made into
 beads by `gc weforge-method derive` from this section and slung by the
 Mayor freshly started on the cut prompt. A new record, weforge-commons ADR
-0019, amends its ADR 0013 in place with the arc layer, the phase beads with
+0026, amends its ADR 0013 in place with the arc layer, the phase beads with
 their checkpoints, who closes what, and the conventions the arc reached;
 CONTRIBUTING is re-poured where it states the loop, with the sentences
 weforge-commons' ADR 0015 assigned to this change. The part is done when
@@ -1820,14 +1820,14 @@ both are on weforge-commons' `main`, merged by publish with no hand.
 
 **Requirements**
 
-1. weforge-commons' ADR 0019 records that a change runs as phase beads under
+1. weforge-commons' ADR 0026 records that a change runs as phase beads under
    its epic, each blocked by the one before and closed by its owner, with
    the arc layer above the change and the store built in layers.
-2. ADR 0019 records the conventions the arc reached: think in layers;
+2. ADR 0026 records the conventions the arc reached: think in layers;
    disaggregate when a design depends on findings; completion is a run; the
    loop writes the evidence.
 3. ADR 0013 is amended in place, with the amendment line under its Status,
-   and the README's table of decisions names ADR 0019.
+   and the README's table of decisions names ADR 0026.
 4. CONTRIBUTING's loop states the moments with the epic and its phase beads
    existing from the change's opening, and a change's parts as written by
    planning in the plan, a part's task beads made from the plan by the
@@ -1836,14 +1836,14 @@ both are on weforge-commons' `main`, merged by publish with no hand.
    approved spec is the decision, no later step holds finished work for a
    formal approval, and there is no operator gate.
 
-#### Task 8.1: ADR 0019 and ADR 0013's amendment
+#### Task 8.1: ADR 0026 and ADR 0013's amendment
 
 **Covers:** 1, 2, 3
 
-In weforge-commons, write `docs/adr/0019-a-change-runs-as-phase-beads-under-its-epic-and-the-store-is-built-in-layers.md`,
+In weforge-commons, write `docs/adr/0026-a-change-runs-as-phase-beads-under-its-epic-and-the-store-is-built-in-layers.md`,
 *A change runs as phase beads under its epic, and the store is built in
 layers*, in the series' form as `checks/tests/records.rs` requires: the
-title line `# 19. <title>`, `Date: 2026-11-11` before `## Status`, then
+title line `# 26. <title>`, `Date: 2026-11-14` before `## Status`, then
 `## Status` (`Accepted`, and the line `Amends [ADR 0013](0013-weforge-s-work-runs-on-its-beads.md)
 in place.`), `## Context`, `## Decision`, `## Consequences`.
 
@@ -1883,9 +1883,9 @@ Mayor keeps no state of its own; a session told a slug finds the change's
 phase with a label search; CONTRIBUTING states the loop with the phase beads.
 
 In `docs/adr/0013-weforge-s-work-runs-on-its-beads.md`, under its Status,
-add `Amended 2026-11-11 by [ADR 0019](0019-a-change-runs-as-phase-beads-under-its-epic-and-the-store-is-built-in-layers.md):
+add `Amended 2026-11-14 by [ADR 0026](0026-a-change-runs-as-phase-beads-under-its-epic-and-the-store-is-built-in-layers.md):
 the arc layer, the phase beads with their checkpoints, who closes what, and
-the arc's conventions.` In `README.md`'s table of decisions, add ADR 0019's
+the arc's conventions.` In `README.md`'s table of decisions, add ADR 0026's
 row in the table's form, its status as the record gives it.
 
 Public text names the change by its slug, `loop-in-city`, never a store ID,
@@ -1896,7 +1896,7 @@ links, README, planning), with `CARGO_TARGET_DIR=/var/mnt/scratch/loop-in-city/t
 
 Commit: subject `Record that a change runs as phase beads under its epic, and amend ADR 0013 with the arc layer`.
 
-- [ ] **Step 1: write ADR 0019, the amendment line and the README's row.**
+- [ ] **Step 1: write ADR 0026, the amendment line and the README's row.**
 - [ ] **Step 2: run `cargo test`**; expected: pass.
 - [ ] **Step 3: commit.**
 
@@ -1914,7 +1914,7 @@ and its phase bead closing on the approved plan, a part's task beads made
 from the plan by `gc weforge-method derive`, and the epic's close naming the
 build's evidence committed by publish by slug; in "A change's parts", that
 planning writes the parts in the plan, and a part's task beads are made from
-the plan by the command, citing [ADR 0019](docs/adr/0019-a-change-runs-as-phase-beads-under-its-epic-and-the-store-is-built-in-layers.md).
+the plan by the command, citing [ADR 0026](docs/adr/0026-a-change-runs-as-phase-beads-under-its-epic-and-the-store-is-built-in-layers.md).
 Add, where the loop names decisions a session cannot settle, the sentences
 weforge-commons' ADR 0015 assigned to this change: the approved spec is the
 decision; everything from the plan to the deploy is a consequence of its
@@ -1964,7 +1964,7 @@ Commit: subject `State the loop in CONTRIBUTING with the phase beads and derived
       prompt and merged with no hand (Left to the Mayor).
 - [ ] **At the merge,** the wake's `build merged` mail reaches the Mayor.
       Check and record on the change's epic: the merge on weforge-commons'
-      `main` carries ADR 0019, ADR 0013's amendment, the README's row and
+      `main` carries ADR 0026, ADR 0013's amendment, the README's row and
       CONTRIBUTING; the proposal's last commit is
       `docs/evidence/2026-11-loop-in-city.md` (or its `-<k>` form) and names
       the change by its slug, with no store ID (`weforge-evidence-check` on
@@ -2027,7 +2027,7 @@ bead's bootstrap").
 | a build's clean end woke the Mayor: the first part dispatched under the wake reached it with no watcher | Task 5.6, part 5's merge and its `build merged` mail |
 | the final drill passed: part 8 planned in the plan's form, made by `derive`, slung by a fresh Mayor on the cut prompt, merged with no hand, the checkout holding no file of the build, the proposal carrying the final report by slug, the audit's task closed on the merge, and the phase beads closed in order | Tasks 8.0 and 8.3; the route audit's task's close; the phase beads' closes: plan (on this plan's merge and the beads made, part 8's tasks the bootstrap's exception, Left to the Mayor), build (every part closed), deploy (Tasks 3.4, 6.2) |
 | the Mayor handed off at a seam on the advisory's line and came back with a briefing read from the store, its position memory gone | Task 7.4's comment and its thread |
-| ADR 0019 on weforge-commons' `main` with CONTRIBUTING; ADRs 0024 and 0025 in this repository's series; the five findings closed on their merges | part 8's merge; parts 1 and 5; below |
+| ADR 0026 on weforge-commons' `main` with CONTRIBUTING; ADRs 0024 and 0025 in this repository's series; the five findings closed on their merges | part 8's merge; parts 1 and 5; below |
 
 The findings and the merges that close them, each closed by the Mayor with
 its merge in the reason:

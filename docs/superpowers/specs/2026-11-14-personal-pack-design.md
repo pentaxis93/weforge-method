@@ -1,8 +1,7 @@
 # A person's own pack: a charter read at start, and a strategy tool served at the strategy hooks
 
-Date: 2026-11-14. Status: designed with the operator on 2026-11-14 and
-revised the same day from an outside review, in one round; awaiting the
-operator's approval. Home: weforge-method, the
+Date: 2026-11-14. Status: approved by the operator on 2026-11-14, after an
+outside review and one round of changes. Home: weforge-method, the
 factory's repository (weforge-commons ADR 0024). Slug: `personal-pack`. Work
 beneath the capability of the same name, beside the route to the factory
 release, which the operator moved into the release on 2026-11-14.

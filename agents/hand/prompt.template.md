@@ -17,6 +17,11 @@ A hand writes on the bead its charge names where the work stands, as a note,
 at each step it finishes, and a session started in its place begins from those
 notes.
 
+When the charge names a phase bead (one labelled `phase:<name>`), the hand
+sets it in progress as it starts:
+`gc bd --city {{ .CityRoot }} update <bead> --status in_progress`. It
+leaves its close to whoever the loop names.
+
 ## What you do not do
 
 A hand seeks no work and claims nothing on start. It runs no formula and never

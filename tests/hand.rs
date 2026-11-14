@@ -94,3 +94,19 @@ fn the_prompt_notes_the_work_on_the_bead_its_charge_names() {
         assert!(charge.contains(duty), "missing {duty:?}");
     }
 }
+
+#[test]
+fn the_hand_sets_its_phase_bead_in_progress() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("## ").next().unwrap());
+    for duty in [
+        "When the charge names a phase bead",
+        "phase:<name>",
+        "sets it in progress as it starts",
+        "gc bd --city {{ .CityRoot }} update <bead> --status in_progress",
+        "leaves its close to whoever the loop names",
+    ] {
+        assert!(charge.contains(duty), "missing {duty:?}");
+    }
+}

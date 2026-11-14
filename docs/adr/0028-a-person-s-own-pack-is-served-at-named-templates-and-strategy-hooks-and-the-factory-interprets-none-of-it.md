@@ -105,16 +105,20 @@ fragment gains the section. The pack gains the `strategy` command and its
 program, an example of a person's own pack that is also the checks' fixture,
 and a section of the README that states the names.
 
-A template of a person's pack that fails when rendered fails the render of
-the Mayor's whole prompt. The pack gains a doctor check that renders the
-prompt as a start would and warns when a pack other than the factory's
-defines a template name of the factory's.
+A template of a person's pack that does not parse is passed over by Gas
+City, so the charter or the tool is dropped without a sign, and one that
+fails when rendered fails the render of the Mayor's whole prompt. The pack
+gains a doctor check that renders the prompt as a start would and fails on
+either. It warns when a pack other than the factory's defines a template
+name of the factory's.
 
 A strategy tool lags the city until the Mayor's next seam, and a change to a
 pack's charter or entry reaches the Mayor at its next start.
 
 The Mayor is the one session that needs to reach a person's tool. Where its
-own session cannot, the strategy hooks wait for one that can.
+own session cannot, the strategy hooks wait for one that can, its own next
+start or a hand it charges, and such a hand writes nothing of the tool into
+the city's scope.
 
 The claim that a pack may be of any form rests on two forms, the example's
 and WeForge's own city's, until others are tried.

@@ -223,7 +223,12 @@ impl Routes {
             "[providers.codex]\nresume_command = 'codex resume --model gpt-6.1-sol'\n",
         )
         .unwrap();
-        fs::write(city.join("pack.toml"), "[imports.weforge-method]\nversion = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\n[imports.gc]\nversion = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'\n").unwrap();
+        // Gas City's own form: every import's version is \"sha:<hex>\".
+        fs::write(
+            city.join("pack.toml"),
+            "[imports.weforge-method]\nsource = \"https://example.invalid/weforge-method\"\nversion = \"sha:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n[imports.gc]\nsource = \"https://example.invalid/gascity-packs\"\nversion = \"sha:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n",
+        )
+        .unwrap();
         let mut routes = Self {
             h,
             city,
@@ -998,7 +1003,7 @@ fn a_proof_requires_its_current_effort_closed_status_and_evidence() {
 }
 
 #[test]
-fn proof_entries_name_the_task_and_city_janitor_has_no_rig() {
+fn proof_entries_name_the_task_and_city_janitor_s_matches_its_group_entry() {
     let mut r = Routes::new();
     r.state(active("city", "janitor", "claude-sonnet-5-5"));
     r.reads(json!([]), json!([]));
@@ -1009,7 +1014,13 @@ fn proof_entries_name_the_task_and_city_janitor_has_no_rig() {
     let entries = parsed["patches"]["agent"].as_array().unwrap();
     let last = entries.last().unwrap();
     assert_eq!(last["name"].as_str(), Some("dog"));
-    assert!(last.get("rig").is_none());
+    // The group's own entry for the dog carries rig = "*"; the proof's agrees.
+    let group = entries
+        .iter()
+        .find(|entry| entry["name"].as_str() == Some("dog"))
+        .unwrap();
+    assert_eq!(group["rig"].as_str(), Some("*"));
+    assert_eq!(last["rig"].as_str(), Some("*"));
 }
 
 #[test]
@@ -1094,7 +1105,7 @@ fn codex_proof_names_the_override_and_the_current_pins() {
 }
 
 #[test]
-fn janitor_proof_opens_city_entries_without_a_rig() {
+fn janitor_proof_opens_city_entries_with_its_group_s_rig() {
     let mut r = Routes::new();
     r.reads(json!([]), json!([]));
     proof_create(&mut r, "city", "janitor", "claude-sonnet-5-5");
@@ -1102,7 +1113,7 @@ fn janitor_proof_opens_city_entries_without_a_rig() {
     let parsed: toml::Value = toml::from_str(&r.fragment()).unwrap();
     let entries = parsed["patches"]["agent"].as_array().unwrap();
     assert_eq!(entries.len(), 17);
-    assert!(entries.last().unwrap().get("rig").is_none());
+    assert_eq!(entries.last().unwrap()["rig"].as_str(), Some("*"));
 }
 
 #[test]
@@ -1171,4 +1182,23 @@ fn missing_effort_in_the_table_is_refused_instead_of_panicking() {
         "{text}"
     );
     assert!(r.h.calls().is_empty());
+}
+
+#[test]
+fn a_pin_that_names_no_commit_is_refused() {
+    for version in ["sha:main", "sha:abc123", "v1.5.1", "sha:"] {
+        let r = Routes::new();
+        fs::write(
+            r.city.join("pack.toml"),
+            format!(
+                "[imports.weforge-method]\nversion = \"{version}\"\n[imports.gc]\nversion = \"sha:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n"
+            ),
+        )
+        .unwrap();
+        let text = r.run(&["prove", "--rig", "workshop", "implement=gpt-6.1-sol"], 2);
+        assert!(
+            text.contains("refused: invalid pin for weforge-method"),
+            "{version}: {text}"
+        );
+    }
 }

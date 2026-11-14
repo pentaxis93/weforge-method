@@ -479,9 +479,11 @@ brief can carry them.
   group with `rig = "*"`, `name`, `provider` and `option_defaults = { model,
   effort }` (the group's effort on the model's provider), then the city's
   role entries, then each rig's group and role entries with `rig =
-  "<rig>"`, then each proof's with `rig = "<rig>"` (or no `rig` for the
-  janitor's city-scoped `dog`), each table preceded by a comment naming its
-  group and, for a proof, `proof`. Absent, the state is the table's
+  "<rig>"`, then each proof's with `rig = "<rig>"` (`rig = "*"` for the
+  janitor's city proof, as its group's entry has: Gas City matches `*` to
+  every rig and the city, so both reach the city's `dog`), each table
+  preceded by a comment naming its group and, for a proof, `proof`.
+  Absent, the state is the table's
   defaults. A rendering missing a role of the table is a bug the tests pin;
   nothing removes the file.
 - **Proven.** A pair is `<group>=<model>` at the group's effort on the

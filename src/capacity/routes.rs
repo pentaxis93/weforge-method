@@ -145,16 +145,13 @@ pub fn render(table: &Table, state: &State) -> String {
         for (name, model) in &proof.pairs {
             // The task is named beside every proof table so an abandoned entry
             // can be tied back to the warning without consulting another file.
+            // The janitor's city proof targets what its group entry targets.
             for role in &table.groups[name].roles {
                 entry(
                     name,
                     role,
                     model,
-                    if proof.rig == "city" {
-                        None
-                    } else {
-                        Some(&proof.rig)
-                    },
+                    Some(if proof.rig == "city" { "*" } else { &proof.rig }),
                     Some(task),
                 );
             }
@@ -709,6 +706,8 @@ fn pins(city: &Path) -> Result<String, String> {
             .and_then(|v| v.get("version"))
             .and_then(toml::Value::as_str)
             .ok_or_else(|| format!("missing pin for {name}"))?;
+        // Gas City writes a commit pin as "sha:<hex>"; bare hex is read too.
+        let version = version.strip_prefix("sha:").unwrap_or(version);
         if version.len() < 12 || !version.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("invalid pin for {name}"));
         }

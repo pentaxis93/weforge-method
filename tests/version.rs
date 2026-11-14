@@ -1,0 +1,78 @@
+//! Every program says which commit it was built from, so that the pin can
+//! compare the installed build with the forge's head.
+
+use std::process::Command;
+
+/// Each program but the test double, by the name `--version` prints.
+const PROGRAMS: [(&str, &str); 12] = [
+    ("weforge-bridge", env!("CARGO_BIN_EXE_weforge-bridge")),
+    ("weforge-capacity", env!("CARGO_BIN_EXE_weforge-capacity")),
+    ("weforge-channel", env!("CARGO_BIN_EXE_weforge-channel")),
+    ("weforge-derive", env!("CARGO_BIN_EXE_weforge-derive")),
+    (
+        "weforge-evidence-check",
+        env!("CARGO_BIN_EXE_weforge-evidence-check"),
+    ),
+    ("weforge-forge", env!("CARGO_BIN_EXE_weforge-forge")),
+    ("weforge-hand", env!("CARGO_BIN_EXE_weforge-hand")),
+    (
+        "weforge-merged-check",
+        env!("CARGO_BIN_EXE_weforge-merged-check"),
+    ),
+    (
+        "weforge-move-parts",
+        env!("CARGO_BIN_EXE_weforge-move-parts"),
+    ),
+    ("weforge-stop", env!("CARGO_BIN_EXE_weforge-stop")),
+    ("weforge-wake", env!("CARGO_BIN_EXE_weforge-wake")),
+    ("weforge-watchdog", env!("CARGO_BIN_EXE_weforge-watchdog")),
+];
+
+/// The `[[bin]]` names in `Cargo.toml`, so the list above cannot go stale.
+fn declared_programs() -> Vec<String> {
+    let manifest: toml::Table = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
+    )
+    .unwrap()
+    .parse()
+    .unwrap();
+    manifest["bin"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|bin| bin["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn the_list_holds_every_program_but_the_double() {
+    let mut listed: Vec<String> = PROGRAMS.iter().map(|(name, _)| name.to_string()).collect();
+    listed.push("weforge-test-double".to_string());
+    listed.sort();
+    let mut declared = declared_programs();
+    declared.sort();
+    assert_eq!(
+        listed, declared,
+        "PROGRAMS must name every [[bin]] but the double"
+    );
+}
+
+#[test]
+fn every_program_prints_its_name_and_a_commit() {
+    let commit = weforge_method::version::COMMIT;
+    for (name, path) in PROGRAMS {
+        let output = Command::new(path).arg("--version").output().unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            output.status.success(),
+            "{name} --version must exit 0, got {:?}: {}",
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            stdout,
+            format!("{name} {commit}\n"),
+            "{name} --version must print its name and the build's commit on one line"
+        );
+    }
+}

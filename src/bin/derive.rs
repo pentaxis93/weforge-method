@@ -10,6 +10,7 @@ use weforge_method::derive::{Args, run};
 #[derive(Parser)]
 #[command(
     name = "weforge-derive",
+    version = weforge_method::version::COMMIT,
     about = "Make a part's beads and build inputs from its approved plan."
 )]
 struct Cli {

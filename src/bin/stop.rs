@@ -10,6 +10,7 @@ use weforge_method::stop::{Args, run};
 #[derive(Parser)]
 #[command(
     name = "weforge-stop",
+    version = weforge_method::version::COMMIT,
     about = "Close a build with its publish helper and item workflows, and release its tasks."
 )]
 struct Cli {

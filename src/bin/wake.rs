@@ -8,7 +8,11 @@ use clap::{Parser, Subcommand};
 use weforge_method::wake::{Args, Command, run};
 
 #[derive(Parser)]
-#[command(name = "weforge-wake", about = "Tell the Mayor when work stops.")]
+#[command(
+    name = "weforge-wake",
+    version = weforge_method::version::COMMIT,
+    about = "Tell the Mayor when work stops."
+)]
 struct Cli {
     #[command(subcommand)]
     command: Wake,

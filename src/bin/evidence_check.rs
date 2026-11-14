@@ -9,8 +9,12 @@ use clap::{ArgGroup, Parser};
 use weforge_method::evidence::{self, Input};
 
 #[derive(Parser)]
-#[command(name = "weforge-evidence-check", about = "Check evidence for store IDs and unresolved links.",
-    group(ArgGroup::new("input").required(true).args(["file", "bead"])))]
+#[command(
+    name = "weforge-evidence-check",
+    version = weforge_method::version::COMMIT,
+    about = "Check evidence for store IDs and unresolved links.",
+    group(ArgGroup::new("input").required(true).args(["file", "bead"]))
+)]
 struct Cli {
     /// Evidence file to check.
     file: Option<PathBuf>,

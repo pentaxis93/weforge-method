@@ -227,3 +227,11 @@ fn capacity_tools_and_their_decisions_are_discoverable() {
         }
     }
 }
+
+#[test]
+fn the_flake_hands_the_build_its_commit() {
+    assert!(
+        flake_text().contains("WEFORGE_BUILD_COMMIT = self.rev or \"unknown\""),
+        "the package must hand the build the commit it is made from"
+    );
+}

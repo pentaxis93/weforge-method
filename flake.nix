@@ -27,6 +27,7 @@
       }).buildRustPackage {
         pname = "weforge-method";
         version = "0.1.0";
+        WEFORGE_BUILD_COMMIT = self.rev or "unknown";
         src = ./.;
         cargoLock.lockFile = ./Cargo.lock;
         doCheck = false;

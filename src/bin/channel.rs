@@ -42,6 +42,7 @@ WEFORGE_NOW (YYYY-MM-DDTHH:MM:SSZ) fixes the clock; it is for tests.";
 #[derive(Parser)]
 #[command(
     name = "weforge-channel",
+    version = weforge_method::version::COMMIT,
     about = "The Mayor's escalation program.",
     term_width = 0
 )]

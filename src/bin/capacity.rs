@@ -9,6 +9,7 @@ use weforge_method::capacity::{self, Args, Command, Env};
 #[derive(Parser)]
 #[command(
     name = "weforge-capacity",
+    version = weforge_method::version::COMMIT,
     about = "Read and steer the city's capacity."
 )]
 struct Cli {

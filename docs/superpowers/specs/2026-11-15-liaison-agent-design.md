@@ -1,8 +1,8 @@
 # The liaison: a standing session the operator talks with, which carries their word to the Mayor
 
 Date: 2026-11-15. Status: written from the brainstorm of 2026-11-14 and
-2026-11-15, and revised in one round after its outside review; awaiting the
-operator's approval.
+2026-11-15, and revised in one round after its outside review; approved by
+the operator's word on 2026-11-15.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `liaison-agent`. Work beside the route to the factory release.
 

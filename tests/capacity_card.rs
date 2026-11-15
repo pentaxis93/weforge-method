@@ -52,6 +52,7 @@ struct CardCity {
     h: Harness,
     city: PathBuf,
     answers: PathBuf,
+    proc: PathBuf,
 }
 
 impl CardCity {
@@ -109,7 +110,36 @@ impl CardCity {
         }
         let answers = h.root.path().join("answers.json");
         fs::write(&answers, Value::Object(fixture).to_string()).unwrap();
-        Self { h, city, answers }
+        // The host the card reads: four cores, half of 16 GiB available and
+        // the Nix daemon with one client, which builds nothing.
+        let proc = h.root.path().join("proc");
+        fs::create_dir(&proc).unwrap();
+        fs::write(proc.join("loadavg"), "3.21 2.00 1.00 2/300 999\n").unwrap();
+        fs::write(
+            proc.join("cpuinfo"),
+            "processor\t: 0\n\nprocessor\t: 1\n\nprocessor\t: 2\n\nprocessor\t: 3\n",
+        )
+        .unwrap();
+        fs::write(
+            proc.join("meminfo"),
+            "MemTotal:       16777216 kB\nMemAvailable:    8388608 kB\n",
+        )
+        .unwrap();
+        Self::process(&proc, 524, 1, "nix-daemon");
+        Self::process(&proc, 900, 524, "nix-daemon");
+        Self {
+            h,
+            city,
+            answers,
+            proc,
+        }
+    }
+
+    /// Add a process to the host's table.
+    fn process(proc: &std::path::Path, pid: u32, ppid: u32, comm: &str) {
+        let dir = proc.join(pid.to_string());
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("stat"), format!("{pid} ({comm}) S {ppid} 1 1 0\n")).unwrap();
     }
 
     fn card(&self, args: &[&str]) -> Output {
@@ -121,6 +151,7 @@ impl CardCity {
             .envs(self.h.env())
             .env("GC_CITY", &self.city)
             .env("WEFORGE_NOW", "2026-11-12T12:00:00Z")
+            .env("WEFORGE_PROC", &self.proc)
             .env("STUB_FIXTURE", &self.answers)
             .env("STUB_LOG", &self.h.log)
             .output()
@@ -159,10 +190,16 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .filter(|line| !line.starts_with(' '))
         .map(|line| line.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(headers, ["Queues", "Pipeline", "Burn", "Routes", "Limits"]);
+    assert_eq!(
+        headers,
+        ["Queues", "Pipeline", "Burn", "Routes", "Limits", "Machine"]
+    );
     assert!(text.contains("Burn      used / window gone → at reset · to spare"));
     assert!(
-        text.contains("Limits    builds 0 · hands 0 · brainstorms 0\n"),
+        text.contains(
+            "Limits    builds 0 · hands 0 · brainstorms 0\n\
+             Machine   load 3.2 of 4 cores · 8.0 of 16.0 GiB available · no Nix build\n"
+        ),
         "{text}"
     );
     let pipeline = text
@@ -203,8 +240,9 @@ fn the_card_has_the_spec_s_blocks_in_order() {
 fn successful(output: Output) -> String {
     assert!(
         output.status.success(),
-        "{:?}: {}",
+        "{:?}: {}{}",
         output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).unwrap()
@@ -268,6 +306,58 @@ fn the_json_holds_the_same_facts() {
         json!({"builds":0,"rigs":[],"hands":0,"brainstorms":0})
     );
     assert_eq!(data["warnings"], json!([]));
+    assert_eq!(
+        data["machine"],
+        json!({"load":3.21,"cores":4,"memory_available":8_589_934_592u64,
+               "memory_total":17_179_869_184u64,"nix_build":false})
+    );
+}
+
+#[test]
+fn a_child_of_a_nix_daemon_worker_is_a_build_running() {
+    // A worker's build hook and its ssh to the remote builder.
+    let building = || {
+        let city = CardCity::new();
+        CardCity::process(&city.proc, 901, 900, "nix");
+        CardCity::process(&city.proc, 902, 901, "ssh");
+        city
+    };
+    let text = successful(building().card(&[]));
+    assert!(
+        text.contains(
+            "Machine   load 3.2 of 4 cores · 8.0 of 16.0 GiB available · a Nix build running\n"
+        ),
+        "{text}"
+    );
+    let data: Value = serde_json::from_str(&successful(building().card(&["--json"]))).unwrap();
+    assert_eq!(data["machine"]["nix_build"], true);
+}
+
+#[test]
+fn an_unreadable_host_is_named_and_the_card_still_prints() {
+    let city = || {
+        let city = CardCity::new();
+        fs::remove_file(city.proc.join("meminfo")).unwrap();
+        city
+    };
+    let output = city().card(&[]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("Machine   load 3.2 of 4 cores · memory unknown · no Nix build\n")
+            && text.ends_with("unreadable: machine\n"),
+        "{text}"
+    );
+    let output = city().card(&["--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(data["machine"]["memory_available"], Value::Null);
+    assert!(
+        data["warnings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("unreadable: machine"))
+    );
 }
 
 #[test]

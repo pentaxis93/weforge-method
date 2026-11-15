@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::Env;
 use super::burn::{self, Row};
+use super::machine::{self, Machine};
 use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
 use super::readings::{self, Reading};
 use super::routes::{self, State};
@@ -40,6 +41,7 @@ pub struct Card {
     pub burn: Vec<Row>,
     pub routes: Vec<Route>,
     pub warnings: Vec<String>,
+    pub machine: Machine,
 }
 
 /// Assemble facts without opening files, accessing stores or changing routes.
@@ -51,6 +53,7 @@ pub fn build(
     proofs: &[Value],
     audits: &[Value],
     pipeline: Pipeline,
+    machine: Machine,
     now: Utc,
 ) -> Card {
     let proven = routes::proven(table, proofs, audits);
@@ -126,6 +129,7 @@ pub fn build(
         pipeline,
         routes,
         warnings,
+        machine,
     }
 }
 
@@ -232,6 +236,13 @@ pub fn json(card: &Card) -> Value {
         "burn": burn,
         "routes": routes,
         "warnings": warnings,
+        "machine": {
+            "load": card.machine.load,
+            "cores": card.machine.cores,
+            "memory_available": card.machine.available,
+            "memory_total": card.machine.total,
+            "nix_build": card.machine.nix_build
+        },
         "limits": {
             "builds": limits.builds,
             "rigs": limits.rigs,
@@ -339,6 +350,29 @@ fn burn_text(row: &Row) -> String {
     result
 }
 
+fn machine_text(machine: &Machine) -> String {
+    let gib = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1u32 << 30));
+    let load = match (machine.load, machine.cores) {
+        (Some(load), Some(1)) => format!("load {load:.1} of 1 core"),
+        (Some(load), Some(cores)) => format!("load {load:.1} of {cores} cores"),
+        (Some(load), None) => format!("load {load:.1}"),
+        (None, _) => "load unknown".into(),
+    };
+    let memory = match (machine.available, machine.total) {
+        (Some(available), Some(total)) => {
+            format!("{} of {} GiB available", gib(available), gib(total))
+        }
+        (Some(available), None) => format!("{} GiB available", gib(available)),
+        (None, _) => "memory unknown".into(),
+    };
+    let nix = match machine.nix_build {
+        Some(true) => "a Nix build running",
+        Some(false) => "no Nix build",
+        None => "Nix unknown",
+    };
+    format!("{load} · {memory} · {nix}")
+}
+
 /// Print the card from Queues down. Heading and Room belong to the Mayor.
 pub fn text(card: &Card) -> String {
     let mut out = format!(
@@ -416,7 +450,8 @@ pub fn text(card: &Card) -> String {
         out.push_str(&format!("Routes    warning: {warning}\n"));
     }
     let limits = &card.pipeline.limits;
-    // The builds running and their rigs, with no count to hold them against.
+    // The builds running and their rigs, with no count to hold them against:
+    // the machine's line beneath them is what the Mayor judges the host by.
     let mut builds = format!("builds {}", limits.builds);
     if !limits.rigs.is_empty() {
         builds.push_str(&format!(": {}", limits.rigs.join(", ")));
@@ -425,6 +460,7 @@ pub fn text(card: &Card) -> String {
         "Limits    {builds} · hands {} · brainstorms {}\n",
         limits.hands, limits.brainstorms
     ));
+    out.push_str(&format!("Machine   {}\n", machine_text(&card.machine)));
     for scope in &card.pipeline.unreadable {
         out.push_str(&format!("unreadable: {scope}\n"));
     }
@@ -534,6 +570,10 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
         let root = workflow::build_root(&reader, bead, &rigs)?;
         workflow::slug(&reader, &root, &rigs)
     });
+    let machine = machine::read(&machine::root(env));
+    if !machine.complete() {
+        unreadable.push("machine".to_owned());
+    }
     pipeline.unreadable.extend(unreadable);
     pipeline.unreadable.sort();
     pipeline.unreadable.dedup();
@@ -554,6 +594,7 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
         &stores.city,
         &audits,
         pipeline,
+        machine,
         now,
     );
     if as_json {

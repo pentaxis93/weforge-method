@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub mod burn;
 pub mod card;
+pub mod machine;
 pub mod meter;
 pub mod models;
 pub mod pipeline;

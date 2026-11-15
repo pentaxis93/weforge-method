@@ -27,13 +27,13 @@ On standard output, one line each:
 
   bead: <id>
   deadline: <UTC time> | none
-  delivery: delivered | queued
+  delivery: delivered | queued | liaison
 
-`queued` is a recorded proposal whose ping failed; the watchdog delivers it. Asking again for the same proposal makes no second bead and pings nothing once it was delivered.
+`queued` is a recorded proposal whose ping failed; the watchdog delivers it. `liaison` is a recorded proposal mailed to the running liaison, which settles it or delivers it; nothing was pinged. Asking again for the same proposal makes no second bead, mails the liaison no second time and pings nothing once it was delivered.
 
 Exit status:
 
-  0  delivered or queued
+  0  delivered, queued or mailed to the liaison
   1  failed: the ping file or the city's store, or WEFORGE_NOW
   2  invalid arguments, or no city
 
@@ -198,6 +198,7 @@ fn escalate(args: Escalate, env: HashMap<OsString, OsString>) -> u8 {
         match receipt.delivery {
             Delivery::Delivered => "delivered",
             Delivery::Queued => "queued",
+            Delivery::Liaison => "liaison",
         }
     );
     0

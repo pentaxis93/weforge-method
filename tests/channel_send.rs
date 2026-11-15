@@ -8,7 +8,7 @@ mod support;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -584,6 +584,7 @@ fn a_store_that_cannot_be_reached_is_a_send_error() {
 fn a_delivery_reads_as_a_word() {
     assert_eq!(Delivery::Delivered.to_string(), "delivered");
     assert_eq!(Delivery::Queued.to_string(), "queued");
+    assert_eq!(Delivery::Liaison.to_string(), "liaison");
 }
 
 // The send, against a real store and a stub endpoint.
@@ -907,4 +908,343 @@ fn a_bead_left_without_its_metadata_is_completed_not_duplicated() {
             .contains("Merge part 1a now."),
         "the ping carries the message, not the partial description"
     );
+}
+
+// First refusal: a running liaison is mailed the proposal and the carrier
+// waits. `gc` is a script that logs each call and answers `session list` and
+// `mail send` from files beside it; `bd` and `curl` are the real ones.
+
+const GC_STUB: &str = r#"#!/bin/sh
+here="${0%/*}"
+{ for arg in "$@"; do printf '%s\0' "$arg"; done; printf '\001END\0'; } >> "$here/calls"
+case " $* " in
+  *" session list "*)
+    if [ -f "$here/sessions" ]; then cat "$here/sessions"; else echo "gc: no supervisor" >&2; exit 1; fi ;;
+  *" mail send "*)
+    cat "$here/mail-says" 2>/dev/null >&2
+    if [ -f "$here/mail-hook" ]; then . "$here/mail-hook"; fi
+    if [ -f "$here/mail-fails" ]; then exit 1; fi ;;
+  *) echo "unexpected gc call: $*" >&2; exit 99 ;;
+esac
+"#;
+
+const LIAISON_RUNNING: &str = r#"{"sessions":[{"alias":"liaison","template":"weforge-method.liaison","state":"active","closed":false}]}"#;
+const NO_SESSIONS: &str = r#"{"sessions":[]}"#;
+
+const LIAISON_ASLEEP: &str = r#"{"sessions":[{"alias":"liaison","template":"weforge-method.liaison","state":"asleep","closed":false}]}"#;
+
+struct StubGc {
+    dir: TempDir,
+}
+
+impl StubGc {
+    fn new() -> StubGc {
+        let dir = TempDir::new().unwrap();
+        let script = dir.path().join("gc");
+        fs::write(&script, GC_STUB).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        StubGc { dir }
+    }
+
+    /// `gc session list --json` answers `text`; before this it fails.
+    fn sessions(&self, text: &str) {
+        write(&self.dir.path().join("sessions"), text);
+    }
+
+    /// `gc mail send` exits 1 and says `echo` on standard error.
+    fn mail_fails_saying(&self, echo: &str) {
+        write(&self.dir.path().join("mail-fails"), "");
+        write(&self.dir.path().join("mail-says"), echo);
+    }
+
+    /// Before `gc mail send` exits, another deliverer gets to the open
+    /// escalation first: it records `pinged_at` on the bead, as the watchdog
+    /// does. The mail then fails.
+    fn mail_loses_the_race_to_another_deliverer(&self, city: &Path) {
+        write(
+            &self.dir.path().join("mail-hook"),
+            &format!(
+                "cd '{}'\nid=$(bd list --label escalation --status open --json \\\n  | grep -o '\"id\": *\"[^\"]*\"' | head -1 | sed 's/.*: *\"\\(.*\\)\"/\\1/')\nbd update \"$id\" --set-metadata 'weforge.escalation.pinged_at=2026-11-15T00:00:00Z' --set-metadata 'weforge.escalation.delivered_by=watchdog' --json >/dev/null\n",
+                city.display()
+            ),
+        );
+        write(&self.dir.path().join("mail-fails"), "");
+    }
+
+    /// The calls made, each as its arguments.
+    fn calls(&self) -> Vec<Vec<String>> {
+        let Ok(log) = fs::read(self.dir.path().join("calls")) else {
+            return Vec::new();
+        };
+        let mut calls = vec![Vec::new()];
+        for arg in log.split(|byte| *byte == 0).filter(|arg| !arg.is_empty()) {
+            let arg = String::from_utf8_lossy(arg).into_owned();
+            if arg == "\u{1}END" {
+                calls.push(Vec::new());
+            } else {
+                calls.last_mut().unwrap().push(arg);
+            }
+        }
+        calls.pop();
+        calls
+    }
+
+    fn mails(&self) -> Vec<Vec<String>> {
+        self.calls()
+            .into_iter()
+            .filter(|call| call.windows(2).any(|pair| pair == ["mail", "send"]))
+            .collect()
+    }
+}
+
+impl Fixture {
+    /// A send whose children find `gc` first on `PATH`.
+    fn send_with_gc(&self, gc: &StubGc, proposal: &Proposal) -> Result<Receipt, SendError> {
+        let mut context = self.ctx();
+        let path = std::env::join_paths(
+            std::iter::once(gc.dir.path().to_path_buf())
+                .chain(std::env::split_paths(&context.env[&os("PATH")])),
+        )
+        .unwrap();
+        context.env.insert(os("PATH"), path);
+        send_with(proposal, &context, &self.carrier())
+    }
+
+    fn only_bead(&self) -> weforge_method::channel::store::Bead {
+        let mut beads = self.store().open_escalations().unwrap();
+        assert_eq!(beads.len(), 1);
+        beads.remove(0)
+    }
+}
+
+fn after<'a>(call: &'a [String], flag: &str) -> &'a str {
+    let at = call.iter().position(|arg| arg == flag).expect(flag);
+    &call[at + 1]
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_a_liaison_running_the_proposal_is_mailed_to_it_and_not_delivered() {
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+
+    let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+    assert_eq!(receipt.delivery.to_string(), "liaison");
+    assert!(fixture.stub.requests().is_empty(), "the carrier is not run");
+    assert_eq!(gc.mails().len(), 1, "{:?}", gc.calls());
+    let bead = fixture.only_bead();
+    assert_eq!(bead.id, receipt.bead);
+    assert!(
+        bead.meta_time("weforge.escalation.liaison_mailed_at")
+            .is_some()
+    );
+    assert!(
+        !bead.metadata.contains_key("weforge.escalation.pinged_at"),
+        "a mail to the liaison is not a delivery"
+    );
+    assert!(
+        !bead
+            .metadata
+            .contains_key("weforge.escalation.delivered_by")
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_no_liaison_the_proposal_is_delivered_at_once() {
+    for sessions in [NO_SESSIONS, LIAISON_ASLEEP] {
+        let fixture = Fixture::new();
+        let gc = StubGc::new();
+        gc.sessions(sessions);
+
+        let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+        assert_eq!(receipt.delivery, Delivery::Delivered, "{sessions}");
+        assert_eq!(fixture.stub.requests().len(), 2, "{sessions}");
+        assert!(gc.mails().is_empty(), "nothing is mailed to {sessions}");
+        let bead = fixture.only_bead();
+        assert!(bead.meta_time("weforge.escalation.pinged_at").is_some());
+        assert!(
+            !bead
+                .metadata
+                .contains_key("weforge.escalation.liaison_mailed_at")
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_unreadable_session_list_is_no_liaison() {
+    // No answer at all (gc fails), and answers that are not the sessions of a
+    // `gc session list --json`: text, a bare list, another key, no list.
+    let rows = r#"{"alias":"liaison","state":"active","closed":false}"#;
+    let bare = format!("[{rows}]");
+    let wrong = format!(r#"{{"rows":[{rows}]}}"#);
+    for sessions in [
+        None,
+        Some(""),
+        Some("not json"),
+        Some(bare.as_str()),
+        Some(wrong.as_str()),
+        Some(r#"{"sessions":null}"#),
+    ] {
+        let fixture = Fixture::new();
+        let gc = StubGc::new();
+        if let Some(text) = sessions {
+            gc.sessions(text);
+        }
+
+        let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+        assert_eq!(receipt.delivery, Delivery::Delivered, "{sessions:?}");
+        assert_eq!(fixture.stub.requests().len(), 2, "{sessions:?}");
+        assert!(gc.mails().is_empty(), "{sessions:?}");
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_failed_mail_to_the_liaison_delivers_at_once() {
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+    gc.mail_fails_saying("gc: the mail store is down");
+
+    let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+    assert_eq!(receipt.delivery, Delivery::Delivered);
+    assert_eq!(gc.mails().len(), 1, "the mail was tried");
+    assert_eq!(fixture.stub.requests().len(), 2);
+    let bead = fixture.only_bead();
+    assert!(bead.meta_time("weforge.escalation.pinged_at").is_some());
+    assert!(
+        !bead
+            .metadata
+            .contains_key("weforge.escalation.liaison_mailed_at"),
+        "a mail that failed is not recorded"
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_delivered_while_the_mail_ran_is_not_delivered_again() {
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+    gc.mail_loses_the_race_to_another_deliverer(&fixture.city.path);
+
+    let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+    assert_eq!(gc.mails().len(), 1, "the mail was tried");
+    assert_eq!(receipt.delivery, Delivery::Delivered);
+    assert!(
+        fixture.stub.requests().is_empty(),
+        "the carrier is not run for a proposal already delivered"
+    );
+    let bead = fixture.only_bead();
+    assert_eq!(
+        bead.meta_text("weforge.escalation.delivered_by").as_deref(),
+        Some("watchdog"),
+        "the first deliverer's record stands"
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_resend_does_not_mail_the_liaison_twice() {
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+
+    let first = fixture.send_with_gc(&gc, &proposal()).unwrap();
+    let again = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+    assert_eq!(first.delivery.to_string(), "liaison");
+    assert_eq!(again.delivery.to_string(), "liaison");
+    assert_eq!(again.bead, first.bead, "the same bead");
+    assert_eq!(gc.mails().len(), 1, "{:?}", gc.calls());
+    assert!(fixture.stub.requests().is_empty());
+
+    // Once the liaison is gone the resend does not mail it either; the
+    // proposal it was left is the watchdog's to deliver at the bound.
+    let gone = StubGc::new();
+    gone.sessions(NO_SESSIONS);
+    let third = fixture.send_with_gc(&gone, &proposal()).unwrap();
+    assert_eq!(third.delivery.to_string(), "liaison");
+    assert!(gone.mails().is_empty());
+    assert!(fixture.stub.requests().is_empty());
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_delivery_records_who_delivered() {
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(NO_SESSIONS);
+    fixture.stub.answer_always(500);
+
+    let queued = fixture.send_with_gc(&gc, &proposal()).unwrap();
+    assert_eq!(queued.delivery, Delivery::Queued);
+    let bead = fixture.only_bead();
+    assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
+    assert!(
+        !bead
+            .metadata
+            .contains_key("weforge.escalation.delivered_by"),
+        "a ping that failed delivered nothing"
+    );
+
+    fixture.stub.answer_always(200);
+    let delivered = fixture.send_with_gc(&gc, &proposal()).unwrap();
+    assert_eq!(delivered.delivery, Delivery::Delivered);
+    let bead = fixture.only_bead();
+    assert!(bead.meta_time("weforge.escalation.pinged_at").is_some());
+    assert_eq!(
+        bead.meta_text("weforge.escalation.delivered_by").as_deref(),
+        Some("escalate")
+    );
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_mail_names_the_change_by_slug_and_carries_no_bead_id() {
+    let fixture = Fixture::new();
+    let gc = StubGc::new();
+    gc.sessions(LIAISON_RUNNING);
+
+    let receipt = fixture.send_with_gc(&gc, &proposal()).unwrap();
+
+    let mails = gc.mails();
+    assert_eq!(mails.len(), 1, "{:?}", gc.calls());
+    let mail = &mails[0];
+    let city = fixture.city.path.display().to_string();
+    assert_eq!(mail[..2], ["--city".to_string(), city.clone()]);
+    assert_eq!(mail[2..5], ["mail", "send", "liaison"]);
+    assert!(mail.contains(&"--notify".to_string()), "{mail:?}");
+
+    let subject = after(mail, "-s");
+    assert_eq!(subject, "Proposal: mayor-channel: Merge part 1a now.");
+    let body = after(mail, "-m");
+    assert!(body.contains("Merge part 1a now."), "{body}");
+    assert!(
+        body.contains("Part 1a is built"),
+        "the whole proposal: {body}"
+    );
+    assert!(
+        body.ends_with(&format!(
+            "To find it: gc bd --city {city} list --label escalation --label mayor-channel"
+        )),
+        "{body}"
+    );
+    assert_eq!(
+        after(mail, "--dedup"),
+        format!("weforge-channel:mayor-channel:{}:liaison", now())
+    );
+
+    for arg in mail {
+        assert!(!arg.contains(&receipt.bead), "the bead ID is in {arg}");
+        assert!(!arg.contains(SECRET), "the ping URL is in {arg}");
+    }
 }

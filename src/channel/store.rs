@@ -14,7 +14,7 @@ use crate::clock::Utc;
 use crate::process::{CommandError, run_bounded};
 
 /// How long one `bd` call may take.
-const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The statuses in which an escalation is still open.
 const OPEN: &str = "open,in_progress,blocked";

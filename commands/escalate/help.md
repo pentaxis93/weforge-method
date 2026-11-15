@@ -37,10 +37,15 @@ the escalation check's ping URL. The URL is read from that file, handed to
 
 ## What it does
 
-It reads the ping file, finds the open escalation bead of this proposal or
-creates it in the city's store, pings the carrier twice (success, then
-`/fail` with the message) and records the ping on the bead. A proposal asked
-for again is the same bead and pings nothing once it was delivered. A ping that
+It reads the ping file and finds the open escalation bead of this proposal or
+creates it in the city's store. Where a liaison runs, it mails the proposal to
+the liaison with `--notify`, records the mail on the bead and pings no one: the
+liaison settles the proposal or delivers it to the operator. Where none runs,
+or the mail fails, it pings the carrier twice (success, then `/fail` with the
+message) and records the ping and `escalate` as its deliverer on the bead.
+Whether a liaison runs is read from the city's session list; a reading that
+fails is no liaison. A proposal asked for again is the same bead, mails the
+liaison no second time and pings nothing once it was delivered. A ping that
 fails after the bead exists leaves the proposal `queued`: the watchdog delivers
 it.
 
@@ -51,13 +56,13 @@ On standard output, one line each:
 ```text
 bead: <id>
 deadline: <UTC time>|none
-delivery: delivered|queued
+delivery: delivered|queued|liaison
 ```
 
 ## Exit status
 
-`0` delivered or queued; `1` failed (the ping file, the city's store or the
-clock), with the reason on standard error; `2` invalid arguments or no city.
-An invalid proposal creates nothing.
+`0` delivered, queued or mailed to the liaison; `1` failed (the ping file, the
+city's store or the clock), with the reason on standard error; `2` invalid
+arguments or no city. An invalid proposal creates nothing.
 
 `WEFORGE_NOW` (`YYYY-MM-DDTHH:MM:SSZ`) fixes the clock; it is for tests.

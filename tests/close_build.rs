@@ -818,6 +818,44 @@ fn discard_withdraws_the_proposal_and_leaves_the_part() {
 }
 
 #[test]
+fn a_checkout_past_the_forge_s_head_is_left_with_its_reason_under_discard() {
+    let mut f = Fixture::merged();
+    f.read_records();
+    f.state("open");
+    f.forge(
+        &["delete", PROPOSAL],
+        &json!({"deleted": true}).to_string(),
+        0,
+    );
+    f.default_branch();
+    f.convoy("open");
+    f.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
+    // The target is the forge's head, which the checkout already holds, with
+    // a commit of its own past it.
+    git(&f.repo, &["merge", "-q", "--ff-only", &f.merged]);
+    git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "Local"]);
+    let local = git(&f.repo, &["rev-parse", "HEAD"]);
+
+    let output = f.run(&["build", ROOT, "--rig", RIG, "--discard"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: checkout {}: it has commits past {}",
+            f.repo.display(),
+            &f.merged[..12]
+        ),
+    );
+    assert!(
+        !lines.iter().any(|line| line.starts_with("moved:")),
+        "{lines:#?}"
+    );
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), local);
+}
+
+#[test]
 fn a_checkout_past_the_merged_commit_holds_it_and_nothing_is_said() {
     let mut f = Fixture::merged();
     f.whole_close();

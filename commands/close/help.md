@@ -87,7 +87,9 @@ printed while the later steps still run:
 1. Bring the repository's checkout level with the merged commit by a
    fast-forward, when it is on the default branch with no change to a tracked
    file. A checkout already past the merged commit holds it and is level, and
-   nothing is said. Any other case is left with its reason.
+   nothing is said. Any other case is left with its reason. Under `--discard`
+   or with no proposal recorded the target is the forge's head instead, and a
+   checkout past it is left with `it has commits past <12 hex>`.
 2. Remove the delivery worktree, and the delivery branch while its tip is the
    tested commit (any tip under `--discard`). Any other tip is left.
 3. For each member of the convoy, remove the worktree its record's `work_dir`

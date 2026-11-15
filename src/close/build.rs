@@ -316,14 +316,22 @@ impl Plan<'_> {
             failed = true;
         };
 
-        // 1. The checkout, level with the merged commit.
+        // 1. The checkout, level with the merged commit, or under `--discard`
+        // or with no proposal recorded, with the forge's head: a checkout past
+        // a merged commit holds it, one past the head holds a commit the forge
+        // lacks.
+        let target = if self.merged.is_some() {
+            Level::Merged
+        } else {
+            Level::Head
+        };
         match &self.checkout {
             Ok((branch, level)) => bring_level_mode(
                 self.env,
                 &self.repo,
                 branch,
                 level,
-                Level::Merged,
+                target,
                 self.dry,
                 self.handled,
             ),

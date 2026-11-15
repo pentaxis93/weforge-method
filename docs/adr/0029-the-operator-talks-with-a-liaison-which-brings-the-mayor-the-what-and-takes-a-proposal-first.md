@@ -88,26 +88,34 @@ liaison's mail.
 **The liaison answers the Mayor** from the operator's word, a standing word
 included, and on routine policy by its own judgment: what is reversible,
 inside an approved spec or the route the operator set, and of a kind the
-operator has answered the same way before. It records each such answer as
-its own with its reason. It brings to the operator a proposal through the
-three doors that no standing word names, a change to the route, a public
-commitment or a cost, and whatever it is unsure of.
+operator has answered the same way before, as the stores show. It records
+each such answer as its own with its reason. It brings to the operator a
+proposal through the three doors that no standing word names, a change to
+the route, a public commitment or a cost, and whatever it is unsure of.
 
 **Record first holds for the liaison.** The operator's word is on the bead
-it concerns, in the operator's words, when it is said. A standing word is in
-the store before the liaison first applies it, on one standing bead of the
-city's scope that the Mayor reads too.
+it concerns, in the operator's words, when it is said. Where nothing in the
+store yet concerns a word, the liaison's mail to the Mayor is its record. A
+standing word is in the store before the liaison first applies it, on one
+standing bead of the city's scope that the Mayor reads too. A standing word
+replaces no proposal: what goes through the three doors goes through the
+Mayor's tool, and the liaison settles it. Where the operator keeps a
+standing word privately, the liaison says on the bead that it answers under
+one, names the kind and gives its reason, and quotes nothing.
 
 **A proposal reaches the liaison first.** The Mayor's tool writes the
 proposal's bead and, where a liaison is running, mails it to the liaison and
 alerts no one. The liaison settles it under a standing word, or delivers it
 to the operator through the carrier with a line of its own, by a tool that
-is the liaison's alone. The watchdog delivers any proposal that is neither
-answered nor delivered after a bound, which is a setting of the city. Where
-no liaison is running the tool delivers at once. The channel reads whether a
-liaison is running from Gas City; no setting says it. The rest of a
-proposal's lifecycle, and the watchdog's alarm for a city that cannot act,
-are as ADR 0021 and weforge-commons' ADR 0016 have them.
+is the liaison's alone, or puts it to an operator who is in the conversation
+and records on the bead that it did. A proposal's delivery is a record on
+its bead, read before any delivery, so that none is made twice. The watchdog
+delivers any proposal that is neither answered nor delivered after a bound,
+which is a setting of the city. Where no liaison is running the tool
+delivers at once. The channel reads whether a liaison is running from Gas
+City; no setting says it. The rest of a proposal's lifecycle, and the
+watchdog's alarm for a city that cannot act, are as ADR 0021 and
+weforge-commons' ADR 0016 have them.
 
 **A notified mail to a standing session opens a turn,** whether it arrived
 while the session was idle or during one of its turns, within a bound of the
@@ -125,12 +133,15 @@ no context advisory.
 **A handover is written by a skill of the pack,** which the liaison uses,
 and the Mayor for a change that begins in its own session. The skill holds
 the test of the what and the how for one session writing another's charge.
+The liaison's mail to the Mayor carries the change's brief as the epic will
+hold it, and the Mayor opens the change from that mail alone.
 
 **A person's own pack is offered a third template,** `liaison-charter`, the
 owner's words to the liaison, rendered first in the liaison's prompt. The
 strategy tool's entry, `strategy-tool`, is also rendered in the liaison's
-prompt, where it says where the operator shapes and that the liaison serves
-no strategy hook. The Mayor serves the strategy hooks, as ADR 0028 decides.
+prompt, where it says where the operator shapes, that shaping there is the
+liaison's own conversation, and that the liaison serves no strategy hook.
+The Mayor serves the strategy hooks, as ADR 0028 decides.
 
 The agent's and the session's name, the template's name and the two places
 the entry is rendered, the three skills' names and the bound's setting are
@@ -163,7 +174,8 @@ The liaison lags the city by nothing it has to be told: it reads the stores,
 and the Mayor mails it no progress.
 
 A liaison whose connector to a person's strategy tool failed at its start
-lacks it until its next handoff, which the operator can call.
+lacks it until a fresh start, which the operator can call, and says so to
+the operator when the conversation begins.
 
 The cost taken is a second place where judgment is exercised on the
 operator's behalf, bounded by what the liaison always brings to them and

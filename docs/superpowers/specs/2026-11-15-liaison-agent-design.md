@@ -1,7 +1,8 @@
 # The liaison: a standing session the operator talks with, which carries their word to the Mayor
 
 Date: 2026-11-15. Status: written from the brainstorm of 2026-11-14 and
-2026-11-15; awaiting the outside review and the operator's approval.
+2026-11-15, and revised in one round after its outside review; awaiting the
+operator's approval.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `liaison-agent`. Work beside the route to the factory release.
 
@@ -56,7 +57,9 @@ future, such as "a deploy that restarts the host at a seam: yes".
 
 **Routine policy** is a question whose answer is reversible, lies inside an
 approved spec or the route the operator set, and is of a kind the operator
-has answered the same way before.
+has answered the same way before, as the stores show: a standing word, or
+their answer on an earlier bead. A liaison that has just started reads the
+precedent there and remembers none.
 
 **The positive and the negative pole** are the operator's names for the two
 sides of an exchange: the positive pole brings the what, and the negative
@@ -335,14 +338,24 @@ does nothing on a timer.
 ### What the liaison writes
 
 - **The operator's word, on the bead it concerns,** in the operator's words,
-  when it is said.
+  when it is said. Where nothing in the store yet concerns it, work not yet
+  filed or a change not yet opened, the liaison's mail to the Mayor is the
+  record: mail is a bead, and that mail holds the operator's words. A
+  thought the operator is still shaping is not yet a word, and its place is
+  their own record.
 - **A standing word, in the store,** before the liaison first applies it.
   The city's scope holds one standing bead for them, as it holds capacity's
   state on one. Each word is written there in the operator's words, with its
   date and the kind of question it answers. A word the operator withdraws is
-  marked withdrawn there and is not removed. The Mayor reads the same bead.
-  A standing word the operator wants private belongs in their own record or
-  their charter, and the liaison applies it from there.
+  marked withdrawn there and is not removed. The Mayor reads the same bead
+  for what it tells of the operator's intent. A standing word replaces no
+  proposal: what goes through the three doors still goes through `escalate`,
+  so that its record exists and its wait can be read, and the liaison
+  settles it. A standing word the operator wants private belongs in their
+  own record or their charter, and the liaison applies it from there. On a
+  bead it then says that it answers under a standing word the operator keeps
+  privately, names the kind, gives its reason in public terms, and quotes
+  nothing.
 - **Its own answers to the Mayor,** each on the bead it concerns, named as
   the liaison's, with its reason.
 - **Mail to the Mayor.**
@@ -385,14 +398,19 @@ serve. Which rig, when, on what model, held or lifted, is the Mayor's. The
 Mayor acts, and answers only when it has something to say.
 
 **Opening a change.** When an item is solid the liaison writes its handover
-and mails the Mayor that the change is ready, with its urgency and order.
-The Mayor opens it as it does today: the brainstorm's gate, the epic and its
-phase beads, the strategy hook `change-opened`, and the brainstorm's hand.
-It mails the liaison that the hand is ready, or that there is no room and
-when there will be. The liaison tells the operator and gives the charge line
-in a fenced block, so that it is pasted in one motion. Where the handover is
-kept in a strategy tool the charge line names its place there, so the line
-is composed in the chat and never written in mail.
+and mails the Mayor that the change is ready. The mail carries the change's
+brief as the epic will hold it, in public terms: the slug, the charge, the
+proposed home, and the urgency and order that surround it. The Mayor opens
+the change from that mail alone: the brainstorm's gate, the epic and its
+phase beads, and the brainstorm's hand. Where it serves strategy hooks it
+serves `change-opened` at its next seam, as for a change that has its epic
+already, so that no opening waits on a tool the Mayor may not reach. It
+mails the liaison that the hand is ready and the name the operator reaches
+it by, or that there is no room and when there will be. The liaison tells
+the operator, and gives that name and the charge line, the line in a fenced
+block so that it is pasted in one motion. Where the handover is kept in a
+strategy tool the charge line names its place there, so the line is
+composed in the chat and never written in mail.
 
 **A proposal.** See First refusal, below.
 
@@ -427,10 +445,33 @@ it pushes the button: the proposal is delivered to the operator's phone
 through the carrier, with a line of the liaison's own that says what is
 asked and why it needs them.
 
+A proposal's mail reaches a liaison in conversation at the operator's next
+message, so the operator is there when it arrives. The liaison then puts
+the proposal to them in the conversation and records on its bead that it
+did. That record counts as the proposal's delivery, and the phone does not
+ring for what the operator has just read.
+
+A proposal's delivery is a record on its bead. Whichever delivers,
+`escalate`, the button or the watchdog, writes it there and reads it first,
+and a proposal already delivered is not delivered again. The button, pushed
+for a proposal the watchdog has just delivered, sends no second alert and
+tells the liaison so.
+
 The watchdog stands behind the liaison. On each run it delivers through the
 carrier any proposal that is older than the bound and is neither answered
 nor delivered. The bound is a setting of the city, fifteen minutes by
 default. It covers a liaison that is alive and stuck.
+
+The bound is longer than the wake's bound, below, by enough for a turn of
+the liaison: at the defaults, fifteen minutes against ten. A liaison that
+was in a turn when a proposal came so has its own turn before the watchdog
+acts. Where a turn runs long enough to pass the bound, the watchdog
+delivers a proposal the liaison might have settled; the cost is one alert,
+and the delivery's record keeps it from sounding twice. The builder may
+close that gap, by having the watchdog open an owed turn before it reads
+the proposals' ages, where the spike shows the means. A city that sets the
+bound under the wake's is alerted before its liaison could act, and the
+setting's documentation says so.
 
 The rest of the proposal's lifecycle is unchanged: the reminder at two
 thirds of the window, the pass at the deadline, the mail to the Mayor for
@@ -440,9 +481,10 @@ direct and immediate.
 
 The operator answers a proposal by talking with the liaison, which reads its
 bead. The liaison writes the answer on the bead in the operator's words, and
-the watchdog's mail carries it to the Mayor. A comment by the liaison on a
-proposal's bead says whether it is the operator's answer or the liaison's
-own under a standing word, and the Mayor acts on either as the operator's.
+the watchdog's mail carries it to the Mayor at its next run, as it carries
+the operator's own comment today. A comment by the liaison on a proposal's
+bead says whether it is the operator's answer or the liaison's own under a
+standing word, and the Mayor acts on either as the operator's.
 
 **The button** is the liaison's alone, as `escalate` is the Mayor's alone.
 It uses the carrier the pack has and the check that carrier already drives,
@@ -551,10 +593,13 @@ the ways a handover goes wrong:
 - a question declared settled while it is open, where the honest form is a
   list of what is left for the brainstorm.
 
-Where the city has a strategy tool, the handover is written there by the
-tool's own instructions, and the mail to the Mayor names the change by its
-slug. Where it has none, the handover is the body of the liaison's mail, and
-the Mayor carries it into the epic's brief.
+The liaison's mail to the Mayor carries the change's brief in every case.
+Where the city has a strategy tool and the liaison can reach it, the
+handover is written there by the tool's own instructions, and the brief in
+the mail stands on its own beside it, with nothing of the tool in it. Where
+the city has none, or the liaison cannot reach it, the handover is the body
+of the mail whole. Either way the Mayor carries what the mail holds into the
+epic's brief and needs no tool to open the change.
 
 ### The liaison's prompt
 
@@ -581,8 +626,12 @@ a notification is worth sending are its own. The operator: "let it use its
 judgment on how to do its job best."
 
 One passage renders only where a pack defines `strategy-tool`. It gives the
-pack's entry, and says: this is where the operator shapes; you shape there
-with them by the tool's own instructions; you serve no strategy hook.
+pack's entry, and says four things. This is where the operator shapes.
+Shaping there with them is your conversation itself, done in your own
+session by the tool's own instructions. What the entry says of serving
+strategy hooks is for the Mayor, and you serve none. And where you are given
+this entry and cannot reach the tool, say so to the operator when the
+conversation begins, since a fresh start is the remedy.
 
 ### The Mayor's fragment
 
@@ -603,15 +652,22 @@ may not extend in meaning:
 >
 > Mail the liaison, with `--notify`, an answer to what it asked; a question
 > about the operator's intent, which you never wait on; that a brainstorm's
-> hand is ready, or that there is no room and when there will be; and a
-> conflict between its word and the city's state. Mail it no progress. It
-> reads the stores.
+> hand is ready and the name the operator reaches it by, or that there is
+> no room and when there will be; and a conflict between its word and the
+> city's state. Mail it no progress. It reads the stores.
+>
+> A change it asks you to open comes with its brief in the mail. Make the
+> epic from that brief. Where you serve strategy hooks, serve
+> `change-opened` for it at your next seam, as for a change that has its
+> epic already.
 >
 > A proposal goes through `escalate` as before. Where a liaison runs it
 > reaches the liaison first, which settles it under a standing word of the
 > operator's or carries it to the operator. A comment by the liaison on a
 > proposal's bead says whether it is the operator's answer or its own under
-> a standing word, and you act on either as the operator's.
+> a standing word, and you act on either as the operator's. The standing
+> bead tells you the operator's intent and replaces no proposal: what goes
+> through the three doors goes through `escalate`.
 >
 > A word the operator gives you directly is still theirs, under Record
 > first. Where no liaison runs, a proposal reaches the operator as before.
@@ -694,10 +750,14 @@ All in `nix flake check`.
   it writes the bead and mails the liaison and delivers nothing; with none
   running it delivers at once.
 - The watchdog: a proposal past the bound, unanswered and undelivered, is
-  delivered once; one the liaison answered or delivered is not; a proposal
-  is never delivered twice.
+  delivered once; one the liaison answered, delivered or recorded as put to
+  the operator in conversation is not; a proposal is never delivered twice.
 - The button: it delivers through the carrier's double, records the delivery
   on a proposal's bead, and is offered to the liaison's session alone.
+  Pushed for a proposal already delivered, it sends nothing and says so.
+- The capacity card, for a city with a running liaison and its standing
+  bead: the liaison is counted as no hand and no brainstorm, and the
+  standing bead is no line of the pipeline.
 - The wake: a notified mail that arrives during a recipient's turn opens a
   turn within the bound of its falling idle, by whatever means the spike
   finds.
@@ -752,8 +812,9 @@ The change is complete when, on Babbie's city:
   idle and once during a Mayor's turn, each timed from the mail to the
   Mayor's turn.
 - **A change opened.** The liaison writes a handover and mails the Mayor;
-  the Mayor opens the change; the liaison gives the charge line; and the
-  operator starts the brainstorm from it.
+  the Mayor opens the change from that mail alone; the liaison gives the
+  hand's name and the charge line; and the operator starts the brainstorm
+  from them.
 - **A proposal, three ways.** One is settled under a standing word and the
   phone stays quiet. One is delivered by the liaison's button with its line.
   And with the liaison switched off, one is delivered at once by the
@@ -763,16 +824,22 @@ The change is complete when, on Babbie's city:
   in it. They then call the fresh start: a new liaison appears on the phone
   by name, takes up an open thread from the note, and applies a standing
   word given before it. Each command is timed.
+- **The what and the how.** The handover and the mails to the Mayor of
+  these drills are read against the handover skill's test by a session
+  other than the liaison. They hold no path written as the charge and no
+  condition the operator did not state.
 - **The records** are in both series, the checks pass, and the city's
   `AGENTS.md` describes no strategy session.
 
 The follow-up, dated in the operator's own record two weeks after
 completion: the operator says whether they still attach to the Mayor and for
 what, and the liaison reports from the stores how the crossings ran, the
-waits of the proposals and of the openings among them. It tests the
-operator's hypothesis, "that it is going to be a cleaner and better
-experience when the user communicates with the liaison", and gives the first
-data on whether a +1 for a deploy helps.
+waits of the proposals and of the openings among them. The liaison's
+handovers and mails of those two weeks are read as the drills' were, against
+the five ways a handover goes wrong. The follow-up tests the operator's
+hypothesis, "that it is going to be a cleaner and better experience when the
+user communicates with the liaison", and gives the first data on whether a
++1 for a deploy helps.
 
 ## Left to the Mayor
 
@@ -806,18 +873,18 @@ The builder also decides: the names of the three skills, which must not be
 mistaken for one another by ear or on a phone's keyboard; the form of the
 button, a tool of the channel's server or a command, and how a notification
 that is no proposal uses the carrier without disturbing the lifecycle's
-reading of the check; how the watchdog reads that a proposal is answered or
-delivered, and a liaison's comment as the operator's; the standing bead's
-label and the form of a word on it; the directory the liaison works in; the
-setting's name and its place; the wording of the liaison's prompt, from the
-declarations above and by the pack's documentation skill; and the records'
-numbers.
+reading of the check; how the watchdog reads that a proposal is answered,
+delivered or put to the operator in conversation, and a liaison's comment as
+the operator's; the standing bead's label and the form of a word on it; the
+directory the liaison works in; the setting's name and its place; the
+wording of the liaison's prompt, from the declarations above and by the
+pack's documentation skill; and the records' numbers.
 
 ## Inputs
 
 - The handover brief, in the operator's own record beneath the capability's
   item, and the brainstorm's exchange of 2026-11-14 and 2026-11-15 with the
-  operator, whose eight decisions this spec states and which the
+  operator, whose nine decisions this spec states and which the
   brainstorm's phase bead holds in the operator's words.
 - A public thread on liaison agents, from which the operator came to the
   idea: `https://www.reddit.com/r/ClaudeAI/comments/1xw85tj/has_anyone_else_added_a_liaison_agent_to_their/`.

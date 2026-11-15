@@ -217,7 +217,7 @@ pub fn json(card: &Card) -> Value {
             })
         })
         .collect();
-    let limits = &card.pipeline.limits;
+    let running = &card.pipeline.running;
     let warnings: Vec<_> = card
         .warnings
         .iter()
@@ -236,18 +236,18 @@ pub fn json(card: &Card) -> Value {
         "burn": burn,
         "routes": routes,
         "warnings": warnings,
+        "running": {
+            "builds": running.builds,
+            "rigs": running.rigs,
+            "hands": running.hands,
+            "brainstorms": running.brainstorms
+        },
         "machine": {
             "load": card.machine.load,
             "cores": card.machine.cores,
             "memory_available": card.machine.available,
             "memory_total": card.machine.total,
             "nix_build": card.machine.nix_build
-        },
-        "limits": {
-            "builds": limits.builds,
-            "rigs": limits.rigs,
-            "hands": limits.hands,
-            "brainstorms": limits.brainstorms
         }
     })
 }
@@ -449,16 +449,16 @@ pub fn text(card: &Card) -> String {
     for warning in &card.warnings {
         out.push_str(&format!("Routes    warning: {warning}\n"));
     }
-    let limits = &card.pipeline.limits;
+    let running = &card.pipeline.running;
     // The builds running and their rigs, with no count to hold them against:
     // the machine's line beneath them is what the Mayor judges the host by.
-    let mut builds = format!("builds {}", limits.builds);
-    if !limits.rigs.is_empty() {
-        builds.push_str(&format!(": {}", limits.rigs.join(", ")));
+    let mut builds = format!("builds {}", running.builds);
+    if !running.rigs.is_empty() {
+        builds.push_str(&format!(": {}", running.rigs.join(", ")));
     }
     out.push_str(&format!(
-        "Limits    {builds} · hands {} · brainstorms {}\n",
-        limits.hands, limits.brainstorms
+        "Running   {builds} · hands {} · brainstorms {}\n",
+        running.hands, running.brainstorms
     ));
     out.push_str(&format!("Machine   {}\n", machine_text(&card.machine)));
     for scope in &card.pipeline.unreadable {

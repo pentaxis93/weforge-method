@@ -183,7 +183,7 @@ fn rig_parts_with_extra_labels_count_progress_and_charged_hands() {
     let result = facts(&stores);
     assert_eq!(result.lines[0].parts, (0, 1));
     assert_eq!(result.lines[0].tasks, Some((1, 2)));
-    assert_eq!(result.limits.hands, 2);
+    assert_eq!(result.running.hands, 2);
 }
 
 #[test]
@@ -327,8 +327,8 @@ fn a_running_build_with_no_task_in_progress_is_not_idle() {
     stores.rigs.push(("workshop".into(), vec![running_build()]));
     let result = pipeline(&stores, &|_| Ok(Some("city-capacity".into())));
     assert_eq!(result.lines[0].reason, None);
-    assert_eq!(result.limits.builds, 1);
-    assert_eq!(result.limits.rigs, ["workshop"]);
+    assert_eq!(result.running.builds, 1);
+    assert_eq!(result.running.rigs, ["workshop"]);
 }
 
 #[test]
@@ -363,7 +363,7 @@ fn queues_count_briefed_and_queued() {
 }
 
 #[test]
-fn limits_count_rigs_building_hands_and_brainstorms() {
+fn running_counts_rigs_building_hands_and_brainstorms() {
     let mut stores = build();
     stores.city[1]["status"] = "in_progress".into();
     stores.city[2]["metadata"] = json!({"weforge.charge.hand":"plan-hand"});
@@ -379,10 +379,10 @@ fn limits_count_rigs_building_hands_and_brainstorms() {
     // A brainstorm's hand is counted under brainstorms, not again as a hand.
     stores.city[1]["metadata"] = json!({"weforge.charge.hand":"brainstorm-hand"});
     let result = pipeline(&stores, &|_| Ok(Some("city-capacity".into())));
-    assert_eq!(result.limits.builds, 2);
-    assert_eq!(result.limits.rigs, ["second-shop", "workshop"]);
-    assert_eq!(result.limits.hands, 3);
-    assert_eq!(result.limits.brainstorms, 1);
+    assert_eq!(result.running.builds, 2);
+    assert_eq!(result.running.rigs, ["second-shop", "workshop"]);
+    assert_eq!(result.running.hands, 3);
+    assert_eq!(result.running.brainstorms, 1);
 }
 
 #[test]
@@ -418,11 +418,11 @@ fn the_standing_bead_is_no_line_and_the_liaison_no_hand() {
         assert_eq!((a.parts, a.tasks, a.deploy), (b.parts, b.tasks, b.deploy));
     }
     assert_eq!(with.queues, without.queues);
-    assert_eq!(with.limits.builds, without.limits.builds);
-    assert_eq!(with.limits.rigs, without.limits.rigs);
-    assert_eq!(with.limits.hands, without.limits.hands);
-    assert_eq!(with.limits.brainstorms, without.limits.brainstorms);
-    assert_eq!(with.limits.hands, 2);
+    assert_eq!(with.running.builds, without.running.builds);
+    assert_eq!(with.running.rigs, without.running.rigs);
+    assert_eq!(with.running.hands, without.running.hands);
+    assert_eq!(with.running.brainstorms, without.running.brainstorms);
+    assert_eq!(with.running.hands, 2);
 }
 
 #[test]
@@ -462,7 +462,7 @@ fn a_labelled_blocked_step_with_failed_resolution_parks_no_line() {
             result.unreadable,
             [format!("{scope}: a build's change could not be read")]
         );
-        assert_eq!(result.limits.builds, 0);
+        assert_eq!(result.running.builds, 0);
     }
 }
 
@@ -480,8 +480,8 @@ fn a_labelled_running_root_with_failed_resolution_only_occupies_its_rig() {
             result.unreadable,
             ["workshop: a build's change could not be read"]
         );
-        assert_eq!(result.limits.builds, 1);
-        assert_eq!(result.limits.rigs, ["workshop"]);
+        assert_eq!(result.running.builds, 1);
+        assert_eq!(result.running.rigs, ["workshop"]);
     }
 }
 
@@ -493,7 +493,7 @@ fn completed_builds_do_not_run_or_require_resolution() {
     stores.rigs.push(("workshop".into(), vec![root]));
     let result = pipeline(&stores, &|_| panic!("closed build must not resolve"));
     assert_eq!(result.lines[0].reason, Some(Reason::Idle));
-    assert_eq!(result.limits.builds, 0);
+    assert_eq!(result.running.builds, 0);
 }
 
 #[test]
@@ -667,5 +667,5 @@ fn a_hand_charged_with_a_task_of_no_part_is_counted_once() {
     member["metadata"] = json!({"weforge.charge.hand":"fix-hand"});
     stores.city.extend([audit, again, deferred]);
     stores.rigs.push(("workshop".into(), vec![member]));
-    assert_eq!(facts(&stores).limits.hands, 2);
+    assert_eq!(facts(&stores).running.hands, 2);
 }

@@ -105,7 +105,7 @@ pub struct Line {
 }
 
 #[derive(Default)]
-pub struct Limits {
+pub struct Running {
     pub builds: usize,
     pub rigs: Vec<String>,
     pub hands: usize,
@@ -115,7 +115,7 @@ pub struct Limits {
 pub struct Pipeline {
     pub lines: Vec<Line>,
     pub queues: (usize, usize),
-    pub limits: Limits,
+    pub running: Running,
     pub unreadable: Vec<String>,
 }
 
@@ -287,7 +287,7 @@ pub fn pipeline(
     Pipeline {
         lines,
         queues,
-        limits: Limits {
+        running: Running {
             builds: rigs.len(),
             rigs: rigs.into_iter().collect(),
             hands: hands.len(),
@@ -297,7 +297,7 @@ pub fn pipeline(
     }
 }
 
-/// Relationships stay within one store, indexed once for progress and limits.
+/// Relationships stay within one store, indexed once for progress and what is running.
 struct Scope<'a> {
     name: &'a str,
     city: bool,

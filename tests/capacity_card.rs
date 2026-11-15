@@ -192,12 +192,12 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .collect();
     assert_eq!(
         headers,
-        ["Queues", "Pipeline", "Burn", "Routes", "Limits", "Machine"]
+        ["Queues", "Pipeline", "Burn", "Routes", "Running", "Machine"]
     );
     assert!(text.contains("Burn      used / window gone → at reset · to spare"));
     assert!(
         text.contains(
-            "Limits    builds 0 · hands 0 · brainstorms 0\n\
+            "Running   builds 0 · hands 0 · brainstorms 0\n\
              Machine   load 3.2 of 4 cores · 8.0 of 16.0 GiB available · no Nix build\n"
         ),
         "{text}"
@@ -302,7 +302,7 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(data["routes"][0]["alternate"], "Sonnet");
     assert_eq!(data["routes"][0]["proven"], false);
     assert_eq!(
-        data["limits"],
+        data["running"],
         json!({"builds":0,"rigs":[],"hands":0,"brainstorms":0})
     );
     assert_eq!(data["warnings"], json!([]));
@@ -580,7 +580,7 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
         "{text}"
     );
     assert!(
-        text.contains("Limits    builds 1: workshop · hands 1"),
+        text.contains("Running   builds 1: workshop · hands 1"),
         "{text}"
     );
     assert!(!text.contains("idle") && !text.contains("rig-root"));

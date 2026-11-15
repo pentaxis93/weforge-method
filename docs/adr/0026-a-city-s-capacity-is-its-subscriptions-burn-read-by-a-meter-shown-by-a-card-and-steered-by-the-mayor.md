@@ -69,10 +69,10 @@ reader to the endpoint's new shape; no guessed reading substitutes for it.
 `gc weforge-method capacity` runs the card. It reads the city's scope and
 every rig's scope once, together with the table, readings and routes. From
 these it reports queues, the pipeline and each line's progress, burn against
-each window, routes, and the builds running with no limit on them, in text or
-JSON. Beside the builds it reports the machine's reading from the host: its
-load against its cores, its available memory, and whether a Nix build is
-running in its store. It writes nothing.
+each window, routes, and what is running (builds by rig, hands and
+brainstorms) with no limit on it, in text or JSON. Beside what is running it
+reports the machine's reading from the host: its load against its cores, its
+available memory, and whether a Nix build is running in its store. It writes nothing.
 The Mayor supplies the heading and Room judgement. Burn projects from the
 window's rate and the recent day's rate; early, gated, stale and missing
 gauges remain explicit rather than pretending to be projections.

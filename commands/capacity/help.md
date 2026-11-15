@@ -1,7 +1,7 @@
 # Read the city's capacity card
 
-Show the work in flight, recorded burn, routes, limits and the machine's
-reading so the Mayor can decide what the city can take next.
+Show the work in flight, recorded burn, routes, what is running and the
+machine's reading so the Mayor can decide what the city can take next.
 
 ```sh
 gc weforge-method capacity [--json] [--city <path>]
@@ -36,9 +36,9 @@ output. The program starts at `Queues` and reports facts from these sources:
   Proofs and audits come from the city's store; routes come from `routes.json`,
   using table defaults when absent. Closed proof entries still in that state warn
   by rig and group. A city with one provider has no Routes line.
-- `Limits`: the running convoy builds and their rigs, charged hands working
-  parts or their tasks, and brainstorms in progress. No count of builds holds
-  them: the Mayor judges the machine from the next line.
+- `Running`: the running convoy builds and their rigs, charged hands working
+  parts or their tasks, and brainstorms in progress. No count holds them: the
+  Mayor judges the machine from the next line.
 - `Machine`: the host's one-minute load against its cores, its available memory
   against its total, and whether a Nix build is running in its store. A build
   runs while a child of a `nix-daemon` worker is not itself the daemon: a local
@@ -66,9 +66,9 @@ readable scopes still appear. No store identifiers are printed.
   provider gives an empty array.
 - `warnings`: route warnings and `unreadable: <scope>` messages. JSON remains
   one object even when a scope cannot be read.
+- `running`: `builds`, `rigs`, `hands`, `brainstorms`.
 - `machine`: `load`, `cores`, `memory_available` and `memory_total` in bytes,
   and `nix_build`, true or false.
-- `limits`: `builds`, `rigs`, `hands`, `brainstorms`.
 
 Absent optional facts are `null`; stages without lines have empty arrays.
 

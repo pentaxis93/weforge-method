@@ -1,0 +1,16 @@
+# pin: this order takes no override of its environment or PATH. weforge-pin
+# reads the installed build from its own path, never from PATH, and an
+# override in city.toml that sets PATH is how a program runs ahead of Babbie's.
+# The pin-level check warns while one does; remove it before the waiting task
+# closes. The interval and timeout may be set with [[orders.overrides]] in
+# city.toml:
+# [[orders.overrides]]
+# name = "pin"
+# interval = "20m"
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "10m"
+timeout = "20m"
+exec = 'weforge-pin'

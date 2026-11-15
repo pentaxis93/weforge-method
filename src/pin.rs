@@ -1,0 +1,1231 @@
+//! Bring the city's pin level with the pack whenever the pack's programs are
+//! installed.
+//!
+//! Three commits of weforge-method decide a run: the pin in the city's
+//! `packs.lock`, the head of the forge's default branch in the checkout the
+//! city imports the pack from, and the installed build, which the programs
+//! print. The pin is the head and the programs are level: the run does
+//! nothing. The pin is not the head and the programs are level: the run moves
+//! the pin through a scratch copy of the city. The programs differ: the run
+//! waits, with one task and one mail. A build that prints no commit differs.
+//!
+//! Its lines, one each on standard output: `level:`, `waiting:`, `moved:`,
+//! `failed:`, `held:`, `opened:`, `blocked:` and `left:`; with `--check`,
+//! `behind:` and `recorded:` or `unrecorded:`.
+//!
+//! Exit 0 done or level; 1 a command failed (with `--check`, the pin is not
+//! level); 2 refused (with `--check`, the commits could not be read).
+
+use std::collections::{BTreeSet, HashMap};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+use crate::close::{Gc, argv, forge, git, meta, say, short, text};
+use crate::hand::Stop;
+use crate::{ORDER_MAIL_SENDER, process};
+
+pub type Env = HashMap<OsString, OsString>;
+
+/// The paths Babbie builds the programs from; the installed build and the head
+/// are level when nothing differs between them under these.
+/// `docs/delivery.md` states the same list.
+pub const PROGRAM_PATHS: [&str; 7] = [
+    "src/",
+    "Cargo.toml",
+    "Cargo.lock",
+    "flake.nix",
+    "flake.lock",
+    "nix/",
+    "rust-toolchain.toml",
+];
+
+/// Where Babbie's system profile installs the programs, and the supervisor's
+/// `PATH` directory joins. Never one an order's override puts ahead of it.
+const INSTALLED_FORGE: &str = "/run/current-system/sw/bin/weforge-forge";
+
+/// Another path for the installed `weforge-forge`, for the tests alone.
+const INSTALLED_VAR: &str = "WEFORGE_PIN_INSTALLED_FORGE";
+
+/// The process table a move reads, `/proc` unless `WEFORGE_PIN_PROC` names
+/// another directory laid out the same way (the tests fill it).
+const PROC_VAR: &str = "WEFORGE_PIN_PROC";
+
+/// The label of every task the pin writes.
+const LABEL: &str = "weforge-pin";
+
+/// The directories whose files are the route: a formula, a step's prompt, a
+/// check or the worker role. Under the pack's root and under
+/// `methodologies/superpowers/`.
+const ROUTE_DIRS: [&str; 4] = ["formulas/", "assets/", "doctor/", "agents/"];
+const SUPERPOWERS: &str = "methodologies/superpowers/";
+
+/// The imports whose `version` line the move rewrites.
+const IMPORT_TABLES: [&str; 6] = [
+    "[imports.weforge-method]",
+    "[imports.weforge-superpowers]",
+    "[rigs.imports.weforge-method]",
+    "[rigs.imports.weforge-superpowers]",
+    "[defaults.rig.imports.weforge-method]",
+    "[defaults.rig.imports.weforge-superpowers]",
+];
+
+/// The variables a call in the scratch copy must not inherit, so that nothing
+/// but `--city` names a city or a store.
+const COPY_DROPS: [&str; 9] = [
+    "GC_CITY",
+    "GC_CITY_PATH",
+    "GC_CITY_RUNTIME_DIR",
+    "GC_PACK_STATE_DIR",
+    "GC_RIG",
+    "GC_DIR",
+    "GC_SESSION_ID",
+    "GC_ALIAS",
+    "GC_STORE_SCOPE",
+];
+const COPY_DROP_PREFIXES: [&str; 2] = ["BEADS_", "GC_DOLT_"];
+
+/// What the command was asked for.
+pub struct Args {
+    /// Read the three commits, print and change nothing.
+    pub check: bool,
+    /// The city, when `GC_CITY` does not name it.
+    pub city: Option<PathBuf>,
+}
+
+/// Run the command; the status is its exit code.
+pub fn run(args: Args, env: &Env) -> i32 {
+    match pin(&args, env) {
+        Ok(status) => status,
+        Err(Stop::Refused(message)) => {
+            eprintln!("pin: {message}");
+            2
+        }
+        Err(Stop::Failed(message)) => {
+            eprintln!("pin: {message}");
+            1
+        }
+    }
+}
+
+/// The three commits and what the programs differ in.
+struct Commits {
+    /// The checkout the city imports the pack from.
+    checkout: PathBuf,
+    /// The forge's default branch there.
+    branch: String,
+    pin: String,
+    head: String,
+    installed: String,
+    /// Why the programs are not level; `None` when they are.
+    differ: Option<String>,
+}
+
+/// The move's progress, kept in `pin.json`.
+struct Progress {
+    head: String,
+    branch: String,
+    city_commit: String,
+    proposal: String,
+    merged_commit: String,
+    /// `proposed`, `merged` or `level`: the last step done.
+    step: String,
+}
+
+struct Ctx<'a> {
+    env: &'a Env,
+    city: PathBuf,
+}
+
+impl Ctx<'_> {
+    fn gc(&self) -> Gc<'_> {
+        Gc {
+            env: self.env,
+            city: &self.city,
+            here: &self.city,
+            rig: None,
+        }
+    }
+
+    /// Where `pin.json` lives: the pack's state directory as gc sets it, else
+    /// the city's own.
+    fn state_file(&self) -> PathBuf {
+        let dir = self
+            .env
+            .get(OsStr::new("GC_PACK_STATE_DIR"))
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.city.join(".gc/runtime/packs/weforge-method"));
+        dir.join("pin.json")
+    }
+}
+
+fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
+    let city = crate::close::find_city(args.city.clone(), env)?;
+    let ctx = Ctx { env, city };
+
+    let unfinished = read_progress(&ctx)?;
+    if args.check {
+        return check(&ctx, unfinished.as_ref());
+    }
+    if let Some(progress) = unfinished {
+        resume(&ctx, progress)?;
+    }
+
+    let commits = read_commits(&ctx)?;
+    let tasks = open_tasks(&ctx)?;
+    let overrides = path_overrides(&ctx.city)?;
+    let head12 = short(&commits.head).to_string();
+
+    if let Some(differ) = &commits.differ {
+        wait(&ctx, &commits, &tasks, &overrides, differ)?;
+        return Ok(0);
+    }
+    if commits.pin == commits.head {
+        say(&format!("level: pin {head12} is the head"));
+        close_waiting(&ctx, &tasks, &head12, "already the head", &overrides)?;
+        return Ok(0);
+    }
+    if find(&tasks, "check-failed", &commits.head).is_some() {
+        say(&format!("held: the check failed at {head12}"));
+        return Ok(0);
+    }
+    match move_pin(&ctx, &commits, &tasks, &overrides)? {
+        Move::Moved => {
+            say(&format!("moved: pin {}..{head12}", short(&commits.pin)));
+            close_waiting(&ctx, &tasks, &head12, "moved", &overrides)?;
+            Ok(0)
+        }
+        Move::CheckFailed => Ok(0),
+        Move::Blocked => Ok(1),
+    }
+}
+
+// The three commits.
+
+fn read_commits(ctx: &Ctx) -> Result<Commits, Stop> {
+    let unreadable = |what: String| Stop::Refused(what);
+    let pack = read_toml(&ctx.city.join("pack.toml"))?;
+    let source = pack["imports"]["weforge-method"]["source"]
+        .as_str()
+        .ok_or_else(|| unreadable("pack.toml has no [imports.weforge-method] source".into()))?
+        .to_string();
+    let path = source
+        .strip_prefix("file://")
+        .ok_or_else(|| unreadable(format!("the import {source} is not a file:// checkout")))?;
+    let checkout = PathBuf::from(path);
+    let lock = read_toml(&ctx.city.join("packs.lock"))?;
+    let pin = lock["packs"][source.as_str()]["commit"]
+        .as_str()
+        .ok_or_else(|| unreadable(format!("packs.lock has no commit for {source}")))?
+        .to_string();
+
+    let answer = forge(ctx.env, &checkout, &[OsStr::new("default-branch")])
+        .map_err(|error| unreadable(format!("the head of {}: {error}", checkout.display())))?;
+    let head = text(&answer, "head")
+        .ok_or_else(|| unreadable("weforge-forge default-branch named no head".into()))?
+        .to_string();
+    let branch = text(&answer, "branch").unwrap_or("main").to_string();
+
+    let installed = installed_build(ctx.env);
+    let differ = programs_differ(ctx.env, &checkout, &installed, &head);
+    Ok(Commits {
+        checkout,
+        branch,
+        pin,
+        head,
+        installed,
+        differ,
+    })
+}
+
+fn read_toml(path: &Path) -> Result<toml::Table, Stop> {
+    let text = fs::read_to_string(path)
+        .map_err(|error| Stop::Refused(format!("{}: {error}", path.display())))?;
+    text.parse::<toml::Table>()
+        .map_err(|error| Stop::Refused(format!("{}: {error}", path.display())))
+}
+
+/// The commit the installed `weforge-forge` was built from, or `unknown`. Read
+/// from its own path, never from `PATH`.
+fn installed_build(env: &Env) -> String {
+    let program = env
+        .get(OsStr::new(INSTALLED_VAR))
+        .filter(|path| !path.is_empty())
+        .cloned()
+        .unwrap_or_else(|| OsString::from(INSTALLED_FORGE));
+    let here = Path::new("/");
+    let output = process::run(&program, &[OsString::from("--version")], here, env, &[]);
+    output
+        .ok()
+        .and_then(|output| output.stdout.split_whitespace().nth(1).map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+fn is_commit(text: &str) -> bool {
+    text.len() == 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Why the installed programs are not the head's, or `None` when nothing
+/// differs under `PROGRAM_PATHS`. `unknown`, or a commit the checkout lacks,
+/// differs.
+fn programs_differ(env: &Env, checkout: &Path, installed: &str, head: &str) -> Option<String> {
+    if installed == head {
+        return None;
+    }
+    if !is_commit(installed) {
+        return Some("every program path, since the installed build names no commit".to_string());
+    }
+    let mut rest = vec![
+        OsStr::new("diff"),
+        OsStr::new("--name-only"),
+        OsStr::new(installed),
+        OsStr::new(head),
+        OsStr::new("--"),
+    ];
+    rest.extend(PROGRAM_PATHS.iter().map(OsStr::new));
+    match git(env, checkout, &rest, &[]) {
+        Ok(output) if output.stdout.trim().is_empty() => None,
+        Ok(output) => Some(
+            output
+                .stdout
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        Err(_) => Some(format!(
+            "every program path, since the checkout lacks {}",
+            short(installed)
+        )),
+    }
+}
+
+// The pin's tasks.
+
+fn open_tasks(ctx: &Ctx) -> Result<Vec<Value>, Stop> {
+    let listing = ctx
+        .gc()
+        .bd_json(&["list", "--label", LABEL, "--status", "open", "--json"])?;
+    Ok(match listing {
+        Value::Array(tasks) => tasks,
+        _ => Vec::new(),
+    })
+}
+
+/// The open task of `case` that records `head`.
+fn find<'a>(tasks: &'a [Value], case: &str, head: &str) -> Option<&'a Value> {
+    tasks.iter().find(|task| {
+        meta(task, "weforge.pin.case") == Some(case) && meta(task, "weforge.pin.head") == Some(head)
+    })
+}
+
+fn waiting_task(tasks: &[Value]) -> Option<&Value> {
+    tasks
+        .iter()
+        .find(|task| meta(task, "weforge.pin.case") == Some("waiting"))
+}
+
+/// The orders whose override in `city.toml` sets `PATH`.
+pub fn path_overrides(city: &Path) -> Result<Vec<String>, Stop> {
+    let Ok(text) = fs::read_to_string(city.join("city.toml")) else {
+        return Ok(Vec::new());
+    };
+    let table: toml::Table = text
+        .parse()
+        .map_err(|error| Stop::Refused(format!("city.toml: {error}")))?;
+    let mut names = Vec::new();
+    for entry in table
+        .get("orders")
+        .and_then(|orders| orders.get("overrides"))
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let sets = entry
+            .get("env")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|env| env.contains_key("PATH"));
+        if sets {
+            names.push(
+                entry
+                    .get("name")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("unnamed")
+                    .to_string(),
+            );
+        }
+    }
+    Ok(names)
+}
+
+/// The two lines of the Mayor's mail: the case, and where to read.
+pub fn mail_body(city: &Path, case: &str) -> String {
+    format!(
+        "{case}\nRead gc --city {} bd list --label {LABEL}",
+        city.display()
+    )
+}
+
+/// The title of the task that records the pin waiting.
+pub fn waiting_title(head: &str) -> String {
+    format!(
+        "weforge: the pin waits for weforge-method's programs at {}",
+        short(head)
+    )
+}
+
+/// What the waiting task says: the head, the installed commit and what differs.
+pub fn waiting_description(pin: &str, head: &str, installed: &str, differ: &str) -> String {
+    format!(
+        "The installed programs differ from weforge-method's head, so the pin stays at {pin}.\n\
+         Head: {head}\nInstalled: {installed}\nDiffering: {differ}\n\
+         Deliver the programs as docs/delivery.md says; the pin then follows by itself."
+    )
+}
+
+/// The title of the task that records a failed check.
+pub fn check_failed_title(head: &str) -> String {
+    format!(
+        "weforge: the pin's check failed at weforge-method {}",
+        short(head)
+    )
+}
+
+/// What the check-failed task says: the check, and its output's last 40 lines.
+pub fn check_failed_description(check: &str, head: &str, output: &str) -> String {
+    let lines: Vec<&str> = output.lines().collect();
+    let tail = lines[lines.len().saturating_sub(40)..].join("\n");
+    format!(
+        "The check `{check}` failed in the scratch copy for weforge-method {}. \
+         The pin did not move. Its last lines:\n\n{tail}",
+        short(head)
+    )
+}
+
+/// The title of the task that asks for the route audit.
+pub fn route_audit_title(head: &str) -> String {
+    format!(
+        "weforge: route audit for the pin's move to weforge-method {}",
+        short(head)
+    )
+}
+
+/// What the route audit task says: the paths, the pins and the gascity packs' pin.
+pub fn route_audit_description(changed: &[String], old: &str, new: &str, gascity: &str) -> String {
+    format!(
+        "The pin's move changes the route. Changed paths:\n{}\n\n\
+         Old pin: {old}\nNew pin: {new}\nThe gascity packs' pin: {gascity}",
+        changed.join("\n")
+    )
+}
+
+/// Mail the Mayor once for a task: the dedup key names the case and the head.
+fn mail(ctx: &Ctx, case: &str, head: &str, title: &str) -> Result<(), Stop> {
+    let body = mail_body(&ctx.city, case);
+    let key = format!("weforge.pin.{case}.{}", short(head));
+    ctx.gc().call(&[
+        "mail",
+        "send",
+        "mayor",
+        "--notify",
+        "--from",
+        ORDER_MAIL_SENDER,
+        "--dedup",
+        &key,
+        "-s",
+        title,
+        "-m",
+        &body,
+    ])?;
+    Ok(())
+}
+
+fn create_task(
+    ctx: &Ctx,
+    title: &str,
+    description: &str,
+    metadata: Value,
+    extra_label: Option<&str>,
+) -> Result<(), Stop> {
+    let labels = match extra_label {
+        Some(extra) => format!("{LABEL},{extra}"),
+        None => LABEL.to_string(),
+    };
+    ctx.gc().call(&[
+        "bd",
+        "create",
+        "--title",
+        title,
+        "--labels",
+        &labels,
+        "--description",
+        description,
+        "--metadata",
+        &metadata.to_string(),
+        "--json",
+    ])?;
+    Ok(())
+}
+
+/// The programs differ: record it in one task and mail once.
+fn wait(
+    ctx: &Ctx,
+    commits: &Commits,
+    tasks: &[Value],
+    overrides: &[String],
+    differ: &str,
+) -> Result<(), Stop> {
+    let head12 = short(&commits.head);
+    let title = waiting_title(&commits.head);
+    let description = waiting_description(&commits.pin, &commits.head, &commits.installed, differ);
+    let overrides_text = overrides.join(",");
+    if let Some(task) = waiting_task(tasks) {
+        let id = text(task, "id").unwrap_or_default();
+        let moved = meta(task, "weforge.pin.head") != Some(commits.head.as_str());
+        let recorded = meta(task, "weforge.pin.overrides").unwrap_or_default();
+        if !id.is_empty() && (moved || recorded != overrides_text) {
+            let mut args = vec!["bd", "update", id];
+            let head_meta = format!("weforge.pin.head={}", commits.head);
+            let installed_meta = format!("weforge.pin.installed={}", commits.installed);
+            let overrides_meta = format!("weforge.pin.overrides={overrides_text}");
+            if moved {
+                args.extend([
+                    "--title",
+                    &title,
+                    "--description",
+                    &description,
+                    "--set-metadata",
+                    &head_meta,
+                    "--set-metadata",
+                    &installed_meta,
+                ]);
+            }
+            args.extend(["--set-metadata", &overrides_meta]);
+            ctx.gc().call(&args)?;
+        }
+    } else {
+        let mut metadata = json!({
+            "weforge.pin.case": "waiting",
+            "weforge.pin.head": commits.head,
+            "weforge.pin.installed": commits.installed,
+        });
+        if !overrides.is_empty() {
+            metadata["weforge.pin.overrides"] = json!(overrides_text);
+        }
+        create_task(ctx, &title, &description, metadata, None)?;
+        mail(ctx, "waiting", &commits.head, &title)?;
+    }
+    say(&format!(
+        "waiting: programs {} differ from the head {head12} in {differ}",
+        short(&commits.installed)
+    ));
+    Ok(())
+}
+
+/// The programs are level: close the waiting task with the outcome, unless an
+/// override still sets a `PATH`.
+fn close_waiting(
+    ctx: &Ctx,
+    tasks: &[Value],
+    head12: &str,
+    outcome: &str,
+    overrides: &[String],
+) -> Result<(), Stop> {
+    let Some(task) = waiting_task(tasks) else {
+        return Ok(());
+    };
+    if let Some(name) = overrides.first() {
+        say(&format!("left: override {name} sets PATH"));
+        return Ok(());
+    }
+    let id = text(task, "id").unwrap_or_default();
+    if id.is_empty() {
+        return Ok(());
+    }
+    ctx.gc().call(&[
+        "bd",
+        "close",
+        id,
+        "--reason",
+        &format!("Level at {head12}: {outcome}"),
+    ])?;
+    Ok(())
+}
+
+// --check.
+
+fn check(ctx: &Ctx, unfinished: Option<&Progress>) -> Result<i32, Stop> {
+    let commits = read_commits(ctx)?;
+    let tasks = open_tasks(ctx)?;
+    let head12 = short(&commits.head);
+    let mut behind = false;
+    if let Some(progress) = unfinished {
+        say(&format!(
+            "behind: a move to {} is unfinished at {}",
+            short(&progress.head),
+            progress.step
+        ));
+        behind = true;
+    }
+    if commits.pin != commits.head {
+        say(&format!(
+            "behind: the pin {} is not the head {head12}",
+            short(&commits.pin)
+        ));
+        behind = true;
+    }
+    if let Some(differ) = &commits.differ {
+        say(&format!(
+            "behind: the installed programs {} differ from the head {head12} in {differ}",
+            short(&commits.installed)
+        ));
+        behind = true;
+        if waiting_task(&tasks)
+            .is_some_and(|task| meta(task, "weforge.pin.head") == Some(commits.head.as_str()))
+        {
+            say(&format!(
+                "recorded: a waiting task records the head {head12}"
+            ));
+        } else {
+            say("unrecorded: no waiting task records it");
+        }
+    }
+    if !behind {
+        say(&format!("level: pin {head12} is the head"));
+    }
+    // Not one of the three commits, so the status does not change: the
+    // `pin-level` check reads these lines.
+    for name in path_overrides(&ctx.city)? {
+        say(&format!(
+            "override: {name} sets PATH; remove it once Babbie's build is level"
+        ));
+    }
+    Ok(i32::from(behind))
+}
+
+// Progress.
+
+fn read_progress(ctx: &Ctx) -> Result<Option<Progress>, Stop> {
+    let file = ctx.state_file();
+    let Ok(contents) = fs::read_to_string(&file) else {
+        return Ok(None);
+    };
+    let value: Value = serde_json::from_str(&contents)
+        .map_err(|error| Stop::Refused(format!("{}: {error}", file.display())))?;
+    let field = |name: &str| text(&value, name).unwrap_or_default().to_string();
+    Ok(Some(Progress {
+        head: field("head"),
+        branch: field("branch"),
+        city_commit: field("city_commit"),
+        proposal: field("proposal"),
+        merged_commit: field("merged_commit"),
+        step: field("step"),
+    }))
+}
+
+/// Write the progress whole, by rename.
+fn write_progress(ctx: &Ctx, progress: &Progress) -> Result<(), Stop> {
+    let file = ctx.state_file();
+    let failed = |error: std::io::Error| Stop::Failed(format!("{}: {error}", file.display()));
+    fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).map_err(failed)?;
+    let temporary = file.with_extension("json.tmp");
+    let body = json!({
+        "head": progress.head,
+        "branch": progress.branch,
+        "city_commit": progress.city_commit,
+        "proposal": progress.proposal,
+        "merged_commit": progress.merged_commit,
+        "step": progress.step,
+    });
+    fs::write(&temporary, body.to_string()).map_err(failed)?;
+    fs::rename(&temporary, &file).map_err(failed)
+}
+
+fn clear_progress(ctx: &Ctx) -> Result<(), Stop> {
+    let file = ctx.state_file();
+    match fs::remove_file(&file) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Stop::Failed(format!("{}: {error}", file.display()))),
+    }
+}
+
+/// Finish a move an earlier run left: merge an open proposal, bring the
+/// running checkout to the merged commit, install in the running city, and
+/// only then clear the record.
+fn resume(ctx: &Ctx, mut progress: Progress) -> Result<(), Stop> {
+    let file = ctx.state_file();
+    let refuse = |why: &str| Stop::Refused(format!("{}: {why}; look at it", file.display()));
+    match progress.step.as_str() {
+        "proposed" if progress.proposal.is_empty() => {
+            return Err(refuse("a proposed move names no proposal"));
+        }
+        "proposed" | "merged" | "level" => {}
+        other => {
+            return Err(refuse(&format!(
+                "the step {other:?} is not one this program writes"
+            )));
+        }
+    }
+    if progress.step == "proposed" {
+        let merged = forge(
+            ctx.env,
+            &ctx.city,
+            &[OsStr::new("merge"), OsStr::new(&progress.proposal)],
+        )?;
+        progress.merged_commit = text(&merged, "merged_commit")
+            .ok_or_else(|| Stop::Failed("the forge named no merged commit".into()))?
+            .to_string();
+        progress.step = "merged".into();
+        write_progress(ctx, &progress)?;
+    }
+    if progress.step == "merged" {
+        bring_level(ctx, &progress.branch, &progress.merged_commit)?;
+        progress.step = "level".into();
+        write_progress(ctx, &progress)?;
+    }
+    if progress.step == "level" {
+        install_in_city(ctx)?;
+    }
+    clear_progress(ctx)?;
+    say(&format!(
+        "moved: resumed the move to {}",
+        short(&progress.head)
+    ));
+    Ok(())
+}
+
+fn install_in_city(ctx: &Ctx) -> Result<(), Stop> {
+    ctx.gc().call(&["import", "install"])?;
+    Ok(())
+}
+
+// The move.
+
+enum Move {
+    Moved,
+    CheckFailed,
+    Blocked,
+}
+
+/// How the steps inside the copy ended.
+enum Inside {
+    Done,
+    /// The failing check's name and its output; recorded after the copy is gone.
+    CheckFailed(String, String),
+}
+
+/// Fast-forward `repo`, which must be on `branch` with no change to a tracked
+/// file, to `commit`. The reason is given when it cannot.
+fn fast_forward(env: &Env, repo: &Path, branch: &str, commit: &str) -> Result<(), String> {
+    let Some(current) = crate::close::can_fast_forward(env, repo, branch, commit)? else {
+        return Ok(());
+    };
+    if crate::close::is_ancestor(env, repo, commit, &current) {
+        return Err(format!("it has commits past {}", short(commit)));
+    }
+    crate::close::merge_ff_only(env, repo, commit)
+}
+
+/// `fast_forward` of the running city, a failure of the move.
+fn bring_level(ctx: &Ctx, branch: &str, commit: &str) -> Result<(), Stop> {
+    fast_forward(ctx.env, &ctx.city, branch, commit).map_err(|reason| {
+        Stop::Failed(format!(
+            "the running checkout {} cannot move to {}: {reason}",
+            ctx.city.display(),
+            short(commit)
+        ))
+    })
+}
+
+fn move_pin(
+    ctx: &Ctx,
+    commits: &Commits,
+    tasks: &[Value],
+    overrides: &[String],
+) -> Result<Move, Stop> {
+    let head12 = short(&commits.head).to_string();
+
+    // 1. The import checkout holds the head on its default branch.
+    if let Err(reason) = fast_forward(ctx.env, &commits.checkout, &commits.branch, &commits.head) {
+        say(&format!(
+            "blocked: {}: {reason}",
+            commits.checkout.display()
+        ));
+        return Ok(Move::Blocked);
+    }
+
+    // 2. The scratch copy of the city, its rigs bound to empty directories.
+    let base = forge(ctx.env, &ctx.city, &[OsStr::new("default-branch")])?;
+    let base_commit = text(&base, "head")
+        .ok_or_else(|| Stop::Failed("the city's default branch has no head".into()))?
+        .to_string();
+    let city_branch = text(&base, "branch").unwrap_or("main").to_string();
+    let copy = ctx.city.join(format!(".gc/worktrees/weforge-pin.{head12}"));
+    remove_copy(ctx, &copy);
+    git(
+        ctx.env,
+        &ctx.city,
+        &[
+            OsStr::new("worktree"),
+            OsStr::new("add"),
+            OsStr::new("--detach"),
+            copy.as_os_str(),
+            OsStr::new(&base_commit),
+        ],
+        &[],
+    )?;
+    let result = in_copy(ctx, commits, tasks, &copy, &base_commit, &city_branch);
+    // 5 (again) and 8, on every path out.
+    stop_processes(ctx.env, &copy);
+    remove_copy(ctx, &copy);
+    match result? {
+        Inside::Done => Ok(Move::Moved),
+        Inside::CheckFailed(name, output) => {
+            record_failed_check(ctx, commits, overrides, &name, &output)?;
+            Ok(Move::CheckFailed)
+        }
+    }
+}
+
+/// A check failed in the copy: hold the head in a task and mail once.
+fn record_failed_check(
+    ctx: &Ctx,
+    commits: &Commits,
+    overrides: &[String],
+    name: &str,
+    output: &str,
+) -> Result<(), Stop> {
+    let head12 = short(&commits.head);
+    let title = check_failed_title(&commits.head);
+    let description = check_failed_description(name, &commits.head, output);
+    let mut metadata = json!({
+        "weforge.pin.case": "check-failed",
+        "weforge.pin.head": commits.head,
+        "weforge.pin.installed": commits.installed,
+    });
+    if !overrides.is_empty() {
+        metadata["weforge.pin.overrides"] = json!(overrides.join(","));
+    }
+    create_task(ctx, &title, &description, metadata, None)?;
+    mail(ctx, "check-failed", &commits.head, &title)?;
+    say(&format!("failed: {name} at {head12}"));
+    Ok(())
+}
+
+/// A refusal made after step 1 has changed the import checkout is a failure:
+/// exit 2 is kept for refusals made before anything changes.
+fn failed(error: Stop) -> Stop {
+    match error {
+        Stop::Refused(message) => Stop::Failed(message),
+        other => other,
+    }
+}
+
+/// Steps 2 to 7, inside the copy.
+fn in_copy(
+    ctx: &Ctx,
+    commits: &Commits,
+    tasks: &[Value],
+    copy: &Path,
+    base: &str,
+    city_branch: &str,
+) -> Result<Inside, Stop> {
+    let head12 = short(&commits.head).to_string();
+    write_site(&ctx.city, copy).map_err(failed)?;
+
+    // 3. The twelve version lines, and nothing else.
+    for name in ["pack.toml", "city.toml"] {
+        let file = copy.join(name);
+        let old = fs::read_to_string(&file)
+            .map_err(|error| Stop::Failed(format!("{}: {error}", file.display())))?;
+        let new = rewrite_versions(&old, &commits.head).map_err(failed)?;
+        fs::write(&file, new)
+            .map_err(|error| Stop::Failed(format!("{}: {error}", file.display())))?;
+    }
+
+    // 4. The checks, in the copy, naming no city but the copy.
+    let copy_env = copy_env(ctx.env);
+    let copy_arg = copy.to_string_lossy().into_owned();
+    let checks: [(&str, Vec<&str>); 3] = [
+        ("import install", vec!["import", "install"]),
+        ("lint", vec!["lint", copy_arg.as_str()]),
+        (
+            "doctor",
+            vec![
+                "doctor",
+                "--check-timeout",
+                "5m",
+                "--check",
+                "weforge-method:formulas-win",
+                "--check",
+                "weforge-superpowers:formulas-win",
+            ],
+        ),
+    ];
+    let mut failure: Option<(&str, String)> = None;
+    for (name, rest) in &checks {
+        let mut args = argv!["--city", copy].to_vec();
+        args.extend(rest.iter().map(OsString::from));
+        if let Err(error) = process::run(OsStr::new("gc"), &args, copy, &copy_env, &[]) {
+            failure = Some((name, error.output));
+            break;
+        }
+    }
+
+    // 5. The copy's own store processes.
+    stop_processes(ctx.env, copy);
+
+    if let Some((name, output)) = failure {
+        return Ok(Inside::CheckFailed(name.to_string(), output));
+    }
+
+    // 6. The route audit, once per head, before the commit.
+    let changed = changed_route(ctx.env, commits)?;
+    if !changed.is_empty() && find(tasks, "route-audit", &commits.head).is_none() {
+        let title = route_audit_title(&commits.head);
+        let description = route_audit_description(
+            &changed,
+            &commits.pin,
+            &commits.head,
+            &gascity_pins(&ctx.city),
+        );
+        create_task(
+            ctx,
+            &title,
+            &description,
+            json!({"weforge.pin.case": "route-audit", "weforge.pin.head": commits.head}),
+            Some("route-audit"),
+        )?;
+        mail(ctx, "route-audit", &commits.head, &title)?;
+        say(&format!("opened: route-audit for {head12}"));
+    }
+
+    // 7. Commit, propose, merge, bring the running checkout level, install.
+    let subject = format!("Move the WeForge packs' pin to {head12}");
+    let mut add = vec![OsStr::new("add"), OsStr::new("--")];
+    let files: Vec<&str> = ["pack.toml", "city.toml", "packs.lock"]
+        .into_iter()
+        .filter(|name| copy.join(name).exists())
+        .collect();
+    add.extend(files.iter().map(OsStr::new));
+    git(ctx.env, copy, &add, &[])?;
+    git(
+        ctx.env,
+        copy,
+        &[
+            OsStr::new("commit"),
+            OsStr::new("-q"),
+            OsStr::new("-m"),
+            OsStr::new(&subject),
+        ],
+        &[],
+    )?;
+    let commit = git(
+        ctx.env,
+        copy,
+        &[OsStr::new("rev-parse"), OsStr::new("HEAD")],
+        &[],
+    )?
+    .stdout
+    .trim()
+    .to_string();
+    let body = copy.join(".gc/weforge-pin-body.md");
+    fs::write(
+        &body,
+        format!(
+            "Moves the WeForge packs' pin from {} to {}, the head of weforge-method's default branch.\n",
+            short(&commits.pin),
+            head12
+        ),
+    )
+    .map_err(|error| Stop::Failed(format!("{}: {error}", body.display())))?;
+    let done = |what: &str, next: &str, error: Stop| {
+        Stop::Failed(format!(
+            "step 7 failed after the commit {}: {error}; done: {what}; the next run {next}",
+            short(&commit)
+        ))
+    };
+    let restarts = "starts again from step 1";
+    let resumes = "resumes from the recorded proposal";
+    let proposed = forge(
+        ctx.env,
+        copy,
+        &[
+            OsStr::new("propose"),
+            OsStr::new("--head"),
+            OsStr::new(&commit),
+            OsStr::new("--base"),
+            OsStr::new(base),
+            OsStr::new("--title"),
+            OsStr::new(&subject),
+            OsStr::new("--body-file"),
+            body.as_os_str(),
+        ],
+    )
+    .map_err(|error| done("the commit", restarts, error))?;
+    let proposal = text(&proposed, "id")
+        .ok_or_else(|| {
+            done(
+                "the commit",
+                restarts,
+                Stop::Failed("the forge named no proposal".into()),
+            )
+        })?
+        .to_string();
+    let mut progress = Progress {
+        head: commits.head.clone(),
+        branch: city_branch.to_string(),
+        city_commit: commit.clone(),
+        proposal: proposal.clone(),
+        merged_commit: String::new(),
+        step: "proposed".into(),
+    };
+    write_progress(ctx, &progress).map_err(|error| {
+        done(
+            "the commit and the proposal, which is open and not recorded",
+            restarts,
+            error,
+        )
+    })?;
+    let merged = forge(ctx.env, copy, &[OsStr::new("merge"), OsStr::new(&proposal)])
+        .map_err(|error| done("the commit and the proposal", resumes, error))?;
+    progress.merged_commit = text(&merged, "merged_commit")
+        .ok_or_else(|| {
+            done(
+                "the proposal",
+                resumes,
+                Stop::Failed("the forge named no merged commit".into()),
+            )
+        })?
+        .to_string();
+    progress.step = "merged".into();
+    write_progress(ctx, &progress)?;
+    bring_level(ctx, city_branch, &progress.merged_commit)
+        .map_err(|error| done("the merge", resumes, error))?;
+    progress.step = "level".into();
+    write_progress(ctx, &progress)?;
+    install_in_city(ctx).map_err(|error| done("the merge and the checkout", resumes, error))?;
+    clear_progress(ctx)?;
+    Ok(Inside::Done)
+}
+
+/// The environment of a call in the copy: nothing that names a city or a
+/// store, and the machine's `HOME`, `PATH` and `GC_HOME`.
+fn copy_env(env: &Env) -> Env {
+    env.iter()
+        .filter(|(key, _)| {
+            let key = key.to_string_lossy();
+            !COPY_DROPS.contains(&key.as_ref())
+                && !COPY_DROP_PREFIXES
+                    .iter()
+                    .any(|prefix| key.starts_with(prefix))
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+/// The copy's `.gc/site.toml`: the running city's, each rig's path an empty
+/// directory inside the copy.
+fn write_site(city: &Path, copy: &Path) -> Result<(), Stop> {
+    let source = city.join(".gc/site.toml");
+    let mut site = read_toml(&source)?;
+    let failed =
+        |path: &Path, error: std::io::Error| Stop::Failed(format!("{}: {error}", path.display()));
+    if let Some(rigs) = site.get_mut("rig").and_then(toml::Value::as_array_mut) {
+        for rig in rigs {
+            let name = rig
+                .get("name")
+                .and_then(toml::Value::as_str)
+                .unwrap_or("rig")
+                .to_string();
+            let empty = copy.join(".gc/weforge-pin-rigs").join(&name);
+            fs::create_dir_all(&empty).map_err(|error| failed(&empty, error))?;
+            if let Some(table) = rig.as_table_mut() {
+                table.insert(
+                    "path".into(),
+                    toml::Value::String(empty.to_string_lossy().into_owned()),
+                );
+            }
+        }
+    }
+    let target = copy.join(".gc/site.toml");
+    fs::create_dir_all(copy.join(".gc")).map_err(|error| failed(copy, error))?;
+    fs::write(&target, site.to_string()).map_err(|error| failed(&target, error))
+}
+
+/// `text` with the `version` line of each import table set to `sha:<head>`,
+/// refusing when any other line would change.
+fn rewrite_versions(text: &str, head: &str) -> Result<String, Stop> {
+    let version = format!("version = \"sha:{head}\"");
+    let mut table = String::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut set: BTreeSet<String> = BTreeSet::new();
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            table = trimmed.to_string();
+            if IMPORT_TABLES.contains(&table.as_str()) {
+                seen.insert(table.clone());
+            }
+        }
+        let key = trimmed.split('=').next().map(str::trim);
+        if IMPORT_TABLES.contains(&table.as_str()) && key == Some("version") {
+            set.insert(table.clone());
+            out.push(version.clone());
+        } else {
+            out.push(line.to_string());
+        }
+    }
+    let mut joined = out.join("\n");
+    if text.ends_with('\n') {
+        joined.push('\n');
+    }
+    let before: Vec<&str> = text.lines().collect();
+    let after: Vec<&str> = joined.lines().collect();
+    let other = before.len() != after.len()
+        || before
+            .iter()
+            .zip(&after)
+            .any(|(old, new)| old != new && !old.trim_start().starts_with("version"));
+    if other {
+        return Err(Stop::Refused(
+            "the rewrite of the version lines changes another line".into(),
+        ));
+    }
+    if let Some(unpinned) = seen.difference(&set).next() {
+        return Err(Stop::Refused(format!(
+            "{unpinned} has no version line to move"
+        )));
+    }
+    Ok(joined)
+}
+
+/// The paths a move from the pin to the head changes in the route.
+fn changed_route(env: &Env, commits: &Commits) -> Result<Vec<String>, Stop> {
+    let output = git(
+        env,
+        &commits.checkout,
+        &[
+            OsStr::new("diff"),
+            OsStr::new("--name-only"),
+            OsStr::new(&commits.pin),
+            OsStr::new(&commits.head),
+        ],
+        &[],
+    )?;
+    Ok(output
+        .stdout
+        .lines()
+        .filter(|path| {
+            let rest = path.strip_prefix(SUPERPOWERS).unwrap_or(path);
+            ROUTE_DIRS.iter().any(|dir| rest.starts_with(dir))
+        })
+        .map(str::to_string)
+        .collect())
+}
+
+/// The gascity packs' pin, from the city's `packs.lock`.
+fn gascity_pins(city: &Path) -> String {
+    let Ok(lock) = read_toml(&city.join("packs.lock")) else {
+        return "unknown".into();
+    };
+    let pins: BTreeSet<String> = lock
+        .get("packs")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+        .filter(|(key, _)| key.contains("gascity-packs"))
+        .filter_map(|(_, entry)| entry.get("commit").and_then(toml::Value::as_str))
+        .map(str::to_string)
+        .collect();
+    if pins.is_empty() {
+        "unknown".into()
+    } else {
+        pins.into_iter().collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// Step 8: remove the copy, and the directory.
+fn remove_copy(ctx: &Ctx, copy: &Path) {
+    let _ = git(
+        ctx.env,
+        &ctx.city,
+        &[
+            OsStr::new("worktree"),
+            OsStr::new("remove"),
+            OsStr::new("--force"),
+            copy.as_os_str(),
+        ],
+        &[],
+    );
+    if fs::symlink_metadata(copy).is_ok() {
+        let _ = fs::remove_dir_all(copy);
+    }
+    let _ = git(
+        ctx.env,
+        &ctx.city,
+        &[OsStr::new("worktree"), OsStr::new("prune")],
+        &[],
+    );
+}
+
+/// Step 5: stop the copy's own store processes, the managed scope's watchdog
+/// first and then the Dolt server under the copy, with `SIGTERM`, and nothing
+/// else.
+fn stop_processes(env: &Env, copy: &Path) {
+    let proc = env
+        .get(OsStr::new(PROC_VAR))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/proc"));
+    let copy = copy.to_string_lossy().into_owned();
+    let under = |arg: &str, root: &str| arg == root || arg.starts_with(&format!("{root}/"));
+    let server_config = format!("{copy}/.gc/runtime/packs/dolt/");
+    let mut watchdogs = Vec::new();
+    let mut servers = Vec::new();
+    let Ok(entries) = fs::read_dir(&proc) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
+        let argv: Vec<String> = bytes
+            .split(|byte| *byte == 0)
+            .filter(|arg| !arg.is_empty())
+            .map(|arg| String::from_utf8_lossy(arg).into_owned())
+            .collect();
+        if argv
+            .iter()
+            .any(|arg| arg == "__gc-managed-dolt-scope-watchdog")
+            && argv.iter().any(|arg| under(arg, &copy))
+        {
+            watchdogs.push(pid);
+        } else if argv.iter().any(|arg| arg == "sql-server")
+            && argv.iter().any(|arg| {
+                arg.strip_prefix("--config=")
+                    .unwrap_or(arg)
+                    .starts_with(&server_config)
+            })
+        {
+            servers.push(pid);
+        }
+    }
+    for pid in watchdogs.into_iter().chain(servers) {
+        // SAFETY: a signal to a process ID read from the table; a process that
+        // has gone is reported by `ESRCH` and needs nothing.
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+    }
+}

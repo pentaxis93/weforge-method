@@ -189,6 +189,10 @@ fn answers(tool: &str, args: &[String]) {
             "home": var("HOME"),
             "rad_home": var("RAD_HOME"),
             "tmux": var("TMUX"),
+            "gc_env": env::vars()
+                .filter(|(name, _)| name.starts_with("GC_") || name.starts_with("BEADS_"))
+                .collect::<std::collections::BTreeMap<_, _>>(),
+            "read": var("STUB_READ").and_then(|path| fs::read_to_string(path).ok()),
         }),
     );
     if tool == "gc" {

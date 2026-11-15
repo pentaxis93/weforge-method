@@ -190,3 +190,20 @@ fn the_capacity_meter_order_runs_hourly_city_scoped() {
     assert!(text.contains("capacity.toml"));
     assert!(text.contains("no override"));
 }
+
+#[test]
+fn the_pin_order_runs_the_pin_city_scoped() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/pin.toml");
+    let text = fs::read_to_string(path).expect("pin order is missing");
+    let data: Table = text.parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order.len(), 6);
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
+    assert_eq!(order["interval"].as_str(), Some("10m"));
+    assert_eq!(order["timeout"].as_str(), Some("20m"));
+    assert_eq!(order["exec"].as_str(), Some("weforge-pin"));
+    // The order takes no override of the path it reads the installed build from.
+    assert!(text.contains("takes no override"));
+}

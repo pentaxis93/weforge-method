@@ -519,52 +519,11 @@ pub fn bring_level_mode(
     let reason = |why: String| {
         say(&format!("left: checkout {}: {why}", checkout.display()));
     };
-    let current = match git(
-        env,
-        checkout,
-        &[OsStr::new("rev-parse"), OsStr::new("HEAD")],
-        &[],
-    ) {
-        Ok(output) => output.stdout.trim().to_string(),
-        Err(error) => return reason(error.to_string()),
+    let current = match can_fast_forward(env, checkout, branch, commit) {
+        Ok(Some(current)) => current,
+        Ok(None) => return,
+        Err(why) => return reason(why),
     };
-    if current == commit {
-        return;
-    }
-    let on = git(
-        env,
-        checkout,
-        &[
-            OsStr::new("symbolic-ref"),
-            OsStr::new("--short"),
-            OsStr::new("--quiet"),
-            OsStr::new("HEAD"),
-        ],
-        &[1],
-    )
-    .map(|output| output.stdout.trim().to_string())
-    .unwrap_or_default();
-    if on != branch {
-        return reason(if on.is_empty() {
-            format!("it is on no branch, not {branch}")
-        } else {
-            format!("it is on {on}, not {branch}")
-        });
-    }
-    match git(
-        env,
-        checkout,
-        &[
-            OsStr::new("status"),
-            OsStr::new("--porcelain"),
-            OsStr::new("--untracked-files=no"),
-        ],
-        &[],
-    ) {
-        Ok(output) if output.stdout.trim().is_empty() => {}
-        Ok(_) => return reason("it has changes to tracked files".into()),
-        Err(error) => return reason(error.to_string()),
-    }
     if dry {
         if let Some(handled) = handled {
             handled.moved(checkout);
@@ -576,7 +535,56 @@ pub fn bring_level_mode(
             short(commit)
         ));
     }
-    match git(
+    match merge_ff_only(env, checkout, commit) {
+        Ok(()) => say(&format!(
+            "moved: {} {}..{}",
+            checkout.display(),
+            short(&current),
+            short(commit)
+        )),
+        Err(why) => reason(why),
+    }
+}
+
+/// Whether `checkout` may be fast-forwarded to `commit`: it is on `branch`
+/// with no change to a tracked file. `Ok(None)` when it is already at
+/// `commit`, `Ok(Some(head))` with its present head when the move is allowed,
+/// and the reason when it is not.
+pub fn can_fast_forward(
+    env: &Env,
+    checkout: &Path,
+    branch: &str,
+    commit: &str,
+) -> Result<Option<String>, String> {
+    let run = |rest: &[&str], allowed: &[i32]| {
+        let rest: Vec<&OsStr> = rest.iter().map(OsStr::new).collect();
+        git(env, checkout, &rest, allowed).map_err(|error| error.to_string())
+    };
+    let current = run(&["rev-parse", "HEAD"], &[])?.stdout.trim().to_string();
+    if current == commit {
+        return Ok(None);
+    }
+    let on = run(&["symbolic-ref", "--short", "--quiet", "HEAD"], &[1])
+        .map(|output| output.stdout.trim().to_string())
+        .unwrap_or_default();
+    if on != branch {
+        return Err(if on.is_empty() {
+            format!("it is on no branch, not {branch}")
+        } else {
+            format!("it is on {on}, not {branch}")
+        });
+    }
+    let status = run(&["status", "--porcelain", "--untracked-files=no"], &[])?;
+    if !status.stdout.trim().is_empty() {
+        return Err("it has changes to tracked files".into());
+    }
+    Ok(Some(current))
+}
+
+/// `git merge --ff-only` to `commit`; the reason is the first line of git's
+/// refusal.
+pub fn merge_ff_only(env: &Env, checkout: &Path, commit: &str) -> Result<(), String> {
+    git(
         env,
         checkout,
         &[
@@ -585,20 +593,14 @@ pub fn bring_level_mode(
             OsStr::new(commit),
         ],
         &[],
-    ) {
-        Ok(_) => say(&format!(
-            "moved: {} {}..{}",
-            checkout.display(),
-            short(&current),
-            short(commit)
-        )),
-        Err(error) => reason(
-            error
-                .to_string()
-                .lines()
-                .next()
-                .unwrap_or("the merge was refused")
-                .to_string(),
-        ),
-    }
+    )
+    .map(|_| ())
+    .map_err(|error| {
+        error
+            .to_string()
+            .lines()
+            .next()
+            .unwrap_or("the merge was refused")
+            .to_string()
+    })
 }

@@ -47,6 +47,10 @@ name = "weforge-close"
 path = "src/bin/close.rs"
 
 [[bin]]
+name = "weforge-pin"
+path = "src/bin/pin.rs"
+
+[[bin]]
 name = "weforge-wake"
 path = "src/bin/wake.rs"
 

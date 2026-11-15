@@ -1,0 +1,1508 @@
+//! `gc weforge-method pin` brings the city's pin level with the pack whenever
+//! the pack's programs are installed. Each scenario runs through the launcher
+//! `commands/pin/run.sh`, which finds the program by name, with the test double
+//! standing in for `gc` and `weforge-forge` (answers mode) and real `git` on
+//! temporary repositories: a city, the checkout the city imports the pack from,
+//! and the installed `weforge-forge`, a script that prints its build's commit.
+
+mod support;
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+use weforge_method::pin::{
+    check_failed_description, check_failed_title, mail_body, route_audit_description,
+    route_audit_title, waiting_description, waiting_title,
+};
+
+const DATE: &str = "2026-11-14T12:00:00+0000";
+const GASCITY: &str = "0b0d96250f661a1e4f22bd9c89227dcbe58e4adc";
+
+/// Real git in `dir`, with an identity and dates so that commits are the same
+/// wherever and whenever they are made.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(["-c", "user.name=Pin Test", "-c", "user.email=pin@test"])
+        .args(args)
+        .current_dir(dir)
+        .env_remove("GIT_DIR")
+        .env("GIT_AUTHOR_DATE", DATE)
+        .env("GIT_COMMITTER_DATE", DATE)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+fn short(commit: &str) -> &str {
+    &commit[..12]
+}
+
+/// The checkout's history, by index: the base, a change to documents alone, a
+/// change to a formula (the route), and a change to a program.
+const BASE: usize = 0;
+const DOCS: usize = 1;
+const ROUTE: usize = 2;
+const SRC: usize = 3;
+
+struct Fixture {
+    h: Harness,
+    root: PathBuf,
+    /// The city's repository: `pack.toml`, `city.toml`, `packs.lock`.
+    city: PathBuf,
+    /// The checkout the city imports the pack from, on `main`.
+    checkout: PathBuf,
+    /// The checkout's four commits.
+    commits: Vec<String>,
+    /// The commit the pin names, the forge's head and the installed build.
+    pin: String,
+    head: String,
+    /// The city's head, which the move's copy starts from.
+    city_head: String,
+    answers: Map<String, Value>,
+    /// The process table the move reads, when a test fills one.
+    proc_dir: Option<PathBuf>,
+}
+
+impl Fixture {
+    /// A city whose pin, the forge's head and the installed build are the
+    /// checkout's last commit.
+    fn new() -> Fixture {
+        Fixture::with(SRC, SRC, SRC)
+    }
+
+    fn with(pin: usize, head: usize, installed: usize) -> Fixture {
+        let h = Harness::new();
+        h.link("gc");
+        h.link("weforge-forge");
+        let root = h.root.path().canonicalize().unwrap();
+
+        let checkout = root.join("weforge-method");
+        fs::create_dir_all(checkout.join("src")).unwrap();
+        fs::create_dir_all(checkout.join("formulas")).unwrap();
+        fs::create_dir_all(checkout.join("docs")).unwrap();
+        git(&checkout, &["init", "-q", "-b", "main"]);
+        let mut commits = Vec::new();
+        for (file, text) in [
+            ("src/lib.rs", "a"),
+            ("docs/a.md", "b"),
+            ("formulas/f.toml", "b"),
+            ("src/lib.rs", "b"),
+        ] {
+            if commits.is_empty() {
+                // The base holds all three directories.
+                fs::write(checkout.join("src/lib.rs"), "a").unwrap();
+                fs::write(checkout.join("docs/a.md"), "a").unwrap();
+                fs::write(checkout.join("formulas/f.toml"), "a").unwrap();
+                git(&checkout, &["add", "."]);
+            } else {
+                fs::write(checkout.join(file), text).unwrap();
+                git(&checkout, &["add", file]);
+            }
+            git(
+                &checkout,
+                &["commit", "-q", "-m", &format!("Change {file}")],
+            );
+            commits.push(git(&checkout, &["rev-parse", "HEAD"]));
+        }
+        git(&checkout, &["reset", "-q", "--hard", &commits[head]]);
+
+        let city = root.join("city");
+        fs::create_dir(&city).unwrap();
+        git(&city, &["init", "-q", "-b", "main"]);
+        git(&city, &["config", "user.name", "Pin Test"]);
+        git(&city, &["config", "user.email", "pin@test"]);
+
+        let mut fixture = Fixture {
+            h,
+            root,
+            city,
+            checkout,
+            pin: commits[pin].clone(),
+            head: commits[head].clone(),
+            commits,
+            city_head: String::new(),
+            answers: Map::new(),
+            proc_dir: None,
+        };
+        fixture.write_city(&fixture.pin.clone());
+        git(
+            &fixture.city,
+            &["add", "pack.toml", "city.toml", "packs.lock"],
+        );
+        git(&fixture.city, &["commit", "-q", "-m", "The city"]);
+        fixture.city_head = git(&fixture.city, &["rev-parse", "HEAD"]);
+        fixture.installed_build(&fixture.commits[installed].clone());
+        let head = fixture.head.clone();
+        fixture.forge_head(&head);
+        fixture
+    }
+
+    fn source(&self) -> String {
+        format!("file://{}", self.checkout.display())
+    }
+
+    fn pack_toml(&self, sha: &str) -> String {
+        let source = self.source();
+        format!(
+            "[imports.gascity]\nsource = \"https://github.com/gastownhall/gascity-packs/tree/main/gascity\"\nversion = \"sha:{GASCITY}\"\n\
+             [imports.weforge-method]\nsource = \"{source}\"\nversion = \"sha:{sha}\"\n\
+             [imports.weforge-superpowers]\nsource = \"{source}//methodologies/superpowers\"\nversion = \"sha:{sha}\"\n"
+        )
+    }
+
+    fn city_toml(&self, sha: &str) -> String {
+        let source = self.source();
+        let method = format!("source = \"{source}\"\nversion = \"sha:{sha}\"\n");
+        let superpowers =
+            format!("source = \"{source}//methodologies/superpowers\"\nversion = \"sha:{sha}\"\n");
+        format!(
+            "[other]\nversion = \"keep\"\n\n\
+             [defaults.rig.imports.weforge-method]\n{method}\n\
+             [defaults.rig.imports.weforge-superpowers]\n{superpowers}\n\
+             [[rigs]]\nname = \"a\"\n\n\
+             [rigs.imports.weforge-method]\n{method}\n\
+             [rigs.imports.weforge-superpowers]\n{superpowers}"
+        )
+    }
+
+    fn packs_lock(&self, sha: &str) -> String {
+        let source = self.source();
+        format!(
+            "schema = 1\n\n[packs.\"{source}\"]\nversion = \"sha:{sha}\"\ncommit = \"{sha}\"\n\n\
+             [packs.\"https://github.com/gastownhall/gascity-packs/tree/main/gascity\"]\nversion = \"sha:{GASCITY}\"\ncommit = \"{GASCITY}\"\n"
+        )
+    }
+
+    /// The city's three files with the pin at `sha`.
+    fn write_city(&self, sha: &str) {
+        fs::write(self.city.join("pack.toml"), self.pack_toml(sha)).unwrap();
+        fs::write(self.city.join("city.toml"), self.city_toml(sha)).unwrap();
+        fs::write(self.city.join("packs.lock"), self.packs_lock(sha)).unwrap();
+    }
+
+    /// The running city's `.gc/site.toml`, two rigs.
+    fn site(&self) {
+        fs::create_dir_all(self.city.join(".gc")).unwrap();
+        fs::write(
+            self.city.join(".gc/site.toml"),
+            "[[rig]]\nname = \"a\"\npath = \"/rigs/a\"\n\n[[rig]]\nname = \"b\"\npath = \"/rigs/b\"\n",
+        )
+        .unwrap();
+    }
+
+    /// The installed `weforge-forge`, a script outside `PATH` that prints
+    /// `commit` as its build.
+    fn installed_build(&self, commit: &str) {
+        let dir = self.root.join("installed");
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("weforge-forge");
+        fs::write(
+            &script,
+            format!("#!/bin/sh\necho \"weforge-forge {commit}\"\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn expect(&mut self, tool: &str, args: &[String], stdout: &str, code: i64) {
+        let key = serde_json::to_string(&json!([tool, args])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": stdout, "code": code}));
+    }
+
+    fn gc_in(&mut self, city: &Path, args: &[&str], stdout: &str, code: i64) {
+        let mut full = vec!["--city".to_string(), city.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        self.expect("gc", &full, stdout, code);
+    }
+
+    fn gc(&mut self, args: &[&str], stdout: &str, code: i64) {
+        let city = self.city.clone();
+        self.gc_in(&city, args, stdout, code);
+    }
+
+    fn forge_at(&mut self, repo: &Path, rest: &[&str], stdout: &str, code: i64) {
+        let mut args = vec!["--repo".to_string(), repo.display().to_string()];
+        args.extend(rest.iter().map(|arg| arg.to_string()));
+        self.expect("weforge-forge", &args, stdout, code);
+    }
+
+    /// `weforge-forge default-branch` in the import checkout answers `head`.
+    fn forge_head(&mut self, head: &str) {
+        let checkout = self.checkout.clone();
+        let answer = json!({"branch": "main", "head": head}).to_string();
+        self.forge_at(&checkout, &["default-branch"], &answer, 0);
+    }
+
+    /// The city's open `weforge-pin` tasks, as `bd list` answers them.
+    fn tasks(&mut self, tasks: Value) {
+        self.gc(
+            &[
+                "bd",
+                "list",
+                "--label",
+                "weforge-pin",
+                "--status",
+                "open",
+                "--json",
+            ],
+            &tasks.to_string(),
+            0,
+        );
+    }
+
+    /// A task of the pin as `bd list` shows it.
+    fn task(&self, id: &str, case: &str, head: &str) -> Value {
+        json!({"id": id, "metadata": {"weforge.pin.case": case, "weforge.pin.head": head}})
+    }
+
+    /// The `bd create` and the mail of a task, in that order.
+    fn creates(&mut self, title: &str, description: &str, case: &str, labels: &str) {
+        let metadata = if case == "waiting" || case == "check-failed" {
+            json!({
+                "weforge.pin.case": case,
+                "weforge.pin.head": self.head,
+                "weforge.pin.installed": self.installed(),
+            })
+        } else {
+            json!({"weforge.pin.case": case, "weforge.pin.head": self.head})
+        };
+        self.gc(
+            &[
+                "bd",
+                "create",
+                "--title",
+                title,
+                "--labels",
+                labels,
+                "--description",
+                description,
+                "--metadata",
+                &metadata.to_string(),
+                "--json",
+            ],
+            "{}",
+            0,
+        );
+        self.mails(case, title);
+    }
+
+    fn mails(&mut self, case: &str, title: &str) {
+        let key = format!("weforge.pin.{case}.{}", short(&self.head));
+        let body = mail_body(&self.city, case);
+        self.gc(
+            &[
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                "controller",
+                "--dedup",
+                &key,
+                "-s",
+                title,
+                "-m",
+                &body,
+            ],
+            "",
+            0,
+        );
+    }
+
+    /// The commit the installed script prints.
+    fn installed(&self) -> String {
+        let script = fs::read_to_string(self.root.join("installed/weforge-forge")).unwrap();
+        script
+            .split_whitespace()
+            .nth(3)
+            .unwrap()
+            .trim_end_matches('"')
+            .to_string()
+    }
+
+    fn copy(&self) -> PathBuf {
+        self.city
+            .join(format!(".gc/worktrees/weforge-pin.{}", short(&self.head)))
+    }
+
+    fn subject(&self) -> String {
+        format!("Move the WeForge packs' pin to {}", short(&self.head))
+    }
+
+    /// The commit the move makes in the copy: the city's three files with the
+    /// pin at the head, made in a clone with the same identity and dates.
+    fn move_commit(&self) -> String {
+        let clone = self.root.join("expected");
+        if !clone.exists() {
+            git(
+                &self.root,
+                &["clone", "-q", self.city.to_str().unwrap(), "expected"],
+            );
+        }
+        fs::write(clone.join("pack.toml"), self.pack_toml(&self.head)).unwrap();
+        fs::write(clone.join("city.toml"), self.city_toml(&self.head)).unwrap();
+        git(&clone, &["add", "pack.toml", "city.toml"]);
+        git(&clone, &["commit", "-q", "-m", &self.subject()]);
+        git(&clone, &["rev-parse", "HEAD"])
+    }
+
+    /// The calls of a move that passes its checks, from the city's default
+    /// branch to the install in the running city.
+    fn move_calls(&mut self, commit: &str, proposal: &str) {
+        let (city, copy) = (self.city.clone(), self.copy());
+        let answer = json!({"branch": "main", "head": self.city_head}).to_string();
+        self.forge_at(&city, &["default-branch"], &answer, 0);
+        self.checks(&copy, None);
+        self.proposes(commit, proposal);
+    }
+
+    /// The three checks in the copy; the one named fails with `output`.
+    fn checks(&mut self, copy: &Path, failing: Option<(&str, &str)>) {
+        let copy_arg = copy.display().to_string();
+        let checks: [(&str, Vec<&str>); 3] = [
+            ("import install", vec!["import", "install"]),
+            ("lint", vec!["lint", &copy_arg]),
+            (
+                "doctor",
+                vec![
+                    "doctor",
+                    "--check-timeout",
+                    "5m",
+                    "--check",
+                    "weforge-method:formulas-win",
+                    "--check",
+                    "weforge-superpowers:formulas-win",
+                ],
+            ),
+        ];
+        for (name, args) in checks {
+            match failing {
+                Some((failed, output)) if failed == name => {
+                    self.gc_in(copy, &args, output, 1);
+                    return;
+                }
+                _ => self.gc_in(copy, &args, "", 0),
+            }
+        }
+    }
+
+    fn proposes(&mut self, commit: &str, proposal: &str) {
+        let copy = self.copy();
+        let body = copy.join(".gc/weforge-pin-body.md").display().to_string();
+        let (base, subject) = (self.city_head.clone(), self.subject());
+        self.forge_at(
+            &copy,
+            &[
+                "propose",
+                "--head",
+                commit,
+                "--base",
+                &base,
+                "--title",
+                &subject,
+                "--body-file",
+                &body,
+            ],
+            &json!({"id": proposal}).to_string(),
+            0,
+        );
+        self.forge_at(
+            &copy,
+            &["merge", proposal],
+            &json!({"merged_commit": commit}).to_string(),
+            0,
+        );
+        self.gc(&["import", "install"], "", 0);
+    }
+
+    fn command(&self, script: &str, args: &[&str]) -> Output {
+        let fixture = self.root.join("fixture.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        let mut env = self.h.env();
+        let built = Path::new(env!("CARGO_BIN_EXE_weforge-test-double"))
+            .parent()
+            .unwrap();
+        // The double's links come first; the built directory holds the
+        // program under test and the real `weforge-forge`, which must not
+        // shadow them.
+        let bin = self.h.bin.display().to_string();
+        let rest = std::env::var("PATH").unwrap_or_default();
+        env.insert("PATH".into(), format!("{bin}:{}:{rest}", built.display()));
+        env.insert(
+            "WEFORGE_PIN_INSTALLED_FORGE".into(),
+            self.root
+                .join("installed/weforge-forge")
+                .display()
+                .to_string(),
+        );
+        if let Some(proc) = &self.proc_dir {
+            env.insert("WEFORGE_PIN_PROC".into(), proc.display().to_string());
+        }
+        // What an order's run holds, and a call in the copy must not inherit.
+        let city = self.city.display().to_string();
+        env.insert("GC_CITY".into(), city.clone());
+        env.insert("GC_CITY_PATH".into(), city);
+        env.insert("GC_RIG".into(), "a".into());
+        env.insert("GC_SESSION_ID".into(), "s-1".into());
+        env.insert("BEADS_DIR".into(), "/elsewhere/.beads".into());
+        env.insert("GC_DOLT_PORT".into(), "3307".into());
+        env.insert(
+            "GC_HOME".into(),
+            self.root.join("gc-home").display().to_string(),
+        );
+        env.insert("GIT_AUTHOR_DATE".into(), DATE.into());
+        env.insert("GIT_COMMITTER_DATE".into(), DATE.into());
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.insert("STUB_READ".into(), ".gc/site.toml".into());
+        Command::new("sh")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(script))
+            .args(args)
+            .current_dir(self.city.as_path())
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let city = self.city.display().to_string();
+        let mut all = vec!["--city", city.as_str()];
+        all.extend(args);
+        self.command("commands/pin/run.sh", &all)
+    }
+
+    /// The double's log lines for `gc` and `weforge-forge`, in order.
+    fn log(&self) -> Vec<Value> {
+        self.h.calls()
+    }
+
+    /// Each call as a short name: `gc city bd list`, `gc copy lint`,
+    /// `forge checkout default-branch`, `forge copy propose`.
+    fn names(&self) -> Vec<String> {
+        let (city, checkout) = (
+            self.city.display().to_string(),
+            self.checkout.display().to_string(),
+        );
+        self.log()
+            .iter()
+            .map(|call| {
+                let argv: Vec<&str> = call["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap())
+                    .collect();
+                match call["tool"].as_str().unwrap() {
+                    "gc" => {
+                        let place = if argv[1] == city { "city" } else { "copy" };
+                        let words = if ["bd", "mail", "import"].contains(&argv[2]) {
+                            2
+                        } else {
+                            1
+                        };
+                        format!("gc {place} {}", argv[2..2 + words].join(" "))
+                    }
+                    _ => {
+                        let place = if argv[1] == checkout {
+                            "checkout"
+                        } else if argv[1] == city {
+                            "city"
+                        } else {
+                            "copy"
+                        };
+                        format!("forge {place} {}", argv[2])
+                    }
+                }
+            })
+            .collect()
+    }
+
+    fn progress_file(&self) -> PathBuf {
+        self.city.join(".gc/runtime/packs/weforge-method/pin.json")
+    }
+
+    fn worktrees(&self) -> usize {
+        git(&self.city, &["worktree", "list", "--porcelain"])
+            .matches("worktree ")
+            .count()
+    }
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// The reads every run begins with.
+const READS: [&str; 2] = ["forge checkout default-branch", "gc city bd list"];
+
+#[test]
+fn a_level_pin_does_nothing() {
+    let mut f = Fixture::new();
+    f.tasks(json!([]));
+    let before = fs::read_to_string(f.city.join("packs.lock")).unwrap();
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("level: pin {} is the head", short(&f.head))
+    );
+    assert_eq!(f.names(), READS);
+    assert_eq!(
+        fs::read_to_string(f.city.join("packs.lock")).unwrap(),
+        before
+    );
+    assert!(!f.city.join(".gc").exists(), "no copy, no pin.json");
+    assert_eq!(f.worktrees(), 1);
+}
+
+#[test]
+fn the_installed_build_is_read_from_its_path_not_path() {
+    // `PATH` holds a `weforge-forge` that answers `--version` unknown; the
+    // installed script, named by `WEFORGE_PIN_INSTALLED_FORGE`, prints the head.
+    let mut f = Fixture::new();
+    f.expect(
+        "weforge-forge",
+        &["--version".to_string()],
+        "weforge-forge unknown\n",
+        0,
+    );
+    f.tasks(json!([]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with("level:"), "{}", stdout(&output));
+    assert!(
+        !f.names().iter().any(|name| name.contains("--version")),
+        "{:?}",
+        f.names()
+    );
+}
+
+#[test]
+fn unknown_programs_wait() {
+    let mut f = Fixture::new();
+    f.installed_build("unknown");
+    f.tasks(json!([]));
+    let (title, description) = (
+        waiting_title(&f.head),
+        waiting_description(
+            &f.pin,
+            &f.head,
+            "unknown",
+            "every program path, since the installed build names no commit",
+        ),
+    );
+    f.creates(&title, &description, "waiting", "weforge-pin");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!(
+            "waiting: programs unknown differ from the head {} in every program path, since the installed build names no commit",
+            short(&f.head)
+        )
+    );
+}
+
+#[test]
+fn differing_programs_wait_with_one_task_and_one_mail() {
+    let mut f = Fixture::with(SRC, SRC, BASE);
+    f.tasks(json!([]));
+    let (title, description) = (
+        waiting_title(&f.head),
+        waiting_description(&f.pin, &f.head, &f.commits[BASE], "src/lib.rs"),
+    );
+    f.creates(&title, &description, "waiting", "weforge-pin");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!(
+            "waiting: programs {} differ from the head {} in src/lib.rs",
+            short(&f.commits[BASE]),
+            short(&f.head)
+        )
+    );
+    let names = f.names();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| *name == "gc city bd create")
+            .count(),
+        1
+    );
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| *name == "gc city mail send")
+            .count(),
+        1
+    );
+    assert!(!names.iter().any(|name| name.contains("copy")), "{names:?}");
+    assert_eq!(f.worktrees(), 1);
+}
+
+#[test]
+fn a_moved_head_rewrites_the_task_and_mails_nothing() {
+    let mut f = Fixture::with(SRC, SRC, BASE);
+    let older = f.commits[ROUTE].clone();
+    let waiting = f.task("t1", "waiting", &older);
+    f.tasks(json!([waiting]));
+    let (title, description) = (
+        waiting_title(&f.head),
+        waiting_description(&f.pin, &f.head, &f.commits[BASE], "src/lib.rs"),
+    );
+    let (head, installed) = (
+        format!("weforge.pin.head={}", f.head),
+        format!("weforge.pin.installed={}", f.commits[BASE]),
+    );
+    f.gc(
+        &[
+            "bd",
+            "update",
+            "t1",
+            "--title",
+            &title,
+            "--description",
+            &description,
+            "--set-metadata",
+            &head,
+            "--set-metadata",
+            &installed,
+            "--set-metadata",
+            "weforge.pin.overrides=",
+        ],
+        "",
+        0,
+    );
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).starts_with("waiting:"),
+        "{}",
+        stdout(&output)
+    );
+    let names = f.names();
+    assert!(
+        names.contains(&"gc city bd update".to_string()),
+        "{names:?}"
+    );
+    assert!(
+        !names
+            .iter()
+            .any(|name| name.contains("mail") || name.contains("create"))
+    );
+}
+
+#[test]
+fn level_programs_close_the_waiting_task() {
+    let mut f = Fixture::new();
+    let older = f.commits[ROUTE].clone();
+    let waiting = f.task("t1", "waiting", &older);
+    f.tasks(json!([waiting]));
+    let reason = format!("Level at {}: already the head", short(&f.head));
+    f.gc(&["bd", "close", "t1", "--reason", &reason], "", 0);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with("level:"), "{}", stdout(&output));
+    assert!(f.names().contains(&"gc city bd close".to_string()));
+}
+
+#[test]
+fn an_override_keeps_the_waiting_task_open() {
+    let mut f = Fixture::new();
+    let older = f.commits[ROUTE].clone();
+    let waiting = f.task("t1", "waiting", &older);
+    f.tasks(json!([waiting]));
+    let mut city_toml = fs::read_to_string(f.city.join("city.toml")).unwrap();
+    city_toml.push_str(
+        "\n[[orders.overrides]]\nname = \"bridge\"\n[orders.overrides.env]\nWEFORGE_X = \"1\"\n\n\
+         [[orders.overrides]]\nname = \"wake-sweep\"\n[orders.overrides.env]\nPATH = \"/fast/bin\"\n",
+    );
+    fs::write(f.city.join("city.toml"), city_toml).unwrap();
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("left: override wake-sweep sets PATH"),
+        "{text}"
+    );
+    assert!(!text.contains("bridge"), "{text}");
+    assert_eq!(f.names(), READS, "nothing was closed");
+}
+
+/// An open waiting task already at the current head.
+fn waiting_at_head(f: &mut Fixture, overrides: Option<&str>) {
+    let mut waiting = f.task("t1", "waiting", &f.head.clone());
+    if let Some(names) = overrides {
+        waiting["metadata"]["weforge.pin.overrides"] = json!(names);
+    }
+    f.tasks(json!([waiting]));
+}
+
+fn set_path_override(f: &Fixture, name: &str) {
+    let mut city_toml = fs::read_to_string(f.city.join("city.toml")).unwrap();
+    city_toml.push_str(&format!(
+        "\n[[orders.overrides]]\nname = \"{name}\"\n[orders.overrides.env]\nPATH = \"/fast/bin\"\n"
+    ));
+    fs::write(f.city.join("city.toml"), city_toml).unwrap();
+}
+
+#[test]
+fn a_new_override_is_recorded_on_a_waiting_task_at_the_same_head() {
+    let mut f = Fixture::with(SRC, SRC, BASE);
+    waiting_at_head(&mut f, None);
+    set_path_override(&f, "wake-sweep");
+    f.gc(
+        &[
+            "bd",
+            "update",
+            "t1",
+            "--set-metadata",
+            "weforge.pin.overrides=wake-sweep",
+        ],
+        "",
+        0,
+    );
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let names = f.names();
+    assert!(
+        names.contains(&"gc city bd update".to_string()),
+        "{names:?}"
+    );
+    assert!(
+        !names
+            .iter()
+            .any(|name| name.contains("mail") || name.contains("create"))
+    );
+}
+
+#[test]
+fn a_removed_override_is_cleared_from_a_waiting_task_at_the_same_head() {
+    let mut f = Fixture::with(SRC, SRC, BASE);
+    waiting_at_head(&mut f, Some("wake-sweep"));
+    f.gc(
+        &[
+            "bd",
+            "update",
+            "t1",
+            "--set-metadata",
+            "weforge.pin.overrides=",
+        ],
+        "",
+        0,
+    );
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(f.names().contains(&"gc city bd update".to_string()));
+}
+
+#[test]
+fn a_waiting_task_that_records_the_overrides_is_left_alone() {
+    let mut f = Fixture::with(SRC, SRC, BASE);
+    waiting_at_head(&mut f, Some("wake-sweep"));
+    set_path_override(&f, "wake-sweep");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        !f.names().contains(&"gc city bd update".to_string()),
+        "{:?}",
+        f.names()
+    );
+}
+
+#[test]
+fn a_pin_behind_with_level_programs_moves_through_the_copy() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    // The checkout is behind the forge: its `main` is the base, the head is
+    // in its objects only.
+    git(
+        &f.checkout,
+        &["reset", "-q", "--hard", &f.commits[BASE].clone()],
+    );
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+    // Processes the checks started: the copy's watchdog and server, and a
+    // server of another scope that must be left.
+    let proc = f.root.join("proc");
+    let copy = f.copy();
+    let mut children = Vec::new();
+    for (name, argv) in [
+        (
+            "watchdog",
+            vec![
+                "gc".to_string(),
+                "__gc-managed-dolt-scope-watchdog".to_string(),
+                format!("{}/.gc/runtime/packs/dolt/x", copy.display()),
+            ],
+        ),
+        (
+            "server",
+            vec![
+                "dolt".to_string(),
+                "sql-server".to_string(),
+                "--config".to_string(),
+                format!("{}/.gc/runtime/packs/dolt/dolt-config.yaml", copy.display()),
+            ],
+        ),
+        (
+            "other",
+            vec![
+                "dolt".to_string(),
+                "sql-server".to_string(),
+                "--config".to_string(),
+                "/elsewhere/.gc/runtime/packs/dolt/dolt-config.yaml".to_string(),
+            ],
+        ),
+    ] {
+        let child: Child = Command::new("sleep")
+            .arg("60")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let entry = proc.join(child.id().to_string());
+        fs::create_dir_all(&entry).unwrap();
+        fs::write(entry.join("cmdline"), argv.join("\0") + "\0").unwrap();
+        children.push((name, child));
+    }
+    f.proc_dir = Some(proc);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("moved: pin {}..{}", short(&f.commits[BASE]), short(&f.head))
+    );
+    assert_eq!(
+        f.names(),
+        [
+            "forge checkout default-branch",
+            "gc city bd list",
+            "forge city default-branch",
+            "gc copy import install",
+            "gc copy lint",
+            "gc copy doctor",
+            "forge copy propose",
+            "forge copy merge",
+            "gc city import install",
+        ]
+    );
+    // The checkout moved to the head; the copy is gone.
+    assert_eq!(git(&f.checkout, &["rev-parse", "HEAD"]), f.head);
+    assert!(!f.copy().exists());
+    assert_eq!(f.worktrees(), 1);
+    // The running city holds the commit, and only the version lines changed.
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    for name in ["pack.toml", "city.toml"] {
+        let before = git(&f.city, &["show", &format!("{}:{name}", f.city_head)]);
+        let after = fs::read_to_string(f.city.join(name)).unwrap();
+        let changed: Vec<(&str, &str)> = before
+            .lines()
+            .zip(after.lines())
+            .filter(|(old, new)| old != new)
+            .collect();
+        assert!(!changed.is_empty(), "{name} changed nothing");
+        for (old, new) in changed {
+            assert!(
+                old.starts_with("version = \"sha:")
+                    && new == format!("version = \"sha:{}\"", f.head),
+                "{name}: {old} -> {new}"
+            );
+        }
+        assert_eq!(before.lines().count(), after.lines().count());
+    }
+    assert!(
+        fs::read_to_string(f.city.join("city.toml"))
+            .unwrap()
+            .contains("[other]\nversion = \"keep\"")
+    );
+    assert!(!f.progress_file().exists());
+    // The first call in the copy saw the running city's rigs bound to empty
+    // directories inside the copy, and an environment naming no city.
+    let log = f.log();
+    let first = log
+        .iter()
+        .find(|call| call["argv"][1] == copy.to_str().unwrap() && call["tool"] == "gc")
+        .expect("a call in the copy");
+    let site: toml::Table = first["read"].as_str().unwrap().parse().unwrap();
+    for rig in site["rig"].as_array().unwrap() {
+        let path = rig["path"].as_str().unwrap();
+        assert!(
+            path.starts_with(&format!("{}/.gc/weforge-pin-rigs/", copy.display())),
+            "{path}"
+        );
+    }
+    for call in log
+        .iter()
+        .filter(|call| call["tool"] == "gc" && call["argv"][1] == copy.to_str().unwrap())
+    {
+        let env = call["gc_env"].as_object().unwrap();
+        let names: Vec<&String> = env.keys().collect();
+        assert_eq!(names, ["GC_HOME"], "{call}");
+    }
+    // The route did not change: no audit.
+    assert!(!f.names().iter().any(|name| name.contains("create")));
+    // The copy's processes were stopped and the other scope's was not.
+    for (name, mut child) in children {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let gone = child.try_wait().unwrap().is_some();
+        if name == "other" {
+            assert!(!gone, "the other scope's server was stopped");
+            child.kill().unwrap();
+        } else {
+            assert!(gone, "the copy's {name} was not stopped");
+        }
+        let _ = child.wait();
+    }
+}
+
+#[test]
+fn a_documents_only_move_opens_none() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with("moved:"), "{}", stdout(&output));
+    assert!(!stdout(&output).contains("opened:"));
+    assert!(!f.names().iter().any(|name| name.contains("create")));
+}
+
+#[test]
+fn a_route_change_opens_one_audit_before_the_commit() {
+    let mut f = Fixture::with(DOCS, ROUTE, ROUTE);
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    let (city, copy) = (f.city.clone(), f.copy());
+    let answer = json!({"branch": "main", "head": f.city_head}).to_string();
+    f.forge_at(&city, &["default-branch"], &answer, 0);
+    f.checks(&copy, None);
+    let (title, description) = (
+        route_audit_title(&f.head),
+        route_audit_description(&["formulas/f.toml".to_string()], &f.pin, &f.head, GASCITY),
+    );
+    f.creates(
+        &title,
+        &description,
+        "route-audit",
+        "weforge-pin,route-audit",
+    );
+    f.proposes(&commit, "p1");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(&format!("opened: route-audit for {}", short(&f.head))),
+        "{}",
+        stdout(&output)
+    );
+    let names = f.names();
+    let position = |wanted: &str| names.iter().position(|name| name == wanted).unwrap();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| *name == "gc city bd create")
+            .count(),
+        1
+    );
+    assert!(
+        position("gc city bd create") < position("forge copy propose"),
+        "{names:?}"
+    );
+    assert!(
+        position("gc copy doctor") < position("gc city bd create"),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn a_failed_check_records_mails_once_and_holds_that_head() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    let (city, copy) = (f.city.clone(), f.copy());
+    let answer = json!({"branch": "main", "head": f.city_head}).to_string();
+    f.forge_at(&city, &["default-branch"], &answer, 0);
+    let output_lines: String = (1..=45).map(|n| format!("line {n}\n")).collect();
+    f.checks(&copy, Some(("doctor", &output_lines)));
+    let (title, description) = (
+        check_failed_title(&f.head),
+        check_failed_description("doctor", &f.head, &output_lines),
+    );
+    assert!(description.contains("line 45") && !description.contains("line 5\n"));
+    f.creates(&title, &description, "check-failed", "weforge-pin");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("failed: doctor at {}", short(&f.head))
+    );
+    let names = f.names();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| *name == "gc city mail send")
+            .count(),
+        1
+    );
+    assert!(
+        !names.iter().any(|name| name.contains("propose")),
+        "{names:?}"
+    );
+    assert!(!f.copy().exists());
+    assert_eq!(f.worktrees(), 1);
+    assert_eq!(
+        fs::read_to_string(f.city.join("pack.toml")).unwrap(),
+        f.pack_toml(&f.pin)
+    );
+
+    // The next run finds the open task for the same head and does nothing.
+    let before = f.names().len();
+    f.answers.clear();
+    let head = f.head.clone();
+    f.forge_head(&head);
+    let held = f.task("t9", "check-failed", &head);
+    f.tasks(json!([held]));
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!("held: the check failed at {}", short(&f.head))
+    );
+    assert_eq!(f.names()[before..], READS);
+}
+
+#[test]
+fn an_import_checkout_that_cannot_move_blocks_the_run() {
+    for case in [
+        "another branch",
+        "a tracked change",
+        "a commit past the head",
+    ] {
+        let mut f = Fixture::with(BASE, DOCS, DOCS);
+        f.tasks(json!([]));
+        let reason = match case {
+            "another branch" => {
+                git(
+                    &f.checkout,
+                    &["checkout", "-q", "-b", "other", &f.commits[BASE].clone()],
+                );
+                "it is on other, not main".to_string()
+            }
+            "a tracked change" => {
+                git(
+                    &f.checkout,
+                    &["reset", "-q", "--hard", &f.commits[BASE].clone()],
+                );
+                fs::write(f.checkout.join("docs/a.md"), "edited").unwrap();
+                "it has changes to tracked files".to_string()
+            }
+            _ => {
+                fs::write(f.checkout.join("docs/a.md"), "local").unwrap();
+                git(&f.checkout, &["commit", "-q", "-am", "Local"]);
+                format!("it has commits past {}", short(&f.head))
+            }
+        };
+
+        let output = f.run(&[]);
+
+        assert_eq!(output.status.code(), Some(1), "{case}: {}", stderr(&output));
+        assert_eq!(
+            stdout(&output).trim(),
+            format!("blocked: {}: {reason}", f.checkout.display()),
+            "{case}"
+        );
+        assert_eq!(f.names(), READS, "{case}: it changed nothing");
+        assert!(!f.city.join(".gc").exists(), "{case}");
+    }
+}
+
+/// A commit in the city on a side branch that holds the move: the city's three
+/// files with the pin at the head, as a merged proposal would give.
+fn merged_move(f: &Fixture) -> String {
+    git(&f.city, &["checkout", "-q", "-b", "move"]);
+    f.write_city(&f.head);
+    git(&f.city, &["add", "pack.toml", "city.toml", "packs.lock"]);
+    git(&f.city, &["commit", "-q", "-m", "Move the pin"]);
+    let commit = git(&f.city, &["rev-parse", "HEAD"]);
+    git(&f.city, &["checkout", "-q", "main"]);
+    commit
+}
+
+fn write_progress(f: &Fixture, step: &str, merged: &str, city_commit: &str) {
+    let file = f.progress_file();
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(
+        file,
+        json!({
+            "head": f.head,
+            "branch": "main",
+            "city_commit": city_commit,
+            "proposal": "p1",
+            "merged_commit": merged,
+            "step": step,
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    let commit = merged_move(&f);
+    write_progress(&f, "proposed", "", &commit);
+    let city = f.city.clone();
+    f.forge_at(
+        &city,
+        &["merge", "p1"],
+        &json!({"merged_commit": commit}).to_string(),
+        0,
+    );
+    f.gc(&["import", "install"], "", 0);
+    f.tasks(json!([]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        f.names(),
+        [
+            "forge city merge",
+            "gc city import install",
+            "forge checkout default-branch",
+            "gc city bd list",
+        ]
+    );
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+    assert!(!f.progress_file().exists());
+    assert!(
+        stdout(&output).contains(&format!("level: pin {} is the head", short(&f.head))),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn an_unfinished_install_keeps_the_pin_from_reading_level() {
+    // The merge is done and the checkout is level, but the install in the
+    // running city is not: the run installs before it reads any commit.
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    let commit = merged_move(&f);
+    git(&f.city, &["merge", "-q", "--ff-only", &commit]);
+    write_progress(&f, "level", &commit, &commit);
+    f.gc(&["import", "install"], "", 0);
+    f.tasks(json!([]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        f.names(),
+        [
+            "gc city import install",
+            "forge checkout default-branch",
+            "gc city bd list",
+        ]
+    );
+    assert!(!f.progress_file().exists());
+}
+
+#[test]
+fn the_check_names_each_of_the_three_that_is_behind() {
+    // The pin is behind; the programs are level.
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.tasks(json!([]));
+    let output = f.run(&["--check"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).trim(),
+        format!(
+            "behind: the pin {} is not the head {}",
+            short(&f.commits[BASE]),
+            short(&f.head)
+        )
+    );
+    assert_eq!(f.names(), READS, "--check changes nothing");
+
+    // The installed programs are behind, and no task records it, then one does.
+    for recorded in [false, true] {
+        let mut f = Fixture::with(SRC, SRC, BASE);
+        let tasks = if recorded {
+            vec![f.task("t1", "waiting", &f.head.clone())]
+        } else {
+            Vec::new()
+        };
+        f.tasks(json!(tasks));
+        let output = f.run(&["--check"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(
+            text.contains(&format!(
+                "behind: the installed programs {} differ from the head {} in src/lib.rs",
+                short(&f.commits[BASE]),
+                short(&f.head)
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(if recorded {
+                "recorded: a waiting task"
+            } else {
+                "unrecorded:"
+            }),
+            "{text}"
+        );
+    }
+
+    // A move is unfinished.
+    let mut f = Fixture::new();
+    write_progress(&f, "proposed", "", &f.head.clone());
+    f.tasks(json!([]));
+    let output = f.run(&["--check"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("behind: a move to"),
+        "{}",
+        stdout(&output)
+    );
+
+    // Level.
+    let mut f = Fixture::new();
+    f.tasks(json!([]));
+    let output = f.run(&["--check"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with("level:"));
+
+    // The commits cannot be read.
+    let mut f = Fixture::new();
+    f.tasks(json!([]));
+    fs::remove_file(f.city.join("packs.lock")).unwrap();
+    let output = f.run(&["--check"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}
+
+#[test]
+fn the_check_warns_for_each_of_the_three_and_an_override() {
+    let doctor = |f: &Fixture| f.command("doctor/pin-level/run.sh", &[]);
+
+    let mut f = Fixture::new();
+    f.tasks(json!([]));
+    let output = doctor(&f);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output).lines().next(),
+        Some("The pin is level with the pack")
+    );
+
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.tasks(json!([]));
+    let output = doctor(&f);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("behind: the pin"),
+        "{}",
+        stdout(&output)
+    );
+
+    let mut f = Fixture::with(SRC, SRC, BASE);
+    f.tasks(json!([]));
+    let output = doctor(&f);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("behind: the installed programs"), "{text}");
+    assert!(text.contains("unrecorded:"), "{text}");
+
+    // An override that sets PATH warns while everything else is level; one
+    // that sets another variable does not.
+    let mut f = Fixture::new();
+    f.tasks(json!([]));
+    let mut city_toml = fs::read_to_string(f.city.join("city.toml")).unwrap();
+    city_toml.push_str(
+        "\n[[orders.overrides]]\nname = \"bridge\"\n[orders.overrides.env]\nWEFORGE_X = \"1\"\n\n\
+         [[orders.overrides]]\nname = \"wake-sweep\"\n[orders.overrides.env]\nPATH = \"/fast/bin\"\n",
+    );
+    fs::write(f.city.join("city.toml"), city_toml).unwrap();
+    let output = doctor(&f);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("override: wake-sweep sets PATH"), "{text}");
+    assert!(!text.contains("override: bridge"), "{text}");
+
+    // The commits cannot be read: an error.
+    let mut f = Fixture::new();
+    f.tasks(json!([]));
+    fs::remove_file(f.city.join("pack.toml")).unwrap();
+    let output = doctor(&f);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}
+
+#[test]
+fn the_tasks_carry_the_titles_the_brief_gives() {
+    // The titles are read by the Mayor and by later runs: the brief's text,
+    // not the program's own builders, is what they are held to.
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    assert_eq!(
+        waiting_title(head),
+        "weforge: the pin waits for weforge-method's programs at 0123456789ab"
+    );
+    assert_eq!(
+        check_failed_title(head),
+        "weforge: the pin's check failed at weforge-method 0123456789ab"
+    );
+    assert_eq!(
+        route_audit_title(head),
+        "weforge: route audit for the pin's move to weforge-method 0123456789ab"
+    );
+}
+
+#[test]
+fn the_check_names_an_override_written_with_a_dotted_key() {
+    // Valid TOML that a line matcher misses: the program is the one reader.
+    let mut f = Fixture::new();
+    f.tasks(json!([]));
+    let mut city_toml = fs::read_to_string(f.city.join("city.toml")).unwrap();
+    city_toml.push_str(
+        "\n[[orders.overrides]]\nname = 'dotted'\nenv.PATH = \"/fast/bin\"\n\n\
+         [[orders.overrides]]\nname = \"inline\"\nenv = { \"PATH\" = \"/fast/bin\" }\n",
+    );
+    fs::write(f.city.join("city.toml"), city_toml).unwrap();
+
+    let output = f.command("doctor/pin-level/run.sh", &[]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("override: dotted sets PATH"), "{text}");
+    assert!(text.contains("override: inline sets PATH"), "{text}");
+    // The program names them and leaves its status to the three commits.
+    let output = f.run(&["--check"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("override: dotted sets PATH"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn a_progress_record_the_program_cannot_read_is_refused_and_kept() {
+    for (step, proposal) in [("", "p1"), ("from-a-later-version", "p1"), ("proposed", "")] {
+        let mut f = Fixture::with(BASE, DOCS, DOCS);
+        f.tasks(json!([]));
+        let file = f.progress_file();
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let record = json!({
+            "head": f.head, "branch": "main", "city_commit": "", "proposal": proposal,
+            "merged_commit": "", "step": step,
+        })
+        .to_string();
+        fs::write(&file, &record).unwrap();
+
+        let output = f.run(&[]);
+
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{step:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(fs::read_to_string(&file).unwrap(), record, "{step:?}");
+        assert!(f.names().is_empty(), "{step:?}: {:?}", f.names());
+        assert!(stdout(&output).is_empty(), "{step:?}");
+    }
+}
+
+#[test]
+fn an_import_without_a_version_line_stops_the_move_before_the_checks() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.site();
+    f.tasks(json!([]));
+    git(
+        &f.checkout,
+        &["reset", "-q", "--hard", &f.commits[BASE].clone()],
+    );
+    // The city's own pack.toml loses a version line, on its default branch.
+    let pack = fs::read_to_string(f.city.join("pack.toml")).unwrap();
+    let broken: Vec<&str> = pack
+        .lines()
+        .filter(|line| !(line.starts_with("version") && line.contains(&f.pin)))
+        .collect();
+    assert_ne!(broken.len(), pack.lines().count());
+    fs::write(f.city.join("pack.toml"), broken.join("\n") + "\n").unwrap();
+    git(&f.city, &["commit", "-q", "-am", "Lose a version"]);
+    f.city_head = git(&f.city, &["rev-parse", "HEAD"]);
+    let (city, answer) = (
+        f.city.clone(),
+        json!({"branch": "main", "head": f.city_head}).to_string(),
+    );
+    f.forge_at(&city, &["default-branch"], &answer, 0);
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("has no version line to move"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        f.names(),
+        [
+            "forge checkout default-branch",
+            "gc city bd list",
+            "forge city default-branch",
+        ]
+    );
+    assert!(!f.copy().exists());
+    assert_eq!(f.worktrees(), 1);
+}

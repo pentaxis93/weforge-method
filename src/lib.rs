@@ -10,6 +10,7 @@ pub mod hand;
 pub mod litter;
 pub mod merged;
 pub mod move_parts;
+pub mod pin;
 pub mod process;
 pub mod standing;
 pub mod stop;

@@ -84,13 +84,14 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) decides: `weforge-forge`, `weforge-bridge`,
 `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-`weforge-derive`, `weforge-evidence-check` and `weforge-capacity`, thirteen
-programs built from the crate at the repository root. The flake's package
-`weforge-method` installs all thirteen: its `postInstall` removes only the test
-double, so a program the crate declares needs no change to the flake. `nix flake check` builds the crate and runs its tests, including those
-that need `bd` and Dolt. The pack's orders, commands and gate call the programs
-by name, found on `PATH`; `WEFORGE_FORGE_CMD` still
-overrides the forge. Every forge operation goes through `weforge-forge`.
+`weforge-derive`, `weforge-evidence-check`, `weforge-capacity` and
+`weforge-pin`, fourteen programs built from the crate at the repository root.
+The flake's package `weforge-method` installs all fourteen: its `postInstall`
+removes only the test double, so a program the crate declares needs no change to
+the flake. `nix flake check` builds the crate and runs its tests, including
+those that need `bd` and Dolt. The pack's orders, commands and gate call the
+programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the
+forge. Every forge operation goes through `weforge-forge`.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its
@@ -295,7 +296,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all thirteen programs
+input and installs the package `weforge-method`, which puts all fourteen programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

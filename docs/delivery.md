@@ -1,7 +1,7 @@
 # Delivering WeForge Method
 
 WeForge Method is delivered in two places: Babbie's system, which holds the
-pack's thirteen Rust programs, and the weforge city, which holds the pack. A merge
+pack's fourteen Rust programs, and the weforge city, which holds the pack. A merge
 to `main` is delivered when pentaxis93-nix-config's `weforge-method` input names
 it, Babbie has been rebuilt from it, and the city's pin in `packs.lock` has
 moved to a commit compatible with the installed build.
@@ -9,14 +9,23 @@ moved to a commit compatible with the installed build.
 The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-close`,
 `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
-`weforge-evidence-check` and `weforge-capacity`, built from this repository's
-flake package `weforge-method`. The pack's orders, commands and gate call them
-by name on `PATH`, so a pack commit and an installed build must agree on the
-programs' contracts. Babbie also writes the environment's
-`~/.config/weforge/workspace.toml`
-([ADR 0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md));
-delivery does not place it, and this repository does not read it
-([ADR 0019](adr/0019-the-weforge-pack-is-the-method-in-the-city.md)).
+`weforge-evidence-check`, `weforge-capacity` and `weforge-pin`, built from this
+repository's flake package `weforge-method`. The pack's orders, commands and
+gate call them by name on `PATH`, so a pack commit and an installed build must
+agree on the programs' contracts. Babbie also writes the environment's
+`~/.config/weforge/workspace.toml` ([ADR
+0012](adr/0012-an-environment-configures-where-scratch-and-worktrees-go.md));
+delivery does not place it, and this repository does not read it ([ADR
+0019](adr/0019-the-weforge-pack-is-the-method-in-the-city.md)).
+
+`weforge-pin`, which the `pin` order runs, moves the city's pin to the head of
+the default branch once the installed programs are the head's. It reads the
+installed build from `/run/current-system/sw/bin/weforge-forge --version`,
+Babbie's system profile, and never from a `PATH` that an order's override sets.
+The programs are the head's when nothing differs between the installed commit
+and the head under `src/`, `Cargo.toml`, `Cargo.lock`, `flake.nix`,
+`flake.lock`, `nix/` and `rust-toolchain.toml`, the constant `PROGRAM_PATHS` in
+`src/pin.rs`. A build that prints no commit differs.
 
 ## Procedure
 
@@ -126,7 +135,7 @@ the order in which the operator files them.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-pin
 
 Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
 names the merged commit.

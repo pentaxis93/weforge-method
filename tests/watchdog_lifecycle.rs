@@ -18,8 +18,8 @@ use weforge_method::channel::carrier::Healthchecks;
 use weforge_method::channel::message::{Choice, CommandArgs, Proposal, Rendering, render_reminder};
 use weforge_method::channel::store::{Bead, Store};
 use weforge_method::channel::{
-    ACKNOWLEDGED_AT, CLOSED_BY, Context, DEADLINE, Delivery, PASSED_MAILED_AT, PINGED_AT,
-    REMIND_AT, REMINDED_AT, REPORTED_THROUGH, send_with,
+    ACKNOWLEDGED_AT, CLOSED_BY, Context, DEADLINE, DELIVERED_BY, Delivery, LIAISON_MAILED_AT,
+    PASSED_MAILED_AT, PINGED_AT, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, send_with,
 };
 use weforge_method::clock::Utc;
 
@@ -144,6 +144,8 @@ struct Life {
     /// `WEFORGE_NOW` of the next run.
     clock: Utc,
     answers: Map<String, Value>,
+    /// Variables the next runs set in the watchdog's environment.
+    settings: Vec<(String, String)>,
 }
 
 impl Life {
@@ -169,6 +171,7 @@ impl Life {
             state,
             clock: now(),
             answers: Map::new(),
+            settings: Vec::new(),
         }
     }
 
@@ -237,10 +240,24 @@ impl Life {
 
     /// Conditions 1, 2 and 4 hold.
     fn healthy(&mut self) {
-        let sessions = json!({"sessions": [
-            {"template": "mayor", "alias": "mayor", "state": "active", "closed": false},
-        ]});
-        self.gc(&["session", "list", "--json"], &sessions.to_string(), 0);
+        self.healthy_with(&[]);
+    }
+
+    /// Conditions 1, 2 and 4 hold, and the session list holds `others` beside
+    /// the Mayor's session.
+    fn healthy_with(&mut self, others: &[Value]) {
+        let mut rows = vec![
+            json!({"template": "mayor", "alias": "mayor", "state": "active", "closed": false}),
+        ];
+        rows.extend(others.iter().cloned());
+        let sessions = json!({ "sessions": rows });
+        self.healthy_sessions(&sessions.to_string(), 0);
+    }
+
+    /// The rest of the healthy fixture, with `gc session list --json`
+    /// answering `stdout` and exiting `code`.
+    fn healthy_sessions(&mut self, stdout: &str, code: i64) {
+        self.gc(&["session", "list", "--json"], stdout, code);
         self.gc(
             &["mail", "inbox", "mayor", "--json"],
             &json!({"messages": []}).to_string(),
@@ -340,6 +357,9 @@ impl Life {
             carrier_file.display().to_string(),
         );
         env.insert("WEFORGE_NOW".into(), self.clock.to_string());
+        for (name, value) in &self.settings {
+            env.insert(name.into(), value.into());
+        }
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         let output = Command::new(env!("CARGO_BIN_EXE_weforge-watchdog"))
@@ -1190,4 +1210,277 @@ fn a_bead_without_a_readable_proposal_fails_the_condition_naming_its_slug() {
     assert!(line.contains("failed: "), "{line}");
     assert!(line.contains("odd-change"), "{line}");
     assert!(!line.contains(&id), "{line}");
+}
+
+// The bound: the watchdog stands behind a running liaison.
+
+const BOUND_VARIABLE: &str = "WEFORGE_WATCHDOG_LIAISON_BOUND";
+const MINUTE: u64 = 60;
+
+/// The row of a running liaison in `gc session list --json`.
+fn liaison_row() -> Value {
+    json!({"template": "liaison", "alias": "liaison", "state": "active", "closed": false})
+}
+
+impl Life {
+    /// The bead of a proposal the Mayor sent when the carrier was down and a
+    /// liaison ran: mailed to the liaison, delivered to no one.
+    fn mailed_to_the_liaison(&self, first_line: &str) -> Bead {
+        self.send(&proposal(SLUG, first_line), 500);
+        let bead = self.bead_for(SLUG);
+        self.store()
+            .set_metadata(&bead.id, &[(LIAISON_MAILED_AT, &now().to_string())])
+            .unwrap();
+        self.bead_for(SLUG)
+    }
+
+    /// A run with a liaison running and these report mails expected.
+    fn run_with_a_liaison(&mut self, mails: &[&Mail]) -> Outcome {
+        self.healthy_with(&[liaison_row()]);
+        for mail in mails {
+            self.expect_mail(mail);
+        }
+        self.run()
+    }
+
+    /// The carrier's pings after the first `from`, as `(path, body)`, when
+    /// the watchdog delivered the proposal: the success ping, then `/fail`
+    /// with the proposal's rendering.
+    fn assert_delivered_since(&self, from: usize, bead: &Bead) {
+        let delivered = vec![
+            (success(), String::new()),
+            (fail(), bead.description.clone()),
+        ];
+        assert_eq!(self.carrier_since(from), delivered, "the carrier's pings");
+    }
+
+    /// Nothing reached the carrier after the first `from`.
+    fn assert_undelivered(&self, from: usize) {
+        assert_eq!(self.carrier_since(from), vec![], "the carrier's pings");
+        let bead = self.bead_for(SLUG);
+        assert!(bead.meta_time(PINGED_AT).is_none(), "{:?}", bead.metadata);
+    }
+
+    fn assert_delivered_by(&self, who: &str, at: Utc) {
+        let bead = self.bead_for(SLUG);
+        assert_eq!(bead.meta_time(PINGED_AT), Some(at), "{:?}", bead.metadata);
+        assert_eq!(bead.meta_text(DELIVERED_BY).as_deref(), Some(who));
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_a_liaison_running_a_young_proposal_is_held() {
+    let mut life = Life::new();
+    life.mailed_to_the_liaison("Merge part 1b now.");
+    let before = life.carrier.requests().len();
+    life.after(10 * MINUTE);
+
+    let outcome = life.run_with_a_liaison(&[]);
+    assert_held(&outcome);
+    life.assert_undelivered(before);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_a_liaison_running_a_proposal_past_the_bound_is_delivered_once() {
+    let mut life = Life::new();
+    let bead = life.mailed_to_the_liaison("Merge part 1b now.");
+    let before = life.carrier.requests().len();
+    life.after(16 * MINUTE);
+
+    let outcome = life.run_with_a_liaison(&[]);
+    assert_held(&outcome);
+    life.assert_delivered_since(before, &bead);
+    life.assert_delivered_by("watchdog", life.clock);
+
+    // Once: the next run, a liaison still running, sends nothing.
+    let after = life.carrier.requests().len();
+    life.after(21 * MINUTE);
+    let again = life.run_with_a_liaison(&[]);
+    assert_held(&again);
+    assert_eq!(life.carrier_since(after), vec![]);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_no_liaison_an_undelivered_proposal_is_delivered_at_once() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 500);
+    let bead = life.bead_for(SLUG);
+    let before = life.carrier.requests().len();
+
+    let outcome = life.run_expecting(&[]);
+    assert_held(&outcome);
+    life.assert_delivered_since(before, &bead);
+    life.assert_delivered_by("watchdog", life.clock);
+}
+
+/// The comment `author` leaves on the proposal, and the report the watchdog
+/// mails the Mayor of it.
+fn answered_by(life: &Life, author: &str, text: &str) -> Mail {
+    let bead = life.bead_for(SLUG);
+    life.city.comment(&bead.id, author, text);
+    Mail {
+        bead: bead.id.clone(),
+        slug: SLUG.into(),
+        first_line: "Merge part 1b now.".into(),
+        events: vec![comment_event(life, &bead.id, text)],
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_the_liaison_answered_is_not_delivered() {
+    let mut life = Life::new();
+    life.mailed_to_the_liaison("Merge part 1b now.");
+    let before = life.carrier.requests().len();
+    let mail = answered_by(&life, "liaison", "Go ahead: the operator's standing word.");
+    life.after(16 * MINUTE);
+
+    let outcome = life.run_with_a_liaison(&[&mail]);
+    assert_held(&outcome);
+    life.assert_undelivered(before);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn with_no_liaison_a_proposal_the_liaison_answered_is_not_delivered() {
+    let mut life = Life::new();
+    life.send(&proposal(SLUG, "Merge part 1b now."), 500);
+    let before = life.carrier.requests().len();
+    let mail = answered_by(&life, "liaison", "Go ahead: the operator's standing word.");
+
+    let outcome = life.run_expecting(&[&mail]);
+    assert_held(&outcome);
+    life.assert_undelivered(before);
+}
+
+/// A run past the bound, a liaison running, over a proposal whose bead
+/// holds `record` beside `pinged_at`: it sends nothing and keeps the record.
+fn assert_recorded_delivery_stands(record: &[(&str, &str)]) {
+    let mut life = Life::new();
+    let bead = life.mailed_to_the_liaison("Merge part 1b now.");
+    let at = now().to_string();
+    let mut pairs = vec![(PINGED_AT, at.as_str())];
+    pairs.extend_from_slice(record);
+    life.store().set_metadata(&bead.id, &pairs).unwrap();
+    let before = life.carrier.requests().len();
+    life.after(16 * MINUTE);
+
+    let outcome = life.run_with_a_liaison(&[]);
+    assert_held(&outcome);
+    assert_eq!(life.carrier_since(before), vec![]);
+    let kept = life.bead_for(SLUG);
+    assert_eq!(kept.meta_time(PINGED_AT), Some(now()));
+    for (key, value) in record {
+        assert_eq!(kept.meta_text(key).as_deref(), Some(*value), "{key}");
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_recorded_in_conversation_is_not_delivered() {
+    assert_recorded_delivery_stands(&[(DELIVERED_BY, "conversation")]);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn a_proposal_the_button_delivered_is_not_delivered_again() {
+    assert_recorded_delivery_stands(&[(DELIVERED_BY, "liaison")]);
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_unreadable_session_list_applies_no_bound() {
+    for (stdout, code) in [("", 1), ("not json", 0), ("{\"sessions\": 3}", 0)] {
+        let mut life = Life::new();
+        life.send(&proposal(SLUG, "Merge part 1b now."), 500);
+        let bead = life.bead_for(SLUG);
+        let before = life.carrier.requests().len();
+
+        life.healthy_sessions(stdout, code);
+        let outcome = life.run();
+
+        // The Mayor's condition fails for the list it could not read; the
+        // proposal is delivered at once, as with no liaison.
+        assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+        assert!(
+            outcome.stdout.contains("1. The Mayor: failed"),
+            "{}",
+            outcome.stdout
+        );
+        assert!(
+            outcome.escalations().ends_with(": held"),
+            "{}",
+            outcome.escalations()
+        );
+        life.assert_delivered_since(before, &bead);
+        life.assert_delivered_by("watchdog", life.clock);
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_bound_is_read_from_its_variable_and_defaults_to_fifteen_minutes() {
+    // (the variable, a proposal's age that holds, the age that delivers)
+    let cases: [(Option<&str>, u64, u64); 4] = [
+        (None, 14 * MINUTE, 15 * MINUTE),
+        (Some("20m"), 16 * MINUTE, 20 * MINUTE),
+        (Some("90s"), 89, 90),
+        (Some("2h"), 119 * MINUTE, 120 * MINUTE),
+    ];
+    for (variable, young, due) in cases {
+        let mut life = Life::new();
+        if let Some(value) = variable {
+            life.settings.push((BOUND_VARIABLE.into(), value.into()));
+        }
+        let bead = life.mailed_to_the_liaison("Merge part 1b now.");
+        let before = life.carrier.requests().len();
+
+        life.after(young);
+        assert_held(&life.run_with_a_liaison(&[]));
+        life.assert_undelivered(before);
+
+        life.after(due);
+        assert_held(&life.run_with_a_liaison(&[]));
+        life.assert_delivered_since(before, &bead);
+        life.assert_delivered_by("watchdog", life.clock);
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn an_unreadable_bound_fails_the_condition_naming_it() {
+    for value in ["soon", "15", "-5m", "1d", "m", "15m\u{a0}", "5é", ""] {
+        let mut life = Life::new();
+        life.settings.push((BOUND_VARIABLE.into(), value.into()));
+        let bead = life.mailed_to_the_liaison("Merge part 1b now.");
+        let before = life.carrier.requests().len();
+
+        // The bound then is fifteen minutes: a young proposal is held.
+        life.after(10 * MINUTE);
+        let outcome = life.run_with_a_liaison(&[]);
+        assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+        if value.is_empty() {
+            // An empty variable is unset.
+            assert_held(&outcome);
+        } else {
+            let line = outcome.escalations();
+            assert!(line.contains("failed: "), "{value:?}: {line}");
+            assert!(line.contains(BOUND_VARIABLE), "{value:?}: {line}");
+        }
+        life.assert_undelivered(before);
+
+        // And an old one is delivered, the condition failing all the same.
+        life.after(16 * MINUTE);
+        let outcome = life.run_with_a_liaison(&[]);
+        assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+        if !value.is_empty() {
+            let line = outcome.escalations();
+            assert!(line.contains(BOUND_VARIABLE), "{value:?}: {line}");
+        }
+        life.assert_delivered_since(before, &bead);
+        life.assert_delivered_by("watchdog", life.clock);
+    }
 }

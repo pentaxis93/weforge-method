@@ -4,8 +4,13 @@
 # [orders.overrides.env]
 # WEFORGE_WATCHDOG_CITY_PING = "/run/secrets/pings/city-healthy"
 # WEFORGE_CHANNEL_ESCALATION_PING = "/run/secrets/pings/mayor-escalation"
+# WEFORGE_WATCHDOG_LIAISON_BOUND = "15m"
 # The first names the file that holds the dead-man's check; the second, the
-# escalation check the watchdog delivers a queued proposal to.
+# escalation check the watchdog delivers a queued proposal to. The third is
+# how long a running liaison has to take a proposal before the watchdog
+# delivers it: <n>s, <n>m or <n>h, 15m when unset. It applies only while a
+# liaison runs; with none, the watchdog delivers at once. A bound under the
+# wake's ten minutes alerts the operator before the liaison could act.
 [order]
 scope = "city"
 no_work_gate = true

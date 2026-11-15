@@ -23,8 +23,8 @@ use crate::channel::carrier::{self, Carrier, Healthchecks, read_ping_file};
 use crate::channel::message::{Proposal, Rendering, render_reminder};
 use crate::channel::store::{Bead, Comment, Store, StoreError};
 use crate::channel::{
-    self, ACKNOWLEDGED_AT, CLOSED_BY, DEADLINE, PASSED_MAILED_AT, PINGED_AT, PROPOSAL, REMIND_AT,
-    REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
+    self, ACKNOWLEDGED_AT, CLOSED_BY, DEADLINE, DELIVERED_BY, PASSED_MAILED_AT, PINGED_AT,
+    PROPOSAL, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
 };
 use crate::clock::{self, Utc};
 use crate::process::{CommandError, Output, run_bounded};
@@ -50,6 +50,12 @@ const STORE_BOUND: Duration = Duration::from_secs(60);
 const MAIL_LIMIT_SECS: i64 = 60 * 60;
 /// The bridge's last run older than this fails its condition.
 const BRIDGE_LIMIT_SECS: i64 = 30 * 60;
+
+/// The variable that sets how long a running liaison has to take a proposal
+/// before the watchdog delivers it: a duration in `<n>s`, `<n>m` or `<n>h`.
+pub const LIAISON_BOUND_VARIABLE: &str = "WEFORGE_WATCHDOG_LIAISON_BOUND";
+/// The bound when the variable is unset, and when it cannot be read.
+const DEFAULT_LIAISON_BOUND_SECS: i64 = 15 * 60;
 
 /// A proposal that waits is reminded of this often.
 const WAITING_REMINDER_SECS: i64 = 72 * 60 * 60;
@@ -248,9 +254,15 @@ pub fn run(env: &Env) -> i32 {
     // Conditions 1 and 3 both read the open escalations; they are read once.
     let beads = Store::new(&city, env).within(watch.deadline, CALL_FLOOR);
     let open = beads.open_escalations();
-    let (mayor, first_seen) = mayor(&watch, &mut state, &open);
+    // Conditions 1 and 3 both read the sessions; they are read once. A read
+    // that failed is no liaison.
+    let sessions = sessions(&watch);
+    let liaison = sessions
+        .as_ref()
+        .is_ok_and(|rows| crate::standing::running(rows, "liaison").is_some());
+    let (mayor, first_seen) = mayor(&watch, &mut state, &open, &sessions);
     let store_answers = store(&watch);
-    let escalations = escalations(&watch, &state, &beads, &open);
+    let escalations = escalations(&watch, &state, &beads, &open, liaison);
     // The scan of closed escalations starts from the last run that attended
     // them all, so that one it could not read is read again.
     if escalations == Verdict::Held(None) {
@@ -340,11 +352,12 @@ fn mayor(
     watch: &Watch,
     state: &mut State,
     open: &Result<Vec<Bead>, StoreError>,
+    sessions: &Result<Vec<Value>, String>,
 ) -> (Verdict, Option<String>) {
     let mut reasons = Vec::new();
     let mut note = None;
     let mut first_seen = None;
-    match session(watch) {
+    match sessions.as_deref().map(session).map_err(String::as_str) {
         Ok(None) => {
             state.fields.remove(MAYOR_DOWN_SINCE);
         }
@@ -359,7 +372,7 @@ fn mayor(
                 first_seen = Some(down);
             }
         }
-        Err(reason) => reasons.push(reason),
+        Err(reason) => reasons.push(reason.to_string()),
     }
     match unread(watch) {
         Ok(0) => {}
@@ -396,13 +409,18 @@ fn mayor(
     (verdict, first_seen)
 }
 
+/// The rows of `gc session list --json`.
+fn sessions(watch: &Watch) -> Result<Vec<Value>, String> {
+    let listing = watch.gc_json(&["session", "list", "--json"])?;
+    listing["sessions"]
+        .as_array()
+        .cloned()
+        .ok_or_else(|| "`gc session list --json` listed no sessions".into())
+}
+
 /// Whether the Mayor's session is down: `None` when it is active, else what
 /// stands in its place.
-fn session(watch: &Watch) -> Result<Option<String>, String> {
-    let listing = watch.gc_json(&["session", "list", "--json"])?;
-    let sessions = listing["sessions"]
-        .as_array()
-        .ok_or("`gc session list --json` listed no sessions")?;
+fn session(sessions: &[Value]) -> Option<String> {
     let mayors: Vec<&Value> = sessions
         .iter()
         .filter(|session| session["template"] == "mayor")
@@ -411,7 +429,7 @@ fn session(watch: &Watch) -> Result<Option<String>, String> {
         .iter()
         .any(|session| session["state"] == "active" && session["closed"] != true)
     {
-        return Ok(None);
+        return None;
     }
     // A session still open is the Mayor's present state; a closed one is all
     // there is when no other is listed.
@@ -419,13 +437,13 @@ fn session(watch: &Watch) -> Result<Option<String>, String> {
         .iter()
         .find(|session| session["closed"] != true)
         .or(mayors.first());
-    Ok(Some(match present {
+    Some(match present {
         Some(session) => format!(
             "the Mayor's session is {}",
             session["state"].as_str().unwrap_or("in a state not named")
         ),
         None => "the Mayor's session is not listed".into(),
-    }))
+    })
 }
 
 /// How many messages to the Mayor from another sender have waited more than
@@ -453,7 +471,8 @@ fn unread(watch: &Watch) -> Result<usize, String> {
 }
 
 /// Condition 3: every escalation bead is attended. The operator's answers are
-/// reported to the Mayor once, a proposal whose ping failed is delivered, the
+/// reported to the Mayor once, a proposal no one has delivered or answered is
+/// delivered (at once where no liaison runs, else past the bound), the
 /// operator is reminded and a proposal that passed is mailed to the Mayor,
 /// and the escalation check is kept up while no proposal is open. A bead that
 /// cannot be attended fails the condition by its slug and the step, and the
@@ -464,9 +483,21 @@ fn escalations(
     state: &State,
     store: &Store,
     open: &Result<Vec<Bead>, StoreError>,
+    liaison_running: bool,
 ) -> Verdict {
     let mut reasons = Vec::new();
     let mut ran_out = false;
+    let bound = match liaison_bound(watch.env) {
+        Ok(bound) => bound,
+        Err(reason) => {
+            reasons.push(reason);
+            DEFAULT_LIAISON_BOUND_SECS
+        }
+    };
+    let liaison = Liaison {
+        running: liaison_running,
+        bound,
+    };
     let carrier = match escalation_check(watch) {
         Ok(carrier) => Some(carrier),
         Err(reason) => {
@@ -513,7 +544,7 @@ fn escalations(
             ran_out = true;
             break;
         }
-        let attended = attend(watch, store, carrier.as_ref(), bead, count);
+        let attended = attend(watch, store, carrier.as_ref(), bead, count, &liaison);
         reasons.extend(attended.reasons);
         ran_out = attended.ran_out;
     }
@@ -548,6 +579,69 @@ fn out_of_time(why: &str) -> bool {
     why.contains(channel::RAN_OUT)
 }
 
+/// What the watchdog knows of the liaison when it attends a proposal.
+struct Liaison {
+    /// A liaison runs, as `crate::standing::running` reads it.
+    running: bool,
+    /// How old a proposal may be, in seconds, before the watchdog delivers it
+    /// with a liaison running.
+    bound: i64,
+}
+
+/// The bound, from `WEFORGE_WATCHDOG_LIAISON_BOUND`: `<n>s`, `<n>m` or `<n>h`,
+/// fifteen minutes when it is unset or empty. A value that is none of these
+/// fails with the reason naming the variable; the caller then keeps the
+/// default.
+fn liaison_bound(env: &Env) -> Result<i64, String> {
+    let Some(value) = env
+        .get(OsStr::new(LIAISON_BOUND_VARIABLE))
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(DEFAULT_LIAISON_BOUND_SECS);
+    };
+    let unreadable = || {
+        format!(
+            "{LIAISON_BOUND_VARIABLE} is not a duration in <n>s, <n>m or <n>h: the bound is {} minutes",
+            DEFAULT_LIAISON_BOUND_SECS / 60
+        )
+    };
+    let text = value.to_str().ok_or_else(unreadable)?;
+    // The unit is the last character; it is ASCII when it is a unit at all, so
+    // slicing off one byte is safe once it matched.
+    let scale: i64 = match text.chars().next_back() {
+        Some('s') => 1,
+        Some('m') => 60,
+        Some('h') => 3600,
+        _ => return Err(unreadable()),
+    };
+    let digits = &text[..text.len() - 1];
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(unreadable());
+    }
+    digits
+        .parse::<i64>()
+        .ok()
+        .and_then(|count| count.checked_mul(scale))
+        .ok_or_else(unreadable)
+}
+
+/// Whether the watchdog delivers an open proposal that no one has delivered:
+/// not when the operator or the liaison has commented since it was sent; else
+/// at once when no liaison runs, and when one runs once the proposal is as old
+/// as the bound. A proposal of no readable `sent_at` has no age, so a running
+/// liaison keeps it.
+fn due(bead: &Bead, comments: &[Comment], liaison: &Liaison, now: Utc) -> bool {
+    let sent = bead.meta_time(SENT_AT);
+    let after = sent.unwrap_or(Utc(0));
+    if comments
+        .iter()
+        .any(|comment| is_operator(comment) && comment.created_at > after)
+    {
+        return false;
+    }
+    !liaison.running || sent.is_some_and(|sent| now.since(sent) >= liaison.bound)
+}
+
 /// The escalation check, when the file that holds its URL can be read; its
 /// pings keep to the conditions' time.
 fn escalation_check(watch: &Watch) -> Result<Healthchecks, String> {
@@ -570,8 +664,9 @@ fn escalation_check(watch: &Watch) -> Result<Healthchecks, String> {
     })
 }
 
-/// One escalation bead: report the operator's answers, deliver the proposal
-/// if its ping failed, then keep the clock of an open one. Each step that
+/// One escalation bead: report the operator's answers, deliver a proposal no
+/// one has delivered or answered when it is `due`, then keep the clock of an
+/// open one. Each step that
 /// fails is a reason, by slug, unless it failed because the run's time ran
 /// out: then the bead is not attended further. `open` counts the open
 /// proposals.
@@ -581,6 +676,7 @@ fn attend(
     carrier: Option<&Healthchecks>,
     bead: &Bead,
     open: usize,
+    liaison: &Liaison,
 ) -> Attended {
     let slug = slug_of(bead);
     let mut reasons = Vec::new();
@@ -607,18 +703,38 @@ fn attend(
         fail(step, &why);
     }
     if let Some(carrier) = carrier
+        && let Some(comments) = &comments
         && bead.status != "closed"
         && !bead.metadata.contains_key(PINGED_AT)
+        && due(bead, comments, liaison, watch.now)
     {
-        match carrier.send(&bead.description) {
-            Ok(()) => {
-                if let Err(error) =
-                    store.set_metadata(&bead.id, &[(PINGED_AT, &watch.now.to_string())])
-                {
-                    fail("recording the delivery", &error.to_string());
-                }
+        // The reads above can take a while, in which the button or `escalate`
+        // may have delivered: read the bead again, and send only when it
+        // still holds no `pinged_at`.
+        let undelivered = match store.open_escalations() {
+            Ok(open) => open
+                .iter()
+                .any(|held| held.id == bead.id && !held.metadata.contains_key(PINGED_AT)),
+            Err(error) => {
+                fail("reading the bead again", &error.to_string());
+                false
             }
-            Err(error) => fail("delivering the proposal", &error.to_string()),
+        };
+        if undelivered {
+            match carrier.send(&bead.description) {
+                Ok(()) => {
+                    if let Err(error) = store.set_metadata(
+                        &bead.id,
+                        &[
+                            (PINGED_AT, &watch.now.to_string()),
+                            (DELIVERED_BY, "watchdog"),
+                        ],
+                    ) {
+                        fail("recording the delivery", &error.to_string());
+                    }
+                }
+                Err(error) => fail("delivering the proposal", &error.to_string()),
+            }
         }
     }
     if bead.status != "closed"

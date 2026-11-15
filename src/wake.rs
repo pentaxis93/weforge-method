@@ -25,6 +25,7 @@ use crate::ORDER_MAIL_SENDER;
 use crate::channel::carrier;
 use crate::clock::Utc;
 use crate::process;
+use crate::standing;
 use crate::workflow::{self, StoreRead, rig_of};
 
 type Env = HashMap<OsString, OsString>;
@@ -36,6 +37,9 @@ const CALL_BOUND: Duration = Duration::from_secs(20);
 // nudge alone 14 to 18 s.
 const MAIL_BOUND: Duration = Duration::from_secs(60);
 const LOCK_WAIT: Duration = Duration::from_secs(30);
+/// How long a standing session must have been idle, and a mail unread, before
+/// the sweep opens the turn the mail is owed.
+const GRACE: u64 = 120;
 
 /// Which order is running.
 pub enum Command {
@@ -78,6 +82,9 @@ struct State {
     /// Charged beads whose charge time the sweep cannot read, by bead ID.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     unreadable: HashMap<String, Episode>,
+    /// The IDs of the unread mail a nudge covered, by standing session's alias.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    owed: HashMap<String, Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -267,14 +274,7 @@ impl Wake<'_> {
                     // that public signal, including activity during a command.
                     // Asleep rows have no live overlay and may carry Go's zero
                     // time: it means no recorded activity, older than the limit.
-                    let active = text(session, "last_active")
-                        .and_then(|s| {
-                            if s == "0001-01-01T00:00:00Z" {
-                                Some(Utc(0))
-                            } else {
-                                Utc::parse(s).ok()
-                            }
-                        })
+                    let active = last_active(session)
                         .ok_or("a hand session has no valid last_active time")?;
                     if (now.since(active).max(0) as u64) > quiet {
                         Some(HandCase::Quiet)
@@ -490,10 +490,80 @@ impl Wake<'_> {
                 Err(reason) => eprintln!("wake: {reason}"),
             }
         }
+        self.owed_turns(state, path, now, sessions);
         if !mailed {
             println!("quiet: nothing stopped");
         }
         Ok(())
+    }
+
+    /// Open the turn a standing session is owed. A mail that arrives while its
+    /// recipient is in a turn is queued by Gas City and may wait long after the
+    /// turn ends, so the sweep nudges an idle standing session once for the
+    /// unread mail from others that has waited past the grace. A busy session is
+    /// left for the next run, so that nothing is queued behind its turn. A failure
+    /// is one line of output, records nothing, and stops no other session's case.
+    fn owed_turns(&self, state: &mut State, path: &Path, now: Utc, sessions: &[Value]) {
+        for name in standing::NAMES {
+            let Some(session) = standing::running(sessions, name) else {
+                continue;
+            };
+            let idle = last_active(session).is_some_and(|at| now.since(at).max(0) as u64 > GRACE);
+            if !idle {
+                continue;
+            }
+            if let Err(reason) = self.owed_turn(state, path, now, name) {
+                eprintln!("wake: the owed turn of {name}: {reason}");
+            }
+        }
+    }
+
+    fn owed_turn(
+        &self,
+        state: &mut State,
+        path: &Path,
+        now: Utc,
+        name: &str,
+    ) -> Result<(), String> {
+        let inbox = self.json(&["mail", "inbox", name, "--json"])?;
+        let messages = &inbox["messages"];
+        if inbox.get("messages").is_none() || !messages.is_array() && !messages.is_null() {
+            return Err("gc mail inbox did not return messages".into());
+        }
+        let unread = messages
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|message| message["read"] != true)
+            .collect::<Vec<_>>();
+        // A mail no longer listed unread is read or gone, and is forgotten.
+        let covered = state.owed.entry(name.to_owned()).or_default();
+        covered.retain(|id| unread.iter().any(|message| text(message, "id") == Some(id)));
+        // Mail from the session itself is never counted: the liaison's note to
+        // its next start stands unread.
+        let fresh = unread
+            .iter()
+            .filter(|message| text(message, "from").is_some_and(|from| from != name))
+            .filter(|message| {
+                text(message, "created_at")
+                    .and_then(|at| Utc::parse(at).ok())
+                    .is_some_and(|at| now.since(at).max(0) as u64 > GRACE)
+            })
+            .filter_map(|message| text(message, "id"))
+            .filter(|id| !covered.iter().any(|seen| seen == id))
+            .collect::<Vec<_>>();
+        if !fresh.is_empty() {
+            let count = fresh.len();
+            let words = format!("You have {count} unread mail. Read it with gc mail inbox.");
+            let ids = fresh.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+            self.mail_gc(&["session", "nudge", name, &words])?;
+            state.owed.entry(name.to_owned()).or_default().extend(ids);
+            println!("nudged: {name}: {count} unread mail");
+        }
+        if state.owed.get(name).is_some_and(Vec::is_empty) {
+            state.owed.remove(name);
+        }
+        save_state(path, state)
     }
 
     /// The change a charged bead belongs to, by its workflow or its one label.
@@ -876,6 +946,17 @@ fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
         .get(name)
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
+}
+
+/// A session row's `last_active`. Asleep rows have no live overlay and may carry
+/// Go's zero time, which means no recorded activity and is older than any limit.
+fn last_active(session: &Value) -> Option<Utc> {
+    let at = text(session, "last_active")?;
+    if at == "0001-01-01T00:00:00Z" {
+        Some(Utc(0))
+    } else {
+        Utc::parse(at).ok()
+    }
 }
 
 fn field<'a>(value: &'a Value, name: &str) -> Result<&'a str, String> {

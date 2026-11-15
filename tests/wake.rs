@@ -2608,3 +2608,368 @@ fn a_legacy_hand_mails_nothing_when_its_delivery_record_cannot_be_read() {
         );
     }
 }
+
+// liaison-agent: the owed turn. A sweep run answers only the calls the scenario
+// permits, as `SweepTest` does: a session list, empty scopes, and for each
+// standing session the inbox and nudge a run may make.
+const NUDGE_TEXT: &str = "You have {n} unread mail. Read it with gc mail inbox.";
+
+struct OwedTest {
+    t: WakeTest,
+    sessions: Vec<Value>,
+    now: String,
+}
+
+impl OwedTest {
+    fn new() -> Self {
+        Self {
+            t: WakeTest::new(),
+            sessions: vec![],
+            now: "2026-11-11T06:00:00Z".into(),
+        }
+    }
+
+    // A standing session's row, last active at `at`.
+    fn row(name: &str, state: &str, at: &str) -> Value {
+        json!({"alias":name, "template":name, "closed":false, "state":state,
+            "last_active":at, "created_at":"2026-11-11T05:00:00Z"})
+    }
+
+    fn idle(&mut self, name: &str) {
+        self.sessions
+            .push(Self::row(name, "active", "2026-11-11T05:50:00Z"));
+    }
+
+    // An unread mail row, as gc mail inbox --json lists it.
+    fn mail(id: &str, from: &str, at: &str) -> Value {
+        json!({"id":id, "from":from, "to":"mayor", "subject":"a private subject",
+            "body":"private body", "created_at":at, "read":false})
+    }
+
+    // One run. `inboxes` is what each session's inbox answers, `nudges` the
+    // nudges the run may send, as (session, count, whether it works).
+    fn run(
+        &mut self,
+        inboxes: &[(&str, Option<Vec<Value>>)],
+        nudges: &[(&str, usize, bool)],
+    ) -> Output {
+        self.t.answers.clear();
+        rigs(&mut self.t);
+        answer_json(
+            &mut self.t,
+            &["session", "list", "--json"],
+            json!({"sessions":self.sessions}),
+        );
+        for rig in [None, Some("weforge-method")] {
+            let mut args = vec!["bd"];
+            if let Some(rig) = rig {
+                args.extend(["--rig", rig]);
+            }
+            args.extend([
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "open,in_progress,blocked",
+            ]);
+            answer_json(&mut self.t, &args, json!([]));
+        }
+        for (name, mails) in inboxes {
+            let args = ["mail", "inbox", name, "--json"];
+            match mails {
+                Some(mails) => answer_json(
+                    &mut self.t,
+                    &args,
+                    json!({"schema_version":"1", "recipient":name, "messages":mails}),
+                ),
+                None => self
+                    .t
+                    .answer(&args, json!({"code":1, "stderr":"inbox unavailable"})),
+            }
+        }
+        for (name, count, works) in nudges {
+            let text = NUDGE_TEXT.replace("{n}", &count.to_string());
+            self.t.answer(
+                &["session", "nudge", name, &text],
+                if *works {
+                    json!({})
+                } else {
+                    json!({"code":1, "stderr":"nudge unavailable"})
+                },
+            );
+        }
+        self.t
+            .command()
+            .arg("sweep")
+            .env("WEFORGE_NOW", &self.now)
+            .output()
+            .unwrap()
+    }
+
+    fn nudged(&self) -> Vec<String> {
+        self.t
+            .nudges()
+            .iter()
+            .map(|n| n["to"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    // Whether any run asked this session's inbox.
+    fn read_inbox(&self, name: &str) -> bool {
+        self.t
+            .calls()
+            .iter()
+            .any(|call| call[..2] == ["mail", "inbox"] && call[2] == name)
+    }
+
+    fn state(&self) -> String {
+        fs::read_to_string(self.t.state.join("wake-sweep.json")).unwrap_or_default()
+    }
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn an_idle_standing_session_with_mail_past_the_grace_is_nudged_once() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:55:00Z")];
+    let output = t.run(&[("mayor", Some(mails.clone()))], &[("mayor", 1, true)]);
+    success(&output);
+    assert!(stdout(&output).contains("nudged: mayor: 1 unread mail\n"));
+    assert_eq!(t.nudged(), ["mayor"]);
+    // The next run finds the same mail unread and covered: no second nudge.
+    success(&t.run(&[("mayor", Some(mails))], &[]));
+    assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn two_unread_mails_send_one_nudge() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    let mails = vec![
+        OwedTest::mail("mail-1", "human", "2026-11-11T05:55:00Z"),
+        OwedTest::mail("mail-2", "controller", "2026-11-11T05:56:00Z"),
+    ];
+    let output = t.run(&[("mayor", Some(mails))], &[("mayor", 2, true)]);
+    success(&output);
+    assert!(stdout(&output).contains("nudged: mayor: 2 unread mail\n"));
+    assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn a_busy_session_is_not_nudged_until_it_is_idle() {
+    let mut t = OwedTest::new();
+    t.sessions
+        .push(OwedTest::row("mayor", "active", "2026-11-11T05:59:30Z"));
+    // Thirty seconds of activity: the run reads no inbox and nudges nothing.
+    success(&t.run(&[], &[]));
+    assert!(!t.read_inbox("mayor"));
+    assert!(t.nudged().is_empty());
+    // A session at the grace's edge is still busy.
+    t.sessions[0]["last_active"] = json!("2026-11-11T05:58:00Z");
+    success(&t.run(&[], &[]));
+    assert!(!t.read_inbox("mayor"));
+    // Four minutes after its last activity the turn is over and the mail is owed.
+    t.now = "2026-11-11T06:02:00Z".into();
+    let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:57:00Z")];
+    success(&t.run(&[("mayor", Some(mails))], &[("mayor", 1, true)]));
+    assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn a_mail_younger_than_the_grace_is_not_nudged() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    let mails = vec![OwedTest::mail("mail-1", "human", "2026-11-11T05:59:00Z")];
+    success(&t.run(&[("mayor", Some(mails.clone()))], &[]));
+    assert!(t.read_inbox("mayor"));
+    assert!(t.nudged().is_empty());
+    // Two minutes after the mail it is past the grace; the session is still idle.
+    t.now = "2026-11-11T06:01:01Z".into();
+    success(&t.run(&[("mayor", Some(mails))], &[("mayor", 1, true)]));
+    assert_eq!(t.nudged(), ["mayor"]);
+}
+
+#[test]
+fn the_session_s_own_mail_is_never_counted() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    t.idle("liaison");
+    let own = |id| OwedTest::mail(id, "liaison", "2026-11-11T05:55:00Z");
+    // The liaison's note to itself stands unread; its mail to the Mayor does not.
+    let output = t.run(
+        &[
+            ("mayor", Some(vec![own("note-1")])),
+            ("liaison", Some(vec![own("note-2")])),
+        ],
+        &[("mayor", 1, true)],
+    );
+    success(&output);
+    assert_eq!(t.nudged(), ["mayor"]);
+    assert!(!stdout(&output).contains("nudged: liaison"));
+}
+
+#[test]
+fn a_covered_mail_is_not_nudged_again_and_a_new_one_is() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    let first = OwedTest::mail("mail-1", "human", "2026-11-11T05:55:00Z");
+    let second = OwedTest::mail("mail-2", "human", "2026-11-11T06:00:00Z");
+    success(&t.run(
+        &[("mayor", Some(vec![first.clone()]))],
+        &[("mayor", 1, true)],
+    ));
+    success(&t.run(&[("mayor", Some(vec![first.clone()]))], &[]));
+    // The second mail arrives and ages past the grace; the first is still covered.
+    t.now = "2026-11-11T06:03:00Z".into();
+    let both = vec![first, second];
+    let output = t.run(&[("mayor", Some(both.clone()))], &[("mayor", 1, true)]);
+    success(&output);
+    assert!(stdout(&output).contains("nudged: mayor: 1 unread mail\n"));
+    assert_eq!(t.nudged(), ["mayor", "mayor"]);
+    success(&t.run(&[("mayor", Some(both))], &[]));
+    assert_eq!(t.nudged(), ["mayor", "mayor"]);
+}
+
+#[test]
+fn a_read_mail_is_forgotten() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    let mails = vec![OwedTest::mail(
+        "mail-forgotten",
+        "human",
+        "2026-11-11T05:55:00Z",
+    )];
+    success(&t.run(&[("mayor", Some(mails.clone()))], &[("mayor", 1, true)]));
+    assert!(t.state().contains("mail-forgotten"));
+    // Read: no longer listed unread, so the state drops it.
+    success(&t.run(&[("mayor", Some(vec![]))], &[]));
+    assert!(!t.state().contains("mail-forgotten"), "{}", t.state());
+    // The same ID unread again is a mail nothing has covered.
+    success(&t.run(&[("mayor", Some(mails))], &[("mayor", 1, true)]));
+    assert_eq!(t.nudged(), ["mayor", "mayor"]);
+}
+
+#[test]
+fn the_liaison_is_nudged_as_the_mayor_is() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    t.idle("liaison");
+    let mail = |id, from| OwedTest::mail(id, from, "2026-11-11T05:55:00Z");
+    let output = t.run(
+        &[
+            ("mayor", Some(vec![mail("mail-1", "liaison")])),
+            (
+                "liaison",
+                Some(vec![mail("mail-2", "mayor"), mail("mail-3", "human")]),
+            ),
+        ],
+        &[("mayor", 1, true), ("liaison", 2, true)],
+    );
+    success(&output);
+    let out = stdout(&output);
+    assert!(out.contains("nudged: mayor: 1 unread mail\n"));
+    assert!(out.contains("nudged: liaison: 2 unread mail\n"));
+    assert_eq!(t.nudged(), ["mayor", "liaison"]);
+}
+
+#[test]
+fn a_session_that_is_not_running_is_never_nudged() {
+    let mut t = OwedTest::new();
+    // A closed mayor, an asleep liaison: neither runs. Nothing is read.
+    let mut closed = OwedTest::row("mayor", "active", "2026-11-11T05:00:00Z");
+    closed["closed"] = json!(true);
+    t.sessions.push(closed);
+    t.sessions
+        .push(OwedTest::row("liaison", "asleep", "2026-11-11T05:00:00Z"));
+    success(&t.run(&[], &[]));
+    assert!(!t.read_inbox("mayor") && !t.read_inbox("liaison"));
+    assert!(t.nudged().is_empty());
+    // No row at all is the same.
+    t.sessions.clear();
+    success(&t.run(&[], &[]));
+    assert!(t.nudged().is_empty());
+}
+
+#[test]
+fn a_failed_nudge_is_tried_again_and_stops_no_other_case() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    t.idle("liaison");
+    let mail = |id| OwedTest::mail(id, "human", "2026-11-11T05:55:00Z");
+    // The Mayor's nudge fails: one line of output, nothing recorded, and the
+    // liaison's case still runs.
+    let output = t.run(
+        &[
+            ("mayor", Some(vec![mail("mail-1")])),
+            ("liaison", Some(vec![mail("mail-2")])),
+        ],
+        &[("mayor", 1, false), ("liaison", 1, true)],
+    );
+    let said = format!(
+        "{}{}",
+        stdout(&output),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(said.contains("mayor"), "{said}");
+    assert!(!said.contains("nudged: mayor"), "{said}");
+    assert!(said.contains("nudged: liaison: 1 unread mail"), "{said}");
+    assert_eq!(t.nudged(), ["liaison"]);
+    assert!(!t.state().contains("mail-1"), "{}", t.state());
+    // Next run: the Mayor's mail is tried again; the liaison's is covered.
+    let output = t.run(
+        &[
+            ("mayor", Some(vec![mail("mail-1")])),
+            ("liaison", Some(vec![mail("mail-2")])),
+        ],
+        &[("mayor", 1, true)],
+    );
+    assert!(stdout(&output).contains("nudged: mayor: 1 unread mail\n"));
+    assert_eq!(t.nudged(), ["liaison", "mayor"]);
+    // An inbox that cannot be read is the same: one line, and the other case runs.
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    t.idle("liaison");
+    let output = t.run(
+        &[("mayor", None), ("liaison", Some(vec![mail("mail-2")]))],
+        &[("liaison", 1, true)],
+    );
+    let said = format!(
+        "{}{}",
+        stdout(&output),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(said.contains("mayor"), "{said}");
+    assert_eq!(t.nudged(), ["liaison"]);
+}
+
+#[test]
+fn the_output_names_no_subject_and_no_id() {
+    let mut t = OwedTest::new();
+    t.idle("mayor");
+    let mails = vec![OwedTest::mail(
+        "mail-private-id",
+        "human",
+        "2026-11-11T05:55:00Z",
+    )];
+    let output = t.run(&[("mayor", Some(mails))], &[("mayor", 1, true)]);
+    success(&output);
+    let said = format!(
+        "{}{}",
+        stdout(&output),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for private in [
+        "a private subject",
+        "private body",
+        "mail-private-id",
+        "human",
+    ] {
+        assert!(!said.contains(private), "{said}");
+    }
+    assert!(said.contains("nudged: mayor: 1 unread mail"));
+}

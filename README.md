@@ -181,8 +181,11 @@ into one mail until the Mayor reads it. `wake-crashed` reads `session.crashed`
 and mails when a session crashes. Every five minutes, `wake-sweep` mails for a
 charged hand that has not started, is quiet or is gone, a charge whose time it
 cannot read, a blocked step no lane mailed, or a health check that is down. One
-unreadable charge is skipped and stops no other report. Before mailing a hand
-its charge, the Mayor records `weforge.charge.hand` (the alias) and
+unreadable charge is skipped and stops no other report. Every five minutes the
+sweep also nudges an idle standing session, the Mayor or the liaison, once for
+the mail from others it has left unread for two minutes, so that a mail that
+arrived during a turn opens a turn once the session is idle. Before mailing a
+hand its charge, the Mayor records `weforge.charge.hand` (the alias) and
 `weforge.charge.at` (UTC to the second, as `date -u +%Y-%m-%dT%H:%M:%SZ` writes
 it) on the bead; the record stands until it closes. A person's interactive hand
 has no charge record. The health checks are read through the channel's carrier

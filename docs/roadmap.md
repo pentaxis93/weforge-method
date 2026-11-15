@@ -74,7 +74,10 @@ through merge and delivery.
   hand that has not started, is quiet or is gone, a charge whose time it
   cannot read, a blocked step no lane mailed, and a down health check. One
   incident sends one mail; failures fold under their build until read. The
-  Mayor's fragment describes the response and the charge's record
+  sweep also nudges an idle Mayor or liaison, once, for mail from others it has
+  left unread for two minutes, so that a mail that arrived during a turn opens
+  a turn once the session is idle. The Mayor's fragment describes the response
+  and the charge's record
   ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
 - The capacity card: `gc weforge-method capacity` reads queues, pipeline,
   progress, burn, routes and limits from the city's and rigs' stores and

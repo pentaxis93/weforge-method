@@ -1,7 +1,7 @@
 # The liaison: implementation plan
 
 Date: 2026-11-15. Status: planned by the Mayor's session on 2026-11-15,
-awaiting the Mayor's approval. Slug: `liaison-agent`. Home: weforge-method,
+approved by the Mayor on 2026-11-15. Slug: `liaison-agent`. Home: weforge-method,
 the factory's repository (weforge-commons ADR 0024). Work beside the route
 to the factory release, expedited at the operator's word, planned from the
 approved spec as revised on 2026-11-15 from this plan's spike.

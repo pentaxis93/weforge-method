@@ -1181,7 +1181,30 @@ change's epic, labelled `liaison-agent` and `member:<repository>`, at P1,
 with their tasks as children, chained in plan order within each part. Part
 5 has no bead: a line on the change's epic records it.
 
-BEADS-TABLE
+| Part or task | Scope | Bead |
+| --- | --- | --- |
+| Part 1 | weforge-method | wm-okkm4 |
+| Task 1.1 | weforge-method | wm-okkm4.1 |
+| Part 2 | weforge-method | wm-pi0ap |
+| Task 2.1 | weforge-method | wm-pi0ap.1 |
+| Task 2.2 | weforge-method | wm-pi0ap.2 |
+| Task 2.3 | weforge-method | wm-pi0ap.3 |
+| Task 2.4 | weforge-method | wm-pi0ap.4 |
+| Task 2.5 | weforge-method | wm-pi0ap.5 |
+| Task 2.6 | weforge-method | wm-pi0ap.6 |
+| Task 2.7 | weforge-method | wm-pi0ap.7 |
+| Task 2.8 | weforge-method | wm-pi0ap.8 |
+| Part 3 | weforge-commons | wc-090f |
+| Task 3.1 | weforge-commons | wc-090f.1 |
+| Task 3.2 | weforge-commons | wc-090f.2 |
+| Part 4 | the city | wf-ru5x.5 |
+| Task 4.1 | the city | wf-ru5x.5.1 |
+| Part 6 | the city | wf-ru5x.6 |
+| Task 6.1 | the city | wf-ru5x.6.1 |
+| Task 6.2 | the city | wf-ru5x.6.2 |
+| Task 6.3 | the city | wf-ru5x.6.3 |
+| Task 6.4 | the city | wf-ru5x.6.4 |
+| Part 5 | the city | no bead: a line on the change's epic |
 
 ## What each part waits on
 

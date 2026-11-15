@@ -1,0 +1,1521 @@
+//! `gc weforge-method close sweep` removes and closes what merged work already
+//! left in the city and its rigs. Each scenario runs through the launcher
+//! `commands/close/run.sh`, which finds the program by name, with the test
+//! double standing in for `gc` and `weforge-forge` (answers mode: an answer
+//! the program does not ask for is harmless, a call with no answer fails the
+//! run) and real `git` on temporary repositories whose `origin` is a bare
+//! repository standing for the forge's storage.
+//!
+//! The store's answers are reduced as `tests/close_build.rs` reduces them: `bd
+//! show` is the one-element array `bd 1.3.2` prints, `bd list --json` an
+//! array, and `convoy status --json` the shape Gas City v1.5.1 writes
+//! (`tests/fixtures/close/convoy-status.json`), whose children carry no
+//! `work_dir`.
+
+mod support;
+
+use std::collections::HashMap;
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+
+const RIG: &str = "rig";
+const ROOT: &str = "root-1";
+const HELPER: &str = "helper-1";
+const CONVOY: &str = "convoy-1";
+const PART: &str = "part-1";
+const MEMBERS: [&str; 2] = ["item-a", "item-b"];
+const BRANCH: &str = "publish-clean-close";
+/// A copy of the delivery that an older publish moved aside, and the helper
+/// root of another build whose ID begins as this one's does.
+const COPY: &str = "publish-helper-1-20261101";
+const LOOKALIKE: &str = "publish-helper-10";
+
+/// Real git in `dir`, with an identity so that commits work anywhere.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(["-c", "user.name=Close Test", "-c", "user.email=close@test"])
+        .args(args)
+        .current_dir(dir)
+        .env_remove("GIT_DIR")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+/// The build the fixture's rig repository holds.
+struct Build {
+    /// The delivery worktree on `BRANCH`, by the real path of its directory.
+    delivery: PathBuf,
+    /// The item worktrees, detached, in the convoy's order.
+    items: Vec<PathBuf>,
+    /// An older assembly kept under `COPY`, worktree and branch, holding a
+    /// commit the default branch lacks; and another build's `LOOKALIKE`, which
+    /// is not this build's copy.
+    copy: PathBuf,
+    lookalike: PathBuf,
+    /// The build's working directory, `weforge-build.<slug>.<n>`.
+    artifact_root: PathBuf,
+    /// The commit the build was tested at, and the commit the forge merged it
+    /// as (a merge of `first` and it).
+    tested: String,
+    merged: String,
+}
+
+struct Fixture {
+    h: Harness,
+    /// The rig's repository on `main`, `worktrees` a link into `store`.
+    repo: PathBuf,
+    /// The rig's worktrees directory, by the real path the link names.
+    worktrees: PathBuf,
+    /// The city: a repository on `main` with a `.gc` directory.
+    city: PathBuf,
+    /// The city repository's head.
+    city_head: String,
+    /// The repository's first commit, on `main` before anything else.
+    first: String,
+    /// The head of the forge's default branch.
+    head: String,
+    build: Option<Build>,
+    /// The rig's builds, as `bd list` prints them; its open beads; the open
+    /// sessions; the rig's branches on the forge.
+    builds: Vec<Value>,
+    open: Vec<Value>,
+    sessions: Vec<Value>,
+    forge_branches: Vec<Value>,
+    answers: Map<String, Value>,
+    env: HashMap<String, String>,
+}
+
+impl Fixture {
+    /// A city of one rig and nothing else: the rig's repository and the city's
+    /// are on `main`, their checkouts level with the forge's head; no build,
+    /// no worktree, no session and no open bead.
+    fn base() -> Fixture {
+        let h = Harness::new();
+        h.link("gc");
+        h.link("weforge-forge");
+        let root = h.root.path().canonicalize().unwrap();
+        let repo = root.join("repo");
+        fs::create_dir(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        fs::write(repo.join("README.md"), "the repository\n").unwrap();
+        git(&repo, &["add", "README.md"]);
+        git(&repo, &["commit", "-q", "-m", "First"]);
+        let first = git(&repo, &["rev-parse", "HEAD"]);
+        let worktrees = root.join("store/repo");
+        fs::create_dir_all(&worktrees).unwrap();
+        symlink(&worktrees, repo.join("worktrees")).unwrap();
+
+        let city = root.join("city");
+        fs::create_dir_all(city.join(".gc")).unwrap();
+        git(&city, &["init", "-q", "-b", "main"]);
+        fs::write(city.join("city.toml"), "[city]\n").unwrap();
+        git(&city, &["add", "city.toml"]);
+        git(&city, &["commit", "-q", "-m", "City"]);
+        let city_head = git(&city, &["rev-parse", "HEAD"]);
+
+        let forge = root.join("forge.git");
+        git(&root, &["init", "-q", "--bare", "-b", "main", "forge.git"]);
+        git(&repo, &["remote", "add", "origin", forge.to_str().unwrap()]);
+        git(&repo, &["push", "-q", "origin", "main"]);
+
+        let mut f = Fixture {
+            h,
+            repo,
+            worktrees,
+            city,
+            city_head,
+            head: first.clone(),
+            first,
+            build: None,
+            builds: Vec::new(),
+            open: Vec::new(),
+            sessions: Vec::new(),
+            forge_branches: Vec::new(),
+            answers: Map::new(),
+            env: HashMap::new(),
+        };
+        f.env.insert("WEFORGE_CLOSE_LOOK_AGAIN".into(), "1".into());
+        f
+    }
+
+    /// A city of one rig whose repository holds a confirmed merged build: a
+    /// delivery worktree with one commit past `main`, two item worktrees, a
+    /// parked ref under the first and the build's working directory holding a
+    /// report; the forge's default branch has taken the delivery commit by a
+    /// merge commit.
+    fn merged_build() -> Fixture {
+        let mut f = Fixture::base();
+        let worktrees = f.worktrees.clone();
+        let delivery = worktrees.join("weforge-method.clean-close.1");
+        git(
+            &f.repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                BRANCH,
+                delivery.to_str().unwrap(),
+            ],
+        );
+        fs::write(delivery.join("work.txt"), "the build's work\n").unwrap();
+        git(&delivery, &["add", "work.txt"]);
+        git(&delivery, &["commit", "-q", "-m", "Second"]);
+        let tested = git(&delivery, &["rev-parse", "HEAD"]);
+        let merged = git(
+            &f.repo,
+            &[
+                "commit-tree",
+                &format!("{tested}^{{tree}}"),
+                "-p",
+                &f.first,
+                "-p",
+                &tested,
+                "-m",
+                "Merge",
+            ],
+        );
+        git(&f.repo, &["push", "-q", "origin", BRANCH]);
+        git(
+            &f.repo,
+            &["push", "-q", "origin", &format!("{merged}:refs/heads/main")],
+        );
+
+        let items: Vec<PathBuf> = MEMBERS.iter().map(|id| worktrees.join(id)).collect();
+        for item in &items {
+            git(
+                &f.repo,
+                &["worktree", "add", "-q", "--detach", item.to_str().unwrap()],
+            );
+        }
+        git(
+            &f.repo,
+            &[
+                "update-ref",
+                &format!("refs/weforge/parked/{}/stash", MEMBERS[0]),
+                &f.first,
+            ],
+        );
+        let copy = worktrees.join(COPY);
+        let lookalike = worktrees.join(LOOKALIKE);
+        for (path, branch) in [(&copy, COPY), (&lookalike, LOOKALIKE)] {
+            git(
+                &f.repo,
+                &[
+                    "worktree",
+                    "add",
+                    "-q",
+                    "-b",
+                    branch,
+                    path.to_str().unwrap(),
+                    &f.first,
+                ],
+            );
+            f.commit_off_the_default(path);
+        }
+        let artifact_root = worktrees.join("weforge-build.clean-close.1");
+        fs::create_dir_all(&artifact_root).unwrap();
+        fs::write(artifact_root.join("report.md"), "evidence\n").unwrap();
+
+        f.builds = vec![json!({"id": ROOT, "metadata": {"weforge.publish.helper_root": HELPER}})];
+        f.head = merged.clone();
+        f.build = Some(Build {
+            delivery,
+            items,
+            copy,
+            lookalike,
+            artifact_root,
+            tested,
+            merged,
+        });
+        f
+    }
+
+    fn build(&self) -> &Build {
+        self.build.as_ref().expect("a fixture with a build")
+    }
+
+    /// A linked worktree of the rig's repository in its worktrees directory,
+    /// detached at `commit` (the first commit when none).
+    fn worktree(&self, name: &str, commit: Option<&str>) -> PathBuf {
+        let path = self.worktrees.join(name);
+        git(
+            &self.repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                path.to_str().unwrap(),
+                commit.unwrap_or(&self.first),
+            ],
+        );
+        path
+    }
+
+    /// A commit in `worktree` that no default branch holds.
+    fn commit_off_the_default(&self, worktree: &Path) -> String {
+        fs::write(worktree.join("off.txt"), "work in progress\n").unwrap();
+        git(worktree, &["add", "off.txt"]);
+        git(worktree, &["commit", "-q", "-m", "Off the default branch"]);
+        git(worktree, &["rev-parse", "HEAD"])
+    }
+
+    /// Put the rig's worktrees directory inside the city's, as a city lays it
+    /// out: `city/.gc/worktrees/rig`.
+    fn relink_into_city(&mut self) {
+        fs::remove_file(self.repo.join("worktrees")).unwrap();
+        self.worktrees = self.city.join(".gc/worktrees/rig");
+        fs::create_dir_all(&self.worktrees).unwrap();
+        symlink(&self.worktrees, self.repo.join("worktrees")).unwrap();
+    }
+
+    fn expect(&mut self, tool: &str, args: &[String], stdout: &str, code: i64) {
+        let key = serde_json::to_string(&json!([tool, args])).unwrap();
+        self.answers
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"stdout": stdout, "code": code}));
+    }
+
+    fn gc(&mut self, args: &[&str], stdout: &str, code: i64) {
+        let mut full = vec!["--city".to_string(), self.city.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        self.expect("gc", &full, stdout, code);
+    }
+
+    fn forge(&mut self, repo: &Path, args: &[&str], stdout: &str, code: i64) {
+        let mut full = vec!["--repo".to_string(), repo.display().to_string()];
+        full.extend(args.iter().map(|arg| arg.to_string()));
+        self.expect("weforge-forge", &full, stdout, code);
+    }
+
+    /// `gc bd --rig rig show <id> --json` answers `metadata` as bd prints it.
+    fn show(&mut self, id: &str, metadata: Value) {
+        let shown = json!([{"id": id, "metadata": metadata}]).to_string();
+        self.gc(&["bd", "--rig", RIG, "show", id, "--json"], &shown, 0);
+    }
+
+    /// What the sweep reads of the city before it removes anything: the rigs,
+    /// the sessions, each scope's builds and open work, and each repository's
+    /// default branch and branches.
+    fn reads(&mut self) {
+        let rigs = json!({
+            "city_name": "scratch", "city_path": self.city.display().to_string(),
+            "ok": true, "schema_version": "1",
+            "rigs": [
+                {"name": "hq", "path": self.city.display().to_string(), "hq": true},
+                {"name": RIG, "path": self.repo.display().to_string(), "hq": false},
+            ],
+            "summary": {"total": 2, "suspended": 0, "running": 1},
+        });
+        self.gc(&["rig", "list", "--json"], &rigs.to_string(), 0);
+        let sessions = json!({"sessions": self.sessions});
+        self.gc(&["session", "list", "--json"], &sessions.to_string(), 0);
+        let builds = Value::Array(self.builds.clone()).to_string();
+        self.gc(
+            &[
+                "bd",
+                "--rig",
+                RIG,
+                "list",
+                "--all",
+                "--json",
+                "-n",
+                "0",
+                "--metadata-field",
+                "gc.kind=workflow",
+            ],
+            &builds,
+            0,
+        );
+        let open = Value::Array(self.open.clone()).to_string();
+        self.gc(
+            &[
+                "bd",
+                "--rig",
+                RIG,
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "open,in_progress,blocked",
+            ],
+            &open,
+            0,
+        );
+        self.gc(
+            &[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                "open,in_progress,blocked",
+            ],
+            "[]",
+            0,
+        );
+        // The rig's default branch is read for the sweep and again for the
+        // checkout the build's steps bring level; the answer it does not use
+        // is harmless.
+        let head = json!({"branch": "main", "head": self.head}).to_string();
+        let city_head = json!({"branch": "main", "head": self.city_head}).to_string();
+        let branches = json!({"branches": self.forge_branches}).to_string();
+        let repo = self.repo.clone();
+        let city = self.city.clone();
+        self.forge(&repo, &["default-branch"], &head, 0);
+        self.forge(&repo, &["default-branch"], &head, 0);
+        self.forge(&repo, &["branches"], &branches, 0);
+        self.forge(&city, &["default-branch"], &city_head, 0);
+        self.forge(&city, &["branches"], r#"{"branches": []}"#, 0);
+    }
+
+    /// The helper root as `bd show` prints it: the build's records, and the
+    /// merge it confirms.
+    fn helper(&mut self) {
+        let (merged, tested) = (self.build().merged.clone(), self.build().tested.clone());
+        let delivery = self.build().delivery.display().to_string();
+        let artifact_root = self.build().artifact_root.display().to_string();
+        self.show(
+            HELPER,
+            json!({
+                "gc.build.publish_status": "published",
+                "weforge.forge.merge.merged_commit": merged,
+                "weforge.forge.propose.id": "proposal-1",
+                "weforge.publish.tested_commit": tested,
+                "weforge.publish.repository": self.repo.display().to_string(),
+                "weforge.publish.worktree": delivery,
+                "weforge.publish.branch": BRANCH,
+                "weforge.publish.part": PART,
+                "weforge.publish.convoy": CONVOY,
+                "weforge.publish.artifact_root": artifact_root,
+            }),
+        );
+    }
+
+    /// The steps `close build` takes for the confirmed build, with every task
+    /// of the part closed: its convoy, the members' records, the convoy's and
+    /// the part's close. A dry run takes the reads and none of the closes. The
+    /// helper root, read to confirm the merge, is not read again.
+    fn build_steps(&mut self, dry: bool) {
+        let text = fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/close/convoy-status.json"),
+        )
+        .unwrap();
+        self.gc(
+            &["convoy", "--rig", RIG, "status", CONVOY, "--json"],
+            &text,
+            0,
+        );
+        for (id, item) in MEMBERS.iter().zip(self.build().items.clone()) {
+            self.show(id, json!({"work_dir": item.display().to_string()}));
+        }
+        if !dry {
+            self.gc(&["convoy", "--rig", RIG, "close", CONVOY], "", 0);
+        }
+        // Another build's worktree is no one's here: the sweep asks the store
+        // whether a task names it, and finds none.
+        let lookalike = self.build().lookalike.clone();
+        self.no_task_in(&lookalike);
+        let part = json!([{"id": PART, "status": "open", "metadata": {}}]).to_string();
+        self.gc(&["bd", "--rig", RIG, "show", PART, "--json"], &part, 0);
+        let tasks = json!([
+            {"id": "task-0", "status": "closed"},
+            {"id": "task-1", "status": "closed"},
+        ]);
+        self.gc(
+            &[
+                "bd", "--rig", RIG, "list", "--parent", PART, "--all", "--json", "-n", "0",
+            ],
+            &tasks.to_string(),
+            0,
+        );
+        if !dry {
+            let reason = format!("Merged as {}", self.build().merged);
+            self.gc(
+                &["bd", "--rig", RIG, "close", PART, "--reason", &reason],
+                "",
+                0,
+            );
+        }
+    }
+
+    /// The sweep's own closing calls: Gas City's check of the convoys and its
+    /// prune of the pack cache under its own guard.
+    fn closing_calls(&mut self) {
+        self.gc(&["convoy", "--rig", RIG, "check"], "", 0);
+        self.gc(&["import", "prune", "--apply"], "", 0);
+    }
+
+    /// `bd list` for the closed task whose `work_dir` is `path`: none.
+    fn no_task_in(&mut self, path: &Path) {
+        self.task_in(path, "[]");
+    }
+
+    fn task_in(&mut self, path: &Path, answer: &str) {
+        let field = format!("work_dir={}", path.display());
+        self.gc(
+            &[
+                "bd",
+                "--rig",
+                RIG,
+                "list",
+                "--all",
+                "--json",
+                "-n",
+                "0",
+                "--metadata-field",
+                &field,
+            ],
+            answer,
+            0,
+        );
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let fixture = self.h.root.path().join("fixture.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        let mut env = self.h.env();
+        // The double's links come first; the directory the crate builds into
+        // holds `weforge-close`, found by the launcher on `PATH`, and also the
+        // real `weforge-forge`, which must not shadow the double's.
+        let bin = self.h.bin.display().to_string();
+        let rest = std::env::var("PATH").unwrap_or_default();
+        let built = option_env!("CARGO_BIN_EXE_weforge-close")
+            .map(|program| Path::new(program).parent().unwrap().display().to_string())
+            .unwrap_or_default();
+        env.insert("PATH".into(), format!("{bin}:{built}:{rest}"));
+        env.insert("GC_CITY".into(), self.city.display().to_string());
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.extend(self.env.clone());
+        Command::new("sh")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/close/run.sh"))
+            .args(args)
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
+    }
+
+    /// The tool and arguments of every call the double logged, in order.
+    fn calls(&self) -> Vec<(String, Vec<String>)> {
+        self.h
+            .calls()
+            .iter()
+            .map(|call| {
+                let argv = call["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap().to_string())
+                    .collect();
+                (call["tool"].as_str().unwrap().to_string(), argv)
+            })
+            .collect()
+    }
+
+    /// Fail unless the lines of a dry run say nothing was done, and the calls
+    /// it has made so far changed neither the store, the forge nor the cache.
+    /// The call log is the fixture's whole log, so a dry run is read before
+    /// any acting run.
+    fn assert_nothing_acted(&self, lines: &[String]) {
+        assert!(
+            !lines.iter().any(
+                |line| ["removed:", "closed:", "moved:", "recorded:", "gone:"]
+                    .iter()
+                    .any(|kind| line.starts_with(kind))
+            ),
+            "{lines:#?}"
+        );
+        for (tool, args) in self.calls() {
+            let verbs = [
+                "close",
+                "update",
+                "delete-ref",
+                "delete",
+                "check",
+                "--apply",
+            ];
+            assert!(
+                !args.iter().any(|arg| verbs.contains(&arg.as_str())),
+                "{tool} {args:?}"
+            );
+        }
+    }
+
+    /// `sweep --dry-run` over the fixture as it stands: it succeeds and acts on
+    /// nothing, and its lines are returned. The caller checks the state the
+    /// run must have left alone; an acting run on the same fixture follows.
+    fn dry_run(&mut self) -> Vec<String> {
+        // Gas City's prune is a dry run without `--apply`.
+        self.gc(&["import", "prune"], "", 0);
+        let output = self.run(&["sweep", "--dry-run"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let lines = stdout(&output);
+        self.assert_nothing_acted(&lines);
+        lines
+    }
+
+    fn branches(&self) -> Vec<String> {
+        git(&self.repo, &["branch", "--format=%(refname:short)"])
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+}
+
+fn stdout(output: &Output) -> Vec<String> {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// The index of the line `wanted` in `lines`, failing the test when it is absent.
+fn line_at(lines: &[String], wanted: &str) -> usize {
+    lines
+        .iter()
+        .position(|line| line == wanted)
+        .unwrap_or_else(|| panic!("no line {wanted:?} in {lines:#?}"))
+}
+
+#[test]
+fn a_merged_build_s_leavings_are_removed() {
+    let mut f = Fixture::merged_build();
+    f.reads();
+    // The sweep confirms the merge from the helper root, then takes the steps
+    // `close build` takes.
+    f.helper();
+    f.build_steps(false);
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let build = f.build();
+    let parked = format!("refs/weforge/parked/{}/stash", MEMBERS[0]);
+    let order = [
+        format!(
+            "moved: {} {}..{}",
+            f.repo.display(),
+            &f.first[..12],
+            &build.merged[..12]
+        ),
+        format!("removed: worktree {}", build.delivery.display()),
+        format!("removed: branch {BRANCH}"),
+        format!("removed: worktree {}", build.copy.display()),
+        format!("removed: branch {COPY}"),
+        format!("removed: worktree {}", build.items[0].display()),
+        format!("removed: parked-ref {parked}"),
+        format!("removed: worktree {}", build.items[1].display()),
+        format!(
+            "removed: working-directory {}",
+            build.artifact_root.display()
+        ),
+        format!("closed: convoy {CONVOY}"),
+        format!("closed: part {PART}"),
+    ];
+    let at: Vec<usize> = order.iter().map(|line| line_at(&lines, line)).collect();
+    assert!(
+        at.windows(2).all(|pair| pair[0] < pair[1]),
+        "the steps ran out of order: {lines:#?}"
+    );
+
+    // Every worktree and the working directory are gone, and git lists none
+    // but the checkout.
+    for path in [
+        &build.delivery,
+        &build.copy,
+        &build.items[0],
+        &build.items[1],
+        &build.artifact_root,
+    ] {
+        assert!(!path.exists(), "{} remains", path.display());
+    }
+    // Git lists the checkout and the other build's worktree, which the sweep
+    // leaves with the commit it holds: its name only begins as this build's
+    // copies' do.
+    let listed = git(&f.repo, &["worktree", "list", "--porcelain"]);
+    assert_eq!(listed.matches("worktree ").count(), 2, "{listed}");
+    assert!(build.lookalike.exists());
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: its head {} is not on the default branch",
+            build.lookalike.display(),
+            &git(&build.lookalike, &["rev-parse", "HEAD"])[..12]
+        ),
+    );
+    // The delivery branch, the copy's branch and the parked ref are deleted,
+    // and the checkout is level with the merged commit.
+    assert_eq!(f.branches(), ["main", LOOKALIKE]);
+    assert_eq!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), build.merged);
+}
+
+#[test]
+fn an_item_worktree_of_a_closed_task_of_a_merged_part_is_removed() {
+    // The build itself is no longer in the store. The worktree holds a commit
+    // the default branch lacks and an untracked file; its task is closed and
+    // its part records the merge.
+    let mut f = Fixture::base();
+    let item = f.worktree("item-z", None);
+    f.commit_off_the_default(&item);
+    fs::write(item.join("scratch.txt"), "untracked\n").unwrap();
+    git(
+        &f.repo,
+        &["update-ref", "refs/weforge/parked/task-z/stash", &f.first],
+    );
+    f.reads();
+    f.task_in(
+        &item,
+        r#"[{"id": "task-z", "status": "closed", "parent": "part-z"}]"#,
+    );
+    f.show("part-z", json!({"weforge.close.merged_commit": f.head}));
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, &format!("removed: worktree {}", item.display()));
+    line_at(
+        &lines,
+        "removed: parked-ref refs/weforge/parked/task-z/stash",
+    );
+    assert!(!item.exists());
+    assert_eq!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
+}
+
+#[test]
+fn an_item_worktree_of_an_open_task_is_not_taken_for_a_merged_one() {
+    // Its task is closed but its part records no merge: the worktree holds a
+    // commit the default branch lacks, so it is left.
+    let mut f = Fixture::base();
+    let item = f.worktree("item-y", None);
+    let off = f.commit_off_the_default(&item);
+    f.reads();
+    f.task_in(
+        &item,
+        r#"[{"id": "task-y", "status": "closed", "parent": "part-y"}]"#,
+    );
+    f.show("part-y", json!({}));
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!(
+            "left: worktree {}: its head {} is not on the default branch",
+            item.display(),
+            &off[..12]
+        ),
+    );
+    assert!(item.exists());
+}
+
+#[test]
+fn a_merged_hand_s_worktree_and_branch_are_removed() {
+    let mut f = Fixture::base();
+    let hand = f.worktrees.join("weforge-method.hand-slug");
+    git(
+        &f.repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "hand-slug",
+            hand.to_str().unwrap(),
+        ],
+    );
+    // A session's litter is no change.
+    fs::create_dir_all(hand.join(".gc/tmp")).unwrap();
+    fs::write(hand.join(".gc/tmp/skill.b64"), "x").unwrap();
+    f.reads();
+    f.no_task_in(&hand);
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let at = [
+        line_at(&lines, &format!("removed: worktree {}", hand.display())),
+        line_at(&lines, "removed: branch hand-slug"),
+    ];
+    assert!(at[0] < at[1], "{lines:#?}");
+    assert!(!hand.exists());
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_forge_branch_on_the_default_is_deleted_and_another_left() {
+    let mut f = Fixture::base();
+    let off = git(
+        &f.repo,
+        &[
+            "commit-tree",
+            &format!("{}^{{tree}}", f.first),
+            "-p",
+            &f.first,
+            "-m",
+            "Off",
+        ],
+    );
+    f.forge_branches = vec![
+        json!({"name": "merged-feature", "head": f.first}),
+        json!({"name": "ahead", "head": off}),
+    ];
+    f.reads();
+    let repo = f.repo.clone();
+    let first = f.first.clone();
+    f.forge(
+        &repo,
+        &["delete-ref", "refs/heads/merged-feature", "--lease", &first],
+        r#"{"deleted": true, "announced": false}"#,
+        0,
+    );
+    f.closing_calls();
+
+    // The dry run says what it would delete and deletes nothing.
+    let dry = f.dry_run();
+    line_at(&dry, "would-remove: forge-branch merged-feature");
+    line_at(
+        &dry,
+        &format!(
+            "left: forge-branch ahead: its head {} is not on the default branch",
+            &off[..12]
+        ),
+    );
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, "removed: forge-branch merged-feature");
+    line_at(
+        &lines,
+        &format!(
+            "left: forge-branch ahead: its head {} is not on the default branch",
+            &off[..12]
+        ),
+    );
+    // Only the branch on the default is deleted, leased to its head.
+    let deletes: Vec<_> = f
+        .calls()
+        .into_iter()
+        .filter(|(tool, args)| tool == "weforge-forge" && args.contains(&"delete-ref".to_string()))
+        .collect();
+    assert_eq!(deletes.len(), 1, "{deletes:#?}");
+    assert!(
+        deletes[0]
+            .1
+            .contains(&"refs/heads/merged-feature".to_string())
+    );
+    assert!(deletes[0].1.contains(&first));
+}
+
+#[test]
+fn an_open_session_s_worktree_is_left() {
+    let mut f = Fixture::base();
+    // Each is clean and its head is on the default branch.
+    let session = f.worktree("session-wt", None);
+    let task = f.worktree("task-wt", None);
+    // A pool worker's `work_dir` is its agent's home; the process works in a
+    // directory below the worktree, named by `worker_dir`.
+    let pool = f.worktree("pool-wt", None);
+    let below = pool.join("sub");
+    fs::create_dir(&below).unwrap();
+    f.sessions = vec![
+        json!({"id": "s1", "closed": false, "work_dir": session.display().to_string()}),
+        json!({
+            "id": "s2", "closed": false,
+            "work_dir": f.city.display().to_string(),
+            "worker_dir": below.display().to_string(),
+        }),
+    ];
+    f.open = vec![json!({"id": "t1", "metadata": {"work_dir": task.display().to_string()}})];
+    f.reads();
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: an open session names it",
+            session.display()
+        ),
+    );
+    line_at(
+        &lines,
+        &format!("left: worktree {}: an open task names it", task.display()),
+    );
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: an open session names it",
+            pool.display()
+        ),
+    );
+    assert!(session.exists() && task.exists() && pool.exists());
+    // No store query was made for either: an open session or task decides.
+    assert!(
+        !f.calls()
+            .iter()
+            .any(|(_, args)| args.iter().any(|arg| arg.starts_with("work_dir="))),
+        "{:#?}",
+        f.calls()
+    );
+}
+
+#[test]
+fn a_worktree_with_an_unmerged_commit_is_left() {
+    let mut f = Fixture::base();
+    let branch = f.worktrees.join("feature-wt");
+    git(
+        &f.repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feature",
+            branch.to_str().unwrap(),
+        ],
+    );
+    let off = f.commit_off_the_default(&branch);
+    f.reads();
+    f.no_task_in(&branch);
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: worktree {}: its head {} is not on the default branch",
+            branch.display(),
+            &off[..12]
+        ),
+    );
+    // Its branch is held by the worktree, so nothing else is said or done.
+    assert!(branch.exists());
+    assert_eq!(f.branches(), ["feature", "main"]);
+}
+
+#[test]
+fn a_directory_of_litter_and_an_unnamed_empty_one_are_removed() {
+    let mut f = Fixture::base();
+    f.relink_into_city();
+    let root = f.city.join(".gc/worktrees");
+    // Removed: empty and named by no link, holding only litter, and holding
+    // only litter inside the rig's own directory.
+    fs::create_dir_all(root.join("stale")).unwrap();
+    fs::create_dir_all(root.join("leftover/.gc/tmp")).unwrap();
+    fs::write(root.join("leftover/.gc/tmp/x"), "x").unwrap();
+    fs::create_dir_all(f.worktrees.join("gone-hand/.claude")).unwrap();
+    // Kept: work, a `.git` file naming no worktree git lists, and the rig's
+    // own directory the link names.
+    fs::create_dir_all(root.join("keep")).unwrap();
+    fs::write(root.join("keep/notes.md"), "work").unwrap();
+    fs::create_dir_all(root.join("stray")).unwrap();
+    fs::write(root.join("stray/.git"), "gitdir: /nowhere/else\n").unwrap();
+    f.reads();
+    f.closing_calls();
+    let doomed = [
+        root.join("stale"),
+        root.join("leftover"),
+        f.worktrees.join("gone-hand"),
+    ];
+
+    // The dry run names each directory and removes none.
+    let dry = f.dry_run();
+    for gone in &doomed {
+        line_at(&dry, &format!("would-remove: directory {}", gone.display()));
+        assert!(gone.exists(), "{} was removed by a dry run", gone.display());
+    }
+    assert!(root.join("leftover/.gc/tmp/x").exists());
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    for gone in doomed {
+        line_at(&lines, &format!("removed: directory {}", gone.display()));
+        assert!(!gone.exists(), "{} remains", gone.display());
+    }
+    assert!(root.join("keep/notes.md").exists());
+    assert!(f.worktrees.is_dir(), "the link's own directory was removed");
+    // What it leaves it says, with the reason.
+    line_at(
+        &lines,
+        &format!(
+            "left: directory {}: it holds more than a session's litter",
+            root.join("keep").display()
+        ),
+    );
+    line_at(
+        &lines,
+        &format!(
+            "left: directory {}: its .git names a path git does not list",
+            root.join("stray").display()
+        ),
+    );
+    assert!(root.join("stray/.git").exists());
+}
+
+#[test]
+fn a_removed_rig_s_store_processes_are_stopped_and_no_other() {
+    let mut f = Fixture::base();
+    let root = f.h.root.path().canonicalize().unwrap();
+    let gone = root.join("gone-rig");
+    // The removed rig's repository still has a hand's worktree in the city's
+    // worktrees directory, which the sweep reads as a repository of its own;
+    // that does not make the rig current.
+    fs::create_dir(&gone).unwrap();
+    git(&gone, &["init", "-q", "-b", "main"]);
+    git(&gone, &["commit", "-q", "--allow-empty", "-m", "Gone"]);
+    let gone_head = git(&gone, &["rev-parse", "HEAD"]);
+    let leftover = f.city.join(".gc/worktrees/gone-rig.hand");
+    git(
+        &gone,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            leftover.to_str().unwrap(),
+        ],
+    );
+    // The journal names the city, the rig and a scope that is neither.
+    let scope = |path: &Path| json!({"scope_path": path.display().to_string()});
+    let journal = json!({"version": 1, "scopes": {
+        "city": scope(&f.city), "rig:rig": scope(&f.repo), "path:gone": scope(&gone),
+    }});
+    fs::write(f.city.join(".gc/scope-ownership.json"), journal.to_string()).unwrap();
+    // Real children stand for the processes; the process table is a directory
+    // naming each one's arguments, so no other process is read or signalled.
+    let spawn = || {
+        Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .expect("a child to stop")
+    };
+    let (mut proxy, mut server, mut live) = (spawn(), spawn(), spawn());
+    // A watchdog of a sibling directory whose name begins as the removed
+    // scope's watchdog path does: it is not matched by a prefix of the string.
+    let mut decoy = spawn();
+    // A server that stopped after the table was read: it is reaped, so a signal
+    // to it finds no such process.
+    let mut stopped = Command::new("true").spawn().expect("a child to stop");
+    stopped.wait().unwrap();
+    let proc = root.join("proc");
+    let table = |child: &std::process::Child, argv: Vec<String>| {
+        let dir = proc.join(child.id().to_string());
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("cmdline"), argv.join("\0") + "\0").unwrap();
+    };
+    let words = |list: &[&str]| list.iter().map(|word| word.to_string()).collect::<Vec<_>>();
+    let dolt = |scope: &Path| scope.join(".beads/dolt").display().to_string();
+    table(
+        &proxy,
+        [
+            words(&["bd", "db-proxy-child", "--root"]),
+            vec![dolt(&gone)],
+        ]
+        .concat(),
+    );
+    table(
+        &server,
+        [
+            words(&["dolt", "sql-server", "--config"]),
+            vec![format!("{}/config.yaml", dolt(&gone))],
+        ]
+        .concat(),
+    );
+    table(
+        &live,
+        [
+            words(&["dolt", "sql-server", "--config"]),
+            vec![format!("{}/config.yaml", dolt(&f.repo))],
+        ]
+        .concat(),
+    );
+    table(
+        &decoy,
+        words(&["gc", "__gc-managed-dolt-scope-watchdog"])
+            .into_iter()
+            .chain([format!("{}/.gc/runtime/packs/dolt-other/x", gone.display())])
+            .collect(),
+    );
+    table(
+        &stopped,
+        [
+            words(&["dolt", "sql-server", "--config"]),
+            vec![format!("{}/config.yaml", dolt(&gone))],
+        ]
+        .concat(),
+    );
+    f.env
+        .insert("WEFORGE_CLOSE_PROC".into(), proc.display().to_string());
+    f.reads();
+    f.forge(
+        &gone,
+        &["default-branch"],
+        &json!({"branch": "main", "head": gone_head}).to_string(),
+        0,
+    );
+    f.closing_calls();
+    let gone_root = gone.display();
+
+    // The dry run names the processes and signals none.
+    let dry = f.dry_run();
+    for pid in [proxy.id(), server.id()] {
+        line_at(
+            &dry,
+            &format!("would-remove: store-process {pid} {gone_root}"),
+        );
+    }
+    for child in [&mut proxy, &mut server, &mut live, &mut decoy] {
+        assert!(child.try_wait().unwrap().is_none(), "a dry run signalled");
+    }
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let at = [
+        line_at(
+            &lines,
+            &format!("removed: store-process {} {gone_root}", proxy.id()),
+        ),
+        line_at(
+            &lines,
+            &format!("removed: store-process {} {gone_root}", server.id()),
+        ),
+    ];
+    // What restarts the server is stopped first.
+    assert!(at[0] < at[1], "{lines:#?}");
+    // A process that is already gone is said to be gone, not a failure.
+    line_at(
+        &lines,
+        &format!("gone: store-process {} {gone_root}", stopped.id()),
+    );
+    use std::os::unix::process::ExitStatusExt;
+    assert_eq!(proxy.wait().unwrap().signal(), Some(15));
+    assert_eq!(server.wait().unwrap().signal(), Some(15));
+    // The live rig's server is neither listed nor signalled, and nor is a
+    // process whose path only begins as the watchdog's does.
+    assert!(live.try_wait().unwrap().is_none());
+    assert!(decoy.try_wait().unwrap().is_none());
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains(&decoy.id().to_string())),
+        "{lines:#?}"
+    );
+    decoy.kill().unwrap();
+    decoy.wait().unwrap();
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains(&live.id().to_string())),
+        "{lines:#?}"
+    );
+    live.kill().unwrap();
+    live.wait().unwrap();
+}
+
+#[test]
+fn a_confirmed_build_s_worktrees_under_an_open_session_or_task_are_left() {
+    let mut f = Fixture::merged_build();
+    let build = f.build();
+    let (delivery, copy, artifact_root) = (
+        build.delivery.clone(),
+        build.copy.clone(),
+        build.artifact_root.clone(),
+    );
+    let (kept_item, removed_item) = (build.items[0].clone(), build.items[1].clone());
+    let below = copy.join("sub");
+    fs::create_dir(&below).unwrap();
+    // An open session works in the delivery worktree, another below the copy,
+    // a third in the build's working directory; an open task names an item
+    // worktree. The confirmed merge proves the work in them, not that no one
+    // is using them.
+    let session = |dir: &Path| json!({"closed": false, "work_dir": dir.display().to_string()});
+    f.sessions = vec![
+        session(&delivery),
+        json!({
+            "closed": false,
+            "work_dir": f.city.display().to_string(),
+            "worker_dir": below.display().to_string(),
+        }),
+        session(&artifact_root),
+    ];
+    f.open = vec![json!({"id": "t1", "metadata": {"work_dir": kept_item.display().to_string()}})];
+    f.reads();
+    f.helper();
+    f.build_steps(false);
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let session_names = "an open session names it";
+    let once = |wanted: String| {
+        line_at(&lines, &wanted);
+        assert_eq!(
+            lines.iter().filter(|line| **line == wanted).count(),
+            1,
+            "{wanted}: {lines:#?}"
+        );
+    };
+    once(format!(
+        "left: worktree {}: {session_names}",
+        delivery.display()
+    ));
+    once(format!("left: branch {BRANCH}: its worktree is left"));
+    once(format!(
+        "left: worktree {}: {session_names}",
+        copy.display()
+    ));
+    once(format!("left: branch {COPY}: its worktree is left"));
+    once(format!(
+        "left: worktree {}: an open task names it",
+        kept_item.display()
+    ));
+    once(format!(
+        "left: working-directory {}: {session_names}",
+        artifact_root.display()
+    ));
+    for kept in [&delivery, &copy, &kept_item, &artifact_root] {
+        assert!(kept.exists(), "{} was removed", kept.display());
+    }
+    // The rest of the build is still closed: the other item worktree and the
+    // parked ref, the convoy and the part.
+    line_at(
+        &lines,
+        &format!("removed: worktree {}", removed_item.display()),
+    );
+    line_at(
+        &lines,
+        &format!(
+            "removed: parked-ref refs/weforge/parked/{}/stash",
+            MEMBERS[0]
+        ),
+    );
+    line_at(&lines, &format!("closed: convoy {CONVOY}"));
+    line_at(&lines, &format!("closed: part {PART}"));
+    assert!(!removed_item.exists());
+    assert_eq!(f.branches(), ["main", BRANCH, COPY, LOOKALIKE]);
+}
+
+#[test]
+fn a_report_a_build_names_is_not_called_unnamed() {
+    // The confirmed build's reports are inside the checkout, and so are those
+    // of a build under way, which has no merge to confirm. A dry run lists the
+    // first as removed and neither as unnamed; a file no build names is left.
+    let mut f = Fixture::merged_build();
+    let repo = f.repo.clone();
+    let reports = repo.join("reports");
+    let drafts = repo.join("drafts");
+    let stray = repo.join("stray.md");
+    fs::remove_dir_all(&f.build().artifact_root).unwrap();
+    f.build.as_mut().unwrap().artifact_root = reports.clone();
+    // Git quotes a path with a space unless it is read as `-z`; a build names
+    // such a file too.
+    for (dir, file) in [(&reports, "final report.md"), (&drafts, "rough draft.md")] {
+        fs::create_dir(dir).unwrap();
+        fs::write(dir.join(file), "evidence\n").unwrap();
+    }
+    fs::write(&stray, "who wrote this\n").unwrap();
+    f.builds
+        .push(json!({"id": "root-2", "metadata": {"weforge.publish.helper_root": "helper-2"}}));
+    f.reads();
+    f.helper();
+    f.show(
+        "helper-2",
+        json!({
+            "weforge.publish.repository": repo.display().to_string(),
+            "weforge.publish.artifact_root": drafts.display().to_string(),
+        }),
+    );
+    f.build_steps(true);
+    f.gc(&["import", "prune"], "0 referenced, 0 unreferenced\n", 0);
+
+    let output = f.run(&["sweep", "--dry-run"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!("would-remove: report {}", reports.display()),
+    );
+    line_at(
+        &lines,
+        &format!("left: report {}: no build names it", stray.display()),
+    );
+    let unnamed: Vec<_> = lines
+        .iter()
+        .filter(|line| line.starts_with("left: report "))
+        .collect();
+    assert_eq!(unnamed.len(), 1, "{lines:#?}");
+}
+
+#[test]
+fn a_part_that_records_a_merge_is_closed_when_nothing_beneath_it_is_open() {
+    fn children(part: &str) -> [&str; 10] {
+        [
+            "bd", "--rig", RIG, "list", "--parent", part, "--all", "--json", "-n", "0",
+        ]
+    }
+    let mut f = Fixture::base();
+    let merged = json!({"weforge.close.merged_commit": f.head});
+    f.open = vec![
+        json!({"id": "part-y", "status": "open", "metadata": merged}),
+        json!({"id": "part-w", "status": "open", "metadata": merged}),
+    ];
+    f.reads();
+    f.gc(
+        &children("part-y"),
+        r#"[{"id": "task-y", "status": "closed"}]"#,
+        0,
+    );
+    f.gc(
+        &children("part-w"),
+        r#"[{"id": "task-w", "status": "in_progress"}]"#,
+        0,
+    );
+    let reason = format!("Merged as {}", f.head);
+    f.gc(
+        &["bd", "--rig", RIG, "close", "part-y", "--reason", &reason],
+        "",
+        0,
+    );
+    f.closing_calls();
+
+    // The dry run says it would close the part and closes nothing.
+    let dry = f.dry_run();
+    line_at(&dry, "would-close: part part-y");
+    assert!(!dry.iter().any(|line| line.contains("part-w")), "{dry:#?}");
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, "closed: part part-y");
+    assert!(
+        !lines.iter().any(|line| line.contains("part-w")),
+        "{lines:#?}"
+    );
+    let closes: Vec<_> = f
+        .calls()
+        .into_iter()
+        .filter(|(tool, args)| tool == "gc" && args.contains(&"close".to_string()))
+        .collect();
+    assert_eq!(closes.len(), 1, "{closes:#?}");
+}
+
+#[test]
+fn a_merged_local_branch_is_removed_and_a_failed_removal_does_not_stop_the_rest() {
+    let mut f = Fixture::base();
+    let off = git(
+        &f.repo,
+        &[
+            "commit-tree",
+            &format!("{}^{{tree}}", f.first),
+            "-p",
+            &f.first,
+            "-m",
+            "Off",
+        ],
+    );
+    for name in ["merged-a", "merged-b", "merged-c"] {
+        git(&f.repo, &["branch", name, &f.first]);
+    }
+    git(&f.repo, &["update-ref", "refs/heads/ahead", &off]);
+    // A lock on one branch's ref makes its removal fail.
+    fs::write(f.repo.join(".git/refs/heads/merged-b.lock"), "").unwrap();
+    f.reads();
+    f.closing_calls();
+
+    let dry = f.dry_run();
+    for name in ["merged-a", "merged-b", "merged-c"] {
+        line_at(&dry, &format!("would-remove: branch {name}"));
+    }
+    assert_eq!(
+        f.branches(),
+        ["ahead", "main", "merged-a", "merged-b", "merged-c"]
+    );
+
+    let output = f.run(&["sweep"]);
+
+    // The failure is said and the exit is 1, after the later branch went.
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("close sweep: branch merged-b"),
+        "{}",
+        stderr(&output)
+    );
+    let lines = stdout(&output);
+    line_at(&lines, "removed: branch merged-a");
+    line_at(&lines, "removed: branch merged-c");
+    line_at(
+        &lines,
+        &format!(
+            "left: branch ahead: its tip {} is not on the default branch",
+            &off[..12]
+        ),
+    );
+    assert_eq!(f.branches(), ["ahead", "main", "merged-b"]);
+}
+
+#[test]
+fn the_exclusion_is_written_once() {
+    let mut f = Fixture::base();
+    // A session's files show as untracked until the exclusion is written.
+    fs::create_dir_all(f.repo.join(".gc")).unwrap();
+    fs::write(f.repo.join(".gc/session.log"), "x").unwrap();
+    f.reads();
+    f.closing_calls();
+
+    let first = f.run(&["sweep"]);
+    let second = f.run(&["sweep"]);
+
+    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
+    assert_eq!(second.status.code(), Some(0), "{}", stderr(&second));
+    for repo in [&f.repo, &f.city] {
+        let file = repo.join(".git/info/exclude");
+        let text = fs::read_to_string(&file).unwrap();
+        assert_eq!(
+            text.matches("# weforge-close: a session's files").count(),
+            1
+        );
+        for name in ["/.gc/", "/.claude/", "/.agents/", "/.codex/"] {
+            assert_eq!(
+                text.lines().filter(|line| *line == name).count(),
+                1,
+                "{text}"
+            );
+        }
+        line_at(
+            &stdout(&first),
+            &format!("recorded: exclude {}", file.display()),
+        );
+    }
+    assert!(
+        !stdout(&second)
+            .iter()
+            .any(|line| line.starts_with("recorded:")),
+        "{:#?}",
+        stdout(&second)
+    );
+    assert_eq!(git(&f.repo, &["status", "--porcelain"]), "?? worktrees");
+}
+
+#[test]
+fn the_dry_run_changes_nothing() {
+    let mut f = Fixture::merged_build();
+    fs::create_dir_all(f.repo.join(".gc")).unwrap();
+    fs::write(f.repo.join(".gc/session.log"), "x").unwrap();
+    f.reads();
+    f.helper();
+    f.build_steps(true);
+    // Gas City's prune is a dry run without `--apply`.
+    f.gc(
+        &["import", "prune"],
+        "1 referenced, 1 unreferenced (3 KB) [dry-run]\n  old-clone 3 KB\n",
+        0,
+    );
+
+    let output = f.run(&["sweep", "--dry-run"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let build = f.build();
+    let order = [
+        format!(
+            "would-move: {} {}..{}",
+            f.repo.display(),
+            &f.first[..12],
+            &build.merged[..12]
+        ),
+        format!("would-remove: worktree {}", build.delivery.display()),
+        format!("would-remove: branch {BRANCH}"),
+        format!("would-remove: worktree {}", build.copy.display()),
+        format!("would-remove: branch {COPY}"),
+        format!("would-remove: worktree {}", build.items[0].display()),
+        format!(
+            "would-remove: parked-ref refs/weforge/parked/{}/stash",
+            MEMBERS[0]
+        ),
+        format!("would-remove: worktree {}", build.items[1].display()),
+        format!(
+            "would-remove: working-directory {}",
+            build.artifact_root.display()
+        ),
+        format!("would-close: convoy {CONVOY}"),
+        format!("would-close: part {PART}"),
+    ];
+    let at: Vec<usize> = order.iter().map(|line| line_at(&lines, line)).collect();
+    assert!(
+        at.windows(2).all(|pair| pair[0] < pair[1]),
+        "the steps ran out of order: {lines:#?}"
+    );
+    line_at(&lines, "would-remove: pack-clone old-clone");
+    line_at(
+        &lines,
+        &format!("untracked: {} .gc/session.log", f.repo.display()),
+    );
+    // Nothing was acted on and nothing was said as done.
+    f.assert_nothing_acted(&lines);
+    for path in [
+        &build.delivery,
+        &build.copy,
+        &build.items[0],
+        &build.items[1],
+        &build.artifact_root,
+    ] {
+        assert!(path.exists(), "{} was removed", path.display());
+    }
+    assert_eq!(f.branches(), ["main", BRANCH, COPY, LOOKALIKE]);
+    assert_ne!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.first);
+    assert!(
+        !fs::read_to_string(f.repo.join(".git/info/exclude"))
+            .unwrap()
+            .contains("weforge-close"),
+    );
+}

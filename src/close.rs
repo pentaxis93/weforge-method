@@ -1,23 +1,27 @@
 //! Remove what a change's merged work left.
 //!
 //! `weforge-close` has three entries: `hand` for a hand's worktree, session and
-//! branches, `build` for a build's convoy and part, and `sweep` for what no
-//! entry names. Only `sweep` is not made yet: the parser accepts it and the
-//! program refuses until its task lands.
+//! branches, `build` for a build's convoy and part, and `sweep` for what is
+//! already on the machine.
 //!
 //! A close removes only what it can prove is merged or empty, prints what it
 //! leaves and why, and removes work that will never merge only when `--discard`
 //! says someone decided it. Its lines, one each on standard output: `removed:`,
-//! `closed:`, `moved:`, `gone:` for a thing already absent, `left:` with a
-//! reason, `waiting:`, `returned:` and `detached:`.
+//! `closed:`, `recorded:`, `moved:`, `gone:` for a thing already absent,
+//! `left:` with a reason, `waiting:`, `returned:` and `detached:`; in a dry run
+//! of the sweep `would-remove:`, `would-close:`, `would-record:` and
+//! `would-move:` in place of the first four, and `untracked:` for litter that
+//! shows in a checkout.
 //!
 //! Exit 0 done; 1 a command it ran failed, after every later step has run; 2 a
 //! refusal or invalid arguments, before anything is changed.
 
 pub mod build;
 pub mod hand;
+pub mod sweep;
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
@@ -26,6 +30,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::hand::Stop;
+use crate::litter::LITTER;
 use crate::process;
 
 pub type Env = HashMap<OsString, OsString>;
@@ -64,13 +69,86 @@ pub fn run(args: Args, env: &Env) -> i32 {
             rig,
             discard,
         } => build::run(build_root, rig, discard, args.city, env),
-        Entry::Sweep { .. } => not_yet("sweep"),
+        Entry::Sweep { dry_run } => sweep::run(dry_run, args.city, env),
     }
 }
 
-fn not_yet(entry: &str) -> i32 {
-    eprintln!("close: {entry} is not made yet");
-    2
+/// What the steps of one run have already removed, or in a dry run would
+/// remove, so that a later step does not list it again.
+#[derive(Default)]
+pub struct Handled {
+    worktrees: RefCell<HashSet<PathBuf>>,
+    branches: RefCell<HashSet<(PathBuf, String)>>,
+    moved: RefCell<HashSet<PathBuf>>,
+    parts: RefCell<HashSet<String>>,
+    /// Untracked files, or directories of them, a build's close removed.
+    reports: RefCell<HashSet<PathBuf>>,
+    /// Worktrees a step has already said it leaves.
+    left: RefCell<HashSet<PathBuf>>,
+}
+
+/// The real path of `path`, or `path` itself when it is not there.
+pub fn real(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+impl Handled {
+    pub fn worktree(&self, path: &Path) {
+        self.worktrees.borrow_mut().insert(real(path));
+    }
+
+    pub fn has_worktree(&self, path: &Path) -> bool {
+        self.worktrees.borrow().contains(&real(path))
+    }
+
+    pub fn branch(&self, repo: &Path, name: &str) {
+        self.branches
+            .borrow_mut()
+            .insert((real(repo), name.to_string()));
+    }
+
+    pub fn has_branch(&self, repo: &Path, name: &str) -> bool {
+        self.branches
+            .borrow()
+            .contains(&(real(repo), name.to_string()))
+    }
+
+    pub fn part(&self, id: &str) {
+        self.parts.borrow_mut().insert(id.to_string());
+    }
+
+    pub fn has_part(&self, id: &str) -> bool {
+        self.parts.borrow().contains(id)
+    }
+
+    pub fn report(&self, path: &Path) {
+        self.reports.borrow_mut().insert(real(path));
+    }
+
+    /// Whether a close removed `path`, or a directory that holds it.
+    pub fn has_report(&self, path: &Path) -> bool {
+        let path = real(path);
+        self.reports
+            .borrow()
+            .iter()
+            .any(|report| path.starts_with(report))
+    }
+
+    pub fn leave(&self, worktree: &Path) {
+        self.left.borrow_mut().insert(real(worktree));
+    }
+
+    pub fn has_left(&self, worktree: &Path) -> bool {
+        self.left.borrow().contains(&real(worktree))
+    }
+
+    pub fn moved(&self, checkout: &Path) {
+        self.moved.borrow_mut().insert(real(checkout));
+    }
+
+    pub fn has_moved(&self, checkout: &Path) -> bool {
+        self.moved.borrow().contains(&real(checkout))
+    }
 }
 
 /// One line on standard output, flushed at once: a close that dies part-way
@@ -164,6 +242,258 @@ pub fn remove_worktree(env: &Env, repo: &Path, path: &Path) -> Result<(), Stop> 
     Ok(())
 }
 
+/// A worktree as `git worktree list --porcelain` gives it.
+pub struct ListedWorktree {
+    /// The path as git lists it.
+    pub path: PathBuf,
+    pub head: String,
+    /// The branch it holds, without `refs/heads/`.
+    pub branch: Option<String>,
+}
+
+/// The worktrees git lists for `repo`, the main checkout first.
+pub fn list_worktrees(env: &Env, repo: &Path) -> Result<Vec<ListedWorktree>, Stop> {
+    let listing = git(
+        env,
+        repo,
+        &[
+            OsStr::new("worktree"),
+            OsStr::new("list"),
+            OsStr::new("--porcelain"),
+        ],
+        &[],
+    )?;
+    Ok(listing
+        .stdout
+        .split("\n\n")
+        .filter_map(|block| {
+            let mut path = None;
+            let mut head = String::new();
+            let mut branch = None;
+            for line in block.lines() {
+                if let Some(value) = line.strip_prefix("worktree ") {
+                    path = Some(PathBuf::from(value));
+                } else if let Some(value) = line.strip_prefix("HEAD ") {
+                    head = value.to_string();
+                } else if let Some(value) = line.strip_prefix("branch ") {
+                    branch = value.strip_prefix("refs/heads/").map(String::from);
+                }
+            }
+            Some(ListedWorktree {
+                path: path?,
+                head,
+                branch,
+            })
+        })
+        .collect())
+}
+
+/// The worktrees git lists for `repo`, by their real paths, the main checkout
+/// among them.
+pub fn listed_worktrees(env: &Env, repo: &Path) -> Result<Vec<PathBuf>, Stop> {
+    Ok(list_worktrees(env, repo)?
+        .iter()
+        .map(|worktree| real(&worktree.path))
+        .collect())
+}
+
+/// What the name of a hand's worktree starts with.
+pub const HAND_PREFIX: &str = "weforge-method.";
+
+/// The text of a string field, when it is there and not empty.
+pub fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value[key].as_str().filter(|text| !text.is_empty())
+}
+
+/// The text of a bead's metadata field.
+pub fn meta<'a>(bead: &'a Value, key: &str) -> Option<&'a str> {
+    text(&bead["metadata"], key)
+}
+
+/// `gc --city <city> ...`, for the store of one rig or, with no rig, of the
+/// city.
+pub struct Gc<'a> {
+    pub env: &'a Env,
+    pub city: &'a Path,
+    pub here: &'a Path,
+    pub rig: Option<&'a str>,
+}
+
+impl Gc<'_> {
+    pub fn call(&self, rest: &[&str]) -> Result<process::Output, Stop> {
+        let mut args = argv!["--city", self.city].to_vec();
+        args.extend(rest.iter().map(OsString::from));
+        call(self.env, self.here, "gc", &args, &[])
+    }
+
+    pub fn json(&self, rest: &[&str]) -> Result<Value, Stop> {
+        let output = self.call(rest)?;
+        serde_json::from_str(&output.stdout)
+            .map_err(|error| Stop::Failed(format!("gc {}: {error}", rest.join(" "))))
+    }
+
+    /// `gc bd [--rig <rig>] <rest...>`, standard output as JSON.
+    pub fn bd_json(&self, rest: &[&str]) -> Result<Value, Stop> {
+        let mut args = vec!["bd"];
+        if let Some(rig) = self.rig {
+            args.extend(["--rig", rig]);
+        }
+        args.extend(rest);
+        self.json(&args)
+    }
+
+    /// `bd show <id> --json`, the bead itself.
+    pub fn show(&self, id: &str) -> Result<Value, Stop> {
+        match self.bd_json(&["show", id, "--json"])? {
+            Value::Array(mut beads) if !beads.is_empty() => Ok(beads.remove(0)),
+            bead @ Value::Object(_) => Ok(bead),
+            _ => Err(Stop::Refused(format!("no bead {id}"))),
+        }
+    }
+
+    /// Whether a bead beneath `part` is not closed.
+    pub fn has_open_child(&self, part: &str) -> Result<bool, Stop> {
+        let children = self.bd_json(&["list", "--parent", part, "--all", "--json", "-n", "0"])?;
+        Ok(children
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|child| child["status"].as_str() != Some("closed")))
+    }
+}
+
+/// Delete the parked refs of a task, `refs/weforge/parked/<task>/...`; in a
+/// dry run say so and change nothing.
+pub fn remove_parked_refs(env: &Env, repo: &Path, task: &str, dry: bool) -> Result<(), Stop> {
+    let prefix = format!("refs/weforge/parked/{task}/");
+    let listing = git(
+        env,
+        repo,
+        &[
+            OsStr::new("for-each-ref"),
+            OsStr::new("--format=%(refname)"),
+            OsStr::new(&prefix),
+        ],
+        &[],
+    )?;
+    for name in listing.stdout.lines().filter(|name| !name.is_empty()) {
+        if dry {
+            say(&format!("would-remove: parked-ref {name}"));
+            continue;
+        }
+        git(
+            env,
+            repo,
+            &[OsStr::new("update-ref"), OsStr::new("-d"), OsStr::new(name)],
+            &[],
+        )?;
+        say(&format!("removed: parked-ref {name}"));
+    }
+    Ok(())
+}
+
+/// Delete a local branch the caller has judged merged or decided on, and
+/// record it as handled; in a dry run say so and change nothing.
+pub fn delete_branch(
+    env: &Env,
+    repo: &Path,
+    branch: &str,
+    dry: bool,
+    handled: Option<&Handled>,
+) -> Result<(), Stop> {
+    if let Some(handled) = handled {
+        handled.branch(repo, branch);
+    }
+    if dry {
+        say(&format!("would-remove: branch {branch}"));
+        return Ok(());
+    }
+    git(
+        env,
+        repo,
+        &[OsStr::new("branch"), OsStr::new("-D"), OsStr::new(branch)],
+        &[],
+    )?;
+    say(&format!("removed: branch {branch}"));
+    Ok(())
+}
+
+/// What a worktree holds beyond a session's litter.
+pub enum Change {
+    /// A change to a tracked file: the status entry.
+    Tracked(String),
+    /// An untracked file that is not a session's: its path.
+    Untracked(String),
+}
+
+/// The first thing `worktree` holds beyond a session's litter: a change to a
+/// tracked file before any other. The rule of `close hand` and of the sweep's
+/// steps that follow it, read from `status -z` so a path is as written.
+pub fn change_beyond_litter(env: &Env, worktree: &Path) -> Result<Option<Change>, Stop> {
+    let status = git(
+        env,
+        worktree,
+        &[
+            OsStr::new("status"),
+            OsStr::new("--porcelain"),
+            OsStr::new("-z"),
+            OsStr::new("--untracked-files=all"),
+        ],
+        &[],
+    )?;
+    let mut untracked = None;
+    for entry in status.stdout.split('\0').filter(|entry| !entry.is_empty()) {
+        match entry.strip_prefix("?? ") {
+            None => return Ok(Some(Change::Tracked(entry.to_string()))),
+            Some(path) => {
+                let litter = LITTER
+                    .iter()
+                    .any(|name| path.starts_with(&format!("{name}/")));
+                if !litter && untracked.is_none() {
+                    untracked = Some(path.to_string());
+                }
+            }
+        }
+    }
+    Ok(untracked.map(Change::Untracked))
+}
+
+/// Remove a worktree whatever its tree holds, when it is there and git lists it
+/// for `repo` as one of its linked worktrees; in a dry run say so and change
+/// nothing.
+pub fn remove_linked_worktree(
+    env: &Env,
+    repo: &Path,
+    path: &Path,
+    dry: bool,
+    handled: Option<&Handled>,
+) -> Result<(), Stop> {
+    if fs::symlink_metadata(path).is_err() {
+        say(&format!("gone: worktree {}", path.display()));
+        return Ok(());
+    }
+    let wanted = real(path);
+    let linked = wanted != real(repo) && listed_worktrees(env, repo)?.contains(&wanted);
+    if !linked {
+        say(&format!(
+            "left: worktree {}: it is not a worktree of {}",
+            path.display(),
+            repo.display()
+        ));
+        return Ok(());
+    }
+    if let Some(handled) = handled {
+        handled.worktree(path);
+    }
+    if dry {
+        say(&format!("would-remove: worktree {}", path.display()));
+        return Ok(());
+    }
+    remove_worktree(env, repo, path)?;
+    say(&format!("removed: worktree {}", path.display()));
+    Ok(())
+}
+
 /// The first twelve hex digits of a commit.
 pub fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
@@ -173,6 +503,19 @@ pub fn short(commit: &str) -> &str {
 /// a fast-forward, when it is on that branch with no change to a tracked file.
 /// Any other case, or a refused merge, is left with its reason.
 pub fn bring_level(env: &Env, checkout: &Path, branch: &str, commit: &str) {
+    bring_level_mode(env, checkout, branch, commit, false, None);
+}
+
+/// `bring_level`, or in a dry run what it would do: `would-move:` where the
+/// fast-forward is allowed, and the same `left:` lines where it is not.
+pub fn bring_level_mode(
+    env: &Env,
+    checkout: &Path,
+    branch: &str,
+    commit: &str,
+    dry: bool,
+    handled: Option<&Handled>,
+) {
     let reason = |why: String| {
         say(&format!("left: checkout {}: {why}", checkout.display()));
     };
@@ -221,6 +564,17 @@ pub fn bring_level(env: &Env, checkout: &Path, branch: &str, commit: &str) {
         Ok(output) if output.stdout.trim().is_empty() => {}
         Ok(_) => return reason("it has changes to tracked files".into()),
         Err(error) => return reason(error.to_string()),
+    }
+    if dry {
+        if let Some(handled) = handled {
+            handled.moved(checkout);
+        }
+        return say(&format!(
+            "would-move: {} {}..{}",
+            checkout.display(),
+            short(&current),
+            short(commit)
+        ));
     }
     match git(
         env,

@@ -21,7 +21,8 @@ use crate::litter::{self, LITTER};
 use crate::merged;
 
 use super::{
-    Env, argv, bring_level, call, find_city, forge, git, is_ancestor, remove_worktree, say, short,
+    Change, Env, HAND_PREFIX, argv, bring_level, call, change_beyond_litter, delete_branch,
+    find_city, forge, git, is_ancestor, list_worktrees, remove_worktree, say, short,
 };
 
 /// How long to look again for Gas City's last write, in seconds.
@@ -98,7 +99,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
     // printed, is the real one.
     let worktree = fs::canonicalize(&target.worktrees)
         .unwrap_or_else(|_| target.worktrees.clone())
-        .join(format!("weforge-method.{}", args.slug));
+        .join(format!("{HAND_PREFIX}{}", args.slug));
 
     let answer = forge(env, &target.repo, &[OsStr::new("default-branch")])?;
     let full = |value: &serde_json::Value| {
@@ -212,21 +213,9 @@ impl Plan<'_> {
 
     /// Whether git lists the worktree.
     fn listed(&self) -> Result<bool, Stop> {
-        let listing = git(
-            self.env,
-            self.repo(),
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("list"),
-                OsStr::new("--porcelain"),
-            ],
-            &[],
-        )?;
-        Ok(listing
-            .stdout
-            .lines()
-            .filter_map(|line| line.strip_prefix("worktree "))
-            .any(|path| same_path(Path::new(path), &self.worktree)))
+        Ok(list_worktrees(self.env, self.repo())?
+            .iter()
+            .any(|listed| same_path(&listed.path, &self.worktree)))
     }
 
     /// A worktree that is still there holds no change to a tracked file and no
@@ -258,44 +247,17 @@ impl Plan<'_> {
                 self.head
             )));
         }
-        let status = |untracked: &str| {
-            git(
-                self.env,
-                &self.worktree,
-                &[
-                    OsStr::new("status"),
-                    OsStr::new("--porcelain"),
-                    OsStr::new("-z"),
-                    OsStr::new(untracked),
-                ],
-                &[],
-            )
-            .map(|output| output.stdout)
-        };
-        let tracked = status("--untracked-files=no")?;
-        if let Some(first) = tracked.split('\0').find(|entry| !entry.is_empty()) {
-            return Err(Stop::Refused(format!(
-                "{} has a change to a tracked file: {first}",
+        match change_beyond_litter(self.env, &self.worktree)? {
+            None => Ok(()),
+            Some(Change::Tracked(entry)) => Err(Stop::Refused(format!(
+                "{} has a change to a tracked file: {entry}",
                 self.worktree.display()
-            )));
+            ))),
+            Some(Change::Untracked(path)) => Err(Stop::Refused(format!(
+                "{} holds a file that is not a session's: ?? {path}",
+                self.worktree.display()
+            ))),
         }
-        for entry in status("--untracked-files=all")?
-            .split('\0')
-            .filter(|entry| !entry.is_empty())
-        {
-            let path = entry.get(3..).unwrap_or(entry);
-            let litter = entry.starts_with("?? ")
-                && LITTER
-                    .iter()
-                    .any(|name| path.starts_with(&format!("{name}/")));
-            if !litter {
-                return Err(Stop::Refused(format!(
-                    "{} holds a file that is not a session's: {entry}",
-                    self.worktree.display()
-                )));
-            }
-        }
-        Ok(())
     }
 
     fn steps(&self) -> Result<Outcome, Stop> {
@@ -554,13 +516,7 @@ impl Plan<'_> {
                     ));
                     return Ok(());
                 }
-                git(
-                    self.env,
-                    self.repo(),
-                    &[OsStr::new("branch"), OsStr::new("-D"), OsStr::new(slug)],
-                    &[],
-                )?;
-                say(&format!("removed: branch {slug}"));
+                delete_branch(self.env, self.repo(), slug, false, None)?;
             }
         }
         self.remove_tracking_refs()
@@ -635,24 +591,10 @@ impl Plan<'_> {
     /// The repository's main checkout, the first worktree git lists, is
     /// brought level with the default branch's head.
     fn bring_level(&self) {
-        let main = git(
-            self.env,
-            self.repo(),
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("list"),
-                OsStr::new("--porcelain"),
-            ],
-            &[],
-        )
-        .ok()
-        .and_then(|listing| {
-            listing
-                .stdout
-                .lines()
-                .find_map(|line| line.strip_prefix("worktree ").map(PathBuf::from))
-        })
-        .unwrap_or_else(|| self.repo().to_path_buf());
+        let main = list_worktrees(self.env, self.repo())
+            .ok()
+            .and_then(|listed| listed.into_iter().next())
+            .map_or_else(|| self.repo().to_path_buf(), |main| main.path);
         bring_level(self.env, &main, &self.branch, &self.head);
     }
 }

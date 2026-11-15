@@ -14,8 +14,7 @@ gc weforge-method close sweep [--dry-run]
 ```
 
 `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
-command, does not. Without either the command is refused. `hand` and `build`
-are made; `sweep` is accepted and refuses with exit 2 until it is.
+command, does not. Without either the command is refused.
 
 ## close hand
 
@@ -111,6 +110,79 @@ recorded is skipped as `gone:`. It skips the proof, withdraws an open proposal
 the forge's head, removes the delivery branch at any tip, closes the convoy and
 leaves the part and its tasks open (`left: part`), the part being the Mayor's.
 
+## close sweep
+
+The sweep is for what merged work already left on the machine. It reads the
+city's rigs, open sessions and open beads, each repository's default branch and
+branches on the forge (`weforge-forge default-branch`, `branches`), and each
+worktrees directory by its real path: every rig's `worktrees` and the city's
+`.gc/worktrees`, which also holds the worktrees of repositories that are not
+rigs. A read it needs that fails is exit 1 before anything is changed.
+
+Then, in order, each step by the rule of `close build` or `close hand`, skipping
+what an earlier step handled:
+
+1. For every build in a rig's store whose helper root records
+   `gc.build.publish_status=published` and `weforge.forge.merge.merged_commit`,
+   the steps of `close build`: its item worktrees and parked refs whatever they
+   hold, the delivery worktree and its branch, the copies of it that an older
+   publish moved aside (worktrees and branches named `publish-<helper root id>`
+   and a suffix set apart by `-`, `.` or `_`), the working directory or the
+   untracked reports under an artifact root inside the checkout, the convoy and
+   the part. The confirmed merge is the proof of the work in them; it is not
+   proof that no one is using them, so a worktree or working directory an open
+   session or an open task names is left, as below.
+2. An item worktree whose task is closed and whose part records a merge
+   (`weforge.close.merged_commit`, or a close reason `Merged as <commit>`),
+   where the build is no longer in the store, with the refs under
+   `refs/weforge/parked/<task>/`.
+3. `gc convoy --rig <rig> check`, which closes the convoys whose children are
+   all closed, and each open part that records a merge and has no open bead
+   beneath it.
+4. A hand's worktree, `weforge-method.<slug>`, whose session is closed, whose
+   branch's tip is on the default branch and which holds that tip and no change
+   to a tracked file or untracked file but a session's litter, with the branch.
+5. Any other worktree under a worktrees directory that is clean in the same
+   sense and whose head is on the default branch.
+6. A local branch no worktree holds whose tip is on the default branch.
+7. A branch on the forge whose head is on the default branch, removed with
+   `weforge-forge delete-ref` leased to its head.
+8. A directory under a worktrees directory that holds nothing but litter, or
+   nothing at all and is the target of no repository's `worktrees` link. Any
+   other directory git does not list is `left:` with its reason.
+9. The store processes of a scope that `.gc/scope-ownership.json` names and that
+   is neither the city nor a rig: what restarts the store server (`bd
+   db-proxy-child --root <root>/.beads/dolt`, `gc
+   __gc-managed-dolt-scope-watchdog <root>/.gc/runtime/packs/dolt/...`) gets
+   `SIGTERM` first, then the server (`dolt sql-server --config ...`). A
+   process that stopped after the table was read is `gone:`. The process table
+   is `/proc`, or the directory `WEFORGE_CLOSE_PROC` names.
+10. The pack cache, with `gc import prune --apply` under its own seven-day guard.
+11. Each rig's checkout, brought level with the forge's head as `close build`
+    does, and the litter's exclusion appended once to each rig's repository and
+    the city's `info/exclude`.
+
+It never removes a worktree an open session names (`gc session list`: its
+`work_dir` or its `worker_dir`, the directory its process works in), a
+worktree an open bead names by `work_dir`, or anything holding a commit the
+default branch lacks, and says so with `left:`. A session or bead names a
+worktree when its directory is the worktree or lies inside it. It lists as `left:` a local
+branch, a forge branch and a worktree holding unmerged work, a checkout it
+cannot bring level, a directory under a worktrees directory that holds more
+than litter, and each untracked file in a rig's checkout that no build names,
+by its helper root's working directory or by a close of this run
+(`left: report <path>: no build names it`). The item worktrees of a build
+whose merge is confirmed are the one exception to the rule on unmerged commits:
+a delivery rebased onto a moved target leaves their own commits off the default
+branch, and the confirmed merge is their proof.
+
+`--dry-run` prints `would-remove:`, `would-close:`, `would-record:` and
+`would-move:` in place of `removed:`, `closed:`, `recorded:` and `moved:`, and
+`untracked: <checkout> <path>` for a session's litter that shows in a checkout,
+and changes nothing. A checkout behind its forge prints `left: checkout <repo>:
+behind <forge's head 12 hex>`. It leaves Gas City's convoy check out, which has
+no mode that only reads. The `left-behind` doctor check runs it.
+
 ## Output
 
 On standard output, one line each:
@@ -119,19 +191,25 @@ On standard output, one line each:
 removed: <kind> <path or ref>
 closed: <kind> <alias or id>
 recorded: part <id> weforge.close.merged_commit
+recorded: exclude <path>
 moved: <checkout> <old 12 hex>..<new 12 hex>
 gone: <kind> <path or ref>
 left: <kind> <path, ref or id>: <reason>
 waiting: <path> for Gas City's last write
 returned: <path> at <UTC>, its newest file written at <UTC>: <entries>
 detached: <pid>
+would-remove: <kind> <path or ref>
+would-close: <kind> <id>
+would-record: part <id> weforge.close.merged_commit
+would-move: <checkout> <old 12 hex>..<new 12 hex>
+untracked: <checkout> <path>
 ```
 
 `gone:` is for a thing already absent, `left:` for a thing kept with its
 reason, and `returned:` for a directory that came back, printed before it is
 removed again. The kinds are `worktree`, `branch`, `forge-branch`, `parked-ref`,
 `directory`, `working-directory`, `report`, `session`, `convoy`, `part`,
-`proposal` and `checkout`. An item worktree's path and a convoy's or part's ID
+`proposal`, `checkout`, `store-process`, `pack-clone` and `exclude`. An item worktree's path and a convoy's or part's ID
 are store text, so the output stays out of mail, patches and commit messages.
 
 ## Exit status

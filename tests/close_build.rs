@@ -300,7 +300,7 @@ impl Fixture {
             .collect();
         self.gc(
             &[
-                "bd", "--rig", RIG, "list", "--parent", PART, "--all", "--json",
+                "bd", "--rig", RIG, "list", "--parent", PART, "--all", "--json", "-n", "0",
             ],
             &Value::Array(children).to_string(),
             0,
@@ -346,7 +346,7 @@ impl Fixture {
             self.gc_call(&["convoy", "--rig", RIG, "close", CONVOY]),
             self.gc_call(&["bd", "--rig", RIG, "show", PART, "--json"]),
             self.gc_call(&[
-                "bd", "--rig", RIG, "list", "--parent", PART, "--all", "--json",
+                "bd", "--rig", RIG, "list", "--parent", PART, "--all", "--json", "-n", "0",
             ]),
             self.gc_call(&["bd", "--rig", RIG, "close", PART, "--reason", &reason]),
         ]);

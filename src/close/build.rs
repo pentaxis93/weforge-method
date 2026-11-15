@@ -7,7 +7,8 @@
 //! After that each step skips what is already gone, and a step that fails is
 //! printed while the later steps still run.
 
-use std::ffi::{OsStr, OsString};
+use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +20,8 @@ use crate::merged;
 use crate::stop::rig_for_root;
 
 use super::{
-    Env, argv, bring_level, call, call_json, find_city, forge, git, remove_worktree, say, short,
+    Env, Gc, Handled, argv, bring_level_mode, call_json, delete_branch, find_city, forge, git,
+    list_worktrees, meta, remove_linked_worktree, remove_parked_refs, say, short,
 };
 
 /// Run the command; the status is its exit code.
@@ -55,9 +57,24 @@ struct Args {
     discard: bool,
 }
 
+/// Why a path must not be removed whatever else holds, if it must not: the
+/// sweep's rule that an open session or an open task names it.
+pub type Guard<'a> = dyn Fn(&Path) -> Option<&'static str> + 'a;
+
 /// What the steps need to know.
 struct Plan<'a> {
-    args: &'a Args,
+    /// `--discard`: the work is given up, so no proof stands and the part stays.
+    discard: bool,
+    /// A dry run says what it would do and changes nothing.
+    dry: bool,
+    /// What the sweep's earlier steps handled, when the sweep runs the steps.
+    handled: Option<&'a Handled>,
+    /// The sweep's guard on a worktree or a working directory it must not
+    /// remove, when the sweep runs the steps.
+    guard: Option<&'a Guard<'a>>,
+    /// The helper root's ID, when the sweep runs the steps: the copies of the
+    /// delivery that an older publish renamed and kept are named after it.
+    copies_of: Option<String>,
     city: PathBuf,
     here: PathBuf,
     rig: String,
@@ -76,13 +93,6 @@ struct Plan<'a> {
     /// The commit the proposal merged as, when it was proved.
     merged: Option<String>,
     env: &'a Env,
-}
-
-/// The text of a metadata key, when it is there and not empty.
-fn meta<'a>(bead: &'a Value, key: &str) -> Option<&'a str> {
-    bead["metadata"][key]
-        .as_str()
-        .filter(|text| !text.is_empty())
 }
 
 fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
@@ -110,7 +120,7 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         env,
         city: &city,
         here: &here,
-        rig: &rig,
+        rig: Some(&rig),
     };
 
     let root = gc.show(&args.build_root)?;
@@ -196,7 +206,11 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         checkout_target(env, &repo, merged.as_deref()).map_err(|error| error.to_string());
 
     let plan = Plan {
-        args,
+        discard: args.discard,
+        dry: false,
+        handled: None,
+        guard: None,
+        copies_of: None,
         city: city.clone(),
         here: here.clone(),
         rig: rig.clone(),
@@ -212,6 +226,55 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         env,
     };
     Ok(plan.steps())
+}
+
+/// What a sweep needs to close a build whose merge it has confirmed.
+pub struct Confirmed<'a> {
+    pub env: &'a Env,
+    pub city: &'a Path,
+    pub here: &'a Path,
+    pub rig: &'a str,
+    pub repo: &'a Path,
+    /// The helper root as `bd show` printed it, and its ID.
+    pub helper: &'a Value,
+    pub helper_id: &'a str,
+    /// The commit the proposal merged as.
+    pub merged: &'a str,
+    pub dry: bool,
+    pub handled: &'a Handled,
+    /// What the sweep will not remove: a worktree or working directory an open
+    /// session or an open task names. The confirmed merge is the proof of the
+    /// work in them, not of nobody using them.
+    pub guard: &'a Guard<'a>,
+}
+
+/// Take the steps of `close build` for a build whose helper root records a
+/// confirmed merge. A record the helper lacks is a step that finds nothing to
+/// do. The status is whether any step failed.
+pub fn close_confirmed(build: &Confirmed) -> bool {
+    let helper = |key: &str| meta(build.helper, key).map(String::from);
+    let plan = Plan {
+        discard: false,
+        dry: build.dry,
+        handled: Some(build.handled),
+        guard: Some(build.guard),
+        copies_of: Some(build.helper_id.to_string()),
+        city: build.city.to_path_buf(),
+        here: build.here.to_path_buf(),
+        rig: build.rig.to_string(),
+        repo: build.repo.to_path_buf(),
+        worktree: helper("weforge.publish.worktree").map(PathBuf::from),
+        branch: helper("weforge.publish.branch"),
+        artifact_root: helper("weforge.publish.artifact_root").map(PathBuf::from),
+        tested: helper("weforge.publish.tested_commit"),
+        convoy: helper("weforge.publish.convoy"),
+        part: helper("weforge.publish.part"),
+        checkout: checkout_target(build.env, build.repo, Some(build.merged))
+            .map_err(|error| error.to_string()),
+        merged: Some(build.merged.to_string()),
+        env: build.env,
+    };
+    plan.steps()
 }
 
 /// The default branch to bring level and the commit to bring it to: the merged
@@ -236,44 +299,13 @@ fn checkout_target(env: &Env, repo: &Path, merged: Option<&str>) -> Result<(Stri
     }
 }
 
-/// `gc --city <city> ...` for the store of one rig.
-struct Gc<'a> {
-    env: &'a Env,
-    city: &'a Path,
-    here: &'a Path,
-    rig: &'a str,
-}
-
-impl Gc<'_> {
-    fn call(&self, rest: &[&str]) -> Result<crate::process::Output, Stop> {
-        let mut args = argv!["--city", self.city].to_vec();
-        args.extend(rest.iter().map(OsString::from));
-        call(self.env, self.here, "gc", &args, &[])
-    }
-
-    fn json(&self, rest: &[&str]) -> Result<Value, Stop> {
-        let output = self.call(rest)?;
-        serde_json::from_str(&output.stdout)
-            .map_err(|error| Stop::Failed(format!("gc {}: {error}", rest.join(" "))))
-    }
-
-    /// `bd show <id> --json`, the bead itself.
-    fn show(&self, id: &str) -> Result<Value, Stop> {
-        match self.json(&["bd", "--rig", self.rig, "show", id, "--json"])? {
-            Value::Array(mut beads) if !beads.is_empty() => Ok(beads.remove(0)),
-            bead @ Value::Object(_) => Ok(bead),
-            _ => Err(Stop::Refused(format!("no bead {id}"))),
-        }
-    }
-}
-
 impl Plan<'_> {
     fn gc(&self) -> Gc<'_> {
         Gc {
             env: self.env,
             city: &self.city,
             here: &self.here,
-            rig: &self.rig,
+            rig: Some(&self.rig),
         }
     }
 
@@ -286,26 +318,38 @@ impl Plan<'_> {
 
         // 1. The checkout, level with the merged commit.
         match &self.checkout {
-            Ok((branch, level)) => bring_level(self.env, &self.repo, branch, level),
+            Ok((branch, level)) => {
+                bring_level_mode(self.env, &self.repo, branch, level, self.dry, self.handled)
+            }
             Err(reason) => fail("checkout", Stop::Failed(reason.clone())),
         }
 
         // 2. The delivery worktree and branch.
+        let mut delivery_kept = false;
         match &self.worktree {
             Some(path) => {
-                if let Err(error) = self.remove_listed_worktree(path) {
+                delivery_kept = self.kept(path);
+                if !delivery_kept && let Err(error) = self.remove_listed_worktree(path) {
                     fail("worktree", error);
                 }
             }
             None => say("gone: worktree (none recorded)"),
         }
         match &self.branch {
+            Some(branch) if delivery_kept => {
+                say(&format!("left: branch {branch}: its worktree is left"));
+            }
             Some(branch) => {
                 if let Err(error) = self.remove_branch(branch) {
                     fail("branch", error);
                 }
             }
             None => say("gone: branch (none recorded)"),
+        }
+        if let Some(helper) = &self.copies_of
+            && let Err(error) = self.remove_copies(helper)
+        {
+            fail("copies", error);
         }
 
         // 3. The convoy's members: their worktrees and parked refs.
@@ -340,7 +384,9 @@ impl Plan<'_> {
 
         // 5. The convoy, then the part.
         if let (Some(convoy), Some(open)) = (&self.convoy, convoy_open) {
-            if open {
+            if open && self.dry {
+                say(&format!("would-close: convoy {convoy}"));
+            } else if open {
                 let closed = self
                     .gc()
                     .call(&["convoy", "--rig", &self.rig, "close", convoy]);
@@ -367,7 +413,7 @@ impl Plan<'_> {
     /// The part: the helper's record, else under `--discard` the parent of the
     /// convoy's first member.
     fn part_id(&self, first_member: Option<&str>) -> Result<Option<String>, Stop> {
-        if self.part.is_some() || !self.args.discard {
+        if self.part.is_some() || !self.discard {
             return Ok(self.part.clone());
         }
         let Some(member) = first_member else {
@@ -391,41 +437,8 @@ impl Plan<'_> {
         git(self.env, &self.repo, &rest, allowed)
     }
 
-    /// Whether git lists `path` as one of the repository's linked worktrees.
-    fn is_linked_worktree(&self, path: &Path) -> Result<bool, Stop> {
-        let wanted = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        let main = fs::canonicalize(&self.repo).unwrap_or_else(|_| self.repo.clone());
-        if wanted == main {
-            return Ok(false);
-        }
-        let listing = self.git_output(&["worktree", "list", "--porcelain"], &[])?;
-        Ok(listing
-            .stdout
-            .lines()
-            .filter_map(|line| line.strip_prefix("worktree "))
-            .any(|listed| {
-                fs::canonicalize(listed).unwrap_or_else(|_| PathBuf::from(listed)) == wanted
-            }))
-    }
-
-    /// Remove a worktree whatever its tree holds, when it is there and git
-    /// lists it for this repository.
     fn remove_listed_worktree(&self, path: &Path) -> Result<(), Stop> {
-        if fs::symlink_metadata(path).is_err() {
-            say(&format!("gone: worktree {}", path.display()));
-            return Ok(());
-        }
-        if !self.is_linked_worktree(path)? {
-            say(&format!(
-                "left: worktree {}: it is not a worktree of {}",
-                path.display(),
-                self.repo.display()
-            ));
-            return Ok(());
-        }
-        remove_worktree(self.env, &self.repo, path)?;
-        say(&format!("removed: worktree {}", path.display()));
-        Ok(())
+        remove_linked_worktree(self.env, &self.repo, path, self.dry, self.handled)
     }
 
     /// The delivery branch, while its tip is the tested commit (any tip under
@@ -438,16 +451,88 @@ impl Plan<'_> {
             say(&format!("gone: branch {branch}"));
             return Ok(());
         }
-        if !(self.args.discard || self.tested.as_deref() == Some(tip.as_str())) {
+        if !(self.discard || self.tested.as_deref() == Some(tip.as_str())) {
             say(&format!(
                 "left: branch {branch}: its tip {} is not the tested commit",
                 short(&tip)
             ));
             return Ok(());
         }
-        self.git_output(&["branch", "-D", branch], &[])?;
-        say(&format!("removed: branch {branch}"));
-        Ok(())
+        self.delete_branch(branch)
+    }
+
+    fn delete_branch(&self, branch: &str) -> Result<(), Stop> {
+        delete_branch(self.env, &self.repo, branch, self.dry, self.handled)
+    }
+
+    /// Say a worktree is left, and return true, when an open session or an open
+    /// task names it.
+    fn kept(&self, path: &Path) -> bool {
+        if fs::symlink_metadata(path).is_err() {
+            return false;
+        }
+        let Some(why) = self.guard.and_then(|guard| guard(path)) else {
+            return false;
+        };
+        say(&format!("left: worktree {}: {why}", path.display()));
+        if let Some(handled) = self.handled {
+            handled.leave(path);
+        }
+        true
+    }
+
+    /// The copies of the delivery that an older publish moved aside when it
+    /// assembled again: worktrees and branches named `publish-<helper root
+    /// id>` and a suffix, set apart from it by `-`, `.` or `_`. The confirmed
+    /// merge is the proof of the work in them, as it is of the item worktrees',
+    /// so their tips need not be the tested commit.
+    fn remove_copies(&self, helper: &str) -> Result<(), Stop> {
+        let prefix = format!("publish-{helper}");
+        let is_copy = |name: &str| {
+            name.strip_prefix(prefix.as_str())
+                .is_some_and(|suffix| suffix.len() > 1 && suffix.starts_with(['-', '.', '_']))
+        };
+        let mut first_error = None;
+        let mut note = |result: Result<(), Stop>| {
+            if let Err(error) = result {
+                first_error.get_or_insert(error);
+            }
+        };
+        // A branch held by a worktree that is left stays with it.
+        let mut done: HashSet<String> = HashSet::new();
+        for listed in list_worktrees(self.env, &self.repo)?.into_iter().skip(1) {
+            let (path, branch) = (listed.path, listed.branch);
+            if !path
+                .file_name()
+                .and_then(OsStr::to_str)
+                .is_some_and(&is_copy)
+            {
+                continue;
+            }
+            if let Some(branch) = &branch {
+                done.insert(branch.clone());
+            }
+            if self.kept(&path) {
+                if let Some(branch) = &branch {
+                    say(&format!("left: branch {branch}: its worktree is left"));
+                }
+                continue;
+            }
+            note(self.remove_listed_worktree(&path));
+            if let Some(branch) = &branch {
+                note(self.delete_branch(branch));
+            }
+        }
+        let branches = self.git_output(
+            &["for-each-ref", "--format=%(refname:short)", "refs/heads/"],
+            &[],
+        )?;
+        for branch in branches.stdout.lines().filter(|name| is_copy(name)) {
+            if done.insert(branch.to_string()) {
+                note(self.delete_branch(branch));
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 
     /// Whether the convoy is open, and the IDs of its members.
@@ -472,15 +557,14 @@ impl Plan<'_> {
         let bead = self.gc().show(member)?;
         let mut result = Ok(());
         match meta(&bead, "work_dir") {
-            Some(dir) => result = self.remove_listed_worktree(Path::new(dir)),
+            Some(dir) => {
+                if !self.kept(Path::new(dir)) {
+                    result = self.remove_listed_worktree(Path::new(dir));
+                }
+            }
             None => say(&format!("gone: worktree (none recorded for {member})")),
         }
-        let prefix = format!("refs/weforge/parked/{member}/");
-        let listing = self.git_output(&["for-each-ref", "--format=%(refname)", &prefix], &[])?;
-        for name in listing.stdout.lines().filter(|name| !name.is_empty()) {
-            self.git_output(&["update-ref", "-d", name], &[])?;
-            say(&format!("removed: parked-ref {name}"));
-        }
+        remove_parked_refs(self.env, &self.repo, member, self.dry)?;
         result
     }
 
@@ -506,6 +590,12 @@ impl Plan<'_> {
             return reason("it is a link");
         }
         let real = fs::canonicalize(root).map_err(|error| Stop::Failed(error.to_string()))?;
+        if let Some(why) = self.guard.and_then(|guard| guard(&real)) {
+            if let Some(handled) = self.handled {
+                handled.leave(&real);
+            }
+            return reason(why);
+        }
         let repo = fs::canonicalize(&self.repo).unwrap_or_else(|_| self.repo.clone());
         let worktrees = fs::canonicalize(self.repo.join("worktrees")).ok();
         let is_build_directory = real
@@ -513,6 +603,16 @@ impl Plan<'_> {
             .and_then(OsStr::to_str)
             .is_some_and(build_directory_name);
         if is_build_directory && worktrees.as_deref() == real.parent() && metadata.is_dir() {
+            if let Some(handled) = self.handled {
+                handled.worktree(&real);
+            }
+            if self.dry {
+                say(&format!(
+                    "would-remove: working-directory {}",
+                    root.display()
+                ));
+                return Ok(());
+            }
             fs::remove_dir_all(&real)
                 .map_err(|error| Stop::Failed(format!("{}: {error}", real.display())))?;
             say(&format!("removed: working-directory {}", root.display()));
@@ -544,10 +644,18 @@ impl Plan<'_> {
             if names.is_empty() {
                 return Ok(());
             }
-            run(false)?;
+            if let Some(handled) = self.handled {
+                for name in &names {
+                    handled.report(&self.repo.join(name));
+                }
+            }
+            if !self.dry {
+                run(false)?;
+            }
+            let verb = if self.dry { "would-remove" } else { "removed" };
             for name in names {
                 say(&format!(
-                    "removed: report {}",
+                    "{verb}: report {}",
                     self.repo.join(name).display()
                 ));
             }
@@ -559,6 +667,9 @@ impl Plan<'_> {
     /// Close the part when none of its tasks is open and the build is merged,
     /// else record the merge on it (or, under `--discard`, leave it).
     fn finish_part(&self, part: &str) -> Result<(), Stop> {
+        if let Some(handled) = self.handled {
+            handled.part(part);
+        }
         let Some(commit) = &self.merged else {
             say(&format!(
                 "left: part {part}: discarded work; the part is the Mayor's"
@@ -572,15 +683,12 @@ impl Plan<'_> {
             say(&format!("gone: part {part}"));
             return Ok(());
         }
-        let children = gc.json(&[
-            "bd", "--rig", &self.rig, "list", "--parent", part, "--all", "--json",
-        ])?;
-        let open = children
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|child| child["status"].as_str() != Some("closed"));
+        let open = gc.has_open_child(part)?;
         if !open {
+            if self.dry {
+                say(&format!("would-close: part {part}"));
+                return Ok(());
+            }
             let reason = format!("Merged as {commit}");
             gc.call(&["bd", "--rig", &self.rig, "close", part, "--reason", &reason])?;
             say(&format!("closed: part {part}"));
@@ -588,6 +696,12 @@ impl Plan<'_> {
         }
         if meta(&bead, "weforge.close.merged_commit") == Some(commit.as_str()) {
             say(&format!("gone: part {part} weforge.close.merged_commit"));
+            return Ok(());
+        }
+        if self.dry {
+            say(&format!(
+                "would-record: part {part} weforge.close.merged_commit"
+            ));
             return Ok(());
         }
         let now = clock::now(self.env).map_err(|error| Stop::Failed(error.to_string()))?;

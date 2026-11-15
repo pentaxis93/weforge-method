@@ -227,3 +227,92 @@ fn the_models_current_check_warns_and_passes() {
         )
     );
 }
+
+#[test]
+fn the_left_behind_check_errors_warns_and_passes() {
+    let counts = |remove, close, record, moved, untracked, left| {
+        format!(
+            "{remove} would-remove, {close} would-close, {record} would-record, \
+             {moved} would-move, {untracked} untracked, {left} left"
+        )
+    };
+    let would = "would-remove: worktree /w/a\nwould-close: part p-1\nleft: branch b: its tip 0123456789ab is not on the default branch\n";
+    let cases: [(&str, i64, i32, String, &str); 7] = [
+        // Nothing to do: level.
+        ("", 0, 0, counts(0, 0, 0, 0, 0, 0), ""),
+        // The sweep would remove or close: an error naming each.
+        (would, 0, 2, counts(1, 1, 0, 0, 0, 1), would),
+        // Litter that shows in a checkout is an error.
+        (
+            "untracked: /r .gc/session.log\n",
+            0,
+            2,
+            counts(0, 0, 0, 0, 1, 0),
+            "untracked: /r .gc/session.log\n",
+        ),
+        // A merge to record, and a checkout to move, are errors.
+        (
+            "would-record: part p-2 weforge.close.merged_commit\nwould-move: /r 0123456789ab..ba9876543210\n",
+            0,
+            2,
+            counts(0, 0, 1, 1, 0, 0),
+            "would-record: part p-2 weforge.close.merged_commit\nwould-move: /r 0123456789ab..ba9876543210\n",
+        ),
+        // What the sweep only lists is a warning.
+        (
+            "left: checkout /r: behind 0123456789ab\nleft: worktree /w/b: an open session names it\n",
+            0,
+            1,
+            counts(0, 0, 0, 0, 0, 2),
+            "left: checkout /r: behind 0123456789ab\nleft: worktree /w/b: an open session names it\n",
+        ),
+        // Lines the check does not count are not details.
+        (
+            "gone: worktree /w/c\nremoved: branch x\n",
+            0,
+            0,
+            counts(0, 0, 0, 0, 0, 0),
+            "",
+        ),
+        // A sweep that fails is an error, with what it said.
+        (
+            "",
+            1,
+            2,
+            "weforge-close sweep --dry-run failed for /city".to_string(),
+            "",
+        ),
+    ];
+    for (stdout, code, want, first, details) in cases {
+        let h = Harness::new();
+        h.link("weforge-close");
+        let fixture = h.root.path().join("answers.json");
+        let answers = json!({serde_json::to_string(&("weforge-close", ["sweep", "--dry-run", "--city", CITY])).unwrap(): [{"code": code, "stdout": stdout}]});
+        fs::write(&fixture, answers.to_string()).unwrap();
+        let output = Command::new(PathBuf::from(ROOT).join("doctor/left-behind/run.sh"))
+            .env_clear()
+            .envs(h.env())
+            .env("GC_CITY_PATH", CITY)
+            .env("STUB_FIXTURE", &fixture)
+            .env("STUB_LOG", &h.log)
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert_eq!(output.status.code(), Some(want), "{stdout:?}: {printed}");
+        assert_eq!(first_line(&output), first, "{stdout:?}: {printed}");
+        let rest: String = printed
+            .lines()
+            .skip(1)
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(rest, details, "{stdout:?}");
+    }
+    let description: toml::Value = toml::from_str(
+        &fs::read_to_string(PathBuf::from(ROOT).join("doctor/left-behind/doctor.toml")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        description["description"].as_str(),
+        Some("Nothing merged is left behind in the city or a rig")
+    );
+}

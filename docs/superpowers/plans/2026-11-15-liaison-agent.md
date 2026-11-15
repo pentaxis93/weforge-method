@@ -137,13 +137,14 @@ line's test is added to the task that owns it.
    did not read as running, since a notified mail to a suspended agent's
    session is accepted and makes a session bead for it (Task 2.4; the
    spike, item 5).
-5. **An owed turn opened once.** The wake nudges a standing session once
-   for each mail that is unread past its grace while the session is idle,
-   never for a mail already read, never twice for one mail, and never for a
-   session that is not running (Task 1.1).
+5. **An owed turn opened once.** The wake nudges an idle standing session
+   once for the mail it has left unread past the grace, never for a mail
+   already read or already covered, never for the session's own mail, never
+   into a busy session and never for a session that is not running (Task
+   1.1).
 6. **The Mayor's text unchanged where the spec keeps it.** The Mayor's
    handoff, its briefing and every passage the spec does not name read as
-   before; only the new section and the four sentences change (Task 2.3).
+   before; only the new section and the five sentences change (Task 2.3).
 
 ---
 
@@ -215,7 +216,10 @@ brief can carry them.
   dot-separated element is that name, with `closed` not true and `state`
   `active` or `awake`. A read that fails, times out, or answers what the
   program cannot read is the same as no row. Nothing else says whether a
-  liaison runs: no setting, no file.
+  liaison runs: no setting, no file. The rule is written once, in part 1, as
+  `src/standing.rs`: `pub fn running<'a>(sessions: &'a [Value], name: &str)
+  -> Option<&'a Value>` over the rows of a session list a program has
+  already read, and the wake, the channel and the watchdog all use it.
 - **The liaison's agent**, `agents/liaison/`:
   - `agent.toml`: `description = "The operator's standing session: talks
     with the operator and carries their word to the Mayor"`, `scope =
@@ -261,7 +265,9 @@ brief can carry them.
   The liaison's prompt says that on every start it reads its unread mail
   from itself, the newest note first, takes up what it points at, marks
   each note read, and waits for the operator.
-- **The standing bead** is the one open bead in the city's scope labelled
+- **The standing bead** (in the pack's text, "the bead of the operator's
+  standing words", since `personal-pack`'s fragment section names its own
+  standing bead) is the one open bead in the city's scope labelled
   `standing-word`, a task at P2 titled `weforge: the operator's standing
   words`, its description saying what it holds. Each standing word is one
   comment on it: a first line `kind: <the kind of question> · given
@@ -275,7 +281,8 @@ brief can carry them.
   `liaison` runs, it mails the liaison with `gc --city <city> mail send
   liaison --notify -s "Proposal: <slug>: <first line>" -m "<the rendered
   proposal, then: To find it: gc bd --city <city> list --label escalation
-  --label <slug>>" --dedup weforge-channel:<bead>:liaison`, records
+  --label <slug>>" --dedup weforge-channel:<slug>:<sent_at>:liaison`, under
+  the wake's mail bound of 60 seconds, a timeout being a failed mail, records
   `weforge.escalation.liaison_mailed_at`, delivers nothing and returns the
   delivery `liaison`. A bead that holds `liaison_mailed_at` is not mailed
   again. When no liaison runs, or the mail fails, it delivers through the
@@ -314,30 +321,36 @@ brief can carry them.
   liaison could act. `factory-definition`'s settings file carries it later
   (Left to the Mayor).
 - **The watchdog's delivery**, in condition 3's attending: an open
-  escalation without `pinged_at` is delivered when no liaison runs, or when
-  it holds no operator's comment newer than `sent_at` and `now - sent_at`
-  is at least the bound; it records `delivered_by = watchdog`. A proposal
+  escalation without `pinged_at` and with no operator's comment newer than
+  `sent_at` (a comment authored `liaison` is one) is delivered when no
+  liaison runs, or when `now - sent_at` is at least the bound; it records
+  `delivered_by = watchdog`. A proposal a liaison settled is so never
+  delivered, even while that liaison restarts. A proposal
   the liaison answered, delivered or put to the operator in conversation is
   not delivered. The watchdog reads whether a liaison runs from the same
   `gc session list --json` it reads for the Mayor's condition, once per
-  run. Its report to the Mayor of a comment names the comment's author
-  (`<time> comment by <author>: <text>`), so that a liaison's answer under
-  a standing word reaches the Mayor as the liaison's. Nothing else of the
+  run, reading the bead again (`open_escalations`, filtered by its ID)
+  immediately before the carrier. Nothing else of the
   lifecycle changes: the reminder, the pass, the report of every comment
   and close, `waits`, and the alarm of the dead-man's check.
-- **The owed turn.** `weforge-wake sweep` gains a case. For each standing
-  session that runs, it reads that session's unread mail (`gc --city
-  <city> mail inbox <alias> --json`); each unread mail older than the
-  grace, two minutes, and not yet nudged for, is nudged for once with `gc
-  --city <city> session nudge <alias> "You have unread mail: <subject>.
-  Read it with gc mail read."`. Gas City's own delivery then applies: it
-  types the reminder into an idle pane at once, and for a busy one queues
-  it and starts the session's poller, which types it when the pane falls
-  quiet (the spike, item 6). The sweep keeps the nudged mail's ID in its
-  state, under the alias, and forgets it once the mail is read or gone. A
-  session that is not running is never nudged. The wake's bound is ten
-  minutes from the session falling idle: the sweep's five minutes, the
-  grace, and the order's dispatch.
+- **The owed turn.** `weforge-wake sweep` gains a case, over the session
+  list it already reads (an unreadable list fails the sweep, as today). For
+  each standing session that runs and is idle, its row's `last_active`
+  older than the grace of two minutes, it reads that session's unread mail
+  (`gc --city <city> mail inbox <alias> --json`). Mail from the session
+  itself is never counted, so that the liaison's note stands unread for its
+  next start. When one or more counted mails are older than the grace and
+  not yet nudged for, it sends one nudge for the session, `gc --city <city>
+  session nudge <alias> "You have <n> unread mail. Read it with gc mail
+  inbox."`, typed into an idle pane, which opens a turn; a busy session is
+  left for the next run, so that nothing is queued behind a turn. The sweep
+  keeps the IDs that nudge covered in its state, under the alias, forgets
+  each once it is read or gone, and nudges again only for a mail it has not
+  covered. A session that is not running is never nudged. Every mail to a
+  standing session is sent with `--notify` by the fragment's rule and the
+  pack's programs, so the case reads every unread mail from another sender
+  as notified. The wake's bound is ten minutes from the session falling
+  idle: the grace, the sweep's five minutes and the order's dispatch.
 - **Where the Mayor's and the liaison's mail is written from.** The
   liaison's mail is sent from its session, whose alias is its sender; the
   Mayor's to the liaison from the Mayor's. The pack's programs mail the
@@ -369,63 +382,73 @@ on `main`.
 
 **Requirements**
 
-1. A notified mail to a standing session that is still unread past the
-   grace while the session runs is nudged for once by the wake's sweep, so
-   that a turn opens within ten minutes of the session falling idle,
-   whether the mail arrived while it was idle or during one of its turns.
-2. A mail already read, a mail already nudged for and a session that is not
-   running are never nudged, and the README says what the sweep does.
+1. A mail to a running standing session from another sender, still unread
+   past the grace while the session is idle, gets one nudge of that session
+   from the wake's sweep, so that a turn opens within ten minutes of the
+   session falling idle, whether the mail arrived while it was idle or
+   during one of its turns.
+2. A mail already read, a mail already covered by a nudge, a session's mail
+   to itself, a busy session and a session that is not running are never
+   nudged; the rule of a standing session is written once for the pack's
+   programs; and the README says what the sweep does.
 
 #### Task 1.1: the owed turn in the wake's sweep
 
 **Covers:** 1, 2
 
 **Files:**
-- Modify: `src/wake.rs`, `tests/wake.rs`, `orders/wake-sweep.toml` (its comment), `README.md` (the paragraph on the wake), `docs/roadmap.md` (the wake's line)
+- Create: `src/standing.rs`, `tests/standing.rs`
+- Modify: `src/lib.rs`, `src/wake.rs`, `tests/wake.rs`, `orders/wake-sweep.toml` (its comment), `README.md` (the paragraph on the wake), `docs/roadmap.md` (the wake's line)
 
 **Brief:**
 
-The spec's "The wake" (Decisions "A standing session", "The owed turn").
-In `src/wake.rs`'s sweep, after the cases it has, read `gc --city <city>
-session list --json` once and, for each standing session that runs
-(`mayor`, `liaison`), `gc --city <city> mail inbox <alias> --json`. For each
-message with `read` false whose `created_at` is two minutes or more before
-the run and whose ID the state does not hold under that alias, run `gc
---city <city> session nudge <alias> "You have unread mail: <subject>. Read
-it with gc mail read."` under the wake's mail bound, print `nudged:
-<alias>: unread mail` (never the subject or an ID), and add the ID to a new
-state map, `owed: HashMap<String, Vec<String>>` keyed by alias, saved with
-the rest. Drop from it each ID no longer listed unread. A failed nudge is a
-line of the sweep's output and the ID is not recorded, so the next run
-tries it again; it stops no other case. A session list that cannot be read
-skips the case for that run and says so in one line. The subject never
-carries a store ID: it is the sender's subject, which public mail already
-holds. `orders/wake-sweep.toml`'s comment gains one line: the sweep also
-opens an owed turn of a standing session. The README's paragraph on the
-wake gains the sentence: every five minutes the sweep also nudges a
-standing session, the Mayor or the liaison, once for each mail it has left
-unread for two minutes, so that a mail that arrived during a turn opens a
-turn once the session is idle. The roadmap's line on the wake says the same
-in its words.
+The spec's "The wake" (Decisions "A standing session", "The owed turn";
+Review Focus 5). `src/standing.rs` holds the rule of a standing session as
+the Decisions give it, and `pub const NAMES: [&str; 2] = ["mayor",
+"liaison"]`; `src/lib.rs` declares it. In `src/wake.rs`'s sweep, after the
+cases it has and over the session list it already reads, apply the
+Decisions' case: for each name, the running row, its `last_active` read as
+the hand case reads it (`src/wake.rs`, Go's zero time older than any
+limit), `gc --city <city> mail inbox <alias> --json` only for an idle one,
+the count of counted mails not yet covered, and one `gc --city <city>
+session nudge <alias> "<text>"` under the wake's `MAIL_BOUND`. It prints
+`nudged: <alias>: <n> unread mail`, never a subject or an ID. A new state
+map, `owed: HashMap<String, Vec<String>>` keyed by alias, holds the covered
+IDs and is saved with the rest; an ID no longer listed unread is dropped. A
+failed nudge or inbox read is one line of the sweep's output, records
+nothing, and stops no other case. The test double answers only what a test
+gives it (`src/bin/test_double.rs`): an existing sweep test whose session
+list holds a running `mayor` row with a `last_active` older than two
+minutes gains an answer for `mail inbox mayor --json` with no unread mail,
+and no other existing test changes. `orders/wake-sweep.toml`'s comment
+gains one line: the sweep also opens an owed turn of an idle standing
+session. The README's paragraph on the wake gains the sentence: every five
+minutes the sweep also nudges an idle standing session, the Mayor or the
+liaison, once for the mail from others it has left unread for two minutes,
+so that a mail that arrived during a turn opens a turn once the session is
+idle. The roadmap's line on the wake says the same in its words.
 
-Tests in `tests/wake.rs`, the double answering `session list`, `mail inbox`
-and `session nudge`:
-`an_unread_mail_past_the_grace_nudges_its_standing_session_once`;
+Tests in `tests/standing.rs`: `a_row_by_alias_or_template_s_last_element_is_running`;
+`a_closed_or_asleep_row_is_not_running`. In `tests/wake.rs`, the double
+answering `session list`, `mail inbox` and `session nudge`:
+`an_idle_standing_session_with_mail_past_the_grace_is_nudged_once`;
+`two_unread_mails_send_one_nudge`;
+`a_busy_session_is_not_nudged_until_it_is_idle`;
 `a_mail_younger_than_the_grace_is_not_nudged`;
-`a_read_mail_is_not_nudged_and_is_forgotten`;
-`the_same_mail_is_not_nudged_on_the_next_run`;
+`the_session_s_own_mail_is_never_counted`;
+`a_covered_mail_is_not_nudged_again_and_a_new_one_is`;
+`a_read_mail_is_forgotten`;
 `the_liaison_is_nudged_as_the_mayor_is`;
 `a_session_that_is_not_running_is_never_nudged`;
 `a_failed_nudge_is_tried_again_and_stops_no_other_case`;
-`an_unreadable_session_list_skips_the_case`;
 `the_output_names_no_subject_and_no_id`.
 
-Verify: `cargo test --test wake --test order --test links`.
+Verify: `cargo test --test standing --test wake --test order --test links`.
 
-Commit: subject `Have the wake's sweep open an owed turn of a standing session for mail it left unread`.
+Commit: subject `Have the wake's sweep open an owed turn of an idle standing session for mail it left unread`.
 
 - [ ] **Step 1: write the tests**; expected: fail.
-- [ ] **Step 2: write the case and the documents' lines.**
+- [ ] **Step 2: write the rule, the case and the documents' lines.**
 - [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
 - [ ] **Step 4: commit.**
 
@@ -439,7 +462,7 @@ part 1's merge; it waits on neither `factory-definition` nor
 `personal-pack`, and lands on the pack as it is. The agent it adds starts
 nothing in a city until that city declares its named session (part 6). The
 part is done when the agent, its prompt and channel, the three skills, the
-fragment's section and its four sentences, first refusal in the channel
+fragment's section and its five sentences, first refusal in the channel
 and the watchdog, the checks, the documents and the record are on `main`.
 
 **Requirements**
@@ -451,8 +474,8 @@ and the watchdog, the checks, the documents and the record are on `main`.
    `strategy-tool`.
 2. The pack holds the skills `leave-note`, `fresh-start` and `handover`, as
    the spec's "The handoff" and "The handover" give them.
-3. The Mayor's fragment holds the section on the liaison and its four
-   changed sentences, and nothing else of it changes.
+3. The Mayor's fragment holds the section on the liaison, its four changed
+   sentences and its one added sentence, and nothing else of it changes.
 4. `escalate`, where a liaison runs, writes the bead, mails the liaison
    with `--notify` and alerts no one; where none runs it delivers at once.
 5. The liaison's tool `alert` delivers through the carrier once, records
@@ -499,7 +522,11 @@ its slug, and nothing of the operator's own record goes into mail or a
 bead; and that it sends nothing to `human`. It prescribes no procedure of
 conversation. The passage on the strategy tool says the spec's four
 things, in the second person, with the entry rendered by `{{ $tool }}`.
-The prompt names no tool, product, host, person, model or path.
+The prompt names no tool, product, host, person, model or path: none of
+`babbie`, `metal-1`, `compute-1`, `oreb`, `mani` or `.ts.net` as a whole
+word, no `/home/`, `/var/`, `/run/secrets` or `~/`, and no provider's or
+model's name; the commands `gc ...`, `CONTRIBUTING.md` and weforge-commons'
+`rad:` ID are the pack's own and allowed.
 
 Tests in `tests/liaison.rs`:
 `the_liaison_is_city_scoped_in_its_own_directory`;
@@ -518,7 +545,9 @@ its `name` is `weforge-channel`, its one `env` value is the template of the
 variable); and in `tests/capacity_pipeline.rs`,
 `the_standing_bead_is_no_line_and_the_liaison_no_hand` (a city scope with
 an open task labelled `standing-word` and a `liaison` session: the
-pipeline's lines and the limits' hands are as without them).
+pipeline's lines and the limits' hands are as without them). That test
+passes before the change as after it: it guards the rule, and is written
+first like the rest.
 
 Verify: `cargo test --test liaison --test capacity_pipeline --test pack --test links`.
 
@@ -551,7 +580,10 @@ Mayor's answer), its time in UTC, and that it ends with the conversation
 open as it was; it takes as long as it takes and needs no one to stay.
 `fresh-start`: that it runs `gc runtime request-restart` and does nothing
 else, that the controller starts a new liaison with its whole prompt, and
-that it places nothing and writes no note. `handover`: what a handover
+that it places nothing and writes no note. Both commands are the
+liaison's: since the pack's skills reach every session, each first reads
+`$GC_ALIAS` and, where it is not `liaison`, says the command is the
+liaison's and does nothing. `handover`: what a handover
 holds, the one test, the five ways it goes wrong, and where it is written,
 as the spec gives them, for any session writing one, the liaison or the
 Mayor, with the mail to the Mayor carrying the change's brief in public
@@ -568,7 +600,9 @@ request-restart` and no `mail send`);
 `handover_holds_the_test_and_the_five_ways` (squashed phrases: `a
 condition on the outcome`, `a choice of path`, and one phrase of each of
 the five ways);
-`no_two_command_names_share_a_word_or_first_letter`.
+`no_two_command_names_share_a_word_or_first_letter`;
+`both_commands_are_the_liaison_s_alone` (each names `GC_ALIAS` and
+`liaison` before its act).
 
 Verify: `cargo test --test skills --test links`.
 
@@ -579,7 +613,7 @@ Commit: subject `Add the liaison's two commands and the skill for writing a hand
 - [ ] **Step 3: run the tests**; expected: pass.
 - [ ] **Step 4: commit.**
 
-#### Task 2.3: the Mayor's section on the liaison and its four sentences
+#### Task 2.3: the Mayor's section on the liaison and its five sentences
 
 **Covers:** 3
 
@@ -588,18 +622,23 @@ Commit: subject `Add the liaison's two commands and the skill for writing a hand
 
 **Brief:**
 
-The spec's "The Mayor's fragment" (Review Focus 6). Add the section `###
-The liaison`, its text as the spec gives it, which the builder may tighten
-and may not extend in meaning, after `### Mail, observations and ping
-files`'s last paragraph, as the fragment's last section. Change the four
-sentences by content: in Escalation, `escalate` is the tool by which a
+The spec's "The Mayor's fragment" (Review Focus 6; Decisions "The
+standing bead"). Add the section `### The liaison`, its text as the spec
+gives it, which the builder may tighten and may not extend in meaning,
+after `### Mail, observations and ping files`'s last paragraph and before
+the fragment's closing `{{- end }}`, as its last section; where the spec's
+text says "the standing bead", write "the bead of the operator's standing
+words". Change four sentences by content and add one: in The change and
+its phase beads, the Mayor makes a change's epic and phase beads when its
+handover brief is written, by the liaison's mail or in the Mayor's own
+session; in Escalation, `escalate` is the tool by which a
 proposal reaches the operator, through the liaison where one runs; in The
 brainstorm's gate, the Mayor tells whoever asked, the liaison or the
 operator, that there is no room and when there will be; in Capacity's order
 of the Mayor's provider's points, the operator's sessions, the liaison
-among them, come second; in Hands and work that stops, a handover for a
-change that begins in the Mayor's own session is written with
-`weforge-method.handover`. Change nothing else: the Mayor's handoff, its
+among them, come second; and Hands and work that stops gains one
+sentence, that a handover for a change that begins in the Mayor's own
+session is written with `weforge-method.handover`. Change nothing else: the Mayor's handoff, its
 briefing and every other passage read as they find them, `personal-pack`'s
 section on the strategy tool among them where it has landed.
 
@@ -608,7 +647,7 @@ Tests in `tests/fragment.rs`: `the_fragment_has_the_liaison_s_section`
 stays yours`, `do not comply in silence`, `Mail it no progress`, `Make the
 epic from that brief`, `reaches the liaison first`, `Where no liaison runs,
 a proposal reaches the operator as before`);
-`the_four_sentences_name_the_liaison`;
+`the_five_sentences_name_the_liaison`;
 `the_handoff_and_the_briefing_are_unchanged` (each of their paragraphs as
 the test reads it from `main` at the build, held in the test).
 
@@ -617,7 +656,7 @@ Verify: `cargo test --test fragment`.
 Commit: subject `Tell the Mayor of the liaison: its word is the what, and a proposal reaches it first`.
 
 - [ ] **Step 1: write the tests**; expected: fail.
-- [ ] **Step 2: write the section and the four sentences.**
+- [ ] **Step 2: write the section and the five sentences.**
 - [ ] **Step 3: run the tests**; expected: pass.
 - [ ] **Step 4: commit.**
 
@@ -627,19 +666,22 @@ Commit: subject `Tell the Mayor of the liaison: its word is the what, and a prop
 
 **Files:**
 - Create: `src/channel/liaison.rs`
-- Modify: `src/channel/mod.rs`, `tests/channel_send.rs`, `commands/escalate/help.md`
+- Modify: `src/channel/mod.rs`, `src/channel/store.rs` (`CALL_TIMEOUT` made `pub(crate)`), `tests/channel_send.rs`, `commands/escalate/help.md`
 
 **Brief:**
 
 The spec's "First refusal", its first three paragraphs (Decisions "A
 standing session", "First refusal in `escalate`", "The delivery record";
 Review Focus 1, 3 and 4). `src/channel/liaison.rs`: `pub fn running(city:
-&Path, env: &Env, deadline: Option<Instant>) -> bool`, reading the session
-list as the Decisions say, through `run_bounded` with the store's bound,
-false on any failure; and `pub fn mail(city, env, subject, body, dedup)
--> Result<(), String>`, `gc --city <city> mail send liaison --notify -s
-<subject> -m <body> --dedup <key>`, whose error carries neither the body
-nor what `gc` echoed. In `send_with`, after the bead's metadata and before
+&Path, env: &Env, deadline: Option<Instant>) -> bool`, reading `gc --city
+<city> session list --json` through `run_bounded` with the bound
+`src/channel/store.rs` gives its own `bd` calls (`CALL_TIMEOUT`, made
+`pub(crate)`), and answering with `crate::standing::running(rows,
+"liaison")` from part 1, false on any failure; and `pub fn mail(city, env,
+subject, body, dedup) -> Result<(), String>`, `gc --city <city> mail send
+liaison --notify -s <subject> -m <body> --dedup <key>` under a bound of 60
+seconds, a timeout being an error, whose error carries neither the body nor
+what `gc` echoed. In `send_with`, after the bead's metadata and before
 the carrier: a bead holding `pinged_at` returns `delivered` as today; a
 bead holding `liaison_mailed_at` returns `liaison`; when a liaison runs,
 mail it as the Decisions say, record `liaison_mailed_at`, and return
@@ -655,7 +697,8 @@ Tests in `tests/channel_send.rs`, the double answering `gc session list`,
 `a_failed_mail_to_the_liaison_delivers_at_once`;
 `a_resend_does_not_mail_the_liaison_twice`;
 `a_delivery_records_who_delivered`;
-`the_mail_names_the_change_by_slug_and_carries_no_bead_id`.
+`the_mail_names_the_change_by_slug_and_carries_no_bead_id` (its
+subject, its body and its dedup key).
 
 Verify: `cargo test --test channel_send --test channel_mcp --test channel_command`.
 
@@ -684,7 +727,8 @@ element is `liaison`, `escalate` for the Mayor's, and nothing for any other.
 the liaison. Its input schema holds `line` (string, required, at most six
 lines), `bead` (string) and `in_conversation` (boolean); `in_conversation`
 without `bead` is refused. Its behaviour is the Decisions'. The bead is
-read with the store's existing calls; an ID that is not an escalation bead,
+read with the store's `open_escalations`, filtered by its ID, once before
+deciding and again immediately before the carrier; an ID that is not an escalation bead,
 or a closed one, is refused naming the ID (the ID is the liaison's own
 store operation, never published). The carrier is the channel's carrier,
 from `WEFORGE_CHANNEL_ESCALATION_PING`, with every rule `carrier.rs` keeps
@@ -724,11 +768,15 @@ Commit: subject `Give the liaison its button: deliver a proposal once, record it
 The spec's "First refusal", its paragraphs on the watchdog, the bound and
 the rest of the lifecycle, and "The off switch and the bound" (Decisions
 "The bound", "The watchdog's delivery", "The delivery record"; Review Focus
-1, 2 and 3). In condition 3, read whether a liaison runs once per run from
-the session list the Mayor's condition reads, and apply the Decisions'
-rule in `attend`'s delivery step; record `delivered_by = watchdog` with
-`pinged_at`. Read the bound as the Decisions say. The report to the Mayor
-names each comment's author. `orders/watchdog.toml`'s comment names `WEFORGE_WATCHDOG_LIAISON_BOUND`
+1, 2 and 3). The Mayor's condition reads `gc session list --json` inside
+`session()` (`src/watchdog.rs`); have the run read it once, give `session()`
+the rows, and answer whether a liaison runs with
+`crate::standing::running(rows, "liaison")` from part 1, no liaison when
+the read failed. Apply the Decisions' rule in `attend`'s delivery step,
+which already reads the bead's comments; read the bead again
+(`open_escalations`, filtered by its ID) immediately before the carrier;
+record `delivered_by = watchdog` with `pinged_at`. Read the bound as the
+Decisions say. `orders/watchdog.toml`'s comment names `WEFORGE_WATCHDOG_LIAISON_BOUND`
 beside the other two variables, its default and what a bound under the
 wake's does.
 
@@ -737,12 +785,12 @@ Tests in `tests/watchdog_lifecycle.rs`, in its style:
 `with_a_liaison_running_a_proposal_past_the_bound_is_delivered_once`;
 `with_no_liaison_an_undelivered_proposal_is_delivered_at_once`;
 `a_proposal_the_liaison_answered_is_not_delivered`;
+`with_no_liaison_a_proposal_the_liaison_answered_is_not_delivered`;
 `a_proposal_recorded_in_conversation_is_not_delivered`;
 `a_proposal_the_button_delivered_is_not_delivered_again`;
 `an_unreadable_session_list_applies_no_bound`;
 `the_bound_is_read_from_its_variable_and_defaults_to_fifteen_minutes`;
-`an_unreadable_bound_fails_the_condition_naming_it`;
-`the_report_names_the_comment_s_author`.
+`an_unreadable_bound_fails_the_condition_naming_it`.
 
 Verify: `cargo test --test watchdog_lifecycle --test watchdog --test order`.
 
@@ -758,13 +806,14 @@ Commit: subject `Have the watchdog deliver a proposal a running liaison has not 
 **Covers:** 8
 
 **Files:**
-- Modify: `README.md`, `docs/roadmap.md`, `docs/delivery.md`, `tests/pack.rs` if it pins a document's list
+- Modify: `README.md`, `docs/roadmap.md`, `docs/delivery.md`, `tests/pack.rs`
 
 **Brief:**
 
 The documents (the spec's "The surface and its versions"; Decisions "The
-bound", "The three skills"). README: a section after the one on the hand,
-`The liaison`, saying what it is and whom it serves, that the pack declares
+bound", "The three skills"). README: under `## The WeForge pack`, after the
+paragraphs on the hand (the one that begins "A person who works in a
+WeForge project" and the command's), paragraphs on the liaison, saying what it is and whom it serves, that the pack declares
 the agent and a city declares its named session (`[[named_session]] name =
 "liaison"`, `template = "weforge-method.liaison"`, `mode = "always"`)
 beside the Mayor's, that it works in `.gc/agents/liaison` and its channel
@@ -1040,8 +1089,11 @@ config show` holds the named session `liaison` and the agent's `env`; `gc
 prime --strict liaison` opens with the charter and one blank line; `gc mcp
 list --agent weforge-method.liaison` names the channel at
 `.gc/agents/liaison/.mcp.json` with its one variable, and `gc mcp list
---agent mayor` projects nothing; with the off switch's line enabled in the
-copy, `gc lint` passes and `gc config show` shows the agent suspended.
+--agent mayor` projects nothing; `gc prime --strict mayor` holds `### The
+liaison` once part 2's pin is in the copy; with the off switch's line
+enabled in the copy, `gc config show` loads and shows the agent suspended
+(`gc lint` reads `pack.toml` alone, so it is no evidence for a line of
+`city.toml`).
 
 #### Task 6.2: the merge, the install and the first start (the Mayor)
 
@@ -1053,8 +1105,11 @@ offering `alert` to a `GC_TEMPLATE` ending `.liaison` in a scratch run),
 merge the hand's patch, pull it into `~/cities/weforge` and run `gc import
 install` there. The reconciler starts `liaison` in `.gc/agents/liaison`.
 Record on the change's epic: `gc session list` shows `liaison`; `gc mcp
-list --agent weforge-method.liaison` names the channel; the operator's phone
-shows the session by name; the route audit the fragment's change opens is
+list --agent weforge-method.liaison` names the channel; the live liaison's
+harness has loaded its channel and offers `alert` and not `escalate`, read
+by asking the liaison to list its tools, with the city's root `.mcp.json`
+above its directory serving the Mayor alone (Left to the builder); the
+operator's phone shows the session by name; the route audit the fragment's change opens is
 open (Left to the Mayor). The Mayor takes its next handoff at a seam, so
 that its prompt carries the section on the liaison.
 
@@ -1158,38 +1213,35 @@ BEADS-TABLE
   the Mayor records the time from the turn's end to the owed turn. A
   measure past ten minutes is a finding for part 1's grace or the sweep's
   interval.
-- **The fresh start's time** is read and not run (the spike, item 7): the
-  drill times it from the command to the new liaison's first answer.
+- **The fresh start's time and Remote Control's name after it** are read
+  and not run (the spike, item 7): the drill times the command to the new
+  liaison's first answer and sees it on the phone by name.
+- **The liaison's harness and its channel.** The spike ran a stand-in
+  harness. That Claude loads the server projected into
+  `.gc/agents/liaison/.mcp.json`, approves it there as it does the Mayor's
+  at the city's root, and is not served the city's root `.mcp.json` from
+  the directory above is first seen in Task 6.2; a difference is a finding
+  for part 2's channel file.
 - **Why the incident's queued notice waited an hour and fifty minutes** is
   not settled by the source; part 1 does not depend on it.
 
 ## Left to the Mayor
 
-- **The seams with `factory-definition`,** amended in its plan at its
-  sling, since this change lands first. Its part 2 carries the liaison's
-  named session into WeForge's defaults beside the Mayor's, as it carries
-  the Mayor's, and the city's `pack.toml` loses it with the Mayor's; its
-  settings file takes the bound as `[watchdog] liaison_bound`, read after
-  `WEFORGE_WATCHDOG_LIAISON_BOUND`; the channel reads its ping file from the
-  settings file, so the liaison's `mcp/weforge-channel.template.toml`
-  becomes a plain file with no `env` and the city's patch of the agent's
-  `env` goes; Remote Control for `weforge-method.liaison` moves into the
-  city's `overrides.toml` with the Mayor's; the template's check (its Task
-  2.4) holds the named session `liaison`, and the test of what the template
-  is free of (its Task 2.5) passes over the liaison's prompt and skills;
-  and the liaison's tool `alert` is found by its template's last element,
-  `liaison`, so that it serves the defaults' template unchanged.
-- **The seams with `personal-pack`,** amended in its plan at its sling,
-  since it lands second. Its doctor check (its Task 1.5) also renders `gc
-  prime --strict liaison` and reads its standard error the same way, and
-  counts `liaison-charter` among the names that never warn; its example
-  pack (its Task 1.6) gains `template-fragments/liaison-charter.template.md`,
-  one placeholder line, and its test of the example's names counts three;
-  its Nix check of a city holds the liaison's prompt with and without the
-  example. Its section of the Mayor's fragment lands beside part 2's section
-  here, each keeping the other's text. Until both seams are built, the
-  liaison's prompt with an owner's pack is checked by Task 6.1's scratch
-  copy and Task 4.1's.
+- **The seams with `factory-definition`,** which its plan takes at its
+  sling, since this change lands first: the liaison's named session, its
+  Remote Control, the bound's setting and the liaison channel's file of
+  the escalation check, which part 6 puts in the city's files, move as the
+  Mayor's do; and its checks of the template pass over the liaison's agent,
+  prompt and skills.
+- **The seams with `personal-pack`,** which lands second and takes them at
+  its sling: its doctor check and its example pack meet the liaison's
+  prompt and its `liaison-charter`; its section of the Mayor's fragment
+  lands beside part 2's, each keeping the other's text, and the two
+  standing beads are named apart (this change's is "the bead of the
+  operator's standing words"); and its Task 4.1 edits a sentence of the
+  city's `AGENTS.md` on a strategy session's outcome, which Task 6.1 here
+  removes first. Until those seams are built, the liaison's prompt with an
+  owner's pack is checked by Tasks 4.1 and 6.1's scratch copies.
 - **The programs' delivery to Babbie** by today's procedure, by hand, after
   part 2's merge and with part 1's: pentaxis93-nix-config's input, then
   weforge-infra's pin and deploy, whose restart of Babbie is a proposal by
@@ -1204,3 +1256,68 @@ BEADS-TABLE
   strategy session's place in it.
 - **The follow-up,** dated in the operator's own record two weeks after
   completion, as the spec's "Completion" gives it.
+
+## The review's round
+
+One outside review, by a fresh reader given only the spec, ADR 0029,
+weforge-commons' ADR 0028, `docs/delivery.md` and this plan, read only
+(`/var/mnt/scratch/liaison-agent/plan/review.md`). It ran the upstream
+validator on the nine build inputs (all passed, each hash its
+requirements'), and read the code and Gas City's source. Each point was
+checked against the code before it was taken.
+
+Taken:
+
+- The owed turn would have nudged the liaison for its own note, queued a
+  nudge behind a busy turn where it could be lost and later typed as a
+  spurious turn, and sent one nudge per mail into a sweep with a 100-second
+  budget. It now counts no mail of the session's own, nudges only an idle
+  session (its `last_active` past the grace, as the hand case reads it) and
+  leaves a busy one to the next run, and sends one nudge per session per
+  run; an unreadable session list fails the sweep as it does today, since
+  the case reuses the sweep's read; the test double's fixtures are named.
+- The rule of a standing session is written once, in part 1's
+  `src/standing.rs`, and the channel and the watchdog use it.
+- The watchdog never delivers a proposal that holds an operator's comment,
+  a liaison's included, whether or not a liaison runs, so that a liaison
+  restarting cannot ring the phone for a settled proposal.
+- The spec claimed more than the spike showed: the wake no longer "closes
+  the finding whatever its cause", the restart's whole start and its time
+  are stated as read, the suspension as run in the factory's layout and
+  loaded in today's, and `gc lint` is no longer evidence for a line of
+  `city.toml` (Task 6.1 reads `gc config show`). The passage left "where
+  the spike shows the means" is decided: the owed turn narrows that gap.
+- The fragment's sentence that the Mayor makes a change's epic when it
+  writes the handover brief contradicted the liaison's handover: it is
+  among the changed sentences, in the spec, ADR 0029 and Task 2.3, and the
+  sentence on the handover skill is named as added.
+- Task 6.1 checks the Mayor's prompt for the section; Task 6.2 checks that
+  the live liaison's harness loads its channel and offers `alert`, which the
+  stand-in harness could not show (Left to the builder).
+- Briefs made exact: the mail's bound in Task 2.4 and the store's bound by
+  name; the re-read by `open_escalations` filtered by ID in Tasks 2.5 and
+  2.6; the watchdog's session read given to `session()`; the prompt's
+  denylist and the characterization test in Task 2.1; the README's place in
+  Task 2.7; the two commands refusing any session but the liaison's.
+- The dedup key of the liaison's mail carried the bead's ID into public
+  metadata: it is the slug and the proposal's `sent_at`.
+- "Left to the Mayor" planned the other changes' work: it names their
+  seams only, and gains `personal-pack`'s sentence of the city's
+  `AGENTS.md` and the two standing beads' names.
+- The watchdog's report naming a comment's author was beyond the spec: it
+  is dropped; the liaison's comment says whose answer it is, as the spec
+  has it.
+
+Declined, with the reason:
+
+- *An `alert` with no proposal leaves the check down until the watchdog's
+  next run, which may tell the phone "up".* That is the carrier's behaviour
+  for every proposal today; a notification that is no proposal is the
+  spec's, and the carrier is the pack's present one. The remote work app
+  replaces it.
+- *The race between two deliverers at once.* Each reads the record
+  immediately before the carrier; the reviewer judged the remaining window
+  acceptable, as does this plan.
+- *The README line in weforge-internal.* The repository describes what its
+  pack holds, as `personal-pack`'s part did.
+

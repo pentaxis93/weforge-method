@@ -122,8 +122,8 @@ weforge-commons' ADR 0016 have them.
 
 **A notified mail to a standing session opens a turn,** whether it arrived
 while the session was idle or during one of its turns, within ten minutes of
-the session falling idle: the wake's sweep nudges a running standing session
-once for each mail it has left unread past a short grace. Every crossing by
+the session falling idle: the wake's sweep nudges an idle standing session
+once for the mail from others it has left unread past a short grace. Every crossing by
 mail rests on it.
 
 **A standing session's handoff answers to one sentence:** before its
@@ -161,10 +161,11 @@ crashed or stuck alerts its operator as a city without one does: at once
 where none is running, and after the bound where one is running and has
 done nothing.
 
-The Mayor's fragment gains a section on the liaison, and four of its
-sentences change: how a proposal reaches the operator, whom the Mayor tells
-that a brainstorm has no room, where the liaison stands in capacity's order,
-and the skill by which the Mayor writes a handover. Its handoff, its
+The Mayor's fragment gains a section on the liaison, four of its sentences
+change and one is added: when the Mayor makes a change's epic, how a
+proposal reaches the operator, whom the Mayor tells that a brainstorm has no
+room, where the liaison stands in capacity's order, and the skill by which
+the Mayor writes a handover. Its handoff, its
 briefing and the strategy tool's section are as they were.
 
 The channel's tool gains a second delivery and the liaison's tool; the

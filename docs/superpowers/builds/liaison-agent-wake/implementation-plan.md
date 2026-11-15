@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:9d46c0404ed613fa117efbb91ac19ce500fc643d850226b4ee2698f94126ec22
+      hash: sha256:371d354051563123adbedd55ff5f3420c81348e06a03e543dbb259dfe7f2e988
       ids: [R1, R2]
   coverage:
     - id: R1
@@ -35,7 +35,7 @@ trace:
 
 ## Proposed Implementation
 
-1. Task 1.1 (R1, R2): `src/wake.rs`, `tests/wake.rs`, `orders/wake-sweep.toml`, `README.md`, `docs/roadmap.md`; commit `Have the wake's sweep open an owed turn of a standing session for mail it left unread`.
+1. Task 1.1 (R1, R2): `src/standing.rs`, `src/lib.rs`, `tests/standing.rs`, `src/wake.rs`, `tests/wake.rs`, `orders/wake-sweep.toml`, `README.md`, `docs/roadmap.md`; commit `Have the wake's sweep open an owed turn of an idle standing session for mail it left unread`.
 
 | ID | Status |
 | --- | --- |
@@ -48,4 +48,4 @@ No change to the wake's other cases, its cursors or its mail to the Mayor; no ch
 
 ## Verification
 
-Task 1.1: `cargo test --test wake --test order --test links`, with `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`, each new test seen failing before its change. Preflight: `nix flake check`. On Babbie `cargo` is the compute client; set `CARGO_TARGET_DIR=/var/mnt/scratch/liaison-agent/target`, and start `nix flake check` detached with its log under `/var/mnt/scratch/liaison-agent/`.
+Task 1.1: `cargo test --test standing --test wake --test order --test links`, with `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`, each new test seen failing before its change. Preflight: `nix flake check`. On Babbie `cargo` is the compute client; set `CARGO_TARGET_DIR=/var/mnt/scratch/liaison-agent/target`, and start `nix flake check` detached with its log under `/var/mnt/scratch/liaison-agent/`.

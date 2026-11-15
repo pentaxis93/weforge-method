@@ -42,7 +42,7 @@ As the watchdog, I deliver a proposal a running liaison has not answered or deli
 
 - R1: The pack declares the agent `liaison` for the city, in its own directory, with its channel, and its prompt opens with the `liaison-charter` slot, declares the liaison's duties and limits, and renders the strategy tool's passage only where a pack defines `strategy-tool`.
 - R2: The pack holds the skills `leave-note`, `fresh-start` and `handover`, as the spec's "The handoff" and "The handover" give them.
-- R3: The Mayor's fragment holds the section on the liaison and its four changed sentences, and nothing else of it changes.
+- R3: The Mayor's fragment holds the section on the liaison, its four changed sentences and its one added sentence, and nothing else of it changes.
 - R4: `escalate`, where a liaison runs, writes the bead, mails the liaison with `--notify` and alerts no one; where none runs it delivers at once.
 - R5: The liaison's tool `alert` delivers through the carrier once, records the delivery on a proposal's bead, records a proposal put to the operator in conversation, and is offered to the liaison's session alone.
 - R6: The watchdog delivers a proposal that is unanswered and undelivered past the bound, once, and applies no bound where no liaison runs.
@@ -51,7 +51,7 @@ As the watchdog, I deliver a proposal a running liaison has not answered or deli
 
 ## Example Mapping
 
-Given a session list with a row of alias `liaison` in state `active`, then `escalate` mails `liaison` with `--notify`, records `weforge.escalation.liaison_mailed_at` and runs no `curl`. Given no such row, or a session list that fails, then `escalate` pings the carrier and records `pinged_at` and `delivered_by = escalate`. Given an open proposal with `sent_at` sixteen minutes ago, no operator's comment, no `pinged_at` and a liaison running, then the watchdog delivers it once and records `delivered_by = watchdog`; at ten minutes it holds it. Given `alert` called for a bead already holding `pinged_at`, then it sends nothing and answers `already delivered`. Given the template `weforge-method.hand`, then `tools/list` offers neither `escalate` nor `alert`.
+Given a session list with a row of alias `liaison` in state `active`, then `escalate` mails `liaison` with `--notify`, records `weforge.escalation.liaison_mailed_at` and runs no `curl`. Given no such row, or a session list that fails, then `escalate` pings the carrier and records `pinged_at` and `delivered_by = escalate`. Given an open proposal with `sent_at` sixteen minutes ago, no operator's comment, no `pinged_at` and a liaison running, then the watchdog delivers it once and records `delivered_by = watchdog`; at ten minutes it holds it; with a comment authored `liaison` it never delivers it, liaison or none. Given `alert` called for a bead already holding `pinged_at`, then it sends nothing and answers `already delivered`. Given the template `weforge-method.hand`, then `tools/list` offers neither `escalate` nor `alert`.
 
 ## Acceptance Criteria
 

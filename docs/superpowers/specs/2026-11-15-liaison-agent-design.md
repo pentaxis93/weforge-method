@@ -186,10 +186,11 @@ session, mail, `gc handoff`, a named template and an agent's suspension.
     so it serves a compaction and not a later start.
   - *A harness's own clear is not a start.* This brainstorm's hand, whose
     conversation was cleared, kept nothing of its prompt. A restart asked
-    for from inside the session gives the same session a first start: its
-    whole prompt, and its start command with its arguments, Remote
-    Control's name among them, again. It takes a controller's patrol tick,
-    half a minute at most by default, and the harness's own start.
+    for from inside the session gives the same session a first start, as
+    Gas City's source reads: its whole prompt, and its start command with
+    its arguments, Remote Control's name among them, again, after a
+    controller's patrol tick, half a minute at most by default, and the
+    harness's own start. The city's drill times it.
   - *Mail* is a bead. `gc mail send --notify` asks for a turn of the
     recipient. A hook delivers unread mail at the recipient's next turn and
     never into a turn in progress.
@@ -203,7 +204,8 @@ session, mail, `gc handoff`, a named template and an agent's suspension.
     started only when a notice is queued.
   - *An agent's patch may set `suspended`,* and a named session of a
     suspended agent, in `always` mode, is no longer kept running; the city
-    loads and runs. A mail to a suspended session is accepted and waits; a
+    loads and runs, as a scratch city showed with the patch in its owner's
+    fragment, and today's city loads the same patch in `city.toml`. A mail to a suspended session is accepted and waits; a
     notified one makes a session bead for it and asks the controller to
     start it.
   - *A prompt's templates:* `templateFirst` renders a named template when a
@@ -486,9 +488,9 @@ the liaison: at the defaults, fifteen minutes against ten. A liaison that
 was in a turn when a proposal came so has its own turn before the watchdog
 acts. Where a turn runs long enough to pass the bound, the watchdog
 delivers a proposal the liaison might have settled; the cost is one alert,
-and the delivery's record keeps it from sounding twice. The builder may
-close that gap, by having the watchdog open an owed turn before it reads
-the proposals' ages, where the spike shows the means. A city that sets the
+and the delivery's record keeps it from sounding twice. The wake's owed
+turn narrows that gap: the proposal's mail, left unread, opens the
+liaison's turn within the wake's bound of its falling idle. A city that sets the
 bound under the wake's is alerted before its liaison could act, and the
 setting's documentation says so.
 
@@ -522,11 +524,12 @@ A notified mail to a standing session, the Mayor or the liaison, opens a
 turn of that session whether it arrived while the session was idle or during
 one of its turns. For a mail that arrived during a turn, the turn opens
 within ten minutes of the session falling idle. The wake's sweep gives it:
-for each mail a running standing session has left unread past a short
-grace, it nudges that session once, which opens a turn of an idle session
-and queues one for a busy session, starting its poller again. This closes
-the open finding of 2026-11-12 in its general form whatever its cause, and
-it is this change's first part.
+when a running standing session is idle and has left mail from others
+unread past a short grace, it nudges that session once, typed into its idle
+pane, which opens a turn; a busy session waits for the sweep's next run.
+It does not rest on Gas City's queue, whose part in the open finding of
+2026-11-12 the spike could not settle, and it is this change's first part
+and that finding's disposition.
 
 The backstops exist already. The watchdog alarms when mail to the Mayor
 stays unread past an hour, which covers a word the Mayor never took. The
@@ -694,13 +697,16 @@ may not extend in meaning:
 > A word the operator gives you directly is still theirs, under Record
 > first. Where no liaison runs, a proposal reaches the operator as before.
 
-Four sentences elsewhere in the fragment change with it. Escalation says
-that `escalate` is the tool by which a proposal reaches the operator,
-through the liaison where one runs. The brainstorm's gate has the Mayor say
-that there is no room to whoever asked, the liaison or the operator.
-Capacity's order names the liaison among the operator's sessions, which
-come second on the Mayor's provider. Hands and work that stops names the
-handover skill for a change that begins in the Mayor's session.
+Four sentences elsewhere in the fragment change with it, and one is added.
+The change and its phase beads has the Mayor make a change's epic when its
+handover is written, by the liaison's mail or in its own session.
+Escalation says that `escalate` is the tool by which a proposal reaches the
+operator, through the liaison where one runs. The brainstorm's gate has the
+Mayor say that there is no room to whoever asked, the liaison or the
+operator. Capacity's order names the liaison among the operator's sessions,
+which come second on the Mayor's provider. Hands and work that stops gains a
+sentence naming the handover skill for a change that begins in the Mayor's
+session.
 
 The Mayor's handoff, its briefing and the strategy tool's section are not
 changed.
@@ -769,8 +775,8 @@ In `nix flake check`, but where they need Gas City itself:
   Gas City is not yet in this repository's flake: the session `liaison` is
   declared; its prompt opens with the charter and holds the passage only
   where the owner's pack defines the entry; and with the one line that
-  suspends the agent the city loads and lints, and no liaison session is
-  wanted. `factory-definition`'s check of the template and
+  suspends the agent the city's configuration loads with the agent
+  suspended, and no liaison session is wanted. `factory-definition`'s check of the template and
   `personal-pack`'s doctor check and example pack carry the same into
   `nix flake check` as they land.
 - `escalate`, against a store and a carrier's double: with a liaison running
@@ -785,9 +791,9 @@ In `nix flake check`, but where they need Gas City itself:
 - The capacity card, for a city with a running liaison and its standing
   bead: the liaison is counted as no hand and no brainstorm, and the
   standing bead is no line of the pipeline.
-- The wake: a mail a running standing session has left unread past the
-  grace is nudged for once; a read mail, a mail already nudged for and a
-  session that is not running are not.
+- The wake: an idle standing session with mail from others left unread
+  past the grace is nudged once; a read mail, a mail already covered, its
+  own mail, a busy session and a session that is not running are not.
 - The fragment's tests hold the new section and the four changed sentences,
   and the three skills are present under their names.
 - The test of what the template is free of passes over the new text.
@@ -810,7 +816,7 @@ its mail as the what. That is the proof on Babbie.
 1. *weforge-method, the wake.* A notified mail to a standing session opens a
    turn within the bound, with its test. Dispatched.
 2. *weforge-method, the liaison.* The agent, its prompt and its channel;
-   the three skills; the fragment's section and its four sentences;
+   the three skills; the fragment's section and its five sentences;
    `escalate`'s delivery, the button and the watchdog's bound; the checks;
    the README, `docs/roadmap.md` and `docs/delivery.md`; and the record.
    Dispatched.

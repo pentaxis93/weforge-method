@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:f8dc1368746ad72dd3bfbf211264963371dd052004347ea0ff5d5215071b61ad
+      hash: sha256:25b269c21a397c28743d67af540b103d8db568a7d4b48f3819b8e2acfb57e947
       ids: [R1, R2, R3, R4, R5, R6, R7, R8]
   coverage:
     - id: R1
@@ -55,7 +55,7 @@ The part's convoy holds its 8 tasks in plan order, made by the Mayor at the slin
 | --- | --- | --- | --- |
 | R1 | covered | 2.1 | The liaison's agent, its prompt and its channel. |
 | R2 | covered | 2.2 | The three skills. |
-| R3 | covered | 2.3 | The Mayor's section on the liaison and its four sentences. |
+| R3 | covered | 2.3 | The Mayor's section on the liaison and its five sentences. |
 | R4 | covered | 2.4 | First refusal in `escalate`. |
 | R5 | covered | 2.5 | The liaison's button. |
 | R6 | covered | 2.6 | The watchdog's bound. |

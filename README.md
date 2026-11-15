@@ -168,6 +168,56 @@ inside your own tmux: it starts the session without `TMUX`, so tmux does not
 refuse the nested client. The [command's help](commands/hand/help.md) holds the
 details and exit codes.
 
+The operator's conversation with the city runs through the liaison, a standing
+session that talks with the operator and carries their word to the Mayor, so
+that the Mayor works without conversation and the operator speaks at their own
+pace. It serves the operator, not the work: it dispatches nothing and files no
+work. A proposal the Mayor sends the operator reaches the liaison first, and the
+liaison settles it under a standing word the operator has given or carries it to
+the operator with a line of its own. The pack declares the agent
+`weforge-method.liaison` for the city alone, and the agent starts nothing by
+itself. A city declares the session beside the Mayor's:
+
+```toml
+[[named_session]]
+name = "liaison"
+template = "weforge-method.liaison"
+mode = "always"
+```
+
+The liaison works in `.gc/agents/liaison`, and the pack projects its channel,
+`weforge-channel serve`, to that directory and to no other session. The channel
+needs the file that holds the escalation check's ping URL; a city gives it by a
+patch of the agent that sets `WEFORGE_CHANNEL_ESCALATION_PING` in its `env`:
+
+```toml
+[[patches.agent]]
+name = "weforge-method.liaison"
+[patches.agent.env]
+WEFORGE_CHANNEL_ESCALATION_PING = "/run/secrets/pings/mayor-escalation"
+```
+
+A person's own pack may define a template named `liaison-charter`. When a pack
+the city imports defines it, the liaison's prompt opens with it, so that the
+charter holds what is the operator's own; otherwise the prompt renders without
+one.
+
+An owner turns the liaison off with a patch of the agent that sets
+`suspended = true`. No upgrade rewrites a patch in the city's own files. With
+the liaison off there is no session, and a proposal goes to the operator at once
+through the carrier, as in a city without a liaison.
+
+The operator drives the liaison with two commands. In the liaison's
+session, `/weforge-method.leave-note` makes the conversation ready to be left:
+the liaison mails itself a note that a later start reads first.
+`/weforge-method.fresh-start` restarts the liaison, so that a new one begins with
+its whole prompt. The skill `weforge-method.handover` is read by the session
+writing a change's handover, whether the liaison or the Mayor, and says what a
+handover holds. The liaison's tool `alert`, its button, rings the operator with
+a line of its own, and with an escalation bead's ID delivers that proposal once
+or records that it was put to the operator in conversation; `weforge-channel
+serve` offers it to the liaison alone.
+
 A lane that meets a failure outside the code, such as a missing tool, no space
 or an unreachable host, parks: its step is held in bd's `blocked` status, the
 Mayor is mailed once, and the Mayor resumes it in place by setting the step open
@@ -220,16 +270,21 @@ operator, the Mayor sends one escalation: a proposal that says what it intends,
 the options with their trade-offs and why the first is its default, and that
 passes by lazy consensus unless the operator objects by its deadline. The pack
 supplies the channel that carries it. `weforge-channel serve` is the Mayor's MCP
-server, and offers the tool `escalate` to the Mayor's session alone. The tool
-records the proposal as a bead labelled `escalation` in the city's store, then
-delivers it through the carrier, which is currently a Healthchecks check,
-`mayor-escalation`: the check is pinged up and then down with the proposal as
-the body, so the operator's phone alerts. `gc weforge-method escalate` sends the
-same proposal from a caller that is not a session, for the lifecycle's drill; a
-hand sends nothing to the operator. A ping URL is a secret, read from the file
-that `WEFORGE_CHANNEL_ESCALATION_PING` names and never printed. The Mayor's
-fragment says when to escalate and how the lifecycle runs, and
-[ADR 0021](docs/adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)
+server, and offers the tool `escalate` to the Mayor's session alone (the
+liaison's session is offered `alert` instead). `escalate` records the proposal
+as a bead labelled `escalation` in the city's store, then delivers it through
+the carrier, which is currently a Healthchecks check, `mayor-escalation`: the
+check is pinged up and then down with the proposal as the body, so the
+operator's phone alerts. Where a liaison runs, the proposal reaches it first:
+`escalate` mails the liaison the proposal and delivers nothing itself, and the
+liaison settles it, answers it, or rings the operator with `alert`. Where none
+runs, or the mail fails, `escalate` delivers through the carrier as above. `gc
+weforge-method escalate` sends the same proposal from a caller that is not a
+session, for the lifecycle's drill; a hand sends nothing to the operator. A ping
+URL is a secret, read from the file that `WEFORGE_CHANNEL_ESCALATION_PING` names
+and never printed. The Mayor's fragment says when to escalate and how the
+lifecycle runs, and [ADR
+0021](docs/adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md)
 records the design.
 
 The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
@@ -238,17 +293,29 @@ session is active with no mail to it unread past an hour and no passed proposal
 left open past an hour; that the city's store answers within a minute; that
 every escalation bead is attended; and that the bridge, when enabled, ran within
 half an hour. Attending the escalations is the lifecycle's clock: it delivers a
-proposal whose ping failed, reminds the operator, mails the Mayor what the
-operator commented or closed, mails the Mayor when a proposal passed, and keeps
-the escalation check up while none is open. The run pings the dead-man's check
-`city-healthy` up when every condition holds, and down with the reasons when one
-does not. Each session, mail or order read is allowed 45 seconds; a store too
-slow to answer that read within the bound fails its condition. The run has a
-210-second budget within the order's four-minute timeout. Before pinging, it
-keeps the condition lines as printed and the run's time in `watchdog.json`'s
-`last_lines` field (`at` and `lines`) in the pack's state directory, so that the
-operator can read a down's reason there. If the city itself is down, nothing
-pings and Healthchecks alerts after its grace.
+proposal whose ping failed and one that a running liaison has not taken within
+the bound, reminds the operator, mails the Mayor what the operator commented or
+closed, mails the Mayor when a proposal passed, and keeps the escalation check
+up while none is open. The run pings the dead-man's check `city-healthy` up when
+every condition holds, and down with the reasons when one does not. Each
+session, mail or order read is allowed 45 seconds; a store too slow to answer
+that read within the bound fails its condition. The run has a 210-second budget
+within the order's four-minute timeout. Before pinging, it keeps the condition
+lines as printed and the run's time in `watchdog.json`'s `last_lines` field
+(`at` and `lines`) in the pack's state directory, so that the operator can read
+a down's reason there. If the city itself is down, nothing pings and
+Healthchecks alerts after its grace.
+
+The bound on a liaison's first refusal is `WEFORGE_WATCHDOG_LIAISON_BOUND`, a
+duration of the watchdog order's environment in `<n>s`, `<n>m` or `<n>h`, `15m`
+when unset. It applies only while a liaison runs: the watchdog delivers a
+proposal that no one has delivered or answered once it is as old as the bound,
+and at once when no liaison runs. A proposal the liaison answered, delivered or
+put to the operator in conversation is never delivered again. A bound under ten
+minutes, the longest the wake's sweep takes to open an idle liaison's turn,
+alerts the operator before the liaison could act, and a value the watchdog
+cannot read fails its third condition by naming the variable, with the bound
+then `15m`.
 
 A city configures the pack in `city.toml` and uses its migration command:
 

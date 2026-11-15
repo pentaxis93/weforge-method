@@ -173,6 +173,12 @@ with what the bridge last published and, where it knows it, what the forge
 holds. Any other failure of a scope is kept as an `error` in the same record,
 and the same failure on three runs in a row also mails the Mayor once.
 
+After the city declares the liaison's session, `gc --city <city> session list`
+shows `liaison`, and `gc --city <city> mcp list --agent weforge-method.liaison`
+names the channel, `weforge-channel`. A city that turns the liaison off sets
+`suspended = true` in a patch of the agent, and the session is then absent from
+the list.
+
 The watchdog's first run is the proof of the channel's configuration. Its
 output names its four conditions, and it pings the `city-healthy` check up when
 all hold, and down with the reasons when one does not, which reaches the

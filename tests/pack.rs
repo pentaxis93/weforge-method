@@ -139,6 +139,26 @@ fn the_documents_name_every_program_the_package_installs() {
 }
 
 #[test]
+fn the_readme_describes_the_liaison_and_its_switch() {
+    let readme = fs::read_to_string(Path::new(ROOT).join("README.md"))
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for entry in [
+        "name = \"liaison\"",
+        "suspended = true",
+        "liaison-charter",
+        "leave-note",
+        "fresh-start",
+        "handover",
+        "WEFORGE_WATCHDOG_LIAISON_BOUND",
+    ] {
+        assert!(readme.contains(entry), "README.md omits {entry}");
+    }
+}
+
+#[test]
 fn capacity_tools_and_their_decisions_are_discoverable() {
     let document = |name: &str| {
         fs::read_to_string(Path::new(ROOT).join(name))

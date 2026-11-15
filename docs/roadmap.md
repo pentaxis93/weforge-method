@@ -63,11 +63,22 @@ through merge and delivery.
 - The Mayor's channel: the MCP server `weforge-channel serve` and its tool
   `escalate`, which send the operator one proposal under lazy consensus and
   record it as a bead labelled `escalation`, and the command `gc weforge-method
-  escalate` for the lifecycle's drill. Healthchecks is the carrier. The Mayor's
-  fragment gives the Mayor its instructions, and every sender of the pack mails
-  the Mayor.
+  escalate` for the lifecycle's drill. Healthchecks is the carrier. A proposal
+  reaches a running liaison first, and the carrier at once when none runs. The
+  Mayor's fragment gives the Mayor its instructions, and every sender of the
+  pack mails the Mayor.
+- The liaison: the city-scoped agent `weforge-method.liaison`, the operator's
+  standing session, which talks with the operator and carries their word to the
+  Mayor. A city declares its named session beside the Mayor's and turns it off
+  with a patch of the agent that sets `suspended = true`. Its channel offers the
+  tool `alert`, its commands are `/weforge-method.leave-note` and
+  `/weforge-method.fresh-start`, and `weforge-method.handover` says what a
+  change's handover holds. A person's own pack may define `liaison-charter` to
+  open its prompt.
 - The watchdog: the `watchdog` order, which reaches the operator by the same
-  carrier when the Mayor cannot act, and runs the lifecycle's clock.
+  carrier when the Mayor cannot act, and runs the lifecycle's clock. It delivers
+  a proposal a running liaison has not taken within the bound,
+  `WEFORGE_WATCHDOG_LIAISON_BOUND`, `15m` by default.
 - The wake: `weforge-wake` and three city-scoped orders. `wake-closed` mails
   for a build that merges or fails outside a retry attempt; `wake-crashed`
   mails for a crashed session. The five-minute `wake-sweep` covers a charged

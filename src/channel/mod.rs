@@ -14,8 +14,8 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::clock::Utc;
-use carrier::{Carrier, Healthchecks, PingFileError, read_ping_file};
-use message::{Proposal, Rendering, render};
+use carrier::{Carrier, CarrierError, Healthchecks, PingFileError, read_ping_file};
+use message::{Alert, Proposal, Rendering, render};
 use store::{Bead, Store, StoreError};
 
 /// The variable that names the file holding the escalation check's ping URL.
@@ -271,6 +271,167 @@ pub fn send_with(
         }
         Err(_) => Ok(receipt(Delivery::Queued)),
     }
+}
+
+/// What the liaison's button did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AlertOutcome {
+    /// The alert went through the carrier; on a proposal's bead, `liaison`
+    /// is recorded as its deliverer.
+    Delivered,
+    /// The proposal was put to the operator in conversation; recorded, and
+    /// nothing was sent.
+    InConversation,
+    /// The proposal had been delivered already; nothing was sent.
+    Already { at: String, by: String },
+}
+
+impl fmt::Display for AlertOutcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AlertOutcome::Delivered => f.write_str("delivered"),
+            AlertOutcome::InConversation => {
+                f.write_str("recorded as put to the operator in conversation")
+            }
+            AlertOutcome::Already { at, by } => write!(f, "already delivered at {at} by {by}"),
+        }
+    }
+}
+
+/// Why the button did not do what it was asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AlertError {
+    /// The ping file is missing, unreadable or empty; nothing was sent.
+    PingFile(PingFileError),
+    /// The city's store could not be read or written.
+    Store(StoreError),
+    /// The ID is not that of an open escalation bead.
+    NotAnEscalation(String),
+    /// The carrier did not take the alert; nothing was recorded.
+    Carrier(CarrierError),
+    /// The alert was sent and its record could not be written.
+    Unrecorded(StoreError),
+}
+
+impl fmt::Display for AlertError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AlertError::PingFile(error) => error.fmt(f),
+            AlertError::Store(error) => write!(f, "the city's store: {error}"),
+            AlertError::NotAnEscalation(id) => {
+                write!(f, "{id} is not an open escalation bead")
+            }
+            AlertError::Carrier(error) => error.fmt(f),
+            AlertError::Unrecorded(error) => write!(
+                f,
+                "the alert was delivered but its record was not written (the city's store: {error})"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for AlertError {}
+
+impl From<PingFileError> for AlertError {
+    fn from(error: PingFileError) -> AlertError {
+        AlertError::PingFile(error)
+    }
+}
+
+impl From<StoreError> for AlertError {
+    fn from(error: StoreError) -> AlertError {
+        AlertError::Store(error)
+    }
+}
+
+/// The liaison's button, through Healthchecks.
+pub fn alert(alert: &Alert, context: &Context) -> Result<AlertOutcome, AlertError> {
+    let carrier = Healthchecks {
+        ping_file: context.ping_file.clone(),
+        env: context.env.clone(),
+        pause: carrier::PAUSE,
+        deadline: None,
+    };
+    alert_with(alert, context, &carrier)
+}
+
+/// Push the button through `carrier`.
+///
+/// Without a bead, the liaison's line is sent and nothing is recorded. With
+/// one, the open escalation of that ID is read: an ID that is not one is
+/// refused; a proposal already delivered is not delivered again and the answer
+/// says when and by whom; one put to the operator in conversation is recorded
+/// as delivered and nothing is sent; any other is read again immediately
+/// before the carrier, sent with the line above it, and then recorded
+/// (`pinged_at`, `delivered_by = liaison`) at once. No comment is written:
+/// the record is metadata alone.
+pub fn alert_with(
+    alert: &Alert,
+    context: &Context,
+    carrier: &dyn Carrier,
+) -> Result<AlertOutcome, AlertError> {
+    let Some(id) = &alert.bead else {
+        read_ping_file(&context.ping_file)?;
+        carrier
+            .send(&alert.message(None))
+            .map_err(AlertError::Carrier)?;
+        return Ok(AlertOutcome::Delivered);
+    };
+
+    let store = Store::new(&context.city, &context.env);
+    let bead = open_escalation(&store, id)?;
+    if let Some(already) = already_delivered(&bead) {
+        return Ok(already);
+    }
+    if alert.in_conversation {
+        record(&store, &bead.id, context, "conversation")?;
+        return Ok(AlertOutcome::InConversation);
+    }
+
+    read_ping_file(&context.ping_file)?;
+    // The first read may be a while old: the watchdog or `escalate` may have
+    // delivered since. Read again, and send only when it still holds no
+    // `pinged_at`.
+    let bead = open_escalation(&store, id)?;
+    if let Some(already) = already_delivered(&bead) {
+        return Ok(already);
+    }
+    carrier
+        .send(&alert.message(Some(&bead.description)))
+        .map_err(AlertError::Carrier)?;
+    record(&store, &bead.id, context, "liaison").map_err(|error| match error {
+        AlertError::Store(error) => AlertError::Unrecorded(error),
+        other => other,
+    })?;
+    Ok(AlertOutcome::Delivered)
+}
+
+/// The open escalation bead with this ID.
+fn open_escalation(store: &Store, id: &str) -> Result<Bead, AlertError> {
+    store
+        .open_escalations()?
+        .into_iter()
+        .find(|bead| bead.id == id)
+        .ok_or_else(|| AlertError::NotAnEscalation(id.to_string()))
+}
+
+/// The answer for a bead that holds `pinged_at`: when it was delivered and by
+/// whom. A bead with no `delivered_by` was delivered before the record.
+fn already_delivered(bead: &Bead) -> Option<AlertOutcome> {
+    let at = bead.meta_text(PINGED_AT)?;
+    let by = bead
+        .meta_text(DELIVERED_BY)
+        .unwrap_or_else(|| "escalate or the watchdog".to_string());
+    Some(AlertOutcome::Already { at, by })
+}
+
+/// Record the delivery: both keys at once.
+fn record(store: &Store, id: &str, context: &Context, by: &str) -> Result<(), AlertError> {
+    store.set_metadata(
+        id,
+        &[(PINGED_AT, &context.now.to_string()), (DELIVERED_BY, by)],
+    )?;
+    Ok(())
 }
 
 /// A bead that was created in this call: it holds nothing yet.

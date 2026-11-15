@@ -1,6 +1,7 @@
 //! The Mayor's proposal: its fields and their bounds, the schema of the tool
 //! that takes it, and the one text it is rendered to for the bead and for the
-//! carrier. Pure: no I/O.
+//! carrier; and the liaison's alert, its fields and their bounds. Pure: no
+//! I/O.
 
 use std::fmt;
 use std::path::Path;
@@ -217,6 +218,95 @@ pub fn input_schema() -> Value {
                 "type": "boolean",
                 "default": false,
                 "description": "True for an act only a hand outside the city can do, such as restarting the host the city runs on, supplying a credential no machine holds, or paying for something. Such a proposal never passes by silence and has no deadline; options and reason are optional for it.",
+            },
+        },
+    })
+}
+
+/// The most lines the liaison's line of its own may hold.
+pub const ALERT_MAX_LINES: usize = 6;
+
+const ALERT_FIELDS: [&str; 3] = ["line", "bead", "in_conversation"];
+
+/// What the liaison asks of the button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Alert {
+    /// What is asked and why it needs the operator, one to six lines.
+    pub line: String,
+    /// The ID of the escalation bead the alert is about; the liaison's own
+    /// store operation, never published.
+    pub bead: Option<String>,
+    /// The proposal was put to the operator in the conversation: record that
+    /// and send nothing. Only with `bead`.
+    pub in_conversation: bool,
+}
+
+impl Alert {
+    /// The alert from the MCP tool's arguments, within the schema's bounds.
+    /// The client does not enforce the schema, so every rule is checked here.
+    pub fn from_tool(value: &Value) -> Result<Alert, Invalid> {
+        let object = value
+            .as_object()
+            .ok_or_else(|| Invalid::new("arguments", "must be a JSON object"))?;
+        if let Some(unknown) = object
+            .keys()
+            .find(|key| !ALERT_FIELDS.contains(&key.as_str()))
+        {
+            return Err(Invalid::new(unknown, "is not a field of an alert"));
+        }
+        let line = required_text(object, "line")?;
+        if line.lines().count() > ALERT_MAX_LINES {
+            return Err(Invalid::new(
+                "line",
+                format!("must be at most {ALERT_MAX_LINES} lines"),
+            ));
+        }
+        let bead = optional_text(object, "bead")?;
+        let in_conversation = optional_bool(object, "in_conversation")?;
+        if in_conversation && bead.is_none() {
+            return Err(Invalid::new(
+                "in_conversation",
+                "is only given with a bead: it records that the proposal was put to the operator",
+            ));
+        }
+        Ok(Alert {
+            line,
+            bead,
+            in_conversation,
+        })
+    }
+
+    /// The text sent to the operator for this alert: the liaison's line, and
+    /// under it the proposal's rendering when there is one.
+    pub fn message(&self, rendered: Option<&str>) -> String {
+        match rendered {
+            Some(rendered) => format!("From the liaison: {}\n\n{rendered}", self.line),
+            None => format!("From the liaison: {}", self.line),
+        }
+    }
+}
+
+/// The JSON Schema of the liaison's tool input, which [`Alert::from_tool`]
+/// enforces.
+pub fn alert_input_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["line"],
+        "properties": {
+            "line": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What is asked and why it needs the operator, in one to six lines. It is sent to the operator's phone.",
+            },
+            "bead": {
+                "type": "string",
+                "description": "The ID of an open escalation bead, to deliver its proposal with your line above it. Without it, only your line is sent and nothing is recorded.",
+            },
+            "in_conversation": {
+                "type": "boolean",
+                "default": false,
+                "description": "True when you put the proposal to the operator in the conversation: it is recorded as delivered and nothing is sent. Only with bead.",
             },
         },
     })

@@ -1,5 +1,6 @@
-//! `weforge-channel serve` is the Mayor's MCP server: newline-delimited
-//! JSON-RPC over standard input and output, one tool, `escalate`. Each
+//! `weforge-channel serve` is the Mayor's and the liaison's MCP server:
+//! newline-delimited JSON-RPC over standard input and output, `escalate` for
+//! the Mayor and `alert` for the liaison. Each
 //! scenario spawns the built program and talks to it over pipes, as Claude
 //! Code does; the calls that send use a real embedded store, the real `curl`
 //! and a stub Healthchecks endpoint.
@@ -557,4 +558,420 @@ fn a_city_that_is_not_a_store_is_an_error_result() {
     assert_eq!(answer["result"]["isError"], true, "{answer}");
     assert!(text_of(&answer).contains("store"), "{}", text_of(&answer));
     server.finish();
+}
+
+// The liaison's button, `alert`: offered to the liaison's session alone, and
+// against a real store, the real `curl` and a stub endpoint when it sends.
+
+const LIAISON: &str = "weforge-method.liaison";
+const BODY: &str = "Proposal:\nMerge part 1a now.\n\nPosition:\nPart 1a is built.\n";
+const LINE: &str = "The Mayor asks to merge part 1a.\nIt needs your word before Friday.";
+
+impl Sending {
+    /// The environment of the liaison's session in the same city.
+    fn liaison_env(&self) -> HashMap<String, String> {
+        let mut env = self.env.clone();
+        env.insert("GC_TEMPLATE".into(), LIAISON.into());
+        env.insert("BEADS_ACTOR".into(), "liaison".into());
+        env
+    }
+
+    /// An open escalation bead the Mayor's send made and nobody delivered,
+    /// returning its ID.
+    fn open_proposal(&self) -> String {
+        self.open_proposal_titled("Proposal: mayor-channel: Merge part 1a now.")
+    }
+
+    fn open_proposal_titled(&self, title: &str) -> String {
+        self.store()
+            .create(
+                title,
+                "mayor-channel",
+                1,
+                &format!("[mayor-channel] {title} (by 2026-11-10T18:00:00Z | 1 open)\n\n{BODY}"),
+            )
+            .unwrap()
+    }
+
+    fn bead(&self, id: &str) -> weforge_method::channel::store::Bead {
+        self.store()
+            .open_escalations()
+            .unwrap()
+            .into_iter()
+            .find(|bead| bead.id == id)
+            .unwrap_or_else(|| panic!("{id} is not an open escalation"))
+    }
+
+    fn deliver(&self, id: &str, at: &str, by: Option<&str>) {
+        let mut pairs = vec![("weforge.escalation.pinged_at", at)];
+        if let Some(by) = by {
+            pairs.push(("weforge.escalation.delivered_by", by));
+        }
+        self.store().set_metadata(id, &pairs).unwrap();
+    }
+}
+
+#[test]
+fn alert_is_offered_to_the_liaison_alone() {
+    for template in [LIAISON, "liaison", "other-pack.liaison"] {
+        let mut server = Server::start(&base_env(Some(template)));
+        let answer = server.request("tools/list", json!({}));
+        let tools = answer["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 1, "{template}: {answer}");
+        assert_eq!(tools[0]["name"], "alert", "{template}");
+        let schema = &tools[0]["inputSchema"];
+        assert_eq!(schema["required"], json!(["line"]), "{schema}");
+        assert_eq!(schema["properties"]["line"]["type"], "string");
+        assert_eq!(schema["properties"]["bead"]["type"], "string");
+        assert_eq!(schema["properties"]["in_conversation"]["type"], "boolean");
+        assert_eq!(schema["additionalProperties"], false);
+        server.finish();
+    }
+
+    // The Mayor keeps `escalate` and is not given `alert`.
+    let mut server = Server::start(&base_env(Some("mayor")));
+    let answer = server.request("tools/list", json!({}));
+    let names: Vec<&str> = answer["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["escalate"]);
+    server.finish();
+
+    // No other session is offered either, and a call is an error naming the
+    // liaison.
+    for template in [
+        Some("weforge-method.hand"),
+        Some("liaisonx"),
+        Some("liaison.hand"),
+        Some(""),
+        None,
+    ] {
+        let mut env = base_env(template);
+        env.insert("GC_CITY".into(), "/nonexistent/city".into());
+        env.insert(PING.into(), "/nonexistent/ping".into());
+        let mut server = Server::start(&env);
+        let listed = server.request("tools/list", json!({}));
+        assert_eq!(listed["result"]["tools"], json!([]), "{template:?}");
+        let answer = server.call("alert", json!({"line": "x"}));
+        assert_eq!(answer["result"]["isError"], true, "{template:?}: {answer}");
+        assert!(text_of(&answer).contains("liaison"), "{}", text_of(&answer));
+        server.finish();
+    }
+
+    // The Mayor is refused the button, and the liaison `escalate`.
+    let mut server = Server::start(&base_env(Some("mayor")));
+    let answer = server.call("alert", json!({"line": "x"}));
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(text_of(&answer).contains("liaison"), "{}", text_of(&answer));
+    server.finish();
+    let mut server = Server::start(&base_env(Some(LIAISON)));
+    let answer = server.call("escalate", proposal());
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(text_of(&answer).contains("Mayor"), "{}", text_of(&answer));
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn alert_with_a_proposal_delivers_once_and_records_the_liaison() {
+    let sending = Sending::new();
+    let id = sending.open_proposal();
+    let mut server = Server::start(&sending.liaison_env());
+
+    let answer = server.call("alert", json!({"line": LINE, "bead": id}));
+
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    assert_eq!(text_of(&answer), "delivered");
+    let requests = sending.stub.requests();
+    assert_eq!(requests.len(), 2, "success, then fail");
+    assert_eq!(requests[1].path, format!("/ping/{SECRET}/fail"));
+    assert_eq!(
+        requests[1].body,
+        format!(
+            "From the liaison: {LINE}\n\n{}",
+            sending.bead(&id).description
+        ),
+        "the line above the bead's rendered proposal"
+    );
+    assert!(!requests[1].body.contains(&id), "the ID is not published");
+    let bead = sending.bead(&id);
+    assert_eq!(
+        bead.meta_text("weforge.escalation.delivered_by").as_deref(),
+        Some("liaison")
+    );
+    assert!(bead.meta_time("weforge.escalation.pinged_at").is_some());
+
+    // The button pushed again sends nothing more.
+    let again = server.call("alert", json!({"line": LINE, "bead": id}));
+    assert_eq!(again["result"]["isError"], false, "{again}");
+    assert_eq!(
+        text_of(&again),
+        "already delivered at 2026-11-07T18:00:00Z by liaison"
+    );
+    assert_eq!(sending.stub.requests().len(), 2);
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn alert_for_a_proposal_already_delivered_sends_nothing_and_says_so() {
+    let sending = Sending::new();
+    let by_watchdog = sending.open_proposal();
+    sending.deliver(&by_watchdog, "2026-11-07T17:00:00Z", Some("watchdog"));
+    let before_the_record = sending.open_proposal_titled("Proposal: older: Wait.");
+    sending.deliver(&before_the_record, "2026-11-01T09:30:00Z", None);
+    let mut server = Server::start(&sending.liaison_env());
+
+    for arguments in [
+        json!({"line": LINE, "bead": by_watchdog}),
+        json!({"line": LINE, "bead": by_watchdog, "in_conversation": true}),
+    ] {
+        let answer = server.call("alert", arguments);
+        assert_eq!(answer["result"]["isError"], false, "{answer}");
+        assert_eq!(
+            text_of(&answer),
+            "already delivered at 2026-11-07T17:00:00Z by watchdog"
+        );
+    }
+    let answer = server.call("alert", json!({"line": LINE, "bead": before_the_record}));
+    assert_eq!(
+        text_of(&answer),
+        "already delivered at 2026-11-01T09:30:00Z by escalate or the watchdog"
+    );
+
+    assert!(sending.stub.requests().is_empty());
+    let bead = sending.bead(&by_watchdog);
+    assert_eq!(
+        bead.meta_text("weforge.escalation.delivered_by").as_deref(),
+        Some("watchdog"),
+        "the first deliverer stays on the record"
+    );
+    assert_eq!(
+        bead.meta_text("weforge.escalation.pinged_at").as_deref(),
+        Some("2026-11-07T17:00:00Z")
+    );
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn alert_in_conversation_records_and_sends_nothing() {
+    let sending = Sending::new();
+    let id = sending.open_proposal();
+    let mut server = Server::start(&sending.liaison_env());
+
+    let answer = server.call(
+        "alert",
+        json!({"line": LINE, "bead": id, "in_conversation": true}),
+    );
+
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    assert_eq!(
+        text_of(&answer),
+        "recorded as put to the operator in conversation"
+    );
+    assert!(sending.stub.requests().is_empty());
+    let bead = sending.bead(&id);
+    assert_eq!(
+        bead.meta_text("weforge.escalation.delivered_by").as_deref(),
+        Some("conversation")
+    );
+    assert_eq!(
+        bead.meta_text("weforge.escalation.pinged_at").as_deref(),
+        Some("2026-11-07T18:00:00Z")
+    );
+
+    // `in_conversation` without a bead is refused, naming the field.
+    let refused = server.call("alert", json!({"line": LINE, "in_conversation": true}));
+    assert_eq!(refused["result"]["isError"], true, "{refused}");
+    assert!(
+        text_of(&refused).contains("in_conversation"),
+        "{}",
+        text_of(&refused)
+    );
+    assert!(sending.stub.requests().is_empty());
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn alert_without_a_proposal_sends_the_line_and_records_nothing() {
+    let sending = Sending::new();
+    let id = sending.open_proposal();
+    let mut server = Server::start(&sending.liaison_env());
+
+    let answer = server.call("alert", json!({"line": LINE}));
+
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    assert_eq!(text_of(&answer), "delivered");
+    let requests = sending.stub.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1].body, format!("From the liaison: {LINE}"));
+    let bead = sending.bead(&id);
+    assert!(!bead.metadata.contains_key("weforge.escalation.pinged_at"));
+    assert!(
+        !bead
+            .metadata
+            .contains_key("weforge.escalation.delivered_by")
+    );
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn alert_writes_no_comment() {
+    let sending = Sending::new();
+    let sent = sending.open_proposal();
+    let conversed = sending.open_proposal_titled("Proposal: other: Wait.");
+    let mut server = Server::start(&sending.liaison_env());
+
+    let answers = [
+        server.call("alert", json!({"line": LINE, "bead": sent})),
+        server.call(
+            "alert",
+            json!({"line": LINE, "bead": conversed, "in_conversation": true}),
+        ),
+        server.call("alert", json!({"line": LINE})),
+        server.call("alert", json!({"line": LINE, "bead": sent})),
+    ];
+    for answer in &answers {
+        assert_eq!(answer["result"]["isError"], false, "{answer}");
+    }
+    server.finish();
+
+    for id in [sent, conversed] {
+        assert!(
+            sending.store().comments(&id).unwrap().is_empty(),
+            "the record is metadata alone"
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn alert_refuses_a_bead_that_is_not_an_open_escalation() {
+    let sending = Sending::new();
+    let plain = sending.city.bd_as(
+        "channel-test",
+        &["create", "--title", "Plain work", "--type", "task"],
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let closed = sending.open_proposal();
+    sending.city.close(&closed, "answered");
+    let mut server = Server::start(&sending.liaison_env());
+
+    for id in [plain.as_str(), closed.as_str(), "wf-nonesuch"] {
+        for arguments in [
+            json!({"line": LINE, "bead": id}),
+            json!({"line": LINE, "bead": id, "in_conversation": true}),
+        ] {
+            let answer = server.call("alert", arguments);
+            assert_eq!(answer["result"]["isError"], true, "{id}: {answer}");
+            assert!(text_of(&answer).contains(id), "{id}: {}", text_of(&answer));
+        }
+    }
+
+    assert!(sending.stub.requests().is_empty());
+    // Nothing was recorded on the one that is closed or the one that is not
+    // an escalation.
+    let shown = sending.city.bd_as("channel-test", &["show", &closed]);
+    assert!(shown[0]["metadata"]["weforge.escalation.pinged_at"].is_null());
+    let shown = sending.city.bd_as("channel-test", &["show", &plain]);
+    assert!(shown[0]["metadata"]["weforge.escalation.pinged_at"].is_null());
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn alert_refuses_a_line_that_is_empty_or_longer_than_six_lines() {
+    let sending = Sending::new();
+    let id = sending.open_proposal();
+    let mut server = Server::start(&sending.liaison_env());
+
+    for line in [json!(""), json!("1\n2\n3\n4\n5\n6\n7"), json!(7)] {
+        let answer = server.call("alert", json!({"line": line, "bead": id}));
+        assert_eq!(answer["result"]["isError"], true, "{line}: {answer}");
+        assert!(text_of(&answer).contains("line"), "{}", text_of(&answer));
+    }
+    let answer = server.call("alert", json!({"bead": id}));
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(text_of(&answer).contains("line"), "{}", text_of(&answer));
+    let answer = server.call("alert", json!({"line": "x", "surprise": 1}));
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+
+    // Six lines are allowed.
+    let answer = server.call("alert", json!({"line": "1\n2\n3\n4\n5\n6", "bead": id}));
+    assert_eq!(answer["result"]["isError"], false, "{answer}");
+    server.finish();
+}
+
+#[test]
+#[ignore = "needs bd 1.3.2, dolt 2.6.2 and curl on PATH"]
+fn the_ping_url_is_in_no_argument_output_or_error() {
+    // A `curl` that logs how it is called and fails, saying the URL on its
+    // standard error as the real one does.
+    let bin = TempDir::new().unwrap();
+    let root = bin.path().canonicalize().unwrap();
+    let log = root.join("calls.log");
+    std::os::unix::fs::symlink(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/channel-send-curl.sh"),
+        root.join("curl"),
+    )
+    .unwrap();
+    let sending = Sending::new();
+    let id = sending.open_proposal();
+    let mut env = sending.liaison_env();
+    env.insert(
+        "PATH".into(),
+        format!(
+            "{}:{}",
+            root.display(),
+            std::env::var("PATH").unwrap_or_default()
+        ),
+    );
+    env.insert("STUB_LOG".into(), log.display().to_string());
+    env.insert("STUB_CURL_EXIT".into(), "22".into());
+    env.insert(
+        "STUB_SECRET_URL".into(),
+        format!("http://hc.invalid/ping/{SECRET}"),
+    );
+    let ping_file = root.join("ping");
+    std::fs::write(&ping_file, format!("http://hc.invalid/ping/{SECRET}\n")).unwrap();
+    env.insert(PING.into(), ping_file.display().to_string());
+    let mut server = Server::start(&env);
+
+    let failed = server.call("alert", json!({"line": LINE, "bead": id}));
+    assert_eq!(failed["result"]["isError"], true, "{failed}");
+    assert!(text_of(&failed).contains("ping"), "{}", text_of(&failed));
+    let refused = server.call("alert", json!({"line": LINE, "bead": "wf-nonesuch"}));
+    assert_eq!(refused["result"]["isError"], true, "{refused}");
+    assert!(text_of(&refused).contains("wf-nonesuch"));
+    for answer in [&failed, &refused] {
+        assert!(!answer.to_string().contains(SECRET), "{answer}");
+        assert!(!answer.to_string().contains("hc.invalid"), "{answer}");
+    }
+    // A failed delivery records nothing: the watchdog or a second push can
+    // still deliver it.
+    assert!(
+        !sending
+            .bead(&id)
+            .metadata
+            .contains_key("weforge.escalation.pinged_at")
+    );
+    server.finish(); // also holds standard output and error free of the secret
+
+    // The URL went to `curl` on standard input, in no argument.
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(calls.contains(&format!("stdin:url = \"http://hc.invalid/ping/{SECRET}")));
+    for line in calls.lines().filter(|line| line.starts_with("arg:")) {
+        assert!(
+            !line.contains(SECRET) && !line.contains("hc.invalid"),
+            "{line}"
+        );
+    }
 }

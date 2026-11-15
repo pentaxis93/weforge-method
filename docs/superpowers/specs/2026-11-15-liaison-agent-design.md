@@ -2,7 +2,9 @@
 
 Date: 2026-11-15. Status: written from the brainstorm of 2026-11-14 and
 2026-11-15, and revised in one round after its outside review; approved by
-the operator's word on 2026-11-15.
+the operator's word on 2026-11-15. The points it gave its plan's spike, and
+the order the Mayor set, are stated as that plan settled them on
+2026-11-15.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `liaison-agent`. Work beside the route to the factory release.
 
@@ -169,8 +171,8 @@ session, mail, `gc handoff`, a named template and an agent's suspension.
 
 ## Constraints
 
-- **Gas City at the city's pin,** read in its documentation and help. The
-  plan's spike runs the points marked *run*.
+- **Gas City at the city's pin,** read in its documentation, its help and
+  its source, and run in its plan's spike in scratch cities.
   - *A named session* is declared with a `name`, a `template` and a `mode`.
     `mode = "always"` keeps it running under the controller, and neither an
     idle timeout nor a maximum age applies to it.
@@ -179,25 +181,38 @@ session, mail, `gc handoff`, a named template and an agent's suspension.
     session declared on demand it sends the note and restarts nothing. Its
     two halves can be run apart: `gc handoff --auto` sends the note and asks
     for no restart, and `gc runtime request-restart` asks the controller to
-    restart the session it is run in.
+    restart the session it is run in. The note `--auto` sends is marked read
+    as soon as a hook injects it into the same conversation's next prompt,
+    so it serves a compaction and not a later start.
   - *A harness's own clear is not a start.* This brainstorm's hand, whose
-    conversation was cleared, kept nothing of its prompt. That a restart
-    asked for from inside the session gives the liaison its whole start,
-    and how long it takes, are *run*.
+    conversation was cleared, kept nothing of its prompt. A restart asked
+    for from inside the session gives the same session a first start: its
+    whole prompt, and its start command with its arguments, Remote
+    Control's name among them, again. It takes a controller's patrol tick,
+    half a minute at most by default, and the harness's own start.
   - *Mail* is a bead. `gc mail send --notify` asks for a turn of the
     recipient. A hook delivers unread mail at the recipient's next turn and
     never into a turn in progress.
-  - *A mail that arrives during a turn opens no turn when that turn ends.*
-    This is the open finding of 2026-11-12, when a wake's mail waited one
-    hour and fifty minutes. Where the notice goes meanwhile is *run*.
-  - *An agent's patch may set `suspended`,* which keeps the reconciler from
-    starting it. That it holds for a named session in `always` mode, and
-    what mail to a suspended session does, are *run*.
+  - *A notified mail to a session in a turn is queued.* Gas City waits half
+    a minute for the recipient to be idle, then queues the notice and starts
+    the session's poller, which types it into the pane once the pane has
+    been quiet for three seconds and so opens a turn. A hook carries a
+    queued notice only into a turn someone else opens. The open finding of
+    2026-11-12, when a wake's mail waited one hour and fifty minutes before
+    it reached the Mayor, is not explained by that path, and a poller is
+    started only when a notice is queued.
+  - *An agent's patch may set `suspended`,* and a named session of a
+    suspended agent, in `always` mode, is no longer kept running; the city
+    loads and runs. A mail to a suspended session is accepted and waits; a
+    notified one makes a session bead for it and asks the controller to
+    start it.
   - *A prompt's templates:* `templateFirst` renders a named template when a
     pack defines it and nothing otherwise, as the Mayor's charter is
     rendered.
-  - *A pack's agent* is named by its import's binding. That a session's
-    `name` gives it the public name and mail address `liaison` is *run*.
+  - *A pack's agent* is named by its import's binding,
+    `weforge-method.liaison`. A named session's `name` gives the session
+    its public name and its mail address, `liaison`; the template's name is
+    not an address.
 - **The city's scope is public,** published to the forge and replicated
   beyond it, mail included. A rig may be private.
 - **Nothing public points at the operator's private tools** (weforge-commons
@@ -308,9 +323,11 @@ benefits that go far beyond my personal preference."
 
 ### The seat
 
-The pack declares an agent, `liaison`, for the city alone. The factory's
-defaults declare a named session of it, `liaison`, in `always` mode, beside
-the Mayor's. It runs the city's default model and has no patch of its own.
+The pack declares an agent, `liaison`, for the city alone, in a directory
+of its own. A city declares a named session of it, `liaison`, in `always`
+mode, where it declares the Mayor's: WeForge's own city in its own files,
+until `factory-definition` carries both sessions into the factory's
+defaults. It runs the city's default model and has no patch of its own.
 
 The liaison takes a turn when the operator speaks or when mail arrives. It
 does nothing on a timer.
@@ -436,7 +453,9 @@ proposal's bead first, as now. What changes is where the proposal goes next.
   `escalate` delivers through the carrier at once, as today.
 
 The channel reads whether a liaison is running from Gas City, as the
-watchdog reads the Mayor's session. No setting says it.
+watchdog reads the Mayor's session. No setting says it, and a reading that
+fails is no liaison. Nothing mails a liaison it has not read as running,
+since a notified mail to a suspended session asks for its start.
 
 A running liaison then does one of two things. It settles the proposal: it
 writes the +1 on the proposal's bead under the standing word that names the
@@ -502,9 +521,12 @@ the liaison.
 A notified mail to a standing session, the Mayor or the liaison, opens a
 turn of that session whether it arrived while the session was idle or during
 one of its turns. For a mail that arrived during a turn, the turn opens
-within a bound of the session falling idle, which the plan sets from the
-spike and which is no more than ten minutes. This closes the open finding of
-2026-11-12 in its general form, and it is this change's first part.
+within ten minutes of the session falling idle. The wake's sweep gives it:
+for each mail a running standing session has left unread past a short
+grace, it nudges that session once, which opens a turn of an idle session
+and queues one for a busy session, starting its poller again. This closes
+the open finding of 2026-11-12 in its general form whatever its cause, and
+it is this change's first part.
 
 The backstops exist already. The watchdog alarms when mail to the Mayor
 stays unread past an hour, which covers a word the Mayor never took. The
@@ -737,15 +759,20 @@ and they adopt or change it there. It is not in this repository.
 
 ### The checks
 
-All in `nix flake check`.
+In `nix flake check`, but where they need Gas City itself:
 
-- A scratch city made from the template: the session `liaison` is declared;
-  its prompt holds no charter and no passage on a strategy tool; and the
-  Mayor's prompt holds the section on the liaison.
-- The same city with the example pack: the liaison's prompt opens with the
-  charter and holds the passage with the entry.
-- The same city with the one line that suspends the agent: it lints, and no
-  liaison session is wanted.
+- The pack's tests: the agent is declared for the city in its own
+  directory, with its channel; its prompt opens with the charter's slot and
+  renders the passage on a strategy tool only with the entry; and the
+  Mayor's fragment holds the section on the liaison.
+- In a scratch copy of WeForge's city, which the city's part makes, since
+  Gas City is not yet in this repository's flake: the session `liaison` is
+  declared; its prompt opens with the charter and holds the passage only
+  where the owner's pack defines the entry; and with the one line that
+  suspends the agent the city loads and lints, and no liaison session is
+  wanted. `factory-definition`'s check of the template and
+  `personal-pack`'s doctor check and example pack carry the same into
+  `nix flake check` as they land.
 - `escalate`, against a store and a carrier's double: with a liaison running
   it writes the bead and mails the liaison and delivers nothing; with none
   running it delivers at once.
@@ -758,9 +785,9 @@ All in `nix flake check`.
 - The capacity card, for a city with a running liaison and its standing
   bead: the liaison is counted as no hand and no brainstorm, and the
   standing bead is no line of the pipeline.
-- The wake: a notified mail that arrives during a recipient's turn opens a
-  turn within the bound of its falling idle, by whatever means the spike
-  finds.
+- The wake: a mail a running standing session has left unread past the
+  grace is nudged for once; a read mail, a mail already nudged for and a
+  session that is not running are not.
 - The fragment's tests hold the new section and the four changed sentences,
   and the three skills are present under their names.
 - The test of what the template is free of passes over the new text.
@@ -782,25 +809,28 @@ its mail as the what. That is the proof on Babbie.
 
 1. *weforge-method, the wake.* A notified mail to a standing session opens a
    turn within the bound, with its test. Dispatched.
-2. *weforge-method, the liaison.* The agent and its prompt; the three skills;
-   the fragment's section and its four sentences; `escalate`'s delivery, the
-   button and the watchdog's bound; the session and the bound's setting in
-   the factory's defaults; the example pack's placeholder charter for the
-   liaison; the checks; the README, `docs/roadmap.md` and
-   `docs/delivery.md`; and the record. Dispatched.
+2. *weforge-method, the liaison.* The agent, its prompt and its channel;
+   the three skills; the fragment's section and its four sentences;
+   `escalate`'s delivery, the button and the watchdog's bound; the checks;
+   the README, `docs/roadmap.md` and `docs/delivery.md`; and the record.
+   Dispatched.
 3. *weforge-commons.* The record and `CONTRIBUTING.md`. Dispatched.
 4. *weforge-internal.* The liaison's charter beside the Mayor's, copied
    whole from the text the operator adopted. A hand, since the repository is
    not a rig.
 5. *The operator's own record.* The operator adopts the charter's draft. It
    is the operator's, and it has a line on the change's epic and no bead.
-6. *weforge, the city.* Remote Control for the liaison; `AGENTS.md`; the
-   pin; then the drill; then the strategy session retires. The Mayor, with a
-   hand for the files.
+6. *weforge, the city.* The liaison's named session, Remote Control for it,
+   its channel's file and the bound's setting; `AGENTS.md`; the pin; then
+   the drill; then the strategy session retires. The Mayor, with a hand for
+   the files.
 
-Part 1 waits on nothing. Parts 3, 4 and 5 wait on nothing but each other's
-texts. Part 6 follows parts 1 to 4 and the delivery of the programs to
-Babbie.
+This change goes ahead of `factory-definition` and `personal-pack`, at the
+operator's word that it be expedited. Part 1 waits on nothing. Part 2
+follows part 1 and lands on the pack and the city as they are. Parts 3, 4
+and 5 wait on nothing but each other's texts and run beside parts 1 and 2.
+Part 6 follows parts 1 to 4 and the delivery of the programs to Babbie by
+hand, and not `factory-definition`'s cutover.
 
 ## Completion
 
@@ -843,13 +873,14 @@ user communicates with the liaison", and gives the first data on whether a
 
 ## Left to the Mayor
 
-- **The order against `factory-definition`,** which decides where the
-  session is declared when part 2 is built: in the factory's defaults, or in
-  the city's own files until the cutover.
-- **The order against `personal-pack`.** Its doctor check renders the
-  Mayor's prompt as a start would; whichever change lands second extends
-  that check to the liaison's prompt. Its example pack takes the placeholder
-  charter for the liaison.
+- **The seams with `factory-definition`,** which its plan takes at its
+  sling: the liaison's session and the bound's setting carried into the
+  factory's defaults and its settings file beside the Mayor's, and the
+  liaison's channel reading the escalation check's file as the Mayor's
+  does there.
+- **The seams with `personal-pack`,** which lands second: its doctor check
+  extended to the liaison's prompt, and the placeholder charter for the
+  liaison in its example pack.
 - **The delivery of the programs to Babbie,** by the procedure of the day.
 - **The route audit** that part 2's merge opens, since it changes the
   fragment.
@@ -860,14 +891,10 @@ user communicates with the liaison", and gives the first data on whether a
 
 ## Left to the builder
 
-The plan's spike, in a scratch city on the city's pins, runs what this spec
-marks *run*: the session's public name and mail address for an agent the
-pack declares; that one line suspends the liaison and the city still lints
-and starts; what a mail to a suspended session does, which `escalate` must
-tolerate; that a restart asked for from inside the session gives the liaison
-its whole start and keeps its name in Remote Control, and how long it
-takes; and where a notified mail goes when its recipient is in a turn, which
-decides how part 1 is built.
+The drill on Babbie measures what the plan's spike read and could not
+run: the time from a Mayor's turn ending to the owed turn of a mail that
+arrived during it, against the wake's ten minutes; and the fresh start's
+time, from the command to the new liaison's first answer.
 
 The builder also decides: the names of the three skills, which must not be
 mistaken for one another by ear or on a phone's keyboard; the form of the

@@ -65,10 +65,11 @@ For each decision the other course was weighed and declined:
 
 ## Decision
 
-The pack declares an agent, `liaison`, and the factory's defaults declare a
-standing session of it by that name, kept running as the Mayor's is. The
-operator talks with it. It takes a turn only when the operator speaks or
-mail arrives.
+The pack declares an agent, `liaison`, and a city declares a standing
+session of it by that name, kept running as the Mayor's is and declared
+where the Mayor's is: in WeForge's own city its own files, until the
+factory's defaults carry both. The operator talks with it. It takes a turn
+only when the operator speaks or mail arrives.
 
 **At each crossing one side brings the what and the other holds the how.**
 The operator is the liaison's positive pole, and the liaison is the Mayor's.
@@ -113,13 +114,17 @@ its bead, read before any delivery, so that none is made twice. The watchdog
 delivers any proposal that is neither answered nor delivered after a bound,
 which is a setting of the city. Where no liaison is running the tool
 delivers at once. The channel reads whether a liaison is running from Gas
-City; no setting says it. The rest of a proposal's lifecycle, and the
+City; no setting says it, a reading that fails is no liaison, and nothing
+mails a liaison it has not read as running, since a notified mail to a
+suspended session asks for its start. The rest of a proposal's lifecycle, and the
 watchdog's alarm for a city that cannot act, are as ADR 0021 and
 weforge-commons' ADR 0016 have them.
 
 **A notified mail to a standing session opens a turn,** whether it arrived
-while the session was idle or during one of its turns, within a bound of the
-session falling idle. Every crossing by mail rests on it.
+while the session was idle or during one of its turns, within ten minutes of
+the session falling idle: the wake's sweep nudges a running standing session
+once for each mail it has left unread past a short grace. Every crossing by
+mail rests on it.
 
 **A standing session's handoff answers to one sentence:** before its
 conversation is given up, what is not yet a record becomes one, and its note

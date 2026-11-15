@@ -52,9 +52,10 @@ last step of whichever form merged its work. Both run one program of the pack,
   the session.
 - `close sweep [--dry-run]` does the same for work that already merged, and
   stops the store processes of a scope that is neither the city's nor a rig's,
-  and prunes the pack cache's clones that no city pins. It also writes the names of a session's files into the clone's own ignore
-  list, once, so they never show as untracked or reach a patch. The doctor
-  check `left-behind` runs its dry run.
+  and prunes the pack cache's clones that no city pins. It also writes the names
+  of a session's files into the clone's own ignore list, once, so they never
+  show as untracked or reach a patch. The doctor check `left-behind` runs its
+  dry run.
 
 The proof is the forge's. A build is merged when the proposal reads merged at
 the commit the build tested, with a merge commit and passing or absent checks. A
@@ -67,22 +68,22 @@ Every entry prints a line for each thing it removed and each thing it left, with
 the reason. The sweep never removes a worktree whose session is open, a worktree
 of an open task, or a commit that is not on the default branch, but for a merged
 build's item worktrees, since a rebased delivery leaves their commits off the
-default branch and what was not committed was not delivered. For the same
-reason `close build` removes the delivery worktree and the convoy's item
-worktrees whatever they hold. `close hand` closes the hand's session before it
-removes the hand's worktree. A hand's worktree must hold no change to a tracked file and no file that is not a
-session's own. An entry run again skips what is gone, and a failed step does not
-stop the later ones.
+default branch and what was not committed was not delivered. For the same reason
+`close build` removes the delivery worktree and the convoy's item worktrees
+whatever they hold. `close hand` closes the hand's session before it removes the
+hand's worktree. A hand's worktree must hold no change to a tracked file and no
+file that is not a session's own. An entry run again skips what is gone, and a
+failed step does not stop the later ones.
 
 `--discard` on `close build` and `close hand` is ADR 0011's rule given its
 command. It skips the proof of a merge, withdraws an open proposal first, and
 removes the branch whatever its tip: the local delivery branch for a build, the
 local branch and the branch on the forge, under the lease, for a hand. The
-decision is recorded on the bead the work belongs to before the command runs. For a build it closes the convoy
-and leaves the part and its tasks open, because the decision may give the part
-up or plan it again and only its author knows which. For a hand it keeps the
-clean-worktree rule, since a decision about a branch does not discard a change
-no commit holds.
+decision is recorded on the bead the work belongs to before the command runs.
+For a build it closes the convoy and leaves the part and its tasks open, because
+the decision may give the part up or plan it again and only its author knows
+which. For a hand it keeps the clean-worktree rule, since a decision about a
+branch does not discard a change no commit holds.
 
 Four pieces of this are glue Gas City lacks and should have. Each is named so in
 the pack's documents and retires at the pin bump that brings upstream's own:

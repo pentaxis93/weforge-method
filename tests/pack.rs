@@ -158,6 +158,82 @@ fn the_readme_describes_the_liaison_and_its_switch() {
     }
 }
 
+/// The record's file name and the text of its section, from its heading to the next, whitespace squashed.
+fn record_section(title: &str, section: &str) -> (String, String) {
+    // Find by title so integration can renumber records without changing the test.
+    let records = fs::read_dir(Path::new(ROOT).join("docs/adr")).unwrap();
+    for entry in records {
+        let path = entry.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        if !text
+            .lines()
+            .next()
+            .is_some_and(|heading| heading.ends_with(title))
+        {
+            continue;
+        }
+        let body = text
+            .split(&format!("\n## {section}\n"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("{title} has no {section} section"))
+            .split("\n## ")
+            .next()
+            .unwrap();
+        let filename = path.file_name().unwrap().to_str().unwrap().to_string();
+        return (
+            filename,
+            body.split_whitespace().collect::<Vec<_>>().join(" "),
+        );
+    }
+    panic!("missing architecture record: {title}");
+}
+
+#[test]
+fn the_liaison_record_states_what_was_built_and_the_records_it_amends_say_so() {
+    let liaison = "The operator talks with a liaison, which brings the Mayor the what and takes a proposal first";
+    let (filename, status) = record_section(liaison, "Status");
+    assert!(
+        status.starts_with("Proposed "),
+        "the liaison's record stays Proposed until a release contains it"
+    );
+    let (_, consequences) = record_section(liaison, "Consequences");
+    for entry in [
+        "`alert`",
+        "`pinged_at`",
+        "`delivered_by`",
+        "`liaison`",
+        "`conversation`",
+        "`WEFORGE_WATCHDOG_LIAISON_BOUND`",
+        "`.gc/agents/liaison`",
+        "owed turn",
+    ] {
+        assert!(
+            consequences.contains(entry),
+            "the liaison's record omits {entry} from its Consequences"
+        );
+    }
+
+    let number = filename.split('-').next().unwrap();
+    for (title, clause) in [
+        (
+            "The Mayor's interface is an MCP server in the pack, and Healthchecks is its first carrier",
+            "a proposal reaches a running liaison before the carrier.",
+        ),
+        (
+            "A person's own pack is served at named templates and strategy hooks, and the factory interprets none of it",
+            "a third template, liaison-charter, and the strategy tool's entry rendered in the liaison's prompt.",
+        ),
+    ] {
+        let (_, status) = record_section(title, "Status");
+        assert!(
+            status.starts_with("Proposed "),
+            "{title} stays Proposed until a release contains it"
+        );
+        let line = format!("Amended 2026-11-15 by [ADR {number}]({filename}): {clause}");
+        assert!(status.contains(&line), "{title} lacks: {line}");
+    }
+}
+
 #[test]
 fn capacity_tools_and_their_decisions_are_discoverable() {
     let document = |name: &str| {

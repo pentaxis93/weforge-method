@@ -6,6 +6,8 @@ Date: 2026-11-14
 
 Proposed
 
+Amended 2026-11-15 by [ADR 0029](0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md): a third template, liaison-charter, and the strategy tool's entry rendered in the liaison's prompt.
+
 ## Context
 
 A person who runs a factory brings two things of their own to it: who they

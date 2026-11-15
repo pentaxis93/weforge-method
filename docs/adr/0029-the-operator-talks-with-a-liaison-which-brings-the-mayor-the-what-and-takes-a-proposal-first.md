@@ -172,6 +172,19 @@ The channel's tool gains a second delivery and the liaison's tool; the
 watchdog gains one condition; and the wake gains the turn for a mail that
 arrived during one.
 
+As built, the button is the channel's tool `alert`, offered to the liaison
+alone: the Mayor's tool list does not carry it, and a call from any other
+session is refused. A proposal's delivery is recorded on its bead as
+`pinged_at` with `delivered_by`, the liaison's button recording itself as
+`liaison` when it sends, and as `conversation` when the liaison put the
+proposal to the operator in the conversation and nothing was sent; a bead with
+`pinged_at` and no `delivered_by` was delivered before the field existed, by
+the channel or the watchdog. The bound is
+`WEFORGE_WATCHDOG_LIAISON_BOUND`, a setting of the city. The liaison works in
+its own directory, `.gc/agents/liaison`, where its channel reaches it. The
+wake's sweep opens an owed turn: a standing session idle past a short grace
+with mail from others unread is nudged once for it.
+
 A session the operator opened only to shape ideas is no longer needed. The
 operator may still talk with the Mayor, and a word given there is recorded
 by the Mayor as before.

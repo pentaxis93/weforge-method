@@ -6,6 +6,8 @@ Date: 2026-11-08
 
 Proposed
 
+Amended 2026-11-15 by [ADR 0029](0029-the-operator-talks-with-a-liaison-which-brings-the-mayor-the-what-and-takes-a-proposal-first.md): a proposal reaches a running liaison before the carrier.
+
 ## Context
 
 Every escalation the pack and Gas City made went to `human`, an inbox no

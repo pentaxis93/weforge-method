@@ -67,21 +67,19 @@ struct Mail {
     bead: String,
     slug: String,
     first_line: String,
-    /// `(time, kind, text)`, oldest first; the kind is `comment` or `closed`.
-    events: Vec<(Utc, &'static str, String)>,
+    /// `(time, kind, text)`, oldest first; the kind is `comment by <author>`
+    /// or `closed`.
+    events: Vec<(Utc, String, String)>,
 }
 
 impl Mail {
     fn subject(&self) -> String {
-        format!(
-            "weforge-watchdog: {}: the operator answered the proposal",
-            self.slug
-        )
+        format!("weforge-watchdog: {}: the proposal was answered", self.slug)
     }
 
     fn body(&self, city: &Path) -> String {
         let mut body = format!(
-            "The operator answered the proposal of {}: {}\n\n",
+            "The proposal of {} was answered: {}\n\n",
             self.slug, self.first_line
         );
         for (at, kind, text) in &self.events {
@@ -460,8 +458,9 @@ fn assert_held(outcome: &Outcome) {
     );
 }
 
-/// The operator's comment on `bead` as a mail event.
-fn comment_event(life: &Life, bead: &str, author_text: &str) -> (Utc, &'static str, String) {
+/// The comment on `bead` that says `author_text`, as a mail event naming its
+/// author.
+fn comment_event(life: &Life, bead: &str, author_text: &str) -> (Utc, String, String) {
     let comment = life
         .store()
         .comments(bead)
@@ -469,7 +468,11 @@ fn comment_event(life: &Life, bead: &str, author_text: &str) -> (Utc, &'static s
         .into_iter()
         .find(|comment| comment.text == author_text)
         .unwrap_or_else(|| panic!("no comment {author_text:?}"));
-    (comment.created_at, "comment", comment.text)
+    (
+        comment.created_at,
+        format!("comment by {}", comment.author),
+        comment.text,
+    )
 }
 
 #[test]
@@ -611,7 +614,7 @@ fn a_close_without_closed_by_is_mailed_once() {
         first_line: "Merge part 1b now.".into(),
         events: vec![(
             closed.closed_at.unwrap(),
-            "closed",
+            "closed".to_string(),
             closed.close_reason.clone().unwrap(),
         )],
     };
@@ -682,7 +685,7 @@ fn with_the_state_file_removed_nothing_is_reported_twice() {
         first_line: "Restart the host.".into(),
         events: vec![(
             closed.closed_at.unwrap(),
-            "closed",
+            "closed".to_string(),
             closed.close_reason.clone().unwrap(),
         )],
     };
@@ -1341,6 +1344,11 @@ fn a_proposal_the_liaison_answered_is_not_delivered() {
     let outcome = life.run_with_a_liaison(&[&mail]);
     assert_held(&outcome);
     life.assert_undelivered(before);
+    assert!(
+        mail.body(&life.city.path)
+            .contains(" comment by liaison: Go ahead"),
+        "the report names the liaison as the author"
+    );
 }
 
 #[test]

@@ -763,17 +763,18 @@ fn slug_of(bead: &Bead) -> String {
         .unwrap_or_else(|| "an escalation".into())
 }
 
-/// What the operator did to a proposal.
+/// What was done to a proposal: a comment with its author, or the close.
 struct Event {
     at: Utc,
-    kind: &'static str,
+    kind: String,
     text: String,
 }
 
-/// Mail the Mayor the operator's events on the bead newer than the last
-/// reported, once, and record the newest. An event is the operator's when
-/// its comment's author is neither `mayor` nor an order, or when the bead was
-/// closed and `closed_by` is not `mayor`. On failure the step and why.
+/// Mail the Mayor the answers on the bead newer than the last reported, once,
+/// and record the newest. An answer is a comment whose author is neither
+/// `mayor` nor an order, reported with its author because the operator and
+/// the liaison both answer, or the close of a bead whose `closed_by` is not
+/// `mayor`. On failure the step and why.
 fn report(
     watch: &Watch,
     store: &Store,
@@ -790,7 +791,7 @@ fn report(
         .filter(|comment| is_operator(comment) && comment.created_at > after)
         .map(|comment| Event {
             at: comment.created_at,
-            kind: "comment",
+            kind: format!("comment by {}", comment.author),
             text: comment.text.clone(),
         })
         .collect();
@@ -800,7 +801,7 @@ fn report(
     {
         events.push(Event {
             at: closed,
-            kind: "closed",
+            kind: "closed".into(),
             text: bead
                 .close_reason
                 .clone()
@@ -816,8 +817,8 @@ fn report(
         .title
         .strip_prefix(&format!("Proposal: {slug}: "))
         .unwrap_or(&bead.title);
-    let subject = format!("weforge-watchdog: {slug}: the operator answered the proposal");
-    let mut body = format!("The operator answered the proposal of {slug}: {first}\n\n");
+    let subject = format!("weforge-watchdog: {slug}: the proposal was answered");
+    let mut body = format!("The proposal of {slug} was answered: {first}\n\n");
     for event in &events {
         body.push_str(&format!("{} {}: {}\n", event.at, event.kind, event.text));
     }
@@ -832,8 +833,8 @@ fn report(
         .map_err(|error| ("recording the report", error.to_string()))
 }
 
-/// A comment is the operator's when its author is neither the Mayor nor an
-/// order.
+/// A comment answers the proposal when its author is neither the Mayor nor an
+/// order. The author is the operator or the liaison, and the report names it.
 fn is_operator(comment: &Comment) -> bool {
     comment.author != "mayor" && !comment.author.starts_with("order:")
 }

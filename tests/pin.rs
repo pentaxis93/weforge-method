@@ -15,7 +15,7 @@ use std::process::{Child, Command, Output, Stdio};
 use serde_json::{Map, Value, json};
 use support::Harness;
 use weforge_method::pin::{
-    check_failed_description, check_failed_title, mail_body, route_audit_description,
+    check_failed_description, check_failed_title, mail_body, on_route, route_audit_description,
     route_audit_title, waiting_description, waiting_title,
 };
 
@@ -1012,6 +1012,31 @@ fn a_documents_only_move_opens_none() {
     assert!(stdout(&output).starts_with("moved:"), "{}", stdout(&output));
     assert!(!stdout(&output).contains("opened:"));
     assert!(!f.names().iter().any(|name| name.contains("create")));
+}
+
+#[test]
+fn the_route_is_a_formula_a_prompt_a_check_or_the_worker_role() {
+    for path in [
+        "formulas/publish.toml",
+        "assets/workflows/publish/propose.md",
+        "assets/scripts/checks/evidence.sh",
+        "doctor/left-behind/run.sh",
+        "agents/liaison/agent.toml",
+        "methodologies/superpowers/formulas/superpowers-build-from-convoy.formula.toml",
+        "methodologies/superpowers/assets/workflows/superpowers-development/implement.md",
+        "methodologies/superpowers/template-fragments/gc-role-worker.template.md",
+    ] {
+        assert!(on_route(path), "{path} is the route");
+    }
+    for path in [
+        "docs/delivery.md",
+        "src/pin.rs",
+        "skills/ship/SKILL.md",
+        "template-fragments/weforge-method-mayor.template.md",
+        "methodologies/superpowers/README.md",
+    ] {
+        assert!(!on_route(path), "{path} is not the route");
+    }
 }
 
 #[test]

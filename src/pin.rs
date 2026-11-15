@@ -61,6 +61,20 @@ const LABEL: &str = "weforge-pin";
 /// `methodologies/superpowers/`.
 const ROUTE_DIRS: [&str; 4] = ["formulas/", "assets/", "doctor/", "agents/"];
 const SUPERPOWERS: &str = "methodologies/superpowers/";
+/// Under `methodologies/superpowers/` alone: the worker role's fragment. The
+/// pack root's fragments are the Mayor's, not the route.
+const SUPERPOWERS_ROUTE_DIRS: [&str; 1] = ["template-fragments/"];
+
+/// Whether `path`, relative to the pack's repository, is a file of the route.
+pub fn on_route(path: &str) -> bool {
+    match path.strip_prefix(SUPERPOWERS) {
+        Some(rest) => ROUTE_DIRS
+            .iter()
+            .chain(&SUPERPOWERS_ROUTE_DIRS)
+            .any(|dir| rest.starts_with(dir)),
+        None => ROUTE_DIRS.iter().any(|dir| path.starts_with(dir)),
+    }
+}
 
 /// The imports whose `version` line the move rewrites.
 const IMPORT_TABLES: [&str; 6] = [
@@ -1120,10 +1134,7 @@ fn changed_route(env: &Env, commits: &Commits) -> Result<Vec<String>, Stop> {
     Ok(output
         .stdout
         .lines()
-        .filter(|path| {
-            let rest = path.strip_prefix(SUPERPOWERS).unwrap_or(path);
-            ROUTE_DIRS.iter().any(|dir| rest.starts_with(dir))
-        })
+        .filter(|path| on_route(path))
         .map(str::to_string)
         .collect())
 }

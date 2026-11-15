@@ -6,6 +6,8 @@ Date: 2026-09-30
 
 Proposed
 
+Amended 2026-11-15 by [ADR 0030](0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md): the rule has a command, `weforge-close`, which removes what merged work leaves at the step that confirms the merge and takes `--discard` for work that will never merge.
+
 ## Context
 
 Work in WeForge projects leaves things behind: branches and worktrees whose

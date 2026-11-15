@@ -10,6 +10,8 @@ Supersedes [ADR 0013](0013-weforge-method-installs-as-a-plugin-attached-through-
 
 Amended 2026-11-09 by [ADR 0022](0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md): the Method in the city is two packs, the WeForge pack and the Superpowers integration beside it, and the material it kept is retired.
 
+Amended 2026-11-15 by [ADR 0031](0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md): the city's pin moves by an order, `weforge-pin`, to the pack's head once the installed programs are the head's, and never names a pack whose programs are not installed.
+
 ## Context
 
 [ADR 0018](0018-the-weforge-pack-is-founded-at-the-repository-s-root.md) founded

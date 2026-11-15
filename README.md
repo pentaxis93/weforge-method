@@ -56,6 +56,12 @@ finds that every relative link resolves from there.
 [ADR 0025](docs/adr/0025-the-mayor-reads-three-layers-and-a-part-s-beads-and-build-inputs-are-derived-from-the-approved-plan.md)
 records the instruction layers, derivation, evidence and the Mayor's handoff
 at a seam.
+[ADR 0030](docs/adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)
+records that the step that confirms a merge removes what the work left, by
+`weforge-close`, and
+[ADR 0031](docs/adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)
+that the city's pin follows the pack by an order and never names a pack whose
+programs are not installed.
 
 `weforge-method.ship` carries a patch that a hand opens the rest of the way: it
 tidies the patch's history, has the change reviewed where needed, merges it on

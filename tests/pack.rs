@@ -229,6 +229,81 @@ fn capacity_tools_and_their_decisions_are_discoverable() {
 }
 
 #[test]
+fn the_clean_close_decisions_are_recorded_and_amend_what_they_change() {
+    let readme = fs::read_to_string(Path::new(ROOT).join("README.md")).unwrap();
+    let records: Vec<_> = fs::read_dir(Path::new(ROOT).join("docs/adr"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    let status = |text: &str| {
+        text.split("## Status")
+            .nth(1)
+            .unwrap()
+            .split("## Context")
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    // Each record is found by title, so integration can renumber it without
+    // changing the test; the amended record is found by its number, which
+    // never changes.
+    for (title, amended_prefix) in [
+        (
+            "What merged work leaves is removed by the step that confirms the merge",
+            "0011-",
+        ),
+        (
+            "The city's pin follows the pack by an order and never names a pack whose programs are not installed",
+            "0019-",
+        ),
+    ] {
+        let record = records
+            .iter()
+            .find(|path| {
+                fs::read_to_string(path)
+                    .unwrap()
+                    .lines()
+                    .next()
+                    .is_some_and(|heading| heading.ends_with(title))
+            })
+            .unwrap_or_else(|| panic!("missing architecture record: {title}"));
+        let filename = record.file_name().unwrap().to_str().unwrap();
+        let text = fs::read_to_string(record).unwrap();
+        assert!(
+            readme.contains(&format!("docs/adr/{filename}")),
+            "README.md does not link to {filename}"
+        );
+        assert!(
+            status(&text).trim().starts_with("Proposed"),
+            "{filename} must be Proposed until a release contains it"
+        );
+        for heading in ["## Context", "## Decision", "## Consequences"] {
+            assert!(text.contains(heading), "{filename} lacks {heading}");
+        }
+        assert!(!text.contains('\u{2014}'), "{filename} has an em-dash");
+
+        let amended = records
+            .iter()
+            .find(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .starts_with(amended_prefix)
+            })
+            .unwrap();
+        let amended_status = status(&fs::read_to_string(amended).unwrap());
+        assert!(
+            amended_status.lines().any(
+                |line| line.starts_with("Amended ") && line.contains(&format!("]({filename})"))
+            ),
+            "{} must carry an Amended line linking {filename}",
+            amended.file_name().unwrap().to_str().unwrap()
+        );
+    }
+}
+
+#[test]
 fn the_flake_hands_the_build_its_commit() {
     assert!(
         flake_text().contains("WEFORGE_BUILD_COMMIT = self.rev or \"unknown\""),

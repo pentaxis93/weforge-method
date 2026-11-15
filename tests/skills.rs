@@ -110,3 +110,109 @@ fn no_skill_names_the_plugin() {
         }
     }
 }
+
+const LEAVE_NOTE: &str = "leave-note";
+const FRESH_START: &str = "fresh-start";
+const HANDOVER: &str = "handover";
+
+#[test]
+fn the_three_liaison_skills_are_present_under_their_names() {
+    let names = skill_directories();
+    for name in [LEAVE_NOTE, FRESH_START, HANDOVER] {
+        assert!(names.iter().any(|n| n == name), "the pack must hold {name}");
+    }
+}
+
+#[test]
+fn leave_note_writes_a_mail_to_itself_and_restarts_nothing() {
+    let text = squashed(&skill(LEAVE_NOTE));
+    assert!(
+        text.contains("gc mail send liaison"),
+        "leave-note must mail the liaison itself"
+    );
+    for forbidden in ["gc handoff", "request-restart"] {
+        assert!(
+            !text.contains(forbidden),
+            "leave-note must not name {forbidden}"
+        );
+    }
+}
+
+#[test]
+fn fresh_start_requests_a_restart_and_writes_nothing() {
+    let text = squashed(&skill(FRESH_START));
+    assert!(
+        text.contains("gc runtime request-restart"),
+        "fresh-start must request a restart"
+    );
+    assert!(
+        !text.contains("mail send"),
+        "fresh-start must write no note"
+    );
+}
+
+#[test]
+fn handover_holds_the_test_and_the_five_ways() {
+    let text = squashed(&skill(HANDOVER)).to_lowercase();
+    for phrase in [
+        "a condition on the outcome",
+        "a choice of path",
+        "a path written as the charge",
+        "the conversation's journey",
+        "a condition the operator never stated",
+        "content copied in",
+        "a question declared settled",
+    ] {
+        assert!(text.contains(phrase), "handover must say: {phrase}");
+    }
+}
+
+#[test]
+fn no_two_command_names_share_a_word_or_first_letter() {
+    let commands = [LEAVE_NOTE, FRESH_START];
+    let words = |name: &str| -> Vec<String> { name.split('-').map(str::to_string).collect() };
+    let first = |name: &str| name.chars().next().unwrap();
+    assert_ne!(
+        first(commands[0]),
+        first(commands[1]),
+        "the two commands must not begin with the same letter"
+    );
+    for word in words(commands[0]) {
+        assert!(
+            !words(commands[1]).contains(&word),
+            "{word} is in both command names"
+        );
+    }
+    for command in commands {
+        assert_ne!(
+            first(command),
+            first(HANDOVER),
+            "handover must not begin as {command} does"
+        );
+        assert!(
+            !words(HANDOVER).iter().any(|w| words(command).contains(w)),
+            "handover must share no word with {command}"
+        );
+    }
+}
+
+#[test]
+fn both_commands_are_the_liaison_s_alone() {
+    for (name, act) in [
+        (LEAVE_NOTE, "gc mail send liaison"),
+        (FRESH_START, "gc runtime request-restart"),
+    ] {
+        let text = squashed(&skill(name));
+        let guard = text
+            .find("GC_ALIAS")
+            .unwrap_or_else(|| panic!("{name} must read GC_ALIAS"));
+        let act_at = text
+            .find(act)
+            .unwrap_or_else(|| panic!("{name} must name {act}"));
+        assert!(guard < act_at, "{name}: GC_ALIAS must come before the act");
+        assert!(
+            text[guard..act_at].contains("liaison"),
+            "{name}: must name the liaison before its act"
+        );
+    }
+}

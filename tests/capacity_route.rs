@@ -15,7 +15,6 @@ target = 95
 ahead = 97          # a projection above it is ahead
 behind = 90         # a projection below it is behind
 stale_hours = 2
-builds = 2          # rig builds Babbie carries at once
 mayor_provider = "claude"
 gated = "claude:Fable"
 brainstorm_cost = 2

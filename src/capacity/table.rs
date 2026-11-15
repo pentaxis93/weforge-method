@@ -47,6 +47,8 @@ pub struct Group {
     pub effort: BTreeMap<String, String>,
 }
 
+/// The city's table. A key the program does not read, such as the `builds`
+/// count a table kept before the card read the machine, is ignored.
 #[derive(Debug, Deserialize)]
 pub struct Table {
     pub dir: PathBuf,
@@ -54,7 +56,6 @@ pub struct Table {
     pub ahead: u32,
     pub behind: u32,
     pub stale_hours: u64,
-    pub builds: usize,
     pub mayor_provider: String,
     pub gated: String,
     pub brainstorm_cost: u32,

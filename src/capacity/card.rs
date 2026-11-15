@@ -40,7 +40,6 @@ pub struct Card {
     pub burn: Vec<Row>,
     pub routes: Vec<Route>,
     pub warnings: Vec<String>,
-    pub build_limit: usize,
 }
 
 /// Assemble facts without opening files, accessing stores or changing routes.
@@ -127,7 +126,6 @@ pub fn build(
         pipeline,
         routes,
         warnings,
-        build_limit: table.builds,
     }
 }
 
@@ -236,7 +234,6 @@ pub fn json(card: &Card) -> Value {
         "warnings": warnings,
         "limits": {
             "builds": limits.builds,
-            "build_limit": card.build_limit,
             "rigs": limits.rigs,
             "hands": limits.hands,
             "brainstorms": limits.brainstorms
@@ -419,13 +416,14 @@ pub fn text(card: &Card) -> String {
         out.push_str(&format!("Routes    warning: {warning}\n"));
     }
     let limits = &card.pipeline.limits;
+    // The builds running and their rigs, with no count to hold them against.
+    let mut builds = format!("builds {}", limits.builds);
+    if !limits.rigs.is_empty() {
+        builds.push_str(&format!(": {}", limits.rigs.join(", ")));
+    }
     out.push_str(&format!(
-        "Limits    builds {} of {}: {} · hands {} · brainstorms {}\n",
-        limits.builds,
-        card.build_limit,
-        limits.rigs.join(", "),
-        limits.hands,
-        limits.brainstorms
+        "Limits    {builds} · hands {} · brainstorms {}\n",
+        limits.hands, limits.brainstorms
     ));
     for scope in &card.pipeline.unreadable {
         out.push_str(&format!("unreadable: {scope}\n"));

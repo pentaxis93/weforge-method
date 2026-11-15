@@ -13,7 +13,6 @@ target = 95
 ahead = 97
 behind = 90
 stale_hours = 2
-builds = 2
 mayor_provider = "claude"
 gated = "claude:Fable"
 brainstorm_cost = 2
@@ -162,6 +161,10 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .collect();
     assert_eq!(headers, ["Queues", "Pipeline", "Burn", "Routes", "Limits"]);
     assert!(text.contains("Burn      used / window gone → at reset · to spare"));
+    assert!(
+        text.contains("Limits    builds 0 · hands 0 · brainstorms 0\n"),
+        "{text}"
+    );
     let pipeline = text
         .split("Pipeline\n")
         .nth(1)
@@ -262,7 +265,7 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(data["routes"][0]["proven"], false);
     assert_eq!(
         data["limits"],
-        json!({"builds":0,"build_limit":2,"rigs":[],"hands":0,"brainstorms":0})
+        json!({"builds":0,"rigs":[],"hands":0,"brainstorms":0})
     );
     assert_eq!(data["warnings"], json!([]));
 }
@@ -486,7 +489,10 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
         text.contains("1 of 2 tasks") && text.contains("▮▯"),
         "{text}"
     );
-    assert!(text.contains("builds 1 of 2: workshop · hands 1"), "{text}");
+    assert!(
+        text.contains("Limits    builds 1: workshop · hands 1"),
+        "{text}"
+    );
     assert!(!text.contains("idle") && !text.contains("rig-root"));
     let calls = city.h.calls();
     assert_eq!(calls.len(), 4, "listings once and the convoy's tracks");

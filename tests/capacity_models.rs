@@ -33,7 +33,6 @@ target = 95
 ahead = 97
 behind = 90
 stale_hours = 2
-builds = 2
 mayor_provider = "claude"
 gated = "claude:Fable"
 brainstorm_cost = 2

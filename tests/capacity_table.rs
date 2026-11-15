@@ -16,7 +16,6 @@ target = 95
 ahead = 97          # a projection above it is ahead
 behind = 90         # a projection below it is behind
 stale_hours = 2
-builds = 2          # rig builds Babbie carries at once
 mayor_provider = "claude"
 gated = "claude:Fable"
 brainstorm_cost = 2
@@ -91,6 +90,18 @@ fn load_text(text: &str) -> Result<table::Table, String> {
     let city = tempfile::tempdir().unwrap();
     fs::write(city.path().join("capacity.toml"), text).unwrap();
     table::load(city.path())
+}
+
+#[test]
+fn a_table_that_still_counts_builds_loads() {
+    // A city's table drops `builds` after the program that stops reading it
+    // is installed; between the two the key is there and is not read.
+    let text = TABLE.replace(
+        "stale_hours = 2\n",
+        "stale_hours = 2\nbuilds = 2          # rig builds Babbie carries at once\n",
+    );
+    assert!(text.contains("builds = 2"));
+    assert!(load_text(&text).is_ok());
 }
 
 #[test]

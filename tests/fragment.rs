@@ -108,7 +108,7 @@ fn the_fragment_has_the_capacity_rule() {
         "room",
         "mayor's own provider",
         "comes first",
-        "sessions come second",
+        "sessions, the liaison among them, come second",
         "come last",
         "until the reset",
         "the brainstorm's gate",
@@ -447,7 +447,7 @@ fn a_change_opens_at_its_brief_with_its_phase_beads() {
         .1;
     let phases = squash(phases.split("\n### ").next().unwrap()).to_lowercase();
     for rule in [
-        "the mayor makes a change's epic and phase beads when it writes the handover brief",
+        "the mayor makes a change's epic and phase beads when its handover brief is written",
         "each blocked by the one before",
         "plan labels its deploy tasks `deploy`",
     ] {
@@ -660,5 +660,109 @@ fn the_fragment_keeps_ping_files_with_the_channel() {
         "the tool reads the one it needs",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+/// The text of one section, up to the next heading, squashed.
+fn section(text: &str, heading: &str) -> String {
+    let after = text
+        .split_once(&format!("### {heading}\n"))
+        .unwrap_or_else(|| panic!("missing the section {heading:?}"))
+        .1;
+    squash(after.split("\n### ").next().unwrap())
+}
+
+#[test]
+fn the_fragment_has_the_liaison_s_section() {
+    let text = read_fragment();
+    let last = text.rsplit("\n### ").next().unwrap();
+    assert!(
+        last.starts_with("The liaison\n"),
+        "the liaison's section must be the fragment's last"
+    );
+    let before = text.split_once("\n### The liaison\n").unwrap().0;
+    assert!(
+        before.contains("### Mail, observations and ping files"),
+        "the liaison's section must follow the mail section"
+    );
+    let liaison = section(&text, "The liaison");
+    for phrase in [
+        "standing session, `liaison`",
+        "positive pole",
+        "The how stays yours",
+        "do not comply in silence",
+        "Mail it no progress",
+        "Make the epic from that brief",
+        "reaches the liaison first",
+        "The bead of the operator's standing words",
+        "Where no liaison runs, a proposal reaches the operator as before",
+    ] {
+        assert!(liaison.contains(phrase), "missing {phrase:?}");
+    }
+    assert!(
+        !liaison.contains("standing bead"),
+        "the pack's text says the bead of the operator's standing words"
+    );
+}
+
+#[test]
+fn the_five_sentences_name_the_liaison() {
+    let text = read_fragment();
+    for (heading, phrase) in [
+        (
+            "The change and its phase beads",
+            "when its handover brief is written, by the liaison's mail or in the Mayor's own session",
+        ),
+        (
+            "Escalation: the `escalate` tool and lazy consensus",
+            "`escalate` is the tool by which a proposal reaches the operator, through the liaison where one runs",
+        ),
+        (
+            "Capacity",
+            "tell whoever asked, the liaison or the operator, that there is no room and when there will be",
+        ),
+        (
+            "Capacity",
+            "the operator's sessions, the liaison among them, come second",
+        ),
+        (
+            "Hands and work that stops",
+            "A handover for a change that begins in the Mayor's own session is written with `weforge-method.handover`",
+        ),
+    ] {
+        assert!(
+            section(&text, heading).contains(phrase),
+            "{heading:?} is missing {phrase:?}"
+        );
+    }
+}
+
+#[test]
+fn the_handoff_and_the_briefing_are_unchanged() {
+    // Each paragraph as `main` held it when this change was built.
+    let text = read_fragment();
+    let handoff: &[&str] = &[
+        r#"A seam is a moment when nothing is in the Mayor's own hands for any change; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and never in the middle of an exchange with the operator: say a seam is due and take it when the exchange ends."#,
+        r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: read the stores, read the note, give the briefing. For its first week under the rule the Mayor records its context at each handoff and after each fresh briefing, as a comment on the arc's epic."#,
+    ];
+    let briefing: &[&str] = &[
+        r#"The briefing is given on attach and on every start, not mailed. It opens with the card, headed `Capacity · <the card's time>`, then the Room line the Mayor writes, then the program's output. The program prints from `Queues` down; the heading, in the form `Capacity · Sat 14 Nov, 16:05Z` at the time you read it, and Room are yours, and the card is never given without them. Room says whether the city can lift another line and whether a brainstorm can open, each with its reason or the time it changes: `Room lift next: <line>, <why> · brainstorm: <yes or no>, <why>`, or `lift next: none` with its reason when nothing can lift. A brainstorm's room is the lesser of the gated meter's and its provider's points to spare; say when holding the city's own work on that provider can make room."#,
+        r#"The card is given again in a reply when a line's stage, a meter's word or a route has changed, and whenever the operator asks. It is not on every reply. After the card comes a position header: the arc, the lines in flight, their phases, what runs, what waits on whom, and the open proposals first. Each close of a proposal that you made since the last briefing is named in it, with its reason."#,
+        r#"Read each closed task's friction notes and carry them into the briefing, including conflicts between Method instructions and step prompts, unavailable tools or skills, unexpected worktrees, and unsatisfied reviews. Include each change's derived position, completed parts and merge evidence, running work, the next part, blockers, and any repository awaiting registration."#,
+    ];
+    for (heading, paragraphs) in [("The handoff", handoff), ("The briefing", briefing)] {
+        let section = section(&text, heading);
+        for paragraph in paragraphs {
+            assert!(
+                section.contains(paragraph),
+                "{heading:?} no longer holds {:?}",
+                &paragraph[..60]
+            );
+        }
+        assert_eq!(
+            section,
+            paragraphs.join(" "),
+            "{heading:?} holds more or less than it did"
+        );
     }
 }

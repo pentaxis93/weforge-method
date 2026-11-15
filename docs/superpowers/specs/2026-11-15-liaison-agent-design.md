@@ -474,6 +474,14 @@ The controller starts a new liaison. It reads the note and what the note
 points at, and waits for the operator. An item half shaped in the operator's
 own record stays there as it is.
 
+The handoff is the operator's to call, by convention, when they are ready,
+and nothing waits on it. A new subject needs no handoff first. A
+conversation that is never handed off loses nothing that the two duties
+placed; it grows, which the operator manages as they manage any session, and
+Gas City's own hook writes a note before the provider compacts a full
+window. Because the liaison places as it goes, a handoff has little left to
+do but the note and the restart.
+
 The Mayor's handoff stays in its fragment. The two procedures answer to one
 sentence, which this change's record states: what is not yet a record
 becomes one, the note holds only what is in motion and where its record is,

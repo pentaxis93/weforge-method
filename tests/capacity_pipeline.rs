@@ -386,6 +386,46 @@ fn limits_count_rigs_building_hands_and_brainstorms() {
 }
 
 #[test]
+fn the_standing_bead_is_no_line_and_the_liaison_no_hand() {
+    // The bead of the operator's standing words is a record, and the liaison's
+    // session holds no charge: the card reads the city as without them.
+    let mut stores = build();
+    stores.city[1]["status"] = "in_progress".into();
+    stores.city[2]["metadata"] = json!({"weforge.charge.hand":"plan-hand"});
+    stores.city[2]["status"] = "open".into();
+    rig_part(&mut stores, "part", "open", &["in_progress", "closed"]);
+    stores.rigs[0].1[0]["metadata"] = json!({"weforge.charge.hand":"part-hand"});
+    let resolve = |_: &Value| Ok(Some("city-capacity".to_owned()));
+    let without = pipeline(&stores, &resolve);
+
+    let mut standing = bead("standing", "task", "open", &["standing-word"], None);
+    standing["priority"] = 2.into();
+    standing["title"] = "weforge: the operator's standing words".into();
+    standing["comments"] =
+        json!([{"author":"liaison","text":"kind: routine policy \u{b7} given 2026-11-15\nWords."}]);
+    let mut session = bead("liaison", "task", "in_progress", &[], None);
+    session["assignee"] = "liaison".into();
+    session["metadata"] = json!({"gc.session_name":"liaison"});
+    stores.city.extend([standing, session]);
+    let with = pipeline(&stores, &resolve);
+
+    assert_eq!(with.lines.len(), without.lines.len());
+    for (a, b) in with.lines.iter().zip(&without.lines) {
+        assert_eq!(
+            (&a.slug, a.priority, a.stage),
+            (&b.slug, b.priority, b.stage)
+        );
+        assert_eq!((a.parts, a.tasks, a.deploy), (b.parts, b.tasks, b.deploy));
+    }
+    assert_eq!(with.queues, without.queues);
+    assert_eq!(with.limits.builds, without.limits.builds);
+    assert_eq!(with.limits.rigs, without.limits.rigs);
+    assert_eq!(with.limits.hands, without.limits.hands);
+    assert_eq!(with.limits.brainstorms, without.limits.brainstorms);
+    assert_eq!(with.limits.hands, 2);
+}
+
+#[test]
 fn resolution_errors_are_sanitized_and_contribute_to_no_line() {
     let mut stores = build();
     let mut step = bead("step", "task", "blocked", &[], None);

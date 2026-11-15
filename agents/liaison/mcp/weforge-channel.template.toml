@@ -1,0 +1,7 @@
+name = "weforge-channel"
+description = "The liaison's channel: its alert tool rings the operator"
+command = "weforge-channel"
+args = ["serve"]
+
+[env]
+WEFORGE_CHANNEL_ESCALATION_PING = "{{ .WEFORGE_CHANNEL_ESCALATION_PING }}"

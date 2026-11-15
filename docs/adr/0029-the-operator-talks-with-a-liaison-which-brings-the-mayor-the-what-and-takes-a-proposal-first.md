@@ -113,11 +113,14 @@ are as ADR 0021 and weforge-commons' ADR 0016 have them.
 while the session was idle or during one of its turns, within a bound of the
 session falling idle. Every crossing by mail rests on it.
 
-**A standing session's handoff answers to one sentence:** what is not yet a
-record becomes one, the note holds only what is in motion and where its
-record is, and then the session hands off. The Mayor takes its handoff at a
-seam of its own choosing, by ADR 0025. The liaison takes its handoff when
-the operator calls it, by a skill of the pack, and has no context advisory.
+**A standing session's handoff answers to one sentence:** before its
+conversation is given up, what is not yet a record becomes one, and its note
+holds only what is in motion and where its record is. The Mayor takes its
+handoff at a seam of its own choosing, as one act that ends in a restart, by
+ADR 0025. The liaison's is the operator's to call and is in two parts, each
+a skill of the pack and neither required: one writes the note and leaves the
+conversation open, and the other starts the session afresh. The liaison has
+no context advisory.
 
 **A handover is written by a skill of the pack,** which the liaison uses,
 and the Mayor for a change that begins in its own session. The skill holds
@@ -130,7 +133,7 @@ prompt, where it says where the operator shapes and that the liaison serves
 no strategy hook. The Mayor serves the strategy hooks, as ADR 0028 decides.
 
 The agent's and the session's name, the template's name and the two places
-the entry is rendered, the two skills' names and the bound's setting are
+the entry is rendered, the three skills' names and the bound's setting are
 public interface under
 [ADR 0002](0002-release-with-semantic-versioning.md) and ADR 0028's rules.
 

@@ -173,7 +173,14 @@ session, mail, `gc handoff`, a named template and an agent's suspension.
     idle timeout nor a maximum age applies to it.
   - *`gc handoff`* mails the session a note and, for a session the
     controller keeps running, restarts it as a fresh conversation. For a
-    session declared on demand it sends the note and restarts nothing.
+    session declared on demand it sends the note and restarts nothing. Its
+    two halves can be run apart: `gc handoff --auto` sends the note and asks
+    for no restart, and `gc runtime request-restart` asks the controller to
+    restart the session it is run in.
+  - *A harness's own clear is not a start.* This brainstorm's hand, whose
+    conversation was cleared, kept nothing of its prompt. That a restart
+    asked for from inside the session gives the liaison its whole start,
+    and how long it takes, are *run*.
   - *Mail* is a bead. `gc mail send --notify` asks for a turn of the
     recipient. A hook delivers unread mail at the recipient's next turn and
     never into a turn in progress.
@@ -264,8 +271,19 @@ charge line.
 **What the liaison leaves at a reset.** *Nothing:* an open thread and every
 spoken standing word are lost. *A note of everything:* a chain of notes
 becomes a knowledge base beside the record. *Placed as it goes, and a short
-note:* chosen, with the handoff as a skill the operator calls by a slash
-command.
+note:* chosen.
+
+**The note and the fresh start: one act or two.** *One,* as the Mayor's
+handoff is: an operator who hands off before walking away comes back to a
+closed conversation, and one who wants only a fresh start waits for a note
+to be written. *A command that carries a capture, a handoff after an idle
+spell, a note rewritten at every turn:* each is machinery for a rare case,
+or closes a window the operator meant to leave open. *Two commands, each
+the operator's to call, and neither required:* chosen. The operator: "I
+would rather just agree by convention that I take responsibility", and of
+what that asks of them: knowing "when is the right time to restart the
+context window, but also explicitly when is this context worth explicitly
+handing off."
 
 **One handoff text or two.** *One, for the Mayor and the liaison:* the two
 share a sentence and almost no procedure, since what each holds and where
@@ -458,34 +476,58 @@ crash or a cleared conversation, gives no warning: the operator's word is on
 its bead when it is said, and a standing word is in the store before it is
 first applied.
 
-The handoff itself is a skill of the pack, which the operator calls by a
-slash command when the conversation is at a seam of their choosing. The
-skill has the liaison:
+Beyond those duties the operator has two commands, each a skill of the pack
+called by a slash command. Neither is required, and neither depends on the
+other.
+
+**The handoff** makes a conversation ready to be left. It takes whatever
+time it takes, and the operator need not stay for it. The skill has the
+liaison:
 
 1. make a record of whatever is not yet one: a word not yet on its bead, a
    word it was carrying to the Mayor and has not mailed;
-2. mark its handled mail read;
-3. write the note, which holds only what is in motion and where its record
-   is: the threads open with the operator, what it promised to bring back,
-   and mail awaiting the Mayor's answer;
-4. run `gc handoff` with that note.
+2. mark its handled mail read, an earlier note of its own included, so that
+   one note stands;
+3. write the note, with its time, which holds only what is in motion and
+   where its record is: the threads open with the operator, what it
+   promised to bring back, and mail awaiting the Mayor's answer.
 
-The controller starts a new liaison. It reads the note and what the note
-points at, and waits for the operator. An item half shaped in the operator's
-own record stays there as it is.
+The conversation stays open and as it was. The operator may come back to it
+and go on, or start afresh.
 
-The handoff is the operator's to call, by convention, when they are ready,
-and nothing waits on it. A new subject needs no handoff first. A
-conversation that is never handed off loses nothing that the two duties
-placed; it grows, which the operator manages as they manage any session, and
-Gas City's own hook writes a note before the provider compacts a full
-window. Because the liaison places as it goes, a handoff has little left to
-do but the note and the restart.
+**The fresh start** is quick. It asks the controller to restart the session
+and does nothing else: it places nothing and writes no note. The controller
+starts a new liaison with its whole prompt. The new liaison reads the note
+that stands, if one does, and what it points at, marks it read, and waits
+for the operator.
 
-The Mayor's handoff stays in its fragment. The two procedures answer to one
-sentence, which this change's record states: what is not yet a record
-becomes one, the note holds only what is in motion and where its record is,
-and then the session hands off.
+The two are the operator's judgment, in two parts: when a conversation is
+at a seam, and whether what it holds is worth handing off. The use the
+pack's documents teach is the operator's own example. After heavy planning,
+and before putting the phone away, call the handoff. On coming back, go on
+in the same conversation, or call the fresh start and take up the threads
+from the note.
+
+What follows from that is the operator's to weigh, and the documents say
+it:
+
+- A fresh start with no handoff begins from the stores and the operator's
+  own record alone. That is right for a conversation not worth handing off.
+- A conversation that went on after its handoff has a note older than its
+  last exchange. The note carries its time, the records it points at are
+  current, and what was said since is on its beads where it was a word;
+  the thread since is not carried unless the handoff is called again.
+- A conversation that is never handed off or started afresh loses nothing
+  that the two duties placed. It grows, which the operator manages as they
+  manage any session, and Gas City's own hook writes a note before the
+  provider compacts a full window.
+- An item half shaped in the operator's own record stays there as it is.
+
+The Mayor's handoff stays in its fragment, one act that ends in a restart.
+The procedures answer to one sentence, which this change's record states:
+before a standing session's conversation is given up, what is not yet a
+record becomes one, and its note holds only what is in motion and where its
+record is.
 
 ### The handover
 
@@ -601,7 +643,7 @@ read the city's settings. It applies only while a liaison is running.
 This change adds to the factory's public surface: the agent and the session
 named `liaison`; the template name `liaison-charter` and the place it is
 rendered; a second place where `strategy-tool` is rendered, the liaison's
-prompt; the names of the two skills; and the setting of the bound. The rules
+prompt; the names of the three skills; and the setting of the bound. The rules
 of this repository's ADR 0028 hold for them: a name, once released, keeps
 its meaning.
 
@@ -660,7 +702,7 @@ All in `nix flake check`.
   turn within the bound of its falling idle, by whatever means the spike
   finds.
 - The fragment's tests hold the new section and the four changed sentences,
-  and the two skills are present under their names.
+  and the three skills are present under their names.
 - The test of what the template is free of passes over the new text.
 
 No check shows that a liaison serves an operator well, or that a Mayor reads
@@ -680,7 +722,7 @@ its mail as the what. That is the proof on Babbie.
 
 1. *weforge-method, the wake.* A notified mail to a standing session opens a
    turn within the bound, with its test. Dispatched.
-2. *weforge-method, the liaison.* The agent and its prompt; the two skills;
+2. *weforge-method, the liaison.* The agent and its prompt; the three skills;
    the fragment's section and its four sentences; `escalate`'s delivery, the
    button and the watchdog's bound; the session and the bound's setting in
    the factory's defaults; the example pack's placeholder charter for the
@@ -716,9 +758,11 @@ The change is complete when, on Babbie's city:
   phone stays quiet. One is delivered by the liaison's button with its line.
   And with the liaison switched off, one is delivered at once by the
   channel.
-- **The handoff.** The operator calls the command. A new liaison appears on
-  the phone by name, takes up an open thread from its note, and applies a
-  standing word given before the handoff.
+- **The handoff and the fresh start.** The operator calls the handoff and
+  leaves; on coming back the conversation is open as it was, and they go on
+  in it. They then call the fresh start: a new liaison appears on the phone
+  by name, takes up an open thread from the note, and applies a standing
+  word given before it. Each command is timed.
 - **The records** are in both series, the checks pass, and the city's
   `AGENTS.md` describes no strategy session.
 
@@ -753,11 +797,12 @@ The plan's spike, in a scratch city on the city's pins, runs what this spec
 marks *run*: the session's public name and mail address for an agent the
 pack declares; that one line suspends the liaison and the city still lints
 and starts; what a mail to a suspended session does, which `escalate` must
-tolerate; that a handoff's restart keeps the session's name in Remote
-Control; and where a notified mail goes when its recipient is in a turn,
-which decides how part 1 is built.
+tolerate; that a restart asked for from inside the session gives the liaison
+its whole start and keeps its name in Remote Control, and how long it
+takes; and where a notified mail goes when its recipient is in a turn, which
+decides how part 1 is built.
 
-The builder also decides: the names of the two skills, which must not be
+The builder also decides: the names of the three skills, which must not be
 mistaken for one another by ear or on a phone's keyboard; the form of the
 button, a tool of the channel's server or a command, and how a notification
 that is no proposal uses the carrier without disturbing the lifecycle's

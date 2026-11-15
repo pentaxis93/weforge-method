@@ -882,6 +882,34 @@ fn a_checkout_on_another_branch_is_left_with_its_reason() {
 }
 
 #[test]
+fn a_checkout_with_a_commit_past_the_forge_s_head_is_left_with_its_reason() {
+    let mut f = Fixture::merged();
+    // The checkout holds the merged commit and one of its own past it.
+    git(&f.repo, &["merge", "-q", "--ff-only", &f.tip]);
+    git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "Local"]);
+    let local = git(&f.repo, &["rev-parse", "HEAD"]);
+    f.whole_close();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!(
+            "left: checkout {}: it has commits past {}",
+            f.repo.display(),
+            &f.head[..12]
+        ),
+    );
+    assert!(
+        !lines.iter().any(|line| line.starts_with("moved:")),
+        "{lines:#?}"
+    );
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), local);
+}
+
+#[test]
 fn a_commit_only_the_worktree_s_head_holds_is_refused() {
     let mut f = Fixture::merged();
     f.rigs();

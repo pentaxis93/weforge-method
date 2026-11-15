@@ -499,11 +499,23 @@ pub fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
+/// What `commit` is, to a checkout that is already past it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// The forge's default branch's head. A checkout past it holds a local
+    /// commit the forge lacks, and is left with that reason.
+    Head,
+    /// A commit the forge merged some time ago. A checkout past it holds it
+    /// already, so it is level and nothing is said.
+    Merged,
+}
+
 /// Bring `checkout` level with `commit`, the forge's default branch's head, by
-/// a fast-forward, when it is on that branch with no change to a tracked file.
-/// Any other case, or a refused merge, is left with its reason.
+/// a fast-forward, when it is on that branch with no change to a tracked file
+/// and no commit past the head. Any other case, or a refused merge, is left
+/// with its reason.
 pub fn bring_level(env: &Env, checkout: &Path, branch: &str, commit: &str) {
-    bring_level_mode(env, checkout, branch, commit, false, None);
+    bring_level_mode(env, checkout, branch, commit, Level::Head, false, None);
 }
 
 /// `bring_level`, or in a dry run what it would do: `would-move:` where the
@@ -513,13 +525,14 @@ pub fn bring_level_mode(
     checkout: &Path,
     branch: &str,
     commit: &str,
+    level: Level,
     dry: bool,
     handled: Option<&Handled>,
 ) {
     let reason = |why: String| {
         say(&format!("left: checkout {}: {why}", checkout.display()));
     };
-    let current = match can_fast_forward(env, checkout, branch, commit) {
+    let current = match level_check(env, checkout, branch, commit, level) {
         Ok(Some(current)) => current,
         Ok(None) => return,
         Err(why) => return reason(why),
@@ -544,6 +557,28 @@ pub fn bring_level_mode(
         )),
         Err(why) => reason(why),
     }
+}
+
+/// `can_fast_forward`, with the case of a checkout past `commit` settled by
+/// `level`: `Ok(None)` for `Merged`, which the checkout already holds, and
+/// the reason for `Head`, whose checkout holds a commit the forge lacks.
+pub fn level_check(
+    env: &Env,
+    checkout: &Path,
+    branch: &str,
+    commit: &str,
+    level: Level,
+) -> Result<Option<String>, String> {
+    let Some(current) = can_fast_forward(env, checkout, branch, commit)? else {
+        return Ok(None);
+    };
+    if is_ancestor(env, checkout, commit, &current) {
+        return match level {
+            Level::Merged => Ok(None),
+            Level::Head => Err(format!("it has commits past {}", short(commit))),
+        };
+    }
+    Ok(Some(current))
 }
 
 /// Whether `checkout` may be fast-forwarded to `commit`: it is on `branch`

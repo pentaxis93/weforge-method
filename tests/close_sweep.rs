@@ -1519,3 +1519,69 @@ fn the_dry_run_changes_nothing() {
             .contains("weforge-close"),
     );
 }
+
+#[test]
+fn a_checkout_that_cannot_move_is_left_with_its_reason_in_both_runs() {
+    for case in ["a commit past the head", "another branch"] {
+        let mut f = Fixture::base();
+        let reason = if case == "another branch" {
+            git(&f.repo, &["checkout", "-q", "-b", "other"]);
+            git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "Other"]);
+            "it is on other, not main".to_string()
+        } else {
+            git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "Local"]);
+            format!("it has commits past {}", &f.head[..12])
+        };
+        let before = git(&f.repo, &["rev-parse", "HEAD"]);
+        f.reads();
+        f.closing_calls();
+        let wanted = format!("left: checkout {}: {reason}", f.repo.display());
+
+        let dry = f.dry_run();
+        line_at(&dry, &wanted);
+        assert!(
+            !dry.iter().any(|line| line.contains("behind")),
+            "{case}: {dry:#?}"
+        );
+
+        let output = f.run(&["sweep"]);
+
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let lines = stdout(&output);
+        line_at(&lines, &wanted);
+        assert!(
+            !lines.iter().any(|line| line.starts_with("moved:")),
+            "{case}: {lines:#?}"
+        );
+        assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), before, "{case}");
+    }
+}
+
+#[test]
+fn a_checkout_past_a_confirmed_build_s_merged_commit_is_level() {
+    // A later merge landed: the forge's head and the checkout are both past
+    // this build's merged commit. The build holds nothing to move.
+    let mut f = Fixture::merged_build();
+    let merged = f.build().merged.clone();
+    git(&f.repo, &["merge", "-q", "--ff-only", &merged]);
+    git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "Later"]);
+    let later = git(&f.repo, &["rev-parse", "HEAD"]);
+    git(
+        &f.repo,
+        &["push", "-q", "origin", &format!("{later}:refs/heads/main")],
+    );
+    f.head = later;
+    f.reads();
+    f.helper();
+    f.build_steps(true);
+
+    let lines = f.dry_run();
+
+    let checkout = f.repo.display().to_string();
+    assert!(
+        !lines.iter().any(|line| line.starts_with("would-move:")
+            || (line.starts_with("left: checkout") && line.contains(&checkout))),
+        "{lines:#?}"
+    );
+    line_at(&lines, &format!("would-close: part {PART}"));
+}

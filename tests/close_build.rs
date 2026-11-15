@@ -818,6 +818,30 @@ fn discard_withdraws_the_proposal_and_leaves_the_part() {
 }
 
 #[test]
+fn a_checkout_past_the_merged_commit_holds_it_and_nothing_is_said() {
+    let mut f = Fixture::merged();
+    f.whole_close();
+    // Another merge landed first: the checkout is a commit past this build's.
+    git(&f.repo, &["merge", "-q", "--ff-only", &f.merged]);
+    git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "Later"]);
+    let later = git(&f.repo, &["rev-parse", "HEAD"]);
+
+    let output = f.run(&["build", ROOT, "--rig", RIG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let checkout = f.repo.display().to_string();
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains(&checkout) && !line.starts_with("removed:")),
+        "{lines:#?}"
+    );
+    line_at(&lines, &format!("closed: part {PART}"));
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), later);
+}
+
+#[test]
 fn a_checkout_with_a_tracked_change_is_left() {
     let mut f = Fixture::merged();
     f.whole_close();

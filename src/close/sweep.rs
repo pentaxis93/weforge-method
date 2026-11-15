@@ -42,9 +42,10 @@ use serde_json::Value;
 
 use super::build::{self, Confirmed};
 use super::{
-    Change, Env, Gc, HAND_PREFIX, Handled, ListedWorktree, bring_level_mode, change_beyond_litter,
-    delete_branch, find_city, forge, git, is_ancestor, list_worktrees, listed_worktrees, meta,
-    real, remove_linked_worktree, remove_parked_refs, say, short, text,
+    Change, Env, Gc, HAND_PREFIX, Handled, Level, ListedWorktree, bring_level_mode,
+    change_beyond_litter, delete_branch, find_city, forge, git, is_ancestor, level_check,
+    list_worktrees, listed_worktrees, meta, real, remove_linked_worktree, remove_parked_refs, say,
+    short, text,
 };
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
@@ -1055,25 +1056,19 @@ impl Sweep<'_> {
             return;
         };
         if !self.dry {
-            return bring_level_mode(self.env, &repo.path, branch, head, false, None);
+            return bring_level_mode(self.env, &repo.path, branch, head, Level::Head, false, None);
         }
         if self.handled.has_moved(&repo.path) {
             return;
         }
-        let current = git(
-            self.env,
-            &repo.path,
-            &[OsStr::new("rev-parse"), OsStr::new("HEAD")],
-            &[],
-        );
-        match current {
-            Ok(current) if current.stdout.trim() != head => say(&format!(
+        match level_check(self.env, &repo.path, branch, head, Level::Head) {
+            Ok(Some(_)) => say(&format!(
                 "left: checkout {}: behind {}",
                 repo.path.display(),
                 short(head)
             )),
-            Ok(_) => {}
-            Err(error) => self.fail(&format!("checkout {}", repo.path.display()), error),
+            Ok(None) => {}
+            Err(why) => say(&format!("left: checkout {}: {why}", repo.path.display())),
         }
     }
 

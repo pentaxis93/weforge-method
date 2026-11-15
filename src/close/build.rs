@@ -20,8 +20,8 @@ use crate::merged;
 use crate::stop::rig_for_root;
 
 use super::{
-    Env, Gc, Handled, argv, bring_level_mode, call_json, delete_branch, find_city, forge, git,
-    list_worktrees, meta, remove_linked_worktree, remove_parked_refs, say, short,
+    Env, Gc, Handled, Level, argv, bring_level_mode, call_json, delete_branch, find_city, forge,
+    git, list_worktrees, meta, remove_linked_worktree, remove_parked_refs, say, short,
 };
 
 /// Run the command; the status is its exit code.
@@ -318,9 +318,15 @@ impl Plan<'_> {
 
         // 1. The checkout, level with the merged commit.
         match &self.checkout {
-            Ok((branch, level)) => {
-                bring_level_mode(self.env, &self.repo, branch, level, self.dry, self.handled)
-            }
+            Ok((branch, level)) => bring_level_mode(
+                self.env,
+                &self.repo,
+                branch,
+                level,
+                Level::Merged,
+                self.dry,
+                self.handled,
+            ),
             Err(reason) => fail("checkout", Stop::Failed(reason.clone())),
         }
 

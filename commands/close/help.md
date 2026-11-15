@@ -59,7 +59,8 @@ printed while the later steps still run:
    other head is left.
 6. Bring the repository's main checkout level with the default branch's head
    by a fast-forward, when it is on that branch with no change to a tracked
-   file. Any other case is left with its reason.
+   file and no commit past the head. Any other case is left with its reason
+   (`it has commits past <12 hex>` for a local commit the forge lacks).
 
 `--discard` skips the proof and removes the branches at any tip. It is for work
 that will never merge, and it needs a decision recorded on the change's bead
@@ -85,7 +86,8 @@ printed while the later steps still run:
 
 1. Bring the repository's checkout level with the merged commit by a
    fast-forward, when it is on the default branch with no change to a tracked
-   file. Any other case is left with its reason.
+   file. A checkout already past the merged commit holds it and is level, and
+   nothing is said. Any other case is left with its reason.
 2. Remove the delivery worktree, and the delivery branch while its tip is the
    tested commit (any tip under `--discard`). Any other tip is left.
 3. For each member of the convoy, remove the worktree its record's `work_dir`
@@ -179,8 +181,9 @@ branch, and the confirmed merge is their proof.
 `--dry-run` prints `would-remove:`, `would-close:`, `would-record:` and
 `would-move:` in place of `removed:`, `closed:`, `recorded:` and `moved:`, and
 `untracked: <checkout> <path>` for a session's litter that shows in a checkout,
-and changes nothing. A checkout behind its forge prints `left: checkout <repo>:
-behind <forge's head 12 hex>`. It leaves Gas City's convoy check out, which has
+and changes nothing. A checkout behind its forge, which it could fast-forward,
+prints `left: checkout <repo>: behind <forge's head 12 hex>`; one it could not
+move prints its reason, as in an acting run. It leaves Gas City's convoy check out, which has
 no mode that only reads. The `left-behind` doctor check runs it.
 
 ## Output

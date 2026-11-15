@@ -1,7 +1,7 @@
 # Read the city's capacity card
 
-Show the work in flight, recorded burn, routes and limits so the Mayor can
-decide what the city can take next.
+Show the work in flight, recorded burn, routes, limits and the machine's
+reading so the Mayor can decide what the city can take next.
 
 ```sh
 gc weforge-method capacity [--json] [--city <path>]
@@ -10,7 +10,8 @@ gc weforge-method capacity [--json] [--city <path>]
 `--city` names the city; otherwise `GC_CITY`, which gc sets for a pack command,
 must name it. The program reads `capacity.toml` there and the readings and route
 state in the directory its `dir` names. It reads the city's planning store and
-every rig's once. It writes nothing and does not refresh a gauge or repair routes.
+every rig's once, and the host's `/proc`. It writes nothing and does not refresh
+a gauge or repair routes.
 
 ## What the card shows
 
@@ -35,8 +36,14 @@ output. The program starts at `Queues` and reports facts from these sources:
   Proofs and audits come from the city's store; routes come from `routes.json`,
   using table defaults when absent. Closed proof entries still in that state warn
   by rig and group. A city with one provider has no Routes line.
-- `Limits`: rigs with a running convoy build against the table's `builds` limit,
-  charged hands working parts or their tasks, and brainstorms in progress.
+- `Limits`: the running convoy builds and their rigs, charged hands working
+  parts or their tasks, and brainstorms in progress. No count of builds holds
+  them: the Mayor judges the machine from the next line.
+- `Machine`: the host's one-minute load against its cores, its available memory
+  against its total, and whether a Nix build is running in its store. A build
+  runs while a child of a `nix-daemon` worker is not itself the daemon: a local
+  builder, or a build hook with its `ssh` to a remote builder. A fact the host
+  does not give prints as `unknown`, and the card names `machine` unreadable.
 
 An unreadable scope or local input is named after the card as `unreadable:`;
 readable scopes still appear. No store identifiers are printed.
@@ -59,7 +66,9 @@ readable scopes still appear. No store identifiers are printed.
   provider gives an empty array.
 - `warnings`: route warnings and `unreadable: <scope>` messages. JSON remains
   one object even when a scope cannot be read.
-- `limits`: `builds`, `build_limit` from the table, `rigs`, `hands`, `brainstorms`.
+- `machine`: `load`, `cores`, `memory_available` and `memory_total` in bytes,
+  and `nix_build`, true or false.
+- `limits`: `builds`, `rigs`, `hands`, `brainstorms`.
 
 Absent optional facts are `null`; stages without lines have empty arrays.
 

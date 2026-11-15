@@ -79,6 +79,8 @@ it open and brief what remains.
 ### Capacity
 
 There is no count of slots. Capacity is each meter's window and the machine.
+How many builds the machine carries is yours to judge from the card's Machine
+line: its load, its memory and whether a Nix build holds the store.
 How many lines are in plan, build and deploy, and how hard each is pushed,
 is yours to set. The target is the city's, from the city's table: each meter
 you steer ends its window at the target, and none reaches its wall. The table

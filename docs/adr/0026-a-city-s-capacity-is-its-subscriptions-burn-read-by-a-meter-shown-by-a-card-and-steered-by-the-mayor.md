@@ -13,7 +13,9 @@ have subscription windows, its machine has limits, and its work burns those
 subscriptions at different rates. A queue can wait while a subscription has
 room, or work can reach its wall while another provider has points to spare.
 The Mayor needs the work in flight and the recorded gauges together to decide
-what to start, hold or move.
+what to start, hold or move. A count of builds the machine carries at once is
+a slot count of the same kind: it guesses at the machine where the host can be
+read.
 
 Gas City's usage log records calls, not a provider's subscription gauge.
 The planning stores hold work and its progress, but no edge crosses their
@@ -29,11 +31,11 @@ the commons record owns the loop's priority rule.
 
 ## Decision
 
-A city's capacity is its subscriptions' burn and its machine's limits, with
-no count of slots. The Mayor steers it from a card. The pack supplies
-`weforge-capacity`, whose `meter`, `card`, `route` and `models` commands read
-one city table, `capacity.toml`, tracked in that city's repository. The table
-names the target, pace bands, freshness and machine limits, providers and
+A city's capacity is its subscriptions' burn and what its machine can carry,
+with no count of slots or builds. The Mayor steers it from a card. The pack
+supplies `weforge-capacity`, whose `meter`, `card`, `route` and `models`
+commands read one city table, `capacity.toml`, tracked in that city's
+repository. The table names the target, pace bands, freshness, providers and
 readers, the Mayor's provider, the gated meter and a brainstorm's cost.
 Capacity classes name each provider's models. Groups name the roles that
 move together, their class ranges, effort per provider, default, proving
@@ -67,7 +69,10 @@ reader to the endpoint's new shape; no guessed reading substitutes for it.
 `gc weforge-method capacity` runs the card. It reads the city's scope and
 every rig's scope once, together with the table, readings and routes. From
 these it reports queues, the pipeline and each line's progress, burn against
-each window, routes and machine limits, in text or JSON. It writes nothing.
+each window, routes, and the builds running with no limit on them, in text or
+JSON. Beside the builds it reports the machine's reading from the host: its
+load against its cores, its available memory, and whether a Nix build is
+running in its store. It writes nothing.
 The Mayor supplies the heading and Room judgement. Burn projects from the
 window's rate and the recent day's rate; early, gated, stale and missing
 gauges remain explicit rather than pretending to be projections.

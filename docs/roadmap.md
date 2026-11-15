@@ -92,7 +92,7 @@ through merge and delivery.
   ([ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
 - The capacity card: `gc weforge-method capacity` reads queues, pipeline,
   progress, burn, routes and limits from the city's and rigs' stores and
-  local readings. The `capacity-meter` order records provider gauges hourly
+  local readings, and the machine's load, memory and Nix build from the host. The `capacity-meter` order records provider gauges hourly
   outside git and the store. The city's `capacity.toml` names its targets,
   readers, classes and groups; the Mayor chooses what to lift, hold or swap
   ([ADR 0026](adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).

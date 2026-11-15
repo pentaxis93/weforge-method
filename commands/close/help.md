@@ -14,8 +14,8 @@ gc weforge-method close sweep [--dry-run]
 ```
 
 `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
-command, does not. Without either the command is refused. `hand` is made;
-`build` and `sweep` are accepted and refuse with exit 2 until they are.
+command, does not. Without either the command is refused. `hand` and `build`
+are made; `sweep` is accepted and refuses with exit 2 until it is.
 
 ## close hand
 
@@ -68,13 +68,57 @@ first: no timer, name or age decides that work is finished. It keeps the
 clean-worktree rule, since a change no commit holds is not discarded by a
 decision about a branch.
 
+## close build
+
+`<build root>` is the build's root bead, in the rig's store (`--rig`, else the
+rig whose prefix is the root ID's). The root records the helper root, and the
+helper root records the proposal, the tested commit, the repository, the
+delivery worktree, the part, the convoy and the working directory
+(`weforge.publish.*`, and `weforge.forge.propose.id`); `weforge.publish.branch`
+is recorded only by the old publish. The work is merged when
+`weforge-forge state <proposal>` reads merged at the tested commit with a merge
+commit and passing or absent CI, the rule of the merged check. The command
+refuses, with exit 2 and nothing changed, when a record is missing or the
+proposal is not merged.
+
+Then, in order, each step skipping what is already gone and a failed step
+printed while the later steps still run:
+
+1. Bring the repository's checkout level with the merged commit by a
+   fast-forward, when it is on the default branch with no change to a tracked
+   file. Any other case is left with its reason.
+2. Remove the delivery worktree, and the delivery branch while its tip is the
+   tested commit (any tip under `--discard`). Any other tip is left.
+3. For each member of the convoy, remove the worktree its record's `work_dir`
+   names, whatever its tree holds, and delete the refs under
+   `refs/weforge/parked/<member>/`. A path that git does not list as a worktree
+   of the repository is left.
+4. Remove the working directory whole when it is `weforge-build.<slug>.<n>`
+   directly under the real path of the repository's `worktrees` directory; when
+   it is inside the checkout, remove the untracked files under it and nothing
+   tracked, printing each as a `report`.
+5. Close the convoy when it is open. Then close the part with the reason
+   `Merged as <commit>` when none of its tasks is open; when one is, record
+   `weforge.close.merged_commit` and `weforge.close.merged_at` on the part and
+   leave it open.
+
+`--discard` is for a build given up, and needs a decision recorded on the
+build's bead first. It needs only the build root: with no helper the convoy is
+the root's `gc.input_convoy_id`, the part the parent of the convoy's first
+member and the repository the rig's path, and what the helper would have
+recorded is skipped as `gone:`. It skips the proof, withdraws an open proposal
+(`removed: proposal`) before anything is removed, brings the checkout level with
+the forge's head, removes the delivery branch at any tip, closes the convoy and
+leaves the part and its tasks open (`left: part`), the part being the Mayor's.
+
 ## Output
 
 On standard output, one line each:
 
 ```text
 removed: <kind> <path or ref>
-closed: session <alias>
+closed: <kind> <alias or id>
+recorded: part <id> weforge.close.merged_commit
 moved: <checkout> <old 12 hex>..<new 12 hex>
 gone: <kind> <path or ref>
 left: <kind> <path, ref or id>: <reason>
@@ -85,10 +129,10 @@ detached: <pid>
 
 `gone:` is for a thing already absent, `left:` for a thing kept with its
 reason, and `returned:` for a directory that came back, printed before it is
-removed again. The kinds are `worktree`, `branch`, `forge-branch`, `directory`,
-`session`, `proposal` and `checkout` for this entry. An item worktree's path
-carries a task ID, so the output is store text and stays out of mail, patches
-and commit messages.
+removed again. The kinds are `worktree`, `branch`, `forge-branch`, `parked-ref`,
+`directory`, `working-directory`, `report`, `session`, `convoy`, `part`,
+`proposal` and `checkout`. An item worktree's path and a convoy's or part's ID
+are store text, so the output stays out of mail, patches and commit messages.
 
 ## Exit status
 

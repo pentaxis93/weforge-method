@@ -63,6 +63,26 @@ pub fn run(args: Args, env: &Env) -> i32 {
     }
 }
 
+/// The rig whose prefix is `root`'s, in the city's `rig list --json` answer.
+pub fn rig_for_root(listing: &Value, root: &str) -> Result<String, Stop> {
+    let prefix = root.split('-').next().unwrap_or(root);
+    let matches: Vec<&str> = listing["rigs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|rig| rig["prefix"].as_str() == Some(prefix))
+        .filter_map(|rig| rig["name"].as_str())
+        .collect();
+    match matches[..] {
+        [rig] => Ok(rig.to_string()),
+        [] => Err(Stop::Refused(format!("no rig has the prefix {prefix}"))),
+        _ => Err(Stop::Refused(format!(
+            "several rigs have the prefix {prefix}: {}; pass --rig",
+            matches.join(", ")
+        ))),
+    }
+}
+
 fn stop(args: &Args, env: &Env) -> Result<(), Stop> {
     let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
     let city = find_city(args, env)?;
@@ -215,23 +235,7 @@ impl Gc<'_> {
 
     /// The rig whose prefix is the root ID's, from the city's rig list.
     fn rig_of(&self, root: &str) -> Result<String, Stop> {
-        let prefix = root.split('-').next().unwrap_or(root);
-        let listing = self.json(&["rig", "list", "--json"])?;
-        let matches: Vec<&str> = listing["rigs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|rig| rig["prefix"].as_str() == Some(prefix))
-            .filter_map(|rig| rig["name"].as_str())
-            .collect();
-        match matches[..] {
-            [rig] => Ok(rig.to_string()),
-            [] => Err(Stop::Refused(format!("no rig has the prefix {prefix}"))),
-            _ => Err(Stop::Refused(format!(
-                "several rigs have the prefix {prefix}: {}; pass --rig",
-                matches.join(", ")
-            ))),
-        }
+        rig_for_root(&self.json(&["rig", "list", "--json"])?, root)
     }
 
     /// `bd show <id> --json`, the bead itself.

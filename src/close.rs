@@ -2,8 +2,8 @@
 //!
 //! `weforge-close` has three entries: `hand` for a hand's worktree, session and
 //! branches, `build` for a build's convoy and part, and `sweep` for what no
-//! entry names. Only `hand` is made so far; the others are accepted by the
-//! parser and refused until their tasks land.
+//! entry names. Only `sweep` is not made yet: the parser accepts it and the
+//! program refuses until its task lands.
 //!
 //! A close removes only what it can prove is merged or empty, prints what it
 //! leaves and why, and removes work that will never merge only when `--discard`
@@ -14,6 +14,7 @@
 //! Exit 0 done; 1 a command it ran failed, after every later step has run; 2 a
 //! refusal or invalid arguments, before anything is changed.
 
+pub mod build;
 pub mod hand;
 
 use std::collections::HashMap;
@@ -58,7 +59,11 @@ pub struct Args {
 pub fn run(args: Args, env: &Env) -> i32 {
     match args.entry {
         Entry::Hand(hand_args) => hand::run(hand_args, args.city, env),
-        Entry::Build { .. } => not_yet("build"),
+        Entry::Build {
+            build_root,
+            rig,
+            discard,
+        } => build::run(build_root, rig, discard, args.city, env),
         Entry::Sweep { .. } => not_yet("sweep"),
     }
 }

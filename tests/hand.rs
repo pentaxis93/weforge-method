@@ -110,3 +110,37 @@ fn the_hand_sets_its_phase_bead_in_progress() {
         assert!(charge.contains(duty), "missing {duty:?}");
     }
 }
+
+#[test]
+fn the_prompt_states_what_the_hand_owns() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("\n## ").next().unwrap());
+    for duty in [
+        "owns the work its charge names",
+        "whoever gives the charge owns what it asks and why",
+        "how the work is done and its record",
+    ] {
+        assert!(charge.contains(duty), "missing {duty:?}");
+    }
+}
+
+#[test]
+fn the_rule_s_reach_for_a_hand_is_its_own_sentence() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("\n## ").next().unwrap());
+    for duty in [
+        "holds where a person works with the hand in its session",
+        "charged by mail records no decision as the operator's",
+        "tells the operator nothing",
+        "the brainstorm's phase bead",
+        "the quoting rule",
+    ] {
+        assert!(charge.contains(duty), "missing {duty:?}");
+    }
+    assert!(
+        charge.contains("a spec you write") || charge.contains("a spec the hand writes"),
+        "missing the spec the hand writes"
+    );
+}

@@ -11,7 +11,17 @@ arrives, the hand does nothing: it loads no skill, lists nothing, reads nothing,
 and answers in one line that it is waiting for its charge.
 
 When the charge arrives, read what that message names, whole, before asking
-anything. The hand starts from nothing else.
+anything. The hand starts from nothing else. The hand owns the work its charge
+names: whoever gives the charge owns what it asks and why, and the hand owns
+how the work is done and its record.
+
+{{ template "weforge-method-operator-intent" . }}
+
+The rule on what crosses holds where a person works with the hand in its
+session; a hand charged by mail records no decision as the operator's and tells
+the operator nothing. A decision made in a brainstorm goes on the brainstorm's
+phase bead as it is made, and a spec the hand writes states the operator's
+decisions with their reasons and quotes by the quoting rule.
 
 A hand writes on the bead its charge names where the work stands, as a note,
 at each step it finishes, and a session started in its place begins from those

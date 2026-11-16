@@ -206,9 +206,14 @@ handover for a change that begins in the Mayor's own session is written with
   bead the work belongs to: `gc --city <city> bd [--rig <rig>] update <bead>
   --set-metadata 'weforge.charge.hand=<alias>' --set-metadata
   "weforge.charge.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"`, the time to the second
-  as that command writes it. It stands until the bead closes, and the wake's
-  sweep reports a charged hand that has not started, is quiet or is gone, and
-  a charge whose time it cannot read.
+  as that command writes it, and the alias as gc session list lists it, a
+  rig's prefix with it. It stands until the bead closes or you close the
+  hand: closing a hand whose bead stays open, as a route audit's waits for its
+  proving run, drop the record in the same act with `gc --city <city> bd
+  [--rig <rig>] update <bead> --unset-metadata weforge.charge.hand
+  --unset-metadata weforge.charge.at`. The wake's sweep reports a charged hand
+  that has not started, is quiet or is gone, and a charge whose time it cannot
+  read.
   A hand a person works in gets no charge record.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal

@@ -2030,11 +2030,89 @@ fn a_hand_showing_activity_is_not_quiet() {
 }
 
 #[test]
-fn a_hand_in_a_failed_state_is_gone() {
+fn a_hand_in_a_stopped_state_is_gone() {
+    for state in [
+        "suspended",
+        "draining",
+        "drained",
+        "archived",
+        "quarantined",
+        "failed-create",
+    ] {
+        let mut t = SweepTest::new();
+        t.charge("open");
+        t.session(state, "2026-11-11T06:00:00Z");
+        success(&t.run(Some(("hand-gone", "2026-11-11T06:00:00Z"))));
+    }
+}
+
+#[test]
+fn a_hand_still_starting_is_not_gone_and_has_not_started_only_past_the_limit() {
+    // Gas City lists a session it has reserved or is creating as start-pending
+    // or creating; a hand charged at once is in that state at the next sweep.
+    for state in ["start-pending", "creating", "a-state-gas-city-adds"] {
+        let mut t = SweepTest::new();
+        t.charge("open");
+        t.now = "2026-11-11T05:02:00Z".into();
+        t.session(state, "0001-01-01T00:00:00Z");
+        success(&t.run(None));
+        assert_eq!(t.mails(), 0, "{state}");
+        t.now = "2026-11-11T06:00:00Z".into();
+        success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+    }
+}
+
+#[test]
+fn a_hand_seen_and_starting_again_is_not_gone() {
+    // Gas City wakes an asleep hand through start-pending and creating.
     let mut t = SweepTest::new();
     t.charge("open");
-    t.session("failed", "2026-11-11T06:00:00Z");
+    t.session("active", "2026-11-11T05:59:00Z");
+    success(&t.run(None));
+    for state in ["start-pending", "creating"] {
+        t.session(state, "0001-01-01T00:00:00Z");
+        success(&t.run(None));
+    }
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn an_awake_hand_is_live() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("awake", "2026-11-11T05:59:00Z");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_charge_without_its_rig_s_prefix_finds_the_rig_s_hand() {
+    // The Mayor recorded the city form of a rig hand's alias; the session is
+    // listed under the rig's prefix.
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:00Z");
+    t.sessions[0]["alias"] = json!("weforge-method/loop-in-city-hand");
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+    // Gone once it closes, as any hand once seen.
+    t.sessions[0]["closed"] = json!(true);
     success(&t.run(Some(("hand-gone", "2026-11-11T06:00:00Z"))));
+}
+
+#[test]
+fn a_charge_s_exact_alias_is_its_hand_before_a_rig_s_of_the_same_name() {
+    // A city hand and a rig hand of one slug differ by the rig's prefix alone.
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:00Z");
+    t.sessions.push(
+        json!({"alias":"weforge-method/loop-in-city-hand", "closed":false,
+        "state":"asleep", "last_active":"0001-01-01T00:00:00Z",
+        "created_at":"2026-11-10T05:00:00Z"}),
+    );
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
 }
 
 #[test]
@@ -2394,7 +2472,7 @@ fn pending_sweep(case: &str) -> (SweepTest, &str, &str) {
             } else {
                 t.session("active", "2026-11-11T05:00:00Z");
                 if case == "hand-gone" {
-                    t.session("stopped", "2026-11-11T05:00:00Z");
+                    t.session("suspended", "2026-11-11T05:00:00Z");
                 } else if case == "recharged" {
                     success(&t.run(Some(("hand-quiet", start))));
                     t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T06:01:00Z");
@@ -2534,7 +2612,7 @@ fn a_pending_hand_keeps_its_full_key_across_status_changes() {
         deliver_without_saving_mailed(&mut t, initial, start);
         match next {
             "hand-quiet" => t.session("active", "2026-11-11T05:00:00Z"),
-            "hand-gone" => t.session("stopped", "2026-11-11T05:00:00Z"),
+            "hand-gone" => t.session("suspended", "2026-11-11T05:00:00Z"),
             "missing" => t.sessions.clear(),
             _ => unreachable!(),
         }
@@ -2583,7 +2661,7 @@ fn a_legacy_pending_hand_uses_mail_records_after_its_status_changes() {
             if next == "hand-quiet" {
                 "active"
             } else {
-                "stopped"
+                "suspended"
             },
             "2026-11-11T05:00:00Z",
         );
@@ -2618,7 +2696,7 @@ fn an_unsent_legacy_pending_hand_is_upgraded_before_delivery() {
         pending["hands"]["loop-in-city-hand"]["episode"]["hand_case"],
         "hand-quiet"
     );
-    t.session("stopped", "2026-11-11T05:00:00Z");
+    t.session("suspended", "2026-11-11T05:00:00Z");
     success(&t.run(Some(("hand-quiet", start))));
 }
 

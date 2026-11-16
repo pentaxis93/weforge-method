@@ -265,12 +265,13 @@ impl Wake<'_> {
                     ..Hand::default()
                 };
             }
-            let session = sessions
-                .iter()
-                .find(|s| text(s, "alias") == Some(alias) && s["closed"] == false);
-            let case = if let Some(session) = session {
+            let session = hand_session(sessions, alias);
+            let phase = session.map(|session| session_phase(text(session, "state")));
+            let case = if let Some((session, phase)) = session.zip(phase)
+                && phase != Phase::Starting
+            {
                 hand.seen = true;
-                if !matches!(text(session, "state"), Some("active" | "asleep")) {
+                if phase == Phase::Stopped {
                     Some(HandCase::Gone)
                 } else {
                     // Gas City's Manager.EnrichInfo overlays last_active with
@@ -287,6 +288,10 @@ impl Wake<'_> {
                         None
                     }
                 }
+            } else if phase == Some(Phase::Starting) && hand.seen {
+                // A hand once seen whose session is starting again, as when
+                // Gas City wakes it, is neither gone nor unstarted.
+                None
             } else if hand.seen {
                 Some(HandCase::Gone)
             } else if (now.since(at).max(0) as u64) > quiet {
@@ -960,6 +965,52 @@ fn last_active(session: &Value) -> Option<Utc> {
         Some(Utc(0))
     } else {
         Utc::parse(at).ok()
+    }
+}
+
+/// Where a hand's session is in its life, by the state Gas City lists.
+#[derive(Clone, Copy, PartialEq)]
+enum Phase {
+    /// Reserved or being created: not started yet, and so not gone. A state
+    /// the wake does not know is read so too, for a hand is never called gone
+    /// on a state that may mean it lives.
+    Starting,
+    /// Running, or dormant with its conversation kept.
+    Live,
+    /// Stopped: suspended, drained, archived, quarantined or failed.
+    Stopped,
+}
+
+fn session_phase(state: Option<&str>) -> Phase {
+    match state {
+        Some("active" | "awake" | "asleep") => Phase::Live,
+        Some(
+            "suspended" | "draining" | "drained" | "archived" | "quarantined" | "failed-create"
+            | "closed",
+        ) => Phase::Stopped,
+        _ => Phase::Starting,
+    }
+}
+
+/// The open session a charge names. A rig's hand is listed under its rig's
+/// prefix, `<rig>/<name>`; a charge recorded without it names the one open
+/// session so listed, when no session has the charge's alias exactly.
+fn hand_session<'a>(sessions: &'a [Value], alias: &str) -> Option<&'a Value> {
+    let open = || sessions.iter().filter(|s| s["closed"] == false);
+    if let Some(exact) = open().find(|s| text(s, "alias") == Some(alias)) {
+        return Some(exact);
+    }
+    if alias.contains('/') {
+        return None;
+    }
+    let mut prefixed = open().filter(|s| {
+        text(s, "alias")
+            .and_then(|listed| listed.split_once('/'))
+            .is_some_and(|(_, name)| name == alias)
+    });
+    match (prefixed.next(), prefixed.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
     }
 }
 

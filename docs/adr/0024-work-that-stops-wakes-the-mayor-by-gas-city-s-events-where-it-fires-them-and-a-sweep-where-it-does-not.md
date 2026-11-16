@@ -78,8 +78,14 @@ a workflow step in bd's `blocked` status whose current episode no lane mailed;
 and a health check that goes down. Each episode mails once. The Mayor records
 the charge before mailing the hand: `weforge.charge.hand` holds its alias and
 `weforge.charge.at` the UTC time on the bead the work belongs to. The record
-stands until the bead closes. It is the Mayor's record, not a claim, and
-covers a hand before its first turn. A person's interactive hand has no such
+stands until the bead closes, or until the Mayor closes the hand while the
+bead stays open. It is the Mayor's record, not a claim, and
+covers a hand before its first turn. A session Gas City has reserved or is
+creating has not started yet, and the quiet limit runs from the charge; only
+a stopped state, or a hand once seen whose session is closed or missing, is
+gone. Reading a starting hand as gone told the Mayor to close working hands.
+A rig's hand is listed under its rig's prefix, and a charge recorded without
+it names that session when no session has the charge's alias exactly. A person's interactive hand has no such
 record. The hand notes its progress on the bead for a replacement to read.
 
 Healthchecks remains the detector for machines that cannot report their own

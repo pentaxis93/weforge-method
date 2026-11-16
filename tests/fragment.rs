@@ -351,7 +351,9 @@ fn the_fragment_records_a_charge_before_its_mail() {
         "record it on the bead the work belongs to",
         "gc --city <city> bd [--rig <rig>] update <bead>",
         "--set-metadata 'weforge.charge.hand=<alias>'",
-        "until the bead closes",
+        "until the bead closes or you close the hand",
+        "the alias as gc session list lists it, a rig's prefix with it",
+        "--unset-metadata weforge.charge.hand --unset-metadata weforge.charge.at",
         "has not started, is quiet or is gone",
         "a hand a person works in gets no charge record",
     ] {

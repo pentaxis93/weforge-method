@@ -317,7 +317,11 @@ the mail from others it has left unread for two minutes, so that a mail that
 arrived during a turn opens a turn once the session is idle. Before mailing a
 hand its charge, the Mayor records `weforge.charge.hand` (the alias) and
 `weforge.charge.at` (UTC to the second, as `date -u +%Y-%m-%dT%H:%M:%SZ` writes
-it) on the bead; the record stands until it closes. A person's interactive hand
+it) on the bead; the record stands until it closes or the Mayor closes the
+hand. A hand Gas City lists as start-pending or creating has not started yet,
+and is reported only once the quiet limit has passed since its charge; one in
+a stopped state is gone. A charge without a rig's prefix names the one rig's
+hand so listed when no session has that alias. A person's interactive hand
 has no charge record. The health checks are read through the channel's carrier
 with a read-only key, when configured. Each wake names the slug, rig and case
 and points to where the Mayor reads the details. The two event orders are

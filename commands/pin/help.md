@@ -34,8 +34,9 @@ moves the pin where it is not the head and closes the task.
 
 ## The move
 
-It first finishes a move an earlier run left (`pin.json` in the pack's state
-directory). Then it fast-forwards the import checkout's default branch to the head,
+It first finishes a move an earlier run left (`pin.json` in the pack's own
+directory for the city, `<city>/.gc/runtime/packs/weforge-method`, which the
+move leaves in place). Then it fast-forwards the import checkout's default branch to the head,
 makes a scratch copy of the city with each rig bound to an empty directory,
 rewrites the `version` of the WeForge packs' imports in the copy, runs
 `gc import install`, `gc lint` and `gc doctor` with the two `formulas-win`

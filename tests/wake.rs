@@ -22,9 +22,11 @@ impl WakeTest {
         let h = Harness::new();
         h.link("gc");
         let city = h.root.path().join("city");
-        let state = h.root.path().join("state");
+        // The pack's own directory, which no move of the pin changes; the
+        // order is given the one its pinned cache names.
+        let state = city.join(".gc/runtime/packs/weforge-method");
         fs::create_dir(&city).unwrap();
-        fs::create_dir(&state).unwrap();
+        fs::create_dir_all(&state).unwrap();
         Self {
             h,
             city,
@@ -109,7 +111,7 @@ impl WakeTest {
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
         let mut env = self.h.env();
         env.insert("GC_CITY".into(), self.city.display().to_string());
-        env.insert("GC_PACK_STATE_DIR".into(), self.state.display().to_string());
+        env.insert("GC_PACK_STATE_DIR".into(), pinned_dir(&self.city));
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         env.insert("STUB_NUDGES".into(), self.nudge_log().display().to_string());
@@ -152,6 +154,15 @@ impl WakeTest {
             })
             .collect()
     }
+}
+
+/// The state directory Gas City gives an order of the pack pinned by a
+/// version: one named by the cache's hash, which each move of the pin changes.
+fn pinned_dir(city: &Path) -> String {
+    city.join(".gc/runtime/packs")
+        .join("7ac9c7c334e26a40bfd726c4ed914a382da9ab47537539ece200bd97239e2dc7")
+        .display()
+        .to_string()
 }
 
 fn crash(seq: u64, id: &str, name: &str, template: &str, nested: bool) -> Value {
@@ -409,17 +420,78 @@ fn a_relative_gc_city_resolves_from_the_callers_directory() {
 }
 
 #[test]
-fn no_state_dir_is_refused_with_2() {
-    let t = WakeTest::new();
+fn a_run_given_no_state_dir_keeps_its_state_in_the_pack_s_own() {
+    let mut t = WakeTest::new();
+    t.answer(&["events", "--seq"], json!({"stdout": "250\n"}));
     let output = t
         .command()
         .env_remove("GC_PACK_STATE_DIR")
         .arg("crashed")
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("GC_PACK_STATE_DIR"));
-    assert!(t.calls().is_empty());
+    success(&output);
+    assert_eq!(t.recorded()["last_seq"], 250);
+}
+
+#[test]
+fn a_pin_move_leaves_the_wake_its_cursor() {
+    // Each order of a pinned pack is given a directory named by the cache's
+    // hash; the cursor lives where no move of the pin reaches.
+    let mut t = delivery();
+    success(&t.run());
+    assert_eq!(t.recorded()["last_seq"], 12);
+    assert!(
+        !Path::new(&pinned_dir(&t.city))
+            .join("wake-crashed.json")
+            .exists()
+    );
+    t.watch("12", &[]);
+    let output = t.run();
+    success(&output);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "quiet: nothing stopped\n"
+    );
+}
+
+#[test]
+fn the_first_run_in_the_pack_s_own_directory_takes_the_newest_earlier_state() {
+    // State left under the directories earlier pins gave the pack is taken
+    // up once, from the newest, so the move to the pack's own loses nothing.
+    let mut t = WakeTest::new();
+    let packs = t.city.join(".gc/runtime/packs");
+    let older = packs.join("a".repeat(64));
+    let newer = packs.join("b".repeat(64));
+    for (dir, seq) in [(&newer, 10), (&older, 3)] {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
+            dir.join("wake-crashed.json"),
+            json!({"last_seq": seq}).to_string(),
+        )
+        .unwrap();
+    }
+    let past = std::time::SystemTime::now() - Duration::from_secs(3600);
+    fs::File::options()
+        .write(true)
+        .open(older.join("wake-crashed.json"))
+        .unwrap()
+        .set_modified(past - Duration::from_secs(3600))
+        .unwrap();
+    fs::File::options()
+        .write(true)
+        .open(newer.join("wake-crashed.json"))
+        .unwrap()
+        .set_modified(past)
+        .unwrap();
+    t.watch("10", &two_crashes());
+    t.mail("first worker", "alpha", "664d53537fde", json!({}));
+    t.mail("second worker", "beta", "d689428adfc2", json!({}));
+    success(&t.run());
+    assert_eq!(t.recorded()["last_seq"], 12);
+    // A second run reads the pack's own, not an earlier copy.
+    fs::remove_file(newer.join("wake-crashed.json")).unwrap();
+    t.watch("12", &[]);
+    success(&t.run());
 }
 
 #[test]
@@ -603,9 +675,8 @@ fn a_first_run_seeds_at_the_head_and_mails_nothing() {
     let h = Harness::new();
     h.link("gc");
     let city = h.root.path().join("city");
-    let state = h.root.path().join("state");
+    let state = city.join(".gc/runtime/packs/weforge-method");
     fs::create_dir(&city).unwrap();
-    fs::create_dir(&state).unwrap();
     let city = city.to_str().unwrap();
     let head = json!(["--city", city, "events", "--seq"]);
     let mut answers = Map::new();
@@ -653,7 +724,7 @@ fn a_first_run_seeds_at_the_head_and_mails_nothing() {
     fs::write(&fixture, Value::Object(answers).to_string()).unwrap();
     let mut env = h.env();
     env.insert("GC_CITY".into(), city.into());
-    env.insert("GC_PACK_STATE_DIR".into(), state.display().to_string());
+    env.insert("GC_PACK_STATE_DIR".into(), pinned_dir(Path::new(city)));
     env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
     env.insert("STUB_LOG".into(), h.log.display().to_string());
     // Resolve at runtime so the missing feature fails as a test assertion.

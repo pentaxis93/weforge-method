@@ -1,5 +1,8 @@
 //! loop-in-city: tell the Mayor when work stops, keeping a cursor per order.
 //!
+//! The state lives in the pack's own directory for the city, which no move of
+//! the pin changes (`state::city_dir`).
+//!
 //! An order's first run starts at the event head. Later runs hold its state
 //! lock while reading events and mailing, and save only through the last
 //! successfully handled event. The dedup key survives a crash between a send and a save.
@@ -26,6 +29,7 @@ use crate::channel::carrier;
 use crate::clock::Utc;
 use crate::process;
 use crate::standing;
+use crate::state;
 use crate::workflow::{self, StoreRead, rig_of};
 
 type Env = HashMap<OsString, OsString>;
@@ -995,11 +999,7 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
     // The same path is passed to gc after changing into the city directory.
     let city =
         std::path::absolute(city).map_err(|error| format!("cannot resolve city path: {error}"))?;
-    let dir = env
-        .get(OsStr::new("GC_PACK_STATE_DIR"))
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| Fault::Refused("set GC_PACK_STATE_DIR".into()))?;
+    let dir = state::city_dir(&city);
     let file = match args.command {
         Command::Crashed => "wake-crashed.json",
         Command::Closed => "wake-closed.json",
@@ -1011,6 +1011,8 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
         println!("busy: another wake holds the state lock");
         return Ok(());
     };
+    state::adopt(&city, file)
+        .map_err(|error| format!("cannot take up the wake's earlier state: {error}"))?;
     // The lock remains alive until after the rename, including on a send failure.
     let mut state = fs::read(&path)
         .ok()

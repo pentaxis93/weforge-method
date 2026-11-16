@@ -157,11 +157,14 @@ impl Life {
         fs::create_dir_all(root.join("carrier")).unwrap();
         let dead_man_file = dead_man.ping_file(&root.join("dead-man"), DEAD_MAN_SECRET);
         let carrier_file = carrier.ping_file(&root.join("carrier"), CARRIER_SECRET);
-        let state = root.join("state");
+        let city = RealCity::new();
+        // The pack's own directory in the city; the order is given the one a
+        // pinned cache names, which each move of the pin changes.
+        let state = city.path.join(".gc/runtime/packs/weforge-method");
         fs::create_dir_all(&state).unwrap();
         Life {
             h,
-            city: RealCity::new(),
+            city,
             dead_man,
             carrier,
             dead_man_file,
@@ -344,7 +347,15 @@ impl Life {
         let mut env = self.h.env();
         env.insert("HOME".into(), self.city.path.display().to_string());
         env.insert("GC_CITY".into(), self.city.path.display().to_string());
-        env.insert("GC_PACK_STATE_DIR".into(), self.state.display().to_string());
+        env.insert(
+            "GC_PACK_STATE_DIR".into(),
+            self.city
+                .path
+                .join(".gc/runtime/packs")
+                .join("d".repeat(64))
+                .display()
+                .to_string(),
+        );
         env.insert("BEADS_ACTOR".into(), "order:watchdog".into());
         env.insert(
             "WEFORGE_WATCHDOG_CITY_PING".into(),

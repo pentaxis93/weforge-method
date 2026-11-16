@@ -163,25 +163,25 @@ fn first_line(text: &str) -> &str {
 }
 
 /// What the watchdog keeps between runs: an object in `watchdog.json` in the
-/// pack's state directory. The directory's name changes at a pin move, so
-/// whatever is lost with it is lost once, harmlessly; fields this run does not
-/// know are kept. Where the state cannot be kept (no state directory, or a
-/// file that cannot be written) a run cannot wait for a second sighting, and
+/// pack's own directory for the city, which no move of the pin changes; fields
+/// this run does not know are kept. Where the state cannot be kept (a file
+/// that cannot be written) a run cannot wait for a second sighting, and
 /// [`run`] does not ask it to.
 struct State {
-    path: Option<PathBuf>,
+    path: PathBuf,
     fields: Map<String, Value>,
 }
 
 impl State {
-    fn load(env: &Env) -> State {
-        let path = env
-            .get(OsStr::new("GC_PACK_STATE_DIR"))
-            .filter(|dir| !dir.is_empty())
-            .map(|dir| Path::new(dir).join(STATE_FILE));
-        let fields = path
-            .as_ref()
-            .and_then(|path| fs::read_to_string(path).ok())
+    fn load(city: &Path) -> State {
+        // A copy an earlier pin's directory holds is taken up once; one that
+        // cannot be is a state lost, as a file that cannot be read is.
+        if let Err(error) = crate::state::adopt(city, STATE_FILE) {
+            eprintln!("the watchdog's earlier state was not taken up: {error}");
+        }
+        let path = crate::state::city_dir(city).join(STATE_FILE);
+        let fields = fs::read_to_string(&path)
+            .ok()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             .and_then(|value| match value {
                 Value::Object(fields) => Some(fields),
@@ -202,11 +202,7 @@ impl State {
     /// Write the state; on failure, why, and the failure is printed to
     /// standard error.
     fn save(&self) -> Result<(), String> {
-        let Some(path) = &self.path else {
-            let why = "GC_PACK_STATE_DIR is not set".to_string();
-            eprintln!("the watchdog keeps no state: {why}");
-            return Err(why);
-        };
+        let path = &self.path;
         let write = || -> std::io::Result<()> {
             if let Some(dir) = path.parent() {
                 fs::create_dir_all(dir)?;
@@ -249,7 +245,7 @@ pub fn run(env: &Env) -> i32 {
         now,
         deadline: started + BUDGET - PING_RESERVE,
     };
-    let mut state = State::load(env);
+    let mut state = State::load(&city);
 
     // Conditions 1 and 3 both read the open escalations; they are read once.
     let beads = Store::new(&city, env).within(watch.deadline, CALL_FLOOR);

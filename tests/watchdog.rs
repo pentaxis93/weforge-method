@@ -34,11 +34,9 @@ struct Watch {
     endpoint: StubEndpoint,
     /// The city, canonical.
     city: PathBuf,
-    /// The state directory the run is given; `GC_PACK_STATE_DIR` is
-    /// `kept_in`.
+    /// The pack's own state directory in the city, where the watchdog keeps
+    /// its state whatever `GC_PACK_STATE_DIR` names.
     state: PathBuf,
-    /// `GC_PACK_STATE_DIR` for the next runs: none, or this value.
-    kept_in: Option<PathBuf>,
     /// The dead-man's file.
     ping: PathBuf,
     /// The escalation check, which these tests do not look at.
@@ -55,7 +53,7 @@ impl Watch {
         h.link("bd");
         let root = h.root.path().canonicalize().unwrap();
         let city = root.join("city");
-        let state = root.join("state");
+        let state = city.join(".gc/runtime/packs/weforge-method");
         fs::create_dir_all(&city).unwrap();
         fs::create_dir_all(&state).unwrap();
         let endpoint = StubEndpoint::new();
@@ -68,7 +66,6 @@ impl Watch {
             h,
             endpoint,
             city,
-            kept_in: Some(state.clone()),
             state,
             ping,
             _carrier: carrier,
@@ -269,17 +266,12 @@ impl Watch {
         answer["sleep_secs"] = json!(secs);
     }
 
-    /// The next runs are given no state directory.
-    fn without_state_directory(&mut self) {
-        self.kept_in = None;
-    }
-
-    /// The next runs are given a state directory that cannot be made: a path
-    /// under a regular file.
+    /// The next runs find a state directory that cannot be made: the
+    /// directory above it is a regular file.
     fn with_unwritable_state_directory(&mut self) {
-        let file = self.h.root.path().join("not-a-directory");
-        fs::write(&file, "a file").unwrap();
-        self.kept_in = Some(file.join("state"));
+        let packs = self.city.join(".gc/runtime/packs");
+        fs::remove_dir_all(&packs).unwrap();
+        fs::write(&packs, "a file").unwrap();
     }
 
     fn run(&mut self) -> Outcome {
@@ -289,9 +281,16 @@ impl Watch {
         self.answers.clear();
         let mut env = self.h.env();
         env.insert("GC_CITY".into(), self.city.display().to_string());
-        if let Some(dir) = &self.kept_in {
-            env.insert("GC_PACK_STATE_DIR".into(), dir.display().to_string());
-        }
+        // What gc gives an order of a pack pinned by a version: a directory
+        // named by the cache's hash, which each move of the pin changes.
+        env.insert(
+            "GC_PACK_STATE_DIR".into(),
+            self.city
+                .join(".gc/runtime/packs")
+                .join("c".repeat(64))
+                .display()
+                .to_string(),
+        );
         env.insert(
             "WEFORGE_WATCHDOG_CITY_PING".into(),
             self.ping.display().to_string(),
@@ -557,24 +556,6 @@ fn assert_fails_at_once(watch: &Watch, outcome: &Outcome, why: &str) {
 
 #[test]
 #[ignore = "needs curl on PATH"]
-fn a_mayor_not_active_fails_at_once_when_there_is_no_state_directory() {
-    let mut watch = Watch::new();
-    watch.without_state_directory();
-    asleep_and_well(&mut watch);
-    let outcome = watch.run();
-    assert_fails_at_once(&watch, &outcome, "GC_PACK_STATE_DIR is not set");
-    assert!(outcome.stderr.contains("GC_PACK_STATE_DIR is not set"));
-
-    // And so on every run: it does not wait for a sighting it cannot keep.
-    asleep_and_well(&mut watch);
-    watch.run();
-    let requests = watch.endpoint.requests();
-    assert_eq!(requests.len(), 2);
-    assert_eq!(requests[1].path, Watch::fail_path());
-}
-
-#[test]
-#[ignore = "needs curl on PATH"]
 fn a_mayor_not_active_fails_at_once_when_the_state_cannot_be_written() {
     let mut watch = Watch::new();
     watch.with_unwritable_state_directory();
@@ -588,7 +569,7 @@ fn a_mayor_not_active_fails_at_once_when_the_state_cannot_be_written() {
 #[ignore = "needs curl on PATH"]
 fn an_unkept_sighting_leaves_the_mayors_other_failures_after_it() {
     let mut watch = Watch::new();
-    watch.without_state_directory();
+    watch.with_unwritable_state_directory();
     watch.sessions(Some(("asleep", false)));
     watch.inbox(&[("someone", "2026-11-07T10:00:00Z")]);
     watch.store("", 0);
@@ -605,9 +586,9 @@ fn an_unkept_sighting_leaves_the_mayors_other_failures_after_it() {
 
 #[test]
 #[ignore = "needs curl on PATH"]
-fn an_active_mayor_with_no_state_directory_holds_and_pings_success() {
+fn an_active_mayor_whose_state_cannot_be_written_holds_and_pings_success() {
     let mut watch = Watch::new();
-    watch.without_state_directory();
+    watch.with_unwritable_state_directory();
     watch.all_hold();
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
@@ -616,6 +597,26 @@ fn an_active_mayor_with_no_state_directory_holds_and_pings_success() {
         watch.pings(),
         vec![("POST".to_string(), Watch::success_path())]
     );
+}
+
+#[test]
+fn the_state_an_earlier_pin_s_directory_holds_is_taken_up() {
+    let mut watch = Watch::new();
+    let earlier = watch.city.join(".gc/runtime/packs").join("f".repeat(64));
+    fs::create_dir_all(&earlier).unwrap();
+    fs::write(
+        earlier.join("watchdog.json"),
+        r#"{"kept": "across the move"}"#,
+    )
+    .unwrap();
+    watch.sessions(Some(("asleep", false)));
+    watch.inbox(&[]);
+    watch.store("", 0);
+    watch.bridge(Some("2026-11-07T11:55:00Z"));
+    watch.run();
+    let state = watch.state_file();
+    assert_eq!(state["kept"], "across the move");
+    assert!(state.contains_key("mayor_down_since"));
 }
 
 #[test]

@@ -376,8 +376,12 @@ session, mail or order read is allowed 45 seconds; a store too slow to answer
 that read within the bound fails its condition. The run has a 210-second budget
 within the order's four-minute timeout. Before pinging, it keeps the condition
 lines as printed and the run's time in `watchdog.json`'s `last_lines` field
-(`at` and `lines`) in the pack's state directory, so that the operator can read
-a down's reason there. If the city itself is down, nothing pings and
+(`at` and `lines`) in the pack's own directory for the city,
+`<city>/.gc/runtime/packs/weforge-method`, so that the operator can read
+a down's reason there. The watchdog, the wake and the pin keep their state
+there rather than in `GC_PACK_STATE_DIR`, which Gas City names by a pinned
+pack's cache and so changes at every move of the pin; the watchdog and the
+wake take up the newest copy an earlier pin's directory holds, once. If the city itself is down, nothing pings and
 Healthchecks alerts after its grace.
 
 The bound on a liaison's first refusal is `WEFORGE_WATCHDOG_LIAISON_BOUND`, a

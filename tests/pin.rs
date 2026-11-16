@@ -458,6 +458,16 @@ impl Fixture {
         env.insert("GC_CITY_PATH".into(), city);
         env.insert("GC_RIG".into(), "a".into());
         env.insert("GC_SESSION_ID".into(), "s-1".into());
+        // The directory gc names for a pack pinned by a version, by the
+        // cache's hash: each move of the pin changes it.
+        env.insert(
+            "GC_PACK_STATE_DIR".into(),
+            self.city
+                .join(".gc/runtime/packs")
+                .join("e".repeat(64))
+                .display()
+                .to_string(),
+        );
         env.insert("BEADS_DIR".into(), "/elsewhere/.beads".into());
         env.insert("GC_DOLT_PORT".into(), "3307".into());
         env.insert(

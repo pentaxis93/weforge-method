@@ -1546,8 +1546,8 @@ Commit: subject `Add WeForge's defaults and the template a city is made from, in
 **Covers:** 3
 
 **Files:**
-- Create: `src/state.rs`, `tests/state.rs`
-- Modify: `src/lib.rs`, `src/evidence.rs`, `src/bin/evidence_check.rs`, `assets/workflows/publish/write-evidence.md`, `assets/workflows/publish/propose.md` (where it names the evidence's place), `tests/evidence.rs`, `tests/publish.rs`
+- Modify: `src/state.rs`, `tests/state.rs` (both made by the wake's fixes of
+  2026-11-16, with `city_dir` and its test), `src/evidence.rs`, `src/bin/evidence_check.rs`, `assets/workflows/publish/write-evidence.md`, `assets/workflows/publish/propose.md` (where it names the evidence's place), `tests/evidence.rs`, `tests/publish.rs`
 
 **Brief:**
 
@@ -1555,18 +1555,18 @@ The programs' state holds still across generations, and a build's evidence
 leaves no machine's layout in the pack (the spec's "The programs' state";
 the finding that the state directory moved at every pin move, closed by the
 path import; Decisions "The programs' state"; the second spike's point 5).
-`src/state.rs`: `city_dir(city)`, `<city>/.gc/runtime/packs/weforge-method`,
-the place Gas City gives an order as `GC_PACK_STATE_DIR`, and
-`evidence_dir(city, slug, helper_root)`. `write-evidence.md` writes the
+`src/state.rs` has `city_dir(city)`, `<city>/.gc/runtime/packs/weforge-method`,
+the place Gas City gives an order as `GC_PACK_STATE_DIR` once the pack is
+imported by its path; the watchdog, the wake and the pin already keep their
+state there. Add `evidence_dir(city, slug, helper_root)`. `write-evidence.md` writes the
 evidence at `evidence_dir`'s `evidence.md`, the Decisions' path, making the
 directory when absent, in place of a scratch directory of a machine.
 `weforge-evidence-check` refuses a path that is not absolute or not under
 `<city>/.gc/runtime/packs/weforge-method/evidence/`, the city from `--city` or
-`GC_CITY`, and names the place in its refusal. The watchdog and the wake
-keep `GC_PACK_STATE_DIR` as they do.
+`GC_CITY`, and names the place in its refusal.
 
-Tests: `the_state_directory_is_gas_city_s_for_the_pack` (equal to what Gas
-City names for an order of the pack); `evidence_outside_the_pack_s_evidence_directory_is_refused`;
+Tests: `the_state_directory_is_gas_city_s_for_the_pack` is written;
+`evidence_outside_the_pack_s_evidence_directory_is_refused`;
 `evidence_in_it_passes`; in `tests/publish.rs`,
 `write_evidence_names_the_pack_s_state_directory_and_no_machine_s_path`.
 

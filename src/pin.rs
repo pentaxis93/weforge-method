@@ -163,16 +163,11 @@ impl Ctx<'_> {
         }
     }
 
-    /// Where `pin.json` lives: the pack's state directory as gc sets it, else
-    /// the city's own.
+    /// Where `pin.json` lives: the pack's own directory for the city, which
+    /// the move this program makes leaves in place. An earlier pin's copy is
+    /// never taken up: a progress record outlives no move it did not finish.
     fn state_file(&self) -> PathBuf {
-        let dir = self
-            .env
-            .get(OsStr::new("GC_PACK_STATE_DIR"))
-            .filter(|dir| !dir.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| self.city.join(".gc/runtime/packs/weforge-method"));
-        dir.join("pin.json")
+        crate::state::city_dir(&self.city).join("pin.json")
     }
 }
 

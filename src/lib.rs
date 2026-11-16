@@ -13,6 +13,7 @@ pub mod move_parts;
 pub mod pin;
 pub mod process;
 pub mod standing;
+pub mod state;
 pub mod stop;
 pub mod version;
 pub mod wake;

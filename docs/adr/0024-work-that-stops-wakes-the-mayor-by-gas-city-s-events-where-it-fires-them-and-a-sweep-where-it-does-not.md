@@ -39,8 +39,15 @@ build costs a run and delays the next part.
 The pack supplies one program, `weforge-wake`, beside the watchdog, and three
 city-scoped orders with no work gate. `wake-closed` reads `bead.closed`;
 `wake-crashed` reads `session.crashed`. Each keeps the sequence number it
-last handled under `GC_PACK_STATE_DIR`. Its first run records the log's head
-and mails nothing, so old incidents do not become new notifications.
+last handled in the pack's own directory for the city,
+`<city>/.gc/runtime/packs/weforge-method`. Gas City's `GC_PACK_STATE_DIR` is
+named by a pinned pack's cache, so it changes at every move of the pin, and a
+cursor kept there is lost at each: the sweep re-mailed standing incidents
+after the move of 13 November. A pack imported by its path is given the
+pack's own directory as `GC_PACK_STATE_DIR`. The first run there takes up the
+newest copy an earlier pin's directory holds, once. Its first run with no
+state records the log's head and mails nothing, so old incidents do not
+become new notifications.
 `wake-sweep` runs every five minutes for the cases that fire no event.
 
 A failure is a failed close in a workflow that is not one attempt of a loop:

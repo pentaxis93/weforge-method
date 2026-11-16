@@ -28,13 +28,11 @@ Who: the city's Superpowers implementer per task. What: The Mayor in the pack, i
 
 ## User Stories
 
-As a person trying WeForge, I install one profile and make a city from its template on the one subscription I have, with no forge and no integration configured, and the factory merges nothing, publishes nothing and passes no proposal until I set its lines.
-
-As the Mayor, I see the city's autonomy at every start, make a seam when an upgrade waits, and undo an upgrade that breaks the city with one command.
+As a person trying WeForge, I make a city from the template on the one subscription I have and it starts with nothing configured, its Mayor in a directory of its own.
 
 ## Technical Stories
 
-As the definition, I hold exactly what a city needs to run, every version exact, write nothing into a person's own harness configuration, and hold each cautious default in the program that performs the act.
+As the definition, I carry WeForge's defaults by reference through the city's `factory` link, keep the programs' state where Gas City keeps a pack's, and report what a city's copied lines no longer match.
 
 ## Behavior Requirements
 

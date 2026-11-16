@@ -28,13 +28,11 @@ Who: the city's Superpowers implementer per task. What: Gas City, `bd` and Dolt 
 
 ## User Stories
 
-As a person trying WeForge, I install one profile and make a city from its template on the one subscription I have, with no forge and no integration configured, and the factory merges nothing, publishes nothing and passes no proposal until I set its lines.
-
-As the Mayor, I see the city's autonomy at every start, make a seam when an upgrade waits, and undo an upgrade that breaks the city with one command.
+As a person trying WeForge, I install one profile that holds Gas City, `bd`, Dolt, both harnesses and every pack at exact versions, and nothing it runs reports usage or updates itself.
 
 ## Technical Stories
 
-As the definition, I hold exactly what a city needs to run, every version exact, write nothing into a person's own harness configuration, and hold each cautious default in the program that performs the act.
+As the definition, I pin each tool once, wrap `gc` so that only the account's own home drives its unit, and bind the upstream packs' Python to my own.
 
 ## Behavior Requirements
 

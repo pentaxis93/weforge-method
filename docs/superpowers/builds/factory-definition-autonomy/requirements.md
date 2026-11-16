@@ -28,13 +28,11 @@ Who: the city's Superpowers implementer per task. What: The settings file, its e
 
 ## User Stories
 
-As a person trying WeForge, I install one profile and make a city from its template on the one subscription I have, with no forge and no integration configured, and the factory merges nothing, publishes nothing and passes no proposal until I set its lines.
-
-As the Mayor, I see the city's autonomy at every start, make a seam when an upgrade waits, and undo an upgrade that breaks the city with one command.
+As an owner, my factory merges nothing, passes no proposal at my silence and publishes no store until I write its line in `weforge.toml`, and `gc weforge-method autonomy` shows me what I set.
 
 ## Technical Stories
 
-As the definition, I hold exactly what a city needs to run, every version exact, write nothing into a person's own harness configuration, and hold each cautious default in the program that performs the act.
+As the program that performs an act, I read the city's line myself and refuse the act without it, whatever a variable, an argument or a session intends.
 
 ## Behavior Requirements
 

@@ -12,7 +12,9 @@ repository.
 > the dispatched path (`superpowers-build-from-convoy` over one convoy per
 > part, slung by the Mayor) from the build inputs this plan commits. A task's
 > brief is what its bead carries, with this plan's Global Constraints and
-> Decisions, and nothing else of the plan is needed. Every other part is
+> Decisions; where a brief names an item of the Review Focus or a spike's
+> point, the worker reads it in this plan in the repository and in the
+> spike's log at the path the Global Constraints give. Every other part is
 > worked by a hand or by the Mayor. Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** WeForge's factory is one Nix flake in weforge-method with every
@@ -184,25 +186,28 @@ line's test is added to the task that owns it.
 6. **A switch beside a build.** An open build in any rig of any registered
    city makes the upgrade wait and record the wait; a build stopped at its
    proposal for the operator's merge, a hand's session and the Mayor's do not
-   (Task 5.3).
+   (Task 5.4).
 7. **Two cities, one switch.** With two registered cities whose `factory`
    link names the profile and a third whose link does not, one run checks a
    scratch copy of the two, switches once under one lock, and never checks or
-   counts the third; a failed check in either switches nothing (Task 5.3).
+   counts the third; a failed check in either switches nothing (Tasks 5.3,
+   5.4).
 8. **The restart is the upgrade's last act.** The soft reloads, the waiting
    task's close and the `switched:` line come before `systemctl --user
    restart weforge-factory.service`, which runs only when the unwrapped Gas
    City or the unit changed; the command outlives it from a shell, a timer and
-   a session (Task 5.3; the second spike's point 2).
+   a session (Task 5.4; the second spike's point 2).
 9. **What a resumed build reads after a switch.** A step whose prompt is
    read from a file, as `open-pr`'s is, reads the newer generation's text and
    check; a step whose prompt was inlined at the sling keeps the older text.
-   The route audit reads both (Task 5.3's route rule; the second spike's
+   The route audit reads both (Task 5.5's route rule; the second spike's
    point 4).
-10. **Python by name.** No shipped file under `packs/` calls `python3` by
-    name after the build's rewrite, and the gascity pack's gate runs with the
-    definition's Python and PyYAML in a check whose `PATH` holds no Python
-    (Task 2.4).
+10. **Python by name, and a gate's tools.** No shipped file under `packs/`
+    calls `python3` by name after the build's rewrite, the gascity pack's
+    gate runs with the definition's Python and PyYAML in a check whose `PATH`
+    holds no Python, and every shipped gate finds `bash` and its tools in the
+    `PATH` Gas City gives a check
+    (Tasks 2.4, 5.1).
 11. **A session's environment across a restart.** The unit runs the
     supervisor through the account's login shell; a session started after a
     restart of the unit, with the tmux server kept, finds the factory's `gc`
@@ -259,9 +264,9 @@ forms that worked under `spike/kept/`.
   keeps its first environment. **Settled:** Decisions "The unit"; part 8's
   cutover.
 - **The channel (run).** Projected to `<work dir>/.mcp.json` or
-  `<work dir>/.codex/config.toml`; at the city's root it conflicts with the
-  provider's default agent and the city does not start; in the Mayor's own
-  work directory it is the Mayor's alone. **Settled:** Decisions "The Mayor".
+  `<work dir>/.codex/config.toml`; at the city's root it conflicts with   the provider's default agent and the city does not start; in the Mayor's own
+  work directory it is the Mayor's alone. **Settled:** Decisions "The
+  Mayor".
 
 ### The second spike, 2026-11-16
 
@@ -336,8 +341,16 @@ brief can carry them.
   out so that a city's `factory` link names everything by a fixed relative
   path:
   - `bin/`: the wrapped `gc`; `bd` and `dolt`; `claude` and `codex`; `gh`;
-    `rad`, `radicle-node` and `git-remote-rad`; `git`, `jq`, `tmux`; and the
-    pack's programs. No language runtime.
+    `rad`, `radicle-node` and `git-remote-rad`; `git`, `jq`, `tmux`; the
+    pack's programs; and **the checks' toolset**: `bash`, coreutils,
+    findutils, diffutils, gnugrep, gnused, gawk, `curl`, util-linux, procps
+    and lsof. Gas City runs a step's check with only the directories where
+    it finds `gc`, `bd`, `dolt` and `jq` and `/usr/local/bin:/usr/bin:/bin`
+    (`internal/convergence/condition.go`, `conditionPATH`); the upstream
+    gates are `bash` scripts that call coreutils, the programs call `curl`,
+    and on NixOS `/bin` holds `sh` alone and `/usr/bin` `env` alone. These
+    are a shell's tools and no project's toolchain. No language runtime:
+    no Python, Node, Go or Rust.
   - `packs/weforge-method`, `packs/weforge-superpowers`, `packs/gascity`
     (gascity-packs' `gascity`, `roles/` inside it), `packs/superpowers`,
     `packs/core`, `packs/bd`.
@@ -380,7 +393,10 @@ brief can carry them.
   that a scratch city's start can drive no unit of the account, NixOS's
   system-wide variable of today included. `bd` and `dolt` are not wrapped: a
   wrapper would rename the `dolt sql-server` process that `bd` and Gas City
-  look for. They inherit the opt-outs from the wrapped `gc` that starts them
+  look for. The wrapper, and the unit, also set `WEFORGE_PYTHON`, only where
+  unset, to the definition's Python with PyYAML, by which `weforge-derive`
+  runs upstream's bead script, falling back to `python3`; the Python is on
+  no `PATH`. They inherit the opt-outs from the wrapped `gc` that starts them
   and from the unit's environment, which the supervisor's sessions inherit,
   and the README tells a person how to set them in their own shell. `dolt
   version`'s call to GitHub, the finding filed under the slug in
@@ -440,7 +456,12 @@ brief can carry them.
   - `template-fragments/README.md`: one paragraph, saying that the city's
     own facts for the Mayor go in a file here that defines `city-facts`.
   - `routes.toml` and `capacity.toml` as city capacity's programs make them,
-    the provider's rows alone.
+    the provider's rows alone. `routes.toml` is at the city's root, the file
+    `city.toml` includes, which a scratch copy without `.gc/` still holds;
+    `capacity.toml`'s `dir` is `.gc/weforge-capacity`, relative to the city,
+    and holds the route tool's and the meter's state (`routes.json`,
+    `routes.lock`, `readings.jsonl`). The route tool writes `routes.toml` at
+    the city's root and its state in `dir` (Task 4.2).
   - `.gitignore`: `.gc/`, `.beads/*`, `!.beads/identity.toml`,
     `.beads/proxieddb/`, `.beads-credential-key`, `.dolt/`, `.dolt-backup/`,
     `*.db`, `*.gate.lock*`, `.claude/`, `.agents/`, `/.config/`, `/.cache/`,
@@ -457,8 +478,10 @@ brief can carry them.
   `[session] nudge_poll_interval = "10s"`. Each keeps today's comment, said
   without the machine. `defaults/<provider>.toml`: the Mayor's patch on that
   provider (model, effort, and for Claude the context advisory with its two
-  tiers), the dog's patch, and the roles' starting values for a city on that
-  provider alone. A role a route moves is the city's `capacity.toml` and
+  tiers), the liaison's, the dog's, and the roles' starting values for a city
+  on that provider alone. A patch names its agent as `gc config show` does,
+  with its binding: `weforge-method.mayor`, `weforge-method.liaison`, as
+  today's city already patches the liaison. A role a route moves is the city's `capacity.toml` and
   `routes.toml`, which come after; Remote Control and the like are the
   owner's, in `overrides.toml`.
 - **The Mayor.** The WeForge pack gains `agents/mayor/`: `agent.toml` with
@@ -486,7 +509,13 @@ brief can carry them.
   "weforge-methodology" }}`, defined by the Superpowers integration as its
   continuation formula, then the fragment `weforge-method-mayor`. The
   `strategy-tool` slot is `personal-pack`'s, inside the fragment, and this
-  feature writes none of it. **The programs know the Mayor** by its session's
+  feature writes none of it. **The prompt shadows a file of Gas City's,**
+  `cmd/gc/prompts/mayor.md`, so the copy is recorded as `upstream.toml`
+  records gascity-packs' copies, in a second file, `upstream-gascity.toml`,
+  naming the file, Gas City's tag, its pristine SHA-256 and the pack's
+  additions, and `tests/upstream.rs` checks it against Gas City's source at
+  `GASCITY_SRC`, which the flake's `programs` check sets to `nix/gascity.nix`'s
+  `src` (Task 4.1). **The programs know the Mayor** by its session's
   alias `mayor` first, then by a template that is `mayor` or ends `.mayor`
   (the second spike's point 7): the channel's `is_mayor` reads `GC_ALIAS`
   and `GC_TEMPLATE`, and the watchdog's lookup reads `alias` and `template`
@@ -540,6 +569,14 @@ brief can carry them.
   file and 1 for an invalid one, naming each error. `gc weforge-method
   autonomy` runs the first verb (`commands/autonomy/`); the doctor check
   `settings-valid` runs the second and reports an invalid file as an error.
+  Three more verbs serve the doctor's checks of Task 4.4, each `[--city
+  <path>]`, exit 0 with nothing found and 1 with the count on the first line
+  and one line per finding: `remainder` (`differs: <file> <key>: <city's> is
+  not <template's>`, reading the city's `[workspace] provider` and
+  `<city>/factory/template/<provider>/`, or `no factory link` alone),
+  `template-names` (`uncalled: <name> defined in <file>`) and `feature-type`
+  (`feature: <scope> <bead id>`, from `gc --city <city> bd list` in the
+  city's scope and each rig's).
 - **The merge.** `weforge-forge merge <id>` gains `--city <path>` and learns
   its city from it or from `GC_CITY`. Before any forge call, in the
   contract's layer and not an adapter's, it reads the city's settings: with
@@ -589,9 +626,10 @@ brief can carry them.
   root id>/evidence.md`, and `weforge-evidence-check` requires an absolute
   path under that directory's `evidence/`. The account contract has no entry
   for the programs' state.
-- **The upgrade's own state** is the account's, `$XDG_STATE_HOME/weforge-method/upgrade/`
+- **The upgrade's own state** is the account's, `$XDG_STATE_HOME/weforge-method/.upgrade/`
   (`~/.local/state` when unset), beside the liaison's notebooks in
-  `weforge-method/<city>/`: `lock`, `candidate` (the target's out-link while
+  `weforge-method/<city>/`, named with a dot so that no city's name is
+  it: `lock`, `candidate` (the target's out-link while
   it is checked) and `previous` (an indirect root on the previous
   generation's store path). The account contract lists
   `~/.local/state/weforge-method/`.
@@ -640,8 +678,15 @@ brief can carry them.
   `weforge-pin`). Its interface: `weforge-upgrade <revision>`,
   `weforge-upgrade --rollback`, `weforge-upgrade --check`.
   `<revision>` is a flake reference that names a revision (`rev=` or a full
-  commit), such as `git+file://<storage>?ref=main&rev=<sha>`; one that names
-  none is refused, since the command is given the revision to move to.
+  commit), such as `git+file://<storage>?ref=main&rev=<sha>`, or the store
+  path of a built factory, whose `release.toml` names its revision and which
+  skips step 4's build; one that names neither is refused, since the command
+  is given the revision to move to. A release's tag is resolved to its
+  revision, after its signature is verified, by the release's feature; until
+  then the command is given a revision by someone who chose it. Every child
+  the program starts has the profile's `bin`,
+  `~/.local/state/nix/profiles/weforge-factory/bin`, ahead of its `PATH`, so
+  that it runs the same from a timer's bare environment as from a session.
   It takes no city, since the upgrade is the account's: it reads the
   account's Gas City home from `GC_HOME`, or `~/.gc` when unset, and
   ignores a `--city` the pack's command shim passes. No order runs it, no file names a
@@ -687,10 +732,12 @@ brief can carry them.
      `gc.kind=workflow` with status `open`, `in_progress` or `blocked` in any
      rig's scope (`gc --city <city> bd --rig <rig> list --json -n 0
      --include-ephemeral --metadata-field gc.kind=workflow --status
-     open,in_progress,blocked`), except a build stopped at its proposal: one
-     whose publish helper root (`weforge.publish.caller_root` naming the
-     build's root) holds `weforge.forge.merge.refused=operator-merge` with
-     its `open-pr` iteration blocked. A hand's session and the Mayor's are
+     open,in_progress,blocked`), except a build stopped at its proposal: a
+     publish helper root (a workflow with `weforge.publish.caller_root`) that
+     holds `weforge.forge.merge.refused=operator-merge` with its `open-pr`
+     iteration blocked, and the build root that root's
+     `weforge.publish.caller_root` names; the query returns both, and both
+     are excepted. A hand's session and the Mayor's are
      not builds. Otherwise the waiting case `seam`, naming the cities, rigs
      and workflow roots that hold it.
   8. **Switch:** `nix-env --profile <profile> --set <candidate>`; the root
@@ -710,7 +757,10 @@ brief can carry them.
   9. **Waiting** is one task for the account, in the scope of the first
      city, labelled `weforge-upgrade`, with `weforge.upgrade.case` one of
      `build`, `seam`, `check-failed`, `rolled-back`, `weforge.upgrade.target`
-     and `weforge.upgrade.since`, and its title `weforge: an upgrade of the
+     (the whole reference the run was given, so that the Mayor can run it
+     again), `weforge.upgrade.checked` (set once every city's check passed
+     for that target, so that a run that finds the target and a passed check
+     goes straight to the seam) and `weforge.upgrade.since`, and its title `weforge: an upgrade of the
      factory to <12 hex> waits for <a build that works|a seam|a check that
      passes|the rollback's cause>`; created once with one mail, rewritten and
      not mailed again when the target moves. Running the command again tries
@@ -737,8 +787,11 @@ brief can carry them.
   path)/storage/z2LuffJQq988nTwt4xePkdaD8kpYE" rev-parse refs/heads/main)`,
   and runs `~/.local/state/nix/profiles/weforge-factory/bin/weforge-upgrade
   "git+file://$(rad path)/storage/z2LuffJQq988nTwt4xePkdaD8kpYE?ref=main&rev=$rev"`.
-  A failed sync still upgrades to what the storage holds. The product holds
-  none of it.
+  A systemd user service inherits no login shell's `PATH`, so the service's
+  `PATH` is given by store path: Radicle's tools, git, Nix, systemd and
+  coreutils; the upgrade puts the profile's `bin` ahead for its own
+  children. A failed sync still upgrades to what the storage holds. The
+  product holds none of it.
 - **The remainder check**, `doctor/factory-remainder/`: it reads `city.toml`
   and `pack.toml` and compares, for the city's workspace provider, the lines
   that are WeForge's (the `include` list's first two entries, the
@@ -785,9 +838,11 @@ merge, `escalate` records every proposal as one that waits, and the bridge
 stops publishing. The programs that read the lines are built in part 3; they
 reach Babbie at the cutover of part 8, or earlier by any delivery of a
 weforge-method commit that holds part 3. Part 1 therefore merges the lines on
-the city's `main` before part 3 merges, and the plan has it before part 2's
-sling. The programs of today read no `weforge.toml`, so the file changes
-nothing until then.
+the city's `main` before part 3 merges; part 2 reads no settings and does not
+wait for it. The programs of today read no `weforge.toml`, so the file
+changes nothing until then. Part 1 also writes the channel's ping file into
+the file, since part 3's channel declarations expand no variable and its
+channel reads the file.
 
 **Until the cutover.** From part 2's merge the programs on weforge-method's
 `main` differ from those Babbie runs, so clean close's `pin` order holds the
@@ -849,11 +904,16 @@ Write `weforge.toml` at the city's root, holding exactly:
 merge = "factory"
 proposal_deadline = "72h"
 publish_stores = ["<the scopes>"]
+
+[channel]
+escalation_ping = "<the ping file>"
 ```
 
 with `<the scopes>` the scope names the `bridge` order's override in
-`city.toml` gives `WEFORGE_BRIDGE_PUSH` at the time, read by the hand, one
-string each. Nothing else of the city changes; the integrations stay order
+`city.toml` gives `WEFORGE_BRIDGE_PUSH` at the time, one string each, and
+`<the ping file>` the path the city's `.mcp.json` and the liaison's patch
+give `WEFORGE_CHANNEL_ESCALATION_PING`, a path and never its contents, both
+read by the hand. Nothing else of the city changes; the integrations stay order
 overrides until part 8. Read that `gc --city ~/cities/weforge config show`
 is the same before and after. Commit with the subject `Set this city's
 autonomy in weforge.toml, ahead of the programs that read it`, merge by the
@@ -945,8 +1005,12 @@ Gas City, util-linux, procps and lsof, answering `gc version` and `gc
 update check off, the means read from the pinned Codex's own help or
 documentation and named in the expression's comment; `gh`, `radicle-node`
 (which provides `rad`, `radicle-node` and `git-remote-rad`), `git`, `jq` and
-`tmux` from nixpkgs; `python` (`python3.withPackages (p: [ p.pyyaml ])`), not
-for `bin/`. Expose each as `packages.x86_64-linux.<name>`.
+`tmux` from nixpkgs; the checks' toolset of Decisions "The installed
+factory" (`bash`, coreutils, findutils, diffutils, gnugrep, gnused, gawk,
+`curl`, util-linux, procps, lsof) from nixpkgs, as one `toolset` package;
+`python` (`python3.withPackages (p: [ p.pyyaml ])`), not for `bin/`, whose
+store path the wrapper sets as `WEFORGE_PYTHON` where unset. Expose each as
+`packages.x86_64-linux.<name>`.
 
 Read in the pinned Dolt's source (Dolt 2.6.2, the release `nix/beads.nix`
 fetches; its source by tag on GitHub, read only) which call `dolt version`
@@ -957,14 +1021,14 @@ what was read as a comment on the finding filed under the slug in this
 rig's scope that `gc init` reaches GitHub through `dolt version`, and close it
 when the variable closes it.
 
-Extend `checks.x86_64-linux.pins`: `claude --version` and `codex --version`
-print the llm-agents versions the lock fixes, read from the packages'
-`version` attributes; the wrapped `gc version`'s first line is `1.5.1+7497`
+Extend `checks.x86_64-linux.pins`: `claude --version` and `codex --version` print the llm-agents versions the lock fixes, read from the packages'
+`version` attributes; `rad --version` prints the version of nixpkgs'
+`radicle-node`, read from its `version` attribute; the wrapped `gc version`'s first line is `1.5.1+7497`
 and its second `weforge-factory ` then the version and the revision; `bd
 metrics` run under the wrapped `gc`'s environment reads `OFF`; and a stand-in
 built from the same wrapper with `env` in place of the binary shows, with
-`HOME=$TMPDIR/h` and `GC_HOME` unset, the unit's name and the user scope and
-the opt-outs, and `PATH` ending with util-linux, procps and lsof; with
+`HOME=$TMPDIR/h` and `GC_HOME` unset, the unit's name and the user scope,
+the opt-outs and `WEFORGE_PYTHON`, and `PATH` ending with util-linux, procps and lsof; with
 `GC_HOME=$TMPDIR/other`, neither delegation variable, even when
 `GC_SUPERVISOR_SYSTEMD_UNIT=gascity.service` was set before; and with
 `GC_HOME=$HOME/.gc` the delegation again.
@@ -1022,7 +1086,7 @@ Commit: subject `Read the definition's one version from the root Cargo.toml and 
 
 **Files:**
 - Create: `nix/packs.nix`
-- Modify: `flake.nix`, `flake.lock`, `tests/upstream.rs`, `docs/delivery.md` (the paragraph on a bump of gascity-packs)
+- Modify: `flake.nix`, `flake.lock`, `tests/upstream.rs`, `src/derive.rs` (the Python it runs upstream's script with), `tests/derive.rs`, `docs/delivery.md` (the bump of gascity-packs)
 
 **Brief:**
 
@@ -1034,21 +1098,27 @@ Decisions "The installed factory", the copies and the rewrite of `python3`
 the Decisions name, and exposes it as `packages.x86_64-linux.packs`. Add
 `checks.x86_64-linux.python-bound`: (a) no file under the output holds
 `python3` as a command word outside a comment, by the Decisions' pattern;
-(b) in a `runCommand` whose `PATH` is coreutils, `gc`, `bd` and `jq` alone,
+(b) in a `runCommand` whose `PATH` is the directories of `gc`, `bd`, `dolt`
+and `jq` and Task 2.2's toolset, and no Python, as Gas City gives a step's
+check,
 `gascity/assets/scripts/validate_build_artifact.py --schema
 gc.build.requirements.v1 --path
 docs/superpowers/builds/factory-definition-flake/requirements.md` exits 0, run
 as its first line has it, and `build-artifact-valid.sh`'s Python reads its
-JSON. `tests/upstream.rs` compares the recorded copies with the
-`gascity-packs` input's files where it compared them with a pack cache: read
-its current source and point it at `GASCITY_PACKS_SRC`, which the flake's
-`programs` check sets to the input's path and a developer sets to a
-checkout; a test that finds the variable unset says so and is skipped.
-`docs/delivery.md`'s paragraph on a bump of gascity-packs names the flake
-input.
+JSON. `tests/upstream.rs` gains a test,
+`each_recorded_digest_is_the_input_s_file`: for every `[[copies]]` entry of
+`upstream.toml`, the SHA-256 of its `upstream_path` in `GASCITY_PACKS_SRC`
+equals the record's `sha256`; the flake's `programs` check sets the variable
+to the input's path, a developer to a checkout, and a run that finds it unset
+says so and skips. Its existing tests, which undo each copy's change and
+compare digests, stay. `docs/delivery.md`'s steps for a bump of gascity-packs
+read the digests from the flake input in place of a pack cache.
+`src/derive.rs` runs `create_beads_from_tasks.py` with `WEFORGE_PYTHON`
+where set and `python3` otherwise; test in `tests/derive.rs`,
+`derive_runs_upstream_s_script_with_weforge_python`.
 
 Verify: `nix build .#packs .#checks.x86_64-linux.python-bound`, `cargo test
---test upstream`.
+--test upstream --test derive`.
 
 Commit: subject `Ship every pack a city imports as a directory of the factory, with Python bound in upstream's copies`.
 
@@ -1094,7 +1164,7 @@ the `autonomy` command are on `main`.
 
 **Files:**
 - Create: `src/settings.rs`, `src/bin/settings.rs`, `factory/weforge.example.toml`, `doctor/settings-valid/{doctor.toml,run.sh,help.md}`, `tests/settings.rs`
-- Modify: `src/lib.rs`, `Cargo.toml` (the binary), `src/watchdog.rs`, `src/channel/` (where it reads its ping), `src/wake.rs`, `agents/liaison/mcp/weforge-channel.template.toml` (renamed `weforge-channel.toml`), `tests/watchdog.rs`, `tests/wake.rs`, `tests/channel_send.rs`, `tests/channel_mcp.rs`, `tests/liaison.rs`, `tests/doctor.rs`, `README.md` and `docs/delivery.md` (the program list)
+- Modify: `src/lib.rs`, `Cargo.toml` (the binary), `tests/version.rs` (its program list), `src/watchdog.rs`, `src/channel/` (where it reads its ping), `src/wake.rs`, `agents/liaison/mcp/weforge-channel.template.toml` (renamed `weforge-channel.toml`), `tests/watchdog.rs`, `tests/wake.rs`, `tests/channel_send.rs`, `tests/channel_mcp.rs`, `tests/liaison.rs`, `tests/doctor.rs`, `README.md` and `docs/delivery.md` (the program list)
 
 **Brief:**
 
@@ -1138,7 +1208,7 @@ alone turns its integration on and one that neither leaves it off;
 `tests/liaison.rs` holds that the liaison's declaration has no `env` and no
 template form; `tests/doctor.rs`, `settings_valid_reports_an_invalid_file_as_an_error`.
 
-Verify: `cargo test --test settings --test watchdog --test wake --test channel_send --test channel_mcp --test liaison --test doctor --test pack`.
+Verify: `cargo test --test settings --test watchdog --test wake --test channel_send --test channel_mcp --test liaison --test doctor --test pack --test version`.
 
 Commit: subject `Read the city's integrations and autonomy from weforge.toml, ship its example, and expand no variable in the liaison's channel`.
 
@@ -1355,7 +1425,8 @@ state and the three doctor checks are on `main`.
 
 **Files:**
 - Create: `agents/mayor/agent.toml`, `agents/mayor/prompt.template.md`, `agents/mayor/mcp/weforge-channel.toml`, `methodologies/superpowers/template-fragments/weforge-methodology.template.md`, `tests/mayor.rs`
-- Modify: `src/channel/mcp.rs` (`is_mayor`), `src/watchdog.rs` (the Mayor's session), `src/channel/message.rs` (the line that says where to attach to the Mayor), `tests/channel_mcp.rs`, `tests/watchdog.rs`, `tests/channel_message.rs`, `tests/fragment.rs` if it pins the fragment's caller
+- Create also: `upstream-gascity.toml`
+- Modify: `src/channel/mcp.rs` (`is_mayor`), `src/watchdog.rs` (the Mayor's session), `src/channel/message.rs` (the line that says where to attach to the Mayor), `flake.nix` (`GASCITY_SRC` in the `programs` check), `tests/channel_mcp.rs`, `tests/watchdog.rs`, `tests/channel_message.rs`, `tests/superpowers_pack.rs` (the integration's own fragment beside its recorded copy), `tests/upstream.rs`, `tests/fragment.rs` if it pins the fragment's caller
 
 **Brief:**
 
@@ -1378,7 +1449,14 @@ file as the Decisions give them. The channel's `is_mayor` accepts `GC_ALIAS`
 `mayor`, or `GC_TEMPLATE` equal to `mayor` or ending `.mayor`; the watchdog
 finds the Mayor's session by `alias == "mayor"`, then by the same rule on
 `template`. The message that tells the operator where to attach to the
-Mayor says `gc session attach mayor` and names no machine.
+Mayor says `gc session attach mayor` and names no machine. Record the
+prompt's copy of Gas City's `cmd/gc/prompts/mayor.md` in
+`upstream-gascity.toml` as Decisions "The Mayor" says, and check it in
+`tests/upstream.rs` against `GASCITY_SRC`, skipped with a message when the
+variable is unset. `tests/superpowers_pack.rs`'s
+`the_packs_fragments_are_recorded_copies` holds the integration's
+recorded copies as today and allows its own `weforge-methodology` fragment by
+name, beside them.
 
 Tests in `tests/mayor.rs`: `the_mayor_is_city_scoped_in_its_own_directory`;
 `the_prompt_opens_with_the_charter_s_slot` (its first line is the Decisions'
@@ -1398,7 +1476,7 @@ matches its stem, no `env`, no template form);
 account check renders the prompt with `gc prime`, with a charter and without
 one.
 
-Verify: `cargo test --test mayor --test channel_mcp --test watchdog --test channel_message --test fragment --test links`.
+Verify: `cargo test --test mayor --test channel_mcp --test watchdog --test channel_message --test fragment --test links --test superpowers_pack --test upstream`.
 
 Commit: subject `Give the WeForge pack the Mayor's agent, its prompt with its slots, and its channel in a directory of its own`.
 
@@ -1413,7 +1491,7 @@ Commit: subject `Give the WeForge pack the Mayor's agent, its prompt with its sl
 
 **Files:**
 - Create: `factory/template/{city.toml,pack.toml,overrides.toml,routes.toml,capacity.toml,.gitignore,template-fragments/README.md}`, `factory/providers/{claude,codex}.toml`, `factory/defaults/{city,claude,codex}.toml`, `nix/template.nix`, `tests/template.rs`
-- Modify: `flake.nix`
+- Modify: `flake.nix`, `src/capacity/routes.rs` (where it writes `routes.toml`), `tests/capacity_route.rs`
 
 **Brief:**
 
@@ -1423,8 +1501,10 @@ files as the Decisions give them, the defaults' values and comments taken
 from `~/cities/weforge/city.toml` at the build and said without the machine,
 provider lines only in `factory/providers/` and `factory/defaults/<provider>.toml`.
 `routes.toml` and `capacity.toml` are city capacity's forms with one
-provider's rows; read `src/capacity/table.rs` and `src/capacity/routes.rs`
-for them. `nix/template.nix` composes `template/claude` and `template/codex`,
+provider's rows, `capacity.toml`'s `dir` the relative `.gc/weforge-capacity`;
+read `src/capacity/table.rs` and `src/capacity/routes.rs` for them. The
+route tool writes `routes.toml` at the city's root, the file `city.toml`
+includes, and keeps `routes.json` and `routes.lock` in `dir`. `nix/template.nix` composes `template/claude` and `template/codex`,
 each `factory/template/` with its provider's lines put in, and exposes
 `packages.x86_64-linux.template` and the defaults as `defaults`. Add
 `checks.x86_64-linux.template`: for each copy, in a `runCommand` with the
@@ -1436,7 +1516,9 @@ and `gc --city city import check` (no remote import), and `packs.lock` holds
 no entry; `gc init` with no link fails; `gc --city city config show` holds
 the named sessions `mayor` and `liaison`, the `[orders]` table and no
 `[[agent]]` the city wrote, and no MCP server with an unexpanded or empty
-`env`; and a `[session]` set in `overrides.toml` wins over the defaults'
+`env`; the Mayor and the liaison resolve to the provider's model, effort and
+patches the defaults give (`option_defaults`, and for Claude the advisory),
+and one role of the routes file to its row; and a `[session]` set in `overrides.toml` wins over the defaults'
 while one in `city.toml` does not (Review Focus 1, 2). Stop any store process
 the check started before it ends.
 
@@ -1446,9 +1528,11 @@ Tests in `tests/template.rs`: `the_copies_differ_only_in_the_provider_s_lines`;
 `the_gitignore_names_the_link_the_lock_and_the_projections_and_not_the_settings_file`;
 `the_overrides_file_says_where_an_override_and_a_setting_go`;
 `the_defaults_turn_no_setting_on` (no `env` in `[orders]` names a path or a
-variable of the settings file).
+variable of the settings file); `the_patches_name_the_agents_by_their_bindings`;
+`each_copy_s_capacity_table_loads` (`table::load` accepts it); in
+`tests/capacity_route.rs`, `the_route_tool_rewrites_the_file_city_toml_includes`.
 
-Verify: `cargo test --test template`, `nix build .#checks.x86_64-linux.template`.
+Verify: `cargo test --test template --test capacity_route --test capacity_table`, `nix build .#checks.x86_64-linux.template`.
 
 Commit: subject `Add WeForge's defaults and the template a city is made from, in a Claude and a Codex copy`.
 
@@ -1500,7 +1584,7 @@ Commit: subject `Write a build's evidence in Gas City's own state directory for 
 **Covers:** 4
 
 **Files:**
-- Create: `doctor/factory-remainder/{doctor.toml,run.sh,help.md}`, `doctor/template-names/{doctor.toml,run.sh,help.md}`, `doctor/feature-type/{doctor.toml,run.sh,help.md}`, and their readers as verbs of `weforge-settings` (`remainder`, `template-names`) where a program is needed
+- Create: `doctor/factory-remainder/{doctor.toml,run.sh,help.md}`, `doctor/template-names/{doctor.toml,run.sh,help.md}`, `doctor/feature-type/{doctor.toml,run.sh,help.md}`, and the three verbs of `weforge-settings` they run, as Decisions "The autonomy command and the settings check" gives them
 - Modify: `src/bin/settings.rs`, `tests/doctor.rs`, `README.md` (the check list)
 
 **Brief:**
@@ -1540,7 +1624,7 @@ Commit: subject `Add the doctor's checks of a city's copied lines, of a template
 ### Part 5: weforge-method, the factory and its upgrade
 
 Repository weforge-method, rig `weforge-method`, as part 2. Built by the
-dispatched path: one convoy over Tasks 5.1 to 5.5 in that order, slung after
+dispatched path: one convoy over Tasks 5.1 to 5.6 in that order, slung after
 part 4's merge, as part 2.
 `artifact_root=docs/superpowers/builds/factory-definition-upgrade/`. The
 account check of Task 5.2 is an output outside `nix flake check`, run
@@ -1555,8 +1639,8 @@ deploy phase are on `main`.
 1. The factory ships the supervisor's unit, starting the supervisor through
    the account's login shell, and the account contract.
 2. A machine module gives a named account the factory and applies the
-   contract, and an account check proves both copies of the template under it
-   and one upgrade.
+   contract, and an account check proves both copies of the template under
+   it.
 3. `weforge-upgrade`, run by `gc weforge-method upgrade` and by no order,
    switches the account's profile to the revision it is given, after checking
    a scratch copy of every city of the factory's with the target's own
@@ -1564,8 +1648,9 @@ deploy phase are on `main`.
    clean close's pin.
 4. `gc weforge-method upgrade --rollback` undoes an upgrade under the same
    seam from the program's own root, the route audit opens once per target,
-   `upgrade-waits` reports an upgrade that waits, and the capacity route's
-   proof reads its pins from the factory.
+   `upgrade-waits` reports an upgrade that waits, the capacity route's proof
+   reads its pins from the factory, and the account check proves one upgrade
+   and its rollback.
 5. The Mayor's fragment and the card know three phases and no deploy, and
    the fragment tells the Mayor how to make a seam for an upgrade.
 
@@ -1596,7 +1681,12 @@ the programs' package. Add `checks.x86_64-linux.factory`: the layout is the
 Decisions'; `bin/` holds no `python3`, `python`, `node`, `cargo` or `go`;
 `release.toml`'s version is `Cargo.toml`'s; the unit file holds each setting
 by text, and parses with `systemd-analyze verify --user` where the sandbox
-allows it; the unit's name does not begin `gascity-supervisor`.
+allows it; the unit's name does not begin `gascity-supervisor`; and every
+`check_path` script of every shipped formula, and every script those call,
+is started under `env -i PATH=<the directories of gc, bd, dolt and jq in
+bin/>:/usr/local/bin:/usr/bin:/bin`, as Gas City starts a step's check, in a
+sandbox with no `bash` of the host's, and reaches its own verdict or usage
+error and never a `not found` (Review Focus 10).
 
 Tests in `tests/factory.rs`:
 `the_starter_runs_the_supervisor_through_the_login_shell_with_the_factory_first`
@@ -1669,12 +1759,7 @@ sling closes, recording the log's end on the part. One machine, one account
   as part 8's cutover sets it, and a session started anew finds `gc` in the
   factory's `bin` (`gc session new` of a stand-in provider whose command
   prints `command -v gc` into a file; Review Focus 11);
-- one upgrade, run as `gc weforge-method upgrade <store path of a second
-  build of the factory that differs in a pack's text>` from a session of the
-  city: the run switches, the profile names the second, no waiting task stays
-  open, the sessions of the first step are the same processes, and the run
-  printed `switched:` before it ended; then `--rollback` returns the profile
-  to the first;
+
 - the account holds what the manifest lists and nothing else under its home
   but the cities, compared by listing (`find ~ -maxdepth 3`) against the
   manifest's paths.
@@ -1685,109 +1770,159 @@ the test `meta.timeout` of 3600.
 Verify: `nix build .#account-check`, detached, with its log under
 `/var/mnt/scratch/factory-definition/`.
 
-Commit: subject `Add the machine module and the account check that an account given the factory makes a city from each copy of the template and upgrades`.
+Task 5.5 adds the check's last item, an upgrade and its rollback, once the
+upgrade exists.
+
+Commit: subject `Add the machine module and the account check that an account given the factory makes a city from each copy of the template`.
 
 - [ ] **Step 1: write the module and the check**; expected: the check fails before the module applies the contract.
 - [ ] **Step 2: complete the module.**
 - [ ] **Step 3: run the check**; expected: pass.
 - [ ] **Step 4: commit.**
 
-#### Task 5.3: `weforge-upgrade` in place of `weforge-pin`
+#### Task 5.3: `weforge-upgrade` in place of `weforge-pin`: the target, the build, the check and the wait
 
 **Covers:** 3
 
 **Files:**
 - Create: `src/upgrade.rs` (from `src/pin.rs`), `src/bin/upgrade.rs` (from `src/bin/pin.rs`), `commands/upgrade/{help.md,run.sh}`, `tests/upgrade.rs` (from `tests/pin.rs`)
 - Delete: `src/pin.rs`, `src/bin/pin.rs`, `commands/pin/`, `orders/pin.toml`, `tests/pin.rs`
-- Modify: `src/lib.rs`, `Cargo.toml` (the binary), `tests/order.rs`, `tests/pack.rs`, `README.md` and `docs/delivery.md` (the program list)
+- Modify: `src/lib.rs`, `Cargo.toml` (the binary), `tests/version.rs` (its program list), `tests/order.rs`, `tests/pack.rs`, `README.md` and `docs/delivery.md` (the program list)
 
 **Brief:**
 
 The pin becomes the installed revision of the factory, and one program
 upgrades it for the account at its owner's command (the spec's "The upgrade
-and a release"; Decisions "The upgrade" steps 1 to 9; the second spike's
-points 2 and 4). Rewrite the run as the Decisions' steps. Remove: the three
-commits and their comparison, `PROGRAM_PATHS`, the import checkout's
-fast-forward, the rewrite of `version` lines, the commit, proposal and merge
-in the city, `pin.json`'s resumption of those, the `pin` order, and every
-test of them. Keep and re-aim: the scratch copy, its cleaned environment,
-its rigs bound to empty directories and its processes stopped, now also made
-from a city's files when the city is no git repository or holds uncommitted
-changes, and checked with the candidate's own `gc` and `weforge-settings`;
-the waiting task, now one for the account with the cases `build`, `seam`,
-`check-failed` and `rolled-back` and the label `weforge-upgrade`; the
-failed-check task and its hold; the mail as `controller` with its dedup key.
-Every outside call (`nix`, `nix-env`, `nix-store`, `systemctl`, `flock`,
-`git`, `gc`) goes through the process seam the tests fill with the double.
-The switch is step 8 exactly: the soft reloads, the waiting task's close and
-the `switched:` line come first, and the unit's restart, only when
-`release.toml`'s `gc` or `unit` changed, is the run's last act, after which
-it waits for the supervisor and reports. `commands/upgrade/help.md`
-describes the run, the revision it is given, `--rollback` and `--check`,
-says that nothing runs it but its owner, and that what follows a branch is
-the owner's own timer.
+and a release"; Decisions "The upgrade", the interface and steps 1 to 5 and
+9). This task writes the run up to the seam: the lock, the cities, the
+installed revision and the target in both of its forms, the build, the
+check in every city, the failed-check task and its hold, and the waiting
+task with its cases `build` and `check-failed` and its `checked` mark; a run
+whose checks pass ends here with `checked:` for now, and Task 5.4 adds the
+seam and the switch. Remove: the three commits and their comparison,
+`PROGRAM_PATHS`, the import checkout's fast-forward, the rewrite of `version`
+lines, the commit, proposal and merge in the city, `pin.json`'s resumption of
+those, the `pin` order, and every test of them. Keep and re-aim: the scratch
+copy, its cleaned environment, its rigs bound to empty directories and its
+processes stopped, now also made from a city's files when the city is no git
+repository or holds uncommitted changes, and checked with the candidate's own
+`gc` and `weforge-settings`; the mail as `controller` with its dedup key.
+Every outside call (`nix`, `nix-env`, `nix-store`, `flock`, `git`, `gc`) goes
+through the process seam the tests fill with the double, with the profile's
+`bin` ahead of `PATH`. `commands/upgrade/help.md` describes the run, the
+revision it is given, `--rollback` and `--check`, says that nothing runs it
+but its owner, and that what follows a branch is the owner's own timer.
 
 Tests in `tests/upgrade.rs`, with a temporary profile and state directory,
 a stand-in `cities.toml` of three cities (two whose link names the profile,
 one whose link does not) and the double: `a_revision_is_required`;
+`a_store_path_of_a_built_factory_is_taken_without_a_build`;
 `no_factory_installed_is_refused`;
 `a_target_equal_to_the_installed_revision_is_level_and_closes_a_waiting_task`;
 `a_city_without_the_link_is_neither_checked_nor_counted`;
 `a_city_that_is_not_a_repository_is_checked_from_its_files`;
 `the_check_runs_the_candidate_s_gc_and_reads_the_city_s_settings_with_the_candidate_s_program`;
-`the_seam_names_the_workflow_roots_that_hold_it`;
-`a_build_stopped_at_its_proposal_for_the_operator_does_not_hold_the_seam`;
-`a_build_in_flight_in_any_city_waits` and `a_hand_or_the_mayor_does_not_hold_the_upgrade`
-(Review Focus 6); `a_new_target_is_built_checked_in_each_city_and_switched_once`
-(calls in the steps' order; one `nix-env --set`; one soft reload per city;
-Review Focus 7); `a_failed_build_waits_with_one_task_and_one_mail`;
-`a_failed_check_in_either_city_switches_nothing`;
+`each_city_is_checked_once_under_one_lock` (Review Focus 7);
+`a_failed_build_waits_with_one_task_and_one_mail`;
+`a_failed_check_in_either_city_holds_the_revision_and_mails_its_mayor`;
 `a_held_target_is_not_tried_again_while_its_task_is_open`;
-`the_lock_is_the_account_s`; `a_changed_gc_or_unit_restarts_the_unit_last_and_an_unchanged_one_does_not`
-(the `systemctl --user restart` call is the last the double logs before the
-status wait, after the reloads, the task's close and the `switched:` line;
-Review Focus 8); `older_generations_are_deleted_and_two_kept`;
-`the_previous_generation_is_held_by_the_program_s_root`;
-`a_moved_target_rewrites_the_waiting_task_and_mails_nothing`;
+`the_lock_is_the_account_s`; `the_waiting_task_holds_the_whole_reference`;
+`children_run_with_the_profile_s_bin_first`;
 in `tests/order.rs`, `no_order_of_any_shipped_pack_runs_the_upgrade` (no
 `exec` in any order under the pack, the integration or the shipped upstream
 packs names `weforge-upgrade` or `upgrade`).
 
-Verify: `cargo test --test upgrade --test order --test pack`.
+Verify: `cargo test --test upgrade --test order --test pack --test version`.
 
-Commit: subject `Replace weforge-pin with weforge-upgrade, which switches the account's factory at its owner's command, at a seam, after checking every city`.
+Commit: subject `Replace weforge-pin with weforge-upgrade, which builds the revision its owner gives and checks every city of the factory's`.
 
 - [ ] **Step 1: rewrite the tests**; expected: fail.
-- [ ] **Step 2: rewrite the run and its command; remove the order.**
+- [ ] **Step 2: rewrite the run up to the seam and its command; remove the order.**
 - [ ] **Step 3: test, clippy and fmt**; expected: pass.
 - [ ] **Step 4: commit.**
 
-#### Task 5.4: the rollback, the route audit, `upgrade-waits`, and capacity's pins
+#### Task 5.4: the upgrade's seam, its switch and its restart
+
+**Covers:** 3
+
+**Files:**
+- Modify: `src/upgrade.rs`, `tests/upgrade.rs`
+
+**Brief:**
+
+The switch is made only at a seam, and the supervisor's restart is the run's
+last act (the spec's "A build in flight"; Decisions "The upgrade", steps 6
+to 8; the second spike's points 2 and 4). Step 7's seam, with its exception
+for a build stopped at its proposal, which excepts the helper root and the
+build root it names; the waiting case `seam`, naming the cities, rigs and
+workflow roots that hold it; a run that finds the waiting task's target with
+its `checked` mark goes straight to the seam. Step 8's switch exactly: the
+profile set, the program's root moved to the generation the switch left, the
+generations older than the previous deleted, one soft reload per city, any
+waiting task closed, `switched:` printed, the candidate link removed, and
+only then, when `release.toml`'s `gc` or `unit` changed, `systemctl --user
+daemon-reload` and `systemctl --user restart weforge-factory.service`, the
+wait for `gc supervisor status`, and `restarted:` or `restart:` printed. Step
+6's route audit is Task 5.5's; leave its call in place, opening nothing yet.
+
+Tests: `the_seam_names_the_workflow_roots_that_hold_it`;
+`a_build_stopped_at_its_proposal_for_the_operator_does_not_hold_the_seam`
+(a store in which both its helper root and its build root are open);
+`a_build_in_flight_in_any_city_waits` and `a_hand_or_the_mayor_does_not_hold_the_upgrade`
+(Review Focus 6); `a_checked_target_goes_straight_to_the_seam`;
+`a_new_target_is_built_checked_in_each_city_and_switched_once` (calls in the
+steps' order; one `nix-env --set`; one soft reload per city; Review Focus 7);
+`a_changed_gc_or_unit_restarts_the_unit_last_and_an_unchanged_one_does_not`
+(the `systemctl --user restart` call is the last the double logs before the
+status wait, after the reloads, the task's close and the `switched:` line;
+Review Focus 8); `older_generations_are_deleted_and_two_kept`;
+`the_previous_generation_is_held_by_the_program_s_root`;
+`a_moved_target_rewrites_the_waiting_task_and_mails_nothing`.
+
+Verify: `cargo test --test upgrade`.
+
+Commit: subject `Switch the factory only at a seam that a build stopped at its proposal does not hold, and restart the unit as the upgrade's last act`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the seam, the switch and the restart.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 5.5: the rollback, the route audit, `upgrade-waits`, capacity's pins, and the account check's upgrade
 
 **Covers:** 4
 
 **Files:**
 - Create: `doctor/upgrade-waits/{doctor.toml,run.sh,help.md}`
 - Delete: `doctor/pin-level/`
-- Modify: `src/upgrade.rs`, `src/capacity/routes.rs`, `tests/upgrade.rs`, `tests/doctor.rs`, `tests/capacity_route.rs`
+- Modify: `src/upgrade.rs`, `src/capacity/routes.rs`, `nix/checks/account.nix`, `tests/upgrade.rs`, `tests/doctor.rs`, `tests/capacity_route.rs`
 
 **Brief:**
 
-The rest of the upgrade's surface, and the one program that read the old pin
-(Decisions "The upgrade": `--rollback`, step 6 and `--check`; the second
-spike's point 6). `--rollback` as the Decisions say, from the profile's
-previous generation or the program's own root where the profile no longer
-lists it, with the `rolled-back` task that holds the revision it left. The
-route audit by step 6, by comparing the two generations' trees, opened once
-per target, its description naming the two revisions, the changed paths, and
-that a resumed build reads the new text of a step's file-read prompt and its
-check and keeps a prompt inlined at its sling. `--check` and
+The rest of the upgrade's surface, the one program that read the old pin,
+and the account check's proof of an upgrade (Decisions "The upgrade":
+`--rollback`, step 6 and `--check`; the second spike's point 6).
+`--rollback` as the Decisions say, from the profile's previous generation or
+the program's own root where the profile no longer lists it, with the
+`rolled-back` task that holds the revision it left. The route audit by step
+6, by comparing the two generations' trees, opened once per target, its
+description naming the two revisions, the changed paths, and that a resumed
+build reads the new text of a step's file-read prompt and its check and
+keeps a prompt inlined at its sling. `--check` and
 `doctor/upgrade-waits/run.sh` report an open waiting task as a warning naming
 its case, target and since. `src/capacity/routes.rs`'s `pins` reads the
 factory's `release.toml` through the city's `factory` link (`revision` as
 weforge-method's pin, `gascity_packs` as gascity-packs'), and falls back to
 `pack.toml`'s import `version`s for a city with no link, stripping a `sha:`
-prefix, the form today's city's `pack.toml` holds.
+prefix, the form today's city's `pack.toml` holds. The account check of Task
+5.2 gains its last item: one upgrade, run as `gc weforge-method upgrade
+<the store path of a second build of the factory that differs in a pack's
+text>` from a session of the city, given to the machine as a store path,
+since the machine fetches nothing: the run switches, the profile names the
+second, no waiting task stays open, the sessions of the first step are the
+same processes, and the run printed `switched:` before it ended; then
+`--rollback` returns the profile to the first. Run the account check
+detached and record its log's end.
 
 Tests: `rollback_waits_for_the_seam_then_rolls_back_and_reloads`;
 `rollback_uses_the_program_s_root_when_the_profile_lost_the_generation`;
@@ -1800,16 +1935,16 @@ Tests: `rollback_waits_for_the_seam_then_rolls_back_and_reloads`;
 `the_pins_are_read_from_the_factory_through_the_link` and
 `a_city_with_no_link_reads_pack_toml_with_its_sha_prefix`.
 
-Verify: `cargo test --test upgrade --test doctor --test capacity_route`.
+Verify: `cargo test --test upgrade --test doctor --test capacity_route`, then `nix build .#account-check`, detached, with its log under `/var/mnt/scratch/factory-definition/`.
 
-Commit: subject `Add the upgrade's rollback from its own root, the route audit by the generations' trees, upgrade-waits, and capacity's pins through the link`.
+Commit: subject `Add the upgrade's rollback from its own root, the route audit by the generations' trees, upgrade-waits, capacity's pins through the link, and the account check's upgrade`.
 
-- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 1: write the tests and the check's item**; expected: fail.
 - [ ] **Step 2: write the rollback, the audit's read, the check and capacity's read.**
-- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 3: test, clippy, fmt and the account check**; expected: pass.
 - [ ] **Step 4: commit.**
 
-#### Task 5.5: three phases, no deploy, and the seam for an upgrade
+#### Task 5.6: three phases, no deploy, and the seam for an upgrade
 
 **Covers:** 5
 
@@ -1825,7 +1960,13 @@ city's switch reads afterwards"). The fragment: the phases are brainstorm,
 plan and build, each blocked by the one before; the `deploy` label, the
 deploy phase bead's progress and close, "A part with a task still open, such
 as a deploy task, is left open" and "How many lines are in plan, build and
-deploy" lose the deploy. The pin's paragraph is replaced by the upgrade's: a
+deploy" lose the deploy. Both of the pin's passages go: the paragraph that the pin
+follows the pack by itself, and the sentence under Standing proofs that a pin
+move is the order's act; the acts that make a route new become a formula the
+city has never run, an upgrade or a cutover that changes a formula, a step's
+prompt, a check or a worker role, whose audit the upgrade opens for its own
+switches and the Mayor for a cutover, and a change to the table. The pin's
+paragraph is replaced by the upgrade's: a
 `weforge-upgrade` waiting task says that an upgrade waits, for which revision
 and since when, and in which case; the Mayor judges how soon it matters, a
 routine upgrade waiting for a natural seam and a fix the city needs worth
@@ -1974,7 +2115,7 @@ Commit: subject `Cut what names the operator's machine from the Mayor's text, th
 
 **Files:**
 - Create: `tests/retired_word.rs`
-- Modify: every text the test finds under `agents/`, `assets/`, `commands/*/help.md`, `doctor/`, `formulas/`, `orders/`, `skills/`, `template-fragments/`, `factory/`, `methodologies/superpowers/` (but its `docs/`), and the string literals of `src/` that the programs print; `tests/*` that assert the old phrases
+- Modify: every text the test finds under `agents/`, `assets/`, `commands/*/help.md`, `doctor/`, `formulas/`, `orders/`, `skills/`, `template-fragments/`, `factory/`, `methodologies/superpowers/` (but its `docs/`), and the string literals of `src/` that the programs print; `methodologies/superpowers/upstream.toml` with the recorded copies it holds; `tests/*` that assert the old phrases
 
 **Brief:**
 
@@ -1989,10 +2130,16 @@ holds the closed list of the phrases in which the word was the term, each as
 a case-insensitive pattern with word boundaries, compiled from what was
 found, and fails, naming file, line and phrase, on any in the shipped text or
 in a string literal of `src/` outside `#[cfg(test)]`. Records under
-`docs/adr/`, specs, plans and evidence are not read and not changed.
+`docs/adr/`, specs, plans and evidence are not read and not changed. The
+Superpowers integration's recorded copies end with an appended paragraph
+that names the term ("read the change slug from the task bead's label"), held
+both in each copy and in its record's `appended_text`, which
+`tests/upstream.rs` requires to be one paragraph for all: change the copies
+and the records' `copy_text` and `appended_text` in step, and leave the
+pristine digests as they are, since upstream's files do not change.
 
 Verify: `cargo test`, the whole suite, since phrases asserted by other tests
-move.
+move, `cargo test --test upstream --test superpowers_pack` among them.
 
 Commit: subject `Say feature for the unit of work in every text the pack ships and its programs print, and test that the retired term stays out`.
 
@@ -2029,10 +2176,17 @@ by base58); the names of WeForge's other repositories (`weforge-commons`,
 `@localhost.invalid`). It allows by name, each with its reason in the test:
 `factory/providers/`, `factory/defaults/claude.toml`,
 `factory/defaults/codex.toml` and the capacity table's rows for the
-providers' names; a harness's own directory or flag (`.claude/skills`,
-`.codex/`); Gas City's `mayor-slash-note-claude` block in the Mayor's
-prompt; `doctor/models-current/help.md`, which a capacity check must name;
-and `skills/PROVENANCE.md`, the provenance record of the pack's skills. Run
+providers' names; `src/capacity/`, whose readers read each provider's own
+files and whose table names each provider's models; a harness's own
+directory, by the pattern `\.(claude|codex|agents)\b` used as a directory
+name, which `src/litter.rs`, `commands/hand/help.md`,
+`commands/close/help.md` and `doctor/left-behind/help.md` name as the
+directories a session leaves; a harness's own setting, such as
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY` in `agents/liaison/agent.toml`, line by
+line with its reason; Gas City's `mayor-slash-note-claude` block in the
+Mayor's prompt; `doctor/models-current/help.md`, which a capacity check must
+name; `skills/README.md`'s table of how each harness reaches a skill; and
+`skills/PROVENANCE.md`, the provenance record of the pack's skills. Run
 it on the tree and fix each line it finds in the text's own voice; change no
 record under `docs/`.
 
@@ -2051,14 +2205,15 @@ Commit: subject `Test that the pack, its programs' strings, the template and the
 
 **Files:**
 - Create: three records in `docs/adr/`
-- Modify: `README.md`, `docs/delivery.md`, `docs/roadmap.md`, `AGENTS.md`, `docs/adr/0019-the-weforge-pack-is-the-method-in-the-city.md`, `docs/adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md`, `docs/adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md`, `docs/adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md`
+- Modify: `README.md`, `docs/delivery.md`, `docs/roadmap.md`, `AGENTS.md`, `tests/pack.rs` (its reading of the pin's record and the README's links), `docs/adr/0019-the-weforge-pack-is-the-method-in-the-city.md`, `docs/adr/0020-the-bridge-mirrors-a-scope-s-hub-to-its-forge.md`, `docs/adr/0021-the-mayor-s-interface-is-an-mcp-server-in-the-pack-and-healthchecks-is-its-first-carrier.md`, `docs/adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md`
 
 **Brief:**
 
 The documents say what the factory is and how an account installs and
 upgrades it (the spec's "Babbie's move", step 2, "The records" and "What is
-said as a released factory does it"; Decisions "The records"). The README
-says what the repository is now, the factory's one definition, and carries
+said as a released factory does it"; Decisions "The records"). The README says what the repository is now, the factory's one definition,
+links the skill `weforge-method.loop`'s file for a person who wants to read
+how the work runs, and carries
 the account's install steps by hand, which the light install automates later:
 the Dolt identity; `nix build` of `factory` from a revision of the repository
 (the address named as a placeholder, `<the factory's address>`, since the
@@ -2101,17 +2256,25 @@ Commit: subject `Describe the factory, its install, its autonomy and its upgrade
 - [ ] **Step 2: run the tests and `nix flake check`**; expected: pass.
 - [ ] **Step 3: commit.**
 
-### Part 7: Babbie, the install beside and the scratch cities
+### Part 7: Babbie, the install beside, the cutover's rehearsal and the scratch cities
 
 On Babbie, in the operator's account. The Mayor, with a hand it starts with
 `gc weforge-method hand weforge-method factory-definition-babbie`, once part
-6 has merged and part 5's account check has
-passed. Nothing of the running city changes. Done when the factory is
-installed beside the system's tools, a scratch city on each provider alone
-came up, its Mayor answered, and it was removed, and the account holds what
-the manifest lists.
+6 has merged. Nothing of the running city changes. Done when the account
+check passed on part 6's merge, the factory is installed beside the system's
+tools, the cutover's sequence was rehearsed in a scratch city, a scratch city
+on each provider alone came up, its Mayor answered, and it was removed, and
+the account holds what the manifest lists.
 
-#### Task 7.1: the install beside
+#### Task 7.1: the account check on part 6's merge
+
+Part 6 rewrites text the account check proves (the fragment, the prompts,
+the factory's files). Run `nix build .#account-check` at part 6's merged
+commit, detached, with its log under `/var/mnt/scratch/factory-definition/`,
+and record the log's end on the part. A failure stops the part and goes to
+the Mayor.
+
+#### Task 7.2: the install beside
 
 By the README's steps, without the unit's `enable` and `start` and without
 the `PATH` line: `nix build` of `factory` at part 6's merged commit from the
@@ -2130,35 +2293,60 @@ weforge-factory.service` names the starter; `nix-store --gc --print-roots |
 grep weforge-factory` names the generation. Record each on the part, as the
 steps the light install starts from.
 
-#### Task 7.2: a scratch city on each provider alone
+#### Task 7.3: the cutover's rehearsal
+
+Part 8's cutover rests on a soft reload that follows the new supervisor's
+start, and on pinning the named sessions first; rehearse it so that the
+cutover states a fact. Under a Gas City home of its own, as the spikes ran
+theirs (`/var/mnt/scratch/factory-definition/babbie/rehearsal/`, its own
+`HOME`, `GC_HOME`, `XDG_RUNTIME_DIR`, `TMUX_TMPDIR` and `TMPDIR`, a free
+port, the stand-in harness of the spikes as the provider's command), make a
+city in today's form: the Mayor a city agent of its own with the template
+`mayor`, the liaison's named session in `city.toml` with an `env` patch, the
+WeForge pack imported from a copy at weforge-method's commit before part 2,
+and one running hand. Start a supervisor of the system's Gas City in the
+foreground and let the Mayor, the liaison and the hand become active. Then,
+as Task 8.3 does: save the session list; pin the Mayor and the liaison;
+stop the supervisor; rewrite the city's files to the template's form plus
+the same choices, with a `factory` link to the installed profile; start
+`<profile>/bin/gc supervisor run` in the foreground; run `gc reload --soft`
+at once. Read: which sessions kept their processes; whether any was
+restarted before the reload could run, and which; what the pins held; and,
+after the unpins, whether a pinned session restarts. Record the reads on the
+part, and report to the Mayor any session that did not survive, with the
+step that lost it, before part 8 is started. Stop and remove the rehearsal's
+city, home and processes.
+
+#### Task 7.4: a scratch city on each provider alone
 
 For each of Claude and Codex: under a Gas City home of its own,
 `/var/mnt/scratch/factory-definition/babbie/<provider>/gchome` with
 `supervisor.toml` setting a free port, and its own `XDG_RUNTIME_DIR`,
 `TMUX_TMPDIR` and `TMPDIR` there, the real `HOME` so that the harness's
-login is the operator's: make the city by Decisions "Making a city" from
-that provider's copy, with `--no-start` and no settings file; write its entry
-into that home's `cities.toml` by hand, never with `gc register`; then start
-`<profile>/bin/gc supervisor run` in the foreground through the account's
-login shell, detached, with that home. The wrapped `gc` sets no delegation
-under that home, and `systemctl --user show -p MainPID gascity.service` is
-the same before and after. Read: the city starts with nothing configured;
-the Mayor's session starts, on that provider, in `.gc/agents/mayor`; it
-answers a mail sent to `mayor` (`gc mail send mayor -s 'factory-definition
-scratch' -m 'Reply with the city path.'`, then `gc session peek mayor`); its
-channel is projected for that harness; `gc doctor` passes; `gc
-weforge-method autonomy` prints the three settings off. On Codex, read
-whether Codex trusts the Mayor's directory, as the finding that the city's
-plain Codex pool never starts a turn in an untrusted directory records, and
-what the person's act is that trusts it; the README's sentence of Task 6.5
-is that act. Then stop the supervisor and the city's tmux server and store
-processes, and remove the city and its home. Record each read; the Mayor's
-answer quoted.
+login is the operator's: make the city `fd-scratch-<provider>` by Decisions
+"Making a city" from that provider's copy, with `--no-start` and no settings
+file; write its entry into that home's `cities.toml` by hand, never with `gc
+register`; then start `<profile>/bin/gc supervisor run` in the foreground
+through the account's login shell, detached, with that home. The wrapped `gc`
+sets no delegation under that home, and `systemctl --user show -p MainPID
+gascity.service` is the same before and after. Read: the city starts with
+nothing configured; the Mayor's session starts, on that provider, in
+`.gc/agents/mayor`; it answers a mail sent to `mayor` (`gc mail send mayor -s
+'factory-definition scratch' -m 'Reply with the city path.'`, then `gc
+session peek mayor`); its channel is projected for that harness; `gc doctor`
+passes; `gc weforge-method autonomy` prints the three settings off. On Codex,
+read whether Codex trusts the Mayor's directory, as the finding that the
+city's plain Codex pool never starts a turn in an untrusted directory
+records, and what the person's act is that trusts it; the README's sentence
+of Task 6.5 is that act. Then stop the supervisor and the city's tmux server
+and store processes, and remove the city, its home, its liaison's notebook
+under `~/.local/state/weforge-method/fd-scratch-<provider>/` and any hub its
+bridge made. Record each read; the Mayor's answer quoted.
 
-#### Task 7.3: the account as the manifest says
+#### Task 7.5: the account as the manifest says
 
 List the account's home again (`find ~ -maxdepth 3`) and compare it with
-Task 7.1's listing: record that what was added is the manifest's entries and
+Task 7.2's listing: record that what was added is the manifest's entries and
 nothing else, or name what else.
 
 ### Part 8: weforge, the city: its files and the cutover
@@ -2189,7 +2377,9 @@ git repository as a `file://` source with a pin); the roles on Codex at
 their efforts as rows of `capacity.toml` and the `routes.toml` that `gc
 weforge-method route` renders from them, never in `overrides.toml`;
 `overrides.toml` holding the choices that are not routes (the Mayor's `args`
-for Remote Control on `mayor`, the dog's model, and every other patch of
+for Remote Control on `weforge-method.mayor` and the liaison's on
+`weforge-method.liaison`, each patch naming its agent with its binding as
+Decisions "WeForge's defaults" says, the dog's model, and every other patch of
 today's `city.toml` that is neither the defaults' nor a route); no
 `[orders]`; `weforge.toml` with part 1's `[autonomy]` lines kept and the
 integrations from today's `[orders]` overrides and `.mcp.json` added
@@ -2251,8 +2441,11 @@ path, never the session's own, whose environment still names the old unit.
 The way back is written out and read once before the first step.
 
 1. `gc session list` saved; `tmux -L weforge show-environment -g` saved.
-2. `gc session pin mayor`, so that the new supervisor does not restart the
-   Mayor, who runs these steps, for its changed configuration.
+2. `gc session pin mayor` and `gc session pin liaison`, and each other
+   configured named session Task 8.2 lists, so that the new supervisor does
+   not restart them for their changed configuration; the Mayor runs these
+   steps, and the liaison is the operator's conversation. Task 7.3's
+   rehearsal says what the pins hold.
 3. `ln -s ~/.local/state/nix/profiles/weforge-factory
    ~/cities/weforge/factory`, which the new files' `.gitignore` names.
 4. `systemctl --user stop gascity.service`, so that the old supervisor
@@ -2274,7 +2467,9 @@ The way back is written out and read once before the first step.
 The way back: `systemctl --user disable --now weforge-factory.service`;
 restore the tmux server's saved environment; revert the merge and bring the
 checkout level with the revert; `systemctl --user unmask gascity.service`
-and `systemctl --user start gascity.service`; `gc session unpin mayor`.
+and `systemctl --user start gascity.service`; unpin what step 2 pinned. A
+session the cutover restarted loses its conversation; the liaison's notebook
+and the Mayor's memory are outside the city and stay.
 
 #### Task 8.4: the cutover read, and its route audit
 
@@ -2287,9 +2482,13 @@ on; the Mayor's channel answers on its escalation path; `command -v gc claude
 codex bd` in a new session and in the operator's own shell, and which still
 finds the system's until part 9's delivery, since NixOS's `gc` and its
 system-wide `GC_SUPERVISOR_SYSTEMD_UNIT=gascity.service` stay until then.
-Then the Mayor hands off (`gc handoff`), so that its next incarnation starts
-fresh in `.gc/agents/mayor`; `gc session unpin mayor`; the new incarnation's
-working directory and channel read, and its prompt opening with the charter.
+Then, since Claude keys a session's memory by its working directory, copy
+the Mayor's memory, `~/.claude/projects/<the key of the city's root>/memory/`,
+to the key of `.gc/agents/mayor`, leaving the old in place. Then the Mayor
+hands off (`gc handoff`), so that its next incarnation starts fresh in
+`.gc/agents/mayor`, its memory with it; unpin what Task 8.3 pinned; the new incarnation's working directory, channel and memory read, its
+briefing given with its standing rules, and its prompt opening with the
+charter.
 Then open the cutover's route audit: one `route-audit` task in the city's
 scope naming the city's old pin of weforge-method and the installed
 revision, since the cutover moved the city's pack across parts 2 to 6, whose
@@ -2333,9 +2532,11 @@ the factory's `bin` on the `PATH`
 (`~/.local/state/nix/profiles/weforge-factory/bin`), the manifest's shell
 entry, and the timer of Decisions "The timer" (`systemd.user.timers` and
 `systemd.user.services` through the repository's home configuration, every
-ten minutes, the service with `rad`, `git` and `nix` on its `PATH` by store
-path). The repository's VM check gains: the timer is active and its service
-runs the upgrade program with a `git+file://` reference to the storage. The
+ten minutes, the service's `PATH` by store path: Radicle's tools, git, Nix,
+systemd and coreutils). The repository's VM check gains: the timer is active,
+and its service, with only that `PATH` and a stand-in profile whose
+`weforge-upgrade` records its arguments and environment, runs it with a
+`git+file://` reference to the storage and the revision. The
 README and `AGENTS.md` say what the repository now is, the operator's
 machines with no part of the factory, and how Babbie follows the factory's
 `main`; "feature" for the unit of work in its instructions. Run the
@@ -2567,7 +2768,7 @@ is the only one `derive` finds by its number.
 | A merge to the factory's `main` that changes a program reached Babbie by the operator's timer alone | Task 17.1's first upgrade |
 | A dispatched part then merged through the loop, with the autonomy lines set, with no hand | Task 17.1's proving run |
 | The checks show that with no settings file the merge is refused, no proposal passes and no store is published | Tasks 3.1 to 3.4's tests in the preflight; Task 5.2's account check |
-| A scratch city came up on Claude alone and on Codex alone, its Mayor answered, and each was removed leaving the account as the manifest says | Tasks 7.2 and 7.3 |
+| A scratch city came up on Claude alone and on Codex alone, its Mayor answered, and each was removed leaving the account as the manifest says | Tasks 7.4 and 7.5 |
 | pentaxis93-nix-config holds no factory module, and weforge-infra pins the factory through nothing else | Parts 9 and 10 merged; the deploy's reads |
 | The checks pass, the test of what the product is free of among them | The preflights of parts 2 to 6 and the account check |
 | The five records are on weforge-commons' `main` | Task 11.1 merged |
@@ -2614,6 +2815,18 @@ is the only one `derive` finds by its number.
   person's or the Mayor's charge; whether a released factory's hand may
   deliver without its owner's act is the capability `factory-policy`'s, or a
   later autonomy setting's.
+- **What the spec leaves to the Mayor beside this plan's parts:** the
+  feature `owner-merge`, a gate of the factory release, filed under this
+  slug; the release's signature check, filed with the release's feature, by
+  which a release's tag is resolved to a revision; the amendment of the open
+  briefs and plans of the features in flight, which write "feature" and give
+  the work three phases; the delivery of a feature on Codex alone, named as a
+  gate of the release; and the structure's other moves.
+- **The checks' toolset in `bin/`.** The spec lists what `gc` and the checks
+  call as tmux, jq, git, `flock`, `pgrep`, `lsof` and Python; Gas City gives
+  a step's check no `PATH` but the directories of four tools and the
+  system's `/bin`, so the plan adds `bash` and the shell's tools (Decisions
+  "The installed factory"). The spec may say so in one statement.
 - **For the light install's and the release's brainstorms:** what the spec's
   Left to the Mayor names, with what the spikes found: the Dolt identity an
   account needs before its first city; that order runs write into `$TMPDIR`;
@@ -2623,4 +2836,67 @@ is the only one `derive` finds by its number.
 
 ## The review's round
 
-(Filled in when the review is taken in.)
+One outside review, by a fresh reader given the spec, this plan, its build
+inputs, both spikes' logs and the code, read only
+(`/var/mnt/scratch/factory-definition/plan2/review.md`). It ran the upstream
+validator on the inputs, which passed, and checked the plan's test names
+against the crate's. Twenty-six findings, two blocking; both were checked
+against Gas City's source and the machine before they were taken
+(`internal/convergence/condition.go`'s `SafePATH` and `conditionPATH`;
+Babbie's `/bin` and `/usr/bin`; the gascity pack's gates' first lines; the
+chain of part 5 and the upgrade's interface).
+
+Taken:
+
+1. A step's check gets only the directories of four tools and the system's
+   `/bin`, and the upstream gates are `bash`: `bin/` holds the checks'
+   toolset, Task 2.4's check runs with that `PATH`, and Task 5.1's check
+   starts every shipped gate under it (Decisions "The installed factory";
+   Review Focus 10; Left to the Mayor, for the spec's list).
+2. The account check used an upgrade not yet built and a target the
+   interface refused: its upgrade and rollback move to Task 5.5, and the
+   upgrade takes the store path of a built factory as a target.
+3. The cutover pinned the Mayor alone: every configured named session Task
+   8.2 lists is pinned, and Task 7.3 rehearses the sequence first.
+4. The Mayor's and the liaison's patches name their agents with their
+   binding, and Task 4.2's check reads what they resolve to.
+5. The Mayor's memory is keyed by its working directory: Task 8.4 copies it
+   to the new key before the handoff.
+6. The routes fragment and the capacity table's `dir`: the fragment at the
+   city's root, the state in a relative `dir`, and a test that the route tool
+   rewrites the file the city includes.
+7. Task 4.1's new fragment and `tests/superpowers_pack.rs`.
+8. Task 6.3's rename and the digest-pinned copies of `upstream.toml`.
+9. Task 6.4's allow list: `src/capacity/`, the harness directories by
+   pattern, a harness's own setting, `skills/README.md`.
+10. `weforge-derive` and Python: `WEFORGE_PYTHON`, set by the wrapper and the
+    unit.
+11. The timer's `PATH`, and the upgrade's own children with the profile's
+    `bin` first.
+12. The Mayor's prompt recorded as a copy of Gas City's, and checked.
+13. `tests/version.rs` in Tasks 3.1 and 5.3, and `tests/pack.rs` in Task 6.5.
+14. Task 2.4's test of the recorded digests against the input, as a new test.
+15. The README's link to the skill; the spec's filings under Left to the
+    Mayor; a release's tag resolved by the release's feature.
+16. The account check again on part 6's merge (Task 7.1).
+17. The settings program's three doctor verbs, with their output.
+18. The seam excepts both the helper root and the build root.
+19. The waiting task keeps the whole reference.
+20. A waiting target whose check passed goes straight to the seam.
+21. The upgrade's state directory, `.upgrade`, can be no city's name.
+22. The scratch cities are named, and their notebooks and hubs removed.
+23. `rad --version` in the pins check; each part's own user stories in its
+    requirements.
+24. The header says where a brief's references to the Review Focus and the
+    spikes are read.
+25. Both of the fragment's pin passages, and who opens an audit now.
+26. The upgrade's task split in two; one statement of part 1's order.
+
+Declined: none. Two were taken in another form than the review proposed: 6,
+where the review left the choice open and the route tool's write is split
+between the root and `dir`; and 2, where the target's second form is a store
+path rather than a test-only flag.
+
+Beside the review, the planning session added `[channel] escalation_ping` to
+part 1's file, since today's city gives the liaison's channel its ping file
+through a variable that part 3's declaration no longer expands.

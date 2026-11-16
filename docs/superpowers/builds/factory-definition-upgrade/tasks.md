@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:7cd894804834aa2cab5a11971b47c458b9f3848ff0e7c217b60c7925f51b0992
+      hash: sha256:b7930654380811f3d0afd42c7461cc11b7a879d98b071bd7cb230ae307919100
       ids: [R1, R2, R3, R4, R5]
   coverage:
     - id: R1
@@ -33,7 +33,7 @@ trace:
 
 ## Summary
 
-One part, `weforge-method: the factory and its upgrade (factory-definition)`, of 5 tasks in one chain.
+One part, `weforge-method: the factory and its upgrade (factory-definition)`, of 6 tasks in one chain.
 
 ## Selected Downstream Formulas
 
@@ -41,7 +41,7 @@ One part, `weforge-method: the factory and its upgrade (factory-definition)`, of
 
 ## Implementation Convoy
 
-The part's convoy holds its 5 tasks in plan order, made by the Mayor at the sling over the tasks made beneath the part.
+The part's convoy holds its 6 tasks in plan order, made by the Mayor at the sling over the tasks made beneath the part.
 
 ## Work Items
 
@@ -49,6 +49,7 @@ The part's convoy holds its 5 tasks in plan order, made by the Mayor at the slin
 | --- | --- | --- | --- |
 | R1 | covered | 5.1 | The supervisor's unit, the account contract and the factory. |
 | R2 | covered | 5.2 | The machine module and the account check. |
-| R3 | covered | 5.3 | `weforge-upgrade` in place of `weforge-pin`. |
-| R4 | covered | 5.4 | The rollback, the route audit, `upgrade-waits`, and capacity's pins. |
-| R5 | covered | 5.5 | Three phases, no deploy, and the seam for an upgrade. |
+| R3 | covered | 5.3 | `weforge-upgrade` in place of `weforge-pin`: the target, the build, the check and the wait. |
+| R3 | covered | 5.4 | The upgrade's seam, its switch and its restart. |
+| R4 | covered | 5.5 | The rollback, the route audit, `upgrade-waits`, capacity's pins, and the account check's upgrade. |
+| R5 | covered | 5.6 | Three phases, no deploy, and the seam for an upgrade. |

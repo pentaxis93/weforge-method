@@ -77,6 +77,10 @@ struct State {
     /// The mail of `last_mail` a nudge followed; one missing folds no failure.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     nudged_mail: HashMap<String, String>,
+    /// The failure each build's last mail reported, by root: the root's
+    /// `closed_at`, or `open` for a failure beneath a root still open.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    failed: HashMap<String, String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     hands: HashMap<String, Hand>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
@@ -779,18 +783,37 @@ impl Wake<'_> {
         let (store_rig, rig) = rig_of(id, rigs)?;
         let case = if merged { "merged" } else { "failed" };
         let label = format!("build-{case} {rig}");
-        if !merged
-            && let Some(last) = state.last_mail.get(id).cloned()
-            && self.unread(&last)?
-        {
-            // A failure folds into an unread mail once a nudge has followed it.
-            if state.nudged_mail.get(id) == Some(&last) {
-                println!("folded: {label}");
-            } else {
-                self.nudge(&label)?;
-                state.nudged_mail.insert(id.to_owned(), last);
+        let failure = (!merged).then(|| failure_of(&root));
+        if let Some(failure) = &failure {
+            // One failure of a build is one incident, whatever closes beneath
+            // its root and whenever the Mayor reads its mail: a failure under
+            // a root already mailed for that close folds into that mail. A
+            // root closed again is a new failure. Beneath a root still open,
+            // and at the close that follows, a failure folds only while the
+            // mail is unread, for the build may have gone on since.
+            let reported = failure.as_str() != OPEN && state.failed.get(id) == Some(failure);
+            let last = state.last_mail.get(id).cloned();
+            let nudged = last.is_some() && state.nudged_mail.get(id) == last.as_ref();
+            // A failure folds into its mail, and the mail is nudged where no
+            // nudge followed it and it is unread. An unread mail of an earlier
+            // failure of the build takes a later one too.
+            let fold = match &last {
+                Some(_) if nudged && reported => Some(false),
+                Some(last) if reported => Some(self.unread(last)?),
+                Some(last) => self.unread(last)?.then_some(!nudged),
+                None => reported.then_some(false),
+            };
+            if let Some(nudge) = fold {
+                if nudge {
+                    self.nudge(&label)?;
+                    let last = last.unwrap();
+                    state.nudged_mail.insert(id.to_owned(), last);
+                } else {
+                    println!("folded: {label}");
+                }
+                state.failed.insert(id.to_owned(), failure.clone());
+                return Ok(());
             }
-            return Ok(());
         }
         let slug = workflow::slug(self, &root, rigs)?;
         let subject = format!(
@@ -815,6 +838,9 @@ impl Wake<'_> {
         let sent = self.send(&dedup, &subject, &body)?;
         let message = text(&sent, "id").unwrap().to_owned();
         state.last_mail.insert(id.to_owned(), message.clone());
+        if let Some(failure) = failure {
+            state.failed.insert(id.to_owned(), failure);
+        }
         println!("mailed: {label}");
         self.follow(&sent, &label)?;
         state.nudged_mail.insert(id.to_owned(), message);
@@ -948,6 +974,18 @@ impl StoreRead for Wake<'_> {
         }
         Ok(value)
     }
+}
+
+/// A failure beneath a root that is still open.
+const OPEN: &str = "open";
+
+/// Which failure of a build a failed close belongs to: its root's close, named
+/// by the root's `closed_at`, or `open` while the root has not closed.
+fn failure_of(root: &Value) -> String {
+    if root["status"] != "closed" {
+        return OPEN.into();
+    }
+    text(root, "closed_at").unwrap_or("closed").to_owned()
 }
 
 fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {

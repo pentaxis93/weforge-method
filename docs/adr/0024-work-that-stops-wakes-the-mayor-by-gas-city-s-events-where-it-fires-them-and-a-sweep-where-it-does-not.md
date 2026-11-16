@@ -65,9 +65,15 @@ leaves a mail its retry cannot nudge. The wake gives a send and a nudge a
 bound of their own, longer than Babbie's store takes (a send with its nudge
 took 27.8 s on 2026-11-12), reads from `--json` whether Gas City nudged, and
 where it did not sends `gc session nudge` itself, unless the Mayor has read
-the mail. Failures under one build fold into its first mail while that mail is
-unread and once a nudge has followed it. Once read, a later failure under that
-build is a new incident. The mail names the change's slug
+the mail. One failure of a build is one incident: the failed closes beneath a
+root fold into the mail of that root's close, named by the root's
+`closed_at`, whether or not the Mayor has read it. Beneath a root still
+open, and at the close that follows, a failure folds only while its mail is
+unread, since the build may have gone on after the Mayor read it. A failed step and its root
+close moments apart, and a stopped root's cleanup closes more beneath it;
+folding only while the first mail was unread mailed the same failure again
+each time the Mayor read it. A root closed again, after a resume, is a new
+failure. A mail no nudge has followed is nudged while it is unread. The mail names the change's slug
 where known, the rig and the case, with a session or check name where needed,
 and says where to look. It carries no store ID, pane text, task title or
 failure reason: the mail is public and a rig may be private. The Mayor reads

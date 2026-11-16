@@ -86,7 +86,8 @@ through merge and delivery.
   mails for a crashed session. The five-minute `wake-sweep` covers a charged
   hand that has not started, is quiet or is gone, a charge whose time it
   cannot read, a blocked step no lane mailed, and a down health check. One
-  incident sends one mail; failures fold under their build until read. The
+  incident sends one mail; a build's failed closes fold into the mail of its
+  root's close. The
   sweep also nudges an idle Mayor or liaison, once, for mail from others it has
   left unread for two minutes, so that a mail that arrived during a turn opens
   a turn once the session is idle. The Mayor's fragment describes the response

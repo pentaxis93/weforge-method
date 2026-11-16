@@ -306,8 +306,9 @@ claim; gc's orphan sweep and lease recovery release claims.
 
 Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
 orders. `wake-closed` reads `bead.closed` and mails when a build merges or a
-workflow fails outside a retry attempt; failures under the same build fold
-into one mail until the Mayor reads it. `wake-crashed` reads `session.crashed`
+workflow fails outside a retry attempt; the failed closes of one close of a
+build's root fold into one mail, read or not, and only a root closed again is
+a new failure. `wake-crashed` reads `session.crashed`
 and mails when a session crashes. Every five minutes, `wake-sweep` mails for a
 charged hand that has not started, is quiet or is gone, a charge whose time it
 cannot read, a blocked step no lane mailed, or a health check that is down. One

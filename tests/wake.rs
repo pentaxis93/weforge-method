@@ -1127,8 +1127,129 @@ fn failed_build() -> WakeTest {
 }
 
 #[test]
-fn a_failure_after_the_first_was_read_mails_again() {
+fn a_second_close_under_a_failed_root_mails_nothing_once_the_first_is_read() {
+    // A failed step and its root close a moment apart: one failure, one mail,
+    // read or not.
     let mut t = failed_build();
+    inbox(&mut t, false);
+    let output = t.command().arg("closed").output().unwrap();
+    success(&output);
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("folded: build-failed weforge-method")
+    );
+    assert_eq!(sent(&t).len(), 1);
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
+}
+
+fn failure_under(t: &mut WakeTest, after: u64, seq: u64, root: Value) {
+    closed_watch(
+        t,
+        after,
+        &[closed_event(
+            seq,
+            bead(
+                "wm-t2",
+                json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+            ),
+            true,
+        )],
+    );
+    rigs(t);
+    show(t, "wm-t1", root);
+}
+
+fn root_at(status: &str, closed_at: Option<&str>) -> Value {
+    let mut root = json!({"id":"wm-t1", "status":status,
+        "metadata":{"gc.kind":"workflow","weforge.publish.slug":"loop-in-city"}});
+    if let Some(at) = closed_at {
+        root["closed_at"] = json!(at);
+    }
+    root
+}
+
+#[test]
+fn a_build_mails_once_per_close_of_its_root() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    // A step fails while its root is still open: the build's failure is mailed.
+    failure_under(&mut t, 10, 11, root_at("open", None));
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    success(&t.command().arg("closed").output().unwrap());
+    // The root's own failed close follows while that mail is unread: it folds.
+    t.answers.clear();
+    failure_under(
+        &mut t,
+        11,
+        12,
+        root_at("closed", Some("2026-11-12T19:42:43Z")),
+    );
+    inbox(&mut t, true);
+    success(&t.command().arg("closed").output().unwrap());
+    // The Mayor reads it; every later close beneath that closed root is the
+    // same failure.
+    t.answers.clear();
+    failure_under(
+        &mut t,
+        12,
+        13,
+        root_at("closed", Some("2026-11-12T19:42:43Z")),
+    );
+    inbox(&mut t, false);
+    success(&t.command().arg("closed").output().unwrap());
+    assert_eq!(sent(&t).len(), 1);
+    // A root closed again, after a resume, is a new failure.
+    t.answers.clear();
+    failure_under(
+        &mut t,
+        13,
+        14,
+        root_at("closed", Some("2026-11-12T20:30:00Z")),
+    );
+    inbox(&mut t, false);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        14,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    success(&t.command().arg("closed").output().unwrap());
+    assert_eq!(sent(&t).len(), 2);
+    assert_eq!(closed_state(&t)["failed"]["wm-t1"], "2026-11-12T20:30:00Z");
+}
+
+#[test]
+fn a_failure_mailed_while_its_root_was_open_and_read_does_not_hide_the_root_s_close() {
+    // The Mayor read the mail and resumed the build; when the root later
+    // closes failed, the build has ended, and that is mailed.
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    failure_under(&mut t, 10, 11, root_at("open", None));
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    success(&t.command().arg("closed").output().unwrap());
+    t.answers.clear();
+    failure_under(
+        &mut t,
+        11,
+        12,
+        root_at("closed", Some("2026-11-12T21:00:00Z")),
+    );
     inbox(&mut t, false);
     closed_mail(
         &mut t,
@@ -1140,8 +1261,6 @@ fn a_failure_after_the_first_was_read_mails_again() {
     );
     success(&t.command().arg("closed").output().unwrap());
     assert_eq!(sent(&t).len(), 2);
-    assert_eq!(closed_state(&t)["last_seq"], 12);
-    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
 }
 
 #[test]
@@ -1567,60 +1686,36 @@ fn the_closed_mail_carries_no_id() {
 
 #[test]
 fn a_failed_closed_send_keeps_progress_and_retries_the_same_incident() {
-    let mut t = failed_build();
-    inbox(&mut t, false);
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    one_failure(&mut t, 10, 11);
     closed_mail(
         &mut t,
         "wm-t1",
         "failed",
-        12,
+        11,
         Some("loop-in-city"),
         json!({"code":1,"stderr":"mail service unavailable"}),
     );
     let output = t.command().arg("closed").output().unwrap();
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(closed_state(&t)["last_seq"], 11);
-    assert_eq!(closed_state(&t)["last_mail"]["wm-t1"], "notice-one");
+    assert_eq!(closed_state(&t)["last_seq"], 10);
+    assert!(closed_state(&t).get("failed").is_none());
     t.answers.clear();
-    closed_watch(
-        &mut t,
-        11,
-        &[closed_event(
-            12,
-            bead(
-                "wm-t2",
-                json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
-            ),
-            true,
-        )],
-    );
-    rigs(&mut t);
-    show(
-        &mut t,
-        "wm-t1",
-        bead(
-            "wm-t1",
-            json!({"gc.kind":"workflow","weforge.publish.slug":"loop-in-city"}),
-        ),
-    );
-    inbox(&mut t, false);
+    one_failure(&mut t, 10, 11);
     closed_mail(
         &mut t,
         "wm-t1",
         "failed",
-        12,
+        11,
         Some("loop-in-city"),
         mail_ok(),
     );
     success(&t.command().arg("closed").output().unwrap());
-    assert_eq!(closed_state(&t)["last_seq"], 12);
+    assert_eq!(closed_state(&t)["last_seq"], 11);
     let mails = sent(&t);
-    assert_eq!(mails.len(), 3);
-    assert_eq!(mails[1], mails[2], "retry uses the same dedup key");
-    assert_ne!(
-        mails[0], mails[1],
-        "different event has a different dedup key"
-    );
+    assert_eq!(mails.len(), 2);
+    assert_eq!(mails[0], mails[1], "retry uses the same dedup key");
 }
 
 #[test]

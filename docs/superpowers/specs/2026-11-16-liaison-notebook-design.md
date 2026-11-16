@@ -1,15 +1,16 @@
 # The liaison's notebook: a private record of its own, a skill for reading and writing it, and a ladder by which it learns
 
 Date: 2026-11-16. Status: written from the brainstorm of 2026-11-16, each
-section approved by the operator as it was put.
+section approved by the operator as it was put, and revised in one round
+after its outside review.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `liaison-notebook`. Work on the route.
 
 ## Intent
 
 The liaison is the session the operator talks with, over hours and days. A
-liaison that starts afresh knows the city from the stores and what was in
-motion from the note it left itself. It knows nothing of the person it
+liaison that starts afresh knows the city from the stores, and what was in
+motion from the mail it left itself. It knows nothing of the person it
 works with: how they like a choice put to them, what they have asked it to
 stop doing, where they want to be contradicted. It also knows nothing of
 what earlier liaisons learned about doing the job. Each start, the operator
@@ -39,7 +40,11 @@ markdown notes on the city's host.
 **The index** is the notebook's one file that the liaison reads whole at
 every start.
 
-**A note** is one file on one subject.
+**A note** is one file of the notebook, on one subject.
+
+**The leave-note** is the mail the liaison leaves itself at the operator's
+command `/weforge-method.leave-note`. It says what is in motion, and it is
+no part of the notebook.
 
 **A principle** is a call the operator and the liaison make together about
 how they work.
@@ -53,6 +58,9 @@ observation, a lesson, a practice and an instruction.
 **A trigger** is an event in the conversation at which the skill has the
 liaison read or write.
 
+**The pass** is the step of `leave-note` in which the liaison looks over
+the conversation for what belongs in the notebook and is not yet in it.
+
 **Forgetting** is removing a matter from the notebook and from its history,
 at the operator's request.
 
@@ -62,7 +70,7 @@ it, apart from anything this pack provides.
 The operator's intent, a decision, a standing decision and the operator's
 own record are used as the change `operator-intent` defines them.
 
-## Principles this change applies
+## What this change rests on
 
 **Everything about WeForge is where every session can use it.** The
 operator holds that the city's knowledge is accessible, visible and usable
@@ -96,8 +104,8 @@ session about one person, plain files recall as well as a retrieval system.
 What decides whether the notebook works is that the liaison knows when to
 read and when to write.
 
-These rest on published work on agent memory and on design reasoning from
-it. The evidence is thin on two points, which the follow-up tests: which
+These follow from published work on agent memory and from design reasoning
+about it. The evidence is thin on two points, which the follow-up tests: which
 triggers make a session write what it should, and whether marks change how
 it acts.
 
@@ -113,8 +121,8 @@ it acts.
   through a change.
 - The liaison has one place to write what it learns, and knows at each
   moment whether to write and where.
-- The notebook says for each thing it holds how the liaison knows it and
-  when that was last confirmed.
+- The notebook says of each thing it holds about the operator how the
+  liaison knows it and when that was last confirmed.
 - The liaison keeps contradicting the operator where they are wrong, with a
   memory of them as without one.
 - The operator can have anything in the notebook corrected or forgotten.
@@ -170,20 +178,28 @@ it acts.
 - **The city's scope is public,** mail included.
 - **The liaison's working directory is inside the city's checkout,** in a
   directory Gas City manages.
-- **Babbie's home is backed up off the machine each night,** with some
-  directories left out.
+- **Babbie's home is backed up off the machine each night.** Which
+  directories that covers is read in the city's part.
+- **A city declares one session named `liaison`,** and a restart replaces
+  it.
+- **The session's environment gives the city's path.**
 - **An end nobody called gives no warning:** a restart of the host, a
   crash, a cleared conversation.
 - **The harness compacts a full context.** The liaison's prompt survives a
   compaction, and what the liaison read during the conversation may not.
+  Gas City's hook sends the session a note of the context cycle before a
+  compaction, which arrives in the session's next turn.
 - **The harness keeps a transcript of each conversation** on the host,
   outside the notebook.
 - **`operator-intent` is approved and not yet built.** It re-pours the
   liaison's prompt, the skills `leave-note` and `fresh-start`, the Mayor's
-  fragment's section on the liaison and ADR 0029. This change edits the
-  first four.
-- **The fragment's tests** require its section on the liaison to be its
-  last, and a change to the fragment opens a route audit at the pin's move.
+  fragment's section on the liaison and ADR 0029, and it changes the
+  description in the liaison's agent declaration. This change edits the
+  prompt and the two skills, and may add to the declaration. The Mayor
+  has ordered `operator-intent`'s build first, in a comment on this
+  change's epic.
+- **The Mayor acts on the liaison's mail as on the operator's intent,** as
+  `operator-intent` has the fragment say.
 - **liaison-agent's design declined a knowledge base of the liaison's own,
   beside the stores and the operator's own record.** What it declined was a
   chain of notes that would become a second record of the city's work.
@@ -252,8 +268,24 @@ repository, so that no push, patch or publication can carry it.
 One setting of the city names its place, `WEFORGE_LIAISON_NOTEBOOK`, set
 in the liaison's environment. Where the setting is absent, the place is
 the directory `weforge-method/<the city's name>/liaison-notebook` in the
-user's state directory. On a start that finds no repository there, the
-liaison makes one.
+user's state directory. The city's name is the last part of the city's
+path.
+
+At a start the liaison finds one of three things at that place:
+
+- **A notebook it can read.** It reads the index.
+- **Nothing.** It makes the repository, and tells the operator when the
+  conversation begins that it has begun an empty notebook. On a first
+  start that is expected. On any later one it means that the setting is
+  wrong or the notebook is lost, and the operator hears of it at once.
+- **Anything else:** a directory that is no repository, or one git cannot
+  read. The liaison changes nothing there, tells the operator when the
+  conversation begins, and works without the notebook until the operator
+  says what to do.
+
+The notebook has one writer, since a city has one liaison. A commit that
+fails, for a lock or any other reason, is told to the operator and tried
+again at the next write.
 
 The liaison commits each time it writes. The notebook survives the
 liaison's restarts because it is on disk, and the loss of the host because
@@ -272,12 +304,14 @@ The liaison decides by the subject of what it has learned.
 | What the liaison knows of the operator that bears on the work | The notebook |
 | What the liaison has learned about doing its own job | The notebook |
 | A fact about the city's machinery | The Mayor, by mail |
-| What is in motion in the conversation | The liaison's note to itself, as now |
+| What is in motion in the conversation | The leave-note, as now |
 
 A fact about the city's machinery goes to the Mayor so that it lands where
-every session can use it. The liaison's mail names it as the liaison's own
-observation, which asks nothing of the Mayor, and where it goes from there
-is the Mayor's.
+every session can use it. The Mayor acts on the liaison's mail as on the
+operator's intent, so this mail says in its first line what it is: the
+liaison's own observation, which carries no intent of the operator's and
+asks nothing. Where the fact goes from there is the Mayor's. The Mayor's
+fragment is not changed.
 
 ### What the notebook is not
 
@@ -285,7 +319,8 @@ is the Mayor's.
 decision, never answers a proposal, and is no precedent for routine policy,
 which reads its precedent from the stores. The liaison acts for the city
 only on what the stores hold. A principle governs how the liaison works
-with the operator and never what the city does.
+with the operator and never what the city does: it may say how a proposal
+or a choice is put to the operator, and never how one is answered.
 
 **It overrides no instruction.** Where the liaison comes to think its
 prompt or a skill is wrong, it follows the instruction, tells the operator,
@@ -293,7 +328,10 @@ and proposes the change.
 
 **Nothing of it goes public.** No text of the notebook goes into a mail, a
 bead or a patch. A proposal that a practice become an instruction states
-the practice anew, in public terms.
+the practice anew, with its reason, in public terms. Where the reason is
+something the liaison knows of the operator, the proposal says that the
+practice has served in the liaison's work with the operator, and nothing
+of what the notebook holds.
 
 **It copies nothing.** Where a bead or the operator's own record holds
 something, a note points at it.
@@ -306,14 +344,19 @@ No subject is off limits. Two rules bind what is written:
 - The liaison writes about the operator only what it would say to them
   directly.
 
-Every note about the operator carries a mark and the date it was last
-confirmed.
+Each thing a note states about the operator carries a mark and the date it
+was last confirmed. A note on one subject may hold things of different
+marks.
 
 | Mark | It means | It holds |
 | --- | --- | --- |
 | Told | The operator said it | What they said, in the liaison's words, and when |
 | Observed | The liaison has seen it | What it saw, and on which occasions |
 | Inferred | The liaison concludes it | The conclusion, written as a conclusion, and what it rests on |
+
+Something told is confirmed when the operator says it again, or affirms
+it when asked. Something observed is confirmed when the liaison sees it
+again.
 
 A guess at why the operator did something is an inference and is written
 as one. Before the liaison acts on an inference in a way the operator
@@ -385,13 +428,17 @@ the skill is the liaison's and does nothing.
 
 **When the liaison reads.**
 
-- At every start: the index, whole, before the note it left itself. The
-  index tells it whom it works with and how, and the note tells it what is
-  in motion.
-- After the harness has compacted its context: the index again.
-- A topic note, when the conversation reaches its subject, and before
-  three acts: writing a handover, putting a proposal or a choice to the
-  operator, and answering the Mayor by its own judgment.
+- At every start: the index, whole, before its leave-note. The index
+  tells it whom it works with and how, and the leave-note tells it what
+  is in motion.
+- After the harness has compacted its context: the index again. The
+  liaison knows a compaction by Gas City's note of the context cycle
+  arriving in its turn.
+- A note, when the conversation reaches its subject, and before three
+  acts: writing a handover, putting a proposal or a choice to the
+  operator, and answering the Mayor by its own judgment. Before an answer
+  to the Mayor, what it reads is its own craft. The substance of the
+  answer rests on the stores.
 
 **When the liaison writes.** It writes in the turn a trigger happens,
 since a conversation can end without warning.
@@ -401,7 +448,7 @@ since a conversation can end without warning.
 | A call | The operator and the liaison settle how they work | A principle; the operator is told in one line |
 | A correction | The operator corrects the liaison | An observation |
 | An acceptance | The operator accepts or praises something out of the ordinary | An observation |
-| Told | The operator says something about themselves that bears on the work | A note about the operator, marked told |
+| A disclosure | The operator says something about themselves that bears on the work | A note about the operator, marked told |
 | A pattern | The liaison sees how the operator works, more than once | A note about the operator, marked observed |
 | Craft | Something in the liaison's own job goes badly or well | An observation |
 | A repair | The liaison uses a note and finds it wrong or stale | The note, rewritten |
@@ -420,20 +467,23 @@ says, what is only in motion, or anything about the city's machinery.
   notes.
 - **One note per subject,** in one file. It opens with what kind of note
   it is, the date it was written and the date it was last confirmed; its
-  rung, for a note of the liaison's craft; its mark, for a note about the
-  operator; and the observations it rests on, for a lesson. Notes link to
-  the notes they relate to.
+  rung, for a note of the liaison's craft; the mark and date of each
+  thing it states, for a note about the operator; and the observations it
+  rests on, for a lesson. Notes link to the notes they relate to.
 - **A note says what holds now.** It is rewritten and never appended to.
   Its history is in git.
 - **Dates are absolute, in UTC.**
-- **One commit per write,** whose message begins with the trigger's name,
-  or with the act's for a pass or a consolidation. The log then shows
-  which triggers fire and which never do.
+- **One commit per write,** whose message begins with the trigger's name.
+  What `leave-note`'s pass writes is named `pass`, and a consolidation
+  `consolidation`. The log then shows which triggers fire and which never
+  do.
 - **Consolidation** when the index passes its size or the notebook passes
   fifty notes, and at the pass of `leave-note`. Duplicates are merged,
   observations are folded into the lessons they support, lessons that have
   not recurred are dropped, and an inference long unconfirmed is checked
-  with the operator or dropped.
+  with the operator or dropped. Where consolidation cannot bring the
+  index under its size, the liaison says so to the operator: either
+  practices are due to become instructions, or the size is wrong.
 
 **The layout is the liaison's.** The skill offers a starting layout: the
 index, and three directories for the operator, for working together and
@@ -448,17 +498,31 @@ them.
 stays in the history.
 
 **Forgetting.** When the operator asks the liaison to forget something,
-the liaison removes the matter from every note and from the index, and
-collapses the repository's history into one commit, whose message does not
-name the matter. It then confirms that the repository holds one commit and
-no object unreachable from it, and that the matter is in no file. It tells
-the operator that this is done and what it does not reach: the host's
-backups, which hold the earlier state until they are pruned, and the
-harness's transcript of the conversation in which the matter was said.
+the liaison does four things, in this order.
+
+1. It removes the matter from every note and from the index.
+2. It writes the date and the trigger's name of every commit, and nothing
+   else of them, into one file of the notebook, so that the record of
+   which triggers fired survives.
+3. It collapses the repository's history into one commit, whose message
+   does not name the matter.
+4. It confirms that the repository holds one commit and no object
+   unreachable from it, and that a search of the files for the words the
+   operator names finds nothing.
+
+It then tells the operator that this is done, and what a forgetting does
+not reach: the host's backups, which hold the earlier state until they
+are pruned, and the harness's transcript of the conversation in which the
+matter was said.
+
+A forgetting costs the notebook its earlier history. After one, the
+liaison can no longer undo a rewrite made before it. That is the price of
+a forgetting that leaves no trace in the notebook, which the operator
+chose.
 
 ### The liaison's prompt
 
-The prompt changes in four places. It names the skill and no path.
+The prompt changes in five places. It names the skill and no path.
 
 - **What it keeps.** The liaison keeps one thing of its own, the notebook,
   which holds its working relationship with the operator and its craft.
@@ -469,25 +533,27 @@ The prompt changes in four places. It names the skill and no path.
   before it is first applied; and what the liaison learns is in the
   notebook in the turn it learns it.
 - **Its start.** On every start the liaison reads the notebook's index,
-  then its unread mail from itself, takes up what the note points at,
-  marks the note read, and waits for the operator. It reads the index
-  again after a compaction. Where it cannot reach the notebook it says so
-  to the operator when the conversation begins.
+  then its leave-note, takes up what the leave-note points at, marks it
+  read, and waits for the operator. It reads the index again after a
+  compaction. Where it found anything at the notebook's place but a
+  notebook it could read, it tells the operator when the conversation
+  begins.
+- **Its mail.** A mail that tells the Mayor a fact about the city's
+  machinery says in its first line that it is the liaison's own
+  observation and carries no intent of the operator's.
 - **What it never does** gains one line: it never changes its own prompt
   or a skill, and proposes the change to the operator.
 - **What it does** gains one line: it learns, by the notebook's skill.
 
 ### The other texts
 
-- **`leave-note`** gains a step before the note is written: a pass over
-  the conversation for what a trigger should have written and did not,
-  then consolidation.
-- **`fresh-start`** says that a fresh start with no note begins from the
-  stores, the operator's own record and the notebook.
-- **The Mayor's fragment,** in its section on the liaison, gains one
-  sentence: the liaison may mail the Mayor something it learned about the
-  city's machinery, named as its own observation; that is no intent of the
-  operator's, and where it goes is the Mayor's.
+- **`leave-note`** gains a step after its first: the pass. Its first step
+  looks over the conversation for what belongs to the city and is not yet
+  in the stores. The pass looks over the same conversation for what
+  belongs in the notebook, which a trigger should have written and did
+  not, and then consolidates.
+- **`fresh-start`** says that a fresh start with no leave-note begins from
+  the stores, the operator's own record and the notebook.
 - **`README.md`, `skills/README.md` and `docs/roadmap.md`** describe the
   notebook, its skill and its setting where they describe the liaison.
 
@@ -501,27 +567,41 @@ pack where Gas City lets a pack's agent carry its environment, and
 otherwise by the city's patch of the agent and the factory's defaults.
 
 The skill's name and the setting's name are added to the factory's public
-surface, under the rules of this repository's ADR 0028.
+interface, under this repository's ADR 0002 and the rules of its ADR 0028.
 
 ### The present notes
 
-On its first start with the notebook, WeForge's liaison reads the folder
-it shared with the Mayor once. It takes into the notebook what is its own:
-the notes it wrote, and what the Mayor noted about working with the
-operator that the liaison needs too. It removes from that folder the notes
-that were only its own, with their lines in the index, and mails the Mayor
-what it took and what it removed. The folder stays the Mayor's.
+WeForge's liaison has notes in the folder it shared with the Mayor. They
+move in the city's drill, by a task of the city's part, and no text of
+the pack speaks of them.
 
-This is a task of the city's part and is in no text of the pack.
+1. The operator asks the liaison, on its first start with the notebook,
+   to take its notes from that folder, and names the folder. The task
+   records the folder's place for them.
+2. The liaison reads the folder once and takes into the notebook what is
+   its own: the notes it wrote, and what the Mayor noted about working
+   with the operator that the liaison needs too. It changes nothing in
+   the folder.
+3. The liaison mails the Mayor which notes it took and which of them were
+   only its own.
+4. The Mayor removes from its folder the notes that were only the
+   liaison's. The folder stays the Mayor's.
 
 ### Beside `operator-intent`
 
 This spec is written in that change's terms. Both changes re-pour the
 liaison's prompt where it says what the liaison keeps and how it starts,
-and both edit `leave-note`, `fresh-start` and the fragment's section on
-the liaison. Each text is written on the file as it stands when its task
-is built, and the plan of whichever change builds second rebases on the
-first. The order of the builds is the Mayor's.
+and both edit `leave-note`, `fresh-start` and the liaison's agent
+declaration. The Mayor has ordered `operator-intent`'s build first, so
+this change's plan is written on that change's merged texts.
+
+`operator-intent`'s shared rule says what crosses from the operator's
+conversation to the city: their intent and their decisions, and nothing
+else. The notebook is not the city's record, so that rule does not decide
+what the notebook holds. The notebook's own rules do. They agree with the
+shared rule in two things: the notebook holds no record of the
+conversation, and what the operator told the liaison is written in the
+liaison's words and quoted only by the quoting rule.
 
 ### The record
 
@@ -531,7 +611,8 @@ liaison's one memory; that what it learns climbs the ladder; and that its
 instructions change only by a change to this repository. Its context
 states what liaison-agent's design declined and why the notebook is not
 that: it holds none of the city's work. It stands beside ADR 0029 and
-amends nothing.
+amends nothing. It names the mechanism, that the harness's own memory is
+turned off for the liaison, and no variable, as ADR 0001 asks.
 
 weforge-commons gains no record, since nothing here binds another
 repository.
@@ -540,18 +621,19 @@ repository.
 
 In `nix flake check`:
 
-- The skill is present under its name, and holds the reading and writing
-  triggers, the two rules on content, the three marks, the four rungs and
-  the steps of forgetting.
+- The skill is present under its name. It says that it is the liaison's
+  alone and has any other session do nothing, and it holds the reading
+  and writing triggers, the two rules on content, the three marks, the
+  four rungs and the steps of forgetting.
 - The liaison's prompt names the skill, holds its three standing duties
   and its start's order, and still names no path, host or tool.
-- `leave-note` holds its new step, before the note is written.
-- The fragment's section on the liaison holds its new sentence and is
-  still its last.
+- `leave-note` holds the pass, after its first step and before the
+  leave-note is written.
 - The README names the skill and the setting.
 - The steps of forgetting, run on a scratch repository with several
-  commits, leave one commit, no unreachable object, and the forgotten text
-  in no file and no object.
+  commits, leave one commit, no unreachable object, the forgotten text in
+  no file and no object, and the dates and triggers of the earlier
+  commits in their file.
 
 No check shows that a liaison learns well or remembers what it should.
 That is the proof on Babbie.
@@ -559,12 +641,12 @@ That is the proof on Babbie.
 ## Parts, in order
 
 1. *weforge-method.* The skill; the liaison's prompt; `leave-note` and
-   `fresh-start`; the fragment's sentence; the liaison's environment where
-   the pack sets it; the README, the skills' README and the roadmap; the
-   tests; and the record.
+   `fresh-start`; the liaison's environment where the pack sets it; the
+   README, the skills' README and the roadmap; the tests; and the record.
 2. *weforge, the city.* The liaison's environment where the city sets it;
-   the pin; the operator's fresh start of the liaison; and the first
-   start's move of the present notes.
+   a reading of Babbie's backup that shows the notebook's place covered;
+   the pin; the operator's fresh start of the liaison; and the drill, the
+   move of the present notes included.
 
 Part 2 follows part 1's merge.
 
@@ -573,17 +655,19 @@ Part 2 follows part 1's merge.
 The change is complete when, on Babbie's city:
 
 - **The notebook exists.** The liaison on the new pin has made its
-  notebook, at a place Babbie's backup covers, and has taken its notes
-  from the folder it shared with the Mayor. The Mayor's index is not in
-  the liaison's context, and the liaison writes nothing more to that
-  folder.
+  notebook, at a place the city's part has read as covered by Babbie's
+  backup, and has taken its notes from the folder it shared with the
+  Mayor. The Mayor's index is not in the liaison's context, and the
+  liaison writes nothing to that folder.
 - **A principle carried across a start.** The operator and the liaison
   make a call about how they work. The liaison notes it and tells the
   operator in one line. After a fresh start, the new liaison applies it
   without being told.
 - **A forgetting.** The operator asks the liaison to forget a note made
-  for the drill. The repository then holds one commit and the note's text
-  nowhere, and the liaison says what the forgetting did not reach.
+  for the drill, and names its words. The repository then holds one
+  commit, a search for those words finds nothing, the earlier commits'
+  dates and triggers are in their file, and the liaison says what the
+  forgetting did not reach.
 - **The checks pass** in weforge-method, and the record is in its series.
 
 The follow-up, two weeks after completion: the liaison reports from the
@@ -596,15 +680,18 @@ change to the skill where one is called for.
 
 ## Left to the Mayor
 
-- The order of this change's build against `operator-intent`'s.
-- The route audit that the pin's move opens, since the fragment changes.
 - The hand for the city's files.
+- The removal from its own folder of the notes the liaison names as only
+  its own.
 
 ## Left to the planner and the builder
 
 - The reading of Gas City at the city's pin: whether a pack's agent
   carries its environment, and so where the harness's memory is turned
-  off.
+  off; and that its note of the context cycle reaches the liaison's turn,
+  as the signal of a compaction.
+- How this change's addition to the liaison's agent declaration sits
+  with `operator-intent`'s change to its description.
 - Whether the user's state directory is the right default on the hosts
   the pack serves, and how the skill names it.
 - Whether forgetting is commands in the skill or a command of the pack.
@@ -628,6 +715,9 @@ change to the skill where one is called for.
 - The brainstorm's exchange with the operator of 2026-11-16, whose
   decisions this spec states and the brainstorm's phase bead holds with
   their reasons.
+- The outside review of 2026-11-16, taken in one round.
+- The Mayor's comment on this change's epic of 2026-11-16, which orders
+  `operator-intent`'s build first.
 - The harness's documentation of its memory:
   `https://code.claude.com/docs/en/memory`.
 - This repository: the liaison's prompt, its agent declaration and the

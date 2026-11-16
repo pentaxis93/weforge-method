@@ -135,10 +135,9 @@ doors that no standing decision names, a change to the route, a public
 commitment or a cost, and whatever it is unsure of.
 
 **Record first holds in this form for every session the operator talks
-with,** by the one passage the pack writes for them,
-`weforge-method-operator-intent`. A decision of the operator's is on the
-bead it concerns, with its reason, when it is made, and the operator is told
-what was recorded, so that they can correct it. Where
+with,** by the one passage the pack writes for them. A decision of the
+operator's is on the bead it concerns, with its reason, when it is made, and
+the operator is told what was recorded, so that they can correct it. Where
 nothing in the store yet concerns a decision, the liaison's mail to the Mayor
 is its record. A standing decision is a decision the operator says holds for a
 kind of question. It is on the bead of the operator's standing decisions, on

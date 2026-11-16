@@ -251,7 +251,7 @@ fn push_commits_the_evidence_last_by_slug() {
         assert!(text.contains(rule), "{rule}");
     }
     assert!(
-        text.find("Cherry-pick each own commit").unwrap()
+        text.find("detached at the last item's head").unwrap()
             < text.find("Record <slug>'s evidence").unwrap()
     );
     assert!(
@@ -268,8 +268,99 @@ fn push_writes_the_proposals_title_and_body_in_ascii() {
 }
 
 #[test]
-fn push_takes_each_items_commits_from_its_worktree_record() {
-    // Stacked tasks hold their blockers' commits; only each task's own are taken.
+fn push_proposes_the_last_item_s_head_detached() {
+    // A part's tasks form one chain, so the last item's head holds every commit.
+    let text = prompt("publish/propose.md");
+    for rule in [
+        "each later item's `weforge.worktree.base` is the head of the item before it",
+        "first item's `stacked_on` is empty",
+        "names that previous item's source anchor",
+        "an empty `stacked_on` on a later item",
+        "descends from the first item's base",
+        "at least one commit for each item",
+        "detached at the last item's head",
+        "with no branch",
+        "<rig>/worktrees/publish-<helper root id>",
+        "record it as `weforge.publish.worktree`",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    // The chain is checked before the delivery worktree is made.
+    assert!(
+        text.find("is the head of the item before it").unwrap()
+            < text.find("detached at the last item's head").unwrap()
+    );
+}
+
+#[test]
+fn push_rebases_only_in_the_delivery_worktree_when_the_target_moved() {
+    let text = prompt("publish/propose.md");
+    for rule in [
+        "no longer the first item's base",
+        "git rebase --onto <new head> <first base>",
+        "inside the delivery worktree",
+        "conflict parks with its reason",
+        "No item's worktree is rewritten",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+    // A rebuilt delivery replaces the old worktree; nothing is renamed or kept.
+    for rule in ["git worktree remove --force", "never renamed or kept"] {
+        assert!(text.contains(rule), "{rule}");
+    }
+}
+
+#[test]
+fn push_keeps_no_copy_and_no_branch() {
+    let text = prompt("publish/propose.md");
+    for gone in [
+        "cherry-pick",
+        "Cherry-pick",
+        "item_commits",
+        "item-commit",
+        "publish.branch",
+        "timestamp-suffixed",
+        "same-session",
+    ] {
+        assert!(!text.contains(gone), "{gone}");
+    }
+}
+
+#[test]
+fn push_keeps_its_parks_evidence_and_recovery() {
+    let text = prompt("publish/propose.md");
+    for rule in [
+        // the evidence, its check, its hash and its place as the last commit
+        "weforge-evidence-check <evidence_path> --city <city> --tree <delivery worktree>",
+        "weforge.publish.evidence_hash",
+        "docs/evidence/<YYYY-MM>-<slug>.md",
+        "Record <slug>'s evidence",
+        // the records of the tested commit, base and worktree, and the checks
+        "weforge.publish.tested_commit",
+        "weforge.publish.base",
+        "`Checks:` commands",
+        // the recovery of a recorded proposal
+        "weforge-forge state <id>",
+        "`state.head` equals the saved `weforge.forge.propose.revision`",
+        "propose --id <id>",
+        // the parks and their classes
+        "worktree_record_missing",
+        "worktree_missing",
+        "base_not_ancestor",
+        "empty_range",
+        "stack_mismatch",
+        "trace_disagrees",
+        "evidence_link_missing",
+        "## Every refusal or error parks this step",
+        "weforge.park.count",
+    ] {
+        assert!(text.contains(rule), "{rule}");
+    }
+}
+
+#[test]
+fn push_checks_each_items_range_from_its_worktree_record() {
+    // Each item's range is read from its worktree record to check the chain.
     let text = prompt("publish/propose.md");
     for rule in [
         "`work_dir`",
@@ -345,7 +436,7 @@ fn a_resume_merges_once_more() {
         "`state.head` equals the saved `weforge.publish.tested_commit`",
         "worktree is clean and its HEAD is that tested commit",
         "saved base is an ancestor of that commit",
-        "check and review evidence names that base, tested commit and item-commit list",
+        "check and review evidence names that base and tested commit",
         "record `state.head` as `weforge.forge.propose.revision`",
         "without another propose call",
         "state supplies neither `revision` nor `base`",
@@ -504,7 +595,7 @@ fn delivery_worktree_uses_the_canonical_head_and_is_cleaned_after_merge() {
     for rule in [
         "`branch` and `head`",
         "<rig>/worktrees/publish-<helper root id>",
-        "from the returned `head`",
+        "onto the returned `head`",
         "--base <base-head>",
     ] {
         assert!(propose.contains(rule), "{rule}");
@@ -515,7 +606,6 @@ fn delivery_worktree_uses_the_canonical_head_and_is_cleaned_after_merge() {
     assert!(merge.contains("branch `weforge.publish.branch`, `publish-<helper root id>`"));
     assert!(merge.contains("Delete the branch only while its tip is the tested commit"));
     assert!(merge.contains("then use `git branch -D`"));
-    assert!(propose.contains("branch as `weforge.publish.branch`"));
 }
 
 #[test]
@@ -617,6 +707,8 @@ fn the_evidence_links_only_what_the_proposal_commits() {
         propose.contains("set `gc.failure_class` to `evidence_link_missing`"),
         "{propose}"
     );
-    assert!(propose.find("Cherry-pick each own commit").unwrap() < propose.find(check).unwrap());
+    assert!(
+        propose.find("detached at the last item's head").unwrap() < propose.find(check).unwrap()
+    );
     assert!(propose.find(check).unwrap() < propose.find("stage only this").unwrap());
 }

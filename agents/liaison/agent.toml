@@ -1,3 +1,6 @@
 description = "The operator's standing session: talks with the operator and carries their intent to the Mayor"
 scope = "city"
 work_dir = ".gc/agents/liaison"
+
+[env]
+CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1"

@@ -69,6 +69,16 @@ fn the_liaison_is_city_scoped_in_its_own_directory() {
     for key in ["prompt_mode", "args", "patch"] {
         assert!(!agent.contains_key(key), "the agent has no {key}");
     }
+    let env = agent
+        .get("env")
+        .and_then(|env| env.as_table())
+        .expect("the agent declares an `env` table");
+    assert_eq!(env.len(), 1, "`env` holds one key");
+    assert_eq!(
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"].as_str(),
+        Some("1"),
+        "the harness's memory is off for the liaison"
+    );
     assert!(directory().join("prompt.template.md").is_file());
 }
 
@@ -125,7 +135,15 @@ fn the_prompt_says_what_is_not_the_liaison_s() {
 fn only_two_rules_are_absolute_and_each_says_why() {
     let never = section("What you never do");
     let items: Vec<String> = never.split("\n- ").skip(1).map(squash).collect();
-    assert_eq!(items.len(), 2, "`## What you never do` holds two rules");
+    assert!(
+        squash(&never).starts_with("These two rules hold without exception"),
+        "`## What you never do` names the two that are absolute"
+    );
+    assert_eq!(
+        items.len(),
+        3,
+        "`## What you never do` holds the two absolute rules and the one given with its reason"
+    );
     let holds = |item: &String, phrases: &[&str]| phrases.iter().all(|p| item.contains(p));
     assert!(
         items
@@ -250,12 +268,67 @@ fn the_mail_carries_the_intent_in_the_liaison_s_words() {
 }
 
 #[test]
+fn the_liaison_keeps_one_notebook_of_its_own() {
+    holds(
+        &squash(&section("What you keep")),
+        &[
+            "the notebook",
+            "no authority",
+            "the leave-note",
+            "by mail",
+            "own record",
+            "on its bead when it is made",
+            "before it is first applied",
+            "in the turn you learn it",
+        ],
+        "`## What you keep`",
+    );
+}
+
+#[test]
+fn the_start_reads_the_index_before_the_note() {
+    let keep = squash(&section("What you keep"));
+    let index = keep
+        .find("notebook's index")
+        .expect("`## What you keep` names the notebook's index");
+    let note = keep
+        .find("mail from yourself")
+        .expect("`## What you keep` names the mail from yourself");
+    assert!(index < note, "the index is read before the note");
+    holds(
+        &keep,
+        &["context cycle", "when the conversation begins"],
+        "`## What you keep`",
+    );
+}
+
+#[test]
+fn a_fact_about_the_machinery_is_the_liaison_s_own_observation() {
+    holds(
+        &squash(&section("Your mail")),
+        &["your own observation", "no intent of the operator's"],
+        "`## Your mail`",
+    );
+}
+
+#[test]
+fn the_liaison_changes_none_of_its_own_instructions() {
+    holds(
+        &squash(&section("What you never do")),
+        &["charter", "prompt", "a skill", "without review", "propose"],
+        "`## What you never do`",
+    );
+}
+
+#[test]
 fn the_prompt_names_its_commands_tool_and_standing_bead() {
     let text = squash(&prompt());
     for phrase in [
         "/weforge-method.leave-note",
         "/weforge-method.fresh-start",
         "weforge-method.handover",
+        "weforge-method.notebook",
+        "`context cycle`",
         "`alert`",
         "`standing-decision`",
         "weforge: the operator's standing decisions",

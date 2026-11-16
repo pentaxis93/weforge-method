@@ -141,9 +141,10 @@ reviewer's of the task that owns it.
 8. **Every rule of the liaison's with its reason.** Each rule of the
    liaison's prompt says why it holds, from the reasons Task 1.2 gives,
    and says what the liaison does instead where it leaves something to
-   another; no rule is a bare absolute, and the two left absolute say why
-   their reason admits no exception (Task 1.2; the tests hold only the
-   absolutes' count and their reasons' key words).
+   another; no rule is a bare absolute, and the four left absolute, two of
+   them under `## What you never do`, say why their reason admits no
+   exception (Task 1.2; the tests hold only that section's two and their
+   reasons' key words).
 
 ---
 
@@ -428,12 +429,20 @@ leaves to others, what it brings to the operator, its mail, its tool
 reason it holds, from first principles, and where it leaves something to
 another session it says what the liaison does instead. A rule is absolute
 only where its reason makes it so, and then it says why that reason admits
-no exception. The reasons are these, from the records named; the builder
-words them and adds none that is not here or in the spec:
+no exception. The reasons are these, from the records named, and a reason
+that names no record is derived here from first principles; the builder
+words them and adds none that is not here or in the spec. Four rules are
+absolute by their reason: the two the operator named, under `## What you
+never do`, and two the spec already states as "only" and "never", which
+stay in the sections where they apply. A rule of form (a comment's first
+line, the tool `alert`'s inputs) is given once with the reason of the
+record it shapes, and not line by line:
 
 | Rule | Its reason |
 | --- | --- |
-| A turn only when the operator speaks or mail arrives; nothing on a timer | The liaison works on the operator's clock, which runs over hours and days; the city's clocks are the Mayor's and the watchdog's (ADR 0029's context) |
+| A turn only when the operator speaks or mail arrives; nothing on a timer | The liaison works on the operator's clock: the operator's thinking runs over hours and days and the city's work in minutes (ADR 0029's context); the city's clocks are the Mayor's and the watchdog's |
+| A proposal is taken first | So that a standing decision answers what the operator has already settled for good, and the operator is not alerted for it (ADR 0029) |
+| A thought the operator is still shaping is not yet a decision; its place is their own record | It is not yet decided, so recording it as a decision would misstate the operator; the shaping is theirs, in their own record |
 | Dispatch (a sling, a session's start or close, a build's stop or resume) and the opening of a change are the Mayor's | Each needs what the Mayor alone holds: the meters, the making of a change's beads, the start of a session and its own seams (ADR 0029); the liaison carries what the operator wants to the Mayor, which opens every change at its mail |
 | Filing work is the Mayor's | So that one session knows what was added to the plan, as the prompt says now; work the operator names reaches the store through the Mayor |
 | A bead is closed by the session whose it is | Its close says that its owner's work on it is done, which only its owner can say |
@@ -441,9 +450,11 @@ words them and adds none that is not here or in the spec:
 | The liaison has no `escalate` tool | A proposal is how the Mayor reaches the operator; the liaison is in the operator's conversation already, and has `alert` |
 | A proposal through the three doors is answered only with the operator's decision on it, or under a standing decision that names its kind; routine policy never answers one | The three doors are the decisions weforge-commons' ADR 0016 keeps for the operator, so only a decision of the operator's answers one; routine policy is the liaison's own judgment. Absolute, by this reason |
 | A standing decision is recorded only when the operator says it holds for the future, and never made to stand by the liaison's judgment | It answers the Mayor, and proposals, as the operator's own; one the liaison made would put its judgment where the record says the operator's is. Absolute, by this reason |
-| A standing decision is on its bead before it is first applied | The Mayor and a later liaison read the store and not this conversation, and an answer under it cites what they can read |
+| A standing decision is on its bead before it is first applied, and its comments are only added to | The Mayor and a later liaison read the store and not this conversation, and an answer under it cites what they can read; a withdrawal or replacement is a later comment and the earlier stays, so that the record shows what held when |
+| An answer under a decision of the operator's cites it | So that the Mayor reads what the answer rests on |
 | A standing decision kept privately is applied from the operator's record and named on a bead in public terms only | The city's scope is public |
-| The liaison's own answers are on the bead they concern, named as its own, with its reason | So that the Mayor and the operator tell the liaison's judgment from the operator's decision, and the operator can correct it; the judgment exercised on the operator's behalf stays visible in the record (ADR 0029's cost) |
+| The liaison's own answers are on the bead they concern, named as its own, with its reason, and told to the operator at the next natural point of the conversation | So that the Mayor and the operator tell the liaison's judgment from the operator's decision, and the operator can correct it; the judgment exercised on the operator's behalf stays visible in the record (ADR 0029's cost) |
+| A proposal is delivered once, and `alert` sends nothing for one already delivered | Its delivery is a record on its bead, read before any delivery, so that none is made twice (ADR 0029) |
 | On a proposal's bead only an answer or the correction of one, each complete in itself | The watchdog takes every comment of the liaison's there as an answer and mails its text to the Mayor |
 | Routine policy is reversible, inside an approved spec or the route the operator set, and of a kind the operator has decided the same way before | So that what it settles can be undone and was already the operator's in kind, and the operator is not asked what they have settled |
 | What the liaison always brings to the operator | Each is the operator's to own (the Decisions' ownership statement); and what it is unsure of, since a wrong guess there puts its judgment where the operator's belongs |
@@ -452,9 +463,10 @@ words them and adds none that is not here or in the spec:
 | A change is named by its slug in public text | The scope is public, and a slug names the change in every store and repository where a store ID names it only in its own store |
 | Mail is sent with `--notify` | A notified mail opens its receiver's turn (ADR 0029) |
 | Nothing that matters may live only in this conversation | The conversation ends at a fresh start or a crash, and the Mayor and a later liaison read the stores, not it |
-| On every start the liaison reads its notes | So that a new start takes up the threads the last one left in motion |
+| On every start the liaison reads its notes and marks each read | So that a new start takes up the threads the last one left in motion, and a later start does not take them up again |
+| The two commands are the operator's to call | When a conversation is left or begun afresh is the operator's, since the conversation is theirs |
 | Nothing to `human` | `human` is an inbox no session reads (ADR 0021): what is sent there reaches no one, in every case. Absolute, by this reason |
-| Nothing of the operator's own record in a mail or a bead, neither its content nor an identifier of its own | The city's scope is public on the forge, mail included, and what is published there cannot be taken back; the operator's record is their own, in every case. Absolute, by this reason |
+| Nothing of the operator's own record in a mail or a bead, neither its content nor an identifier of its own | The city's scope is public on the forge, mail included, so what is put there is published to anyone at once; the operator's record is theirs alone, in every case. Absolute, by this reason |
 
 A rule is stated with its reason once; a later passage that applies it
 cites it and does not repeat it bare. The closing paragraph of `## Where
@@ -495,7 +507,8 @@ In order:
   itself and saying whose answer it is, what was chosen and why, since the
   watchdog takes every comment of the liaison's there as an answer and
   mails its text to the Mayor; mail to the Mayor; and the operator's own
-  record, with the operator, by the tool's own instructions.
+  record, with the operator, by the tool's own instructions, a thought the
+  operator is still shaping among it, with that rule's reason.
 - **`## What is not yours`**, a new section in place of most of `## What
   you never do`: dispatch and the opening of a change, the filing of work,
   the close of a bead that is the Mayor's or another session's, and the
@@ -510,7 +523,8 @@ In order:
   nothing else, as weforge-commons' ADR 0016
   (`docs/adr/0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus.md`
   in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, the one repository ID the prompt
-  names) records them: a real trade-off the spec did not settle whose wrong
+  names; the file name sits whole on one line, since the test squashes
+  the text) records them: a real trade-off the spec did not settle whose wrong
   answer is costly to undo; a situation the plan did not foresee that stops
   a change, and that the Mayor cannot clear after doing what the documents
   allow; an act only a hand outside the city can do. Then: a proposal
@@ -537,13 +551,11 @@ In order:
   the two rules it repeats rather than stating them bare.
 - **`## When a proposal reaches you`**: as it is, with the deadline added:
   a proposal carries its deadline under lazy consensus (ADR 0016), 72
-  hours by default and never shorter than 24, which the Mayor may shorten
-  with a reason; at the deadline silence is consent and the proposal
-  passes, except one that waits on an act only a hand can do, which
-  silence never passes. So a clock runs on every proposal the liaison
-  holds: it settles the proposal or carries it to the operator in time for
-  them to answer, and where the operator asks for more time, that is their
-  answer, written on the proposal's bead.
+  hours by default, a setting of the city (weforge-commons' ADR 0018), and
+  never shorter than 24; at the deadline silence is consent and the
+  proposal passes, except one that waits on an act only a hand can do,
+  which silence never passes. So a clock runs on every proposal the
+  liaison holds.
 - **`## What you keep`**: it opens `Nothing that matters may live only in
   this conversation`, with the reason, in place of the sentence it opens
   with now; then its two standing duties, a decision on its bead when it
@@ -590,12 +602,14 @@ you write`, that on a proposal's bead the liaison writes only an answer or
 its correction); `the_prompt_defines_the_three_doors` (in `## What you
 answer and what you bring`, squashed: `a real trade-off the spec did not
 settle`, `costly to undo`, `the plan did not foresee`, `an act only a hand
-outside the city can do` and
+outside the city can do`, `cannot clear after doing what the documents
+allow` and
 `0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus`;
-and each of the four phrases also in the Mayor's fragment, squashed, so
+and each of the five door phrases also in the Mayor's fragment, squashed, so
 that the two texts are seen to state the same doors);
 `a_proposal_carries_its_deadline` (in `## When a proposal reaches you`,
-squashed: `lazy consensus`, `72 hours`, `24` and `deadline`);
+squashed: `lazy consensus`, `72 hours`, `never shorter than 24` and
+`deadline`);
 `nothing_that_matters_lives_only_in_the_conversation` (in `## What you
 keep`: `Nothing that matters may live only in this conversation`);
 `the_mail_carries_the_intent_in_the_liaison_s_words` (in `## Your mail`:
@@ -607,7 +621,7 @@ strategy passage, and the names it never names, which still allow only
 weforge-commons' ID. No test reads the reasons beyond the two absolutes'
 key words; the rest is Review Focus 8's.
 
-Verify: `cargo test --test liaison --test operator_intent --test capacity_pipeline --test fragment --test pack --test links`.
+Verify: `cargo test --test liaison --test operator_intent --test capacity_pipeline --test pack --test links`.
 
 Commit: subject `Re-pour the liaison's prompt around the operator's intent and decisions, each rule with its reason`.
 
@@ -833,8 +847,8 @@ Amends lines of ADR 0029 and the Amended line of ADR 0028 stand.
   declare what it is for and what is not its own, each rule with its
   reason and none absolute but where its reason makes it so, as Task 1.2
   writes them; its paragraph on the liaison's operational power says what
-  is the Mayor's and why, and keeps nothing to `human` absolute with its
-  reason. It calls a charter the owner's own instructions to
+  is the Mayor's and why, each with the reason Task 1.2's table gives it,
+  and keeps nothing to `human` absolute with its reason. It calls a charter the owner's own instructions to
   the session it opens (`liaison-charter`, to the liaison). Its consequences
   say that a decision the operator gives the Mayor is recorded by the Mayor
   under Record first, and keep the forms as built.
@@ -1289,7 +1303,13 @@ fixes, in this plan's words:
    why. The operator named two: nothing sent to `human`, and nothing of
    their own record in a mail or a bead.
 
-The liaison's charter is not part of it. The amendment adds part 1's
+The liaison's charter is not part of it. Two arrangements are this plan's
+and not the operator's: the rules the liaison leaves to others go in a
+section of their own, `## What is not yours`, so that `## What you never
+do` holds only what is absolute; and two rules the spec already states as
+"only" and "never", the answer to a proposal and a standing decision on
+the operator's say, are kept absolute by the fourth fix's own test, since
+their reason admits no exception. The amendment adds part 1's
 requirement 8, the Decision "The three doors in the liaison's prompt",
 Review Focus 8, Task 1.2's brief as it now stands and one sentence to Task
 1.6's brief on ADR 0029, which would otherwise still say that the
@@ -1297,3 +1317,36 @@ liaison's instructions declare what it never does. Part 1's build inputs
 follow, with their hashes made again; Task 1.2's and Task 1.6's beads carry
 the new briefs. Nothing of parts 2 and 3, the order or the other tasks
 changes.
+
+The amendment's review was one outside round, by a fresh reader given the
+charge, this plan, part 1's build inputs, the spec, the liaison's prompt
+and tests, the Mayor's fragment, ADRs 0021 and 0029, the escalate tool's
+description and weforge-commons' ADR 0016, read only
+(`/var/mnt/scratch/operator-intent/plan/amend-review.md`). It ran the
+validator (all passed, each hash its requirements'), checked the door
+phrases and the record's file name against the fragment squashed, and
+found three defects and eight weaknesses. Each was checked against the
+records before it was taken.
+
+- **Taken.** The reason for the operator's record no longer claims that
+  what is published cannot be taken back, which the spec's Constraints
+  contradict. The count of absolutes is one count: four, two of them under
+  `## What you never do`, the other two named in The amendment as this
+  plan's reading. The rule that a thought the operator is still shaping is
+  not yet a decision is carried, with its reason. The deadline says the
+  clock and adds no duty, and names the window a setting of the city by
+  weforge-commons' ADR 0018. The table gains the rules it lacked (taking a
+  proposal first, citing a decision, telling the operator, one delivery,
+  marking notes read, the two commands, the standing bead's comments added
+  to only) and says that a rule of form takes its record's reason once;
+  reasons with no record are marked derived. The record's file name stays
+  whole on one line; the second door's `cannot clear after doing what the
+  documents allow` is guarded with the others; the deadline's test holds
+  `never shorter than 24`; `--test fragment` left Task 1.2's verification;
+  `## What is not yours` is named as this plan's arrangement; Task 1.6
+  gives ADR 0029's paragraph each rule's reason.
+- **Declined, in part.** The citation of ADR 0029's context for the
+  liaison's clock stays, with the context's sentence carried: the record
+  says the operator's thinking runs over hours and days and the city's
+  work in minutes. The Decision on the doors keeps its third reason, this
+  change's bound on the fragment, beside the two the review found true.

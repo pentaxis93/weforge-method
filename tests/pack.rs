@@ -160,34 +160,39 @@ fn the_readme_describes_the_liaison_and_its_switch() {
     }
 }
 
-/// The record's file name and the text of its section, from its heading to the next, whitespace squashed.
-fn record_section(title: &str, section: &str) -> (String, String) {
+/// The record's file name and its whole text, found by the end of its title.
+fn record_file(title: &str) -> (String, String) {
     // Find by title so integration can renumber records without changing the test.
     let records = fs::read_dir(Path::new(ROOT).join("docs/adr")).unwrap();
     for entry in records {
         let path = entry.unwrap().path();
         let text = fs::read_to_string(&path).unwrap();
-        if !text
+        if text
             .lines()
             .next()
             .is_some_and(|heading| heading.ends_with(title))
         {
-            continue;
+            let filename = path.file_name().unwrap().to_str().unwrap().to_string();
+            return (filename, text);
         }
-        let body = text
-            .split(&format!("\n## {section}\n"))
-            .nth(1)
-            .unwrap_or_else(|| panic!("{title} has no {section} section"))
-            .split("\n## ")
-            .next()
-            .unwrap();
-        let filename = path.file_name().unwrap().to_str().unwrap().to_string();
-        return (
-            filename,
-            body.split_whitespace().collect::<Vec<_>>().join(" "),
-        );
     }
     panic!("missing architecture record: {title}");
+}
+
+/// The record's file name and the text of its section, from its heading to the next, whitespace squashed.
+fn record_section(title: &str, section: &str) -> (String, String) {
+    let (filename, text) = record_file(title);
+    let body = text
+        .split(&format!("\n## {section}\n"))
+        .nth(1)
+        .unwrap_or_else(|| panic!("{title} has no {section} section"))
+        .split("\n## ")
+        .next()
+        .unwrap();
+    (
+        filename,
+        body.split_whitespace().collect::<Vec<_>>().join(" "),
+    )
 }
 
 #[test]
@@ -233,6 +238,32 @@ fn the_liaison_record_states_what_was_built_and_the_records_it_amends_say_so() {
         );
         let line = format!("Amended 2026-11-15 by [ADR {number}]({filename}): {clause}");
         assert!(status.contains(&line), "{title} lacks: {line}");
+    }
+}
+
+#[test]
+fn the_notebook_record_stands_beside_the_liaison_s() {
+    let notebook = "The liaison keeps a notebook of its own, private and without authority, and its instructions change only with the operator's consent";
+    let liaison = "The operator talks with a liaison, which brings the Mayor the what and takes a proposal first";
+    let (_, status) = record_section(notebook, "Status");
+    assert!(
+        status.starts_with("Proposed "),
+        "the notebook's record stays Proposed until a release contains it"
+    );
+    let (_, text) = record_file(notebook);
+    let (liaison_file, _) = record_file(liaison);
+    for entry in [
+        "weforge-method.notebook",
+        "WEFORGE_LIAISON_NOTEBOOK",
+        &format!("]({liaison_file})"),
+    ] {
+        assert!(text.contains(entry), "the notebook's record omits {entry}");
+    }
+    for entry in ["CLAUDE_CODE", "Amends"] {
+        assert!(
+            !text.contains(entry),
+            "the notebook's record holds {entry}, which it must not"
+        );
     }
 }
 

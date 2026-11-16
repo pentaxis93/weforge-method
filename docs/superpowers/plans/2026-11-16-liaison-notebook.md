@@ -36,8 +36,14 @@ runs the drill on Babbie, the move of the present notes included.
 pentaxis93-nix-config; gascity-packs at `0b0d962`; Gas City's
 `text/template` prompts; POSIX `sh` and `git` in the skill's blocks, which
 the checks run (`flake.nix` already gives the checks `git`); Rust 1.98.1 in
-the pack's crate's tests, with its existing dependencies and no new one
-(weforge-commons' ADR 0014); Nix flakes; Radicle 1.10.3.
+the pack's crate's tests, with its existing dependencies and no new one;
+Nix flakes; Radicle 1.10.3. The skill's blocks are shell beside
+weforge-commons' ADR 0014, which puts a program's logic in Rust and lets
+shell glue tools together: each block is a sequence of `git` commands that
+the liaison runs in its own session as an instruction; git does the work,
+and the blocks only order its commands and compare their outputs. A program
+of the pack would add a command, its help and its installation for that
+(Decisions "Forgetting's steps are commands in the skill").
 
 ## The order
 
@@ -49,6 +55,17 @@ route audit's proving run now under way in weforge-commons. This change's
 part 1 is slung after `operator-intent`'s part 1 merges, and its build
 inputs are rebased then if that merge changes what they read. Part 2
 follows part 1's merge.
+
+`operator-intent`'s Task 1.2 has since been amended by the operator's
+decision, recorded in the Mayor's comment of 2026-11-16T02:04Z on that
+change's epic: the liaison's prompt defines the three doors; says that a
+proposal carries a deadline under lazy consensus, 72 hours by default and
+never under 24; rewords "You keep nothing that matters only in this
+conversation" so that it reads one way, that nothing that matters may live
+only in the conversation; and gives every rule with its reason, a rule
+staying absolute only where its reason makes it so and saying why. This
+plan's tasks read the prompt as that amended Task 1.2 leaves it, and write
+in its style.
 
 Every task of part 1 is written against the texts as `operator-intent`'s
 plan and spec leave them: the liaison's prompt re-poured around the
@@ -97,6 +114,11 @@ Every dispatched task of part 1 carries these in its brief.
   conversation or a note that grows by appending; writes a guess about the
   operator as a fact or one event as a rule; lists forbidden subjects; has
   the liaison edit its own charter, prompt or skills; or sets a timer.
+- **Every rule is given with its reason.** Each rule this part writes into
+  the liaison's prompt or the skills states why it holds, from first
+  principles, and none is a bare absolute; a rule stays absolute only where
+  its reason makes it so, and says why, as `operator-intent`'s amended Task
+  1.2 writes the prompt.
 - **The liaison's prompt names no path, host or tool,** as
   `tests/liaison.rs`'s `the_prompt_names_no_tool_host_person_or_path`
   holds: it names the skill and no place. The skill may name commands, the
@@ -165,10 +187,12 @@ reviewer's of the task that owns it.
 6. **The prompt's other passages unchanged.** Beyond its five places the
    prompt reads as `operator-intent` left it, the charter's line and the
    strategy passage among it (Task 1.2).
-7. **Forgetting rewrites no history.** The block replaces the repository and
-   uses no `filter-branch`, `filter-repo`, `rebase`, `reflog expire` or `gc
-   --prune`, since such commands leave earlier objects behind for a time
-   (Task 1.1).
+7. **Forgetting rewrites no history and destroys nothing before it has
+   verified.** The block replaces the repository and uses no
+   `filter-branch`, `filter-repo`, `rebase`, `reflog expire` or `gc
+   --prune`, since such commands leave earlier objects behind for a time;
+   and on any failure the notebook is as it was (Task 1.1, whose tests hold
+   both).
 
 ---
 
@@ -246,24 +270,31 @@ so that every brief can carry them.
   The city's name is the last part of `$GC_CITY_PATH`, as the spec gives it.
 - **The line that a notebook exists** is the file
   `$GC_DIR/.liaison-notebook`, holding one line, the notebook's place. The
-  liaison writes it when it makes the notebook, and writes it again where it
-  finds a notebook it can read that names this city and the file missing.
+  making writes it, and the start's block writes it again where it finds a
+  notebook it can read that names this city and the file missing, so that a
+  later loss of the notebook's directory is never taken for a first start.
 - **The index** is `index.md` at the notebook's root. It opens with front
   matter whose line `city: <$GC_CITY_PATH>` names the city by its path.
   Beneath it: the lines of the note on contradicting the operator, every
   principle and practice in a line each with a link to its note, and the
   map of the layout and of the notes. At most 150 lines, front matter
-  included.
+  included. Every rewrite of the index keeps its front matter and its
+  `city:` line, since a start reads a notebook without it as another's; the
+  skill's commit step checks the line before it commits the index.
 - **The starting layout** is the index and three directories, `operator/`,
   `together/` and `craft/`, made with the first note in each; a note's file
   is `<directory>/<subject in kebab case>.md`. The liaison may change the
   layout and writes it into the index's map.
 - **A start's reading** is a shell block in the skill's section `## At a
-  start` that prints one word: `read` when the place is a directory that is
-  a git repository's own top level, git can read its log, and its
-  `index.md` holds the line `city: $GC_CITY_PATH`; `first` when nothing is
-  at the place and `$GC_DIR/.liaison-notebook` does not exist; and `other`
-  in every other case. The skill says what the liaison does with each, as
+  start` that prints `read`, `first` or `other`: `read` when the place is a
+  directory that is a git repository's own top level (`git -C "$notebook"
+  rev-parse --show-prefix` prints an empty line, which holds where the place
+  is reached through a symbolic link, as a comparison of paths would not),
+  git can read its log, and its `index.md` holds the line `city:
+  $GC_CITY_PATH`, in which case it also writes `$GC_DIR/.liaison-notebook`
+  where that is missing; `first` when nothing is at the place and
+  `$GC_DIR/.liaison-notebook` does not exist; and `other` in every other
+  case. The skill says what the liaison does with each, as
   the spec's "What the notebook is" gives it: on `read` it reads the index
   whole; on `first` it makes the notebook and tells the operator when the
   conversation begins that it has begun an empty one; on `other` it changes
@@ -301,34 +332,58 @@ so that every brief can carry them.
   `asked` for a write the operator asks for outside the triggers, such as a
   note corrected at their request or notes taken from another place; and
   `forgetting`, alone, for the one commit a forgetting leaves. A lesson or
-  practice drawn at a trigger is committed under that trigger.
+  practice drawn at a trigger is committed under that trigger. A count by
+  trigger, as the pass's measure and the two reads after completion take
+  it, reads the lines of `triggers.log` and then the log, since after a
+  forgetting the log holds only the commits since it.
 - **Forgetting's steps are commands in the skill**, not a command of the
   pack: the spec's four steps are one procedure the liaison runs rarely and
   in its own session, and a command would need its help, its tests and its
-  installation for one block of `git`. The skill's section `## Forgetting`
-  says step 1 in prose (the liaison removes the matter from every note and
-  from the index) and gives steps 2 to 4 as one shell block that the
-  liaison runs with the operator's words as its arguments:
+  installation for one block of `git` (Tech Stack). The skill's section
+  `## Forgetting` says step 1 in prose (the liaison removes the matter from
+  every note and from the index) and gives steps 2 to 4 as one shell block
+  that the liaison runs with the phrases the operator named as its
+  arguments, each in single quotes, an apostrophe within one written `'\''`:
 
   ```sh
-  sh -s -- '<the words the operator named>' ... <<'FORGET'
+  sh -s -- '<a phrase the operator named>' ... <<'FORGET'
   <the block's body>
   FORGET
   ```
 
-  The body begins with the place's line and `set -eu`; writes, for every
-  commit of the log oldest first, a line `<YYYY-MM-DDTHH:MM:SSZ> <trigger>`
-  (the author date in UTC and the first word of the subject) at the end of
-  `triggers.log` at the notebook's root, which an earlier forgetting's lines
-  begin; removes `.git`, makes the repository again as the making does,
-  with its config, and commits every file once with the message
-  `forgetting`; and confirms that `git rev-list --all --count` is `1`, that
-  the objects git holds (`git cat-file --batch-all-objects --batch-check`)
-  are exactly those reachable from that commit (`git rev-list --objects
-  --all`), and that neither the files outside `.git` nor any object's
-  content holds any of the words, ignoring case. It prints what it
-  confirmed, or the check that failed, and exits non-zero on a failure. No
-  command that rewrites history is used.
+  The body begins with the place's line and `set -eu`, and runs in five
+  moves, in this order, so that nothing is destroyed before the new repository has
+  verified and on any failure the notebook is as it was:
+  1. **It checks the files first.** Where any file of the notebook outside
+     `.git` holds a phrase, ignoring case (`grep -r -i -I -F -e "$phrase"
+     --exclude-dir=.git`), it says which phrase and file and exits non-zero,
+     having changed nothing: step 1 is not done.
+  2. **It writes the dates and triggers** into a copy of `triggers.log`: for
+     every commit of the log oldest first, a line `<YYYY-MM-DDTHH:MM:SSZ>
+     <trigger>` from `TZ=UTC git log --reverse
+     --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='%ad %s'`, the author
+     date converted to UTC and the first word of the subject, after the lines
+     an earlier forgetting left.
+  3. **It makes the new repository beside the old,** a git directory in a
+     temporary directory next to the notebook, with the notebook as its work
+     tree and the making's config; puts the copy in place of `triggers.log`,
+     keeping the earlier file aside; and commits every file once with the
+     message `forgetting`.
+  4. **It confirms on the new repository** that `git rev-list --all --count`
+     is `1`, that the objects it holds (`git cat-file --batch-all-objects
+     --batch-check`) are exactly those its commit reaches (`git rev-list
+     --objects --all`), and that no object's content holds a phrase,
+     ignoring case (`git cat-file --batch-all-objects --batch`).
+  5. **Only then it swaps,** removing the notebook's `.git` and moving the new
+     git directory into its place as `.git`, with no setting left that names
+     the temporary directory, and confirms once more that the repository
+     holds one commit.
+
+  On a failure before the swap it removes the temporary directory, puts
+  the earlier `triggers.log` back (or removes the copy where there was
+  none), leaving the notebook's files, `triggers.log` and `.git` as they
+  were, prints the check that failed and exits non-zero; on success it
+  prints what it confirmed. No command that rewrites history is used.
 - **The sizes** are first values: the index at most 150 lines, and
   consolidation when the notebook passes fifty notes.
 - **The liaison's declaration.** `agents/liaison/agent.toml` gains, after
@@ -426,7 +481,8 @@ shared rule. Its sections, in this order:
   on disk and the host's loss only where the host is backed up; and the line
   that a notebook exists.
 - **`## At a start`:** the start's block and what the liaison does on each
-  word; then the index, read whole, before the leave-note.
+  of `read`, `first` and `other`; then the index, read whole, before the
+  leave-note.
 - **`## Making the notebook`:** the making's block.
 - **`## When you read`:** at every start; after a compaction, known by a mail
   from yourself titled `context cycle` in your turn, the skill and the index
@@ -443,7 +499,8 @@ shared rule. Its sections, in this order:
   says, what is only in motion, anything about the city's machinery). A
   failed commit, for a lock or any other reason, is told to the operator and
   tried again at the next write. Why the pass cannot stand in for a trigger,
-  and that the count of commits named `pass` shows what the triggers miss.
+  and that the count of commits named `pass`, over `triggers.log` and the
+  log, shows what the triggers miss.
 - **`## What a note holds`:** one note per subject, in one file; its opening
   as the Decisions give it; a note says what holds now, rewritten whole and
   never appended to, in the present tense, for a reader who knows nothing of
@@ -454,7 +511,9 @@ shared rule. Its sections, in this order:
   three marks with what each holds and when each is confirmed; an inference
   written as a conclusion, and checked with the operator before you act on
   it in a way they would notice, after which it is told or removed.
-- **`## The index`:** as the Decisions give it, and its size.
+- **`## The index`:** as the Decisions give it, its size, and that every
+  rewrite keeps its front matter and its `city:` line, which the commit step
+  checks.
 - **`## The ladder`:** the four rungs, each with what it is and how a note
   gets there; that you write the first three freely and a practice changes
   how you work from your next turn; when a practice becomes an instruction
@@ -486,8 +545,8 @@ shared rule. Its sections, in this order:
 - **`## Showing and correcting`:** asked what the notebook holds, show the
   notes whole and no summary; a correction rewrites the note, committed
   `asked`, and the earlier text stays in the history.
-- **`## Forgetting`:** step 1 in prose, then the block, as the Decisions
-  give it; then what you tell the operator: that it is done, and what it
+- **`## Forgetting`:** step 1 in prose, then how to quote the phrases, then
+  the block, as the Decisions give it; then what you tell the operator: that it is done, and what it
   does not reach, the host's backups until they are pruned and the
   harness's transcript of the conversation in which the matter was said;
   and that a forgetting costs the earlier history, so that a rewrite made
@@ -513,9 +572,10 @@ directory, `GIT_CONFIG_NOSYSTEM=1`, and fixed `GIT_AUTHOR_DATE` and
   `a handover`; `no secret or credential`; `would say to them directly`;
   `told`, `observed`, `inferred`; `observation`, `lesson`, `practice`,
   `instruction`; `150 lines`; `fifty notes`; `never answers a proposal`;
-  `in the turn`; and the forgetting's two limits, `backups` and
-  `transcript`. Phrases follow the text as written, so long as each
-  declaration is held.
+  `in the turn`; `after a compaction` and `not again for each write` (the
+  skill is read at a start and after a compaction, and is in context for
+  each write); and the forgetting's two limits, `backups` and `transcript`.
+  Phrases follow the text as written, so long as each declaration is held.
 - `the_place_is_the_setting_or_the_default`: the section's one block,
   followed by `printf '%s\n' "$notebook"`, prints the setting where
   `WEFORGE_LIAISON_NOTEBOOK` is set; `$XDG_STATE_HOME/weforge-method/weforge/liaison-notebook`
@@ -524,26 +584,41 @@ directory, `GIT_CONFIG_NOSYSTEM=1`, and fixed `GIT_AUTHOR_DATE` and
   `XDG_STATE_HOME` is unset too.
 - `a_start_finds_one_of_three_things`: the start's block prints `first` for
   nothing at the place and no line; `read` for a notebook made by the
-  making's block; and `other` for each of: nothing at the place with the
+  making's block, and for the same notebook reached through a symbolic link
+  to its directory; and `other` for each of: nothing at the place with the
   line; a notebook whose index names another city's path; a plain directory;
   a directory inside another repository.
+- `a_read_start_writes_the_missing_line`: a notebook made by the making's
+  block, `$GC_DIR/.liaison-notebook` removed; the start's block prints
+  `read` and the file holds the place again.
 - `the_making_leaves_one_commit_an_index_and_the_line`: after the making's
   block, the repository has one commit, whose subject begins `begin: `;
   `index.md`'s front matter holds `city: <GC_CITY_PATH>`;
   `$GC_DIR/.liaison-notebook` holds the place; and the start's block then
   prints `read`.
-- `forgetting_leaves_one_commit_and_no_trace_of_the_words`: a notebook made
-  by the making's block, then three commits at fixed dates, `call: ...`
-  writing a note that holds an invented phrase, `repair: ...` rewriting it,
-  and `disclosure: ...` writing another note; step 1 done by the test,
-  rewriting the note without the phrase; the block run with the phrase.
-  Then: exit 0; `git rev-list --all --count` is `1`; the objects git holds
-  are those reachable from the one commit; no file outside `.git` and no
-  object holds the phrase, in any case; and `triggers.log` holds the four
-  lines of `begin`, `call`, `repair` and `disclosure` with their dates, in
-  that order.
-- `forgetting_fails_while_the_words_remain`: the same notebook without step
-  1; the block exits non-zero and names the check that failed.
+- `forgetting_leaves_one_commit_and_no_trace_of_the_phrases`: a notebook
+  made by the making's block, then three commits at fixed dates, one of them
+  with a non-UTC offset (`+0200`), `call: ...` writing a note that holds two
+  invented phrases, one with an apostrophe and one with regular-expression
+  characters, `repair: ...` rewriting it, and `disclosure: ...` writing
+  another note; step 1 done by the test, rewriting the note without the
+  phrases; the block run with both, each quoted as the skill says. Then:
+  exit 0; `git rev-list --all --count` is `1`; the objects git holds are
+  those reachable from the one commit; no file outside `.git` and no object
+  holds either phrase, in any case; no directory but the notebook's own is
+  left beside it; `triggers.log` holds the four lines of `begin`, `call`,
+  `repair` and `disclosure` with their dates in UTC, the `+0200` commit's
+  converted, in that order; and the extracted body names none of
+  `filter-branch`, `filter-repo`, `rebase`, `reflog`, `git gc` and
+  `--prune` (Review Focus 7).
+- `a_second_forgetting_keeps_the_first_s_lines`: after that forgetting, one
+  more commit and a second forgetting of another phrase; `triggers.log`
+  holds the first four lines unchanged, then `forgetting` and the new
+  commit's line.
+- `forgetting_fails_while_the_phrases_remain`: the same notebook without
+  step 1; the block exits non-zero and names the check that failed; the
+  notebook's `.git` still holds its four commits, `triggers.log` is not
+  written, and no directory is left beside the notebook.
 
 Verify: `cargo test --test notebook --test skills --test links`.
 
@@ -569,8 +644,9 @@ Review Focus 1, 2, 4 and 6). This brief reads the prompt as
 `operator-intent` re-pours it (The order). Five places change, by content,
 and the rest of the prompt stands as it is found:
 
-- **`## What you keep`** is re-poured. You keep one thing of your own, the
-  notebook, which holds your working relationship with the operator and
+- **`## What you keep`** is re-poured, keeping the amended sentence that
+  nothing that matters may live only in the conversation, with its reason.
+  You keep one thing of your own, the notebook, which holds your working relationship with the operator and
   your craft. Then what goes where, as a table in your own terms, by the
   subject of what you learned: a decision of the operator's that binds the
   city, standing or not, on its bead or the bead of the operator's standing
@@ -586,7 +662,8 @@ and the rest of the prompt stands as it is found:
   bead or a patch. Then the three standing duties: a decision is on its bead
   when it is made; a standing decision is on the bead of the operator's
   standing decisions before it is first applied; and what you learn is in
-  the notebook in the turn you learn it. The operator's two commands stay.
+  the notebook in the turn you learn it, since an end nobody called gives no
+  warning. The operator's two commands stay.
 - **Its start**, in the same section: on every start you read the
   notebook's index by `weforge-method.notebook`, then your unread mail from
   yourself, the newest note first; take up what the note points at, mark
@@ -600,10 +677,15 @@ and the rest of the prompt stands as it is found:
   and carries no intent of the operator's, since the Mayor acts on your mail
   as on the operator's intent; where the fact goes from there is the
   Mayor's.
-- **`## What you never do`** gains one line: you never change your own
-  charter, your prompt or a skill; you propose the change to the operator.
+- **`## What you never do`** gains one line, with its reason in the
+  section's amended style: you never change your own charter, your prompt or
+  a skill, because a session that rewrites its own rules without review can
+  drift by steps that each look reasonable; you propose the change to the
+  operator, and it is made by a change to this repository or by their
+  adoption into the charter.
 - **`## What you do`** gains one line: you learn, by the notebook's skill,
-  `weforge-method.notebook`.
+  `weforge-method.notebook`, so that each liaison begins from what earlier
+  liaisons learned.
 
 In `agents/liaison/agent.toml`, after its last line, the table `[env]` with
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1"` alone; the description is left as
@@ -625,7 +707,7 @@ made`, `before it is first applied`, `in the turn you learn it`);
 `a_fact_about_the_machinery_is_the_liaison_s_own_observation` (in `## Your
 mail`: `your own observation`, `no intent of the operator's`);
 `the_liaison_changes_none_of_its_own_instructions` (in `## What you never
-do`: `charter`, `prompt`, `a skill`, `propose`). Phrases follow the text as
+do`: `charter`, `prompt`, `a skill`, `without review`, `propose`). Phrases follow the text as
 written, so long as each declaration is held. The other tests of
 `tests/liaison.rs` stand unchanged: the charter's line, the strategy
 passage, what the liaison never does, and the names it never names.
@@ -657,16 +739,23 @@ belongs in the notebook and a trigger should have written in its turn and
 did not, writes each as the notebook's skill says, committed `pass`, and
 then consolidates by the skill. The first step looks for what belongs to
 the city and the pass for what belongs in the notebook, and each says so
-in a clause. The later steps are renumbered, and the closing bullet's "two
-standing duties" becomes three. `fresh-start`: its first bullet says that a
+in a clause. Where the start found anything but a notebook it can read, so
+that the liaison works without one, the pass and the consolidation are
+skipped and the step says so, since the liaison changes nothing at the
+place until the operator says what to do. The note's sentence that nothing
+of the operator's own record goes into it extends to the notebook: nothing
+of the operator's own record and nothing of the notebook, since the note is
+a mail in the city's public scope. The later steps are renumbered, and the
+closing bullet's "two standing duties" becomes three. `fresh-start`: its first bullet says that a
 fresh start with no leave-note begins from the stores, the operator's own
 record and the notebook; "the two standing duties" becomes three. Each skill
 keeps its front matter, its guard, its commands and its other text.
 
 Tests in `tests/skills.rs`: new `leave_note_makes_the_pass_after_its_first_step`
-(squashed: the heading `## 1.` occurs before a heading `## 2.` whose line
-holds `notebook`, which occurs before `gc mail send liaison`; the skill
-holds `` `pass` `` and `consolidat`); new
+(read by lines: the line beginning `## 1.` comes before a line beginning
+`## 2.` that holds `notebook`, which comes before the line holding `gc mail
+send liaison`; squashed, the skill holds `` `pass` ``, `consolidat` and
+`nothing of the notebook`); new
 `fresh_start_begins_from_the_notebook_too` (squashed: `the operator's own
 record and the notebook`, as written). The existing tests stand unchanged,
 `both_commands_are_the_liaison_s_alone` and
@@ -852,9 +941,14 @@ lists the audit.
 
 **Covers:** 3
 
-The Mayor asks the operator, through the liaison, for a fresh start on the
-new pin, and the operator calls `/weforge-method.fresh-start` when they
-choose. The new liaison finds nothing at its place and no line, makes its
+Before the fresh start, a hand the Mayor charges lists the files of the
+harness's memory folder that the liaison shared with the Mayor,
+`/var/home/pentaxis93/.claude/projects/-var-home-pentaxis93-cities-weforge/memory`,
+with their modification times, reading none, into a file of its own scratch
+directory that is never mailed or posted; it records on the epic only the
+count and the time. The Mayor asks the operator, through the liaison, for a
+fresh start on the new pin, and the operator calls
+`/weforge-method.fresh-start` when they choose. The new liaison finds nothing at its place and no line, makes its
 notebook, and tells the operator when the conversation begins that it has
 begun an empty notebook. The liaison records on the epic, in public terms:
 that its session started after the pin's install (its start in `gc --city
@@ -862,9 +956,11 @@ that its session started after the pin's install (its start in `gc --city
 for the WeForge pack); that `gc --city ~/cities/weforge prime --strict
 liaison` holds `weforge-method.notebook`, with no `gc: prompt template` line
 on standard error; that its process's environment holds
-`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, read by name; that its context holds
-no index of the harness's memory; that the notebook's log holds one commit
-named `begin`; and that `$GC_DIR/.liaison-notebook` names the place.
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, read by name, which is the evidence
+that the harness loads no index of its memory into the liaison's context;
+that the notebook's log holds one commit named `begin`; and that
+`$GC_DIR/.liaison-notebook` names the place. The record is made before Task
+2.4 begins, since its first item adds a commit.
 
 Verify: the epic holds the record.
 
@@ -872,23 +968,23 @@ Verify: the epic holds the record.
 
 **Covers:** 4
 
-1. **The present notes.** Before Task 2.3's fresh start, a hand the Mayor
-   charges lists by name and time the files of the harness's memory folder
-   the liaison shared with the Mayor,
-   `/var/home/pentaxis93/.claude/projects/-var-home-pentaxis93-cities-weforge/memory`,
-   reading none, and records the listing's count and time on the epic. The
-   operator asks the liaison, on its first start with the notebook, to take
-   its notes from that folder, and names it. The liaison reads the folder
+1. **The present notes.** The operator asks the liaison, on its first start
+   with the notebook, to take its notes from the folder it shared with the
+   Mayor, and names it (Task 2.3 gives its place). The liaison reads the folder
    once and takes into the notebook what is its own: the notes it wrote,
    and what the Mayor noted about working with the operator that the
    liaison needs too; it commits them `asked` and changes nothing in the
-   folder. It mails the Mayor which notes it took and which of them were
-   only its own, naming each by its file name alone and quoting nothing of
-   its content. The Mayor removes from its folder the notes that were only
+   folder. The folder's file names are short descriptions of their content,
+   so no mail or bead names them: the liaison mails the Mayor which notes it
+   took and which of them were only its own by their line numbers in the
+   folder's index, `MEMORY.md`, as it stood at a time the mail gives, and
+   the counts. The Mayor removes from its folder the notes that were only
    the liaison's, and its index's lines for them; the folder stays the
-   Mayor's. After the drill the hand lists the folder again, and every file
-   changed between the two listings is one the Mayor names as its own
-   write; the hand records that on the epic.
+   Mayor's. After the drill the hand lists the folder again in its scratch
+   directory and compares the two listings; the Mayor says which of the
+   files changed between them it wrote; and the hand records on the epic
+   only the counts before and after, the count changed, and that each
+   changed file is one the Mayor removed or wrote.
 2. **A principle across a start.** The operator and the liaison make a call
    about how they work. The liaison notes it, committed `call`, and tells
    the operator in one line. The operator calls
@@ -898,16 +994,17 @@ Verify: the epic holds the record.
    confirmation that it was applied untold, in public terms and nothing of
    the principle's content.
 3. **A forgetting.** The operator tells the liaison something for the drill,
-   invented and of no consequence, so that its words may be public, which
+   invented and of no consequence, so that its phrases may be public, which
    the liaison notes under its trigger; the operator then asks it to forget
-   that note and names its words. The liaison runs the skill's forgetting
-   with those words, tells the operator that it is done and what the
-   forgetting did not reach, and mails the Mayor the drill's words. A
+   that note and names its phrases. The liaison runs the skill's forgetting
+   with those phrases, tells the operator that it is done and what the
+   forgetting did not reach, and mails the Mayor the drill's phrases. A
    second session, the hand, then reads the notebook's repository without
    reading its notes: `git rev-list --all --count` prints `1`; the objects
    `git cat-file --batch-all-objects --batch-check` lists are those `git
    rev-list --objects --all` reaches; a case-insensitive search of the
-   files and of every object's content for the drill's words finds nothing;
+   files and of every object's content for the drill's phrases finds
+   nothing;
    and `triggers.log` holds a line for every commit before the forgetting.
    The hand records each finding on the epic, and the operator's
    confirmation that the liaison said what the forgetting did not reach.
@@ -928,7 +1025,8 @@ first read`, deferred three days from the completion (`--defer +3d`), and
 +2w`), each describing its read as the spec's "Completion" gives it. When
 each is due, the Mayor mails the liaison, which reports to the operator in
 the conversation from the notebook's log and records on the bead the counts
-by trigger, the count of commits named `pass`, the index's length, and the
+by trigger and the count of commits named `pass`, each over `triggers.log`
+and the log, the index's length, and the
 operator's answers in public terms; a change to the skill that the report
 calls for reaches the operator as a proposal of a change.
 
@@ -973,7 +1071,7 @@ chained in plan order.
 | The spec's condition | Evidence |
 | --- | --- |
 | The notebook exists at a place read as covered by Babbie's backup | Tasks 2.1 and 2.3's records on the epic |
-| The liaison has taken its notes from the folder; the Mayor's index is not in its context; it writes nothing to that folder | Task 2.3's record of its context; Task 2.4, item 1, the two listings |
+| The liaison has taken its notes from the folder; the Mayor's index is not in its context; it writes nothing to that folder | Task 2.3's record of its process environment; Task 2.3's listing and Task 2.4, item 1, the second |
 | A principle carried across a start | Task 2.4, item 2 |
 | A forgetting: one commit, nothing found, the dates and triggers kept, the limits said | Task 2.4, item 3 |
 | The checks pass and the record is in its series | `nix flake check` at part 1's publish; Task 1.5's record on `main` |
@@ -1005,5 +1103,52 @@ chained in plan order.
 ## The review's round
 
 One outside review, by a fresh reader given the spec, this plan, the three
-build inputs, the readings at the pin and the code, read only. Its record
-is `/var/mnt/scratch/liaison-notebook/plan/review.md`.
+build inputs, the readings at the pin, `operator-intent`'s plan and spec
+and the code, read only (`/var/mnt/scratch/liaison-notebook/plan/review.md`).
+It ran the upstream validator on the three inputs (all passed, each hash
+its requirements'), read this plan against `src/derive.rs`, checked the
+three readings against Gas City's source at `v1.5.1` and the probe, and
+checked the pin's claims against `src/pin.rs`. It found three defects and
+thirteen weaknesses. Each was checked against the code before it was taken;
+eleven were taken whole and two in part.
+
+- **The defects.** Forgetting removed the history before it checked that
+  step 1 was done, and a failure after the removal left no repository: the
+  block now checks the files first, builds and verifies the new repository
+  beside the old, and swaps only then, and its failure test holds the old
+  history intact. The drill named the harness memory folder's files, whose
+  names describe their content, in mail and on the epic: they are now named
+  by line number in the folder's index, and the epic holds counts. The
+  folder's first listing sat in a task after the one it had to precede: it
+  is now Task 2.3's, and Task 2.3's record is made before the drill's first
+  commit.
+- **The blocks made exact.** A start's reading tests the top level by
+  `rev-parse --show-prefix`, which holds through a symbolic link, with a
+  test; the log's dates are converted to UTC by `TZ=UTC` and
+  `format-local`, with a non-UTC commit in the test; a `read` start writes a
+  missing line, with a test; the phrases are quoted as the skill says and
+  matched with `grep -F -e`, with an apostrophe and regular-expression
+  characters in the test; a second forgetting keeps the first's lines, with
+  a test; and the forgetting's test holds Review Focus 7.
+- **The texts made exact.** `leave-note` keeps the notebook out of its note
+  and skips the pass where the liaison works without a notebook; a count by
+  trigger reads `triggers.log` and the log; every rewrite of the index keeps
+  its `city:` line; the heading test is read by lines; the skill's test
+  holds that it is read after a compaction and not for each write; the
+  shell blocks are named beside weforge-commons' ADR 0014 in the Tech Stack;
+  and the forgetting's arguments are called phrases.
+- **Taken in part.** The review asked for a clause in `handover` that keeps
+  the notebook out of a handover; the spec does not list `handover` among
+  the texts this change edits, and the skill and the prompt each already
+  say that nothing of the notebook goes into a mail, a bead or a patch, so
+  `handover` is left as `operator-intent` leaves it. The review asked for a
+  search of the liaison's transcript for the memory folder's index, as
+  evidence that it is not in the liaison's context; the harness's memory is
+  loaded into the session's instructions, which its transcript does not
+  record, so the evidence is the liaison's process environment, read by
+  name, as Task 2.3 has it.
+
+The Mayor's mail of 2026-11-16T02:06Z, after the plan's first commit, joined
+four fixes to the liaison's prompt to `operator-intent`'s Task 1.2 (The
+order); this plan's Task 1.2 and its Global Constraints were written to
+them in the same round.

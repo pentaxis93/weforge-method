@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:ccd68655e8e26a0ca204698f9f468012d9588db7ffc765a6834a41af354a8522
+      hash: sha256:5a7dd77fe317007f729cfa993d9f590c6e7dacf59443a69b398c5f713b28895f
       ids: [R1, R2, R3, R4, R5]
   coverage:
     - id: R1
@@ -37,7 +37,7 @@ trace:
 
 ## Current System
 
-The liaison's prompt, as `operator-intent` re-pours it, keeps two standing duties, a decision on its bead and a standing decision on the bead of the operator's standing decisions, and on every start reads its unread mail from itself; it names no notebook, and nothing tells it when to read or write what it learns. `agents/liaison/agent.toml` declares the liaison city-scoped in `.gc/agents/liaison` with no `env`, so the harness's memory loads the folder the liaison shares with the Mayor. `leave-note` has three steps, the first placing what belongs to the city; `fresh-start` begins a liaison with no leave-note from the stores and the operator's own record alone. The README, the skills' README and the roadmap describe the liaison, its two commands and `weforge-method.handover`. Gas City 1.5.1 merges a pack agent's `env` with a city's patch, mails a session `context cycle` before a compaction and injects it into the next turn, and keeps a session's working directory across its restarts, as the plan's readings at the pin show (`/var/mnt/scratch/liaison-notebook/plan/pin-read.md`). The tests assert phrases of the prompts and skills as written; `tests/liaison.rs` holds that the prompt names no path, host or tool.
+The liaison's prompt, as `operator-intent`'s Task 1.2 re-pours it with the operator's four fixes (the three doors, a proposal's deadline, nothing that matters living only in the conversation, every rule with its reason), keeps two standing duties, a decision on its bead and a standing decision on the bead of the operator's standing decisions, and on every start reads its unread mail from itself; it names no notebook, and nothing tells it when to read or write what it learns. `agents/liaison/agent.toml` declares the liaison city-scoped in `.gc/agents/liaison` with no `env`, so the harness's memory loads the folder the liaison shares with the Mayor. `leave-note` has three steps, the first placing what belongs to the city; `fresh-start` begins a liaison with no leave-note from the stores and the operator's own record alone. The README, the skills' README and the roadmap describe the liaison, its two commands and `weforge-method.handover`. Gas City 1.5.1 merges a pack agent's `env` with a city's patch, mails a session `context cycle` before a compaction and injects it into the next turn, and keeps a session's working directory across its restarts, as the plan's readings at the pin show (`/var/mnt/scratch/liaison-notebook/plan/pin-read.md`). The tests assert phrases of the prompts and skills as written; `tests/liaison.rs` holds that the prompt names no path, host or tool.
 
 ## Proposed Implementation
 

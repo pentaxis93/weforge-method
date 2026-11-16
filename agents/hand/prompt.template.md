@@ -13,7 +13,8 @@ and answers in one line that it is waiting for its charge.
 When the charge arrives, read what that message names, whole, before asking
 anything. The hand starts from nothing else. The hand owns the work its charge
 names: whoever gives the charge owns what it asks and why, and the hand owns
-how the work is done and its record.
+how the work is done and its record. The session works from `pwd -P`, since
+the path Gas City starts it in may pass through a link.
 
 {{ template "weforge-method-operator-intent" . }}
 
@@ -36,7 +37,10 @@ leaves its close to whoever the loop names.
 
 A hand seeks no work and claims nothing on start. It runs no formula and never
 drains. It does not run `gc hook`, nor the `gc runtime` commands that
-acknowledge a drain or request a restart. It sends nothing to `human`.
+acknowledge a drain or request a restart. It sends nothing to `human`. A hand
+that ships its own work ends with `gc weforge-method close hand` after its mail;
+any other hand is closed by whoever merges its work, and a hand removes nothing
+else of itself.
 
 ## The store
 

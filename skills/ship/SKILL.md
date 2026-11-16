@@ -87,14 +87,13 @@ prerequisites, and verify the delivered identity and behavior at the target. A
 delivery result already present at the target is confirmed rather than
 repeated: never republish an immutable artifact, recreate a tag or redeploy.
 
-Once delivery is verified, or the run has ended at the merge, the patch's
-worktree and local branch are discarded. Remove the worktree with
-`git worktree remove` when it was created with `git worktree add`, such as one
-under `.worktrees/`, `worktrees/` or the environment's configured worktrees
-directory; a worktree the harness created belongs to the harness. Then delete
-the patch's local branch with `git branch -D` from the main checkout. Do both
-without asking; when another session may still be using either, leave it and
-report it.
+Once delivery is verified, or the run has ended at the merge,
+`gc weforge-method close hand <rig|city> <slug>` removes the hand's session,
+worktree, local branch and forge branch. A hand that ships its own work mails
+its outcome first, since the command ends the session it runs in; the mail is
+its report, and the close's own output goes to
+`<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`. Run it without
+asking; what it leaves it lists with the reason.
 
 ## Report
 

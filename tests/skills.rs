@@ -83,6 +83,47 @@ fn radicle_pushes_a_branch_by_its_full_refspec() {
     );
 }
 
+#[test]
+fn ship_ends_with_close_hand_after_the_mail() {
+    let text = squashed(&skill("ship"));
+    for required in [
+        "`gc weforge-method close hand <rig|city> <slug>` removes the hand's session, \
+         worktree, local branch and forge branch",
+        "A hand that ships its own work mails its outcome first, since the command ends \
+         the session it runs in",
+        "the mail is its report",
+        "close-hand-<slug>.log",
+    ] {
+        assert!(text.contains(required), "ship must say: {required}");
+    }
+    for removed in ["git branch -D", "git worktree remove"] {
+        assert!(
+            !text.contains(removed),
+            "ship must leave the removal to close hand: {removed}"
+        );
+    }
+}
+
+#[test]
+fn radicle_names_close_hand_discard() {
+    let text = squashed(&skill("radicle"));
+    for required in [
+        "In a WeForge city a hand's patch decided against is closed with \
+         `gc weforge-method close hand <rig|city> <slug> --proposal <patch> --discard`",
+        "after the decision is recorded on its bead",
+        "withdraws the patch and removes its worktree and branches",
+        "removes the patch's head from the running identity's refs in storage",
+    ] {
+        assert!(text.contains(required), "radicle must say: {required}");
+    }
+    for removed in ["git branch -D", "git worktree remove"] {
+        assert!(
+            !text.contains(removed),
+            "radicle must leave the removal to close hand: {removed}"
+        );
+    }
+}
+
 fn markdown_files(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();

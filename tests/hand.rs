@@ -71,7 +71,10 @@ fn the_prompt_keeps_to_what_a_hand_may_do() {
     }
     let ids = Regex::new(r"\b(?:wf|wc|wm|wi)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));
-    assert!(text.lines().count() < 60, "the prompt is over sixty lines");
+    assert!(
+        text.lines().count() < 66,
+        "the prompt is over sixty-five lines"
+    );
     assert_eq!(
         text.matches("Mayor").count(),
         1,
@@ -142,5 +145,31 @@ fn the_rule_s_reach_for_a_hand_is_its_own_sentence() {
     assert!(
         charge.contains("a spec you write") || charge.contains("a spec the hand writes"),
         "missing the spec the hand writes"
+    );
+}
+
+#[test]
+fn the_hand_s_prompt_says_how_a_hand_ends_and_to_work_from_pwd_p() {
+    let text = squash(&read("agents/hand/prompt.template.md"));
+    for required in [
+        "A hand that ships its own work ends with `gc weforge-method close hand` after its mail",
+        "any other hand is closed by whoever merges its work",
+        "a hand removes nothing else of itself",
+        "The session works from `pwd -P`, since the path Gas City starts it in may pass through a link",
+    ] {
+        assert!(text.contains(required), "the prompt must say: {required}");
+    }
+    let charge = text.find("## Your charge").unwrap();
+    let not_do = text.find("## What you do not do").unwrap();
+    let store = text.find("## The store").unwrap();
+    let pwd = text.find("`pwd -P`").unwrap();
+    let ends = text.find("`gc weforge-method close hand`").unwrap();
+    assert!(
+        charge < pwd && pwd < not_do,
+        "pwd -P belongs under the charge"
+    );
+    assert!(
+        not_do < ends && ends < store,
+        "the ending belongs under what a hand does not do"
     );
 }

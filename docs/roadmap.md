@@ -54,7 +54,8 @@ through merge and delivery.
   `gc.mayor` skill supply upstream coordination, the city's prompt supplies
   its facts and settings, and the fragment holds WeForge's duties. The fragment
   delegates derivation and slinging, and requires record first: the briefing,
-  the operator's words and the Mayor's decisions have records before action.
+  the operator's decisions and the Mayor's, each with its reason, have records
+  before action.
 - The Mayor's handoff at a seam, when nothing is in its own hands: the advisory
   makes a handoff due and then overdue, without forcing one mid-exchange.
   Stores hold the position and decisions, the `gc handoff` note what is in
@@ -68,10 +69,10 @@ through merge and delivery.
   Mayor's fragment gives the Mayor its instructions, and every sender of the
   pack mails the Mayor.
 - The liaison: the city-scoped agent `weforge-method.liaison`, the operator's
-  standing session, which talks with the operator and carries their word to the
-  Mayor. A city declares its named session beside the Mayor's and turns it off
-  with a patch of the agent that sets `suspended = true`. Its channel offers the
-  tool `alert`, its commands are `/weforge-method.leave-note` and
+  standing session, which talks with the operator and carries their intent to
+  the Mayor. A city declares its named session beside the Mayor's and turns it
+  off with a patch of the agent that sets `suspended = true`. Its channel offers
+  the tool `alert`, its commands are `/weforge-method.leave-note` and
   `/weforge-method.fresh-start`, and `weforge-method.handover` says what a
   change's handover holds. A person's own pack may define `liaison-charter` to
   open its prompt.

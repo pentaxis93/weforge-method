@@ -3,7 +3,7 @@ contract. Use the `weforge-forge` command for every forge operation.
 `weforge-forge default-branch` runs with the rig's repository as `--repo`, since the
 delivery worktree is made from its result; every later forge operation here
 runs with the delivery worktree as `--repo`. Delivery is autonomous after the
-preflight policy passes. Do not ask for the operator's word.
+preflight policy passes, and does not wait for the operator.
 
 Read `final_report={{final_report}}`, the calling workflow's metadata, and the
 implementation convoy's ordered items. Read `weforge.publish.slug` from the

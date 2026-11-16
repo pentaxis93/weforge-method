@@ -169,12 +169,12 @@ refuse the nested client. The [command's help](commands/hand/help.md) holds the
 details and exit codes.
 
 The operator's conversation with the city runs through the liaison, a standing
-session that talks with the operator and carries their word to the Mayor, so
+session that talks with the operator and carries their intent to the Mayor, so
 that the Mayor works without conversation and the operator speaks at their own
 pace. It serves the operator, not the work: it dispatches nothing and files no
 work. A proposal the Mayor sends the operator reaches the liaison first, and the
-liaison settles it under a standing word the operator has given or carries it to
-the operator with a line of its own. The pack declares the agent
+liaison settles it under a standing decision the operator has given or carries
+it to the operator with a line of its own. The pack declares the agent
 `weforge-method.liaison` for the city alone, and the agent starts nothing by
 itself. A city declares the session beside the Mayor's:
 

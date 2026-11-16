@@ -148,7 +148,7 @@ const HELP_SAYS: &[&str] = &[
     "WEFORGE_CHANNEL_ESCALATION_PING=/run/secrets/pings/mayor-escalation gc weforge-method escalate",
     "--deadline-minutes",
     "24-hour floor",
-    "operator's word",
+    "operator's decision",
     "--slug",
     "--position",
     "--proposal",

@@ -26,8 +26,8 @@ the escalation check's ping URL. The URL is read from that file, handed to
 - `--reason` is why the first option is the default. Required unless `--waits`.
 - `--deadline-hours` is 24 to 72 and defaults to 72. A shorter one needs
   `--deadline-reason`.
-- `--deadline-minutes` is below the tool's 24-hour floor and is used only on
-  the operator's word. It needs `--deadline-reason` and is refused with
+- `--deadline-minutes` is below the tool's 24-hour floor and is used only by
+  the operator's decision. It needs `--deadline-reason` and is refused with
   `--deadline-hours` or `--waits`.
 - `--waits` is for an act only a hand outside the city can do. The proposal has
   no deadline and never passes by silence; options and a reason are optional,

@@ -21,7 +21,7 @@ This is for the lifecycle's drill and for nothing else: a hand sends nothing to 
 
 The ping file's variable is the caller's to set. The ping URL is read from the file it names, handed to curl on standard input, and never printed.
 
-The proposal's rules are the tool's: two options at least (the first is the proposal) and a reason unless --waits; a deadline of 24 to 72 hours (72 unless shortened, and shortening needs --deadline-reason); a proposal that waits has no deadline, options or reason needed. --deadline-minutes is below the tool's 24-hour floor and is used only on the operator's word; it needs --deadline-reason and excludes --deadline-hours and --waits.
+The proposal's rules are the tool's: two options at least (the first is the proposal) and a reason unless --waits; a deadline of 24 to 72 hours (72 unless shortened, and shortening needs --deadline-reason); a proposal that waits has no deadline, options or reason needed. --deadline-minutes is below the tool's 24-hour floor and is used only by the operator's decision; it needs --deadline-reason and excludes --deadline-hours and --waits.
 
 On standard output, one line each:
 
@@ -86,7 +86,7 @@ struct Escalate {
     /// Hours until silence is consent, 24 to 72 (default 72).
     #[arg(long, value_name = "HOURS", allow_negative_numbers = true)]
     deadline_hours: Option<i64>,
-    /// Minutes until silence is consent, below the 24-hour floor: on the operator's word only.
+    /// Minutes until silence is consent, below the 24-hour floor: by the operator's decision only.
     #[arg(long, value_name = "MINUTES", allow_negative_numbers = true)]
     deadline_minutes: Option<i64>,
     /// Why the deadline is shortened; required with --deadline-minutes or hours below 72.

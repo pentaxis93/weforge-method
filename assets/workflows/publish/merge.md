@@ -4,7 +4,7 @@ helper root's `weforge.forge.propose.id`, `weforge.publish.tested_commit`,
 `weforge.publish.branch`, `weforge.publish.caller_root`,
 `weforge.publish.part`, and `weforge.publish.slug`. The slug is the delivered change part's label verified
 by preflight; public text uses that slug, never a fixed change name or a bead
-ID. Delivery runs without waiting for the operator's word.
+ID. Delivery runs without waiting for the operator.
 
 Use the `weforge-forge` command for every forge operation and set
 `--repo` to the rig's repository, `weforge.publish.repository`, which the

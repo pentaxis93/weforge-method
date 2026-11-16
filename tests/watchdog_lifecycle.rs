@@ -1338,7 +1338,11 @@ fn a_proposal_the_liaison_answered_is_not_delivered() {
     let mut life = Life::new();
     life.mailed_to_the_liaison("Merge part 1b now.");
     let before = life.carrier.requests().len();
-    let mail = answered_by(&life, "liaison", "Go ahead: the operator's standing word.");
+    let mail = answered_by(
+        &life,
+        "liaison",
+        "Go ahead: the operator's standing decision.",
+    );
     life.after(16 * MINUTE);
 
     let outcome = life.run_with_a_liaison(&[&mail]);
@@ -1357,7 +1361,11 @@ fn with_no_liaison_a_proposal_the_liaison_answered_is_not_delivered() {
     let mut life = Life::new();
     life.send(&proposal(SLUG, "Merge part 1b now."), 500);
     let before = life.carrier.requests().len();
-    let mail = answered_by(&life, "liaison", "Go ahead: the operator's standing word.");
+    let mail = answered_by(
+        &life,
+        "liaison",
+        "Go ahead: the operator's standing decision.",
+    );
 
     let outcome = life.run_expecting(&[&mail]);
     assert_held(&outcome);

@@ -565,7 +565,7 @@ fn a_city_that_is_not_a_store_is_an_error_result() {
 
 const LIAISON: &str = "weforge-method.liaison";
 const BODY: &str = "Proposal:\nMerge part 1a now.\n\nPosition:\nPart 1a is built.\n";
-const LINE: &str = "The Mayor asks to merge part 1a.\nIt needs your word before Friday.";
+const LINE: &str = "The Mayor asks to merge part 1a.\nIt needs your decision before Friday.";
 
 impl Sending {
     /// The environment of the liaison's session in the same city.

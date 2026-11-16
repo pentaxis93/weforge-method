@@ -171,11 +171,11 @@ change of one string per formula. The context-path wording, four words in each
 of two prompts and their reviewer prompts' path, the root-record wording of
 three more, the convoy review's artifact root, the validator of the convoy
 review and of `implement`, and the worker role's exception and park are
-upstream's to have as well; on the operator's word they are not yet
+upstream's to have as well; by the operator's decision they are not yet
 staged, so `docs/upstream/` holds no document for them. Two more pieces are
 upstream's to have: the parking paragraph and the convoy review's hold on a
-failed drain, supplied by the WeForge pack's `prepare-review`. On the operator's
-word this change prepares no contribution for either. Each retires at the pin
+failed drain, supplied by the WeForge pack's `prepare-review`. By the operator's
+decision this change prepares no contribution for either. Each retires at the pin
 bump that takes upstream's answer. Upstream's prompts describe many
 gated artifacts in the root-record shadow's unnamed form; the pack copies only
 the three the continuation runs with its separate drain, and the same-session

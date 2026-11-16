@@ -6,6 +6,7 @@ use std::path::Path;
 
 const SOURCE: &str = "template-fragments/weforge-method-operator-intent.template.md";
 const HAND: &str = "agents/hand/prompt.template.md";
+const LIAISON: &str = "agents/liaison/prompt.template.md";
 const CALL: &str = "{{ template \"weforge-method-operator-intent\" . }}";
 
 fn read(relative: &str) -> String {
@@ -85,5 +86,20 @@ fn the_hand_renders_the_rule_in_its_charge() {
     assert!(
         charge.contains(&format!("\n\n{CALL}\n\n")),
         "the call is not alone between blank lines"
+    );
+}
+
+#[test]
+fn the_liaison_renders_the_rule() {
+    let text = read(LIAISON);
+    assert_eq!(text.matches(CALL).count(), 1, "the call is not made once");
+    let section = text
+        .split_once("\n## The operator's intent and decisions")
+        .expect("the section is missing")
+        .1;
+    let section = section.split("\n## ").next().unwrap();
+    assert!(
+        section.contains(&format!("\n\n{CALL}\n\n")),
+        "the call is not alone between blank lines in the section"
     );
 }

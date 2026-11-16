@@ -10,6 +10,8 @@ const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const CHARTER_LINE: &str =
     r#"{{- with templateFirst . "liaison-charter" }}{{ . }}{{ "\n\n" }}{{- end -}}"#;
 const COMMONS_ID: &str = "rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY";
+const DOORS_RECORD: &str =
+    "0016-a-decision-that-needs-the-operator-is-a-proposal-that-passes-by-lazy-consensus";
 
 fn directory() -> PathBuf {
     Path::new(ROOT).join("agents").join("liaison")
@@ -28,13 +30,38 @@ fn squash(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// A section's text as written, from after its `## ` heading to the next one.
+fn section(heading: &str) -> String {
+    let text = prompt();
+    let open = format!("\n## {heading}\n");
+    let at = text
+        .find(&open)
+        .unwrap_or_else(|| panic!("the prompt has no section `## {heading}`"));
+    let rest = &text[at + open.len()..];
+    rest.split("\n## ").next().unwrap().to_owned()
+}
+
+fn mayor() -> String {
+    squash(&read(
+        &Path::new(ROOT)
+            .join("template-fragments")
+            .join("weforge-method-mayor.template.md"),
+    ))
+}
+
+fn holds(text: &str, phrases: &[&str], place: &str) {
+    for phrase in phrases {
+        assert!(text.contains(phrase), "{place} lacks: {phrase}");
+    }
+}
+
 #[test]
 fn the_liaison_is_city_scoped_in_its_own_directory() {
     let agent: Table = read(&directory().join("agent.toml")).parse().unwrap();
     assert_eq!(
         agent["description"].as_str(),
         Some(
-            "The operator's standing session: talks with the operator and carries their word to the Mayor"
+            "The operator's standing session: talks with the operator and carries their intent to the Mayor"
         )
     );
     assert_eq!(agent["scope"].as_str(), Some("city"));
@@ -85,18 +112,141 @@ fn the_strategy_passage_renders_only_with_the_entry() {
 }
 
 #[test]
-fn the_prompt_declares_what_the_liaison_never_does() {
-    let text = squash(&prompt());
-    for phrase in [
-        "You dispatch nothing",
-        "You file no work",
-        "You close no bead that is the Mayor's or another session's to close",
-        "You have no `escalate` tool",
-        "You send nothing to `human`",
-        "You serve no strategy hook",
-    ] {
-        assert!(text.contains(phrase), "the prompt lacks: {phrase}");
-    }
+fn the_prompt_says_what_is_not_the_liaison_s() {
+    let text = squash(&section("What is not yours"));
+    holds(
+        &text,
+        &["sling", "file", "close", "strategy hook", "`escalate`"],
+        "`## What is not yours`",
+    );
+}
+
+#[test]
+fn only_two_rules_are_absolute_and_each_says_why() {
+    let never = section("What you never do");
+    let items: Vec<String> = never.split("\n- ").skip(1).map(squash).collect();
+    assert_eq!(items.len(), 2, "`## What you never do` holds two rules");
+    let holds = |item: &String, phrases: &[&str]| phrases.iter().all(|p| item.contains(p));
+    assert!(
+        items
+            .iter()
+            .any(|i| holds(i, &["`human`", "no session reads"])),
+        "no rule holds `human` and why"
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| holds(i, &["the operator's own record", "public"])),
+        "no rule holds the operator's own record and why"
+    );
+}
+
+#[test]
+fn the_prompt_states_what_the_liaison_owns() {
+    let text = prompt();
+    let above = text
+        .split("\n## The operator's intent and decisions\n")
+        .next()
+        .unwrap();
+    assert_ne!(above, text, "the section is missing");
+    holds(
+        &squash(above),
+        &[
+            "The operator owns what the city is to achieve and why",
+            "The Mayor owns how and when",
+            "You own the conversation with the operator and carrying the operator's intent faithfully",
+            "no condition added and none dropped",
+            "you answer for it and correct it",
+        ],
+        "the opening",
+    );
+}
+
+#[test]
+fn a_standing_decision_is_the_operator_s_say() {
+    let text = squash(&section("What you write"));
+    holds(
+        &text,
+        &[
+            "kind: <the kind of question> \u{b7} given <YYYY-MM-DD>",
+            "withdrawn: <the kind> \u{b7} <YYYY-MM-DD>",
+            "only when the operator says it holds for the future",
+            "before you first apply it",
+            "with a description saying that it holds the operator's standing decisions",
+            "you may ask whether the answer should stand",
+            "you never make one stand by your own judgment",
+        ],
+        "`## What you write`",
+    );
+}
+
+#[test]
+fn a_proposal_is_answered_by_the_operator_s_decision_alone() {
+    let answer = squash(&section("What you answer and what you bring"));
+    holds(
+        &answer,
+        &[
+            "is answered only with the operator's decision on it, or under a standing decision that names its kind",
+            "Routine policy never answers a proposal through the three doors",
+        ],
+        "`## What you answer and what you bring`",
+    );
+    holds(
+        &squash(&section("What you write")),
+        &["only an answer or the correction of one"],
+        "`## What you write`",
+    );
+}
+
+#[test]
+fn the_prompt_defines_the_three_doors() {
+    let doors = [
+        "a real trade-off the spec did not settle",
+        "costly to undo",
+        "the plan did not foresee",
+        "an act only a hand outside the city can do",
+        "cannot clear after doing what the documents allow",
+    ];
+    let answer = squash(&section("What you answer and what you bring"));
+    holds(&answer, &doors, "`## What you answer and what you bring`");
+    holds(
+        &answer,
+        &[DOORS_RECORD],
+        "`## What you answer and what you bring`",
+    );
+    holds(&mayor(), &doors, "the Mayor's fragment");
+}
+
+#[test]
+fn a_proposal_carries_its_deadline() {
+    holds(
+        &squash(&section("When a proposal reaches you")),
+        &[
+            "lazy consensus",
+            "72 hours",
+            "never shorter than 24",
+            "deadline",
+        ],
+        "`## When a proposal reaches you`",
+    );
+}
+
+#[test]
+fn nothing_that_matters_lives_only_in_the_conversation() {
+    let keep = squash(&section("What you keep"));
+    assert!(
+        keep.starts_with("Nothing that matters may live only in this conversation"),
+        "`## What you keep` does not open on the rule"
+    );
+}
+
+#[test]
+fn the_mail_carries_the_intent_in_the_liaison_s_words() {
+    holds(
+        &squash(&section("Your mail")),
+        &["the reason", "own words", "quoting rule"],
+        "`## Your mail`",
+    );
 }
 
 #[test]
@@ -107,7 +257,8 @@ fn the_prompt_names_its_commands_tool_and_standing_bead() {
         "/weforge-method.fresh-start",
         "weforge-method.handover",
         "`alert`",
-        "`standing-word`",
+        "`standing-decision`",
+        "weforge: the operator's standing decisions",
         "gc weforge-method capacity",
         "CONTRIBUTING.md",
         COMMONS_ID,

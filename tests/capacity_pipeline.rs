@@ -387,7 +387,7 @@ fn running_counts_rigs_building_hands_and_brainstorms() {
 
 #[test]
 fn the_standing_bead_is_no_line_and_the_liaison_no_hand() {
-    // The bead of the operator's standing words is a record, and the liaison's
+    // The bead of the operator's standing decisions is a record, and the liaison's
     // session holds no charge: the card reads the city as without them.
     let mut stores = build();
     stores.city[1]["status"] = "in_progress".into();
@@ -398,11 +398,10 @@ fn the_standing_bead_is_no_line_and_the_liaison_no_hand() {
     let resolve = |_: &Value| Ok(Some("city-capacity".to_owned()));
     let without = pipeline(&stores, &resolve);
 
-    let mut standing = bead("standing", "task", "open", &["standing-word"], None);
+    let mut standing = bead("standing", "task", "open", &["standing-decision"], None);
     standing["priority"] = 2.into();
-    standing["title"] = "weforge: the operator's standing words".into();
-    standing["comments"] =
-        json!([{"author":"liaison","text":"kind: routine policy \u{b7} given 2026-11-15\nWords."}]);
+    standing["title"] = "weforge: the operator's standing decisions".into();
+    standing["comments"] = json!([{"author":"liaison","text":"kind: routine policy \u{b7} given 2026-11-15\nA decision, with its reason."}]);
     let mut session = bead("liaison", "task", "in_progress", &[], None);
     session["assignee"] = "liaison".into();
     session["metadata"] = json!({"gc.session_name":"liaison"});

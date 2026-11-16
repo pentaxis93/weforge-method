@@ -7,6 +7,7 @@ use std::path::Path;
 const SOURCE: &str = "template-fragments/weforge-method-operator-intent.template.md";
 const HAND: &str = "agents/hand/prompt.template.md";
 const LIAISON: &str = "agents/liaison/prompt.template.md";
+const MAYOR: &str = "template-fragments/weforge-method-mayor.template.md";
 const CALL: &str = "{{ template \"weforge-method-operator-intent\" . }}";
 
 fn read(relative: &str) -> String {
@@ -102,4 +103,59 @@ fn the_liaison_renders_the_rule() {
         section.contains(&format!("\n\n{CALL}\n\n")),
         "the call is not alone between blank lines in the section"
     );
+}
+
+#[test]
+fn the_mayor_s_fragment_renders_the_rule_in_record_first() {
+    let text = read(MAYOR);
+    assert_eq!(text.matches(CALL).count(), 1, "the call is not made once");
+    let section = text
+        .split_once("\n### Record first\n")
+        .expect("the section is missing")
+        .1;
+    let section = section.split("\n### ").next().unwrap();
+    let (before, after) = section
+        .split_once(CALL)
+        .expect("the call is not in `### Record first`");
+    assert!(
+        !before.trim().contains("\n\n"),
+        "the call is not directly after the section's first paragraph"
+    );
+    assert!(
+        before.ends_with("\n\n") && after.starts_with("\n\n"),
+        "the call is not alone between blank lines"
+    );
+    let sentence = squash(after.trim_start().split("\n\n").next().unwrap()).to_lowercase();
+    for part in [
+        "a question",
+        "conversation",
+        "holds no work that is running",
+    ] {
+        assert!(
+            sentence.contains(part),
+            "the sentence after the call is missing {part:?}: {sentence:?}"
+        );
+    }
+}
+
+#[test]
+fn no_prompt_repeats_the_rule() {
+    // One phrase from each of the rule's paragraphs but its opening sentence,
+    // which the statements of ownership share.
+    let source = squash(&read(SOURCE));
+    let prompts: Vec<(&str, String)> = [HAND, LIAISON, MAYOR]
+        .into_iter()
+        .map(|path| (path, squash(&read(path))))
+        .collect();
+    for phrase in [
+        "most of what they say is conversation",
+        "Carry it in your own words",
+        "tell the operator in one line",
+        "Quote the operator only where",
+    ] {
+        assert!(source.contains(phrase), "the rule lacks {phrase:?}");
+        for (path, text) in &prompts {
+            assert!(!text.contains(phrase), "{path} repeats {phrase:?}");
+        }
+    }
 }

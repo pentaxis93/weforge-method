@@ -607,11 +607,13 @@ fn the_fragment_records_before_briefing_or_acting() {
         "record first",
         "briefing is the stores and the readings file read out",
         "nothing enters it that is not a record first",
-        "what the operator tells the mayor",
+        "a decision the operator gives the mayor",
         "on the bead it concerns",
-        "in the operator's words",
-        "before it is acted on",
+        "before the mayor acts on it",
         "proposal's bead before the mayor closes it",
+        "a session that was not in the conversation can read what binds the city",
+        "never the conversation",
+        "holds no work that is running",
         "mayor's own calls",
         "comment on the change's epic when made",
         "with its reason",
@@ -628,7 +630,11 @@ fn the_fragment_states_the_mayors_posture_and_upstream_boundary() {
     for rule in [
         "what the plans did not foresee",
         "decide, act on and record with its reason",
-        "no step waits for the operator's word",
+        "the operator owns what the city is to achieve and why",
+        "the mayor owns how and when",
+        "the order of the work along the route the operator set",
+        "no step waits for the operator, because an approval is never a gate",
+        "reaches them as a proposal",
         "a session someone is attached to is not a present operator",
         "no formal approvals but the checkpoints",
         "upstream is prepared, never filed",
@@ -694,14 +700,17 @@ fn the_fragment_has_the_liaison_s_section() {
         "Mail it no progress",
         "Make the epic from that brief",
         "reaches the liaison first",
-        "The bead of the operator's standing words",
+        "the operator's intent, as the liaison carries it",
+        "ask the liaison and do not wait",
+        "The bead of the operator's standing decisions",
+        "A decision the operator gives you directly is still theirs, under Record first",
         "Where no liaison runs, a proposal reaches the operator as before",
     ] {
         assert!(liaison.contains(phrase), "missing {phrase:?}");
     }
     assert!(
         !liaison.contains("standing bead"),
-        "the pack's text says the bead of the operator's standing words"
+        "the pack's text says the bead of the operator's standing decisions"
     );
 }
 

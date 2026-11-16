@@ -2,8 +2,9 @@
 
 Date: 2026-11-16. Status: planned by a hand the Mayor charged on 2026-11-16,
 from the approved spec, after reading Gas City's templates at the city's
-pin. Slug: `operator-intent`. Home: weforge-method, the factory's repository
-(weforge-commons ADR 0024). Work on the route, ahead of the queue.
+pin, and revised after one outside review. Slug: `operator-intent`.
+Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
+Work on the route, ahead of the queue.
 
 **Spec:** `docs/superpowers/specs/2026-11-16-operator-intent-design.md`
 (weforge-method).
@@ -117,11 +118,12 @@ reviewer's of the task that owns it.
 2. **No exception beside a rule, and no rule without its purpose.** Each
    re-poured passage says what its rule is for and how far it reaches; none
    states a rule and then carves conversation out of it (every task).
-3. **The quoting rule, and no invented reason.** Where a text tells a
-   session to carry, record or write what the operator decided, it says to
-   carry it in the session's own words, to quote only by the quoting rule,
-   and, where no reason was given, to say so and supply none (Tasks 1.1 to
-   1.4).
+3. **The quoting rule, and no invented reason.** The rule alone says that
+   where the operator gave no reason the record says so and supplies none;
+   no other text repeats it. Where a text tells a session to carry or write
+   what the operator decided, it says to carry it in the session's own words
+   and to quote only by the quoting rule, and invents no reason (Tasks 1.1
+   to 1.4).
 4. **The watchdog's reading stands.** The liaison writes on a proposal's
    bead only an answer or the correction of one, each complete in itself,
    since the watchdog mails each such comment to the Mayor as an answer; no
@@ -182,7 +184,9 @@ so that every brief can carry them.
   prompt, the liaison's prompt and the Mayor's fragment, and is not
   offered to a city as interface. Then the passage, as the spec's "The
   shared rule" gives it, with no heading and no template action of its
-  own. Nothing else in the pack names it but the three calls and the
+  own. Its last paragraph names itself the quoting rule (as "This is the
+  quoting rule: ..." or the like), since the prompts and skills cite it by
+  that name; naming it is a tightening and extends nothing. Nothing else in the pack names it but the three calls and the
   tests, and it is listed nowhere as interface.
 - **The call** is the line `{{ template "weforge-method-operator-intent" . }}`,
   alone, with a blank line above and below, once in each prompt:
@@ -194,8 +198,11 @@ so that every brief can carry them.
   - the Mayor's fragment, in `### Record first`, after its first
     paragraph.
   `template` is used and not `templateFirst`: the fragment is the pack's own
-  and is always in the set of all three prompts, and a render that lost it
-  fails loudly instead of dropping the rule in silence.
+  and is always in the set of all three prompts. A render that lost it does
+  not drop the rule in silence: Gas City prints one `gc: prompt template`
+  line to standard error and serves the prompt's raw template text, and
+  `gc prime --strict` still exits 0, so the check that catches it is that
+  standard error line (Task 3.3).
 - **Each prompt's statement of ownership**, in its session's own terms
   (the spec's "Who owns what"):
   - the hand: it owns the work its charge names; whoever gives the charge
@@ -234,14 +241,19 @@ so that every brief can carry them.
   records no decision as the operator's and tells the operator nothing; a
   decision made in a brainstorm goes on the brainstorm's phase bead as it is
   made; and a spec the hand writes states the operator's decisions with
-  their reasons and quotes by the quoting rule. The prompt is 49 lines; the
-  ownership sentence, the call and this sentence fit in ten more, so that
-  `tests/hand.rs`'s limit of sixty stands unchanged.
+  their reasons and quotes by the quoting rule. The prompt is 49 lines and
+  `tests/hand.rs` allows at most 59: the ownership is at most two lines
+  appended to an existing paragraph, the call two (itself and a blank), and
+  this sentence at most five with its blank. Where the text does not fit,
+  the sentence is cut; the limit is never raised, since the spec lets it
+  grow only where the rule is repeated in the prompt.
 - **The help for `--deadline-minutes`**, in `commands/escalate/help.md`, the
   long help of `src/bin/channel.rs` and the flag's own line there, says that
   it is used only by the operator's decision; the two help texts keep
   saying the same, and `tests/channel_command.rs`'s `HELP_SAYS` holds
-  `operator's decision` in place of `operator's word`.
+  `operator's decision` in place of `operator's word`. `HELP_SAYS` is
+  matched against `help.md` unsquashed, so `operator's decision` stays on
+  one line there.
 - **The three publish step prompts** say that delivery runs without waiting
   for the operator: `assets/workflows/publish/preflight.md` "Delivery runs
   autonomously, without waiting for the operator."; `propose.md` "Delivery
@@ -345,8 +357,9 @@ charge`, squashed: `owns the work its charge names`, `whoever gives the
 charge owns what it asks and why`, `how the work is done and its record`);
 `the_rule_s_reach_for_a_hand_is_its_own_sentence` (in `## Your charge`:
 `charged by mail records no decision as the operator's`, `the brainstorm's
-phase bead`, `a spec you write` or `a spec the hand writes`, and `quotes by
-the rule` in the hand's words). The existing tests of `tests/hand.rs` stand
+phase bead`, `a spec you write` or `a spec the hand writes`, and `the
+quoting rule`, in the hand's words). Task 1.1's test of the rule's source
+holds its last paragraph's name, `quoting rule`. The existing tests of `tests/hand.rs` stand
 unchanged, the sixty lines and the one Mayor among them.
 
 Verify: `cargo test --test operator_intent --test hand --test pack --test links`.
@@ -517,9 +530,9 @@ section.
   blank lines, after that first paragraph; then one sentence: a question
   the Mayor puts to the operator in a conversation holds no work that is
   running. The paragraph on keeping no state of its own follows as now.
-- **`### The liaison`:** what the liaison mails is the operator's intent,
-  as the liaison carries it, and the Mayor acts on it as on the operator's
-  own; where a mail leaves the operator's meaning unclear, the Mayor asks
+- **`### The liaison`:** the liaison stays the Mayor's positive pole, and
+  what it mails is the operator's intent, as the liaison carries it, which
+  the Mayor acts on as on the operator's own; where a mail leaves the operator's meaning unclear, the Mayor asks
   the liaison and does not wait; a decision of the operator's that the
   liaison has recorded is on the bead it concerns, with its reason. The
   what in its mail and the how that stays the Mayor's, not complying in
@@ -555,19 +568,26 @@ last and after the mail section, and holds the kept phrases
 (`` standing session, `liaison` ``, `The how stays yours`, `do not comply in silence`,
 `Mail it no progress`, `Make the epic from that brief`, `reaches the
 liaison first`, `Where no liaison runs, a proposal reaches the operator as
-before`) with `the operator's intent, as the liaison carries it`, `asks the
+before`, `positive pole`) with `the operator's intent, as the liaison carries it`, `asks the
 liaison and does not wait` (as written), `The bead of the operator's
 standing decisions` and `A decision the operator gives you directly is
 still theirs, under Record first` (as written), and still not `standing
-bead`. `the_five_sentences_name_the_liaison` and
+bead`, its assertion's message (`tests/fragment.rs`, the line after
+`!liaison.contains("standing bead")`) saying the bead of the operator's
+standing decisions. `the_five_sentences_name_the_liaison` and
 `the_handoff_and_the_briefing_are_unchanged` stand unchanged. In
 `tests/operator_intent.rs`: `the_mayor_s_fragment_renders_the_rule_in_record_first`
 (the call's line once in the fragment, inside `### Record first`, the
 sentence on a question in conversation after it);
-`no_prompt_repeats_the_rule` (none of the three prompt files holds the
-passage's own sentences: a phrase of each of its four paragraphs, as the
-fragment holds them, read from the source file so that it follows the
-builder's tightening).
+`no_prompt_repeats_the_rule` (a list of four phrases, one from each of the
+passage's paragraphs and none from its opening sentence on what the
+operator owns, which the ownership statements share: as the spec words
+them, `most of what they say is conversation`, `Carry it in your own
+words`, `tell the operator in one line`, `Quote the operator only where`,
+or the builder's tightening of each; the test asserts each phrase is in the
+source and in none of the three prompt files). The old phrase `no step
+waits for the operator` is a prefix of the old text, so that test is seen
+failing on its other phrases.
 
 Verify: `cargo test --test fragment --test operator_intent`.
 
@@ -600,8 +620,9 @@ operator's own record. The bullet after the note says that what was
 decided since is on its beads. `fresh-start`: its second bullet says the
 same sentence, what was decided since is on its beads. `handover`: what a
 handover holds says that it states the operator's intent and what the
-operator decided, with the reason, and quotes by the quoting rule; the
-skill's five ways a handover goes wrong, its one test and where it is
+operator decided, with the reason, and quotes the operator only where the
+words are themselves the constraint, which the prompts call the quoting
+rule; the skill's five ways a handover goes wrong, its one test and where it is
 written stand as they are. Each skill keeps its front matter, its commands
 and its other steps. No test of the skills' prose is added;
 `tests/skills.rs` stands.
@@ -701,7 +722,14 @@ Amends lines of ADR 0029 and the Amended line of ADR 0028 stand.
   ship moves the entering change to the priority the store's `PRIME.md`
   gives work in progress.
 
-Tests: `cargo test --test links` passes with every link as it is.
+Tests: `cargo test --test links` passes with every link as it is, and
+`tests/pack.rs`'s
+`the_liaison_record_states_what_was_built_and_the_records_it_amends_say_so`
+stands: ADR 0029's Status still begins `Proposed `, its Consequences still
+hold `` `alert` ``, `` `pinged_at` ``, `` `delivered_by` ``, `` `liaison` ``,
+`` `conversation` ``, `` `WEFORGE_WATCHDOG_LIAISON_BOUND` ``,
+`` `.gc/agents/liaison` `` and `owed turn`, and ADRs 0021 and 0028 keep
+their `Amended 2026-11-15 by [ADR 0029](...)` lines exactly.
 
 Verify: `cargo test --test links --test pack`, then `nix flake check` detached, read from its log's end.
 
@@ -718,7 +746,10 @@ default branch `main`, rig `weforge-commons` (prefix `wc`). Built by the
 dispatched path: one convoy over Task 2.1,
 `artifact_root=docs/superpowers/builds/operator-intent/`, from the inputs
 that weforge-commons' branch `operator-intent` merges to `main` before the
-sling. It waits on nothing and runs beside part 1. Done when the record is
+sling. It waits on nothing and runs beside part 1, and is slung and merged
+before the city's pin moves to part 1 (part 3), since the route audit that
+move opens holds every sling through the publish route but its proving
+run. Done when the record is
 re-poured, retitled and renamed on `main`, with its README row and
 CONTRIBUTING's link.
 
@@ -739,9 +770,10 @@ Repository weforge-commons, `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, default
 branch `main`. Read the spec of the change `operator-intent` in
 weforge-method (`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`), at
 `docs/superpowers/specs/2026-11-16-operator-intent-design.md`, its Terms and
-its section "weforge-commons", whole; it is on weforge-method's `main` once
-that change's plan merges, and on that repository's branch
-`operator-intent` before.
+its section "weforge-commons", whole: in the city's rig `weforge-method`,
+whose checkout `gc --city ~/cities/weforge rig list` names, `git -C
+<checkout> show main:docs/superpowers/specs/2026-11-16-operator-intent-design.md`.
+This section restates what the part needs of it.
 
 The record
 `docs/adr/0028-the-operator-s-conversation-with-the-factory-is-the-liaison-s-and-the-mayor-s-word-reaches-the-operator-through-it.md`
@@ -764,7 +796,7 @@ whichever session the operator talks with. Its context's declined courses
 read: a liaison that carries the operator's intent one way only; its last
 consequence, one mail's round trip between the operator's decision and the
 Mayor's act. Under `## Status`, after `Accepted`, add one line: `Amended
-<the patch's date, YYYY-MM-DD> by the change `operator-intent`: the
+<the date of the task's commit, YYYY-MM-DD in UTC> by the change `operator-intent`: the
 operator's decisions are recorded with their reasons, and the liaison
 carries the operator's intent.` Write no new record, and change no other
 record: ADR 0013's priority table and its sentence on a slot, and ADR
@@ -787,11 +819,15 @@ Commit: subject `Re-pour and retitle ADR 0028: the operator's intent and decisio
 Repository weforge, `rad:zBHqhkM1cFioJbwsVithywp6wLVx`, the city at
 `~/cities/weforge`, default branch `main`, branch `operator-intent`. The
 Mayor's. Task 3.1's files are written by a hand the Mayor starts with `gc
-weforge-method hand city operator-intent --repo ~/cities/weforge`, since
+weforge-method hand city operator-intent --repo ~/cities/weforge
+--no-attach` and charges by mail, since
 the Mayor writes no code; Task 3.5's search by a hand in weforge-method.
 After part 1's merge and the delivery of the pack's programs to Babbie by
 the procedure of the day (`docs/delivery.md`, steps 1 and 2), since part 1
-changes the channel program's help. Done when the change's completion,
+changes the channel program's help. Those steps hold acts only a hand
+outside the city can do, the deploy from Oreb or Mani among them, so they
+reach the operator as the Mayor's proposal that waits (`escalate
+--waits`). Done when the change's completion,
 the spec's "Completion", is recorded on the epic and in the evidence.
 
 **Requirements**
@@ -799,8 +835,8 @@ the spec's "Completion", is recorded on the epic and in the evidence.
 1. The city's `AGENTS.md`, the Mayor's prompt and `city.toml` carry the
    city's four lines in the spec's terms.
 2. The city's pin names part 1's merge or later, the route audit it opens
-   is open, and a bead of standing words, where one exists, is the bead of
-   the operator's standing decisions.
+   is open, and a bead under the old label, where one exists, is the bead
+   of the operator's standing decisions.
 3. The Mayor and the liaison each run the new text.
 4. A loose conversation with the liaison, read by a second session, shows
    the operator's intent and one decision carried and recorded as the spec
@@ -842,8 +878,12 @@ Verify: `git -C ~/cities/weforge diff main...operator-intent --stat` names
 the three files alone; `gc --city ~/cities/weforge config show` loads on the
 branch's tree in a scratch worktree of the city made as ADR 0031's move
 makes one (each rig bound to an empty directory inside it, an environment
-that names no city, store or runtime but the copy's own), its store
-processes stopped and the worktree removed after.
+that names no city, store or runtime but the copy's own), and `gc --city <copy>
+prime --strict mayor` there prints no `gc: prompt template` line on
+standard error, since the Mayor's prompt's comment is template text; its
+store processes are stopped and the worktree removed after. The city's
+`gc lint .` reads `pack.toml` alone, which this task does not touch, so it
+is no evidence here.
 
 #### Task 3.2: the pin and the bead of standing decisions (the Mayor)
 
@@ -854,16 +894,18 @@ After part 1's programs are on Babbie (`/run/current-system/sw/bin/weforge-forge
 city's pin to the head, since the programs are level, and because the move
 changes three of the publish route's step prompts it opens a `route-audit`
 task naming them and the pins before the pin moves (weforge-method ADR
-0031); `gc weforge-method pin` runs the same by hand. Merge Task 3.1's patch
-by the form for a hand's branch, in either order with the pin's move, and
-pull it into `~/cities/weforge`. Where an open bead labelled
+0031); `gc weforge-method pin` runs the same by hand. Merge Task 3.1's patch by
+the form for a hand's branch and pull it into `~/cities/weforge` before
+the programs' delivery completes, so that the pin's move, which also edits
+`city.toml`, starts from it; a patch not ready by then is rebased on `main`
+after the move. Part 2 is merged before the move (Part 2). Where an open bead labelled
 `standing-word` exists in the city's scope by then, relabel and retitle it:
 `gc bd --city ~/cities/weforge update <id> --remove-label standing-word
 --add-label standing-decision --title "weforge: the operator's standing
 decisions"`; its earlier comments keep their form, and it goes on as the
 bead of the operator's standing decisions. None exists at this plan's
 writing. Record on the change's epic the pin's commit, the route audit's
-task by slug and that it is open, and the bead's relabelling or that there
+task by its formula and pins and that it is open, and the bead's relabelling or that there
 was none.
 
 Verify: `packs.lock` names part 1's merge or later for both WeForge packs;
@@ -878,13 +920,15 @@ lists nothing open.
 The Mayor takes its handoff at its next seam, so that it starts on the new
 pin. The liaison's fresh start is the operator's command: the Mayor asks it
 of the operator through the liaison, and the operator calls
-`/weforge-method.fresh-start` when they choose. Record on the epic that
-each has started on the new pin, with the time, and that each prompt as Gas
-City renders it holds the shared rule once:
-`gc --city ~/cities/weforge prime --strict mayor`, `... prime --strict
-liaison` and `... prime --strict weforge-method.hand`, each piped to `grep
--c` of one sentence of the rule's first paragraph, print `1`, with no `gc:
-prompt template` line on standard error.
+`/weforge-method.fresh-start` when they choose. Record on the
+epic that each has started on the new pin: its session's start in `gc
+--city ~/cities/weforge session list --json` is later than the pin's
+install, whose time is `packs.lock`'s `fetched` for the WeForge pack; and
+that each prompt as Gas City renders it holds the shared rule once: `gc
+--city ~/cities/weforge prime --strict mayor`, `... prime --strict
+liaison` and `... prime --strict weforge-method.hand`, each piped to `tr
+'\n' ' ' | grep -o '<a phrase of the rule's second paragraph>' | wc -l`,
+print `1`, with no `gc: prompt template` line on standard error.
 
 Verify: the epic holds the record.
 
@@ -914,7 +958,7 @@ operator's answer.
 
 After parts 1 and 2 have merged and Task 3.1's patch with them, a hand the
 Mayor starts in weforge-method (`gc weforge-method hand weforge-method
-operator-intent-search`) runs, in each of weforge-method, weforge-commons
+operator-intent-search --no-attach`) and charges by mail runs, in each of weforge-method, weforge-commons
 and the city, at its `main`,
 
 ```sh
@@ -924,7 +968,9 @@ git grep -n -i -w -E 'words?' -- . ':!docs/superpowers' ':!docs/evidence'
 and reads it hit by hit against the spec's "The retired sense". It records
 the three commands, each repository's commit, and every hit with its
 reading, one of: the capacity card's word for a meter; words as text; a
-file's word; weforge-commons' ADR 0013 or 0027; or a live use of the retired
+file's word; a code identifier or an argument list, such as a `words(...)`
+helper or a field `word`; weforge-commons' ADR 0013 or 0027; or a live use
+of the retired
 sense, which is a finding mailed to the Mayor and fixed by a patch of its
 own before the record is final. The record is
 `docs/evidence/2026-11-operator-intent-search.md` in weforge-method,
@@ -962,21 +1008,21 @@ part 3 as a child of the change's epic, labelled `operator-intent` and
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
-| Part 1 | weforge-method | |
-| Task 1.1 | weforge-method | |
-| Task 1.2 | weforge-method | |
-| Task 1.3 | weforge-method | |
-| Task 1.4 | weforge-method | |
-| Task 1.5 | weforge-method | |
-| Task 1.6 | weforge-method | |
-| Part 2 | weforge-commons | |
-| Task 2.1 | weforge-commons | |
-| Part 3 | the city | |
-| Task 3.1 | the city | |
-| Task 3.2 | the city | |
-| Task 3.3 | the city | |
-| Task 3.4 | the city | |
-| Task 3.5 | the city | |
+| Part 1 | weforge-method | wm-x9fpv |
+| Task 1.1 | weforge-method | wm-x9fpv.1 |
+| Task 1.2 | weforge-method | wm-x9fpv.2 |
+| Task 1.3 | weforge-method | wm-x9fpv.3 |
+| Task 1.4 | weforge-method | wm-x9fpv.4 |
+| Task 1.5 | weforge-method | wm-x9fpv.5 |
+| Task 1.6 | weforge-method | wm-x9fpv.6 |
+| Part 2 | weforge-commons | wc-iljzn |
+| Task 2.1 | weforge-commons | wc-iljzn.1 |
+| Part 3 | the city | wf-s5hc.5 |
+| Task 3.1 | the city | wf-s5hc.5.1 |
+| Task 3.2 | the city | wf-s5hc.5.2 |
+| Task 3.3 | the city | wf-s5hc.5.3 |
+| Task 3.4 | the city | wf-s5hc.5.4 |
+| Task 3.5 | the city | wf-s5hc.5.5 |
 
 ## What each part waits on
 
@@ -1002,7 +1048,9 @@ The order is the Mayor's, and the Mayor has set it:
   three step prompts of the publish route (`preflight.md`, `propose.md`,
   `merge.md`): the `pin` order opens its `route-audit` task (Task 3.2), and
   the audit is a hand's work under the Mayor's standing proofs; nothing is
-  slung through the publish route but its proving run while it is open.
+  slung through the publish route but its proving run while it is open, so
+  part 2 is merged before the move, and `liaison-notebook`'s build, behind
+  this change, waits on the audit's proving run.
 
 ## The spec's completion condition, mapped
 
@@ -1029,7 +1077,8 @@ The order is the Mayor's, and the Mayor has set it:
 - How part 1 is built, and the order of this change beside the others in
   flight, as "The order beside the work in flight" records.
 - The delivery of the pack's programs to Babbie by the procedure of the
-  day, after part 1's merge.
+  day, after part 1's merge: its acts outside the city reach the operator as
+  a proposal that waits.
 - The route audit that the pin's move opens (Task 3.2), and its proving
   run.
 - The notes on `liaison-agent`'s, `personal-pack`'s and
@@ -1040,9 +1089,43 @@ The order is the Mayor's, and the Mayor has set it:
   `personal-pack` and `factory-definition` also edit.
 - The title of its own open change that uses the retired sense.
 - The hands for the city's files and for the search, and the relabelling
-  of a bead of standing words where `liaison-agent`'s drill ran first.
+  of a bead under the old label where `liaison-agent`'s drill ran first.
 
 ## The review's round
 
-One outside review, by a fresh reader, read only; its record and what was
-taken from it follow once it has run.
+One outside review, by a fresh reader given the spec, this plan, the six
+build inputs, the read at the pin and the code, read only
+(`/var/mnt/scratch/operator-intent/plan/review.md`). It ran the upstream
+validator on the six inputs (all passed, each hash its requirements'),
+ran this plan's search at the plan's commit, and read Gas City's renderer
+at `v1.5.1`. It found one defect and fifteen weaknesses. Each was checked
+against the code before it was taken, and all were taken; none was
+declined.
+
+- **The defect.** Tasks 3.1 and 3.5 started a hand without `--no-attach`,
+  which the city's `AGENTS.md` asks of a hand the Mayor charges by mail;
+  both commands now carry it.
+- **The render's failure mode.** A lost fragment does not fail loudly: Gas
+  City serves the raw template and `gc prime --strict` exits 0. The
+  Decision says so, and Task 3.3's check on standard error is the one that
+  catches it.
+- **The briefs made exact.** The hand's line budget is given, and the
+  sentence is cut rather than the limit raised; `no_prompt_repeats_the_rule`
+  names its four phrases and leaves out the ownership sentence the prompts
+  share; the no-reason clause lives in the rule alone (Review Focus 3); the
+  rule names itself the quoting rule, and `handover` says what it is; Task
+  1.3 keeps "positive pole" and names the assertion's message in
+  `tests/fragment.rs`; Task 1.6 names the strings `tests/pack.rs` holds in
+  ADR 0029; `operator's decision` stays on one line of `help.md`; the
+  requirements' Example Mapping no longer invites a negative test of the
+  old label.
+- **Part 2.** Its brief gives a readable path to the spec and the date of
+  the `Amended` line; it is merged before the pin moves, since the route
+  audit holds every sling through the publish route.
+- **Part 3.** The programs' delivery reaches the operator as a proposal
+  that waits; Task 3.1's patch is merged before the pin's move, and its
+  verification renders the Mayor's prompt in the copy and says why `gc
+  lint` is no evidence; Task 3.3 reads each session's start against the
+  pin's install and counts the rule's phrase across wrapped lines; Task
+  3.5 has a reading for a code identifier; the route audit is named by its
+  formula and pins; Part 3's text no longer uses the retired phrase.

@@ -1,9 +1,14 @@
-# This notification is upstream's to have, written in the core pack's event
-# order pattern. It retires at the pin bump that brings upstream's order.
+# This notification is upstream's to have; it retires at the pin bump that
+# brings upstream's order. It runs on a condition, not on Gas City's event
+# trigger: the controller dispatches clock-driven orders, events among them,
+# four a tick in rotation, which held a failed close's mail for minutes, and a
+# condition whose check passes is outside that budget. The check reads the
+# session.crashed events after the wake's cursor and passes when one is to report.
 [order]
 scope = "city"
 no_work_gate = true
-trigger = "event"
-on = "session.crashed"
+trigger = "condition"
+check = 'weforge-wake crashed --due'
+check_timeout = "30s"
 timeout = "2m"
 exec = 'weforge-wake crashed'

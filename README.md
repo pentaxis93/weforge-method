@@ -326,7 +326,12 @@ a stopped state is gone. A charge without a rig's prefix names the one rig's
 hand so listed when no session has that alias. A person's interactive hand
 has no charge record. The health checks are read through the channel's carrier
 with a read-only key, when configured. Each wake names the slug, rig and case
-and points to where the Mayor reads the details. The two event orders are
+and points to where the Mayor reads the details. `wake-closed` and
+`wake-crashed` run on a condition, `weforge-wake <case> --due`, which passes
+when an event after the wake's cursor is one to report and moves the cursor
+past those that are not: Gas City dispatches clock-driven orders, its event
+orders among them, four a tick in rotation, and a passing condition is outside
+that budget, so the mail follows within a tick or two. The two orders are
 upstream's to have and retire at the pin bump that brings upstream's own
 ([ADR 0024](docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
 

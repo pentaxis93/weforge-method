@@ -41,6 +41,10 @@ const CALL_BOUND: Duration = Duration::from_secs(20);
 // nudge alone 14 to 18 s.
 const MAIL_BOUND: Duration = Duration::from_secs(60);
 const LOCK_WAIT: Duration = Duration::from_secs(30);
+// A condition check has its order's check_timeout, thirty seconds: a gc call,
+// a short wait for a run's lock, and the time to save.
+const CHECK_BUDGET: Duration = Duration::from_secs(25);
+const CHECK_LOCK_WAIT: Duration = Duration::from_secs(5);
 /// How long a standing session must have been idle, and a mail unread, before
 /// the sweep opens the turn the mail is owed.
 const GRACE: u64 = 120;
@@ -56,6 +60,9 @@ pub enum Command {
 pub struct Args {
     pub command: Command,
     pub city: Option<PathBuf>,
+    /// Only say, by the exit status, whether the order has work: the
+    /// condition trigger's check.
+    pub due: bool,
 }
 
 enum Fault {
@@ -737,20 +744,7 @@ impl Wake<'_> {
                 .get("payload")
                 .ok_or("bead.closed event has no payload")?;
             let bead = payload.get("bead").unwrap_or(payload);
-            let metadata = &bead["metadata"];
-            // A build merges when its root closes in success. A publish
-            // helper's root is a build end too, when it merges after its
-            // build's root closed failed on a park: that build's root never
-            // closes again, so the helper's close is the only word of it.
-            let merged = metadata["gc.outcome"] == "pass"
-                && metadata["gc.kind"] == "workflow"
-                && ["gc.root_bead_id", "gc.drain_control_id"]
-                    .iter()
-                    .all(|key| metadata.get(key).is_none());
-            let failed = metadata["gc.outcome"] == "fail"
-                && metadata.get("gc.attempt").is_none()
-                && (metadata["gc.kind"] == "workflow" || metadata.get("gc.root_bead_id").is_some());
-            if merged || failed {
+            if let Some(merged) = closed_case(bead) {
                 let listing = match &rigs {
                     Some(listing) => listing,
                     None => rigs.insert(self.json(&["rig", "list", "--json"])?),
@@ -763,6 +757,60 @@ impl Wake<'_> {
             println!("quiet: nothing stopped");
         }
         Ok(())
+    }
+
+    /// Whether the order has anything to do, for its condition trigger. The
+    /// cursor moves past the closes that end no build, so that the run, and
+    /// the next check, read only from the first that may.
+    fn due(&self, command: &Command, state: &mut State) -> Result<bool, String> {
+        let Some(after) = state.last_seq else {
+            // A first run seeds the cursor.
+            return Ok(true);
+        };
+        let kind = match command {
+            Command::Closed => "bead.closed",
+            Command::Crashed => "session.crashed",
+            Command::Sweep => return Ok(true),
+        };
+        // The head is read before the events, so that the cursor moves only
+        // to a place every event before it was read from.
+        let head = self.gc(&["events", "--seq"])?;
+        let head = head
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| "events --seq did not return a sequence number")?;
+        let events = self.gc(&[
+            "events",
+            "--watch",
+            "--type",
+            kind,
+            "--after",
+            &after.to_string(),
+            "--timeout",
+            "1s",
+        ])?;
+        for line in events.lines().filter(|line| !line.trim().is_empty()) {
+            let event: Value =
+                serde_json::from_str(line).map_err(|_| format!("{kind} event is not JSON"))?;
+            let seq = event["seq"]
+                .as_u64()
+                .ok_or_else(|| format!("{kind} event has no sequence number"))?;
+            if Some(seq) <= state.last_seq {
+                continue;
+            }
+            let payload = event.get("payload").unwrap_or(&Value::Null);
+            let bead = payload.get("bead").unwrap_or(payload);
+            if matches!(command, Command::Crashed) || closed_case(bead).is_some() {
+                return Ok(true);
+            }
+            state.last_seq = Some(seq);
+        }
+        // Nothing of the kind follows the cursor up to the head: the next
+        // check reads from there, so that its read stays short.
+        if events.trim().is_empty() && head > after {
+            state.last_seq = Some(head);
+        }
+        Ok(false)
     }
 
     fn closed_incident(
@@ -983,6 +1031,26 @@ impl StoreRead for Wake<'_> {
     }
 }
 
+/// Whether a closed bead may end a build: `Some(true)` a merge, `Some(false)`
+/// a failure, `None` neither.
+///
+/// A build merges when its root closes in success. A publish helper's root is
+/// a build end too, when it merges after its build's root closed failed on a
+/// park: that build's root never closes again, so the helper's close is the
+/// only word of it.
+fn closed_case(bead: &Value) -> Option<bool> {
+    let metadata = &bead["metadata"];
+    let merged = metadata["gc.outcome"] == "pass"
+        && metadata["gc.kind"] == "workflow"
+        && ["gc.root_bead_id", "gc.drain_control_id"]
+            .iter()
+            .all(|key| metadata.get(key).is_none());
+    let failed = metadata["gc.outcome"] == "fail"
+        && metadata.get("gc.attempt").is_none()
+        && (metadata["gc.kind"] == "workflow" || metadata.get("gc.root_bead_id").is_some());
+    (merged || failed).then_some(merged)
+}
+
 /// A failure beneath a root that is still open.
 const OPEN: &str = "open";
 
@@ -1067,7 +1135,20 @@ fn field<'a>(value: &'a Value, name: &str) -> Result<&'a str, String> {
 }
 
 /// Run a wake: 0 handled or busy, 1 operational failure, 2 invalid arguments.
+/// With `due`: 0 when the order has work, or when the check failed, so that a
+/// failure shows in the order's run rather than silencing it; 1 when it has
+/// none, or another wake holds the state.
 pub fn run(args: Args, env: &Env) -> i32 {
+    if args.due {
+        return match check(args, env) {
+            Ok(true) => 0,
+            Ok(false) => 1,
+            Err(Fault::Refused(message) | Fault::Failed(message)) => {
+                eprintln!("wake: {message}");
+                0
+            }
+        };
+    }
     match wake(args, env) {
         Ok(()) => 0,
         Err(Fault::Refused(message)) => {
@@ -1081,10 +1162,39 @@ pub fn run(args: Args, env: &Env) -> i32 {
     }
 }
 
-fn wake(args: Args, env: &Env) -> Result<(), Fault> {
-    let deadline = Instant::now() + BUDGET;
-    let city = args
-        .city
+/// The condition check: whether the order has work, under the state lock.
+fn check(args: Args, env: &Env) -> Result<bool, Fault> {
+    let deadline = Instant::now() + CHECK_BUDGET;
+    let city = city_of(args.city, env)?;
+    let file = state_file(&args.command);
+    let dir = state::city_dir(&city);
+    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let Some(_lock) = lock(&dir.join(format!("{file}.lock")), CHECK_LOCK_WAIT)? else {
+        // A run holds it; whatever it leaves, the next check reads.
+        return Ok(false);
+    };
+    state::adopt(&city, file)
+        .map_err(|error| format!("cannot take up the wake's earlier state: {error}"))?;
+    let path = dir.join(file);
+    let mut state = fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok())
+        .unwrap_or_default();
+    let before = state.last_seq;
+    let wake = Wake {
+        city: &city,
+        env,
+        deadline,
+    };
+    let due = wake.due(&args.command, &mut state);
+    if state.last_seq != before {
+        save_state(&path, &state)?;
+    }
+    Ok(due?)
+}
+
+fn city_of(city: Option<PathBuf>, env: &Env) -> Result<PathBuf, Fault> {
+    let city = city
         .filter(|path| !path.as_os_str().is_empty())
         .or_else(|| {
             env.get(OsStr::new("GC_CITY"))
@@ -1093,17 +1203,25 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
         })
         .ok_or_else(|| Fault::Refused("set GC_CITY or pass --city".into()))?;
     // The same path is passed to gc after changing into the city directory.
-    let city =
-        std::path::absolute(city).map_err(|error| format!("cannot resolve city path: {error}"))?;
-    let dir = state::city_dir(&city);
-    let file = match args.command {
+    Ok(std::path::absolute(city).map_err(|error| format!("cannot resolve city path: {error}"))?)
+}
+
+fn state_file(command: &Command) -> &'static str {
+    match command {
         Command::Crashed => "wake-crashed.json",
         Command::Closed => "wake-closed.json",
         Command::Sweep => "wake-sweep.json",
-    };
+    }
+}
+
+fn wake(args: Args, env: &Env) -> Result<(), Fault> {
+    let deadline = Instant::now() + BUDGET;
+    let city = city_of(args.city, env)?;
+    let dir = state::city_dir(&city);
+    let file = state_file(&args.command);
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     let path = dir.join(file);
-    let Some(_lock) = lock(&dir.join(format!("{file}.lock")))? else {
+    let Some(_lock) = lock(&dir.join(format!("{file}.lock")), LOCK_WAIT)? else {
         println!("busy: another wake holds the state lock");
         return Ok(());
     };
@@ -1147,7 +1265,7 @@ fn save_state(path: &Path, state: &State) -> Result<(), String> {
 }
 
 /// Keep the returned descriptor open for the entire read/mail/write operation.
-fn lock(path: &Path) -> Result<Option<File>, String> {
+fn lock(path: &Path, wait: Duration) -> Result<Option<File>, String> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -1155,7 +1273,7 @@ fn lock(path: &Path) -> Result<Option<File>, String> {
         .truncate(false)
         .open(path)
         .map_err(|error| error.to_string())?;
-    let deadline = Instant::now() + LOCK_WAIT;
+    let deadline = Instant::now() + wait;
     loop {
         // SAFETY: file owns a live descriptor; flock only changes its lock.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {

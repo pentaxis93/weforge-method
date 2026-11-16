@@ -50,6 +50,19 @@ state records the log's head and mails nothing, so old incidents do not
 become new notifications.
 `wake-sweep` runs every five minutes for the cases that fire no event.
 
+`wake-closed` and `wake-crashed` read the events but are condition orders,
+not Gas City's event orders. The controller dispatches clock-driven orders,
+event orders among them, a few a tick in rotation; with the city's two dozen
+orders, a failed close's mail came four minutes late in the drill of 12
+November against a bound of one minute. A condition whose check passes is
+outside that budget. The check, `weforge-wake <case> --due`, holds the order's
+state lock, reads the head and then the events after the cursor, moves the
+cursor past those that end no build, or to the head when none of its kind
+follows, so that each read stays short, and passes when one may; a check that fails passes too, so
+that the failure shows in the order's run rather than silencing it. Raising
+the city's budget would only move the point at which the rotation starves
+again.
+
 A failure is a failed close in a workflow that is not one attempt of a loop:
 `gc.outcome=fail`, a workflow root or a bead with `gc.root_bead_id`, and no
 `gc.attempt`. This includes a spent loop's control and a failed step whose
@@ -138,8 +151,8 @@ A killed hand may leave a dead pane that Gas City restarts without giving it
 a turn. The sweep reports it gone before restart or quiet afterward; the
 crash event alone is insufficient.
 
-`wake-closed` and `wake-crashed` are upstream's to have, written as core event
-orders whose commands read the stream and mail a recipient. Each retires at
+`wake-closed` and `wake-crashed` are upstream's to have, written as orders
+whose commands read the stream and mail a recipient. Each retires at
 the pin bump that brings upstream's own. This change prepares no upstream
 contribution. Clean close's future move of the city's pin inherits the audit
 rule: touching a route's files opens its audit task before further slings.

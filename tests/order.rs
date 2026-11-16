@@ -13,19 +13,35 @@ use toml::Table;
 
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
 
-#[test]
-fn the_crash_order_runs_the_wake_on_its_event() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-crashed.toml");
-    assert!(path.is_file(), "crash wake order is missing");
+/// A wake order runs on a condition, which the controller's per-tick budget for
+/// clock-driven orders does not ration: its check says whether there is an
+/// event to report, and the run reports it.
+fn assert_wake_condition_order(file: &str, case: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("orders")
+        .join(file);
+    assert!(path.is_file(), "{file} is missing");
     let data: Table = fs::read_to_string(path).unwrap().parse().unwrap();
     let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6);
+    assert_eq!(order.len(), 7, "{order:?}");
     assert_eq!(order["scope"].as_str(), Some("city"));
     assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("event"));
-    assert_eq!(order["on"].as_str(), Some("session.crashed"));
+    assert_eq!(order["trigger"].as_str(), Some("condition"));
+    assert_eq!(
+        order["check"].as_str(),
+        Some(format!("weforge-wake {case} --due").as_str())
+    );
+    assert_eq!(order["check_timeout"].as_str(), Some("30s"));
     assert_eq!(order["timeout"].as_str(), Some("2m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-wake crashed"));
+    assert_eq!(
+        order["exec"].as_str(),
+        Some(format!("weforge-wake {case}").as_str())
+    );
+}
+
+#[test]
+fn the_crash_order_runs_the_wake_on_a_condition() {
+    assert_wake_condition_order("wake-crashed.toml", "crashed");
 }
 
 #[test]
@@ -138,18 +154,8 @@ fn the_order_runs_the_watchdog_on_a_cooldown() {
 }
 
 #[test]
-fn the_closed_order_runs_the_wake_on_bead_closed() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/wake-closed.toml");
-    assert!(path.is_file(), "closed wake order is missing");
-    let data: Table = fs::read_to_string(path).unwrap().parse().unwrap();
-    let order = data["order"].as_table().unwrap();
-    assert_eq!(order.len(), 6);
-    assert_eq!(order["scope"].as_str(), Some("city"));
-    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
-    assert_eq!(order["trigger"].as_str(), Some("event"));
-    assert_eq!(order["on"].as_str(), Some("bead.closed"));
-    assert_eq!(order["timeout"].as_str(), Some("2m"));
-    assert_eq!(order["exec"].as_str(), Some("weforge-wake closed"));
+fn the_closed_order_runs_the_wake_on_a_condition() {
+    assert_wake_condition_order("wake-closed.toml", "closed");
 }
 
 #[test]

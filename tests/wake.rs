@@ -3296,3 +3296,143 @@ fn the_output_names_no_subject_and_no_id() {
     }
     assert!(said.contains("nudged: mayor: 1 unread mail"));
 }
+
+// The orders' condition checks: whether a run has an event to report.
+
+fn due_watch(t: &mut WakeTest, kind: &str, after: u64, events: &[Value]) {
+    t.answer(
+        &[
+            "events",
+            "--watch",
+            "--type",
+            kind,
+            "--after",
+            &after.to_string(),
+            "--timeout",
+            "1s",
+        ],
+        json!({"stdout": events.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")}),
+    );
+}
+
+fn head(t: &mut WakeTest, seq: u64) {
+    t.answer(&["events", "--seq"], json!({"stdout": format!("{seq}\n")}));
+}
+
+fn due(t: &WakeTest, case: &str) -> Output {
+    t.command().args([case, "--due"]).output().unwrap()
+}
+
+#[test]
+fn a_check_with_no_cursor_is_due_so_that_the_run_seeds_it() {
+    let t = WakeTest::new();
+    for case in ["closed", "crashed"] {
+        assert_eq!(due(&t, case).status.code(), Some(0));
+    }
+    assert!(t.calls().is_empty());
+}
+
+#[test]
+fn the_closed_check_moves_past_closes_that_end_no_build_and_stops_at_one_that_may() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    let quiet = [
+        closed_event(11, bead("wm-a", json!({"gc.outcome":"pass"})), true),
+        closed_event(
+            12,
+            bead("wm-b", json!({"gc.kind":"workflow","gc.outcome":"skipped"})),
+            false,
+        ),
+    ];
+    head(&mut t, 12);
+    due_watch(&mut t, "bead.closed", 10, &quiet);
+    let output = due(&t, "closed");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(closed_state(&t)["last_seq"], 12);
+    // The next check reads from there, and a failure is due; the cursor stays
+    // before it, for the run to report.
+    let failure = closed_event(
+        14,
+        bead(
+            "wm-t2",
+            json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+        ),
+        true,
+    );
+    t.answers.clear();
+    head(&mut t, 14);
+    due_watch(
+        &mut t,
+        "bead.closed",
+        12,
+        &[
+            closed_event(13, bead("wm-c", json!({"gc.outcome":"pass"})), true),
+            failure,
+        ],
+    );
+    assert_eq!(due(&t, "closed").status.code(), Some(0));
+    assert_eq!(closed_state(&t)["last_seq"], 13);
+    // A publish helper's merge may end a build too.
+    t.answers.clear();
+    closed_cursor(&t, 20);
+    head(&mut t, 21);
+    due_watch(
+        &mut t,
+        "bead.closed",
+        20,
+        &[closed_event(
+            21,
+            bead(
+                "wm-t6",
+                json!({"gc.kind":"workflow","gc.outcome":"pass",
+                    "weforge.publish.caller_root":"wm-t1"}),
+            ),
+            true,
+        )],
+    );
+    assert_eq!(due(&t, "closed").status.code(), Some(0));
+    assert!(sent(&t).is_empty());
+}
+
+#[test]
+fn the_crash_check_is_due_on_any_crash_after_the_cursor() {
+    let mut t = WakeTest::new();
+    t.cursor(10);
+    // No crash follows the cursor: it moves to the head read before the
+    // events, so that the next check reads only what is newer.
+    head(&mut t, 500);
+    due_watch(&mut t, "session.crashed", 10, &[]);
+    assert_eq!(due(&t, "crashed").status.code(), Some(1));
+    assert_eq!(t.recorded()["last_seq"], 500);
+    t.answers.clear();
+    t.cursor(10);
+    head(&mut t, 500);
+    due_watch(&mut t, "session.crashed", 10, &two_crashes());
+    assert_eq!(due(&t, "crashed").status.code(), Some(0));
+    assert_eq!(t.recorded()["last_seq"], 10);
+    assert!(sent(&t).is_empty());
+}
+
+#[test]
+fn a_check_that_fails_is_due_so_that_the_run_shows_the_failure() {
+    let mut t = WakeTest::new();
+    t.cursor(10);
+    head(&mut t, 15);
+    t.answer(
+        &[
+            "events",
+            "--watch",
+            "--type",
+            "session.crashed",
+            "--after",
+            "10",
+            "--timeout",
+            "1s",
+        ],
+        json!({"code": 1, "stderr": "api unavailable\n"}),
+    );
+    let output = due(&t, "crashed");
+    assert_eq!(output.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("wake:"));
+    assert_eq!(t.recorded()["last_seq"], 10);
+}

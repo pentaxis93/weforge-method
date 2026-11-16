@@ -14,8 +14,8 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:27ed957037a8dcf606ed420e3d402adff0dd76387f9543dc8b6da2de1ce9e22b
-      ids: [R1, R2, R3, R4, R5, R6, R7]
+      hash: sha256:eb2abaae0d290f37b0790bbeedaafa316ddf3d4442703c57bc9d824ce35da899
+      ids: [R1, R2, R3, R4, R5, R6, R7, R8]
   coverage:
     - id: R1
       status: covered
@@ -30,6 +30,8 @@ trace:
     - id: R6
       status: covered
     - id: R7
+      status: covered
+    - id: R8
       status: covered
 ---
 
@@ -55,6 +57,7 @@ The part's convoy holds its 6 tasks in plan order, made by the Mayor at the slin
 | R2 | covered | 1.1 | The shared rule, and the hand's prompt. |
 | R1 | covered | 1.2 | The liaison's prompt and description. |
 | R3 | covered | 1.2 | The liaison's prompt and description. |
+| R8 | covered | 1.2 | The liaison's prompt: the three doors, a proposal's deadline, what it keeps, each rule with its reason. |
 | R1 | covered | 1.3 | The Mayor's fragment. |
 | R4 | covered | 1.3 | The Mayor's fragment. |
 | R5 | covered | 1.4 | The three skills. |

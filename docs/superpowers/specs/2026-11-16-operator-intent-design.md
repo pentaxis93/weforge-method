@@ -1,9 +1,9 @@
 # Operator intent: a session carries what the operator means and records what the operator decides
 
 Date: 2026-11-16. Status: written from the brainstorm of 2026-11-15 and
-2026-11-16, each section approved by the operator as it was put, and revised
-in one round after its outside review; the operator's approval of the whole
-is still to come.
+2026-11-16, each section approved by the operator as it was put, revised
+in one round after its outside review, and approved whole by the operator on
+2026-11-16.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `operator-intent`. Work on the route, ahead of the queue.
 

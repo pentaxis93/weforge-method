@@ -2757,7 +2757,68 @@ is the only one `derive` finds by its number.
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
-| (filled in when the beads are made) | | |
+| Part 1 | the city | wf-akhz.10 |
+| Task 1.1 | the city | wf-akhz.10.1 |
+| Part 2 | weforge-method | wm-u9ipi |
+| Task 2.1 | weforge-method | wm-u9ipi.1 |
+| Task 2.2 | weforge-method | wm-u9ipi.2 |
+| Task 2.3 | weforge-method | wm-u9ipi.3 |
+| Task 2.4 | weforge-method | wm-u9ipi.4 |
+| Part 3 | weforge-method | wm-h8h7q |
+| Task 3.1 | weforge-method | wm-h8h7q.1 |
+| Task 3.2 | weforge-method | wm-h8h7q.2 |
+| Task 3.3 | weforge-method | wm-h8h7q.3 |
+| Task 3.4 | weforge-method | wm-h8h7q.4 |
+| Task 3.5 | weforge-method | wm-h8h7q.5 |
+| Part 4 | weforge-method | wm-qmcnj |
+| Task 4.1 | weforge-method | wm-qmcnj.1 |
+| Task 4.2 | weforge-method | wm-qmcnj.2 |
+| Task 4.3 | weforge-method | wm-qmcnj.3 |
+| Task 4.4 | weforge-method | wm-qmcnj.4 |
+| Part 5 | weforge-method | wm-0x6yv |
+| Task 5.1 | weforge-method | wm-0x6yv.1 |
+| Task 5.2 | weforge-method | wm-0x6yv.2 |
+| Task 5.3 | weforge-method | wm-0x6yv.3 |
+| Task 5.4 | weforge-method | wm-0x6yv.4 |
+| Task 5.5 | weforge-method | wm-0x6yv.5 |
+| Task 5.6 | weforge-method | wm-0x6yv.6 |
+| Part 6 | weforge-method | wm-fbkff |
+| Task 6.1 | weforge-method | wm-fbkff.1 |
+| Task 6.2 | weforge-method | wm-fbkff.2 |
+| Task 6.3 | weforge-method | wm-fbkff.3 |
+| Task 6.4 | weforge-method | wm-fbkff.4 |
+| Task 6.5 | weforge-method | wm-fbkff.5 |
+| Part 7 | the city | wf-akhz.11 |
+| Task 7.1 | the city | wf-akhz.11.1 |
+| Task 7.2 | the city | wf-akhz.11.2 |
+| Task 7.3 | the city | wf-akhz.11.3 |
+| Task 7.4 | the city | wf-akhz.11.4 |
+| Task 7.5 | the city | wf-akhz.11.5 |
+| Part 8 | the city | wf-akhz.12 |
+| Task 8.1 | the city | wf-akhz.12.1 |
+| Task 8.2 | the city | wf-akhz.12.2 |
+| Task 8.3 | the city | wf-akhz.12.3 |
+| Task 8.4 | the city | wf-akhz.12.4 |
+| Task 8.5 | the city | wf-akhz.12.5 |
+| Part 9 | the city | wf-akhz.13 |
+| Task 9.1 | the city | wf-akhz.13.1 |
+| Part 10 | weforge-infra | wi-hb0h |
+| Task 10.1 | weforge-infra | wi-hb0h.1 |
+| Part 11 | weforge-commons | wc-egxvn |
+| Task 11.1 | weforge-commons | wc-egxvn.1 |
+| Task 11.2 | weforge-commons | wc-egxvn.2 |
+| Part 12 | weforge-explorer | wx-a90 |
+| Task 12.1 | weforge-explorer | wx-a90.1 |
+| Part 13 | the city | wf-akhz.14 |
+| Task 13.1 | the city | wf-akhz.14.1 |
+| Part 14 | the city | wf-akhz.15 |
+| Task 14.1 | the city | wf-akhz.15.1 |
+| Part 15 | the city | wf-akhz.16 |
+| Task 15.1 | the city | wf-akhz.16.1 |
+| Part 16 | the city | wf-akhz.17 |
+| Task 16.1 | the city | wf-akhz.17.1 |
+| Part 17 | the city | wf-akhz.18 |
+| Task 17.1 | the city | wf-akhz.18.1 |
 
 ## The spec's completion condition, mapped
 

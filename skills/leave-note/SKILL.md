@@ -21,13 +21,19 @@ things, in this order.
 
 ## 1. Make a record of whatever is not yet one
 
-Look through the conversation for the operator's word that is not yet on its
-bead, and for a word you were carrying to the Mayor and have not mailed. Write
-each where your prompt says it belongs: the operator's word on the bead it
-concerns, in their words; a standing word in the bead of the operator's standing
-words; the word for the Mayor in a mail to the Mayor. A thought the operator is
-still shaping is not yet a word, and its place is their own record, so leave it
-there.
+Look through the conversation for a decision of the operator's that is not yet
+on its bead, and for intent you were carrying to the Mayor and have not mailed.
+Place each where your prompt says it belongs:
+
+- A decision goes on the bead it concerns, with its reason, and you tell the
+  operator in one line what you recorded.
+- A standing decision goes on the bead of the operator's standing decisions,
+  only where the operator said it holds for the future.
+- The operator's intent goes in a mail to the Mayor, in your own words.
+
+The conversation itself is neither carried nor recorded. An idea the operator is
+still shaping is not yet a decision, and its place is their own record, so leave
+it there.
 
 ## 2. Mark your handled mail read
 
@@ -71,8 +77,8 @@ What follows is the operator's to weigh:
 
 - A conversation that went on after its note has a note older than its last
   exchange. The note carries its time, the records it points at are current, and
-  what was said since is on its beads where it was a word. The thread since is
-  not carried unless the operator calls this command again.
+  what was decided since is on its beads. The thread since is not carried
+  unless the operator calls this command again.
 - A conversation that is never handed off or started afresh loses nothing that
   the two standing duties placed. It grows, which the operator manages as they
   manage any session, and Gas City's own hook writes a note before the provider

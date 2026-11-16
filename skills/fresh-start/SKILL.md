@@ -33,6 +33,6 @@ What follows is the operator's to weigh:
   handing off. To hand the conversation's threads on, the operator calls
   `/weforge-method.leave-note` first.
 - A note left earlier may be older than the conversation's last exchange. The
-  new liaison takes up what the note points at, and what was said since is on
-  its beads where it was a word.
+  new liaison takes up what the note points at, and what was decided since is on
+  its beads.
 - An item half shaped in the operator's own record stays there as it is.

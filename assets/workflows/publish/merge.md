@@ -1,17 +1,17 @@
 This is `publish` step `open-pr`, which merges the delivered change. Read the
 helper root's `weforge.forge.propose.id`, `weforge.publish.tested_commit`,
 `weforge.publish.repository`, `weforge.publish.worktree`,
-`weforge.publish.branch`, `weforge.publish.caller_root`,
-`weforge.publish.part`, and `weforge.publish.slug`. The slug is the delivered change part's label verified
+`weforge.publish.caller_root`, `weforge.publish.part`, and
+`weforge.publish.slug`. The slug is the delivered change part's label verified
 by preflight; public text uses that slug, never a fixed change name or a bead
 ID. Delivery runs without waiting for the operator.
 
 Use the `weforge-forge` command for every forge operation and set
 `--repo` to the rig's repository, `weforge.publish.repository`, which the
 exec check reads too. The delivery worktree shares that repository's objects and
-remotes, and this step removes it after a confirmed merge, so a recovered
-session must still read the forge's state from the rig's repository. A
-missing `weforge.publish.repository` is missing evidence: use the park
+remotes, and the build pointer's `close build` removes it after this step, so
+a recovered session must still read the forge's state from the rig's
+repository. A missing `weforge.publish.repository` is missing evidence: use the park
 handler without a forge operation. Run the project's checks in the
 delivery worktree, which holds the exact final tree.
 
@@ -129,24 +129,9 @@ commit, check evidence, and remote status, for the waiting build pointer.
 found during recovery, the merge still stands: record that the seeds may not
 yet carry it for the briefing, and treat it as no failure.
 
-Check the repository part's descendants for any task whose status is not closed,
-including blocked, deferred, or claimed tasks. Only when none remains, close the
-part with reason `Merged as <commit>` using the confirmed merged commit; leave
-it open otherwise. On recovery, keep an already closed part closed. Do not close
-the change epic or input convoy here.
-
-After recording confirmed merge evidence, leave the delivery worktree, then
-remove it and its delivery branch from the rig's repository: the worktree
-`weforge.publish.worktree`, `<rig>/worktrees/publish-<helper root id>`, and
-the branch `weforge.publish.branch`, `publish-<helper root id>`. Remove the
-worktree with ordinary `git worktree remove`, never forced. Delete the branch
-only while its tip is the tested commit, so that nothing beyond the merged
-work is lost; then use `git branch -D`, since the rig's local default branch
-does not advance and the merged-only `git branch -d` may refuse. A branch
-whose tip differs stays, recorded for the briefing. Never delete another
-worktree or branch. On recovery, already absent resources need no cleanup.
-Preserve an unmerged worktree for investigation. If cleanup fails, record it
-for the briefing.
+This step confirms and records the merge and does nothing more with it: the
+build pointer's `close build` closes the build. Do not close the change epic or
+input convoy here.
 
 Close this iteration with success only after recording the evidence. The exec
 check `assets/scripts/checks/merged.sh` independently reads the helper root and

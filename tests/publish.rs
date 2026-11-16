@@ -600,12 +600,94 @@ fn delivery_worktree_uses_the_canonical_head_and_is_cleaned_after_merge() {
     ] {
         assert!(propose.contains(rule), "{rule}");
     }
-    assert!(merge.contains("remove it and its delivery branch from the rig's repository"));
-    // The rig's local default branch never advances, so only -D deletes it,
-    // and only a branch still at the tested commit is deleted.
-    assert!(merge.contains("branch `weforge.publish.branch`, `publish-<helper root id>`"));
-    assert!(merge.contains("Delete the branch only while its tip is the tested commit"));
-    assert!(merge.contains("then use `git branch -D`"));
+    // The step that confirms the merge removes nothing: the pointer's close
+    // removes the delivery worktree, and no delivery branch exists.
+    assert!(merge.contains("the build pointer's `close build` removes it"));
+    assert!(!merge.contains("git worktree remove"));
+    assert!(!merge.contains("git branch -D"));
+}
+
+#[test]
+fn open_pr_closes_no_part_and_removes_no_worktree() {
+    let merge = prompt("publish/merge.md");
+    for gone in [
+        "weforge.publish.branch",
+        "Merged as",
+        "git branch -D",
+        "git worktree remove",
+        "remove it and its delivery branch",
+        "Check the repository part's descendants",
+        "this step removes it",
+        "leave the delivery worktree",
+    ] {
+        assert!(!merge.contains(gone), "{gone}");
+    }
+    // What stays: it still reads the worktree's record to run the checks
+    // there, confirms the merge and records it, and reads the forge from the
+    // rig's repository.
+    for kept in [
+        "`weforge.publish.worktree`",
+        "Run the project's checks in the delivery worktree",
+        "## Record confirmed success",
+        "record `weforge.forge.merge.merged_commit=<commit>`",
+        "Do not close the change epic or input convoy here",
+        "set `--repo` to the rig's repository, `weforge.publish.repository`",
+    ] {
+        assert!(merge.contains(kept), "{kept}");
+    }
+}
+
+#[test]
+fn each_pointer_closes_its_build_last_and_records_the_output() {
+    for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
+        let text = prompt(relative);
+        for rule in [
+            "run `gc weforge-method close build <build root>`",
+            "as the last act of the success path",
+            "record its standard output on the build root as `weforge.close.output`",
+            "its exit status as `weforge.close.status`",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+        let at = |needle: &str| {
+            text.find(needle)
+                .unwrap_or_else(|| panic!("{relative}: {needle}"))
+        };
+        let close = at("run `gc weforge-method close build <build root>`");
+        // After the helper's records are copied and before the step closes.
+        assert!(at("copy `weforge.forge.propose.id`") < close, "{relative}");
+        assert!(
+            at("`gc.build.publish_artifact_path=<publish result artifact path>` in both places")
+                < close,
+            "{relative}"
+        );
+        assert!(close < at("On helper failure"), "{relative}");
+        assert!(
+            close < at("## Every failure closes this step failed"),
+            "{relative}"
+        );
+        // The failure and no-op paths merged nothing, so they close nothing.
+        let handler = &text[at("## Every failure closes this step failed")..];
+        assert!(!handler.contains("close build"), "{relative}");
+        let noop = &text[..at("For enabled publication")];
+        assert!(!noop.contains("close build"), "{relative}");
+        // The wait on the helper stays.
+        assert!(text.contains("Keep this step open"), "{relative}");
+    }
+}
+
+#[test]
+fn a_failed_close_does_not_fail_the_pointer() {
+    for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
+        let text = prompt(relative);
+        for rule in [
+            "A close that fails or exits nonzero is recorded the same way",
+            "never changes this step's passing close",
+            "never runs the close again",
+        ] {
+            assert!(text.contains(rule), "{relative}: {rule}");
+        }
+    }
 }
 
 #[test]

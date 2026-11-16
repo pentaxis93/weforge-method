@@ -53,6 +53,14 @@ Only after helper success and a passing merge check, copy
 `gc.build.publish_reason=merged`, `gc.build.publish_remote_status`,
 `gc.build.publish_recorded_at=<UTC timestamp>`, and
 `gc.build.publish_artifact_path=<publish result artifact path>` in both places.
+
+Then, as the last act of the success path, after those records are copied and
+before this step closes, run `gc weforge-method close build <build root>` and
+record its standard output on the build root as `weforge.close.output` and its
+exit status as `weforge.close.status`. A close that fails or exits nonzero is
+recorded the same way and never changes this step's passing close; this step
+never runs the close again.
+
 On helper failure, copy its refusal or error and use the handler below, which
 also covers an exec gate that failed after the merge prompt completed. Never
 run or relaunch the merge. Close only after the action or blocked reason and

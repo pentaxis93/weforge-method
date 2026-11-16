@@ -216,3 +216,42 @@ fn both_commands_are_the_liaison_s_alone() {
         );
     }
 }
+
+#[test]
+fn leave_note_makes_the_pass_after_its_first_step() {
+    let raw = skill(LEAVE_NOTE);
+    let lines: Vec<&str> = raw.lines().collect();
+    let first = lines
+        .iter()
+        .position(|line| line.starts_with("## 1."))
+        .expect("leave-note must have a first step");
+    let pass = lines
+        .iter()
+        .position(|line| line.starts_with("## 2.") && line.contains("notebook"))
+        .expect("leave-note's second step must be the pass, and name the notebook");
+    let send = lines
+        .iter()
+        .position(|line| line.contains("gc mail send liaison"))
+        .expect("leave-note must mail the liaison itself");
+    assert!(first < pass, "the pass must come after the first step");
+    assert!(pass < send, "the pass must come before the note is written");
+
+    let text = squashed(&raw);
+    for phrase in [
+        "pass",
+        "consolidat",
+        "nothing of the notebook",
+        "After a first start",
+    ] {
+        assert!(text.contains(phrase), "leave-note must hold {phrase}");
+    }
+}
+
+#[test]
+fn fresh_start_begins_from_the_notebook_too() {
+    let text = squashed(&skill(FRESH_START));
+    assert!(
+        text.contains("the operator's own record and the notebook"),
+        "a fresh start with no leave-note must begin from the notebook too"
+    );
+}

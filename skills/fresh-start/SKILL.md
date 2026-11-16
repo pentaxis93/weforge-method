@@ -23,14 +23,14 @@ gc runtime request-restart
 
 Place nothing and write no note. A fresh start is quick because it carries
 nothing: whatever the conversation held that matters was placed when it was
-said, by the two standing duties in your prompt. The conversation ends with the
-restart.
+said, by the three standing duties in your prompt. The conversation ends with
+the restart.
 
 What follows is the operator's to weigh:
 
-- A fresh start with no note left before it begins from the stores and the
-  operator's own record alone. That is right for a conversation not worth
-  handing off. To hand the conversation's threads on, the operator calls
+- A fresh start with no leave-note before it begins from the stores, the
+  operator's own record and the notebook. That is right for a conversation not
+  worth handing off. To hand the conversation's threads on, the operator calls
   `/weforge-method.leave-note` first.
 - A note left earlier may be older than the conversation's last exchange. The
   new liaison takes up what the note points at, and what was decided since is on

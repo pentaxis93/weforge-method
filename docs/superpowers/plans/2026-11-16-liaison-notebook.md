@@ -1120,7 +1120,7 @@ its requirements'), read this plan against `src/derive.rs`, checked the
 three readings against Gas City's source at `v1.5.1` and the probe, and
 checked the pin's claims against `src/pin.rs`. It found three defects and
 thirteen weaknesses. Each was checked against the code before it was taken;
-eleven were taken whole and two in part.
+fourteen were taken whole and two in part.
 
 - **The defects.** Forgetting removed the history before it checked that
   step 1 was done, and a failure after the removal left no repository: the

@@ -305,8 +305,9 @@ stacked worktree joins nothing. The bridge publishes scopes and touches no
 claim; gc's orphan sweep and lease recovery release claims.
 
 Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
-orders. `wake-closed` reads `bead.closed` and mails when a build merges or a
-workflow fails outside a retry attempt; the failed closes of one close of a
+orders. `wake-closed` reads `bead.closed` and mails when a build merges,
+including a resumed publish that merges after its park closed the build
+failed, or a workflow fails outside a retry attempt; the failed closes of one close of a
 build's root fold into one mail, read or not, and only a root closed again is
 a new failure. `wake-crashed` reads `session.crashed`
 and mails when a session crashes. Every five minutes, `wake-sweep` mails for a

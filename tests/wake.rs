@@ -1071,14 +1071,6 @@ fn an_attempt_skip_or_cancel_is_not_an_incident() {
             ),
             true,
         ),
-        closed_event(
-            15,
-            bead(
-                "wm-t6",
-                json!({"gc.kind":"workflow","gc.outcome":"pass","weforge.publish.caller_root":"wm-t7"}),
-            ),
-            true,
-        ),
         closed_event(16, bead("wm-t8", json!({"gc.outcome":"fail"})), true),
     ];
     closed_watch(&mut t, 10, &events);
@@ -1086,6 +1078,74 @@ fn an_attempt_skip_or_cancel_is_not_an_incident() {
     assert!(sent(&t).is_empty());
     assert_eq!(closed_state(&t)["last_seq"], 16);
     assert_eq!(t.calls().len(), 1);
+}
+
+fn helper_merge(t: &mut WakeTest, after: u64, seq: u64, build: Value) {
+    closed_watch(
+        t,
+        after,
+        &[closed_event(
+            seq,
+            bead(
+                "wm-t6",
+                json!({"gc.kind":"workflow","gc.outcome":"pass",
+                    "weforge.publish.caller_root":"wm-t1",
+                    "weforge.publish.resumed_at":"2026-11-14T03:16:00Z"}),
+            ),
+            true,
+        )],
+    );
+    rigs(t);
+    show(t, "wm-t1", build);
+}
+
+#[test]
+fn a_resumed_publish_that_merges_after_its_build_failed_mails_the_merge() {
+    // The publish parked, which closed the build's root failed; the Mayor
+    // resumed it, and the helper's root closed in success with the merge.
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    let mut build = root_at("closed", Some("2026-11-14T03:15:36Z"));
+    build["metadata"]["gc.outcome"] = json!("fail");
+    helper_merge(&mut t, 10, 11, build);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "merged",
+        11,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    let output = t.command().arg("closed").output().unwrap();
+    success(&output);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "mailed: build-merged weforge-method\n"
+    );
+    assert_eq!(sent(&t).len(), 1);
+    assert_eq!(closed_state(&t)["last_seq"], 11);
+}
+
+#[test]
+fn a_helper_s_merge_under_a_build_still_open_or_merged_is_left_to_the_build() {
+    // The build's root reports its own end when it closes.
+    for build in [root_at("open", None), {
+        let mut merged = root_at("closed", Some("2026-11-14T03:30:00Z"));
+        merged["metadata"]["gc.outcome"] = json!("pass");
+        merged
+    }] {
+        let mut t = WakeTest::new();
+        closed_cursor(&t, 10);
+        helper_merge(&mut t, 10, 11, build);
+        let output = t.command().arg("closed").output().unwrap();
+        success(&output);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "quiet: nothing stopped\n"
+        );
+        assert!(sent(&t).is_empty());
+        assert_eq!(closed_state(&t)["last_seq"], 11);
+    }
 }
 
 fn failed_build() -> WakeTest {
@@ -1388,11 +1448,30 @@ fn replay(name: &str) -> (WakeTest, Output) {
         let failure = m["gc.outcome"] == "fail"
             && m.get("gc.attempt").is_none()
             && (m["gc.kind"] == "workflow" || m.get("gc.root_bead_id").is_some());
-        if !merge && !failure {
+        // A publish helper's merge is its build's when the build failed first.
+        let helper = m["gc.outcome"] == "pass"
+            && m["gc.kind"] == "workflow"
+            && ["gc.root_bead_id", "gc.drain_control_id"]
+                .iter()
+                .all(|k| m.get(k).is_none())
+            && m.get("weforge.publish.caller_root").is_some();
+        if !merge && !failure && !helper {
             continue;
         }
         rigs(&mut t);
         let mut root = b.clone();
+        if helper {
+            let caller = m["weforge.publish.caller_root"].as_str().unwrap();
+            root = states
+                .get(caller)
+                .expect("replay build is known at the helper's close")
+                .clone();
+            show(&mut t, caller, root.clone());
+            if root["status"] != "closed" || root["metadata"]["gc.outcome"] != "fail" {
+                continue;
+            }
+        }
+        let merge = merge || helper;
         if failure {
             let mut id = m["gc.root_bead_id"]
                 .as_str()

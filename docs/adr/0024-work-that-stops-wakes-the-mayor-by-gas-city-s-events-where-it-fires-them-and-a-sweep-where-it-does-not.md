@@ -56,6 +56,11 @@ A failure is a failed close in a workflow that is not one attempt of a loop:
 item root remains open. An attempt that will retry is not an incident. A
 build's own root closing successfully after publish merges it is the other
 end `wake-closed` reports; successful item roots are not separate build ends.
+A publish that parks closes its build's root failed, and that root does not
+close again when a resumed publish merges, so the publish helper's root
+closing in success is then the build's merge, mailed as the root's would be;
+on 14 November such a merge reached the Mayor four hours late. While the
+build's root is open, or once it has merged, its own close reports it.
 Skipped and canceled closes do not wake the Mayor.
 
 One incident sends one mail to the Mayor with `--notify`, and is handled only

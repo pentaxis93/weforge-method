@@ -738,15 +738,15 @@ impl Wake<'_> {
                 .ok_or("bead.closed event has no payload")?;
             let bead = payload.get("bead").unwrap_or(payload);
             let metadata = &bead["metadata"];
+            // A build merges when its root closes in success. A publish
+            // helper's root is a build end too, when it merges after its
+            // build's root closed failed on a park: that build's root never
+            // closes again, so the helper's close is the only word of it.
             let merged = metadata["gc.outcome"] == "pass"
                 && metadata["gc.kind"] == "workflow"
-                && [
-                    "gc.root_bead_id",
-                    "gc.drain_control_id",
-                    "weforge.publish.caller_root",
-                ]
-                .iter()
-                .all(|key| metadata.get(key).is_none());
+                && ["gc.root_bead_id", "gc.drain_control_id"]
+                    .iter()
+                    .all(|key| metadata.get(key).is_none());
             let failed = metadata["gc.outcome"] == "fail"
                 && metadata.get("gc.attempt").is_none()
                 && (metadata["gc.kind"] == "workflow" || metadata.get("gc.root_bead_id").is_some());
@@ -755,8 +755,7 @@ impl Wake<'_> {
                     Some(listing) => listing,
                     None => rigs.insert(self.json(&["rig", "list", "--json"])?),
                 };
-                self.closed_incident(bead, seq, merged, listing, state)?;
-                incident = true;
+                incident |= self.closed_incident(bead, seq, merged, listing, state)?;
             }
             state.last_seq = Some(seq);
         }
@@ -773,11 +772,19 @@ impl Wake<'_> {
         merged: bool,
         rigs: &Value,
         state: &mut State,
-    ) -> Result<(), String> {
-        let root = if merged {
-            bead.clone()
-        } else {
-            workflow::build_root(self, bead, rigs)?
+    ) -> Result<bool, String> {
+        let root = match text(&bead["metadata"], "weforge.publish.caller_root") {
+            Some(caller) if merged => {
+                // The helper's merge is the build's when the build's root has
+                // closed failed; while it is open, its own close reports it.
+                let build = self.show(caller, rigs)?;
+                if build["status"] != "closed" || build["metadata"]["gc.outcome"] != "fail" {
+                    return Ok(false);
+                }
+                build
+            }
+            _ if merged => bead.clone(),
+            _ => workflow::build_root(self, bead, rigs)?,
         };
         let id = text(&root, "id").ok_or("build root has no ID")?;
         let (store_rig, rig) = rig_of(id, rigs)?;
@@ -812,7 +819,7 @@ impl Wake<'_> {
                     println!("folded: {label}");
                 }
                 state.failed.insert(id.to_owned(), failure.clone());
-                return Ok(());
+                return Ok(true);
             }
         }
         let slug = workflow::slug(self, &root, rigs)?;
@@ -844,7 +851,7 @@ impl Wake<'_> {
         println!("mailed: {label}");
         self.follow(&sent, &label)?;
         state.nudged_mail.insert(id.to_owned(), message);
-        Ok(())
+        Ok(true)
     }
 
     /// Run a child within both its own bound and the remaining order budget.

@@ -60,8 +60,8 @@ factory's. The factory offers it two things, each by a named template that
 the Mayor's prompt renders when a pack defines it and passes over when none
 does:
 
-- the **charter**, `mayor-charter`, the owner's words to the Mayor, rendered
-  first in the Mayor's prompt;
+- the **charter**, `mayor-charter`, the owner's own instructions to the Mayor,
+  rendered first in the Mayor's prompt;
 - the **strategy tool**, `strategy-tool`, the pack's own account of where
   the owner keeps what they make of the work, how it is reached and where
   its instructions are, rendered inside one section of the Mayor's fragment.

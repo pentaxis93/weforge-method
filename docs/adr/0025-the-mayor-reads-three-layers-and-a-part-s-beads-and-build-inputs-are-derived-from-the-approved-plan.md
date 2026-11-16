@@ -94,13 +94,13 @@ is in motion and where its record is; memory holds lessons and standing rules.
 Every start reads the stores and note, then gives the briefing.
 
 Record first binds the fragment's three duties. Nothing enters the briefing
-before it is a record. The operator's words go on the bead they concern before
-the Mayor acts, including an answer to a proposal before its close. The Mayor
-records its own decision and reason on the change's epic when made. A private
-rig's record stays in that scope; the public city scope names only its slug,
-rig and state. The cross-repository record-first rule is weforge-commons'
-ADR 0018, in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`; the fragment applies it
-to the Mayor rather than defining a separate rule.
+before it is a record. The operator's decisions go on the bead they concern,
+each with its reason, before the Mayor acts, including an answer to a proposal
+before its close. The Mayor records its own decision and reason on the change's
+epic when made. A private rig's record stays in that scope; the public city
+scope names only its slug, rig and state. The cross-repository record-first
+rule is weforge-commons' ADR 0018, in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`;
+the fragment applies it to the Mayor rather than defining a separate rule.
 
 ## Consequences
 

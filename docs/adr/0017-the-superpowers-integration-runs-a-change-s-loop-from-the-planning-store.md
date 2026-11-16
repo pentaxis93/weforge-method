@@ -80,8 +80,8 @@ conventions for what is the project's own.
   When that part was the epic's last open child, the ship checks
   the completion condition against the evidence, resolves the issues the epic
   answers, closes the epic, recommends the next change for the capacity the
-  close frees by its blockers, by what it unblocks and then by age, and on the
-  caller's word moves the entering change to the priority the store's
+  close frees by its blockers, by what it unblocks and then by age, and, when
+  the caller says so, moves the entering change to the priority the store's
   `PRIME.md` gives work in progress.
 
 The `weforge:radicle` skill's Sub-issues section becomes Issues and beads.

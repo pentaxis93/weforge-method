@@ -63,6 +63,18 @@ that the failure shows in the order's run rather than silencing it. Raising
 the city's budget would only move the point at which the rotation starves
 again.
 
+The wake reads the city's events log, and Gas City rotates it: by size,
+256 MiB unless `[events.rotation] max_size_bytes` says otherwise, or on `gc
+events rotate`. A rotation keeps sequence numbers continuous and every
+archive it keeps readable after a cursor, so the wake's place survives it.
+Only a log replaced with its archives, by hand, can start its numbers below
+the cursor. The check then finds the head below the cursor and reads the log
+from after its first event, since gc reads after a sequence number above zero
+only, passing by every event recorded no later than the last one handled, so
+that nothing is mailed twice; the cursor keeps the time of its place for
+this, the time of its last event or of the check that moved it. What the old
+log held after the wake's last read is gone with it.
+
 A failure is a failed close in a workflow that is not one attempt of a loop:
 `gc.outcome=fail`, a workflow root or a bead with `gc.root_bead_id`, and no
 `gc.attempt`. This includes a spent loop's control and a failed step whose

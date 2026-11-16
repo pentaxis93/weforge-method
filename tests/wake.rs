@@ -3402,6 +3402,7 @@ fn the_crash_check_is_due_on_any_crash_after_the_cursor() {
     // events, so that the next check reads only what is newer.
     head(&mut t, 500);
     due_watch(&mut t, "session.crashed", 10, &[]);
+    t.answer(&["events", "--seq"], json!({"stdout": "15\n"}));
     assert_eq!(due(&t, "crashed").status.code(), Some(1));
     assert_eq!(t.recorded()["last_seq"], 500);
     t.answers.clear();
@@ -3435,4 +3436,90 @@ fn a_check_that_fails_is_due_so_that_the_run_shows_the_failure() {
     assert_eq!(output.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&output.stderr).contains("wake:"));
     assert_eq!(t.recorded()["last_seq"], 10);
+}
+
+// A log replaced below the cursor: Gas City's own rotation keeps sequence
+// numbers, so only a log and archives replaced by hand can restart them.
+
+#[test]
+fn a_check_that_finds_the_head_below_its_cursor_reads_the_log_from_its_start() {
+    let mut t = WakeTest::new();
+    fs::write(
+        t.state.join("wake-crashed.json"),
+        json!({"last_seq": 365000, "last_at": "2026-11-16T22:00:00.5Z"}).to_string(),
+    )
+    .unwrap();
+    due_watch(&mut t, "session.crashed", 365000, &[]);
+    t.answer(&["events", "--seq"], json!({"stdout": "40\n"}));
+    assert_eq!(due(&t, "crashed").status.code(), Some(0));
+    // gc reads after a sequence number above zero only.
+    assert_eq!(t.recorded()["last_seq"], 1);
+    assert_eq!(t.recorded()["since"], "2026-11-16T22:00:00.5Z");
+    // A head at or past the cursor is the same log.
+    t.answers.clear();
+    t.cursor(40);
+    due_watch(&mut t, "session.crashed", 40, &[]);
+    t.answer(&["events", "--seq"], json!({"stdout": "40\n"}));
+    assert_eq!(due(&t, "crashed").status.code(), Some(1));
+    assert_eq!(t.recorded()["last_seq"], 40);
+}
+
+#[test]
+fn after_a_restart_an_event_recorded_before_the_last_one_handled_is_not_reported_again() {
+    let mut t = WakeTest::new();
+    fs::write(
+        t.state.join("wake-crashed.json"),
+        json!({"last_seq": 1, "since": "2026-11-16T22:00:00.5Z"}).to_string(),
+    )
+    .unwrap();
+    let mut old = crash(11, "session-one", "first worker", "alpha/pool/worker", true);
+    old["ts"] = json!("2026-11-16T22:00:00.25Z");
+    let mut new = crash(12, "session-two", "second worker", "beta/worker", false);
+    new["ts"] = json!("2026-11-16T22:00:00.75Z");
+    t.watch("1", &[old, new]);
+    t.mail("second worker", "beta", "d689428adfc2", json!({}));
+    let output = t.run();
+    success(&output);
+    assert_eq!(sent(&t).len(), 1);
+    assert_eq!(t.recorded()["last_seq"], 12);
+    assert_eq!(t.recorded()["last_at"], "2026-11-16T22:00:00.75Z");
+}
+
+#[test]
+fn a_check_after_a_restart_moves_past_the_events_recorded_before_it() {
+    // An archive's old events, read again after the restart, are passed by
+    // once, not on every check.
+    let mut t = WakeTest::new();
+    fs::write(
+        t.state.join("wake-closed.json"),
+        json!({"last_seq": 1, "since": "2026-11-16T22:00:00Z"}).to_string(),
+    )
+    .unwrap();
+    let mut old = closed_event(
+        7,
+        bead(
+            "wm-t2",
+            json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+        ),
+        true,
+    );
+    old["ts"] = json!("2026-11-15T10:00:00Z");
+    head(&mut t, 9);
+    due_watch(&mut t, "bead.closed", 1, &[old]);
+    assert_eq!(due(&t, "closed").status.code(), Some(1));
+    assert_eq!(closed_state(&t)["last_seq"], 7);
+}
+
+#[test]
+fn a_seeded_cursor_records_its_time_so_that_a_later_restart_repeats_nothing() {
+    let mut t = WakeTest::new();
+    t.answer(&["events", "--seq"], json!({"stdout": "250\n"}));
+    let output = t
+        .command()
+        .env("WEFORGE_NOW", "2026-11-16T22:00:00Z")
+        .arg("crashed")
+        .output()
+        .unwrap();
+    success(&output);
+    assert_eq!(t.recorded()["last_at"], "2026-11-16T22:00:00Z");
 }

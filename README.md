@@ -331,7 +331,12 @@ and points to where the Mayor reads the details. `wake-closed` and
 when an event after the wake's cursor is one to report and moves the cursor
 past those that are not: Gas City dispatches clock-driven orders, its event
 orders among them, four a tick in rotation, and a passing condition is outside
-that budget, so the mail follows within a tick or two. The two orders are
+that budget, so the mail follows within a tick or two. Gas City's own rotation
+of the events log keeps the wake's place; a log replaced by hand, numbered
+again from below the cursor, is read from after its first event, passing by
+what was recorded before the last event the wake handled. The city may take Gas City's
+rotation at any `[events.rotation] max_size_bytes` and keep its archives for
+as long as it likes. The two orders are
 upstream's to have and retire at the pin bump that brings upstream's own
 ([ADR 0024](docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
 

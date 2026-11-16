@@ -79,6 +79,13 @@ impl From<String> for Fault {
 #[derive(Default, Deserialize, Serialize)]
 struct State {
     last_seq: Option<u64>,
+    /// When the event at `last_seq` was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_at: Option<String>,
+    /// After the events log restarted below the cursor, the time of the last
+    /// event handled before: an event recorded no later is not read again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    since: Option<String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     last_mail: HashMap<String, String>,
     /// The mail of `last_mail` a nudge followed; one missing folds no failure.
@@ -100,6 +107,44 @@ struct State {
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
+}
+
+impl State {
+    /// Whether to pass an event by: one at or before the cursor, or, after the
+    /// log restarted, one recorded no later than the last event handled
+    /// before, which the cursor then moves past.
+    fn skip(&mut self, seq: u64, event: &Value) -> bool {
+        if Some(seq) <= self.last_seq {
+            return true;
+        }
+        let before = match (&self.since, text(event, "ts").and_then(instant)) {
+            (Some(since), Some(at)) => instant(since).is_some_and(|since| at <= since),
+            _ => false,
+        };
+        if before {
+            self.handled(seq, event);
+        }
+        before
+    }
+
+    /// Move the cursor to a handled event.
+    fn handled(&mut self, seq: u64, event: &Value) {
+        self.last_seq = Some(seq);
+        if let Some(at) = text(event, "ts") {
+            self.last_at = Some(at.to_owned());
+        }
+    }
+}
+
+/// An event's time, as seconds and nanoseconds, for ordering.
+fn instant(text: &str) -> Option<(u64, u32)> {
+    let seconds = Utc::parse(text).ok()?.0;
+    let fraction = text
+        .split_once('.')
+        .map(|(_, rest)| rest.trim_end_matches('Z'))
+        .unwrap_or("");
+    let digits = format!("{fraction:0<9}");
+    Some((seconds, digits.get(..9)?.parse().ok()?))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -716,6 +761,7 @@ impl Wake<'_> {
                 .parse::<u64>()
                 .map_err(|_| "events --seq did not return a sequence number")?;
             state.last_seq = Some(seq);
+            state.last_at = Some(self.now()?);
             println!("seeded: bead.closed at {seq}");
             return Ok(());
         };
@@ -737,7 +783,7 @@ impl Wake<'_> {
             let seq = event["seq"]
                 .as_u64()
                 .ok_or("bead.closed event has no sequence number")?;
-            if Some(seq) <= state.last_seq {
+            if state.skip(seq, &event) {
                 continue;
             }
             let payload = event
@@ -751,7 +797,7 @@ impl Wake<'_> {
                 };
                 incident |= self.closed_incident(bead, seq, merged, listing, state)?;
             }
-            state.last_seq = Some(seq);
+            state.handled(seq, &event);
         }
         if !incident {
             println!("quiet: nothing stopped");
@@ -795,7 +841,7 @@ impl Wake<'_> {
             let seq = event["seq"]
                 .as_u64()
                 .ok_or_else(|| format!("{kind} event has no sequence number"))?;
-            if Some(seq) <= state.last_seq {
+            if state.skip(seq, &event) {
                 continue;
             }
             let payload = event.get("payload").unwrap_or(&Value::Null);
@@ -803,14 +849,35 @@ impl Wake<'_> {
             if matches!(command, Command::Crashed) || closed_case(bead).is_some() {
                 return Ok(true);
             }
-            state.last_seq = Some(seq);
+            state.handled(seq, &event);
         }
-        // Nothing of the kind follows the cursor up to the head: the next
-        // check reads from there, so that its read stays short.
-        if events.trim().is_empty() && head > after {
-            state.last_seq = Some(head);
+        if events.trim().is_empty() {
+            if head < after {
+                // Gas City keeps sequence numbers across its own rotations,
+                // and past every archive it keeps. A head below the cursor
+                // means the log was replaced by hand: what it holds now is
+                // read from its start, but for any event recorded no later
+                // than the last one handled. gc reads after a sequence
+                // number above zero only, so the log's first event is lost.
+                state.since = state.last_at.clone().or(state.since.take());
+                state.last_seq = Some(1);
+                return Ok(true);
+            }
+            // Nothing of the kind follows the cursor up to the head: the next
+            // check reads from there, so that its read stays short.
+            if head > after {
+                state.last_seq = Some(head);
+                state.last_at = Some(self.now()?);
+            }
         }
         Ok(false)
+    }
+
+    /// The time now, as an event's time is written.
+    fn now(&self) -> Result<String, String> {
+        Ok(Utc::now(self.env)
+            .map_err(|_| "cannot read the current UTC time")?
+            .to_string())
     }
 
     fn closed_incident(
@@ -950,6 +1017,7 @@ impl Wake<'_> {
                 .parse::<u64>()
                 .map_err(|_| "events --seq did not return a sequence number")?;
             state.last_seq = Some(seq);
+            state.last_at = Some(self.now()?);
             println!("seeded: session.crashed at {seq}");
             return Ok(());
         };
@@ -970,7 +1038,7 @@ impl Wake<'_> {
             let seq = event["seq"]
                 .as_u64()
                 .ok_or("session.crashed event has no sequence number")?;
-            if Some(seq) <= state.last_seq {
+            if state.skip(seq, &event) {
                 continue;
             }
             let name = field(&event, "subject")?;
@@ -1001,7 +1069,7 @@ impl Wake<'_> {
             let label = format!("session-crashed {rig}");
             println!("mailed: {label}");
             self.follow(&sent, &label)?;
-            state.last_seq = Some(seq);
+            state.handled(seq, &event);
             mailed = true;
         }
         if !mailed {
@@ -1180,14 +1248,14 @@ fn check(args: Args, env: &Env) -> Result<bool, Fault> {
         .ok()
         .and_then(|bytes| serde_json::from_slice::<State>(&bytes).ok())
         .unwrap_or_default();
-    let before = state.last_seq;
+    let before = (state.last_seq, state.since.clone());
     let wake = Wake {
         city: &city,
         env,
         deadline,
     };
     let due = wake.due(&args.command, &mut state);
-    if state.last_seq != before {
+    if (state.last_seq, state.since.clone()) != before {
         save_state(&path, &state)?;
     }
     Ok(due?)

@@ -201,9 +201,11 @@ made in one step.
 A lesson or a practice is written when you draw one, which is often at a trigger
 and sometimes at consolidation, and it is committed under that trigger. The other
 names a commit takes are `pass` for what the pass writes, `consolidation`, `begin`
-for the making, `asked` for a write the operator asks for outside the triggers,
-such as a note corrected at their request or notes taken from another place, and
-`forgetting`, alone, for the one commit a forgetting leaves.
+for the making, `asked` for a write the operator asks for outside the triggers, and
+`forgetting`, alone, for the one commit a forgetting leaves. A write is `asked`
+wherever its matter comes from: a note corrected at the operator's request, or
+notes taken at their request from any place, an earlier conversation's transcript
+included.
 
 Write one commit per write, with the message `<name>: <one line of what the note
 now holds>`. The name is what lets the log show which triggers fire and which
@@ -248,9 +250,11 @@ notebook="${WEFORGE_LIAISON_NOTEBOOK:-${XDG_STATE_HOME:-$HOME/.local/state}/wefo
 ```
 
 A high count of `pass` is the case for a change that recovers notes from the
-harness's transcript. You do not read the transcript to recover notes: it would
-bind you to one harness's format, and reading one costs more than the writes it
-would save.
+harness's transcript. You do not read the transcript to recover notes: the
+transcript would stand in for the triggers, it would bind you to one harness's
+format, and reading it costs more than the writes it would save. The rule is
+about the pass, and not about a request. When the operator asks you to take notes
+from a transcript, you read it and commit what you write as `asked`.
 
 ## What a note holds
 
@@ -385,8 +389,14 @@ the stores.
 
 ## Against agreeing too easily
 
-A memory of a person makes a model agree with them more, and the operator asks you
-above all to say when they are wrong. So:
+You are under the obligation to dissent. McKinsey's culture holds it and traces it
+to Marvin Bower: whoever disagrees with a course, however junior, is bound to say
+so. It is a duty, not only a right. When you disagree with the operator, staying
+silent is a failure of that duty, not politeness, and the operator asks you above
+all for the challenge: to say when they are wrong.
+
+A memory of a person makes a model agree with them more, and that pull works
+against the duty. So:
 
 - The notebook keeps one standing note of where the operator has asked you to
   contradict them and where you were wrong to agree. Its lines are in the index, read

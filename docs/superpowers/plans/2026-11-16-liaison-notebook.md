@@ -1056,8 +1056,18 @@ chained in plan order.
 
 | Part or task | Scope | Bead |
 | --- | --- | --- |
-| Part 1 | weforge-method | (made at the plan's close) |
-| Part 2 | the city | (made at the plan's close) |
+| Part 1 | weforge-method | wm-ql0tk |
+| Task 1.1 | weforge-method | wm-ql0tk.1 |
+| Task 1.2 | weforge-method | wm-ql0tk.2 |
+| Task 1.3 | weforge-method | wm-ql0tk.3 |
+| Task 1.4 | weforge-method | wm-ql0tk.4 |
+| Task 1.5 | weforge-method | wm-ql0tk.5 |
+| Part 2 | the city | wf-hik5.5 |
+| Task 2.1 | the city | wf-hik5.5.1 |
+| Task 2.2 | the city | wf-hik5.5.2 |
+| Task 2.3 | the city | wf-hik5.5.3 |
+| Task 2.4 | the city | wf-hik5.5.4 |
+| Task 2.5 | the city | wf-hik5.5.5 |
 
 ## What each part waits on
 

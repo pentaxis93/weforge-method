@@ -103,10 +103,11 @@ there, and the local `rad/patches/$PATCH` tracking ref with it. Delete without
 asking; the decision against the patch is the authority.
 
 In a WeForge city a hand's patch decided against is closed with
-`gc weforge-method close hand <rig|city> <slug> --proposal <patch> --discard`,
-after the decision is recorded on its bead, which withdraws the patch and
-removes its worktree and branches. Run it without asking; what it leaves it
-lists with the reason.
+`gc weforge-method close hand <rig|city> <slug> --proposal <patch> --discard`
+in place of the two commands above, after the decision is recorded on its bead,
+which withdraws the patch and removes its worktree and branches. Run only the
+close: it reads the patch first, and fails with nothing removed if the patch is
+already deleted. Run it without asking; what it leaves it lists with the reason.
 
 A patch can be what keeps commits retrievable. A fetch from the repository
 receives the head of each open patch, and stops receiving it once the patch is

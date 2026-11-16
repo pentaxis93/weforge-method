@@ -110,6 +110,8 @@ fn radicle_names_close_hand_discard() {
     for required in [
         "In a WeForge city a hand's patch decided against is closed with \
          `gc weforge-method close hand <rig|city> <slug> --proposal <patch> --discard`",
+        "in place of the two commands above",
+        "Run only the close",
         "after the decision is recorded on its bead",
         "withdraws the patch and removes its worktree and branches",
         "removes the patch's head from the running identity's refs in storage",

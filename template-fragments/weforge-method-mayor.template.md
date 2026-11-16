@@ -187,8 +187,8 @@ a briefing line; say which repository is next and wait for its hand session's
 part to close. Plans approved before this change run with their committed
 inputs.
 
-Keep the inherited `drain_policy=separate`; publish assembles the tasks'
-traced commits in convoy order. Both `push=true` and `open_pr=true` are
+Keep the inherited `drain_policy=separate`; publish proposes the last
+task's head, which holds every task's commits in chain order. Both `push=true` and `open_pr=true` are
 required to let publish propose and merge the part after its checks and review.
 Disabled flags prevent delivery. Every forge operation goes through the
 `weforge-forge` command alone. Let the workflow deliver and report its result;

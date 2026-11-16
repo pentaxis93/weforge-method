@@ -37,10 +37,10 @@ Never publish implementation work directly to the default branch. Only the
 later `weforge-forge merge` may advance that target, by fast-forwarding a proposal.
 A refused forge operation is a blocker, never permission to bypass the contract.
 
-The final assembled tree must pass the project's checks from its `AGENTS.md`
+The final tree must pass the project's checks from its `AGENTS.md`
 `Checks:` line, with their commands, results, and exact commit recorded. Run
-these checks after assembly in `push`, before `weforge-forge propose`; rerun them in
-`open-pr` if the tree changed. Missing checks, a failure, an unresolved assembly
+these checks after `push` builds the delivery worktree, before
+`weforge-forge propose`; rerun them in `open-pr` if the tree changed. Missing checks, a failure, an unresolved rebase
 conflict, or a diff containing unrelated work refuses delivery. Read the final
 diff against the default branch and verify it contains only this change.
 Preflight validates context and policy; it does not change source files.

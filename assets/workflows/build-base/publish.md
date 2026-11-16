@@ -57,8 +57,9 @@ Then, as the last act of the success path, after those records are copied and
 before this step closes, run `gc weforge-method close build <build root>` and
 record its standard output on the build root as `weforge.close.output` and its
 exit status as `weforge.close.status`. A close that fails or exits nonzero is
-recorded the same way and never changes this step's passing close; this step
-never runs the close again.
+recorded the same way and never changes this step's passing close. Run the close once: a
+recorded `weforge.close.status` means it ran, and this step never runs the close
+again.
 
 On helper failure, copy its refusal
 or error and use the handler below, which also covers an exec gate that failed

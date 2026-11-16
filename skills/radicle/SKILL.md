@@ -103,8 +103,9 @@ there, and the local `rad/patches/$PATCH` tracking ref with it. Delete without
 asking; the decision against the patch is the authority.
 
 In a WeForge city a hand's patch decided against is closed with
-`gc weforge-method close hand <rig|city> <slug> --proposal <patch> --discard`
+`gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <patch> --discard`
 in place of the two commands above, after the decision is recorded on its bead,
+with the arguments the hand was started with (`city` takes `--repo <path>`),
 which withdraws the patch and removes its worktree and branches. Run only the
 close: it reads the patch first, and fails with nothing removed if the patch is
 already deleted. Run it without asking; what it leaves it lists with the reason.

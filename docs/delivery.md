@@ -54,7 +54,7 @@ checkout it names.
    describes the procedure.
 3. The city's pin moves by itself. The `pin` order runs `weforge-pin` every ten
    minutes and moves the pin in `packs.lock` to the head of the default
-   branch once the installed programs are the head's, as the paragraph above
+   branch once the installed programs are the head's, as the opening section
    defines. Until step 2 has deployed a build whose programs match, the order
    waits: it keeps one open task labelled `weforge-pin` in the city's scope and
    mails the Mayor once. Nothing moves the pin by hand, and nothing names a

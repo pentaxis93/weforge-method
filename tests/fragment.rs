@@ -423,6 +423,8 @@ fn the_fragment_carries_the_closure() {
         // What a removed rig and a closing epic need.
         "After `gc rig remove`, run `gc weforge-method close sweep`.",
         "Before a change's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the change",
+        // Publish proposes one chain's last head; it assembles nothing.
+        "publish proposes the last task's head, which holds every task's commits in chain order",
     ] {
         assert!(text.contains(phrase), "missing {phrase:?}");
     }
@@ -431,6 +433,10 @@ fn the_fragment_carries_the_closure() {
             "publish closes the part after a confirmed merge and after all of its tasks have closed"
         ),
         "the old sentence on task closure and part closure stands"
+    );
+    assert!(
+        !text.contains("assembl"),
+        "the fragment still describes an assembly that publish no longer makes"
     );
     // The closure is written once, where the closer reads it.
     for once in [

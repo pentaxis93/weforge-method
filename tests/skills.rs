@@ -87,8 +87,9 @@ fn radicle_pushes_a_branch_by_its_full_refspec() {
 fn ship_ends_with_close_hand_after_the_mail() {
     let text = squashed(&skill("ship"));
     for required in [
-        "`gc weforge-method close hand <rig|city> <slug>` removes the hand's session, \
-         worktree, local branch and forge branch",
+        "`gc weforge-method close hand <rig|city> <slug> [--repo <path>]` removes the \
+         hand's session, worktree, local branch and forge branch",
+        "`city` takes `--repo <path>`",
         "A hand that ships its own work mails its outcome first, since the command ends \
          the session it runs in",
         "the mail is its report",
@@ -109,7 +110,8 @@ fn radicle_names_close_hand_discard() {
     let text = squashed(&skill("radicle"));
     for required in [
         "In a WeForge city a hand's patch decided against is closed with \
-         `gc weforge-method close hand <rig|city> <slug> --proposal <patch> --discard`",
+         `gc weforge-method close hand <rig|city> <slug> [--repo <path>] --proposal <patch> --discard`",
+        "(`city` takes `--repo <path>`)",
         "in place of the two commands above",
         "Run only the close",
         "after the decision is recorded on its bead",

@@ -88,8 +88,10 @@ delivery result already present at the target is confirmed rather than
 repeated: never republish an immutable artifact, recreate a tag or redeploy.
 
 Once delivery is verified, or the run has ended at the merge,
-`gc weforge-method close hand <rig|city> <slug>` removes the hand's session,
-worktree, local branch and forge branch. A hand that ships its own work mails
+`gc weforge-method close hand <rig|city> <slug> [--repo <path>]` removes the
+hand's session, worktree, local branch and forge branch; its arguments are the
+ones the hand was started with, and `city` takes `--repo <path>`. A hand that
+ships its own work mails
 its outcome first, since the command ends the session it runs in; the mail is
 its report, and the close's own output goes to
 `<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`. Run it without

@@ -497,6 +497,21 @@ fn slug_is_derived_from_the_part_and_city_epic_is_optional() {
 }
 
 #[test]
+fn preflight_describes_the_delivery_worktree_not_an_assembly() {
+    let text = prompt("publish/preflight.md");
+    for rule in [
+        "after `push` builds the delivery worktree",
+        "an unresolved rebase",
+    ] {
+        assert!(text.contains(rule), "preflight must say: {rule}");
+    }
+    assert!(
+        !text.contains("assembl"),
+        "preflight still speaks of assembly"
+    );
+}
+
+#[test]
 fn a_failed_or_unmerged_publish_closes_the_pointers_step_failed() {
     // gc's finalizer takes the workflow's outcome from the publish step's own close.
     for relative in ["build-base/publish.md", "build-from-review-base/publish.md"] {
@@ -683,6 +698,7 @@ fn a_failed_close_does_not_fail_the_pointer() {
         for rule in [
             "A close that fails or exits nonzero is recorded the same way",
             "never changes this step's passing close",
+            "Run the close once: a recorded `weforge.close.status` means it ran",
             "never runs the close again",
         ] {
             assert!(text.contains(rule), "{relative}: {rule}");

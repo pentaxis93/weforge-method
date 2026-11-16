@@ -152,6 +152,8 @@ fn the_readme_describes_the_liaison_and_its_switch() {
         "leave-note",
         "fresh-start",
         "handover",
+        "weforge-method.notebook",
+        "WEFORGE_LIAISON_NOTEBOOK",
         "WEFORGE_WATCHDOG_LIAISON_BOUND",
     ] {
         assert!(readme.contains(entry), "README.md omits {entry}");

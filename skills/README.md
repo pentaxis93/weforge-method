@@ -11,6 +11,7 @@ projects, and one that any documentation work can use
 | `weforge-method.reshape` | `/weforge-method.reshape [selected work]` | Bring selected work to coherent history and maintained explanation |
 | `weforge-method.radicle` | found by its description | Open, update, read back and merge Radicle patches, delete those that will not be merged, and request and resolve changes through issues |
 | `weforge-method.documentation` | `/weforge-method.documentation [assess\|improve] [target]` | Write, improve or assess documentation |
+| `weforge-method.notebook` | found by its description | The liaison's: its own notebook, when to read and write it, and how what it learns climbs into its instructions |
 | `weforge-method.leave-note` | `/weforge-method.leave-note` | The liaison's: make its conversation ready to be left, with one note that a later start reads |
 | `weforge-method.fresh-start` | `/weforge-method.fresh-start` | The liaison's: restart it so that a new liaison begins with its whole prompt |
 | `weforge-method.handover` | found by its description | Write a change's handover, whether as the liaison or the Mayor |
@@ -25,8 +26,8 @@ Gas City installs the skills from the pack under the import name. The pack does
 not serve the Codex harness. A city that imports `weforge-method` gives its
 sessions `weforge-method.ship`, `weforge-method.reshape`,
 `weforge-method.radicle`, `weforge-method.documentation`,
-`weforge-method.leave-note`, `weforge-method.fresh-start` and
-`weforge-method.handover`.
+`weforge-method.notebook`, `weforge-method.leave-note`,
+`weforge-method.fresh-start` and `weforge-method.handover`.
 
 ## Documentation on its own
 

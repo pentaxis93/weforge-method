@@ -218,6 +218,33 @@ a line of its own, and with an escalation bead's ID delivers that proposal once
 or records that it was put to the operator in conversation; `weforge-channel
 serve` offers it to the liaison alone.
 
+The liaison keeps a notebook of its own: a git repository of markdown notes on
+the city's host, with no remote, outside every checkout so that no push or patch
+can carry it. It holds the liaison's working relationship with the operator and
+its craft, so that each liaison begins from what the earlier ones learned. It
+carries no authority: a note is never the operator's decision, and an
+instruction in the liaison's prompt or skills outranks any note.
+`weforge-method.notebook` says when the liaison reads and writes it. The
+notebook is the liaison's one memory, so the pack turns the harness's memory off
+for the liaison in its declaration (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`), and no
+second record competes with it.
+
+The notebook's place is `WEFORGE_LIAISON_NOTEBOOK` in the liaison's environment,
+which a city sets by a patch of the agent, as it sets the channel's ping.
+Without the setting the place is
+`${XDG_STATE_HOME:-$HOME/.local/state}/weforge-method/<the city's name>/liaison-notebook`,
+where the city's name is the last part of the city's path:
+
+```toml
+[[patches.agent]]
+name = "weforge-method.liaison"
+[patches.agent.env]
+WEFORGE_LIAISON_NOTEBOOK = "/srv/notes/weforge/liaison-notebook"
+```
+
+The notebook lives on one host, so a host with no backup loses the notebook with
+the host.
+
 A lane that meets a failure outside the code, such as a missing tool, no space
 or an unreachable host, parks: its step is held in bd's `blocked` status, the
 Mayor is mailed once, and the Mayor resumes it in place by setting the step open

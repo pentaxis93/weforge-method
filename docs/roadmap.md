@@ -73,7 +73,8 @@ through merge and delivery.
   the Mayor. A city declares its named session beside the Mayor's and turns it
   off with a patch of the agent that sets `suspended = true`. Its channel offers
   the tool `alert`, its commands are `/weforge-method.leave-note` and
-  `/weforge-method.fresh-start`, and `weforge-method.handover` says what a
+  `/weforge-method.fresh-start`, its skill `weforge-method.notebook` keeps its
+  notebook, its one memory, and `weforge-method.handover` says what a
   change's handover holds. A person's own pack may define `liaison-charter` to
   open its prompt.
 - The watchdog: the `watchdog` order, which reaches the operator by the same

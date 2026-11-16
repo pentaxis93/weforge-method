@@ -1,7 +1,7 @@
 ---
 schema: gc.build.decomposition.v1
 workflow:
-  id: factory-definition-3
+  id: factory-definition-6
   formula: superpowers-build-from-convoy
 methodology:
   pack: weforge
@@ -14,8 +14,8 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:4d8dca79e7a9c8a9a434b577506711597fbc0070b3fce40d3d1535d2e59c186b
-      ids: [R1, R2, R3, R4, R5, R6]
+      hash: sha256:9827c2c2e83bc79f6875d8b46d0aabbf585203e592bb6483c1e5824e3e90f6ea
+      ids: [R1, R2, R3, R4, R5]
   coverage:
     - id: R1
       status: covered
@@ -27,15 +27,13 @@ trace:
       status: covered
     - id: R5
       status: covered
-    - id: R6
-      status: covered
 ---
 
-# weforge-method decomposition: the factory and its switch (factory-definition, part 3)
+# weforge-method decomposition: the word, the loop and the documents (factory-definition, part 6)
 
 ## Summary
 
-One part, `weforge-method: the factory and its switch (factory-definition)`, of 6 tasks in one chain.
+One part, `weforge-method: the word, the loop and the documents (factory-definition)`, of 5 tasks in one chain.
 
 ## Selected Downstream Formulas
 
@@ -43,15 +41,14 @@ One part, `weforge-method: the factory and its switch (factory-definition)`, of 
 
 ## Implementation Convoy
 
-The part's convoy holds its 6 tasks in plan order, made by the Mayor at the sling over the tasks made beneath the part.
+The part's convoy holds its 5 tasks in plan order, made by the Mayor at the sling over the tasks made beneath the part.
 
 ## Work Items
 
 | ID | Status | Task | Work |
 | --- | --- | --- | --- |
-| R1 | covered | 3.1 | The supervisor's unit, the account contract and the factory. |
-| R2 | covered | 3.2 | The machine module and the account check. |
-| R3 | covered | 3.3 | `weforge-pin` re-aimed: the switch. |
-| R4 | covered | 3.4 | The rollback, the route audit and `pin-level`, and capacity's pins. |
-| R5 | covered | 3.5 | The fragment's seam and the factory in the pack's words. |
-| R6 | covered | 3.6 | The README, the delivery document, the roadmap and the records. |
+| R1 | covered | 6.1 | The skill `weforge-method.loop`, and the prompts that cite it. |
+| R2 | covered | 6.2 | The cuts, and what a released factory does said as it does it. |
+| R3 | covered | 6.3 | The word. |
+| R4 | covered | 6.4 | What the product is free of. |
+| R5 | covered | 6.5 | The README, the delivery document, the roadmap and the records. |

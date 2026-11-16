@@ -1,7 +1,7 @@
 ---
 schema: gc.build.decomposition.v1
 workflow:
-  id: factory-definition-1
+  id: factory-definition-2
   formula: superpowers-build-from-convoy
 methodology:
   pack: weforge
@@ -14,7 +14,7 @@ status: approved
 trace:
   upstream:
     - path: requirements.md
-      hash: sha256:d569de0a5c78d7193b4bb2ce9c5e4cf82d56df75f05f4f4f55bc294ddbb760a1
+      hash: sha256:0785b1a41821f396e988a4ec09d48cf1e4aeef73fe3844fb646e2aa55b74bcf1
       ids: [R1, R2, R3, R4]
   coverage:
     - id: R1
@@ -27,7 +27,7 @@ trace:
       status: covered
 ---
 
-# weforge-method decomposition: the flake (factory-definition, part 1)
+# weforge-method decomposition: the flake (factory-definition, part 2)
 
 ## Summary
 
@@ -45,7 +45,7 @@ The part's convoy holds its 4 tasks in plan order, made by the Mayor at the slin
 
 | ID | Status | Task | Work |
 | --- | --- | --- | --- |
-| R1 | covered | 1.1 | Gas City, `bd` and Dolt pinned once in the flake. |
-| R2 | covered | 1.2 | The tools, the harnesses and the wrappers. |
-| R3 | covered | 1.3 | One version, read from `Cargo.toml`. |
-| R4 | covered | 1.4 | The packs as an output, with Python bound. |
+| R1 | covered | 2.1 | Gas City, `bd` and Dolt pinned once in the flake. |
+| R2 | covered | 2.2 | The tools, the harnesses and the wrappers. |
+| R3 | covered | 2.3 | One version, read from `Cargo.toml`. |
+| R4 | covered | 2.4 | The packs as an output, with Python bound. |

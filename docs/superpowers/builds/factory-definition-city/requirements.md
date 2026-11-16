@@ -1,7 +1,7 @@
 ---
 schema: gc.build.requirements.v1
 workflow:
-  id: factory-definition-2
+  id: factory-definition-4
   formula: superpowers-build-from-convoy
 methodology:
   pack: weforge
@@ -16,46 +16,44 @@ trace:
   coverage: []
 ---
 
-# weforge-method requirements: the city's side (factory-definition, part 2)
+# weforge-method requirements: the city's side (factory-definition, part 4)
 
 ## Problem Statement
 
-The change `factory-definition` makes WeForge's factory one Nix flake and a city a copy of its template that holds only its owner's choices. This part, the second of three that build the definition, gives the pack's programs the city's settings file and one state directory for each city, gives the pack the Mayor's agent with its channel, and adds WeForge's defaults, the template's two copies, the test of what they are free of and the check of a city's copied remainder. The spec is `docs/superpowers/specs/2026-11-13-factory-definition-design.md`, revised from the plan's spike; the plan, `docs/superpowers/plans/2026-11-13-factory-definition.md`, Part 2, carries each task's complete brief into its bead.
+WeForge's factory cannot be installed by anyone, because it is not one thing and not yet a product: what builds it is spread over four repositories, and it does what its first operator chose in every city. The feature `factory-definition` makes it one Nix flake in weforge-method with a city template, and draws the line between what is Gas City's, what is the product's and what is its owner's. This part, the third of five that build the factory, moves the Mayor's agent, prompt and channel into the pack, writes WeForge's defaults and the template in a Claude and a Codex copy, keeps the programs' state and a build's evidence in Gas City's own directory for the pack, and adds the doctor's checks of a city's copied lines, of a template nothing calls and of a bead typed `feature`. The spec is `docs/superpowers/specs/2026-11-13-factory-definition-design.md`; the plan, `docs/superpowers/plans/2026-11-13-factory-definition.md`, Part 4, carries each task's complete brief into its bead, with the plan's Global Constraints and Decisions.
 
 ## W6H
 
-Who: the city's Superpowers implementer per task. What: the settings file and its example; one state directory for each city; the Mayor in the pack, its prompt and its channel; WeForge's defaults and the template's two copies; what the template is free of; the doctor check of the copied remainder. Why: so that one revision of one repository fixes the whole factory and a merge reaches Babbie by one switch with no restart. Where: the repository's root, `nix/` and `factory/`. When: on `main` as it stands at the sling, after part 1 of this change merged. How: as the 6 briefs say, in one chain, test first.
+Who: the city's Superpowers implementer per task. What: The Mayor in the pack, its prompt and its channel; WeForge's defaults and the template's two copies; the programs' state and a build's evidence in Gas City's directory for the pack; the doctor's three checks of a city. Why: so that a city made from the template holds only its owner's choices and runs on either provider alone. Where: `agents/mayor/`, `factory/`, `nix/template.nix`, `src/state.rs`, `src/evidence.rs`, `publish`'s evidence step and `doctor/`. When: on `main` as it stands at the sling. How: as the 4 briefs say, in one chain, test first.
 
 ## User Stories
 
-As a person trying WeForge, I install one profile and make a city from its template on the one subscription I have, with no forge and no integration configured.
+As a person trying WeForge, I install one profile and make a city from its template on the one subscription I have, with no forge and no integration configured, and the factory merges nothing, publishes nothing and passes no proposal until I set its lines.
 
-As the Mayor, a merge to the factory's `main` reaches the city by the `pin` order at a seam I can make, and a switch that breaks the city is undone by one command.
+As the Mayor, I see the city's autonomy at every start, make a seam when an upgrade waits, and undo an upgrade that breaks the city with one command.
 
 ## Technical Stories
 
-As the definition, I hold exactly what a city needs to run, every version exact, and write nothing into a person's own harness configuration.
+As the definition, I hold exactly what a city needs to run, every version exact, write nothing into a person's own harness configuration, and hold each cautious default in the program that performs the act.
 
 ## Behavior Requirements
 
-- R1: The pack's programs read the city's `weforge.toml`, with an environment variable first and every integration off without either, and the factory ships the example.
-- R2: The watchdog and the wake keep their state in one directory for each city, outside the city and the store, carried once from where it was.
-- R3: The Mayor's agent, prompt and channel are the pack's, the prompt opening with the charter's slot, the channel projected into the Mayor's own working directory for either harness, and the channel and the watchdog know the Mayor by its session's name.
-- R4: WeForge's defaults are fragments of the factory, and the template has a Claude copy and a Codex copy from one source, each making a city with `gc init --from` that lints.
-- R5: A test fails on a path, host, secret's path, forge or provider in the template, the defaults or the pack's text outside the allowed places.
-- R6: A doctor check names each of a city's copied lines that is WeForge's and differs from the installed template's copy for its provider.
+- R1: The Mayor's agent, prompt and channel are the pack's: the prompt opens with the charter's slot, takes the city from Gas City and its facts from the `city-facts` slot, the channel is projected into the Mayor's own working directory for either harness, and the programs know the Mayor by its alias and by either template.
+- R2: WeForge's defaults are fragments of the factory, and the template has a Claude copy and a Codex copy from one source, each making a city with `gc init --from` that lints and starts with nothing configured.
+- R3: The programs keep their state in Gas City's own directory for the pack, and a build's evidence is written there.
+- R4: Doctor checks name a city's copied lines that differ from the installed template's, a template name that no prompt calls, and a bead typed `feature`.
 
 ## Example Mapping
 
-Given a directory holding only the `factory` link, then `gc init --from <link>/template/claude` makes a city that lints with `0 remote import(s)`; given no link, init fails. Given `[session]` in `overrides.toml`, then it wins over the defaults; in `city.toml`, then it does not. Given no `weforge.toml`, then the watchdog pings nothing and reports no failure. Given `GC_TEMPLATE=weforge-method.mayor`, then the channel offers `escalate`.
+Given a directory holding only the `factory` link, then `gc init --from <city>/factory/template/codex <city>` makes a city that lints and starts with nothing configured. Given a city that defines `city-fact`, misspelt, then the doctor names it uncalled.
 
 ## Acceptance Criteria
 
-R1 to R6 hold under the tests and checks the briefs name, each written to fail before its change; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass; `nix flake check` passes on the proposed tree at the preflight.
+R1 to R4 hold under the tests and checks the briefs name, each written to fail before its change; `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass; `nix flake check` passes on the proposed tree at the preflight.
 
 ## Out Of Scope
 
-The installer, its bootstrap and its uninstall; a release, its cache and its upgrade test; the box; macOS; the renames and list moves of the structure's record; a delivery on Codex alone; the other parts of this change; any upstream change.
+The installer, its bootstrap and its uninstall; a release, its signature check, its cache and its upgrade test; the box; macOS; the renames and list moves of the structure's record; a delivery on Codex alone; the feature `owner-merge`; the other parts of this feature; any upstream change.
 
 ## Open Questions
 

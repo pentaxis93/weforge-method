@@ -1,5 +1,5 @@
 //! The pack's copy of the gascity pack's `do-work`, whose `prepare-worktree`
-//! starts a blocked task's worktree from its blocker's commit (gascity-pilot).
+//! starts a blocked task's worktree from its blocker's commit.
 
 use std::fs;
 use std::path::{Path, PathBuf};

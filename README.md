@@ -97,7 +97,11 @@ removes only the test double, so a program the crate declares needs no change to
 the flake. `nix flake check` builds the crate and runs its tests, including
 those that need `bd` and Dolt. The pack's orders, commands and gate call the
 programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the
-forge. Every forge operation goes through `weforge-forge`.
+forge. Every forge operation goes through `weforge-forge`. Besides opening, reading,
+merging and deleting a patch, its contract has two verbs for removal: `delete-ref`
+deletes one ref of the node's namespace, only while the forge still holds the
+commit the caller leases, and `branches` lists the node's branches but the
+default branch and the patches' heads.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its
@@ -167,6 +171,49 @@ session's mail address, `<rig>/weforge-method.<slug>` or
 inside your own tmux: it starts the session without `TMUX`, so tmux does not
 refuse the nested client. The [command's help](commands/hand/help.md) holds the
 details and exit codes.
+
+Nothing is left behind when work merges ([ADR
+0030](docs/adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)).
+`weforge-close`, run as `gc weforge-method close`, removes what a change's
+merged work left, and removes only what it can prove is merged or empty. It
+lists what it leaves and why, and removes work that will never merge only with
+`--discard`, after a decision someone has recorded on the change's bead; no
+timer, name or age decides that work is finished.
+
+    gc weforge-method close hand <rig|city> <slug> [--repo <path>] [--proposal <id>] [--discard]
+    gc weforge-method close build <build root> [--rig <rig>] [--discard]
+    gc weforge-method close sweep [--dry-run]
+
+`close hand` ends a hand's work: it closes the session, removes the worktree,
+deletes the local branch and the forge's branch of the slug with
+`weforge-forge delete-ref`, and brings the repository's checkout level with the
+default branch. `close build` ends a part's build once the merge is confirmed:
+it removes the delivery and item worktrees and the build's working directory,
+closes the convoy, and closes the part, or records the merge on it while a task
+of it is open. publish's pointers run it as their last act, and `ship` ends a
+hand's work with `close hand`. `close sweep` removes what merged work already
+left on the machine, found through the forge's `branches`, and the sweep's
+`--dry-run` changes nothing. When a rig is removed, run `gc rig remove <rig>`
+and then `gc weforge-method close sweep`, which removes what the rig's scope
+left running. The [command's help](commands/close/help.md) holds the details,
+the lines it prints and its exit codes.
+
+The city's pin follows the pack by itself ([ADR
+0031](docs/adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
+The `pin` order runs `weforge-pin` every ten minutes: when the programs
+installed on Babbie are the head of the default branch's, it moves the pin in
+`packs.lock` to the head, in a scratch copy of the city that installs, lints and
+checks the new pin before the move is proposed and merged through
+`weforge-forge`. When the programs differ, it waits and keeps one task labelled
+`weforge-pin` in the city's scope; when a check fails, the pin stays where it
+was and a task records that. A move that changes a formula, a prompt, a check or
+the worker role opens a `route-audit` task first. `gc weforge-method pin
+[--check]` shows why the pin is where it is ([help](commands/pin/help.md)).
+`gc doctor` runs two checks of the city's state: `weforge-method:pin-level`
+warns when the pin, the head or the installed programs are behind, and
+`weforge-method:left-behind` reports what merged work left, by the sweep's dry
+run. The [delivery procedure](docs/delivery.md) says what the Mayor does when the
+pin waits.
 
 The operator's conversation with the city runs through the liaison, a standing
 session that talks with the operator and carries their intent to the Mayor, so
@@ -348,7 +395,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 - Set the comma-separated scopes allowed to publish with `WEFORGE_BRIDGE_PUSH`
   through `[[orders.overrides]]` with `name = "bridge"` and
-  `[orders.overrides.env]`. During the pilot only the city's scope publishes;
+  `[orders.overrides.env]`. Only the scopes it names publish to the forge;
   every scope still publishes to its hub.
 - Keep every scope on Gas City's default proxied transport. The bridge
   publishes a proxied scope alone, through `bd sql` and Dolt's `DOLT_PUSH`,

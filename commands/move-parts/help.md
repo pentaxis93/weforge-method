@@ -1,7 +1,7 @@
 # Move repository parts into a rig
 
-For the gascity-pilot change, move a repository's open planning work from one
-Beads store into another while the change's epic stays in the city scope.
+Move a repository's open planning work from one Beads store into another while
+the change's epic stays in the city scope.
 Both stores must already be initialized and accessible through `bd` 1.3.2.
 The command lists each store read-only, so that a dry run writes nothing to an
 embedded store. A proxied store refuses strict read-only access and is listed

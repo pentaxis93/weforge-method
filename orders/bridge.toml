@@ -1,4 +1,4 @@
-# gascity-pilot: the city sets the push allowlist in city.toml:
+# The city sets the push allowlist in city.toml:
 # [[orders.overrides]]
 # name = "bridge"
 # [orders.overrides.env]

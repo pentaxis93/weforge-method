@@ -1,4 +1,4 @@
-# gascity-pilot: the city sets where the operator is reached in city.toml:
+# The city sets where the operator is reached in city.toml:
 # [[orders.overrides]]
 # name = "watchdog"
 # [orders.overrides.env]

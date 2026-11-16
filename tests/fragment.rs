@@ -2,7 +2,7 @@
 //! Carried from `tests/test_fragment.py`.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
@@ -838,4 +838,61 @@ fn the_handoff_and_the_briefing_are_unchanged() {
             "{heading:?} holds more or less than it did"
         );
     }
+}
+
+/// Every file under `dir`, found by walking it.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files_under(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
+}
+
+#[test]
+fn no_runtime_text_names_the_pilot() {
+    // The text a session or an operator reads while the pack runs describes what the
+    // pack does now: every prompt under `assets/`, every command's help, every order
+    // and every file of a check.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut runtime = files_under(&root.join("assets"));
+    runtime.extend(files_under(&root.join("doctor")));
+    for entry in fs::read_dir(root.join("commands")).unwrap() {
+        let help = entry.unwrap().path().join("help.md");
+        if help.is_file() {
+            runtime.push(help);
+        }
+    }
+    for entry in fs::read_dir(root.join("orders")).unwrap() {
+        let path = entry.unwrap().path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "toml")
+        {
+            runtime.push(path);
+        }
+    }
+    assert!(
+        runtime.len() > 20,
+        "found only {} runtime files, so the walk is wrong",
+        runtime.len()
+    );
+    let naming: Vec<String> = runtime
+        .iter()
+        .filter(|path| {
+            String::from_utf8_lossy(&fs::read(path).unwrap())
+                .to_lowercase()
+                .contains("gascity-pilot")
+        })
+        .map(|path| path.strip_prefix(root).unwrap().display().to_string())
+        .collect();
+    assert!(
+        naming.is_empty(),
+        "runtime text names the pilot: {naming:?}"
+    );
 }

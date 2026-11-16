@@ -52,19 +52,23 @@ checkout it names.
 
    Run it detached on that machine. weforge-infra's `docs/operations.md`
    describes the procedure.
-3. In the weforge city's repository, edit the `version = "sha:<commit>"` of
-   `[imports.weforge-method]` and `[imports.weforge-superpowers]` in
-   `pack.toml`, and of every `[rigs.imports.weforge-method]`,
-   `[rigs.imports.weforge-superpowers]`,
-   `[defaults.rig.imports.weforge-method]` and
-   `[defaults.rig.imports.weforge-superpowers]` in `city.toml`, to the merged
-   commit. The two packs come from one checkout, so they move together. Run
-   `gc import install` there to update `packs.lock`, and commit the files and
-   merge them as a patch. Then pull the merge into `~/cities/weforge` and run
-   the same command there to install the pin.
-
-   The city's pin moves only once the installed build is compatible with it, so
-   take step 3 after step 2 when the commit changes a program's contract.
+3. The city's pin moves by itself. The `pin` order runs `weforge-pin` every ten
+   minutes and moves the pin in `packs.lock` to the head of the default
+   branch once the installed programs are the head's, as the paragraph above
+   defines. Until step 2 has deployed a build whose programs match, the order
+   waits: it keeps one open task labelled `weforge-pin` in the city's scope and
+   mails the Mayor once. Nothing moves the pin by hand, and nothing names a
+   pack whose programs are not installed, so a commit that changes a program's
+   contract reaches the city only after step 2. A failed check of the move
+   (`gc import install`, `gc lint` or the two `formulas-win` checks, run in a
+   scratch copy of the city) leaves the pin where it was and records a task
+   labelled `weforge-pin`; fix what the check found in the pack and merge it.
+   A move that changes a formula, step prompt, check or worker role also opens
+   the route audit described below. The pin is moved when
+   `gc weforge-method pin --check` prints `level:`. An order's override in
+   `city.toml` that sets `PATH` runs a program ahead of Babbie's; remove it,
+   since the pin reads the installed build and the `pin-level` check warns
+   while it stands.
 
 The gascity packs have a pin of their own. Both packs copy files from
 gascity-packs, and each pack's `upstream.toml` lists its copies with the commit
@@ -87,7 +91,8 @@ A pin bump that brings upstream's own wake orders retires the pack's
 `wake-closed` and `wake-crashed`, each when its replacement arrives, so the
 city runs one of each. A pin move that changes a formula, step prompt, check
 or worker role also opens the route audit described in
-[ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md).
+[ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md);
+the `pin` order opens it itself.
 
 ## Where the pack's formulas win
 
@@ -137,8 +142,20 @@ On Babbie, confirm that the programs are installed:
 
     command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-pin
 
-Every name prints a path. Then confirm the city runs the new pack: `packs.lock`
-names the merged commit.
+Every name prints a path. Then confirm the installed build is the merged
+commit: `weforge-forge --version` prints `weforge-forge <commit>`, and the
+commit is the merged commit (`unknown` is a build that does not know its commit,
+and the pin treats it as differing). Run it from `/run/current-system/sw/bin`,
+the build the pin reads. Then confirm the city runs the new pack: once the
+`pin` order has moved the pin, `packs.lock` names the merged commit or a later
+head, and the order is listed once in `gc --city <city> order list`. Run `gc
+weforge-method pin --check` from the city: it prints `level:` when the pin, the
+head and the installed programs agree, and names the one that is behind when
+they do not. `gc doctor --check weforge-method:pin-level` and `gc doctor
+--check weforge-method:left-behind` are the two checks of the city's state:
+the first warns while the pin or the programs are behind, the second is an error
+while `gc weforge-method close sweep` would remove something merged work left, and
+warns for what the sweep only lists.
 
 Run `gc weforge-method derive --help` from the city: it must print the
 [derive command's help](../commands/derive/help.md). This checks that the pack

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Doctor check: the WeForge pack's formulas win in every rig (gascity-pilot).
+# Doctor check: the WeForge pack's formulas win in every rig.
 #
 # A rig's own imports are a higher formula layer than the city's packs, and a
 # rig's gc import, the gascity roles pack, carries the gascity pack's formulas

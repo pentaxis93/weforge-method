@@ -118,6 +118,28 @@ through merge and delivery.
   the city and `<rig>/weforge-method.hand` in every rig, interactive, claiming
   nothing and never draining, and the command `gc weforge-method hand`, which
   makes a change's worktree and starts or attaches to the hand in it.
+- The close: `weforge-close`, run as `gc weforge-method close hand|build|sweep`,
+  removes what merged work left, a dispatched part's or a hand's: the session,
+  the worktrees, the branches local and on the forge, the convoy, the build's
+  working directory and the part. It removes only what it can prove is merged
+  or empty, lists what it leaves and why, and discards unmerged work only on a
+  decision recorded on the bead. publish's pointers and `ship` run it after a
+  confirmed merge, and `gc weforge-method close sweep` follows `gc rig remove`
+  ([ADR 0030](adr/0030-what-merged-work-leaves-is-removed-by-the-step-that-confirms-the-merge.md)).
+  The `left-behind` check reports what a sweep would remove.
+- The forge contract's `delete-ref` and `branches`: `weforge-forge delete-ref`
+  deletes one ref only while the forge holds the leased commit, and `branches`
+  lists the node's branches but the default branch and the patches' heads. The
+  close is their caller.
+- The pin's order: the `pin` order runs `weforge-pin` every ten minutes and
+  moves the city's pin to the head of the default branch once the installed
+  programs are the head's, after installing and checking it in a scratch copy
+  of the city. It waits, with a task and one mail, while the programs differ,
+  keeps the pin where it was when a check fails, and opens the route audit for a
+  move that changes the route. `weforge-forge --version` prints the commit a
+  build was made from, and the `pin-level` check warns while the pin or the
+  programs are behind
+  ([ADR 0031](adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
 - The pack's skills, found under the import name: `weforge-method.ship`,
   `weforge-method.reshape`, `weforge-method.radicle` and
   `weforge-method.documentation`.

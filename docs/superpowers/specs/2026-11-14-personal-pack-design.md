@@ -2,7 +2,9 @@
 
 Date: 2026-11-14. Status: approved by the operator on 2026-11-14, after an
 outside review and one round of changes; revised the same day from the
-plan's spike, on what a load does when an import's directory is absent.
+plan's spike, on what a load does when an import's directory is absent;
+amended on 2026-11-16 for the word "feature", which weforge-commons ADR 0029
+gives the unit of work, and with it three of this spec's public names.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `personal-pack`. Work beneath the capability of the same name, beside
 the route to the factory release, which the operator moved into the release
@@ -12,8 +14,8 @@ on 2026-11-14.
 
 A person who runs a factory brings two things of their own to it. One is who
 they want their Mayor to be. The other is where they keep what they make of
-the work: their intent before it becomes a change, the decisions they have
-taken, how the changes relate, what they have learned. Neither belongs in the
+the work: their intent before it becomes a feature, the decisions they have
+taken, how the features relate, what they have learned. Neither belongs in the
 factory, and both have to meet it.
 
 WeForge's own city shows both, and shows what it costs when the factory has
@@ -22,15 +24,15 @@ no place for them. Read on Babbie on 2026-11-14:
 - **The Mayor's charter works, and stands on a line the city wrote for
   itself.** The operator's words to the Mayor are kept in a private pack the
   city imports, and the first line of the city's own copy of the Mayor's
-  prompt renders them. The change `factory-definition` moves that prompt into
+  prompt renders them. The feature `factory-definition` moves that prompt into
   the WeForge pack and removes the city's copy, and its plan carries neither
   the line nor the city's import of the private pack. As planned, the charter
   is lost at the cutover.
-- **The operator's own record is kept level with the city by hand.** A change
+- **The operator's own record is kept level with the city by hand.** A feature
   begins there and reaches the city as a brief the Mayor writes; what the
   city then decides and delivers is written back by whoever remembers to. On
-  the night this change was opened, the Mayor wrote the operator's words onto
-  the store by hand and then wrote the change's brief into the operator's own
+  the night this feature was opened, the Mayor wrote the operator's words onto
+  the store by hand and then wrote the feature's brief into the operator's own
   record by hand. The more the city delivers, the more of this there is.
 - **The procedure for it is written in the city's public files,** which
   describe one person's tool and its form. A city made from the template has
@@ -45,7 +47,7 @@ instructions. We should design it to be self-documenting." And on its size:
 could simply say, use the given strategy tool according to its instructions
 for this use case."
 
-This change gives the factory a place for a person's own pack. The factory
+This feature gives the factory a place for a person's own pack. The factory
 names where such a pack is used and what happened in the city each time, and
 the pack says in its own words what is done with it. The factory interprets
 nothing of the pack.
@@ -72,7 +74,7 @@ their own.
 been carried out and the result read back. **Owed** means that the city's
 record holds a strategy hook that has not yet been served.
 
-## Principles this change applies
+## Principles this feature applies
 
 **A distribution supplies the minimum glue** (the city upgrade's
 conventions). A pack reaches a prompt by a pack import and a named template,
@@ -100,8 +102,8 @@ that record and is never the record itself.
   pack.
 - What the city decides and delivers reaches the owner's strategy tool
   without the owner asking, by the tool's own instructions.
-- A change that begins in the strategy tool is opened from it, and the tool
-  is told the change was taken.
+- A feature that begins in the strategy tool is opened from it, and the tool
+  is told the feature was taken.
 - Nothing the city recorded is lost to a tool that could not be reached: it
   stays owed and is served later.
 - A city with no pack of its owner's is whole, and its Mayor's prompt holds
@@ -120,13 +122,13 @@ that record and is never the record itself.
   a strategy hook. A pack ships no program for this feature.
 - **A strategy tool that drives the city.** Priorities, the route and the
   queue reach the city as the operator's word to the Mayor, as now. The one
-  thing read from the tool is the source of a change as it is opened.
+  thing read from the tool is the source of a feature as it is opened.
 - **A check that a pack's instructions are complete or good.** The factory
   does not read them.
 - **Changes to the hand's prompt, the formulas or the skills.**
 - **Moving the operator's private pack** out of weforge-internal into a
   repository of the operator's own. The operator expects one eventually; it
-  is not this change.
+  is not this feature.
 
 ## Anti-goals
 
@@ -134,7 +136,7 @@ that record and is never the record itself.
   city's public scope.
 - A sentence of the charter or of a private pack's entry in any public
   repository, bead, mail or patch.
-- The city waiting on a strategy tool: a change not opened, a build not
+- The city waiting on a strategy tool: a feature not opened, a build not
   slung or a briefing not given because a tool could not be reached.
 - A strategy hook lost because the Mayor forgot to note it.
 - A person's pack that edits the factory's own prompts or skills, which an
@@ -168,7 +170,7 @@ that record and is never the record itself.
     gives Gas City's default worker prompt (*run* by the plan's spike).
   - *A pack's skills* reach a session under the import's binding, as
     `<binding>.<skill>`.
-- **The definition** (weforge-commons ADR 0025; the change
+- **The definition** (weforge-commons ADR 0025; the feature
   `factory-definition`). A city is made from the template and holds only its
   owner's choices. Its `pack.toml` is the template's, and the check
   `factory-remainder` compares the factory's own import lines and never
@@ -179,7 +181,7 @@ that record and is never the record itself.
   cities are the pack's fragment. The fragment says "the operator" for
   whoever holds the key and names no person, device or tool.
 - **A seam** is a moment when nothing is in the Mayor's own hands for any
-  change (the fragment, The handoff).
+  feature (the fragment, The handoff).
 - **The city's scope is public,** published to the forge and replicated
   beyond it, mail included.
 - **Nothing public points at the operator's private tools.** The operator
@@ -192,13 +194,13 @@ that record and is never the record itself.
   approved since 2026-11-12 that speak of it so stand as they are. This spec
   names no tool.
 - **The charter is private** and is the operator's alone to change (the
-  change `mayor-craft`, whose spec is in weforge-internal).
+  feature `mayor-craft`, whose spec is in weforge-internal).
 - **The operator's strategy tool is reached through a connector that only
   one provider's sessions have,** and a session whose connector failed at
   its start lacks it for its life.
 - **City capacity's card** reads every line's stage from the stores, and
   prints it as data with `--json`.
-- **Public text names a change by its slug.** Bead IDs stay in the store.
+- **Public text names a feature by its slug.** Bead IDs stay in the store.
 
 ## Approaches
 
@@ -262,25 +264,25 @@ Each strategy hook is something the stores already record.
 
 | Strategy hook | What happened in the city | Read from |
 | --- | --- | --- |
-| `change-opened` | The Mayor made a change's epic and its phase beads | The epic's creation |
+| `feature-opened` | The Mayor made a feature's epic and its phase beads | The epic's creation |
 | `spec-approved` | A brainstorm ended at its approved spec | The brainstorm bead's close, and the spec at the commit it names |
 | `plan-approved` | A plan was approved and its parts' beads made | The plan bead's close, and the plan's parts and their order |
-| `decision` | A call was made that binds later work | A proposal's bead closed, a comment on a change's epic, which is where the Mayor's calls and the operator's words are written, and a mail to the Mayor from a hand's session |
-| `course-changed` | Something the plans did not foresee stopped, reordered, deferred or dropped a change | A change's epic deferred, reprioritised or closed unfinished, a dependency between changes added or removed, an escalation opened |
-| `change-closed` | A change was closed against its completion condition | The epic's close, with the evidence its reason names |
+| `decision` | A call was made that binds later work | A proposal's bead closed, a comment on a feature's epic, which is where the Mayor's calls and the operator's words are written, and a mail to the Mayor from a hand's session |
+| `course-changed` | Something the plans did not foresee stopped, reordered, deferred or dropped a feature | A feature's epic deferred, reprioritised or closed unfinished, a dependency between features added or removed, an escalation opened |
+| `feature-closed` | A feature was closed against its completion condition | The epic's close, with the evidence its reason names |
 | `position` | A line moved from one stage of the pipeline to another | The pipeline as the card's program reads it, against the pipeline last served |
 
-`change-opened` runs both ways, and it is served in one of two states. A
-change that began in the tool is served as the Mayor opens it: the Mayor
-reads the change's source in the tool, by the tool's instructions, and
-carries it into the epic's brief, then has the tool note that the change was
-taken. A change that began in the Mayor's session from the operator's words,
+`feature-opened` runs both ways, and it is served in one of two states. A
+feature that began in the tool is served as the Mayor opens it: the Mayor
+reads the feature's source in the tool, by the tool's instructions, and
+carries it into the epic's brief, then has the tool note that the feature was
+taken. A feature that began in the Mayor's session from the operator's words,
 or one opened while the tool was out of reach, already has its epic when the
-strategy hook is served: the Mayor gives the tool the change as the epic has
+strategy hook is served: the Mayor gives the tool the feature as the epic has
 it, and carries into the brief whatever the tool already held of it. Either
 way the brief on the epic stands on its own, as CONTRIBUTING requires, so a
 session that cannot reach the tool starts from the brief. The two sides are
-joined by the change's slug, which the epic carries as a label and the tool
+joined by the feature's slug, which the epic carries as a label and the tool
 keeps in whatever way it keeps names. No identifier of the tool's goes into
 the city's scope, and no bead ID into the tool.
 
@@ -291,7 +293,7 @@ to the Mayor is one of the records `decision` is read from.
 
 `decision` and `course-changed` are read from records of which most are
 routine. The command lists a record of those kinds as a candidate, and tells
-apart only what the store tells apart: a comment on a change's epic, not on
+apart only what the store tells apart: a comment on a feature's epic, not on
 an arc's or on a standing bead, and a mail from a hand's session, not from
 an order, a wake or a build. Which candidates are consequential is the
 Mayor's judgement, and the rest are passed over together, in one call.
@@ -357,11 +359,11 @@ Its text, which the builder may tighten and may not extend in meaning:
 > and course changes are consequential is yours to judge, and the same call
 > passes over the rest of what was listed.
 >
-> A change that began in the tool is served `change-opened` as you open it:
+> A feature that began in the tool is served `feature-opened` as you open it:
 > read its source in the tool and carry it into the epic's brief, then have
-> the tool note that the change was taken. A change that began here from
+> the tool note that the feature was taken. A feature that began here from
 > the operator's words, or one you opened while the tool was out of reach,
-> has its epic already: give the tool the change as the epic has it, and
+> has its epic already: give the tool the feature as the epic has it, and
 > carry into the brief whatever the tool held of it. Either way the brief
 > must stand on its own.
 >
@@ -370,11 +372,11 @@ Its text, which the builder may tighten and may not extend in meaning:
 > of its own, for when yours cannot reach the tool: record its charge on
 > the standing bead, and have it read this section with `gc prime`, since
 > a hand's prompt does not hold it. The charge, the hand's notes and its
-> closing mail name changes by slug and strategy hooks by name, and hold
+> closing mail name features by slug and strategy hooks by name, and hold
 > nothing of the tool: no word of its content and no identifier of its own.
 >
 > The city never waits for the tool. If it cannot be reached, open the
-> change from what the operator said, record nothing as served, say once in
+> feature from what the operator said, record nothing as served, say once in
 > the briefing that the tool is out of reach and what is owed, and go on.
 > The command lists the same strategy hooks at the next seam.
 >
@@ -393,13 +395,13 @@ three forms.
   begins, the moment it is run or, with `--since <time>`, an earlier one.
   Where a bead exists it refuses, unless it is told to begin again with a
   reason, which moves that time and is recorded on the bead.
-- `strategy owed` prints each owed strategy hook: the change's slug, the
+- `strategy owed` prints each owed strategy hook: the feature's slug, the
   hook's name, and where its record is. It writes nothing. With no standing
   bead it says that the record is not begun and lists nothing, so that a bead
   lost by accident is noticed and never quietly begun again from the present.
-  With `--change <slug>` it prints every strategy hook that change's whole
+  With `--feature <slug>` it prints every strategy hook that feature's whole
   record holds, whatever was served before and whether or not a bead exists,
-  which is how a change already in flight is brought level when a tool is
+  which is how a feature already in flight is brought level when a tool is
   first enabled.
 - `strategy served` records the strategy hooks the Mayor names as served,
   and with them, in the same call, passes over every other candidate the
@@ -408,7 +410,7 @@ three forms.
 **The state** is on one standing bead in the city's scope, labelled
 `strategy`, as capacity's is on a bead labelled `capacity`. A strategy hook
 is one record's, and is known by three things: its target, which is the
-change's slug, or the city for `position`; the hook's name; and the identity
+feature's slug, or the city for `position`; the hook's name; and the identity
 of its record in the store, a bead's, a comment's or a mail's. For `position`
 the identity is a digest of the pipeline, each line's slug with its stage.
 The bead holds each strategy hook served or passed over after the record's
@@ -418,7 +420,7 @@ content.
 
 The bead also holds one time before which everything is done. It moves
 forward only as far as the oldest record not yet served or passed over, so a
-strategy hook left owed while later ones are served, as `change-opened` can
+strategy hook left owed while later ones are served, as `feature-opened` can
 be, stays listed. What lies before that time is dropped from the bead.
 
 Enabling a tool does not replay the city's history: the record begins when
@@ -525,7 +527,7 @@ All in `nix flake check`.
 - The command, against a store with known records: each strategy hook is
   listed once; one served or passed over is not listed again; a
   strategy hook left owed while later ones are served stays listed;
-  `--change` lists a change's whole record; with no standing bead `owed`
+  `--feature` lists a feature's whole record; with no standing bead `owed`
   lists nothing and writes nothing; `start` makes no second bead; one call
   of `served` passes over the rest of a listing; `position` is owed when a
   stage differs from the pipeline last served; and a task transition, a
@@ -537,7 +539,7 @@ All in `nix flake check`.
 
 No check shows that a Mayor serves a tool well. That is the proof on Babbie.
 
-## Findings this change takes
+## Findings this feature takes
 
 | Finding | Disposition |
 | --- | --- |
@@ -545,9 +547,9 @@ No check shows that a Mayor serves a tool well. That is the proof on Babbie.
 | The same plan writes the city's `pack.toml` as the template's, with no import of the city's private pack, and removes the city's copy of the prompt (its Task 5.1) | That plan is amended: the city keeps the import of its owner's pack, as a path (Left to the Mayor) |
 | `mayor-craft`'s spec holds as a non-goal "a place for a charter in the public factory" | Superseded by the operator's decision of 2026-11-14: the place is the factory's and public, and the words stay private. A line on that spec says so, in weforge-internal's part |
 | `mayor-craft` rendered the charter with two names, `mayor-charter` and an empty `mayor-charter-none` the city's prompt defined | Replaced by the one-name line of The Mayor's prompt, which also leaves no blank line above upstream's template. The city's copy of the prompt, and the empty template with it, go at `factory-definition`'s cutover |
-| This change's epic, and the record of the operator's words of 2026-11-14 on the factory release's epic, give the name of the operator's tool in the city's public scope | Cleared of the name in the city's part, in the manner of weforge-commons ADR 0013, which writes "the operator's own record" in its place. The store's history keeps the earlier text |
+| This feature's epic, and the record of the operator's words of 2026-11-14 on the factory release's epic, give the name of the operator's tool in the city's public scope | Cleared of the name in the city's part, in the manner of weforge-commons ADR 0013, which writes "the operator's own record" in its place. The store's history keeps the earlier text |
 | weforge-internal's reference of search terms lists the general words for the form of the operator's record beside the tool's name | Cut, in weforge-internal's part, to the name and the pattern of the tool's identifiers, by the operator's reading of 2026-11-14 |
-| The city's `AGENTS.md` describes how a session's brief is written in terms of one person's tool | Rewritten in the city's part, to the strategy hook `change-opened` and the tool's own instructions |
+| The city's `AGENTS.md` describes how a session's brief is written in terms of one person's tool | Rewritten in the city's part, to the strategy hook `feature-opened` and the tool's own instructions |
 
 ## Parts, in order
 
@@ -564,9 +566,9 @@ No check shows that a Mayor serves a tool well. That is the proof on Babbie.
    identifiers. A hand, since the repository is not a rig.
 3. *The operator's own record.* The operator adopts the passage on the
    strategy hooks in their tool's instructions. It is the operator's, and it
-   has a line on the change's epic and no bead.
+   has a line on the feature's epic and no bead.
 4. *weforge, the city.* `AGENTS.md`'s sentences on the charter and on how a
-   session's brief is written; this change's epic and the factory release's
+   session's brief is written; this feature's epic and the factory release's
    epic cleared of the name of the operator's tool;
    then `strategy start` and the first serving; then the proofs. The Mayor,
    with a hand for the files.
@@ -576,7 +578,7 @@ of part 1's program to Babbie.
 
 ## Completion
 
-The change is complete when:
+The feature is complete when:
 
 - the checks pass, and the record is in this repository's series;
 - on Babbie's city, running from the installed factory, the Mayor's prompt
@@ -585,26 +587,26 @@ The change is complete when:
 - a search of this repository, the city's repository and the city's scope
   finds no sentence of the charter or of the entry; and the search terms
   that weforge-internal keeps for references to the operator's own record
-  find nothing in what this change added to this repository, in the city's
-  `AGENTS.md`, or on this change's epic and the factory release's;
+  find nothing in what this feature added to this repository, in the city's
+  `AGENTS.md`, or on this feature's epic and the factory release's;
 - the Mayor has served `city-capacity`'s whole record into the operator's
-  strategy tool, by `strategy owed --change`, and the operator reads that
-  change's item there as true to the store, with its original brief kept
+  strategy tool, by `strategy owed --feature`, and the operator reads that
+  feature's item there as true to the store, with its original brief kept
   and no task made twice;
-- one change opened after the feature is live has had `change-opened` and
+- one feature opened after this one is live has had `feature-opened` and
   its next two strategy hooks served with no word from the operator.
 
-The follow-up check, dated in the operator's own record when the change
-completes: when that change closes, the operator reads its item in the tool
+The follow-up check, dated in the operator's own record when the feature
+completes: when that feature closes, the operator reads its item in the tool
 and says whether any reconciliation fell to them. The measure is the night
-of 2026-11-14, when the Mayor made both halves of one change's opening by
+of 2026-11-14, when the Mayor made both halves of one feature's opening by
 hand.
 
 ## Left to the Mayor
 
 - **The two amendments to `factory-definition`'s plan,** made before its
   part 2 is slung, so that the charter survives the cutover whatever order
-  the two changes build in.
+  the two features build in.
 - **The order against `factory-definition`,** and whether part 1's program
   reaches Babbie by the delivery procedure of the day or with the cutover.
 - **The route audit** that part 1's merge opens, since it adds a doctor
@@ -614,7 +616,7 @@ hand.
 - **The capability's wording in the operator's own record,** which still
   speaks of a separate pack moved out of weforge-internal.
 - **Any other public text that gives the name of the operator's tool.**
-  This change clears the two epics its city's part names. A search by the
+  This feature clears the two epics its city's part names. A search by the
   name, over the members' repositories and the city's scope, finds whatever
   else there is, and what it finds is a finding the Mayor files.
 
@@ -649,13 +651,13 @@ the record's number.
 - weforge-internal: `mayor-craft`'s spec, the private pack and the
   reference of search terms.
 - The city: its copy of the Mayor's prompt, `pack.toml` and `AGENTS.md`, and
-  this change's epic in its scope.
+  this feature's epic in its scope.
 - The outside review of 2026-11-14 and its eight findings, each taken: the
   standing bead made by a command of its own and never by a read; a strategy
   hook known by its record's identity, with the pipeline last served kept;
   the candidates of `decision` narrowed and the rest passed over in one
   call, where the review also offered a marker, declined because a marker
-  forgotten is a strategy hook lost; both states of `change-opened`; a
+  forgotten is a strategy hook lost; both states of `feature-opened`; a
   subagent for context and a hand for reach, with what a hand may write in
   the public scope; the doctor check failing on a template that does not
   parse, and the charter's line leaving no blank line; the two epics in the

@@ -1,8 +1,9 @@
 # The liaison's notebook: a private record of its own, a skill for reading and writing it, and a ladder by which it learns
 
 Date: 2026-11-16. Status: written from the brainstorm of 2026-11-16, each
-section approved by the operator as it was put, and revised after two
-outside reviews, the second brought by the operator.
+section approved by the operator as it was put, revised after two outside
+reviews, the second brought by the operator, and approved whole by the
+operator on 2026-11-16.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `liaison-notebook`. Work on the route.
 

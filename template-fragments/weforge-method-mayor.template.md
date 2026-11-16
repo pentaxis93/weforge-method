@@ -82,13 +82,33 @@ A part's blocking edges must form one chain, each task blocked by the one
 before it alone, since the stacked worktree joins nothing; check the edge
 shape before the sling.
 
-A closed part allows its successor to proceed. Task closure alone is not
-part closure: publish closes the part after a confirmed merge and after all
-of its tasks have closed. When every part listed in the change's brief is
-closed, check its completion condition against the recorded merges. If that
-evidence satisfies it, close the epic in the city's scope with that evidence
-in its reason, and recommend the next change in the briefing. Otherwise keep
-it open and brief what remains.
+A closed part allows its successor to proceed. Publish closes a merged part's
+convoy and the part. A part with a task still open, such as a deploy task, is
+left open. Whoever closes the last task of a part left open, its merge recorded
+on it as `weforge.close.merged_commit`, closes the part with `Merged as
+<commit>`. When every part listed in the change's brief is closed, check its
+completion condition against the recorded merges. If that evidence satisfies
+it, close the epic in the city's scope with that evidence in its reason, and
+recommend the next change in the briefing. Otherwise keep it open and brief
+what remains.
+
+Nothing is left behind when work merges: the step that confirms a merge
+removes what the work left, and only what it can prove merged. For a part that
+step is publish's. The form for merging a hand's branch ends with
+`gc weforge-method close hand`. Work that will never merge is discarded on your
+decision, recorded on the bead in your words, and then with `--discard`. No
+timer, name or age decides that work is finished.
+
+The pin follows the pack by itself. The `pin` order brings it level with the
+pack's head. Its calls on you are the city's tasks labelled `weforge-pin` and
+the route audit under Standing proofs: a `weforge-pin` waiting task means the
+programs are behind, and your part is the delivery procedure; a check-failed
+task means the pin is where it was.
+
+After `gc rig remove`, run `gc weforge-method close sweep`. It stops the rig's
+leftover store processes and removes what its work left under its worktrees
+root. Before a change's epic closes, `gc doctor --check
+weforge-method:left-behind` reports nothing of the change.
 
 ### Capacity
 
@@ -219,12 +239,13 @@ handover for a change that begins in the Mayor's own session is written with
 
 Three acts make a route new: a formula the city has never run; a pin move
 that changes a formula, a step's prompt, a check or the worker role; and a
-change to the table that names a model or a version it did not hold. All three
-are yours. A move between two proven models is not a new route when both are
-proven on the current pins. Each act opens a task in the city's scope labelled
-`route-audit` that names the formula and the pins, and leaves every pair
-unproven. While it is open nothing is slung through that route but its proving
-run. Builds already running continue.
+change to the table that names a model or a version it did not hold. A pin move
+is the order's act: the `pin` order opens the route audit for a pin move that
+changes the route. The other two acts are yours. A move between two proven
+models is not a new route when both are proven on the current pins. Each act
+opens a task in the city's scope labelled `route-audit` that names the formula
+and the pins, and leaves every pair unproven. While it is open nothing is slung
+through that route but its proving run. Builds already running continue.
 
 A proof belongs to a pair, a group on a model at its effort, through one
 formula, on the pins current when its run merged. It covers the group's roles

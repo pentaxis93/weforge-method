@@ -374,7 +374,9 @@ fn the_fragment_audits_a_new_route() {
         "a change to the table",
         "names a model or a version it did not hold",
         "between two proven models is not",
-        "all three are yours",
+        "a pin move is the order's act",
+        "the `pin` order opens the route audit for a pin move that changes the route",
+        "the other two acts are yours",
         "task in the city's scope",
         "`route-audit`",
         "names the formula and the pins",
@@ -396,6 +398,68 @@ fn the_fragment_audits_a_new_route() {
     ] {
         assert!(audit.contains(rule), "missing {rule:?}");
     }
+    assert!(
+        !audit.contains("all three are yours"),
+        "the audit still gives the pin move to the Mayor"
+    );
+}
+
+#[test]
+fn the_fragment_carries_the_closure() {
+    let text = squash(&read_fragment());
+    for phrase in [
+        // A hand's merge ends with the close, and work that will never merge
+        // is discarded on a recorded decision.
+        "The form for merging a hand's branch ends with `gc weforge-method close hand`.",
+        "Work that will never merge is discarded on your decision, recorded on the bead in your words, and then with `--discard`.",
+        // A part's closure: publish's, and whoever closes the last task's.
+        "Publish closes a merged part's convoy and the part.",
+        "Whoever closes the last task of a part left open, its merge recorded on it as `weforge.close.merged_commit`, closes the part with `Merged as <commit>`.",
+        // The pin follows the pack by itself, and the tasks it opens.
+        "The pin follows the pack by itself.",
+        "a `weforge-pin` waiting task means the programs are behind, and your part is the delivery procedure",
+        "a check-failed task means the pin is where it was",
+        "the `pin` order opens the route audit for a pin move that changes the route",
+        // What a removed rig and a closing epic need.
+        "After `gc rig remove`, run `gc weforge-method close sweep`.",
+        "Before a change's epic closes, `gc doctor --check weforge-method:left-behind` reports nothing of the change",
+    ] {
+        assert!(text.contains(phrase), "missing {phrase:?}");
+    }
+    assert!(
+        !text.contains(
+            "publish closes the part after a confirmed merge and after all of its tasks have closed"
+        ),
+        "the old sentence on task closure and part closure stands"
+    );
+    // The closure is written once, where the closer reads it.
+    for once in [
+        "gc weforge-method close sweep",
+        "weforge-method:left-behind",
+        "`Merged as <commit>`",
+    ] {
+        assert_eq!(
+            text.matches(once).count(),
+            1,
+            "{once:?} is not written once"
+        );
+    }
+}
+
+#[test]
+fn the_fragment_no_longer_moves_the_pin() {
+    let text = squash(&read_fragment());
+    let moves = Regex::new(
+        r"(?i)\b(move|moves|bump|bumps|advance|advances|update|updates|change|changes|set|sets)\s+(the|its|your)\s+(city's\s+)?pins?\b",
+    )
+    .unwrap();
+    assert!(
+        !moves.is_match(&text),
+        "the fragment tells the Mayor to move the pin: {:?}",
+        moves.find(&text).map(|m| m.as_str())
+    );
+    // The pin is the order's: the closure says so in the same place.
+    assert!(text.contains("The pin follows the pack by itself."));
 }
 
 #[test]

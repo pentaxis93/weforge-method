@@ -1,0 +1,879 @@
+//! The liaison's notebook skill, read and run as written: its declarations, the
+//! notebook's place, a start's reading, the making and the forgetting. The
+//! skill's shell blocks are extracted from `skills/notebook/SKILL.md` and run
+//! under `sh` in a cleared environment, on scratch repositories whose notes are
+//! invented for these tests.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use tempfile::TempDir;
+
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+
+/// A phrase with an apostrophe, and one with regular-expression characters.
+const APOSTROPHE: &str = "marigold's quiet hour";
+const PATTERN: &str = "a.b*c[d]+(e)?|f";
+const LATER: &str = "the blue notebook";
+
+fn skill() -> String {
+    fs::read_to_string(Path::new(ROOT).join("skills/notebook/SKILL.md"))
+        .expect("the pack must hold skills/notebook/SKILL.md")
+}
+
+fn squashed(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The lines from the `## <heading>` line to the next `## ` line.
+fn section(text: &str, heading: &str) -> String {
+    let marker = format!("## {heading}");
+    let mut found = false;
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        if found {
+            if line.starts_with("## ") {
+                break;
+            }
+            lines.push(line);
+        } else if line == marker {
+            found = true;
+        }
+    }
+    assert!(found, "the skill must hold a section `{marker}`");
+    lines.join("\n")
+}
+
+/// The bodies of the fenced blocks opened by a line ```` ```sh ````.
+fn sh_blocks(text: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut open = false;
+    let mut lines: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if open {
+            if line.trim_end() == "```" {
+                blocks.push(lines.join("\n"));
+                lines.clear();
+                open = false;
+            } else {
+                lines.push(line);
+            }
+        } else if line == "```sh" {
+            open = true;
+        }
+    }
+    blocks
+}
+
+fn first_block(heading: &str) -> String {
+    sh_blocks(&section(&skill(), heading))
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("the section `{heading}` must hold a shell block"))
+}
+
+/// The forgetting's body: the lines between the line ending `<<'FORGET'` and the
+/// line `FORGET`.
+fn forget_body() -> String {
+    let text = section(&skill(), "Forgetting");
+    let mut lines = text.lines();
+    lines
+        .by_ref()
+        .find(|line| line.ends_with("<<'FORGET'"))
+        .expect("the forgetting must hold a block that ends its first line with <<'FORGET'");
+    let body: Vec<&str> = lines.take_while(|line| *line != "FORGET").collect();
+    body.join("\n")
+}
+
+fn quoted(phrase: &str) -> String {
+    format!("'{}'", phrase.replace('\'', "'\\''"))
+}
+
+/// The bytes with every run of white space squashed to one space, as the
+/// forgetting compares a phrase.
+fn squash_bytes(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    for byte in bytes {
+        if byte.is_ascii_whitespace() {
+            if out.last() != Some(&b' ') {
+                out.push(b' ');
+            }
+        } else {
+            out.push(*byte);
+        }
+    }
+    out
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    let (haystack, needle) = (squash_bytes(haystack), squash_bytes(needle));
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle.as_slice())
+}
+
+fn files_outside_git(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.file_name().unwrap() == ".git" {
+            continue;
+        }
+        if path.is_dir() {
+            files_outside_git(&path, out);
+        } else {
+            out.push(path);
+        }
+    }
+}
+
+fn text(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+const BEGUN: &str = "2026-11-01T10:00:00+0000";
+const CALLED: &str = "2026-11-02T12:30:00+0000";
+const REPAIRED: &str = "2026-11-03T01:30:00+0200";
+const DISCLOSED: &str = "2026-11-04T08:00:00+0000";
+const FORGOTTEN: &str = "2026-11-05T09:00:00+0000";
+const PATTERNED: &str = "2026-11-06T09:00:00+0000";
+const FORGOTTEN_AGAIN: &str = "2026-11-07T09:00:00+0000";
+
+/// A scratch host: a home, a city, a directory for the rig and a place for the
+/// notebook, with nothing at the place.
+struct Case {
+    tmp: TempDir,
+}
+
+impl Case {
+    fn new() -> Case {
+        let tmp = tempfile::Builder::new()
+            .prefix("weforge-method-notebook-")
+            .tempdir()
+            .expect("temporary directory");
+        for dir in ["home/.config/git", "rig", "cities/weforge"] {
+            fs::create_dir_all(tmp.path().join(dir)).unwrap();
+        }
+        // The host's own global ignore file, as Babbie's holds `*.log`.
+        fs::write(tmp.path().join("home/.config/git/ignore"), "*.log\n").unwrap();
+        Case { tmp }
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.tmp.path().join(relative)
+    }
+
+    fn city(&self) -> PathBuf {
+        self.path("cities/weforge")
+    }
+
+    fn gc_dir(&self) -> PathBuf {
+        self.path("rig")
+    }
+
+    fn place(&self) -> PathBuf {
+        self.path("place/liaison-notebook")
+    }
+
+    fn line_file(&self) -> PathBuf {
+        self.gc_dir().join(".liaison-notebook")
+    }
+
+    /// The cleared environment of a case, with the dates of the next commit.
+    fn env(&self, date: &str) -> BTreeMap<String, String> {
+        let mut env = BTreeMap::new();
+        env.insert("PATH".into(), std::env::var("PATH").unwrap_or_default());
+        env.insert("HOME".into(), self.path("home").display().to_string());
+        env.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
+        env.insert("GC_CITY_PATH".into(), self.city().display().to_string());
+        env.insert("GC_DIR".into(), self.gc_dir().display().to_string());
+        env.insert(
+            "WEFORGE_LIAISON_NOTEBOOK".into(),
+            self.place().display().to_string(),
+        );
+        env.insert("GIT_AUTHOR_DATE".into(), date.into());
+        env.insert("GIT_COMMITTER_DATE".into(), date.into());
+        env
+    }
+
+    /// Run a script under `sh`, with `overrides` set over the case's environment
+    /// and a variable named with an empty value removed.
+    fn run(&self, script: &str, date: &str, overrides: &[(&str, &str)]) -> Output {
+        let mut env = self.env(date);
+        for (key, value) in overrides {
+            if value.is_empty() {
+                env.remove(*key);
+            } else {
+                env.insert((*key).into(), (*value).into());
+            }
+        }
+        Command::new("sh")
+            .arg("-c")
+            .arg(script)
+            .env_clear()
+            .envs(&env)
+            .current_dir(self.tmp.path())
+            .output()
+            .expect("run sh")
+    }
+
+    fn make_with(&self, overrides: &[(&str, &str)]) {
+        let output = self.run(&first_block("Making the notebook"), BEGUN, overrides);
+        assert!(output.status.success(), "the making: {}", text(&output));
+    }
+
+    fn make(&self) {
+        self.make_with(&[]);
+    }
+
+    fn start_with(&self, overrides: &[(&str, &str)]) -> String {
+        let output = self.run(&first_block("At a start"), BEGUN, overrides);
+        assert!(output.status.success(), "the start: {}", text(&output));
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    }
+
+    fn start(&self) -> String {
+        self.start_with(&[])
+    }
+
+    fn git_output(&self, args: &[&str], date: &str) -> Output {
+        Command::new("git")
+            .arg("-C")
+            .arg(self.place())
+            .args(args)
+            .env_clear()
+            .envs(self.env(date))
+            .output()
+            .expect("run git")
+    }
+
+    fn git(&self, args: &[&str]) -> String {
+        let output = self.git_output(args, BEGUN);
+        assert!(output.status.success(), "git {args:?}: {}", text(&output));
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    }
+
+    fn write(&self, relative: &str, body: &str) {
+        let path = self.place().join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+
+    fn commit(&self, subject: &str, date: &str) {
+        for args in [vec!["add", "-A"], vec!["commit", "-q", "-m", subject]] {
+            let output = self.git_output(&args, date);
+            assert!(output.status.success(), "git {args:?}: {}", text(&output));
+        }
+    }
+
+    /// The forgetting's block as the skill gives it, with each phrase quoted.
+    fn forget(&self, phrases: &[&str], date: &str) -> Output {
+        let arguments: Vec<String> = phrases.iter().map(|phrase| quoted(phrase)).collect();
+        let script = format!(
+            "sh -s -- {} <<'FORGET'\n{}\nFORGET\n",
+            arguments.join(" "),
+            forget_body()
+        );
+        self.run(&script, date, &[])
+    }
+
+    /// A notebook made by the making's block, then three commits: `call` writing
+    /// a note that holds two phrases, `repair` rewriting it, and `disclosure`
+    /// writing another note. The commit of the repair carries a `+0200` offset.
+    fn four_commits(&self) {
+        self.make();
+        self.write(
+            "operator/habits.md",
+            &format!(
+                "---\nkind: operator\n---\n\nThey keep {} free. Their code word is {}.\n",
+                "Marigold's Quiet Hour", "A.B*C[D]+(E)?|F"
+            ),
+        );
+        self.commit("call: record a habit", CALLED);
+        self.write(
+            "operator/habits.md",
+            &format!(
+                "---\nkind: operator\n---\n\nThey keep {} free, mornings too. Their code word is {}.\n",
+                "Marigold's Quiet Hour", "A.B*C[D]+(E)?|F"
+            ),
+        );
+        self.commit("repair: rewrite the habit", REPAIRED);
+        self.write(
+            "together/agreements.md",
+            "---\nkind: together\n---\n\nThey ask for a short answer first.\n",
+        );
+        self.commit("disclosure: record an agreement", DISCLOSED);
+    }
+
+    /// Step 1 of the forgetting, done by the test: the habit's note without the
+    /// phrases.
+    fn rewrite_the_habit(&self) {
+        self.write(
+            "operator/habits.md",
+            "---\nkind: operator\n---\n\nThey keep mornings free.\n",
+        );
+    }
+
+    fn beside_the_notebook(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(self.place().parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+/// The path of a command as `PATH` finds it.
+fn find_in_path(name: &str) -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|dir| dir.join(name))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| panic!("{name} must be on PATH"))
+}
+
+/// A directory holding one command that runs `body`, and the `PATH` that finds
+/// it first.
+fn shim(case: &Case, name: &str, body: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = case.path("shim");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(name);
+    fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    format!(
+        "{}:{}",
+        dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    )
+}
+
+/// A notebook that has been through one forgetting, with a later commit and a
+/// later rewrite, so that a second forgetting has an earlier `triggers.log`.
+fn after_one_forgetting() -> (Case, String, String) {
+    after_one_forgetting_with("They keep a rhythm.")
+}
+
+/// The same, with the later note holding `rhythm`.
+fn after_one_forgetting_with(rhythm: &str) -> (Case, String, String) {
+    let case = Case::new();
+    case.four_commits();
+    case.rewrite_the_habit();
+    let first = case.forget(&[APOSTROPHE, PATTERN], FORGOTTEN);
+    assert!(first.status.success(), "the first: {}", text(&first));
+    case.write(
+        "craft/rhythm.md",
+        &format!("---\nkind: craft\n---\n\n{rhythm}\n"),
+    );
+    case.commit("pattern: record a rhythm", PATTERNED);
+    let log = fs::read_to_string(case.place().join("triggers.log")).unwrap();
+    let head = case.git(&["rev-parse", "HEAD"]);
+    (case, log, head)
+}
+
+#[test]
+fn the_skill_is_the_liaison_s_alone() {
+    let text = skill();
+    assert!(text.starts_with("---\n"), "front matter");
+    let mut parts = text.splitn(3, "---");
+    parts.next();
+    let front = parts.next().unwrap();
+    assert!(front.lines().any(|line| line == "name: notebook"), "name");
+    assert!(
+        front
+            .lines()
+            .any(|line| line.starts_with("description: ") && line.len() > 13),
+        "description"
+    );
+    let alias = text
+        .find("GC_ALIAS")
+        .expect("the skill must read $GC_ALIAS");
+    let first_block = text
+        .find("\n```sh")
+        .expect("the skill must hold shell blocks");
+    assert!(
+        alias < first_block,
+        "GC_ALIAS must come before the first block"
+    );
+    assert!(
+        text[alias..first_block].contains("liaison"),
+        "the guard must name the liaison"
+    );
+}
+
+#[test]
+fn the_skill_holds_its_triggers_rules_marks_and_rungs() {
+    let text = squashed(&skill()).to_lowercase();
+    let phrases = [
+        "`call`",
+        "`correction`",
+        "`acceptance`",
+        "`disclosure`",
+        "`pattern`",
+        "`craft`",
+        "`repair`",
+        "`pass`",
+        "`consolidation`",
+        "`asked`",
+        "`forgetting`",
+        "context cycle",
+        "a handover",
+        "no secret or credential",
+        "would say to them directly",
+        "told",
+        "observed",
+        "inferred",
+        "observation",
+        "lesson",
+        "practice",
+        "instruction",
+        "150 lines",
+        "fifty notes",
+        "never answers a proposal",
+        "in the turn",
+        "after a compaction",
+        "not again for each write",
+        "backups",
+        "transcript",
+    ];
+    for phrase in phrases {
+        assert!(text.contains(phrase), "the skill must say: {phrase}");
+    }
+}
+
+#[test]
+fn the_place_is_the_setting_or_the_default() {
+    let blocks = sh_blocks(&section(&skill(), "Where the notebook is"));
+    assert_eq!(blocks.len(), 1, "the place is one block");
+    let script = format!("{}\nprintf '%s\\n' \"$notebook\"\n", blocks[0]);
+    let case = Case::new();
+    let state = case.path("state");
+    let state = state.to_str().unwrap();
+    let home = case.path("home");
+    let home = home.to_str().unwrap();
+
+    let set = case.run(
+        &script,
+        BEGUN,
+        &[("WEFORGE_LIAISON_NOTEBOOK", "/somewhere/else/notebook")],
+    );
+    assert!(set.status.success(), "{}", text(&set));
+    assert_eq!(
+        String::from_utf8_lossy(&set.stdout).trim(),
+        "/somewhere/else/notebook"
+    );
+
+    let xdg = case.run(
+        &script,
+        BEGUN,
+        &[("WEFORGE_LIAISON_NOTEBOOK", ""), ("XDG_STATE_HOME", state)],
+    );
+    assert!(xdg.status.success(), "{}", text(&xdg));
+    assert_eq!(
+        String::from_utf8_lossy(&xdg.stdout).trim(),
+        format!("{state}/weforge-method/weforge/liaison-notebook")
+    );
+
+    let default = case.run(&script, BEGUN, &[("WEFORGE_LIAISON_NOTEBOOK", "")]);
+    assert!(default.status.success(), "{}", text(&default));
+    assert_eq!(
+        String::from_utf8_lossy(&default.stdout).trim(),
+        format!("{home}/.local/state/weforge-method/weforge/liaison-notebook")
+    );
+}
+
+#[test]
+fn a_start_finds_one_of_three_things() {
+    // Nothing at the place and no line: first.
+    let case = Case::new();
+    assert_eq!(case.start(), "first");
+
+    // A notebook the making made, and the same through a symbolic link.
+    case.make();
+    assert_eq!(case.start(), "read");
+    let link = case.path("link");
+    symlink(case.place(), &link).unwrap();
+    assert_eq!(
+        case.start_with(&[("WEFORGE_LIAISON_NOTEBOOK", link.to_str().unwrap())]),
+        "read"
+    );
+
+    // Nothing at the place, with the line: other.
+    let case = Case::new();
+    fs::write(case.line_file(), format!("{}\n", case.place().display())).unwrap();
+    assert_eq!(case.start(), "other", "the line without a notebook");
+
+    // A notebook whose index names another city's path: other.
+    let case = Case::new();
+    let elsewhere = case.path("cities/elsewhere");
+    case.make_with(&[("GC_CITY_PATH", elsewhere.to_str().unwrap())]);
+    assert_eq!(case.start(), "other", "another city's notebook");
+
+    // A plain directory: other.
+    let case = Case::new();
+    fs::create_dir_all(case.place()).unwrap();
+    assert_eq!(case.start(), "other", "a plain directory");
+
+    // A directory inside another repository: other.
+    let case = Case::new();
+    let outer = case.path("outer");
+    fs::create_dir_all(&outer).unwrap();
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .arg(&outer)
+        .env_clear()
+        .envs(case.env(BEGUN))
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{}", text(&init));
+    let inner = outer.join("inner");
+    fs::create_dir_all(&inner).unwrap();
+    assert_eq!(
+        case.start_with(&[("WEFORGE_LIAISON_NOTEBOOK", inner.to_str().unwrap())]),
+        "other",
+        "a directory inside another repository"
+    );
+}
+
+#[test]
+fn a_read_start_writes_the_missing_line() {
+    let case = Case::new();
+    case.make();
+    fs::remove_file(case.line_file()).unwrap();
+    assert_eq!(case.start(), "read");
+    let line = fs::read_to_string(case.line_file()).expect("the start must write the line");
+    assert_eq!(line.trim(), case.place().display().to_string());
+}
+
+#[test]
+fn the_making_leaves_one_commit_an_index_and_the_line() {
+    let case = Case::new();
+    case.make();
+    assert_eq!(case.git(&["rev-list", "--count", "HEAD"]), "1");
+    assert!(
+        case.git(&["log", "-1", "--format=%s"])
+            .starts_with("begin: "),
+        "the commit is named begin"
+    );
+    assert_eq!(case.git(&["symbolic-ref", "--short", "HEAD"]), "main");
+    assert_eq!(case.git(&["log", "-1", "--format=%cn"]), "liaison");
+
+    let index = fs::read_to_string(case.place().join("index.md")).expect("index.md");
+    assert!(
+        index.starts_with("---\n"),
+        "the index opens with front matter"
+    );
+    let front: Vec<&str> = index
+        .lines()
+        .skip(1)
+        .take_while(|line| *line != "---")
+        .collect();
+    let city = format!("city: {}", case.city().display());
+    assert!(front.contains(&city.as_str()), "front matter holds {city}");
+
+    let line = fs::read_to_string(case.line_file()).expect("the line");
+    assert_eq!(line.trim(), case.place().display().to_string());
+    assert_eq!(case.start(), "read");
+}
+
+#[test]
+fn forgetting_leaves_one_commit_and_no_trace_of_the_phrases() {
+    let case = Case::new();
+    case.four_commits();
+    case.rewrite_the_habit();
+
+    let output = case.forget(&[APOSTROPHE, PATTERN], FORGOTTEN);
+    assert!(output.status.success(), "the forgetting: {}", text(&output));
+
+    assert_eq!(case.git(&["rev-list", "--all", "--count"]), "1");
+
+    let held: BTreeSet<String> = case
+        .git(&["cat-file", "--batch-all-objects", "--batch-check"])
+        .lines()
+        .map(|line| line.split_whitespace().next().unwrap().to_string())
+        .collect();
+    let reached: BTreeSet<String> = case
+        .git(&["rev-list", "--objects", "--all"])
+        .lines()
+        .map(|line| line.split_whitespace().next().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        held, reached,
+        "git holds only the objects the commit reaches"
+    );
+
+    let objects = case
+        .git_output(&["cat-file", "--batch-all-objects", "--batch"], BEGUN)
+        .stdout
+        .to_ascii_lowercase();
+    let mut files = Vec::new();
+    files_outside_git(&case.place(), &mut files);
+    for phrase in [APOSTROPHE, PATTERN] {
+        assert!(
+            !contains(&objects, phrase.as_bytes()),
+            "an object holds {phrase}"
+        );
+        for file in &files {
+            let body = fs::read(file).unwrap().to_ascii_lowercase();
+            assert!(
+                !contains(&body, phrase.as_bytes()),
+                "{} holds {phrase}",
+                file.display()
+            );
+        }
+    }
+
+    assert_eq!(case.beside_the_notebook(), vec!["liaison-notebook"]);
+
+    let tracked = case.git(&["ls-files"]);
+    for name in [
+        "index.md",
+        "triggers.log",
+        "operator/habits.md",
+        "together/agreements.md",
+    ] {
+        assert!(tracked.lines().any(|line| line == name), "{name} is kept");
+    }
+
+    let log = fs::read_to_string(case.place().join("triggers.log")).unwrap();
+    assert_eq!(
+        log,
+        "2026-11-01T10:00:00Z begin\n\
+         2026-11-02T12:30:00Z call\n\
+         2026-11-02T23:30:00Z repair\n\
+         2026-11-04T08:00:00Z disclosure\n"
+    );
+
+    let body = forget_body();
+    for command in [
+        "filter-branch",
+        "filter-repo",
+        "rebase",
+        "reflog",
+        "git gc",
+        "--prune",
+    ] {
+        assert!(!body.contains(command), "the body names {command}");
+    }
+}
+
+#[test]
+fn a_second_forgetting_keeps_the_first_s_lines() {
+    let (case, earlier, _) = after_one_forgetting_with("The Blue Notebook is how they name it.");
+    assert_eq!(earlier.lines().count(), 4);
+    case.write(
+        "craft/rhythm.md",
+        "---\nkind: craft\n---\n\nThey keep a rhythm.\n",
+    );
+
+    let second = case.forget(&[LATER], FORGOTTEN_AGAIN);
+    assert!(second.status.success(), "the second: {}", text(&second));
+    assert_eq!(case.git(&["rev-list", "--all", "--count"]), "1");
+    let log = fs::read_to_string(case.place().join("triggers.log")).unwrap();
+    assert_eq!(
+        log,
+        format!("{earlier}2026-11-05T09:00:00Z forgetting\n2026-11-06T09:00:00Z pattern\n")
+    );
+}
+
+#[test]
+fn forgetting_fails_while_the_phrases_remain() {
+    let case = Case::new();
+    case.four_commits();
+    assert_eq!(case.git(&["rev-list", "--all", "--count"]), "4");
+
+    let output = case.forget(&[APOSTROPHE, PATTERN], FORGOTTEN);
+    assert!(!output.status.success(), "the forgetting must fail");
+    assert!(
+        text(&output).contains("step 1 is not done") && text(&output).contains("habits.md"),
+        "the check that failed is named: {}",
+        text(&output)
+    );
+    assert_eq!(case.git(&["rev-list", "--all", "--count"]), "4");
+    assert!(
+        !case.place().join("triggers.log").exists(),
+        "triggers.log is not written"
+    );
+    assert_eq!(case.beside_the_notebook(), vec!["liaison-notebook"]);
+}
+
+#[test]
+fn a_failed_copy_leaves_the_notebook_as_it_was() {
+    let (case, log, head) = after_one_forgetting();
+    let marker = case.path("cp-was-called");
+    let path = shim(
+        &case,
+        "cp",
+        &format!("touch '{}'\nexit 1", marker.display()),
+    );
+    let output = case.run(
+        &format!(
+            "sh -s -- 'an unrelated phrase' <<'FORGET'\n{}\nFORGET\n",
+            forget_body()
+        ),
+        FORGOTTEN_AGAIN,
+        &[("PATH", &path)],
+    );
+    assert!(!output.status.success(), "the forgetting must fail");
+    assert!(
+        marker.exists(),
+        "the failure is the copy's: {}",
+        text(&output)
+    );
+    assert_eq!(
+        fs::read_to_string(case.place().join("triggers.log")).unwrap(),
+        log,
+        "the earlier triggers.log is back"
+    );
+    assert_eq!(case.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(case.beside_the_notebook(), vec!["liaison-notebook"]);
+}
+
+#[test]
+fn a_failed_swap_leaves_the_notebook_as_it_was() {
+    let (case, log, head) = after_one_forgetting();
+    let real = find_in_path("mv");
+    let marker = case.path("swap-was-refused");
+    let path = shim(
+        &case,
+        "mv",
+        &format!(
+            "case \"$1\" in */new/.git) touch '{}'; exit 1;; esac\nexec {} \"$@\"",
+            marker.display(),
+            real.display()
+        ),
+    );
+    let output = case.run(
+        &format!(
+            "sh -s -- 'an unrelated phrase' <<'FORGET'\n{}\nFORGET\n",
+            forget_body()
+        ),
+        FORGOTTEN_AGAIN,
+        &[("PATH", &path)],
+    );
+    assert!(!output.status.success(), "the forgetting must fail");
+    assert!(
+        marker.exists(),
+        "the failure is the swap's: {}",
+        text(&output)
+    );
+    assert_eq!(
+        fs::read_to_string(case.place().join("triggers.log")).unwrap(),
+        log,
+        "the earlier triggers.log is back"
+    );
+    assert_eq!(
+        case.git(&["rev-parse", "HEAD"]),
+        head,
+        "the repository is back"
+    );
+    assert_eq!(case.beside_the_notebook(), vec!["liaison-notebook"]);
+}
+
+#[test]
+fn forgetting_fails_while_a_phrase_is_wrapped_or_named_in_a_file() {
+    let case = Case::new();
+    case.make();
+    case.write(
+        "operator/habits.md",
+        "---\nkind: operator\n---\n\nThey keep marigold's quiet\nhour free each day.\n",
+    );
+    case.commit("call: record a habit", CALLED);
+
+    let wrapped = case.forget(&[APOSTROPHE], FORGOTTEN);
+    assert!(!wrapped.status.success(), "a wrapped phrase must fail");
+    assert!(
+        text(&wrapped).contains("step 1 is not done") && text(&wrapped).contains("habits.md"),
+        "the check that failed is named: {}",
+        text(&wrapped)
+    );
+
+    case.write(
+        "operator/habits.md",
+        "---\nkind: operator\n---\n\nThey keep mornings free.\n",
+    );
+    case.write(
+        "operator/Marigold's quiet hour.md",
+        "They keep mornings free.\n",
+    );
+    let named = case.forget(&[APOSTROPHE], FORGOTTEN);
+    assert!(!named.status.success(), "a phrase in a file name must fail");
+    assert!(
+        text(&named).contains("step 1 is not done") && text(&named).contains("quiet hour.md"),
+        "the file is named: {}",
+        text(&named)
+    );
+    assert_eq!(case.git(&["rev-list", "--all", "--count"]), "2");
+    assert!(
+        !case.place().join("triggers.log").exists(),
+        "triggers.log is not written"
+    );
+    assert_eq!(case.beside_the_notebook(), vec!["liaison-notebook"]);
+}
+
+/// The skill's commit block, with the name and the line of what the note holds.
+fn commit_block(name: &str, holds: &str) -> String {
+    let block = first_block("When you write")
+        .replace(
+            "name='<call, correction, acceptance, disclosure, pattern, craft, repair, pass, consolidation or asked>'",
+            &format!("name={}", quoted(name)),
+        )
+        .replace(
+            "holds='<one line of what the note now holds>'",
+            &format!("holds={}", quoted(holds)),
+        );
+    assert!(
+        block.contains(&format!("name={}", quoted(name))),
+        "the name is set"
+    );
+    block
+}
+
+#[test]
+fn a_write_is_one_commit_named_for_its_trigger() {
+    let case = Case::new();
+    case.make();
+    case.write(
+        "operator/habits.md",
+        "---\nkind: operator\n---\n\nThey keep mornings free.\n",
+    );
+    let output = case.run(
+        &commit_block("call", "they keep mornings free"),
+        CALLED,
+        &[],
+    );
+    assert!(output.status.success(), "the commit: {}", text(&output));
+    assert_eq!(
+        case.git(&["log", "-1", "--format=%s"]),
+        "call: they keep mornings free"
+    );
+    assert_eq!(case.git(&["rev-list", "--all", "--count"]), "2");
+    assert!(
+        case.git(&["ls-files"])
+            .lines()
+            .any(|line| line == "operator/habits.md")
+    );
+}
+
+#[test]
+fn a_write_is_refused_when_the_index_has_lost_its_city_line() {
+    let case = Case::new();
+    case.make();
+    fs::write(
+        case.place().join("index.md"),
+        "# An index without front matter\n",
+    )
+    .unwrap();
+    case.write("operator/habits.md", "They keep mornings free.\n");
+    let output = case.run(&commit_block("call", "a habit"), CALLED, &[]);
+    assert!(!output.status.success(), "the commit must be refused");
+    assert!(text(&output).contains("city line"), "{}", text(&output));
+    assert_eq!(case.git(&["rev-list", "--all", "--count"]), "1");
+}

@@ -3,7 +3,7 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -308,6 +308,60 @@ impl CommandFixture {
             })
             .collect()
     }
+}
+
+#[test]
+fn derive_runs_upstream_s_script_with_weforge_python() {
+    let mut f = CommandFixture::new();
+    f.creation_answers();
+    let bound = f.h.root.path().join("bound interpreter");
+    fs::create_dir(&bound).unwrap();
+    let python = bound.join("python3");
+    symlink(env!("CARGO_BIN_EXE_weforge-test-double"), &python).unwrap();
+    let fallback = f.h.bin.join("python3");
+    fs::remove_file(&fallback).unwrap();
+    fs::write(
+        &fallback,
+        "#!/bin/sh\necho 'factory-definition: unbound python3 was used' >&2\nexit 97\n",
+    )
+    .unwrap();
+    fs::set_permissions(&fallback, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let result = f
+        .command()
+        .arg("--city")
+        .arg(&f.city)
+        .env("WEFORGE_PYTHON", &python)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "factory-definition: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let calls: Vec<_> =
+        f.h.calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "python3")
+            .collect();
+    assert_eq!(calls.len(), 2, "dry-run and real creation use bound Python");
+    assert!(
+        calls[0]["argv"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("--dry-run"))
+    );
+    assert!(
+        !calls[1]["argv"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("--dry-run"))
+    );
+    assert!(
+        fs::read_to_string(f.work.join("tasks.md"))
+            .unwrap()
+            .contains("| 8.1 | bead | task-one |")
+    );
 }
 
 #[test]

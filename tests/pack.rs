@@ -62,12 +62,17 @@ fn the_installed_package_does_not_run_tests() {
 
 #[test]
 fn the_programs_check_runs_the_packages_tests() {
+    let flake = flake_text();
     assert!(
-        flake_text().contains(
+        flake.contains(
             "checks.${system} = { programs = self.packages.${system}.default.overrideAttrs (_: { \
-             doCheck = true; });"
+             doCheck = true;"
         ),
         "checks.programs must enable tests on the installed package"
+    );
+    assert!(
+        flake.contains("GASCITY_PACKS_SRC = gascity-packs;"),
+        "checks.programs must verify copy digests against the locked input"
     );
 }
 

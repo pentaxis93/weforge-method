@@ -898,7 +898,11 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         if before.created() {
             script_args.push("--force".into());
         }
-        process::run(OsStr::new("python3"), &script_args, &work, env, &[])?;
+        let python = env
+            .get(OsStr::new("WEFORGE_PYTHON"))
+            .map(OsString::as_os_str)
+            .unwrap_or(OsStr::new("python3"));
+        process::run(python, &script_args, &work, env, &[])?;
     }
     let after = Created::read(&read_input(&tasks_path)?);
     let convoy_key = format!("part-{}", part.number);

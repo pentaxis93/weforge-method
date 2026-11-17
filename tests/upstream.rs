@@ -183,6 +183,30 @@ fn a_records_upstream_is_a_name_a_source_and_a_commit() {
 }
 
 #[test]
+fn each_recorded_digest_is_the_input_s_file() {
+    let Some(source) = std::env::var_os("GASCITY_PACKS_SRC") else {
+        eprintln!(
+            "factory-definition: GASCITY_PACKS_SRC is unset; skipping input digest verification"
+        );
+        return;
+    };
+    for (record, data) in records() {
+        for copy in copies(&data) {
+            let path = PathBuf::from(&source).join(string(copy, "upstream_path"));
+            let bytes =
+                fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            assert_eq!(
+                sha256(&bytes),
+                string(copy, "sha256"),
+                "{}: {} differs from its recorded upstream digest",
+                record.display(),
+                path.display()
+            );
+        }
+    }
+}
+
+#[test]
 fn each_copy_undoes_to_the_digest_its_record_holds() {
     for (path, data) in records() {
         let dir = path.parent().unwrap();

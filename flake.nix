@@ -9,6 +9,10 @@
     };
     # llm-agents' README requires unstable nixpkgs for follows; keep its own pin.
     llm-agents.url = "github:numtide/llm-agents.nix";
+    gascity-packs = {
+      url = "github:gastownhall/gascity-packs/0b0d96250f661a1e4f22bd9c89227dcbe58e4adc";
+      flake = false;
+    };
   };
 
   outputs =
@@ -17,6 +21,7 @@
       nixpkgs,
       rust-overlay,
       llm-agents,
+      gascity-packs,
     }:
     let
       system = "x86_64-linux";
@@ -35,6 +40,13 @@
         inherit pkgs gascity beads version;
         agents = llm-agents.packages.${system};
         revision = self.rev or "unknown";
+      };
+      packs = import ./nix/packs.nix {
+        inherit pkgs;
+        source = ./.;
+        gascityPacks = gascity-packs;
+        gascitySource = gascity.gc.src;
+        python = tools.python;
       };
       rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rust-bin.stable."1.98.1".minimal;
@@ -69,12 +81,76 @@
           default = package;
           weforge-method = package;
           gc-unwrapped = gascity.gc;
+          inherit packs;
         }
         // tools;
       checks.${system} = {
         programs = self.packages.${system}.default.overrideAttrs (_: {
           doCheck = true;
+          GASCITY_PACKS_SRC = gascity-packs;
         });
+        python-bound = pkgs.runCommand "weforge-python-bound" { } ''
+          packs=${self.packages.${system}.packs}
+          ${tools.python}/bin/python3 - "$packs" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          command = re.compile(r"(^|[\s(|;&`])python3(?=$|[\s()|;&`\"'<>])")
+          unbound = []
+          for path in pathlib.Path(sys.argv[1]).rglob("*"):
+              if not path.is_file():
+                  continue
+              for number, line in enumerate(path.read_text().splitlines(), 1):
+                  if line.startswith("#!"):
+                      code = line
+                  else:
+                      code = line.split("#", 1)[0]
+                  if command.search(code):
+                      unbound.append(f"{path}:{number}: {line}")
+          if unbound:
+              raise SystemExit("Unbound Python commands:\n" + "\n".join(unbound))
+          PY
+
+          test_root="$TMPDIR/python-bound"
+          mkdir -p "$test_root"/{home,gc,runtime,tmux,tmp,stub}
+          export HOME="$test_root/home"
+          export GC_HOME="$test_root/gc"
+          export XDG_RUNTIME_DIR="$test_root/runtime"
+          export TMUX_TMPDIR="$test_root/tmux"
+          export TMPDIR="$test_root/tmp"
+          export GC_DISABLE_USAGE_METRICS=1
+          export DO_NOT_TRACK=1
+          export DOLT_DISABLE_EVENT_FLUSH=1
+          cp ${./docs/superpowers/builds/factory-definition-flake/requirements.md} "$test_root/requirements.md"
+          ${tools.jq}/bin/jq -n '{metadata: {
+            "gc.build.artifact_schema": "gc.build.requirements.v1",
+            "gc.build.artifact_path_keys": "gc.implementation.summary_path",
+            "gc.root_bead_id": "factory-root"
+          }}' > "$test_root/step.json"
+          ${tools.jq}/bin/jq -n --arg path "$test_root/requirements.md" \
+            '{metadata: {"gc.implementation.summary_path": $path}}' > "$test_root/root.json"
+          cat > "$test_root/stub/gc" <<'SH'
+          #!${pkgs.runtimeShell}
+          case "$*" in
+            'bd show factory-step --json') cat "$test_root/step.json" ;;
+            'bd show factory-root --json') cat "$test_root/root.json" ;;
+            *) echo "Unexpected gate command: $*" >&2; exit 99 ;;
+          esac
+          SH
+          chmod +x "$test_root/stub/gc"
+          export test_root
+          export PATH="${tools.gc}/bin:${tools.bd}/bin:${tools.dolt}/bin:${tools.jq}/bin:${tools.toolset}/bin"
+          if command -v python3; then
+            echo "Python leaked onto the check PATH" >&2
+            exit 1
+          fi
+          "$packs/gascity/assets/scripts/validate_build_artifact.py" \
+            --schema gc.build.requirements.v1 --path "$test_root/requirements.md"
+          PATH="$test_root/stub:$PATH" GC_BEAD_ID=factory-step \
+            bash "$packs/gascity/assets/scripts/checks/build-artifact-valid.sh"
+          touch "$out"
+        '';
         pins = pkgs.runCommand "weforge-pins" { } ''
           pins_tmp="$TMPDIR"
           export HOME="$pins_tmp/home"

@@ -55,6 +55,23 @@
         "type": "github"
       }
     },
+    "gascity-packs": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793328567,
+        "narHash": "sha256-elFxTUbtpXoSLViR7bAwyQL9znJQDBNvUmOTFLPTUWA=",
+        "owner": "gastownhall",
+        "repo": "gascity-packs",
+        "rev": "0b0d96250f661a1e4f22bd9c89227dcbe58e4adc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "gastownhall",
+        "repo": "gascity-packs",
+        "rev": "0b0d96250f661a1e4f22bd9c89227dcbe58e4adc",
+        "type": "github"
+      }
+    },
     "llm-agents": {
       "inputs": {
         "bun2nix": "bun2nix",
@@ -111,6 +128,7 @@
     },
     "root": {
       "inputs": {
+        "gascity-packs": "gascity-packs",
         "llm-agents": "llm-agents",
         "nixpkgs": "nixpkgs_2",
         "rust-overlay": "rust-overlay"

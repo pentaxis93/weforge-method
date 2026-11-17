@@ -1,10 +1,10 @@
 # Owner merge: a build ends at its reviewed proposal, and the city reads its owner's verdict from the forge
 
 Date: 2026-11-17. Status: approved by the operator on 2026-11-17, after two
-outside reviews and a round of changes for each; one question is still open
-with them (For the operator). Derived from first principles by a design
-session working alone, which is the method the operator chose for this
-design.
+outside reviews and a round of changes for each. One mechanism differs from
+the one the operator gave, and is put to them (How this departs from what
+it was given). Derived from first principles by a design session working
+alone, which is the method the operator chose for this design.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `owner-merge`. A gate of the factory release. It follows
 `factory-definition`, whose refusal of the merge it designs the waiting for,
@@ -78,9 +78,10 @@ proposed.
 verdict. **The verdict** is the owner's merge of the proposal or their close
 of it unmerged.
 
-**The owner's word** is anything written on a proposal by an account with
-authority over its repository that does not carry the factory's mark (The
-owner's word).
+**The owner's word** is what the owner writes on a proposal: an entry by
+the identity the factory runs as that does not carry the factory's mark.
+Others with authority over the repository are read and answered there too,
+and only the owner's word starts work (The owner's word).
 
 **A round** is one piece of further work on a waiting proposal that its
 owner asked for.
@@ -180,8 +181,8 @@ owner included (the operator's decision of 2026-11-17).
 - A push that replaces a commit on a proposal which the factory did not
   make.
 - A worktree removed from under a session that is working in it.
-- A request acted on because of who wrote it on a public repository: only
-  an account with authority over the repository speaks for its owner.
+- Work started at anyone's request but the owner's. A round spends the
+  owner's subscription.
 - The text of what an owner wrote, or a store ID, in a mail.
 - A second path to the forge. Every read and write here goes through
   `weforge-forge`.
@@ -313,8 +314,8 @@ it.
 
 | The forge says | The city does |
 | --- | --- |
-| Open, and its owner has written nothing new | Nothing. The work waits |
-| Open, and its owner has written | Mails the Mayor once, who reads it and answers (The owner's word) |
+| Open, and nothing new is written there by anyone who counts | Nothing. The work waits |
+| Open, and its owner or another who counts has written | Mails the Mayor once, who reads it and answers; only the owner's word starts work (The owner's word) |
 | Merged | Closes the part and removes what the build left; mails the Mayor once |
 | Closed unmerged | Mails the Mayor once that the proposal was declined; removes nothing |
 | Nothing the patrol can read | Mails the Mayor once for the episode |
@@ -574,8 +575,9 @@ twelve.
   first: each entry's identifier, author, time and text; whether it is a
   comment or a review, with a review's verdict; the file and line of a
   comment on code; its `version`, a value that changes whenever its text
-  does; `factory`, whether it carries the factory's mark; and `counts`,
-  whether its author speaks for the repository. The version is the forge's
+  does; `factory`, whether it carries the factory's mark; `counts`, whether
+  its author has authority over the repository; and `owner`, whether its
+  author is the identity the factory runs as. The version is the forge's
   time of the entry's last change, and a digest of its text where the forge
   records no such time. On GitHub it
   reads the pull request's comments, its reviews and their comments on
@@ -595,26 +597,45 @@ review's record as `reviews` recognises one, by the fixed part ADR 0023
 gives it, or when its text begins with the comment mark's line exactly. A
 reply that quotes either is not the factory's. Publish records the build's
 review on every proposal under the owner's own account, so without the
-first of these the factory's review would read as its owner's word. What an
-account that counts writes without a mark is the owner's word.
+first of these the factory's review would read as its owner's word. What
+the running identity writes without a mark is its owner's.
 
 **Who counts** is who could merge: the running identity, a delegate on
 Radicle, an account with write access on GitHub. That is `reviews`' rule,
 with one narrowing: an account GitHub marks as a bot does not count, so
 that a check's summary wakes no one. On a public repository anyone may
 comment. Such an entry is returned with `counts` false, and the patrol does
-not wake the Mayor for it. A collaborator the owner gave write access
-speaks for the repository here as they do when they merge. Whether such a
-collaborator may start a round, which the owner's subscription pays for, is
-open with the operator (For the operator), and this rule stands until they
-answer.
+not wake the Mayor for it.
+
+**Only the owner starts a round.** The operator decided this on 2026-11-17,
+choosing the liaison's recommendation and giving no reason beyond the
+choice. The liaison's reason: every round is paid from the owner's
+subscription, and the narrow rule is the cautious default, easy to widen
+later. The owner, on a proposal, is the identity the factory runs as: on
+GitHub the account `gh` is logged in as, and on Radicle the node's own key.
+The factory works as the person who installed it (weforge-commons ADRs 0019
+and 0022), so that identity is the one account that is certainly its
+owner's, and it is the author of every proposal the factory makes.
+`comments` marks such an entry `owner`.
+
+What another account that counts writes is still mailed, read and
+answered, as a collaborator's question or review deserves. Where it asks
+for a change, the Mayor answers on the proposal that the factory works at
+its owner's word, names the request in the briefing, and slings nothing.
+The owner's word then starts the round: an entry of their own on the
+proposal that takes the request up, or their decision given in the city
+and recorded on the feature's epic. The same holds for an owner who writes
+from an account or a key that is not the one their factory runs as.
+
+A merge is not a request. A proposal merged by anyone the forge lets merge
+is merged, and finishes the part.
 
 **The patrol notices, and the Mayor reads.** `weforge.wait.read` holds the
 owner's entries the factory has taken notice of, each by its kind, its
 identifier and its version. The patrol looks only at entries that count and
 are not the factory's. When one of them is not among those read, the patrol
-mails the Mayor that the operator has written on the feature's proposal,
-and then adds every such entry to the record. An owner who edits what they
+mails the Mayor that something was written on the feature's proposal, and
+then adds every such entry to the record. An owner who edits what they
 wrote changes its version, so an edit is noticed as a new entry is, and the
 owner need not post again. A record with no such key has read nothing.
 
@@ -860,7 +881,7 @@ and nothing else could be slung in its rig meanwhile.
 | No commit the factory did not make is replaced | A program: `propose --id` leases on the head the factory last proposed |
 | No commit is lost that is not proven merged, and nothing is removed that a session works in | A program: `close build`'s proof, its ref for replaced history and its guard |
 | No entry of the owner's goes unmailed | A program: the patrol mails for every owner's entry the record does not hold, and looks at nothing of the factory's. That an answered entry is not mailed again rests on the Mayor's writing of the entries it read |
-| A stranger's comment starts no work | A program does not wake the Mayor for it and marks it `counts` false; that the Mayor acts on none is an instruction |
+| A stranger's comment starts no work, and nor does a collaborator's | A program does not wake the Mayor for an entry that does not count, and marks each entry `counts` and `owner`; that the Mayor slings a round only at an `owner` entry or the owner's recorded decision is an instruction |
 | No waiting proposal goes unwatched | Programs: the wait's record is written by `close build` and again by `wake-closed` |
 | The factory's words on a proposal name themselves | A program: the adapter writes the mark |
 | The factory dissents where it has grounds, and makes no change that contradicts a stated constraint | The Mayor's judgement, by the fragment's text. A wrong call here costs a round or a reply, and cannot put out a broken change, which the gates above hold |
@@ -869,7 +890,9 @@ and nothing else could be slung in its rig meanwhile.
 
 **The Mayor's fragment** gains the wait: that a build in a city whose owner
 merges ends at its proposal; the wait's record and who writes it; each mail
-of the patrol's and of `wake-closed` and the response to it; the two
+of the patrol's and of `wake-closed` and the response to it; that only the
+owner's word starts a round, and the answer to anyone else's request; the
+two
 decisions on a request, with the kinds of objective problem and their
 evidence; the round's form, the reading of the proposal's head before it
 and the table of what an owner may do while it runs; that later parts wait
@@ -902,8 +925,10 @@ part; closing it declines it; writing on it asks the factory something, and
 the factory answers there under the owner's own name with a line that says
 it is the factory; an edit of what they wrote is read as a new entry is;
 the factory will say when it disagrees and will not make a change it can
-show to be broken; anyone the owner gave write access speaks for the
-repository; and on Radicle a merge is what the patch records.
+show to be broken; the factory answers anyone with write access and starts
+work only at the owner's own word, written from the account their factory
+runs as or given in their city; and on Radicle a merge is what the patch
+records.
 
 ### The records
 
@@ -944,6 +969,8 @@ proof, its guard, its ref and its discard of one task.
 - The patrol's tests cover each row of the states' table and of the round's,
   one mail an episode, a run cut short between the close and the mail, a
   comment that does not count, a bot's, and a reply that quotes a mark.
+- `comments` marks `owner` on the running identity's entries alone, on both
+  adapters.
 - A proposal that carries only publish's own review wakes no one.
 - An owner's entry written while a round runs is mailed although the
   round's review is recorded after it; an entry the Mayor's answer covered
@@ -1014,8 +1041,8 @@ decisions of 2026-11-17 on a request for changes.
 
 ## For the operator
 
-**Decided, on 2026-11-17.** Two things in this design were the operator's to
-decide, and they decided both.
+**Decided, on 2026-11-17.** Three things in this design were the operator's
+to decide, and they decided each.
 
 - *After a dissent the factory waits for its owner's answer.* The other
   course was to speak and go to work at once on what was asked. The reason:
@@ -1035,13 +1062,14 @@ decide, and they decided both.
   taken: GitHub may not notify a person of a pull request their own account
   opened, so an owner who looks at their city rarely learns of a waiting
   proposal when they next do.
-
-**Open: who may start a round.** The spec has anyone with write access to
-the repository speak for it, a bot excepted (The owner's word), which is
-the rule `reviews` already uses for whose review counts. Each round is paid
-from the owner's own subscription, so a collaborator's request spends what
-is the owner's. The question is with the operator, and the rule stands as
-written until they answer.
+- *Only the owner starts a round.* The other course was that anyone with
+  write access to the repository does, which is the rule `reviews` uses for
+  whose review counts. The operator chose the liaison's recommendation and
+  gave no reason beyond the choice. The liaison's reason: every round is
+  paid from the owner's subscription, and the narrow rule is the cautious
+  default, easy to widen later. What others with write access write is
+  still read and answered, and a merge by any of them still finishes the
+  part (The owner's word).
 
 ## Settled here, and named for the operator
 
@@ -1056,6 +1084,9 @@ them, and an objection can name one.
 - The factory writes on a proposal under its owner's own name, with a mark
   that says it is the factory, as its review already does (The owner's
   word).
+- The owner, on a proposal, is the identity the factory runs as, and an
+  owner writing from another account or key gives their word in the city or
+  from the factory's own (The owner's word).
 - No count limits the rounds of a part (A round).
 - What an objective problem is, in three kinds, and that an owner changes a
   stated constraint where it is written (Dissent, and an objective problem).
@@ -1149,6 +1180,9 @@ The feature is complete when, on the delivered factory:
 - on the Radicle repository an owner's merge commit closed a part the same
   way;
 - a comment by an account without write access woke no one;
+- a request written from a second account with write access was answered on
+  the pull request and started no round until the owner wrote that they
+  wanted it;
 - in WeForge's city, with its merge line, a dispatched part merged through
   the loop as before, with no hand between the sling and the part's close,
   and its proposal carried the build's review;

@@ -206,7 +206,8 @@ impl Radicle {
             Some(profiles) => profiles,
             None => {
                 let user = Path::new(&pw_dir);
-                let fallback: [PathBuf; 7] = [
+                let fallback: [PathBuf; 8] = [
+                    home.join(".local/state/nix/profiles/weforge-factory/bin"),
                     home.join(".radicle/bin"),
                     home.join(".local/bin"),
                     user.join(".nix-profile/bin"),

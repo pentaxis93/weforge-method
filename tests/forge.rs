@@ -485,6 +485,40 @@ fn default_branch_rejects_a_malformed_canonical_head() {
 }
 
 #[test]
+fn the_factory_profile_is_searched_first() {
+    let mut f = Forge::new();
+    f.identity_answer();
+    let home = f.root().join("factory home");
+    let factory = home.join(".local/state/nix/profiles/weforge-factory/bin");
+    fs::create_dir_all(&factory).unwrap();
+    for tool in ["rad", "git"] {
+        symlink(f.h.bin.join(tool), factory.join(tool)).unwrap();
+    }
+    // Earlier fallback tools would fail instead of returning the fixture's identity.
+    for directory in [".radicle/bin", ".local/bin"] {
+        let competing = home.join(directory);
+        fs::create_dir_all(&competing).unwrap();
+        let rad = competing.join("rad");
+        fs::write(&rad, "#!/bin/sh\nexit 73\n").unwrap();
+        fs::set_permissions(&rad, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let no_tools = f.root().join("no-tools");
+    fs::create_dir(&no_tools).unwrap();
+    let (home, path) = (home.display().to_string(), no_tools.display().to_string());
+    let (result, payload) = f.run_forge(
+        &["default-branch"],
+        &[("HOME", &home), ("PATH", &path)],
+        Repo::Default,
+    );
+    assert_eq!(
+        result.status, 0,
+        "the factory profile must precede other fallback directories: {}",
+        result.stdout
+    );
+    assert_eq!(payload, json!({"branch": "main", "head": BASE}));
+}
+
+#[test]
 fn adapter_finds_tools_in_radicle_and_local_bin() {
     for directory in [".radicle/bin", ".local/bin"] {
         let mut f = Forge::new();

@@ -7,6 +7,8 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # llm-agents' README requires unstable nixpkgs for follows; keep its own pin.
+    llm-agents.url = "github:numtide/llm-agents.nix";
   };
 
   outputs =
@@ -14,12 +16,26 @@
       self,
       nixpkgs,
       rust-overlay,
+      llm-agents,
     }:
     let
       system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
+      pkgs = import nixpkgs {
+        inherit system;
+        # nixpkgs flags Radicle's private-repository transport. The factory
+        # ships it for the public forge; permit only this locked version.
+        config.permittedInsecurePackages = [
+          "radicle-node-${nixpkgs.legacyPackages.${system}.radicle-node.version}"
+        ];
+      };
       beads = import ./nix/beads.nix { inherit pkgs; };
       gascity = pkgs.callPackage ./nix/gascity.nix { };
+      tools = import ./nix/tools.nix {
+        inherit pkgs gascity beads;
+        agents = llm-agents.packages.${system};
+        version = "0.1.0";
+        revision = self.rev or "unknown";
+      };
       rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
       toolchain = rust-bin.stable."1.98.1".minimal;
       package = (pkgs.makeRustPlatform {
@@ -48,12 +64,13 @@
       };
     in
     {
-      packages.${system} = {
-        default = package;
-        weforge-method = package;
-        gc-unwrapped = gascity.gc;
-        inherit (beads) bd dolt;
-      };
+      packages.${system} =
+        {
+          default = package;
+          weforge-method = package;
+          gc-unwrapped = gascity.gc;
+        }
+        // tools;
       checks.${system} = {
         programs = self.packages.${system}.default.overrideAttrs (_: {
           doCheck = true;
@@ -69,12 +86,60 @@
           export GC_DISABLE_USAGE_METRICS=1
           export DO_NOT_TRACK=1
           export DOLT_DISABLE_EVENT_FLUSH=1
-          gc_version=$(${self.packages.${system}.gc-unwrapped}/bin/gc version)
+          gc_version=$(${self.packages.${system}.gc}/bin/gc version)
           bd_version=$(${self.packages.${system}.bd}/bin/bd version)
           dolt_version=$(${self.packages.${system}.dolt}/bin/dolt version)
-          [[ "$gc_version" == "1.5.1+7497" ]] || { echo "gc reports: $gc_version"; exit 1; }
+          expected_gc=$'1.5.1+7497\nweforge-factory 0.1.0 ${self.rev or "unknown"}'
+          [[ "$gc_version" == "$expected_gc" ]] || { echo "gc reports: $gc_version"; exit 1; }
+          [[ "$(${self.packages.${system}.gc}/bin/gc --version)" == "$expected_gc" ]]
           [[ "$bd_version" == "bd version 1.3.2 "* ]] || { echo "bd reports: $bd_version"; exit 1; }
           [[ "$dolt_version" == "dolt version 2.6.2"* ]] || { echo "dolt reports: $dolt_version"; exit 1; }
+          claude_version=$(${self.packages.${system}.claude}/bin/claude --version)
+          codex_version=$(${self.packages.${system}.codex}/bin/codex --version)
+          rad_version=$(${self.packages.${system}.radicle-node}/bin/rad --version)
+          [[ "$claude_version" == "${self.packages.${system}.claude.version} (Claude Code)" ]]
+          [[ "$codex_version" == "codex-cli ${self.packages.${system}.codex.version}" ]]
+          [[ "$rad_version" == "rad ${pkgs.radicle-node.version}"* ]]
+
+          probe() {
+            ${pkgs.coreutils}/bin/env -u GC_HOME -u GC_DISABLE_USAGE_METRICS \
+              -u DO_NOT_TRACK -u DOLT_DISABLE_EVENT_FLUSH -u WEFORGE_PYTHON \
+              HOME="$TMPDIR/h" PATH=/caller \
+              GC_SUPERVISOR_SYSTEMD_UNIT=gascity.service \
+              GC_SUPERVISOR_SYSTEMD_SCOPE=system "$@" \
+              ${self.packages.${system}.gc.withBinary "${pkgs.coreutils}/bin/env"}/bin/gc
+          }
+          has_line() {
+            ${pkgs.gnugrep}/bin/grep -Fx -- "$2" <<< "$1"
+          }
+          mkdir -p "$TMPDIR/h/.gc" "$TMPDIR/other"
+          own=$(probe)
+          has_line "$own" GC_SUPERVISOR_SYSTEMD_UNIT=weforge-factory.service
+          has_line "$own" GC_SUPERVISOR_SYSTEMD_SCOPE=user
+          has_line "$own" GC_DISABLE_USAGE_METRICS=1
+          has_line "$own" DO_NOT_TRACK=1
+          has_line "$own" DOLT_DISABLE_EVENT_FLUSH=1
+          has_line "$own" WEFORGE_PYTHON=${self.packages.${system}.python}/bin/python3
+          has_line "$own" PATH=/caller:${pkgs.util-linux}/bin:${pkgs.procps}/bin:${pkgs.lsof}/bin
+          other=$(probe GC_HOME="$TMPDIR/other")
+          if ${pkgs.gnugrep}/bin/grep -q '^GC_SUPERVISOR_SYSTEMD_' <<< "$other"; then
+            echo "another GC_HOME inherited delegation" >&2
+            exit 1
+          fi
+          explicit=$(probe GC_HOME="$TMPDIR/h/.gc")
+          has_line "$explicit" GC_SUPERVISOR_SYSTEMD_UNIT=weforge-factory.service
+          has_line "$explicit" GC_SUPERVISOR_SYSTEMD_SCOPE=user
+          ln -s "$TMPDIR/h/.gc" "$TMPDIR/alias"
+          alias=$(probe GC_HOME="$TMPDIR/alias")
+          has_line "$alias" GC_SUPERVISOR_SYSTEMD_UNIT=weforge-factory.service
+          kept=$(probe GC_DISABLE_USAGE_METRICS=0 DO_NOT_TRACK= \
+            DOLT_DISABLE_EVENT_FLUSH=0 WEFORGE_PYTHON=/chosen/python)
+          has_line "$kept" GC_DISABLE_USAGE_METRICS=0
+          has_line "$kept" DO_NOT_TRACK=
+          has_line "$kept" DOLT_DISABLE_EVENT_FLUSH=0
+          has_line "$kept" WEFORGE_PYTHON=/chosen/python
+          metrics=$(${self.packages.${system}.gc.withBinary "${beads.bd}/bin/bd"}/bin/gc metrics)
+          [[ "$metrics" == *OFF* ]] || { echo "bd metrics reports: $metrics"; exit 1; }
           touch "$out"
         '';
       };

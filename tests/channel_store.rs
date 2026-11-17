@@ -7,7 +7,7 @@ mod support;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -312,16 +312,14 @@ impl Stub {
         let log = root.join("calls.log");
         let reply_file = root.join("reply.json");
         fs::write(&reply_file, reply.to_string()).unwrap();
-        let script = bin.join("bd");
-        fs::write(
-            &script,
-            "#!/bin/sh\n\
-             { pwd; echo \"BEADS_DIR=$BEADS_DIR\"; echo \"ACTOR=$BEADS_ACTOR\"; \
-               for a in \"$@\"; do echo \"arg:$a\"; done; echo --; } >> \"$STUB_LOG\"\n\
-             cat \"$STUB_REPLY\"\n",
+        // Link an immutable fixture. Writing an executable here can leave a
+        // writable descriptor inherited by another test's concurrently spawned
+        // child, making execution intermittently fail with ETXTBSY.
+        symlink(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/channel-store-bd.sh"),
+            bin.join("bd"),
         )
         .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
         let env = HashMap::from([
             (
                 os("PATH"),

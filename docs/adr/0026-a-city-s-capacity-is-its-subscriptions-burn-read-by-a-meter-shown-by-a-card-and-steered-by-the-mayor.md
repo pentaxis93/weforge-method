@@ -100,7 +100,11 @@ operator's sessions next, and convoy work and hands last. The latter yield
 first by swapping where a proven route exists, or waiting where none does.
 The Mayor preserves a brainstorm's budget through the table's gated meter
 and cost, and starts no new work on its own provider after its target is
-reached with time left before reset. Nothing in the program acts on a threshold.
+reached with time left before reset. Nothing in the program acts on a threshold:
+the wake's sweep reports a meter that reads behind while the queue holds ready
+work, so that room left unused opens the Mayor's turn
+([ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)),
+and the Mayor decides what to lift.
 
 The `models-current` doctor check warns when a provider offers a newer model
 in a family, the resolved configuration names a model outside the table, or

@@ -25,6 +25,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ORDER_MAIL_SENDER;
+use crate::capacity::pipeline::{self, Reason, Stage, Stores};
+use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::clock::Utc;
 use crate::process;
@@ -101,6 +103,9 @@ struct State {
     blocked: HashMap<String, Blocked>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     checks: HashMap<String, Episode>,
+    /// Meters reading behind while the queue holds ready work, by meter.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    room: HashMap<String, Episode>,
     /// Charged beads whose charge time the sweep cannot read, by bead ID.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     unreadable: HashMap<String, Episode>,
@@ -235,14 +240,21 @@ impl Wake<'_> {
             .as_array()
             .ok_or("gc session list did not return sessions")?;
         let mut beads = Vec::new();
+        let mut stores = Stores {
+            city: vec![],
+            rigs: vec![],
+        };
         // The city's store is scanned once. The hq row in rig list names that
         // same store; each other rig is selected explicitly.
         for scope in
             std::iter::once(None).chain(listing.iter().filter(|r| r["hq"] != true).map(Some))
         {
             let mut args = vec!["bd"];
-            if let Some(rig) = scope {
-                args.extend(["--rig", text(rig, "name").ok_or("rig has no name")?]);
+            let name = scope
+                .map(|rig| text(rig, "name").ok_or("rig has no name"))
+                .transpose()?;
+            if let Some(name) = name {
+                args.extend(["--rig", name]);
             }
             args.extend([
                 "list",
@@ -253,13 +265,15 @@ impl Wake<'_> {
                 "open,in_progress,blocked",
             ]);
             let values = self.json(&args)?;
-            beads.extend(
-                values
-                    .as_array()
-                    .ok_or("gc bd list did not return beads")?
-                    .iter()
-                    .cloned(),
-            );
+            let rows = values
+                .as_array()
+                .ok_or("gc bd list did not return beads")?
+                .clone();
+            beads.extend(rows.iter().cloned());
+            match name {
+                Some(name) => stores.rigs.push((name.to_owned(), rows)),
+                None => stores.city = rows,
+            }
         }
         let mut charged = HashSet::new();
         let mut unreadable = HashSet::new();
@@ -556,10 +570,141 @@ impl Wake<'_> {
             }
         }
         self.owed_turns(state, path, now, sessions);
+        mailed |= self.room(state, path, now, quiet, &stores, &rigs)?;
         if !mailed {
             println!("quiet: nothing stopped");
         }
         Ok(())
+    }
+
+    /// Wake the Mayor once per episode in which a meter reads behind while the
+    /// queue holds ready work. Nothing else opens its turn then: with nothing
+    /// running, no close or crash is due. The word is the card's, worked from
+    /// the meter's recorded readings; ready work is a line the card shows
+    /// queued or idle, neither held nor parked. An episode mails once it has
+    /// held past the quiet limit, so that the gap between a part's merge and
+    /// the next part's sling, which the merge's own mail covers, and a word
+    /// flickering at its band's edge mail nothing. It ends when the meter
+    /// reads otherwise or nothing is ready. A city with no capacity table has
+    /// no case; one the sweep cannot read is one line of output and changes no
+    /// episode. It runs last, so that its reads never spend the time an owed
+    /// turn needs.
+    fn room(
+        &self,
+        state: &mut State,
+        path: &Path,
+        now: Utc,
+        quiet: u64,
+        stores: &Stores,
+        rigs: &Value,
+    ) -> Result<bool, String> {
+        let behind = match self.room_meters(now, stores, rigs) {
+            Ok(behind) => behind,
+            Err(reason) => {
+                eprintln!("wake: room: {reason}");
+                return Ok(false);
+            }
+        };
+        state
+            .room
+            .retain(|meter, _| behind.iter().any(|(id, _)| id == meter));
+        let mut mailed = false;
+        for (meter, label) in behind {
+            let episode = state.room.entry(meter.clone()).or_insert_with(|| Episode {
+                start: now.to_string(),
+                mailed: false,
+                hand_case: None,
+            });
+            let held = Utc::parse(&episode.start)
+                .map(|start| now.since(start).max(0) as u64 > quiet)
+                .unwrap_or(true);
+            if episode.mailed || !held {
+                continue;
+            }
+            let start = episode.start.clone();
+            let body = format!(
+                "{label} reads behind, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
+                self.city.display()
+            );
+            save_state(path, state)?;
+            self.sweep_mail(
+                "meter-behind",
+                &meter,
+                &start,
+                &format!("wake: {label} reads behind"),
+                &body,
+                &format!("meter-behind {label}"),
+            )?;
+            state.room.get_mut(&meter).unwrap().mailed = true;
+            mailed = true;
+        }
+        Ok(mailed)
+    }
+
+    /// The meters, by ID and the card's label, that read behind while the
+    /// queue holds ready work; none when nothing is ready.
+    fn room_meters(
+        &self,
+        now: Utc,
+        stores: &Stores,
+        rigs: &Value,
+    ) -> Result<Vec<(String, String)>, String> {
+        if !self.city.join("capacity.toml").exists() {
+            return Ok(vec![]);
+        }
+        // A parse error spans lines; its first names the file and the place.
+        let table = table::load(self.city)
+            .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
+        let readings = readings::load(&table.dir(self.city))
+            .map_err(|_| "cannot read the capacity readings")?;
+        let behind: Vec<_> = burn::rows(&table, &readings, now)
+            .into_iter()
+            .filter(|row| row.word.as_deref() == Some("behind"))
+            .map(|row| (row.meter, row.label))
+            .collect();
+        if behind.is_empty() {
+            return Ok(behind);
+        }
+        // A hold is recorded on the line's epic; the card reads it only for a
+        // line in build or deploy, so a queued line's is read here.
+        let held: HashSet<&str> = stores
+            .city
+            .iter()
+            .filter(|epic| epic["issue_type"] == "epic")
+            .filter(|epic| text(&epic["metadata"], "weforge.capacity.hold").is_some())
+            .filter_map(|epic| {
+                let mut slugs = epic["labels"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|label| !label.is_empty() && !label.contains(':'));
+                let slug = slugs.next()?;
+                slugs.next().is_none().then_some(slug)
+            })
+            .collect();
+        let queued = |pipeline: &pipeline::Pipeline| {
+            pipeline
+                .lines
+                .iter()
+                .any(|line| line.stage == Stage::Queued && !held.contains(line.slug.as_str()))
+        };
+        // A queued line's stage needs no build resolved, so the builds are
+        // read only when no queued line settles it.
+        if queued(&pipeline::pipeline(stores, &|_| Ok(None))) {
+            return Ok(behind);
+        }
+        let pipeline = pipeline::pipeline(stores, &|bead| {
+            let root = workflow::build_root(self, bead, rigs)?;
+            workflow::slug(self, &root, rigs)
+        });
+        if !pipeline.unreadable.is_empty() {
+            return Err(pipeline.unreadable.join("; "));
+        }
+        let ready = pipeline
+            .lines
+            .iter()
+            .any(|line| line.reason == Some(Reason::Idle));
+        Ok(if ready { behind } else { vec![] })
     }
 
     /// Open the turn a standing session is owed. A mail that arrives while its

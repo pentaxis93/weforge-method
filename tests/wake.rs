@@ -2003,11 +2003,13 @@ impl SweepTest {
                 "step-blocked" => "is blocked",
                 "check-down" => "is down",
                 "charge-malformed" => "is malformed",
+                "meter-behind" => "reads behind",
                 _ => panic!("unknown case"),
             };
             let identity = match case {
                 "step-blocked" => "wm-step",
                 "charge-malformed" => "wm-late",
+                "meter-behind" => "claude",
                 "check-down" => "machine",
                 _ => "loop-in-city-hand",
             };
@@ -2027,6 +2029,8 @@ impl SweepTest {
             let key = format!("weforge.wake.{case}.{}", &digest[..12]);
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
+            } else if case == "meter-behind" {
+                "wake: Claude reads behind".into()
             } else if case == "charge-malformed" {
                 "late-change: a charge time is malformed".into()
             } else if case == "step-blocked" {
@@ -2040,6 +2044,11 @@ impl SweepTest {
             );
             let body = if case == "check-down" {
                 "A check is down.\nCheck: machine.".into()
+            } else if case == "meter-behind" {
+                format!(
+                    "Claude reads behind, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
+                    self.t.city.display()
+                )
             } else if case == "charge-malformed" {
                 format!(
                     "The charge of hand late-hand has no weforge.charge.at the wake reads, so the sweep skips it. Record it as date -u +%Y-%m-%dT%H:%M:%SZ writes it.\nRead gc --city {} bd --rig weforge-method list --metadata-field weforge.charge.hand=late-hand.",
@@ -3522,4 +3531,154 @@ fn a_seeded_cursor_records_its_time_so_that_a_later_restart_repeats_nothing() {
         .unwrap();
     success(&output);
     assert_eq!(t.recorded()["last_at"], "2026-11-16T22:00:00Z");
+}
+
+const ROOM_TABLE: &str = r#"dir = "capacity"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+gated = "claude:Fable"
+brainstorm_cost = 2
+groups = {}
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+"#;
+
+impl SweepTest {
+    /// The city's capacity table and one reading of Claude's week at half
+    /// its window, read at `at`: forty per cent projects eighty, which reads
+    /// behind, and forty-six projects ninety-two, on pace.
+    fn meter(&mut self, word: &str, at: &str) {
+        let percent = match word {
+            "behind" => 40,
+            "on pace" => 46,
+            _ => panic!("unknown word"),
+        };
+        fs::write(self.t.city.join("capacity.toml"), ROOM_TABLE).unwrap();
+        fs::create_dir_all(self.t.city.join("capacity")).unwrap();
+        let reading = json!({"at":at, "provider":"claude", "meter":"claude", "percent":percent,
+            "resets_at":"2026-11-14T18:00:00Z", "window_seconds":604800});
+        fs::write(
+            self.t.city.join("capacity/readings.jsonl"),
+            format!("{reading}\n"),
+        )
+        .unwrap();
+    }
+
+    /// A line in the city's planning store: its epic and one phase.
+    fn line(&mut self, slug: &str, phase: &str, status: &str, hold: Option<&str>) {
+        let mut epic = json!({"id":format!("wf-{slug}"), "issue_type":"epic", "status":"open",
+            "priority":1, "created_at":"2026-11-10T00:00:00Z", "labels":[slug]});
+        if let Some(hold) = hold {
+            epic["metadata"] = json!({"weforge.capacity.hold":hold});
+        }
+        let id = format!("wf-{slug}.1");
+        let phase = json!({"id":id, "issue_type":"task", "status":status, "priority":1,
+            "labels":[format!("phase:{phase}")],
+            "dependencies":[{"issue_id":id, "depends_on_id":format!("wf-{slug}"), "type":"parent-child"}]});
+        self.city_beads.extend([epic, phase]);
+    }
+}
+
+#[test]
+fn a_meter_behind_while_the_queue_holds_ready_work_mails_once_per_episode() {
+    let mut t = SweepTest::new();
+    t.line("queued-change", "plan", "open", None);
+    t.meter("on pace", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    // The episode opens, and mails once it has held past the quiet limit.
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    let output = t.run(Some(("meter-behind", "2026-11-11T06:00:00Z")));
+    success(&output);
+    assert!(String::from_utf8_lossy(&output.stdout).contains("mailed: meter-behind Claude"));
+    t.now = "2026-11-11T06:20:00Z".into();
+    success(&t.run(None));
+    t.meter("on pace", "2026-11-11T06:20:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:30:00Z".into();
+    t.meter("behind", "2026-11-11T06:30:00Z");
+    success(&t.run(None));
+    t.now = "2026-11-11T06:46:00Z".into();
+    success(&t.run(Some(("meter-behind", "2026-11-11T06:30:00Z"))));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn an_idle_line_is_ready_work_and_an_emptied_queue_ends_the_episode() {
+    let mut t = SweepTest::new();
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    t.line("between-parts", "build", "in_progress", None);
+    success(&t.run(None));
+    t.now = "2026-11-11T06:16:00Z".into();
+    success(&t.run(Some(("meter-behind", "2026-11-11T06:00:00Z"))));
+    t.city_beads.clear();
+    t.now = "2026-11-11T06:20:00Z".into();
+    success(&t.run(None));
+    t.line("between-parts", "build", "in_progress", None);
+    t.now = "2026-11-11T06:25:00Z".into();
+    success(&t.run(None));
+    t.now = "2026-11-11T06:41:00Z".into();
+    success(&t.run(Some(("meter-behind", "2026-11-11T06:25:00Z"))));
+    assert_eq!(t.mails(), 2);
+}
+
+#[test]
+fn the_gap_between_two_parts_mails_nothing() {
+    // A part merges, its merge mails, and the line reads idle until the
+    // Mayor slings the next part a few minutes later.
+    let mut t = SweepTest::new();
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    t.line("between-parts", "build", "in_progress", None);
+    success(&t.run(None));
+    t.city_beads
+        .push(json!({"id":"wf-next-part", "issue_type":"task",
+        "status":"in_progress", "labels":["between-parts"]}));
+    t.now = "2026-11-11T06:10:00Z".into();
+    success(&t.run(None));
+    t.now = "2026-11-11T06:30:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_meter_behind_with_no_ready_work_mails_nothing() {
+    let mut t = SweepTest::new();
+    t.meter("behind", "2026-11-11T06:00:00Z");
+    success(&t.run(None));
+    // Held lines, queued or between parts, a line awaiting its brainstorm and
+    // a line its own work occupies are none of them ready.
+    t.line("held-change", "build", "in_progress", Some("its live day"));
+    t.line("held-queued", "plan", "open", Some("the upgrade's pause"));
+    t.line("briefed-change", "brainstorm", "open", None);
+    t.line("busy-change", "build", "in_progress", None);
+    t.city_beads
+        .push(json!({"id":"wf-busy-task", "issue_type":"task",
+        "status":"in_progress", "labels":["busy-change"]}));
+    success(&t.run(None));
+    t.now = "2026-11-11T06:30:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
+    let mut t = SweepTest::new();
+    t.line("queued-change", "plan", "open", None);
+    fs::write(t.t.city.join("capacity.toml"), "dir = 1\n").unwrap();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:30:00Z");
+    let output = t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z")));
+    assert_eq!(output.status.code(), Some(0));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(stderr.starts_with("wake: room: "), "{stderr}");
+    assert_eq!(t.mails(), 1);
 }

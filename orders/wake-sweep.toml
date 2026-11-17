@@ -6,7 +6,9 @@
 # WEFORGE_WAKE_QUIET = "15m"
 # WEFORGE_WAKE_CHECKS_KEY = "/run/secrets/healthchecks-read-key"
 # The sweep also opens an owed turn of an idle standing session (the Mayor or
-# the liaison) that has left mail from others unread past two minutes.
+# the liaison) that has left mail from others unread past two minutes, and, in
+# a city with a capacity table, mails once when a meter reads behind while the
+# queue holds ready work.
 [order]
 scope = "city"
 no_work_gate = true

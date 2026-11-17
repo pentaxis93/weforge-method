@@ -104,8 +104,8 @@ close moments apart, and a stopped root's cleanup closes more beneath it;
 folding only while the first mail was unread mailed the same failure again
 each time the Mayor read it. A root closed again, after a resume, is a new
 failure. A mail no nudge has followed is nudged while it is unread. The mail names the change's slug
-where known, the rig and the case, with a session or check name where needed,
-and says where to look. It carries no store ID, pane text, task title or
+where known, the rig and the case, with a session, check or meter name where
+needed, and says where to look. It carries no store ID, pane text, task title or
 failure reason: the mail is public and a rig may be private. The Mayor reads
 the detail in the rig's scope or with `gc session peek`.
 
@@ -131,14 +131,38 @@ sweep skips `city-healthy` and `mayor-escalation`, the checks the channel drives
 and mails once each time another check goes down. The carrier remains the
 only code that knows Healthchecks.
 
+The sweep also reports room the city leaves unused: a meter whose word on the
+capacity card is behind while the queue holds ready work: a line the card
+shows queued or idle, neither held nor parked. With nothing running,
+no close or crash is due, so nothing else opens the Mayor's turn; on 17
+November the city sat for about eight hours with room and ready work, until
+an unrelated mail opened one. The case is the sweep's, not the hourly meter's:
+the sweep already keeps episodes, the deduplicated mail and its nudge, and an
+episode ends when the work is lifted or the queue empties, which the stores
+show between readings, while the meter keeps its one job of recording the
+readings, which a failed mail then cannot cost. The sweep works the word
+from the recorded readings as the card does and reads no provider. Each
+meter's episode mails once, after it has held past the sweep's quiet limit,
+and ends when the meter reads otherwise or nothing is ready. The wait lets the
+minutes between a part's merge and the next part's sling, which the merge's
+own mail covers, and a word flickering at its band's edge pass unmailed. The
+mail names the meter and its word, never a figure; the Mayor reads the card.
+The case runs after the sweep's others, and reads the running builds only when
+no queued line settles it, so its reads never spend the time an owed turn
+needs. A city with no capacity table has no such case, and a table, readings
+or build the sweep cannot read is one line of the run's output that changes
+no episode and stops no other case.
+
 The Mayor's fragment gives the responses. A merge closes what it completes
 and releases the next part. A failure is resolved as a park: remove the cause
 and resume where possible, otherwise stop the build and re-sling its convoy.
 A quiet hand is read and nudged once; a gone or unresponsive hand is closed
 before its replacement starts on the same bead, so two hands never share a
 worktree. A down check is acted on where the documents allow, otherwise it
-becomes a proposal. A crashed pool worker is restarted by Gas City. The Mayor
-marks each wake read when handled.
+becomes a proposal. A meter behind while the queue holds ready work is read on
+the card and met by the capacity rule: lift, or say in Room why the work
+waits. A crashed pool worker is restarted by Gas City. The Mayor marks each
+wake read when handled.
 
 Three acts make a route new: first slinging a formula, changing a role's
 provider or model, and moving a pin that changes a formula, step prompt,

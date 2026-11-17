@@ -312,7 +312,8 @@ build's root fold into one mail, read or not, and only a root closed again is
 a new failure. `wake-crashed` reads `session.crashed`
 and mails when a session crashes. Every five minutes, `wake-sweep` mails for a
 charged hand that has not started, is quiet or is gone, a charge whose time it
-cannot read, a blocked step no lane mailed, or a health check that is down. One
+cannot read, a blocked step no lane mailed, a health check that is down, or a
+capacity meter that reads behind while the queue holds ready work. One
 unreadable charge is skipped and stops no other report. Every five minutes the
 sweep also nudges an idle standing session, the Mayor or the liaison, once for
 the mail from others it has left unread for two minutes, so that a mail that

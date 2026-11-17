@@ -228,7 +228,7 @@ handover for a change that begins in the Mayor's own session is written with
   same convoy. A parked build is never an escalation in itself. Do not bypass
   a park by making another convoy, forcing delivery, or slinging a later part.
 - **When work stops.** The wake mails once per incident, naming the slug, the
-  rig and the case, never a store ID. Read the rest in the rig's scope or with
+  rig and the case, or for room the meter and its word, never a store ID. Read the rest in the rig's scope or with
   `gc --city <city> session peek <alias>`. A build merged: close what the merge
   completes and sling what is next. A build failed: resolve it as a park;
   remove the cause and resume the step where possible, otherwise stop the
@@ -237,8 +237,10 @@ handover for a change that begins in the Mayor's own session is written with
   one that does not answer the nudge: close it with `gc --city <city> session
   close <alias>` before another is started on the same bead, so that two hands
   never share a worktree. A check down: act where the documents allow,
-  otherwise a proposal. A crashed session: read the cause; a pool's worker is
-  restarted by Gas City. Mark each wake read once it is handled, as every mail.
+  otherwise a proposal. A meter behind while the queue holds ready work: read
+  the card and lift by the capacity rule, or say in Room why the work waits. A
+  crashed session: read the cause; a pool's worker is restarted by Gas City.
+  Mark each wake read once it is handled, as every mail.
 
 ### Standing proofs
 

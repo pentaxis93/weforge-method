@@ -94,14 +94,18 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-pin`, fourteen programs built from the crate at the repository root.
 The flake's package `weforge-method` installs all fourteen: its `postInstall`
 removes only the test double, so a program the crate declares needs no change to
-the flake. `nix flake check` builds the crate and runs its tests, including
-those that need `bd` and Dolt. The pack's orders, commands and gate call the
-programs by name, found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the
-forge. Every forge operation goes through `weforge-forge`. Besides opening, reading,
-merging and deleting a patch, its contract has two verbs for removal: `delete-ref`
-deletes one ref of the node's namespace, only while the forge still holds the
-commit the caller leases, and `branches` lists the node's branches but the
-default branch and the patches' heads.
+the flake. `nix flake check` builds the crate and runs all its tests. A plain
+`cargo test` skips those that need `bd` and Dolt as ignored, and they run only
+where the flake puts both on `PATH`: under `nix flake check`, or as `cargo test
+-- --include-ignored` inside `nix develop`. On Babbie a `cargo` outside the dev
+shell hands the build to a compute host that has neither program, so they fail
+there. The pack's orders, commands and gate call the programs by name,
+found on `PATH`; `WEFORGE_FORGE_CMD` still overrides the forge. Every forge
+operation goes through `weforge-forge`. Besides opening, reading, merging and
+deleting a patch, its contract has two verbs for removal: `delete-ref` deletes
+one ref of the node's namespace, only while the forge still holds the commit the
+caller leases, and `branches` lists the node's branches but the default branch
+and the patches' heads.
 
 The pack's `do-work` formula is the gascity pack's with its `prepare-worktree`
 step's prompt replaced. A task blocked on another task of its convoy starts its

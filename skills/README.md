@@ -103,5 +103,8 @@ back, and asks for improvement or assessment accordingly.
 ## Checks
 
 `cargo test --test skills --test links` checks the skill definitions and the
-repository's local links; `nix flake check` runs them.
+repository's local links; `nix flake check` runs them. The crate's tests that
+need `bd` and Dolt run only under `nix flake check` or inside `nix develop`,
+since the flake puts both on `PATH`, and a `cargo` outside them may run on a
+host that has neither.
 [Provenance](PROVENANCE.md) records the package's origins.

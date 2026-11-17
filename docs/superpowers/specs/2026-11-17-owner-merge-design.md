@@ -1104,10 +1104,10 @@ verbs, both on `main`.
    sweep`'s leaving of a waiting part's convoy; the wake's fourth order and
    the record of what an owner wrote, `wake-closed`'s case and the sweep's
    rule for a hand whose proposal waits; the card's stage and notes; `route
-   proved` at `proposed`; publish's steps and the pointer; the Mayor's fragment,
-   `ship`, the forge skill, the hand's prompt and the loop's skill; the
-   commands' help and the README; the records in this repository's series;
-   the upgrade's exception removed.
+   proved` at `proposed`; publish's steps and the pointer; the Mayor's
+   fragment, `ship`, the forge skill, the hand's prompt and the loop's
+   skill; the commands' help and the README; the records in this
+   repository's series; the upgrade's exception removed.
 4. *The drill.* The Mayor, with a hand, in a scratch city made from the
    template with no merge line, on a scratch GitHub repository and a
    scratch Radicle one.

@@ -352,7 +352,7 @@ fn default_branch_reads_the_repository_identity() {
 }
 
 #[test]
-fn output_is_printed_as_python_printed_it() {
+fn output_is_one_line_of_spaced_ascii_json() {
     let mut f = Forge::new();
     f.identity_answer();
     let (result, _) = run_args(&mut f, &["default-branch"]);

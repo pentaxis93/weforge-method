@@ -1,6 +1,6 @@
 //! Every relative link in the repository's Markdown resolves.
-//! Carried from `checks/check.py`. The tree is walked, so the check also runs in
-//! the Nix build, where there is no git repository.
+//! The tree is walked, so the check also runs in the Nix build, where there is
+//! no git repository.
 
 use std::fs;
 use std::path::{Path, PathBuf};

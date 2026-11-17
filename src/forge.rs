@@ -103,7 +103,7 @@ fn is_full_sha(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// `value[key]`, with the error Python's `KeyError` printed.
+/// `value[key]`, failing with the missing key's name in single quotes.
 fn field<'a>(value: &'a Value, name: &str) -> Result<&'a Value> {
     match value.get(name) {
         Some(found) => Ok(found),
@@ -111,7 +111,8 @@ fn field<'a>(value: &'a Value, name: &str) -> Result<&'a Value> {
     }
 }
 
-/// Python's `str.splitlines`.
+/// The lines of `text`, split at each line boundary listed below (`\r\n` as
+/// one), so that a message folded from them keeps no break of any kind.
 fn splitlines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut start = 0;
@@ -177,8 +178,8 @@ impl Radicle {
         Radicle::with_passwd(repo, passwd())
     }
 
-    /// `new` with the passwd entry given. The Python looked it up before
-    /// anything else, so a missing entry stops every verb.
+    /// `new` with the passwd entry given. The entry is looked up before
+    /// anything else, so a missing one stops every verb, whatever `HOME` holds.
     fn with_passwd(repo: &Path, entry: Option<(String, String)>) -> Result<Radicle> {
         // Exec checks replace HOME with the city and strip the login PATH.
         // Restore only an absent/city HOME; keep an explicit non-city HOME.

@@ -72,10 +72,13 @@ enum Verb {
     Branches,
 }
 
-/// Python's `json.dumps` layout: `", "` and `": "` separators, ASCII only.
-struct PythonStyle;
+/// The answer's layout: one line, `", "` and `": "` separators, and every
+/// character outside ASCII escaped as `\uXXXX`. Every caller parses the line
+/// as JSON, so nothing reads the layout, though the bridge copies the line into
+/// its own output; it is kept so that no answer changes.
+struct OneLine;
 
-impl Formatter for PythonStyle {
+impl Formatter for OneLine {
     fn begin_array_value<W: ?Sized + Write>(
         &mut self,
         w: &mut W,
@@ -114,11 +117,8 @@ impl Formatter for PythonStyle {
 
 fn dumps(value: &Value) -> String {
     let mut out = Vec::new();
-    serde::Serialize::serialize(
-        value,
-        &mut Serializer::with_formatter(&mut out, PythonStyle),
-    )
-    .expect("a JSON value serializes");
+    serde::Serialize::serialize(value, &mut Serializer::with_formatter(&mut out, OneLine))
+        .expect("a JSON value serializes");
     String::from_utf8(out).expect("ASCII")
 }
 

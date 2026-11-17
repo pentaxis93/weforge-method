@@ -1,6 +1,6 @@
 //! Repository parts move between independent, embedded bd 1.3.2 stores.
-//! Carried from `tests/test_move_parts.py`. Each scenario runs through the
-//! launcher `commands/move-parts/run.sh`, which finds the program by name.
+//! Each scenario runs through the launcher `commands/move-parts/run.sh`, which
+//! finds the program by name.
 //! A proxied store refuses `--readonly`, so those scenarios run the launcher
 //! with a `bd` ahead of the real one that refuses it the same way.
 

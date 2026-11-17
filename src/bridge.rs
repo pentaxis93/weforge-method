@@ -324,7 +324,10 @@ fn expand_user(path: &Path, env: &Env) -> PathBuf {
     }
 }
 
-/// `file://` URI of an absolute path, percent-encoded as Python's `as_uri`.
+/// `file://` URI of an absolute path, every byte but ASCII letters, digits and
+/// `/_.-~` percent-encoded. Each rig's origin and `sync.remote` hold `git+`
+/// and this form, and `ensure_hub_with` leaves a rig alone only while they
+/// equal it exactly.
 fn file_uri(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
     let mut uri = String::from("file://");

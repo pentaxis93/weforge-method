@@ -101,7 +101,7 @@ pub fn check(env: &Env) -> Result<(), String> {
                 root = metadata(read_json(env, gc, &["bd", "show", &root_id, "--json"])?)?;
             }
         }
-        // Python tested truthiness: a falsy non-string is as good as absent.
+        // A false, zero or empty value names no root, as an absent one does.
         Some(Value::Bool(false)) => {}
         Some(Value::Number(number)) if number.as_f64() == Some(0.0) => {}
         Some(Value::Array(items)) if items.is_empty() => {}

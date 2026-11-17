@@ -1,5 +1,4 @@
 //! The bridge order runs the installed bridge by name on a cooldown.
-//! Carried from `tests/test_bridge.py`.
 
 mod support;
 

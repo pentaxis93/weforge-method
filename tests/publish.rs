@@ -1,5 +1,4 @@
 //! The publish formula and its prompts, and the shim that runs the merged gate.
-//! Carried from the formula and prompt tests of `tests/test_publish.py`.
 
 mod support;
 
@@ -470,7 +469,7 @@ fn no_prompt_names_a_forge_command() {
 }
 
 #[test]
-fn no_prompt_names_the_python_forge() {
+fn no_prompt_names_the_retired_forge_script() {
     for path in files_under(&root().join("assets/workflows")) {
         let text = fs::read_to_string(&path).unwrap();
         assert!(!text.contains("assets/scripts/forge"), "{}", path.display());

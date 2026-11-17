@@ -1,5 +1,4 @@
 //! The publish formula's merged gate runs against strict local gc/forge doubles.
-//! Carried from the merged tests of `tests/test_publish.py`.
 
 mod support;
 

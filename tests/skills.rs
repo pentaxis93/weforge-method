@@ -1,4 +1,4 @@
-//! The pack's skills. Carried from `weforge/checks/check.py`.
+//! The pack's skills.
 
 use std::fs;
 use std::path::Path;

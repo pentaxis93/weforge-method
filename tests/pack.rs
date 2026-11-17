@@ -1,5 +1,4 @@
 //! The Gas City pack shares the root with the Method's hand-session packages.
-//! Carried from `tests/test_pack.py`.
 
 use std::fs;
 use std::path::Path;

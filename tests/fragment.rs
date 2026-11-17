@@ -1,5 +1,4 @@
 //! The reusable Mayor fragment carries the pack's coordination contract.
-//! Carried from `tests/test_fragment.py`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,10 +1,9 @@
 # Owner merge: a build ends at its reviewed proposal, and the city reads its owner's verdict from the forge
 
 Date: 2026-11-17. Status: approved by the operator on 2026-11-17, after two
-outside reviews and a round of changes for each. One mechanism differs from
-the one the operator gave, and is put to them (How this departs from what
-it was given). Derived from first principles by a design session working
-alone, which is the method the operator chose for this design.
+outside reviews and a round of changes for each. Derived from first
+principles by a design session working alone, which is the method the
+operator chose for this design.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `owner-merge`. A gate of the factory release. It follows
 `factory-definition`, whose refusal of the merge it designs the waiting for,
@@ -1010,38 +1009,12 @@ a branch the Mayor proposes, because `factory-definition` holds the line
 for a hand as for a build, and a feature's plan would otherwise wait for a
 merge nobody notices.
 
-It departs in one mechanism from what the operator gave for the record of
-what an owner wrote, and keeps their aim: the patrol mails the Mayor of no
-entry the factory has already answered, loses none of the owner's, and
-does not miss an edit.
-
-- *For the answered entry,* the operator's way was to skip the mail when
-  the newest entry on the proposal, the owner's or the factory's, is the
-  factory's. That way can lose an owner's entry. An owner writes while a
-  round runs; the round's publish records its review on the proposal before
-  the patrol's next run; the newest entry is then the factory's, and the
-  owner's is passed over, though the round's own table has it mailed. A run
-  cut short, or a forge that could not be read for a while, does the same.
-  The factory's entries are not all answers: a review's record, and a note
-  that a head fails its checks, answer nothing the owner wrote. The design
-  has the Mayor write the entries it read as it answers, and has the patrol
-  look at nothing of the factory's.
-- *For an edit,* the operator's way was to key the newest entry with the
-  time of its last change. The design keeps that key for each entry and
-  holds them as a set, since an order by time loses a second entry in one
-  second and trusts a clock on another node. Where a forge records no time
-  of change, as GitHub is believed not to for a review's text, a digest of
-  the text stands in the key. The other way the operator offered, a README
-  that tells owners an edit is ignored, would leave the factory working
-  from text its owner had corrected, with nothing to show them it had not
-  read the correction.
-
 This design found no objective problem in either of the operator's
 decisions of 2026-11-17 on a request for changes.
 
 ## For the operator
 
-**Decided, on 2026-11-17.** Three things in this design were the operator's
+**Decided, on 2026-11-17.** Four things in this design were the operator's
 to decide, and they decided each.
 
 - *After a dissent the factory waits for its owner's answer.* The other
@@ -1070,6 +1043,26 @@ to decide, and they decided each.
   default, easy to widen later. What others with write access write is
   still read and answered, and a merge by any of them still finishes the
   part (The owner's word).
+- *The record of what an owner wrote is a set of the entries the factory
+  has taken notice of.* The patrol adds an owner's entry as it mails for
+  it, the Mayor adds those it read as it answers, and the patrol looks at
+  nothing of the factory's. The other course was to skip the mail when the
+  newest entry on the proposal, the owner's or the factory's, is the
+  factory's, and to key that entry with the time of its last change. The
+  reason: that course can lose an owner's entry. An owner writes while a
+  round runs; the round's publish records its review on the proposal before
+  the patrol's next run; the newest entry is then the factory's, and the
+  owner's is passed over, though the round's own table has it mailed. A run
+  cut short, or a forge that could not be read for a while, does the same.
+  And the factory's entries are not all answers: a review's record, and a
+  note that a head fails its checks, answer nothing the owner wrote. A set
+  keeps each entry's key and orders nothing by time, since an order by time
+  loses a second entry in one second and trusts a clock on another node.
+  Where a forge records no time of change, as GitHub is believed not to for
+  a review's text, a digest of the text stands in the key, so that an edit
+  is noticed. A README that told owners an edit is ignored would leave the
+  factory working from text its owner had corrected, with nothing to show
+  them it had not read the correction (The owner's word).
 
 ## Settled here, and named for the operator
 
@@ -1095,9 +1088,6 @@ them, and an objection can name one.
 - On Radicle, a merge the patch does not record is not seen, and is finished
   by hand on the owner's word (What counts as the owner's merge).
 - A waiting proposal is not rebased unasked (Non-goals).
-- The record of what an owner wrote is a set that the patrol and the Mayor
-  both write, and the patrol reads nothing of the factory's for it (How
-  this departs from what it was given).
 - A proof passed at `proposed` records the proposal where one passed at a
   merge records the commit (The card).
 

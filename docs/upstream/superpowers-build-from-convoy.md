@@ -1,8 +1,8 @@
 # Superpowers: a continuation from a convoy
 
 Upstream project: gascity-packs, the `superpowers` pack. State: its cold review
-ran on 2026-11-09 and its changes are applied; the order of filing stands with
-the operator. Nothing is filed.
+ran on 2026-11-09 and its changes are applied; it is ready for the Mayor to
+post. Nothing is filed yet.
 
 Gas City starts a build from the middle when an implementation convoy already
 exists: `build-from-convoy` is the entry, and its base formula, `build-from-convoy-base`,

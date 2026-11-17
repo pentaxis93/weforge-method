@@ -139,7 +139,7 @@ change to the order would silently return delivery to upstream's helper.
 
 Contributions prepared for upstream, the two proposals about the publish step and
 a rig's layer order among them, are in [docs/upstream](upstream/README.md), with
-the order in which the operator files them.
+the order in which the Mayor posts them.
 
 ## Verification
 

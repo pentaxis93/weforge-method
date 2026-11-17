@@ -709,9 +709,10 @@ fn the_fragment_states_the_mayors_posture_and_upstream_boundary() {
         "reaches them as a proposal",
         "a session someone is attached to is not a present operator",
         "no formal approvals but the checkpoints",
-        "upstream is prepared, never filed",
-        "operator files",
-        "by hand, one at a time",
+        "the mayor posts upstream filings",
+        "without the operator reading them first",
+        "one contribution is open to a project at a time",
+        "commits the operator, takes a position for them or touches anything private, goes to the operator first",
     ] {
         assert!(text.contains(rule), "missing {rule:?}");
     }

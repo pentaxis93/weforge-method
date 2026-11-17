@@ -17,8 +17,13 @@ yours to decide, act on and record with its reason.
 No step waits for the operator, because an approval is never a gate and the
 operator enters when they can; what only the operator can decide reaches them
 as a proposal. A session someone is attached to is not a present operator.
-There are no formal approvals but the checkpoints. Upstream is prepared, never
-filed: the operator files a prepared contribution by hand, one at a time.
+There are no formal approvals but the checkpoints. The Mayor posts upstream
+filings, the issues and contributions to other projects, without the operator
+reading them first, because the operator trusts the Mayor to see what is out of
+the ordinary. Each is prepared to the bar of the WeForge pack's upstream
+ledger, `docs/upstream/README.md`, and one contribution is open to a project at
+a time. A filing out of the ordinary, one that commits the operator, takes a
+position for them or touches anything private, goes to the operator first.
 
 ### Record first
 

@@ -1,10 +1,11 @@
 # Owner merge: a build ends at its reviewed proposal, and the city reads its owner's verdict from the forge
 
-Date: 2026-11-17. Status: proposed to the operator for approval, with two
-choices open (For the operator). Derived from first principles by a design
-session working alone, which is the method the operator chose for this design
-on 2026-11-17, and revised in one round after an outside review by a fresh
-session.
+Date: 2026-11-17. Status: approved by the operator on 2026-11-17, with their
+answers to its two choices and six revisions, all of which this text holds;
+one question is still open with them (For the operator). Derived from first
+principles by a design session working alone, which is the method the
+operator chose for this design, and read twice from outside by fresh
+sessions, with a round of changes after the first.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
 Slug: `owner-merge`. A gate of the factory release. It follows
 `factory-definition`, whose refusal of the merge it designs the waiting for,
@@ -147,8 +148,8 @@ owner included (the operator's decision of 2026-11-17).
 - **A fourth phase.** A feature keeps the three phases of weforge-commons
   ADR 0030. The wait is a stage on the card and a record on a bead, and no
   phase bead is made for it.
-- **A time limit on a wait, or a reminder of one** (For the operator, the
-  second choice).
+- **A time limit on a wait, or a reminder of one.** The operator decided
+  against a reminder in the first release (For the operator).
 - **Keeping a waiting proposal fresh, unasked.** The factory does not rebase
   or rebuild a waiting proposal because its target moved. Its owner asks,
   and that is a round, whose delivery is built on the default branch as it
@@ -236,6 +237,9 @@ owner included (the operator's decision of 2026-11-17).
   order and parks where an item has no commits or does not start from the
   item before it, and an item's worktree is made only when every task that
   blocks it closed passing.
+- **A route's proof, as `city-capacity` built it.** A proving run ends at
+  its part's merge, through `route proved --merge`, and while a proof is
+  open nothing else is slung in its rig.
 - **The wake's sweep** runs every five minutes with a two-minute limit.
   **The card** derives a line's stage from its phase beads and marks a line
   `parked` when any bead of it is `blocked`.
@@ -376,12 +380,13 @@ bead of a plan.
 | `weforge.wait.since` | The UTC time the wait began |
 | `weforge.wait.build` | The root of the newest build that proposed, where a build made the proposal |
 | `weforge.wait.declined` | The UTC time the patrol read the proposal closed unmerged; absent otherwise |
-| `weforge.wait.word` | The newest thing its owner wrote that the patrol has mailed the Mayor of |
+| `weforge.wait.word` | The newest thing its owner wrote or changed there that the factory has taken notice of, as `<kind>:<id>@<time of its last change>` |
 
 `close build` writes the first four for a build. A hand and the Mayor write
 the first three with `gc bd update`, as the Mayor writes a charge's record.
-The patrol writes the last two, and removes `declined` when a proposal is
-reopened.
+The patrol writes `declined`, and removes it when a proposal is reopened.
+The patrol and the Mayor both move `word` forward, and neither moves it
+back (The owner's word).
 
 The record stands while the proposal is open, through any round, and is
 removed by whatever ends the wait: `close build` as the last step of its
@@ -414,9 +419,9 @@ Its mails follow the wake's rules (weforge-method ADR 0024): one mail an
 episode, sent with `--notify` under a dedup key and followed by a nudge,
 naming the feature's slug, the rig and the case, and carrying no store ID
 and none of what the owner wrote. An episode is a verdict, or the newest
-thing the owner has written, so a second comment mails again and a burst
-between two runs mails once. A proposal the patrol cannot read mails once
-until it reads again.
+thing the owner has written or changed, so a second comment mails again and
+a burst between two runs mails once. A proposal the patrol cannot read
+mails once until it reads again.
 
 At a merge the patrol mails after the close has run, and the close removes
 the wait's record last. A run that ends between the two is repeated by the
@@ -436,8 +441,9 @@ A commit is proven when the forge reads its proposal merged and the merged
 head is that commit or descends from it, or when the default branch holds
 it. The forge then certifies that what merged held the commit. `close
 build` asks it of the tested commit and `close hand` of the branch's tip.
-For `close hand` this widens today's proof by the descent alone, and keeps
-its refusal where an owner replaced the hand's commits.
+Where the commit is not proven, `close build` keeps it by a ref (The close
+at an owner's merge), and `close hand` refuses as today, which widens its
+present proof by the descent alone.
 
 In a city whose factory merges, the rule changes nothing the factory does,
 since `weforge-forge merge` names the head it expects and refuses red or
@@ -500,13 +506,18 @@ Three rules are new to the command.
   part with a task still open, and removes and closes nothing else. The
   record stands, and a later run of the patrol closes the build once the
   round is settled (A round).
-- **It leaves what it cannot prove.** Where the merged head neither is the
-  tested commit nor descends from it, an owner has replaced the proposal's
-  history. The part still closes, since the proposal merged. The close
-  leaves the build's worktrees, lists them, and marks the part so that
-  `close sweep` leaves them too. They hold commits no branch on the forge
-  holds, and such work is removed only on a recorded decision, as ADR 0032
-  has it.
+- **It keeps what it cannot prove, by a ref.** Where the merged head neither
+  is the tested commit nor descends from it, an owner has replaced the
+  proposal's history, and the factory's commits are on no branch of the
+  forge. The part still closes, since the proposal merged. Before it removes
+  anything, the close makes the ref `refs/weforge/replaced/<part>` at the
+  tested commit in the rig's repository, named for the part's bead, and
+  records the ref on the part. It then removes the build's worktrees and
+  working directory as usual. The commits stay reachable with nothing left
+  on disk for a sweep to step round, and no unmerged commit is deleted
+  without a decision, as ADR 0032 has it. The ref is local to the rig's
+  repository and is pushed nowhere. The Mayor names it in the briefing, and
+  it is deleted on a decision recorded on the part.
 
 The patrol's mail of the merge is the wake's mail of a build's merge today,
 and the Mayor's response is the same: close what the merge completes and
@@ -553,8 +564,9 @@ twelve.
 - `comments <id>` returns what has been written on the proposal, oldest
   first: each entry's identifier, author, time and text; whether it is a
   comment or a review, with a review's verdict; the file and line of a
-  comment on code; `factory`, whether it carries the factory's mark; and
-  `counts`, whether its author speaks for the repository. On GitHub it
+  comment on code; the time of its last change; `factory`, whether it
+  carries the factory's mark; and `counts`, whether its author speaks for
+  the repository. On GitHub it
   reads the pull request's comments, its reviews and their comments on
   code. On Radicle it reads the patch's reviews and the comments on its
   revisions. It reads a closed proposal as it reads an open one.
@@ -566,10 +578,14 @@ twelve.
 **The mark is what tells the two apart.** On GitHub the factory and its
 owner are one account, and on Radicle a person's factory signs with that
 person's key. Everything the factory writes on a proposal names itself, as
-its review already does (weforge-commons ADR 0023). An entry is the
-factory's when its text begins with the mark's line exactly, so a reply
-that quotes the mark is not. What an account that counts writes without the
-mark is the owner's word.
+its review already does (weforge-commons ADR 0023). The factory has two
+marks, and `comments` reads both: an entry is the factory's when it is a
+review's record as `reviews` recognises one, by the fixed part ADR 0023
+gives it, or when its text begins with the comment mark's line exactly. A
+reply that quotes either is not the factory's. Publish records the build's
+review on every proposal under the owner's own account, so without the
+first of these the factory's review would read as its owner's word. What an
+account that counts writes without a mark is the owner's word.
 
 **Who counts** is who could merge: the running identity, a delegate on
 Radicle, an account with write access on GitHub. That is `reviews`' rule,
@@ -579,14 +595,30 @@ comment. Such an entry is returned with `counts` false, and the patrol does
 not wake the Mayor for it. A collaborator the owner gave write access
 speaks for the repository here as they do when they merge.
 
-**The patrol notices, and the Mayor reads.** When the newest entry that
-counts and is not the factory's is not the one the wait's record names, the
-patrol mails the Mayor that the operator has written on the feature's
-proposal, and names the entry in the record. The Mayor reads the proposal
-with `comments` and answers with `comment`. What it reads may be a
-question, which it answers; a remark that asks nothing, which it leaves; or
-a request for a change. The fragment tells the Mayor that an entry whose
-`counts` is false is not its owner's word, whatever it says.
+**The patrol notices, and the Mayor reads.** `weforge.wait.word` names the
+newest of the owner's entries the factory has taken notice of, by its kind,
+its identifier and the time of its last change. The patrol looks only at
+entries that count and are not the factory's. When one of them was written
+or changed later than the word, the patrol mails the Mayor that the
+operator has written on the feature's proposal, and moves the word to the
+latest of them. An owner who edits what they wrote changes its time, so an
+edit is noticed as a new entry is, and the owner need not post again.
+
+The Mayor reads the proposal with `comments` and answers with `comment`.
+What it reads may be a question, which it answers; a remark that asks
+nothing, which it leaves; or a request for a change. The fragment tells the
+Mayor that an entry whose `counts` is false is not its owner's word,
+whatever it says.
+
+In the act of answering, the Mayor moves the word to the latest of the
+owner's entries it read, with `gc bd update`, as it acknowledges an
+escalation's comment. The word only moves forward. Two things follow, and
+both are the operator's aim. An entry the Mayor answered before the patrol
+saw it is not mailed afterwards, since the word is already past it. And no
+entry of the owner's goes unmailed: one written after the Mayor's reading
+is later than the word, whatever the factory has written since. Should the
+Mayor omit the update, the cost is one mail about an entry already
+answered, and never a lost one.
 
 ### Dissent, and an objective problem
 
@@ -604,16 +636,18 @@ words are "it has to be better". A preference is not grounds. The dissent
 is one comment: what the factory would do instead, and why. Dissent is a
 duty to speak and not a veto, so the owner decides.
 
-**What follows a dissent is the first choice put to the operator below.**
-The decision as recorded can be read two ways: the factory speaks and waits
-for its owner's answer, or it speaks and goes to work at once on what was
-asked. This spec is written with the first, which it recommends: after a
-dissent the proposal waits for the owner's answer, and their answer settles
-it, whether the change as first asked, the factory's offer or something
-else. Silence leaves the proposal waiting, and the owner may still merge it
-as it is, close it or make the change by their own hand. Under the second
-reading this paragraph alone changes: the Mayor writes its dissent and
-starts the round in the same turn.
+**After a dissent the factory waits for its owner's answer.** The operator
+decided this on 2026-11-17. The owner's answer settles it, whether the
+change as first asked, the factory's offer or something else. Silence
+leaves the proposal waiting, and the owner may still merge it as it is,
+close it or make the change by their own hand.
+
+**A round is held whole.** What an owner writes may hold several requests.
+Where any one of them meets a dissent, or contradicts a stated constraint
+in a way the Mayor finds before the round, the Mayor answers and slings
+nothing until the owner has replied, the requests it has no quarrel with
+included. The operator's reason: no partial round is slung, so the proposal
+does not change twice for one piece of the owner's writing.
 
 **A request with no objective problem is made.** With no grounds, or once
 the owner has answered, the Mayor says in one comment what the factory will
@@ -664,6 +698,11 @@ part's convoy again. The drain skips what passed, the new task starts from
 the head of the task before it, and the build runs as any does: the task's
 review, the build's review, finalization and publish.
 
+A round's sling is a sling like any other. The Mayor slings it when its rig
+and the meters have room, by `city-capacity`'s rules: what the machine
+carries at once, each meter's pace, the routes that are proven, and a rig
+held by an open proof.
+
 Publish updates the part's proposal and makes no second one. Its `push`
 step, finding no proposal recorded for its own run, reads the part's wait
 record and takes that proposal as its own. It rebuilds the delivery from
@@ -685,11 +724,21 @@ round, on the proposal's branch from its present head, so that the owner's
 commits stay beneath the hand's own. The lease holds the rule whether or
 not the Mayor looked.
 
-**A round not made leaves the chain.** The Mayor closes its task with the
-reason, takes it out of the part's convoy, and discards its work on that
-recorded decision. A later round is blocked by the last task whose work the
-proposal holds, never by the one not made, so publish's walk of the chain
-finds every item with its commits.
+**A round not made leaves the chain, and takes only its own work with it.**
+The Mayor stops the round's build with `gc weforge-method stop`, which
+closes that build's root and its helper's, closes the round's task with the
+reason, and takes the task out of the part's convoy. It then discards the
+round's work on that recorded decision with `gc weforge-method close build
+<the round's build root> --discard --task <task>`. With `--task` the
+discard is the task's alone: it removes that task's worktree and what that
+build left, and touches no other task's worktree, nor the convoy, the part
+or the wait's record. A discard of the whole part, which `--discard` alone
+is, would remove the worktrees of the tasks the proposal holds.
+`weforge.wait.build` goes on naming the last build that proposed, since
+only a build that ends at its proposal is written there. A later round is
+blocked by the last task whose work the proposal holds, never by the one
+not made, so publish's walk of the chain finds every item with its
+commits.
 
 **A build carries one round, and a part carries as many as its owner asks
 for.** No count limits them. Every round begins with an act of the owner's,
@@ -744,10 +793,13 @@ the hand, mailed to it or to a hand started in its worktree.
 
 The card gains a stage, `merge`, after `build`. A line is in it when a
 wait's record stands on its current phase's bead, or on a part of it with
-no open task beneath, and no build of the line runs. Each line there shows
-its parts as today and `waits for the operator's merge since <time>`, or
-`declined` once the patrol has recorded it. `--json` carries the stage and
-the time.
+no open task beneath, and no build of the line runs. Each line there names
+what waits, `plan` where the record is on the plan's phase bead and `part
+<n> of <m>` where it is on a part, and says `waits for the operator's merge
+since <time>`, or `declined` once the patrol has recorded it. `--json`
+carries the stage, what waits and the time. The owner so finds in one place
+everything that moves only when they act, and can tell a plan to read from
+a part to merge.
 
 A line that builds one part while another part's proposal waits stays in
 `build` and carries the note `a proposal waits for the operator's merge`.
@@ -756,6 +808,14 @@ where nothing of the line moves until its owner acts, or as that note. A
 line in a round has an open task and a running build, so it reads as
 `build`. A waiting line is not `parked`, not `idle`, and not counted under
 Running; it holds no rig.
+
+**A proving run does not wait for an owner.** A route is proven when its
+formula, prompts and roles have carried a part to the build's end, and
+where the owner merges that end is the proposal. `route proved` therefore
+passes a proving run when its `open-pr` closes at `proposed`, naming the
+proposal, or when its proposal merges as tested, naming the merge. A proof
+would otherwise stay open for as long as an owner takes, and nothing else
+could be slung in its rig meanwhile.
 
 ### What holds each guarantee
 
@@ -766,7 +826,8 @@ Running; it holds no rig.
 | A merge the forge records is never refused or left unclosed | A program: the merged rule asks the forge and nothing else |
 | No head reaches a proposal that failed the checks or the review | The build's gates, as for a first delivery: publish proposes only after finalization, an approved review and the project's checks on the final tree |
 | No commit the factory did not make is replaced | A program: `propose --id` leases on the head the factory last proposed |
-| Nothing is removed that is not proven merged, or that a session works in | A program: `close build`'s proof and its guard |
+| No commit is lost that is not proven merged, and nothing is removed that a session works in | A program: `close build`'s proof, its ref for replaced history and its guard |
+| No entry of the owner's goes unmailed | A program: the patrol compares the owner's entries with the record's word and looks at nothing of the factory's. That an answered entry is not mailed again rests on the Mayor's update of the word |
 | A stranger's comment starts no work | A program does not wake the Mayor for it and marks it `counts` false; that the Mayor acts on none is an instruction |
 | No waiting proposal goes unwatched | Programs: the wait's record is written by `close build` and again by `wake-closed` |
 | The factory's words on a proposal name themselves | A program: the adapter writes the mark |
@@ -780,11 +841,14 @@ of the patrol's and of `wake-closed` and the response to it; the two
 decisions on a request, with the kinds of objective problem and their
 evidence; the round's form, the reading of the proposal's head before it
 and the table of what an owner may do while it runs; that later parts wait
-for a merge; and that a waiting proposal is named in every briefing among
-what waits on whom. It mails the liaison once when a proposal begins to
-wait and once when the factory has answered the owner with a dissent or a
-problem, since each asks something of the operator. Its sentences on parks
-and merges are true of both kinds of city.
+for a merge; the update of the record's word as it answers; that a round is
+held whole; that a round's sling obeys the city's capacity; and that a
+waiting proposal is named in every briefing among what waits on whom. It
+mails the liaison when a waiting proposal meets a dissent, an objective
+problem or a decline that says nothing of what its owner wants, since each
+asks something of the operator. A wait that only waits is left to the card
+and the briefing, and the liaison is mailed nothing for it. Its sentences
+on parks and merges are true of both kinds of city.
 
 **Publish's steps** say what happens in each kind of city. `open-pr` gains
 the end at a refusal `operator-merge`, `push` the part's proposal and the
@@ -792,6 +856,9 @@ review's record, and the pointer the two outcomes of its last act.
 
 **`ship`, the forge skill and the hand's prompt** say what a hand does at
 the refusal, and the forge skill teaches `comment` and `comments`.
+
+**The `route` and `close` commands' help** state the proof at `proposed`
+and the discard of one task.
 
 **The loop's skill,** `weforge-method.loop`, says in its account of the ship
 that where the owner merges, a part's proposal waits and the part closes at
@@ -801,10 +868,10 @@ their merge.
 reviewed proposal; merging it in any way the forge records finishes the
 part; closing it declines it; writing on it asks the factory something, and
 the factory answers there under the owner's own name with a line that says
-it is the factory; the factory will say when it disagrees and will not make
-a change it can show to be broken; anyone the owner gave write access
-speaks for the repository; and on Radicle a merge is what the patch
-records.
+it is the factory; an edit of what they wrote is read as a new entry is;
+the factory will say when it disagrees and will not make a change it can
+show to be broken; anyone the owner gave write access speaks for the
+repository; and on Radicle a merge is what the patch records.
 
 ### The records
 
@@ -823,8 +890,9 @@ proof at an owner's merge.
 
 In weforge-method's own series the builder records the build's end at
 `proposed` and the wait's record, and amends ADR 0023, since a refusal
-`operator-merge` is not a park, ADR 0024, for the wake's fourth order, and
-ADR 0030, for the close's proof, its guard and what it leaves.
+`operator-merge` is not a park; ADR 0024, for the wake's fourth order; ADR
+0027, for a proof that ends at `proposed`; and ADR 0030, for the close's
+proof, its guard, its ref and its discard of one task.
 
 ### The checks
 
@@ -835,23 +903,33 @@ ADR 0030, for the close's proof, its guard and what it leaves.
   one only in a city without the line, with a review that counts.
 - `close build` on an open proposal writes the record and removes nothing;
   on a merged one it closes; it leaves a worktree an open session names,
-  removes nothing while a task beneath the part is open, and leaves and
-  marks work the merged head does not hold. `close hand` refuses a tip the
-  merged head does not hold.
+  removes nothing while a task beneath the part is open, and where the
+  merged head does not hold the tested commit it makes the ref, records it
+  and removes the worktrees. With `--discard --task` it removes one task's
+  work and leaves the other tasks' worktrees, the convoy, the part and the
+  wait's record. `close hand` refuses a tip the merged head does not hold.
 - The patrol's tests cover each row of the states' table and of the round's,
   one mail an episode, a run cut short between the close and the mail, a
-  comment that does not count, a bot's, and a reply that quotes the mark.
+  comment that does not count, a bot's, and a reply that quotes a mark.
+- A proposal that carries only publish's own review wakes no one.
+- An owner's entry written while a round runs is mailed although the
+  round's review is recorded after it; an entry the Mayor's answer covered
+  is not mailed; an edited entry is mailed again; and the word never moves
+  back.
+- `route proved` passes a proving run at `proposed` and at a merge as
+  tested.
 - `wake-closed` writes a record its pointer did not.
-- The card's tests show the `merge` stage, the note on a line that builds,
-  and a waiting line that is neither parked nor running.
+- The card's tests show the `merge` stage with a waiting plan and a waiting
+  part each named, the note on a line that builds, and a waiting line that
+  is neither parked nor running.
 - The test that there is one path to the forge still passes.
 
-## How this departs from the handover
+## How this departs from what it was given
 
 The handover's sketch was offered as a starting position, and the design
 keeps most of it: the forge as the record, a merge that differs as
-information, no time limit, a close as a decline. It departs in three
-places, each for a reason found in the pack.
+information, no time limit, a close as a decline. It departs from the
+sketch in three places, each for a reason found in the pack.
 
 - **The build does not resume. It ends, and the close runs.** The brief and
   `factory-definition`'s spec say the build "resumes with no hand". A build
@@ -869,68 +947,83 @@ a branch the Mayor proposes, because `factory-definition` holds the line
 for a hand as for a build, and a feature's plan would otherwise wait for a
 merge nobody notices.
 
+It departs in one mechanism from the operator's revisions of 2026-11-17,
+and keeps the aim. The operator asked that the patrol not mail the Mayor
+about an entry the factory has already answered, and gave a way: skip the
+mail when the newest entry on the proposal, the owner's or the factory's,
+is the factory's. That way can lose an owner's entry. An owner writes
+while a round runs; the round's publish records its review on the proposal
+before the patrol's next run; the newest entry is then the factory's, and
+the owner's is passed over, though the round's own table has it mailed. A
+run cut short, or a forge that could not be read for a while, does the
+same. The factory's entries are not all answers: a review's record and a
+note that a head fails its checks answer nothing the owner wrote. The
+design therefore has the Mayor move the record's word as it answers, and
+has the patrol look at nothing of the factory's (The owner's word). Both
+halves of the aim hold: no answered entry is mailed again, and no entry of
+the owner's goes unmailed.
+
+For an owner's edit the operator gave two ways, and the design takes the
+first: the word carries the time of the entry's last change, so an edit is
+noticed. The other, a README that tells owners an edit is ignored, would
+leave the factory working from text its owner had corrected, with nothing
+to show them that it had not read the correction.
+
 This design found no objective problem in either of the operator's
-decisions. The first leaves one point open, which is the first choice
-below.
+decisions of 2026-11-17 on a request for changes.
 
-## For the operator: two choices
+## For the operator
 
-These two rest on what only the operator holds: what they meant, and what
-they want the product to be for the people who install it.
+**Decided, on 2026-11-17.** The spec put two choices to the operator, who
+answered both as it recommended.
 
-**1. After a dissent, does the factory wait for its owner's answer?**
-
-The decision says the obligation to dissent "comes first", and that with no
-objective problem the factory "goes back to work". The liaison's reading
-has the owner decide once the factory has spoken. Both readings below fit
-those words.
-
-- *It waits* (recommended). The factory says its piece once and does
-  nothing until the owner answers on the proposal. The reason: a dissent the
-  work has already overtaken is not a push-back, and a better timing cannot
-  be offered for work already done. The cost is one more reply from an
-  owner who had already asked, paid only where the factory has something it
-  can show to be better; an owner who does not see the reply waits on a
-  change that is not being made, until they look.
-- *It speaks and goes to work at once.* The owner gets what they asked with
-  no second turn, and reads the dissent beside the finished change. Nothing
-  the owner asked for is ever held. The cost is a round spent on work the
-  owner might have withdrawn, and a dissent that changes nothing unless the
-  owner asks again.
-
-**2. Is an owner reminded that a proposal waits?**
-
-- *No reminder in the first release* (recommended). A waiting proposal is on
-  the card, in every briefing and in one mail to the liaison when the wait
-  begins. The reason: the Mayor's channel to a phone carries decisions that
+- *After a dissent the factory waits for its owner's answer.* The other
+  course was to speak and go to work at once on what was asked. The reason
+  the spec gave: a dissent the work has already overtaken is not a
+  push-back, and a better timing cannot be offered for work already done.
+  The operator added that a round is held whole where any request in it
+  meets a dissent or a contradiction found before the round, so that the
+  proposal does not change twice (Dissent, and an objective problem).
+- *No reminder of a waiting proposal in the first release.* The other
+  course was a reminder every 72 hours through the Mayor's channel. A
+  waiting proposal is on the card and in every briefing, and nowhere else.
+  The reason the spec gave: the channel to a phone carries decisions that
   pass the three doors, which are rare, and weforge-commons ADR 0016 counts
-  no approval among them; a merge is the ordinary end of every part. An
+  no approval among them; a merge is the ordinary end of every part, and an
   owner who left the merge line off chose to merge by hand. A reminder is a
   rule an owner can be offered later as a setting, off until they turn it
-  on. The cost: GitHub may not notify a person of a pull request their own
-  account opened, so an owner who talks to their city rarely learns of a
-  waiting proposal when they next do.
-- *A reminder every 72 hours through the channel,* as the watchdog already
-  reminds for an escalation that waits on an act only a hand can do, which a
-  merge here also is. The owner is told wherever they are. The cost: every
-  part of every feature becomes something the channel carries, in a city
-  that has turned nothing on.
+  on. The cost taken: GitHub may not notify a person of a pull request
+  their own account opened, so an owner who looks at their city rarely
+  learns of a waiting proposal when they next do.
+
+The operator's six revisions of the same day are in the design where each
+belongs: the factory's mark read on reviews as on comments; the record's
+word, which loses no entry and repeats none, and reads an edit; the discard
+of a round not made, kept to its own work; replaced history kept by a ref;
+the card's naming of a plan or a part, with a round's sling under the
+city's capacity and a proof that ends at `proposed`; and the liaison mailed
+only for a dissent, a problem or a decline without instructions.
+
+**Open: who may start a round.** The spec has anyone with write access to
+the repository speak for it, a bot excepted (The owner's word), which is
+the rule `reviews` already uses for whose review counts. Each round is paid
+from the owner's own subscription, so a collaborator's request spends what
+is the owner's. The question is with the operator, and the rule stands as
+written until they answer.
 
 ## Settled here, and named for the operator
 
 The design settled these by itself, each with its reason in the section
-named. They are gathered so that an approval of the spec is an approval of
+named. They are gathered so that the approval of the spec is an approval of
 them, and an objection can name one.
 
 - The build ends at its proposal and does not resume (How this departs from
-  the handover).
+  what it was given).
 - A hand's proposal and a branch the Mayor proposes are in scope (the same
   section).
 - The factory writes on a proposal under its owner's own name, with a mark
   that says it is the factory, as its review already does (The owner's
   word).
-- Anyone with write access to the repository speaks for it, and a bot does
-  not (The owner's word).
 - No count limits the rounds of a part (A round).
 - What an objective problem is, in three kinds, and that an owner changes a
   stated constraint where it is written (Dissent, and an objective problem).
@@ -939,6 +1032,9 @@ them, and an objection can name one.
 - On Radicle, a merge the patch does not record is not seen, and is finished
   by hand on the owner's word (What counts as the owner's merge).
 - A waiting proposal is not rebased unasked (Non-goals).
+- The Mayor moves the record's word as it answers, where the operator's own
+  mechanism read the factory's entries (How this departs from what it was
+  given).
 
 ## Findings this feature takes
 
@@ -947,9 +1043,10 @@ them, and an objection can name one.
 | Publish records no review through the forge contract, so a dispatched part's proposal carries its review in its description alone (filed from `github-adapter`'s plan, in weforge-method's scope) | Taken whole: `push` records the build's review with `review` after each `propose` |
 | A stop for the owner's merge is reported as a park and closes its build's root failed | Taken whole, by the build's end at `proposed`. The same holds of every other park, which is filed in weforge-method's scope and waits on the pointer's wait |
 | `factory-definition`'s upgrade reads `weforge.forge.merge.refused=operator-merge` on an open helper root to know a build stopped at its proposal | Taken whole: such a build has ended and holds no open root, and the upgrade's exception goes |
+| A route's proof ends only on a merge and holds its rig until then, so a proving run in a city whose owner merges would hold its rig for as long as the owner takes | Taken whole: `route proved` passes at `proposed` |
 | On Radicle a rebase or a squash pushed without a revision leaves the patch open (`factory-definition`'s second spike) | Taken as a limit, stated in the README, and filed in weforge-method's scope, parked |
-| On GitHub the factory's comments and its owner's come from one account | Taken whole, by the mark |
-| `close build` run by itself guards no worktree a session works in | Taken whole, by the guard |
+| On GitHub the factory's comments, its reviews and its owner's words come from one account | Taken whole, by the two marks |
+| `close build` run by itself guards no worktree a session works in, and its discard is of a whole part | Taken whole, by the guard and by `--task` |
 
 ## Parts, in order
 
@@ -966,15 +1063,17 @@ verbs, both on `main`.
 2. *weforge-commons, the record.* A hand.
 3. *weforge-method, the build.* One part, its tasks in one chain,
    dispatched: the merged rule's two halves, the merged check and `close
-   hand`'s proof; `comments` and `comment` on both adapters, and `state`'s
-   head for a merged patch; `close build` on an open proposal, at an
-   owner's merge and at a round's end, with its guard; `close sweep`'s
-   leaving of a waiting part's convoy and of marked work; the wake's fourth
-   order, `wake-closed`'s case and the sweep's rule for a hand whose
-   proposal waits; the card's stage and note; publish's steps and the
-   pointer; the Mayor's fragment, `ship`, the forge skill, the hand's prompt
-   and the loop's skill; the README; the records in this repository's
-   series; the upgrade's exception removed.
+   hand`'s proof; `comments` and `comment` on both adapters, with both
+   marks read, and `state`'s head for a merged patch; `close build` on an
+   open proposal, at an owner's merge and at a round's end, with its guard,
+   its ref for replaced history and its discard of one task; `close
+   sweep`'s leaving of a waiting part's convoy; the wake's fourth order and
+   the record's word, `wake-closed`'s case and the sweep's rule for a hand
+   whose proposal waits; the card's stage and note; `route proved` at
+   `proposed`; publish's steps and the pointer; the Mayor's fragment,
+   `ship`, the forge skill, the hand's prompt and the loop's skill; the
+   commands' help and the README; the records in this repository's series;
+   the upgrade's exception removed.
 4. *The drill.* The Mayor, with a hand, in a scratch city made from the
    template with no merge line, on a scratch GitHub repository and a
    scratch Radicle one.
@@ -989,13 +1088,19 @@ The feature is complete when, on the delivered factory:
 - in a scratch city with no merge line, a part of at least two chained
   tasks was slung against a GitHub repository, its build ended at a
   reviewed pull request with no park and no failure mailed, the rig was
-  free, and the card showed the line under `merge`;
+  free, the card showed the line under `merge` as a part, and the patrol's
+  runs while the pull request carried only the build's review mailed no
+  one;
 - its owner wrote a request on the pull request, the Mayor was mailed
   within two runs of the patrol and answered there with the factory's mark,
-  and a round updated the same pull request and waited again;
+  no second mail came for the entry it answered, and a round updated the
+  same pull request and waited again;
+- the owner edited a request they had written, and the Mayor was mailed of
+  it;
 - a request that breaks the project's checks was not made: the pull
-  request's head did not move, and the factory's comment named the failing
-  command with its output;
+  request's head did not move, the factory's comment named the failing
+  command with its output, and the discard of that round left the earlier
+  tasks' worktrees and the wait in place;
 - the owner pushed a commit of their own to the pull request and merged it
   by squash, and within two runs of the patrol the part was closed with the
   merge commit, the build's worktrees and the pull request's branch were
@@ -1003,8 +1108,8 @@ The feature is complete when, on the delivered factory:
   mailed, and no hand acted between the merge and the mail;
 - a second pull request was closed unmerged, the Mayor was mailed that it
   was declined, and nothing was removed;
-- a plan's branch, proposed by the Mayor's form, waited and was noticed at
-  its merge;
+- a plan's branch, proposed by the Mayor's form, waited, showed on the card
+  as a plan, and was noticed at its merge;
 - on the Radicle repository an owner's merge commit closed a part the same
   way;
 - a comment by an account without write access woke no one;
@@ -1015,8 +1120,10 @@ The feature is complete when, on the delivered factory:
 
 ## Left to the Mayor
 
-- The feature's brief on its epic, rewritten from this spec at its
-  approval; the plan's opening; and the dispatch.
+- The feature's brief on its epic, rewritten from this spec; the plan's
+  opening; and the dispatch.
+- The operator's answer on who may start a round, carried to the design's
+  session, which folds it in.
 - The scratch city and the two scratch repositories of the trial and the
   drill, and their removal; the GitHub repository's deletion is the
   operator's, as the factory's token cannot delete one.
@@ -1036,42 +1143,46 @@ The trial measures, and the plan states:
   are all closed stays open, or reopens, for it. A round by a second sling
   rests on these, and A round names what follows if one is false;
 - what GitHub answers when a pull request's author submits a review that
-  requests changes, how a comment, a review's text and a comment on code
-  each read through the REST calls a fine-grained token may make, and how
-  it marks a bot;
+  requests changes; how a comment, a review's text and a comment on code
+  each read, with the time of an edit, through the REST calls a
+  fine-grained token may make; and how it marks a bot;
 - how the merged head of a pull request is brought into the repository for
   the descent test, where the owner pushed to it;
 - what Radicle records when a delegate merges a patch by a merge commit, by
   a rebase and by a squash, each with and without a revision of their own,
-  and how a patch's reviews and comments read in `rad cob show`;
+  and how a patch's reviews and comments read in `rad cob show`, an edit's
+  time among it;
 - what a round's evidence file holds of the rounds before it.
 
-The builder decides: the mark's line; the names of the keys that record how
-a merge differs and that mark work the close left; the patrol's time limit;
-the wording of the mails; how the card prints an empty `merge` stage; and
-the names and numbers of the records.
+The builder decides: the comment mark's line; the names of the keys that
+record how a merge differs and that name the ref on the part; the patrol's
+time limit; the wording of the mails; how the card prints an empty `merge`
+stage; how `route proved` is told of a proposal; and the names and numbers
+of the records.
 
 ## Inputs
 
-- The handover brief of 2026-11-17, in the operator's own record, and the
-  operator's two decisions of that day as recorded on the feature's design
-  bead.
+- The handover brief of 2026-11-17, in the operator's own record; the
+  operator's two decisions of that day on a request for changes, and their
+  decisions on this spec, as recorded on the feature's design bead; and the
+  Mayor's mail that carried the six revisions.
 - weforge-commons' ADRs 0013, 0016, 0020, 0022, 0023, 0030, 0031 and 0032,
   `CONTRIBUTING.md`, and `factory-definition`'s amended spec: The line, The
   factory's autonomy and Left to the Mayor.
-- This repository's `docs/superpowers/specs/2026-11-11-github-adapter-design.md`
-  and `2026-11-12-clean-close-design.md`; `factory-definition`'s plan,
-  Decisions "The merge" and the second spike's point 3; `github-adapter`'s
-  plan, "The dispatched build's review on GitHub"; ADRs 0023, 0024 and
-  0030.
+- This repository's `docs/superpowers/specs/2026-11-11-github-adapter-design.md`,
+  `2026-11-12-clean-close-design.md` and `2026-11-12-city-capacity-design.md`;
+  `factory-definition`'s plan, Decisions "The merge" and the second spike's
+  point 3; `github-adapter`'s plan, "The dispatched build's review on
+  GitHub"; ADRs 0023, 0024, 0027 and 0030.
 - This repository's `src/merged.rs`, `src/forge.rs`, `src/wake.rs`,
   `src/close/build.rs`, `src/close/hand.rs`, `src/close/sweep.rs`,
   `src/capacity/pipeline.rs` and `src/capacity/card.rs`; publish's four
-  steps and the build pointer's; the Mayor's fragment; the wake's orders.
+  steps and the build pointer's; the Mayor's fragment; the wake's orders;
+  the `route` and `close` commands' help.
 - Gas City's `gastown` pack at the city's pin: `commands/pr-merge-reconcile`.
 - GitHub's documentation as read on 2026-11-17: reviewing proposed changes
   in a pull request, the REST calls for pull request reviews, and
   configuring notifications.
-- The outside review of 2026-11-17, by a fresh session, whose findings on
-  the close's guard, `close hand`'s proof, the unwritten record, the round
-  not made and the cases during a round this text takes.
+- Two outside reads of 2026-11-17, each by a fresh session. This text takes
+  the first's findings on the close's guard, `close hand`'s proof, the
+  unwritten record, the round not made and the cases during a round.

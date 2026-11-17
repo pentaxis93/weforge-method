@@ -1,13 +1,24 @@
-//! The commit a program was built from, which `--version` prints.
+//! The build commit and definition version that `--version` prints.
 //!
 //! The flake hands the build `WEFORGE_BUILD_COMMIT`; a build without it, or
 //! with anything but a full lowercase SHA, is `unknown`.
+
+use std::sync::LazyLock;
 
 /// What a build that was not given a commit says.
 const UNKNOWN: &str = "unknown";
 
 /// The commit this build was made from, or `unknown`.
 pub const COMMIT: &str = commit_from(option_env!("WEFORGE_BUILD_COMMIT"));
+
+/// The definition's version, read from the root Cargo manifest at build time.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The version field for clap, which adds the program's name itself.
+pub fn commit_and_version() -> &'static str {
+    static VALUE: LazyLock<String> = LazyLock::new(|| format!("{COMMIT} {VERSION}"));
+    &VALUE
+}
 
 /// `value` when it is a full lowercase SHA, and `unknown` otherwise.
 pub const fn commit_from(value: Option<&str>) -> &str {
@@ -28,9 +39,9 @@ pub const fn commit_from(value: Option<&str>) -> &str {
     value
 }
 
-/// The line `--version` prints: `<program> <commit>`.
+/// The line `--version` prints: `<program> <commit> <version>`.
 pub fn line(program: &str) -> String {
-    format!("{program} {COMMIT}")
+    format!("{program} {}", commit_and_version())
 }
 
 #[cfg(test)]

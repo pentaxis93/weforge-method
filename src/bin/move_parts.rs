@@ -9,7 +9,7 @@ use weforge_method::move_parts::{MoveError, Store, move_parts};
 #[derive(Parser)]
 #[command(
     name = "weforge-move-parts",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Move open repository parts between Beads stores using bd 1.3.2."
 )]
 struct Cli {

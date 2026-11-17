@@ -439,3 +439,20 @@ fn the_flake_hands_the_build_its_commit() {
         "the package must hand the build the commit it is made from"
     );
 }
+
+#[test]
+fn the_flake_reads_the_version_from_cargo_toml() {
+    let flake = flake_text();
+    assert!(
+        flake.contains("builtins.fromTOML (builtins.readFile ./Cargo.toml)"),
+        "the definition must read its version from the root Cargo.toml"
+    );
+    assert!(
+        !flake.contains(&format!("version = \"{}\"", env!("CARGO_PKG_VERSION"))),
+        "the package and wrapper must use Cargo's version instead of a literal"
+    );
+    assert!(
+        !flake.contains(&format!("weforge-factory {} ", env!("CARGO_PKG_VERSION"))),
+        "the pins check must use the shared version instead of a literal"
+    );
+}

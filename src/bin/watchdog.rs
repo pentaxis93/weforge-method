@@ -9,7 +9,7 @@ use weforge_method::watchdog;
 #[derive(Parser)]
 #[command(
     name = "weforge-watchdog",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Reach the operator when the Mayor cannot act."
 )]
 struct Cli {

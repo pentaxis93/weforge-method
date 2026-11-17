@@ -9,7 +9,7 @@ use weforge_method::bridge::{self, Args};
 #[derive(Parser)]
 #[command(
     name = "weforge-bridge",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Publish each scope to its own hub, and push only the named scopes to their forge."
 )]
 struct Cli {

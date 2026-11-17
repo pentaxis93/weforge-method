@@ -10,7 +10,7 @@ use weforge_method::wake::{Args, Command, run};
 #[derive(Parser)]
 #[command(
     name = "weforge-wake",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Tell the Mayor when work stops."
 )]
 struct Cli {

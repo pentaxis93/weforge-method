@@ -30,10 +30,10 @@
       };
       beads = import ./nix/beads.nix { inherit pkgs; };
       gascity = pkgs.callPackage ./nix/gascity.nix { };
+      version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
       tools = import ./nix/tools.nix {
-        inherit pkgs gascity beads;
+        inherit pkgs gascity beads version;
         agents = llm-agents.packages.${system};
-        version = "0.1.0";
         revision = self.rev or "unknown";
       };
       rust-bin = rust-overlay.lib.mkRustBin { } pkgs;
@@ -43,7 +43,7 @@
         rustc = toolchain;
       }).buildRustPackage {
         pname = "weforge-method";
-        version = "0.1.0";
+        inherit version;
         WEFORGE_BUILD_COMMIT = self.rev or "unknown";
         src = ./.;
         cargoLock.lockFile = ./Cargo.lock;
@@ -89,7 +89,7 @@
           gc_version=$(${self.packages.${system}.gc}/bin/gc version)
           bd_version=$(${self.packages.${system}.bd}/bin/bd version)
           dolt_version=$(${self.packages.${system}.dolt}/bin/dolt version)
-          expected_gc=$'1.5.1+7497\nweforge-factory 0.1.0 ${self.rev or "unknown"}'
+          expected_gc=$'1.5.1+7497\nweforge-factory ${version} ${self.rev or "unknown"}'
           [[ "$gc_version" == "$expected_gc" ]] || { echo "gc reports: $gc_version"; exit 1; }
           [[ "$(${self.packages.${system}.gc}/bin/gc --version)" == "$expected_gc" ]]
           [[ "$bd_version" == "bd version 1.3.2 "* ]] || { echo "bd reports: $bd_version"; exit 1; }

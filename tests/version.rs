@@ -1,5 +1,4 @@
-//! Every program says which commit it was built from, so that the pin can
-//! compare the installed build with the forge's head.
+//! Every program reports its build commit and the definition's Cargo version.
 
 use std::process::Command;
 
@@ -60,8 +59,17 @@ fn the_list_holds_every_program_but_the_double() {
 }
 
 #[test]
-fn every_program_prints_its_name_and_a_commit() {
+fn every_program_prints_its_name_a_commit_and_the_version() {
     let commit = weforge_method::version::COMMIT;
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(
+        commit == "unknown"
+            || (commit.len() == 40
+                && commit
+                    .bytes()
+                    .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))),
+        "the build commit must be 40 lowercase hex digits or unknown"
+    );
     for (name, path) in PROGRAMS {
         let output = Command::new(path).arg("--version").output().unwrap();
         let stdout = String::from_utf8(output.stdout).unwrap();
@@ -73,8 +81,8 @@ fn every_program_prints_its_name_and_a_commit() {
         );
         assert_eq!(
             stdout,
-            format!("{name} {commit}\n"),
-            "{name} --version must print its name and the build's commit on one line"
+            format!("{name} {commit} {version}\n"),
+            "{name} --version must print its name, build commit and Cargo version on one line"
         );
     }
 }

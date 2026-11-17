@@ -10,7 +10,7 @@ use weforge_method::hand::{Args, run};
 #[derive(Parser)]
 #[command(
     name = "weforge-hand",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Make a change's worktree and start the hand session in it."
 )]
 struct Cli {

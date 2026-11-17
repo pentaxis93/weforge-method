@@ -10,7 +10,7 @@ use weforge_method::close::{Args, Entry, hand, run};
 #[derive(Parser)]
 #[command(
     name = "weforge-close",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Remove what a change's merged work left, and list what it leaves and why."
 )]
 struct Cli {

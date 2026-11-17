@@ -10,7 +10,7 @@ use weforge_method::pin::{Args, run};
 #[derive(Parser)]
 #[command(
     name = "weforge-pin",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Bring the city's pin level with weforge-method whenever its programs are installed."
 )]
 struct Cli {

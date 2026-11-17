@@ -15,7 +15,7 @@ use weforge_method::forge::{ForgeError, Radicle};
 #[derive(Parser)]
 #[command(
     name = "weforge-forge",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "The WeForge pack's forge contract, with its Radicle adapter.",
     disable_help_subcommand = true
 )]

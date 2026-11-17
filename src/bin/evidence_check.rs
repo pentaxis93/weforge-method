@@ -11,7 +11,7 @@ use weforge_method::evidence::{self, Input};
 #[derive(Parser)]
 #[command(
     name = "weforge-evidence-check",
-    version = weforge_method::version::COMMIT,
+    version = weforge_method::version::commit_and_version(),
     about = "Check evidence for store IDs and unresolved links.",
     group(ArgGroup::new("input").required(true).args(["file", "bead"]))
 )]

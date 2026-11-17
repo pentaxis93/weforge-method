@@ -64,7 +64,7 @@ fn the_installed_package_does_not_run_tests() {
 fn the_programs_check_runs_the_packages_tests() {
     assert!(
         flake_text().contains(
-            "checks.${system}.programs = self.packages.${system}.default.overrideAttrs (_: { \
+            "checks.${system} = { programs = self.packages.${system}.default.overrideAttrs (_: { \
              doCheck = true; });"
         ),
         "checks.programs must enable tests on the installed package"

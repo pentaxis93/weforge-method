@@ -1,0 +1,92 @@
+# Gas City (gc) pinned to the release WeForge tested for the gascity-pilot
+# change, 1.5.1, with one upstream fix: the operator's machines run that build
+# and no other, and Gas City is not in nixpkgs. 1.5.1 lets a worker claim a
+# drain item's workflow root, and closing it ends the item; #7497 (upstream
+# commit 2f9b10d5c22e61354b374acbe44ade592d525dfc) keeps expanded latches out
+# of worker claims and demand, and no release carries it. So gc is built from
+# the release's source with that commit applied (./gascity-7497.patch), in the
+# release's own form: Go 1.26.10, CGO_ENABLED=0 and so static, and the
+# release's ldflags. At the first release that carries #7497 this returns to
+# that release's own build, fetched by URL and SHA-256.
+{
+  buildGoModule,
+  fetchFromGitHub,
+  fetchurl,
+  git,
+  go_1_26,
+  jq,
+  lsof,
+  procps,
+  tmux,
+  util-linux,
+}:
+let
+  # The release was built with Go 1.26.10, which its go.mod requires.
+  go = go_1_26.overrideAttrs (old: rec {
+    version = "1.26.10";
+    src = fetchurl {
+      url = "https://go.dev/dl/go${version}.src.tar.gz";
+      hash = "sha256-/WPog7ovK/ypPBZGsx6+9j4rHk0rMXyXidl2po2B828=";
+    };
+  });
+in
+rec {
+  gc = (buildGoModule.override { inherit go; }) rec {
+    pname = "gascity";
+    # gc version reports this: the release, and the fix it carries.
+    version = "1.5.1+7497";
+    src = fetchFromGitHub {
+      owner = "gastownhall";
+      repo = "gascity";
+      tag = "v1.5.1";
+      hash = "sha256-ZvMkHGt6qG2CME1a+cE/lltB9tfG0nsKXpyExgYuiM4=";
+    };
+    patches = [ ./gascity-7497.patch ];
+    vendorHash = "sha256-m5hgZE7DLwdpDSgt91A1PgJnRopzBXndppNT5hDywdo=";
+    subPackages = [ "cmd/gc" ];
+    env.CGO_ENABLED = "0";
+    # The release's ldflags, with the tag's commit and commit time in place of
+    # the release's commit and build time. buildGoModule adds -trimpath and
+    # -buildid=, and a build from a source tarball embeds no VCS stamps.
+    ldflags = [
+      "-s"
+      "-w"
+      "-X main.version=v${version}"
+      "-X main.commit=4f698fe2a7eefae49e545c5e38189f1b63fb9b39"
+      "-X main.date=2026-10-24T09:43:04Z"
+      "-X github.com/gastownhall/gascity/internal/productmetrics.compiledReleaseTag=${version}"
+    ];
+    # The tools gc's queries and hooks run.
+    nativeCheckInputs = [
+      git
+      jq
+      lsof
+      procps
+      tmux
+      util-linux
+    ];
+    # The patch changes cmd/gc and internal/config. The fix's own tests run by
+    # name, then internal/config whole and cmd/gc's tests of what the patch
+    # changes: hooks, claims, demand, work queries and routing. The rest of
+    # cmd/gc is not run: in the sandbox some fifty of its tests fail, the same
+    # set with the patch and without it, on /usr/bin/env, /bin/echo and
+    # python3, which the sandbox lacks, and on inspecting fake Dolt servers'
+    # processes; the set changed between runs. The two skipped tests match
+    # the selection by name and resolve a provider through /bin/echo.
+    checkPhase = ''
+      runHook preCheck
+      export HOME="$TMPDIR/home"
+      mkdir -p "$HOME"
+      go test -count=1 -v ./cmd/gc -run '^(TestHookClaimMatchesRouteWorkflowRunTargetFallback|TestHookClaimAndDemandRejectRoutedTopology|TestFilterUnreadyHookCandidatesPreservesOwnedWorkflowAnchor|TestDemandCountsExactlyTheClaimableRows|TestSlotSuffixCollapseIsPersistedForClaimableFormsOnly|TestGoPredicateAndGeneratedQueryAgreeRowByRow)$'
+      go test -count=1 -v ./internal/config -run '^(TestEffectivePoolDemandQueryDoesNotCountStructuralLatches|TestWorkQueryGolden)$'
+      go test -count=1 -p "$NIX_BUILD_CORES" ./internal/config
+      go test -count=1 -p "$NIX_BUILD_CORES" ./cmd/gc \
+        -run 'Hook|Claim|Demand|ScaleCheck|NamedSession|WorkQuery|RunTarget|GoPredicate|SlotSuffix|TierThree|ControlRow|Agreement|Routed|Topology|Latch' \
+        -skip '^(TestMaterializeProviderOverlays_SkipsMergeableCodexHook|TestPrepareTemplateResolution_LaterOverlayLayerOverridesManagedHook)$'
+      runHook postCheck
+    '';
+    meta.mainProgram = "gc";
+  };
+
+  src = gc.src;
+}

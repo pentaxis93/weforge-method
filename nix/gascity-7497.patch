@@ -1,0 +1,387 @@
+Gas City #7497, "fix(workflows): keep expanded latches out of worker claims
+and demand": https://github.com/gastownhall/gascity/pull/7497, merged to main
+as commit 2f9b10d5c22e61354b374acbe44ade592d525dfc on 2026-10-14.
+
+Applied onto v1.5.1 (4f698fe2a7eefae49e545c5e38189f1b63fb9b39). The Go changes
+and their tests are upstream's, unchanged. Two parts of the commit differ:
+
+- The contributor note it adds to internal/config/AGENTS.md is dropped; the
+  tag has no such file.
+- The twelve internal/config/testdata/workquery/*_PoolDemand_*.golden files are
+  regenerated against the tag with
+  `go test ./internal/config -run TestWorkQueryGolden -update`, since the
+  queries they hold differ on main from the tag. Each file changes by exactly
+  the words upstream's commit changes in it.
+
+diff --git a/cmd/gc/build_desired_state.go b/cmd/gc/build_desired_state.go
+index d78e162c5d8cda377cec59f4ed19ecda3ebf9c54..a888cbc971ae551f9d21995287bf102e3a1d76e0 100644
+--- a/cmd/gc/build_desired_state.go
++++ b/cmd/gc/build_desired_state.go
+@@ -2338,6 +2338,9 @@ func defaultNamedSessionDemand(targets []defaultScaleCheckTarget, _ *config.City
+ // that helper for identity, not claimability, and must keep resolving an
+ // expanded root's target.
+ func controllerDemandRouteCandidates(b beads.Bead) []string {
++	if workflowTopologyIsNonExecutable(b.Metadata[beadmeta.KindMetadataKey], b.Metadata[beadmeta.WorkflowExpandedMetadataKey]) {
++		return nil
++	}
+ 	candidates := routedToAndLegacyWorkflowCandidates(b)
+ 	if len(candidates) == 0 {
+ 		return nil
+diff --git a/cmd/gc/cmd_hook.go b/cmd/gc/cmd_hook.go
+index 106f80de0c728a23bcd89dcd049f71243a4eba1e..fee3fa8725d9110fba2491476c36f41ffe02cd76 100644
+--- a/cmd/gc/cmd_hook.go
++++ b/cmd/gc/cmd_hook.go
+@@ -1143,6 +1143,15 @@ func filterUnreadyHookCandidates(output string, now time.Time) string {
+ 		if isHeldHookCandidate(obj) {
+ 			continue
+ 		}
++		// Keep assigned workflow anchors available for continuation, but never
++		// offer an unassigned structural latch as fresh worker work.
++		assignee, _ := obj["assignee"].(string)
++		metadata, _ := obj["metadata"].(map[string]any)
++		kind, _ := metadata[beadmeta.KindMetadataKey].(string)
++		expanded, _ := metadata[beadmeta.WorkflowExpandedMetadataKey].(string)
++		if strings.TrimSpace(assignee) == "" && workflowTopologyIsNonExecutable(kind, expanded) {
++			continue
++		}
+ 		filtered = append(filtered, obj)
+ 	}
+ 	reencoded, err := json.Marshal(filtered)
+diff --git a/cmd/gc/cmd_hook_claim.go b/cmd/gc/cmd_hook_claim.go
+index f6aec7d1a841f5e34a4595642b562508bce2b090..41e02a090655b8c73eeeeb6977dcd0f756c7ed2f 100644
+--- a/cmd/gc/cmd_hook_claim.go
++++ b/cmd/gc/cmd_hook_claim.go
+@@ -3109,6 +3109,9 @@ func workflowRunTargetFallbackEligible(candidate beads.Bead) bool {
+ }
+ 
+ func hookClaimMatchesRoute(candidate beads.Bead, routeTargets []string) bool {
++	if workflowTopologyIsNonExecutable(candidate.Metadata[beadmeta.KindMetadataKey], candidate.Metadata[beadmeta.WorkflowExpandedMetadataKey]) {
++		return false
++	}
+ 	if len(routeTargets) == 0 {
+ 		return false
+ 	}
+@@ -3129,6 +3132,18 @@ func hookClaimMatchesRoute(candidate beads.Bead, routeTargets []string) bool {
+ 	return false
+ }
+ 
++// workflowTopologyIsNonExecutable excludes structural latches while preserving
++// the legacy root-only workflow whose root is itself the executable work.
++// Apply the same gate to demand: refusing a claim alone would leave a permanent
++// reason to spawn replacement workers, each of which immediately drains.
++func workflowTopologyIsNonExecutable(kind, expanded string) bool {
++	kind = strings.TrimSpace(kind)
++	if kind == beadmeta.KindWorkflow {
++		return strings.TrimSpace(expanded) == "true"
++	}
++	return slices.Contains(beadmeta.WorkflowTopologyKinds, kind)
++}
++
+ // hookCandidateVisible reports whether a work_query candidate should be
+ // shown to this identity at all. An already-assigned candidate is visible
+ // only when the assignee is one of this session's own identities. An
+diff --git a/cmd/gc/cmd_hook_visibility_test.go b/cmd/gc/cmd_hook_visibility_test.go
+index 14c2d378ee12974db87ec5307346a69728d2a862..cf00fb45af830b3db07e6ece8cad36510e6f023a 100644
+--- a/cmd/gc/cmd_hook_visibility_test.go
++++ b/cmd/gc/cmd_hook_visibility_test.go
+@@ -4,6 +4,7 @@ import (
+ 	"bytes"
+ 	"encoding/json"
+ 	"testing"
++	"time"
+ 
+ 	"github.com/gastownhall/gascity/internal/beadmeta"
+ 	"github.com/gastownhall/gascity/internal/beads"
+@@ -96,7 +97,7 @@ func TestHookClaimMatchesRouteWorkflowRunTargetFallback(t *testing.T) {
+ 		},
+ 	}
+ 	if hookClaimMatchesRoute(expanded, []string{"gascity/builder"}) {
+-		t.Fatal("a fully-expanded workflow root (gc.workflow_expanded=true) must not fall back to gc.run_target; it is only claimable via gc.routed_to")
++		t.Fatal("a fully-expanded workflow root (gc.workflow_expanded=true) must not fall back to gc.run_target; its child steps own executable work")
+ 	}
+ 
+ 	if got := hookClaimRoute(expanded); got != "" {
+@@ -107,6 +108,55 @@ func TestHookClaimMatchesRouteWorkflowRunTargetFallback(t *testing.T) {
+ 	}
+ }
+ 
++// A stale explicit route must not turn a graph latch into executable work or
++// capacity demand. Otherwise each drained worker is replaced by another one.
++func TestHookClaimAndDemandRejectRoutedTopology(t *testing.T) {
++	for _, tc := range []struct {
++		name, kind, expanded string
++		want                 bool
++	}{
++		{"expanded workflow", beadmeta.KindWorkflow, "true", false},
++		{"scope", beadmeta.KindScope, "", false},
++		{"spec", beadmeta.KindSpec, "", false},
++		{"root-only workflow", beadmeta.KindWorkflow, "", true},
++		{"worker step", "", "", true},
++		{"control step", beadmeta.KindWorkflowFinalize, "", true},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			candidate := beads.Bead{
++				ID: "probe-step", Status: "open", Type: "task",
++				Metadata: beads.StringMap{
++					beadmeta.KindMetadataKey:             tc.kind,
++					beadmeta.WorkflowExpandedMetadataKey: tc.expanded,
++					beadmeta.RoutedToMetadataKey:         "rig/worker",
++				},
++			}
++			if got := hookCandidateClaimable(candidate, []string{"rig/worker"}, time.Now()); got != tc.want {
++				t.Errorf("fresh claim = %v, want %v", got, tc.want)
++			}
++			if got := len(controllerDemandRouteCandidates(candidate)) != 0; got != tc.want {
++				t.Errorf("worker demand = %v, want %v", got, tc.want)
++			}
++			candidate.Assignee = "stale-worker"
++			if got := hookCandidateReclaimEligible(candidate, []string{"rig/worker"}, time.Now()); got != tc.want {
++				t.Errorf("stale reclaim = %v, want %v", got, tc.want)
++			}
++		})
++	}
++}
++
++func TestFilterUnreadyHookCandidatesPreservesOwnedWorkflowAnchor(t *testing.T) {
++	input := `[{"id":"fresh","status":"open","metadata":{"gc.kind":"workflow","gc.workflow_expanded":"true"}},{"id":"owned","status":"in_progress","assignee":"rig/worker","metadata":{"gc.kind":"workflow","gc.workflow_expanded":"true"}}]`
++	got := filterUnreadyHookCandidates(input, time.Now())
++	var candidates []beads.Bead
++	if err := json.Unmarshal([]byte(got), &candidates); err != nil {
++		t.Fatal(err)
++	}
++	if len(candidates) != 1 || candidates[0].ID != "owned" {
++		t.Fatalf("candidates = %s, want only the owned continuation anchor", got)
++	}
++}
++
+ // TestHookRouteIdentitiesEqualDotAxisRegression guards against a matcher that
+ // only reverses the slash-encoding axis ("--" -> "/") of a session-name
+ // identity while leaving the dot-encoding axis ("__" -> ".") untouched. A
+diff --git a/cmd/gc/demand_serve_agreement_test.go b/cmd/gc/demand_serve_agreement_test.go
+index dd1603ec4ccf17600557c4aeea8485b2bf3cbc45..b6b6f7e6ce921d75cb7710d6020640aaaee7e55d 100644
+--- a/cmd/gc/demand_serve_agreement_test.go
++++ b/cmd/gc/demand_serve_agreement_test.go
+@@ -83,7 +83,7 @@ func agreementRows() []agreementRow {
+ 			// is the #2763 shape the fallback exists for — a root-only molecule
+ 			// whose root IS the unit of work. This one was compiled with real
+ 			// child steps, so gc.workflow_expanded is stamped and the root is
+-			// only ever claimable via gc.routed_to (#5900). Counting it would
++			// no longer executable itself (#5900). Counting it would
+ 			// be permanent demand for a row every worker's claim matcher
+ 			// refuses: seat spawns, hook reads empty, drains, counted again.
+ 			name: "fully-expanded workflow root with only run_target",
+@@ -94,6 +94,31 @@ func agreementRows() []agreementRow {
+ 			}},
+ 			wantServable: false,
+ 		},
++		{
++			name: "fully-expanded workflow root with explicit worker route",
++			bead: beads.Bead{ID: "a-topology-root", Status: "open", Type: "task", Metadata: map[string]string{
++				beadmeta.KindMetadataKey:             beadmeta.KindWorkflow,
++				beadmeta.RoutedToMetadataKey:         agreementTemplate,
++				beadmeta.WorkflowExpandedMetadataKey: "true",
++			}},
++			wantServable: false,
++		},
++		{
++			name: "scope latch with explicit worker route",
++			bead: beads.Bead{ID: "a-topology-scope", Status: "open", Type: "task", Metadata: map[string]string{
++				beadmeta.KindMetadataKey:     beadmeta.KindScope,
++				beadmeta.RoutedToMetadataKey: agreementTemplate,
++			}},
++			wantServable: false,
++		},
++		{
++			name: "spec latch with explicit worker route",
++			bead: beads.Bead{ID: "a-topology-spec", Status: "open", Type: "task", Metadata: map[string]string{
++				beadmeta.KindMetadataKey:     beadmeta.KindSpec,
++				beadmeta.RoutedToMetadataKey: agreementTemplate,
++			}},
++			wantServable: false,
++		},
+ 		{
+ 			name: "routed epic",
+ 			bead: beads.Bead{
+diff --git a/internal/config/config_test.go b/internal/config/config_test.go
+index 05eee2cbf7d49c590d6a72b11019384f42662e16..eeef3b0fac90f8224e9f43a8baa90cf0b5181d90 100644
+--- a/internal/config/config_test.go
++++ b/internal/config/config_test.go
+@@ -2682,6 +2682,31 @@ esac
+ 	}
+ }
+ 
++func TestEffectivePoolDemandQueryDoesNotCountStructuralLatches(t *testing.T) {
++	if _, err := exec.LookPath("jq"); err != nil {
++		t.Skip("jq not available; count-form exercises a jq pipeline")
++	}
++	a := Agent{Name: "worker", Dir: "hello-world"}
++	rows := `[
++{"id":"expanded","metadata":{"gc.kind":"workflow","gc.workflow_expanded":"true"}},
++{"id":"scope","metadata":{"gc.kind":"scope"}},
++{"id":"spec","metadata":{"gc.kind":"spec"}},
++{"id":"spaced","metadata":{"gc.kind":" workflow ","gc.workflow_expanded":" true "}},
++{"id":"root-only","metadata":{"gc.kind":"workflow"}},
++{"id":"worker"}
++]`
++	out := runShellWithFakeBd(t, a.EffectivePoolDemandQuery(), map[string]string{"DEMAND_ROWS": rows}, `#!/bin/sh
++set -eu
++case "$*" in
++  *"--metadata-field gc.routed_to=hello-world/worker"*) printf '%s\n' "$DEMAND_ROWS" ;;
++  *) printf '[]' ;;
++esac
++`)
++	if strings.TrimSpace(out) != "2" {
++		t.Fatalf("worker demand = %q, want 2 (worker and executable root-only workflow)", out)
++	}
++}
++
+ func TestEffectivePoolDemandQueryCountsRunTargetOnlyRootDuringMigration(t *testing.T) {
+ 	if _, err := exec.LookPath("jq"); err != nil {
+ 		t.Skip("jq not available; count-form exercises a jq pipeline")
+diff --git a/internal/config/testdata/workquery/legacy_PoolDemand_bd104.golden b/internal/config/testdata/workquery/legacy_PoolDemand_bd104.golden
+index 592a8052e3f51478a38c736bbd3048f59a127e7f..81b5034fe537eceb1e1472ab52bd3a1c1eebe18f 100644
+--- a/internal/config/testdata/workquery/legacy_PoolDemand_bd104.golden
++++ b/internal/config/testdata/workquery/legacy_PoolDemand_bd104.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(bd ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- rig/control-dispatcher
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(bd ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- rig/control-dispatcher
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/legacy_PoolDemand_bd104_federated.golden b/internal/config/testdata/workquery/legacy_PoolDemand_bd104_federated.golden
+index 483457e52cb3cd36c30187355830cb3a0c68dae8..30e5c8f107c00406e6cb485c27e1e489d7c8b329 100644
+--- a/internal/config/testdata/workquery/legacy_PoolDemand_bd104_federated.golden
++++ b/internal/config/testdata/workquery/legacy_PoolDemand_bd104_federated.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(gc ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- rig/control-dispatcher
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(gc ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- rig/control-dispatcher
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/legacy_PoolDemand_bd105.golden b/internal/config/testdata/workquery/legacy_PoolDemand_bd105.golden
+index ca7536e4f78973d7295909c75c47191f79efa320..94f0202b6cdfcec5f7ed1c5eeba2f4605929942f 100644
+--- a/internal/config/testdata/workquery/legacy_PoolDemand_bd105.golden
++++ b/internal/config/testdata/workquery/legacy_PoolDemand_bd105.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(bd ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- rig/control-dispatcher
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(bd ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- rig/control-dispatcher
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/legacy_PoolDemand_bd105_federated.golden b/internal/config/testdata/workquery/legacy_PoolDemand_bd105_federated.golden
+index 3545c96d6d976684c0a230b93c00bcd8a88b67d6..a6d5a4af3ee79338edf992f6ff38e61586a33e6d 100644
+--- a/internal/config/testdata/workquery/legacy_PoolDemand_bd105_federated.golden
++++ b/internal/config/testdata/workquery/legacy_PoolDemand_bd105_federated.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(gc ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- rig/control-dispatcher
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(gc ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- rig/control-dispatcher
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/normal_PoolDemand_bd104.golden b/internal/config/testdata/workquery/normal_PoolDemand_bd104.golden
+index 590ee54311c7e76cb4d7ab634bbdc625f515a4b5..23b996c94b60244162d0093f67bad55b76cfd160 100644
+--- a/internal/config/testdata/workquery/normal_PoolDemand_bd104.golden
++++ b/internal/config/testdata/workquery/normal_PoolDemand_bd104.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(bd ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(bd ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/normal_PoolDemand_bd104_federated.golden b/internal/config/testdata/workquery/normal_PoolDemand_bd104_federated.golden
+index d40c0fc11afe57fd0db2086079b81789321f41cb..5185c69bc6492648ad4d7d22577db1ce1ecd0f32 100644
+--- a/internal/config/testdata/workquery/normal_PoolDemand_bd104_federated.golden
++++ b/internal/config/testdata/workquery/normal_PoolDemand_bd104_federated.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(gc ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(gc ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/normal_PoolDemand_bd105.golden b/internal/config/testdata/workquery/normal_PoolDemand_bd105.golden
+index 0fb50753c2b4a9b77691d0bdeeeeb6d636cdb371..3c3f63b3ba33b22b6928720de77dcdeff24c1062 100644
+--- a/internal/config/testdata/workquery/normal_PoolDemand_bd105.golden
++++ b/internal/config/testdata/workquery/normal_PoolDemand_bd105.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(bd ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(bd ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/normal_PoolDemand_bd105_federated.golden b/internal/config/testdata/workquery/normal_PoolDemand_bd105_federated.golden
+index b69806dc021b9ca35aceda6af30a32af8333c070..312194146f53fb2c8e58e01cdea71929981ed611 100644
+--- a/internal/config/testdata/workquery/normal_PoolDemand_bd105_federated.golden
++++ b/internal/config/testdata/workquery/normal_PoolDemand_bd105_federated.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(gc ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(gc ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/pool_PoolDemand_bd104.golden b/internal/config/testdata/workquery/pool_PoolDemand_bd104.golden
+index 8d02643c55ac1757afacabd7d5967a555eac2dc4..65ad55713bf16defa9f70b221a7da69d9468a651 100644
+--- a/internal/config/testdata/workquery/pool_PoolDemand_bd104.golden
++++ b/internal/config/testdata/workquery/pool_PoolDemand_bd104.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(bd ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker-pool
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(bd ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker-pool
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/pool_PoolDemand_bd104_federated.golden b/internal/config/testdata/workquery/pool_PoolDemand_bd104_federated.golden
+index 5c82574a66fafc751101020a2e448f2cd2dce9a0..e96f2705f8ff6c92415915217cab2cc79d394100 100644
+--- a/internal/config/testdata/workquery/pool_PoolDemand_bd104_federated.golden
++++ b/internal/config/testdata/workquery/pool_PoolDemand_bd104_federated.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(gc ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker-pool
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(gc ready --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$({ bd query --json '\''ephemeral=true AND status=open'\'' --limit=0 | jq --arg target "$target" '\''[.[] | select((.assignee // "") == "") | select(((.metadata["gc.routed_to"] // "") == $target) or (((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.run_target"] // "") == $target) and ((.metadata["gc.kind"] // "") == "workflow") and ((.metadata["gc.workflow_expanded"] // "") != "true"))) | select(((.issue_type // .type // "") != "epic")) | select(([ (.labels // [])[] | select(. == "hold:mayor" or . == "hold:external") ] | length) == 0) | select(((.dependency_count // 0) == 0))] | sort_by(.created_at // "", .id // "")'\''; } || printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker-pool
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/pool_PoolDemand_bd105.golden b/internal/config/testdata/workquery/pool_PoolDemand_bd105.golden
+index 402a8e8dcaa5a24ea676bb193a09e0dfde43f1a0..f952871d69f1ec4ab0c7b14fefa8c1abd8828e07 100644
+--- a/internal/config/testdata/workquery/pool_PoolDemand_bd105.golden
++++ b/internal/config/testdata/workquery/pool_PoolDemand_bd105.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(bd ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker-pool
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(bd ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(bd ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker-pool
+\ No newline at end of file
+diff --git a/internal/config/testdata/workquery/pool_PoolDemand_bd105_federated.golden b/internal/config/testdata/workquery/pool_PoolDemand_bd105_federated.golden
+index 99b55a8bcbd6b5bd2dfed86b5f8985f349f84677..7934978b3bbc4b063c012474da63ea02e3f37566 100644
+--- a/internal/config/testdata/workquery/pool_PoolDemand_bd105_federated.golden
++++ b/internal/config/testdata/workquery/pool_PoolDemand_bd105_federated.golden
+@@ -1 +1 @@
+-sh -c 'target="$1"; ready_json=$(gc ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"' -- worker-pool
+\ No newline at end of file
++sh -c 'target="$1"; ready_json=$(gc ready --include-ephemeral --metadata-field "gc.routed_to=$target" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --limit 0) || exit $?; legacy_candidates=$(gc ready --include-ephemeral --metadata-field "gc.run_target=$target" --metadata-field "gc.kind=workflow" --unassigned --exclude-type=epic --exclude-label "hold:mayor" --exclude-label "hold:external" --json --sort oldest --limit 0) || exit $?; legacy_json=$(printf "%s" "$legacy_candidates" | jq '\''[.[] | select(((.metadata["gc.routed_to"] // "") == "") and ((.metadata["gc.workflow_expanded"] // "") != "true"))]'\'') || exit $?; legacy_ephemeral_json=$(printf "[]"); printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s '\''(add // []) | unique_by(.id) | map(select((((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "workflow" or ((.metadata["gc.workflow_expanded"] // "") | gsub("^\\s+|\\s+$"; "")) != "true") and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "scope" and ((.metadata["gc.kind"] // "") | gsub("^\\s+|\\s+$"; "")) != "spec")) | length'\''' -- worker-pool
+\ No newline at end of file
+diff --git a/internal/config/workquery.go b/internal/config/workquery.go
+index 97b4c531c705be70a6d7a73d5e4c0a7e9a9498ca..2a3d0ef17aeefaf02a457b18a6f59b231bd82b94 100644
+--- a/internal/config/workquery.go
++++ b/internal/config/workquery.go
+@@ -423,15 +423,33 @@ func routedReadyTierCommand(topo QueryTopology) string {
+ // form needed no new failure clause when the federated reader arrived — it is
+ // the shape readyReaderFailurePropagation gives the worker-side tiers.
+ func poolDemandCountShell(target string, topo QueryTopology) string {
++	countFilter := `(add // []) | unique_by(.id) | map(` + executableWorkflowTopologyJQ() + `) | length`
+ 	script := `target="$1"; ` +
+ 		`ready_json=$(` + bdReadyPoolDemandShell("--limit 0", topo) + `) || exit $?; ` +
+ 		`legacy_candidates=$(` + bdReadyPoolDemandMigrationShell("--limit 0", topo) + `) || exit $?; ` +
+ 		`legacy_json=$(printf "%s" "$legacy_candidates" | ` + poolDemandMigrationFilterJQ(0) + `) || exit $?; ` +
+ 		`legacy_ephemeral_json=$(` + legacyEphemeralPoolDemandShell(0, topo, false) + `); ` +
+-		`printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | jq -s "(add // []) | unique_by(.id) | length"`
++		`printf "%s\n%s\n%s\n" "$ready_json" "$legacy_json" "$legacy_ephemeral_json" | ` + shellquote.Join([]string{"jq", "-s", countFilter})
+ 	return shellquote.Join([]string{"sh", "-c", script, "--", target})
+ }
+ 
++// Match the hook/controller gate even when scale_check runs the shell count
++// form. The topology vocabulary is shared; a never-expanded workflow root is
++// the compatibility exception because the root itself can be executable work.
++func executableWorkflowTopologyJQ() string {
++	kind := `(` + jqMeta(beadmeta.KindMetadataKey) + ` | gsub("^\\s+|\\s+$"; ""))`
++	expanded := `(` + jqMeta(beadmeta.WorkflowExpandedMetadataKey) + ` | gsub("^\\s+|\\s+$"; ""))`
++	clauses := make([]string, 0, len(beadmeta.WorkflowTopologyKinds))
++	for _, topologyKind := range beadmeta.WorkflowTopologyKinds {
++		clause := fmt.Sprintf(`%s != %q`, kind, topologyKind)
++		if topologyKind == beadmeta.KindWorkflow {
++			clause = `(` + clause + ` or ` + expanded + ` != "true")`
++		}
++		clauses = append(clauses, clause)
++	}
++	return `select(` + strings.Join(clauses, ` and `) + `)`
++}
++
+ func (a *Agent) poolDemandTarget() string {
+ 	target := a.QualifiedName()
+ 	if a.PoolName != "" {

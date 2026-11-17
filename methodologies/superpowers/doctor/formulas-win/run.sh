@@ -4,9 +4,9 @@
 # A rig's own imports are a higher formula layer than the city's packs, so a rig
 # that does not import the integration beside gc, superpowers and the WeForge
 # pack compiles Superpowers' formulas with upstream's check paths, which name a
-# directory nothing creates in a rig, and cannot resolve the continuation. This
-# check reads the compiled formulas in every rig. See docs/delivery.md, "Where
-# the pack's formulas win".
+# directory only an installed copy fills and importing the pack does not, and
+# cannot resolve the continuation. This check reads the compiled formulas in
+# every rig. See docs/delivery.md, "Where the pack's formulas win".
 #
 # Exit 0 = OK, 1 = Warning, 2 = Error. First line of stdout = message;
 # remaining lines = details.

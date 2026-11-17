@@ -1,9 +1,10 @@
 # The Superpowers integration's copy of the Superpowers pack's superpowers-code-review, from gascity-packs
 # at 0b0d96250f661a1e4f22bd9c89227dcbe58e4adc (superpowers/formulas/superpowers-code-review.formula.toml).
 # Only its check paths differ: upstream's .gc/scripts/checks/ names a directory
-# nothing creates in a rig, and ../assets/scripts/checks/ resolves to the gascity
-# pack's scripts. The copy is brought into step with upstream's at each pin
-# update; upstream.toml pins it by digest.
+# only a copy installed in the rig fills, which importing the pack does not
+# provide, and ../assets/scripts/checks/ resolves to the gascity pack's scripts.
+# The copy is brought into step with upstream's at each pin update;
+# upstream.toml pins it by digest.
 
 description = """
 Superpowers code-review expansion.

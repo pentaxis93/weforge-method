@@ -4,7 +4,8 @@ Gas City's build methodology contract leaves each methodology pack to fill the
 slots a convoy-driven build needs: the item formula, the review and the fix
 loop. Superpowers fills them inside `superpowers-build`, upstream's factory, but
 no pack builds the entry that runs them from a convoy the Mayor has made, and
-Superpowers' check steps point at a directory that nothing creates in a rig.
+Superpowers' check steps point at a directory a rig has only when an agent has
+installed the checks there.
 This pack supplies both, so that a WeForge city runs Superpowers' implement,
 review and repair on a part's convoy and ends at the WeForge pack's `publish`.
 
@@ -40,7 +41,10 @@ pack ships.
   it, and the Mayor's sling passes the name to `--on`.
 - **The check-path shadow.** Superpowers' formulas gate their steps on
   `.gc/scripts/checks/<script>`, relative to the step's work directory, which
-  nothing creates. Gascity's own formulas use `../assets/scripts/checks/<script>`,
+  only a copy installed in the rig satisfies. Superpowers' brainstorming setup
+  asks its agent to install that copy, but importing the pack does not provide
+  one, and a run that starts after brainstorming, as a convoy's does, never
+  makes it. Gascity's own formulas use `../assets/scripts/checks/<script>`,
   which resolves through a rig's layers to gascity's script. The pack copies the
   four formulas the continuation reaches that carry such a path,
   `superpowers-development`, `superpowers-development-item`,

@@ -32,7 +32,7 @@ enum Shown {
     /// Resolves, with upstream's `.gc/scripts/checks/` path.
     Upstream,
     /// Resolves with the shadow's path, and the description names the
-    /// directory nothing creates, in prose.
+    /// upstream `.gc/scripts/checks/` directory, in prose.
     ShadowedWithProse,
     /// Resolves, with no check path at all.
     Unchecked,

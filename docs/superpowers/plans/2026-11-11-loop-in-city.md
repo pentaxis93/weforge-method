@@ -261,13 +261,12 @@ events log and `gc events` (allowed reads).
   the Mayor through the sweep, and the drill records which order woke it
   (the spec's revision).
 - **The Healthchecks key.** weforge-infra mints each declared secret of a
-  guest from a source (`ops/src/cmd/vm_create.rs`, `source`): `Env` sources
-  come from Bitwarden's `weforge-infra` project through `bin/ops`, and
-  `bin/ops secrets reconcile <machine>` fills what is missing into the
-  guest's sops file and commits it. Babbie's ping files are such secrets,
-  owned by `pentaxis93` at `/run/secrets/pings/<name>`. Healthchecks makes a
-  read-only API key only in its project settings, by a person; a read-only
-  key's check list carries no ping URL. **Settled:** Part 3.
+  guest from a source it maps by the secret's name; some sources come from
+  weforge-infra's vault, and weforge-infra's secrets tool fills what is
+  missing into the guest's encrypted secrets and commits them. Babbie's ping
+  files are such secrets, owned by `pentaxis93` at `/run/secrets/pings/<name>`.
+  Healthchecks makes a read-only API key only in its project settings, by a
+  person; a read-only key's check list carries no ping URL. **Settled:** Part 3.
 - **The context advisory.** An agent's patch takes `context_advisory`, with
   `enabled`, `window_tokens` and `tiers` of `threshold` (a percentage of the
   window) and `message` (a template with `UsedK`, `WindowK`, `Pct`); Gas
@@ -942,16 +941,16 @@ default branch `main`, rig `weforge-infra` (prefix `wi`); worked by a hand
 (`gc weforge-method hand weforge-infra loop-in-city-wake --no-attach`),
 branch `loop-in-city-wake`, after part 2 merges. Subjects in the repository's
 form (`<area>: <summary>`). The part is done when Babbie runs part 2's
-merged interior with the read-only key at
-`/run/secrets/healthchecks_read_key`, owned by `pentaxis93`, mode `0400`,
-deployed from a workstation. Its part and tasks are in weforge-infra's
-scope; the city's scope says of them the slug, the rig and the state.
+merged interior with the read-only key as a declared secret, owned by
+`pentaxis93`, mode `0400`, deployed from a workstation. Its part and tasks are
+in weforge-infra's scope; the city's scope says of them the slug, the rig and
+the state.
 
 **Requirements**
 
-1. Babbie's secret `healthchecks_read_key` is sourced from Bitwarden's
-   `HEALTHCHECKS_READ_API_KEY`, and declared, readable by the operator's user
-   alone, once the key is held.
+1. weforge-infra's read key for the health checks is a secret of Babbie's,
+   sourced from weforge-infra's vault, and declared, readable by the
+   operator's user alone, once the key is held.
 2. Babbie's `pentaxis93-nix-config` input names part 2's merged commit.
 3. The key is held, the merged commit deployed from a workstation, and the
    sweep can read the checks.
@@ -966,9 +965,10 @@ scope; the city's scope says of them the slug, the rig and the state.
       the city can do": a credential no machine holds), deadline 72 hours:
       "loop-in-city, part 3: the wake's sweep reads the city's health
       checks with a read-only Healthchecks key. I intend to provision it
-      on Babbie as a declared secret once it is in Bitwarden. Please create a
-      read-only API key in the Healthchecks project's settings and store it
-      in Bitwarden's `weforge-infra` project as `HEALTHCHECKS_READ_API_KEY`.
+      on Babbie as a declared secret once it is in weforge-infra's vault.
+      Please create a read-only API key in the Healthchecks project's
+      settings and store it in weforge-infra's vault under the name
+      weforge-infra's record of the task gives.
       Options: (1, mine) that; (2) say no, and the sweep runs without its
       check row. It waits on an act in Healthchecks' settings, which the city
       cannot make." The proposal is the record; it stays open until the
@@ -978,16 +978,14 @@ scope; the city's scope says of them the slug, the rig and the state.
 
 **Covers:** 1, 2
 
-- [ ] **Step 1: the source.** In `ops/src/cmd/vm_create.rs`'s `source`,
-      `"healthchecks_read_key" if machine == "babbie" =>
-      Some(Source::Env("HEALTHCHECKS_READ_API_KEY"))`, with a unit test
-      beside the existing ones for the mapping; in `docs/prerequisites.md`,
-      the Bitwarden variable (a read-only API key, read by the wake's sweep
-      on Babbie). A source with no declaration changes no machine, so this
-      merges whether or not the key is held.
-- [ ] **Step 2: the pin.** `flake.nix`'s `pentaxis93-nix-config` `rev` to
-      part 2's merged commit; `bin/nix flake lock --update-input
-      pentaxis93-nix-config`.
+- [ ] **Step 1: the source.** In weforge-infra's mapping of secrets to their
+      sources, Babbie's read key for the health checks taken from the vault,
+      with a unit test beside the existing ones for the mapping; in
+      weforge-infra's list of prerequisites, the vault's entry (a read-only
+      API key, read by the wake's sweep on Babbie). A source with no declaration
+      changes no machine, so this merges whether or not the key is held.
+- [ ] **Step 2: the pin.** The `pentaxis93-nix-config` input to part 2's
+      merged commit, locked with weforge-infra's Nix.
 - [ ] **Step 3: commit.** `babbie: name the wake's read-only Healthchecks
       key's source` and `babbie: take the WeForge pack with the wake`, two
       commits.
@@ -998,27 +996,27 @@ scope; the city's scope says of them the slug, the rig and the state.
 
 - [ ] Only once the operator has stored the key (the proposal's bead says so),
       since a declared secret with no value in the sops file cannot be
-      deployed. On the same branch: in `os/guest/babbie/default.nix`, beside
-      the ping files, `sops.secrets.healthchecks_read_key = { owner =
-      "pentaxis93"; mode = "0400"; };` with a comment naming the WeForge
-      pack's wake as its reader; in `os/checks.nix`, beside the ping files'
-      assertions, its owner and mode; in `docs/operations.md`'s Babbie
-      section, a sentence beside the ping files on
-      `/run/secrets/healthchecks_read_key`, which the city's `wake-sweep`
-      order reads through `WEFORGE_WAKE_CHECKS_KEY`; commit `babbie: declare
-      the wake's read-only Healthchecks key`; then `bin/ops secrets reconcile
-      babbie`, which fills the secret into `os/guest/babbie/secrets.yaml`,
-      encrypted, and commits, its output captured to a private file and read
-      for `done:` or `unchanged:` alone, never pasted. Close the proposal with
-      `weforge.escalation.closed_by=mayor` and the reason "the key is held".
+      deployed. On the same branch: in Babbie's guest configuration, beside
+      the ping files, the read key declared as a secret owned by
+      `pentaxis93`, mode `0400`, with a comment naming the WeForge pack's wake
+      as its reader; in a check in weforge-infra, beside the ping files'
+      assertions, its owner and mode; in weforge-infra's operations guide, a
+      sentence beside the ping files on the key's file, which the city's
+      `wake-sweep` order reads through `WEFORGE_WAKE_CHECKS_KEY`; commit
+      `babbie: declare the wake's read-only Healthchecks key`; then
+      weforge-infra's secrets tool reconciles Babbie, which fills the secret
+      into Babbie's secrets, encrypted, and commits, its output captured to a
+      private file and read for `done:` or `unchanged:` alone, never pasted.
+      Close the proposal with `weforge.escalation.closed_by=mayor` and the
+      reason "the key is held".
 - [ ] If the operator has not acted when Task 3.2 is ready, the part merges
       and deploys without the declaration (the sweep's row is absent in a
       city that sets no key), and this task follows on part 6's branch
       (Task 6.2), left open meanwhile; if the operator has still not acted
       then, it waits on the proposal alone and blocks nothing.
-- [ ] **The checks.** `free -m`; `tests/run --check ops`, then `tests/run
-      --quick`, then the full `tests/run`, one at a time, detached, logs under
-      `/var/mnt/scratch/loop-in-city/part-3/`; every check passes,
+- [ ] **The checks.** `free -m`; weforge-infra's checks of its tools, then
+      its quick checks, then its full checks, one at a time, detached, logs
+      under `/var/mnt/scratch/loop-in-city/part-3/`; every check passes,
       `guest-babbie` and `fixture-policy` among them.
 - [ ] Push with the full refspec (`git push -o no-sync rad
       loop-in-city-wake:refs/heads/loop-in-city-wake`, `git branch -vv`
@@ -1037,23 +1035,22 @@ scope; the city's scope says of them the slug, the rig and the state.
 - [ ] **The deploy from Oreb,** run by the Mayor over `ssh oreb` (or `ssh
       mani`), detached there so that Babbie's restart cannot end it, in the
       form of the previous change's Part 2 Step 5: push the merged commit to
-      Oreb's `reviewed` branch; on Oreb in `~/src/weforge-infra`, stop
+      Oreb's `reviewed` branch; on Oreb in its weforge-infra checkout, stop
       `weforge-mirror.timer`, wait for `weforge-mirror.service` inactive,
       `git merge --ff-only reviewed`, `git status --porcelain` empty, then
-      `systemd-run --user --unit weforge-deploy-loop-in-city-wake --collect
-      -p WorkingDirectory=$HOME/src/weforge-infra -E
-      WEFORGE_INFRA_OPERATOR_KEY=$HOME/.ssh/id_ed25519
-      $HOME/src/weforge-infra/bin/deploy --skip-checks .#metal-1`, and read
+      run weforge-infra's deploy of `metal-1` with the operator's key,
+      skipping its checks, under `systemd-run --user --unit
+      weforge-deploy-loop-in-city-wake --collect`, and read
       `journalctl --user -u weforge-deploy-loop-in-city-wake` until
       `Deployment confirmed.` with no rollback line; start
       `weforge-mirror.timer` again.
 - [ ] **The check.** After Babbie is back: `command -v weforge-wake` prints a
       path; `systemctl --user is-active gascity.service` prints `active`;
-      when the key is held, `test -r /run/secrets/healthchecks_read_key`
-      succeeds as `pentaxis93` and `stat -c '%U %a'` prints `pentaxis93
-      400`. Close the deploy task with the commit and the time, the part
-      with the merge, and the proposal with
-      `weforge.escalation.closed_by=mayor` and the reason "deployed".
+      when the key is held, `test -r` on the key's file succeeds as
+      `pentaxis93` and `stat -c '%U %a'` prints `pentaxis93 400`. Close the
+      deploy task with the commit and the time, the part with the merge, and the
+      proposal with `weforge.escalation.closed_by=mayor` and the reason
+      "deployed".
 
 ### Part 4: weforge, the city: the pin, the sweep's settings, the drill and the check-in
 
@@ -1084,8 +1081,8 @@ when stage one's drill has passed and the check-in has retired.
       to part 1's merged commit, branch `loop-in-city-pin-1`; in
       `city.toml`, after the watchdog's override, `[[orders.overrides]]`
       `name = "wake-sweep"` with `[orders.overrides.env]` `WEFORGE_WAKE_QUIET
-      = "15m"` and, when Task 3.3 is done, `WEFORGE_WAKE_CHECKS_KEY =
-      "/run/secrets/healthchecks_read_key"`, with a comment naming the wake
+      = "15m"` and, when Task 3.3 is done, `WEFORGE_WAKE_CHECKS_KEY` set to
+      the key's file, with a comment naming the wake
       and the key's owner. `gc import install`.
 - [ ] **Step 2: the checks,** each passing before the next: `gc config show
       >/dev/null`; `gc lint .` printing `ok`; `gc doctor --check

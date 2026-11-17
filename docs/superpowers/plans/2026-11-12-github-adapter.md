@@ -1109,26 +1109,27 @@ weforge-method hand weforge-infra github-adapter --no-attach`), branch
 `github-adapter`, after Task 5.1 merges; subjects in the repository's form
 (`<area>: <summary>`). The task is in weforge-infra's scope.
 
-- [ ] **Step 1: the stored login.** From the existing secret
-      `github_factory_token`, a sops-nix template rendering `gh`'s
+- [ ] **Step 1: the stored login.** From Babbie's existing secret holding
+      the factory's GitHub token, a sops-nix template rendering `gh`'s
       `hosts.yml` for the operator's account (`github.com:` with `users:
       pentaxis93: oauth_token`, `git_protocol: https`, `oauth_token` and
       `user: pentaxis93`, the form `gh` 2.102.0 read in the trial), owned by
       `pentaxis93`, mode `0400`, placed at
       `/var/home/pentaxis93/.config/gh/hosts.yml` by the repository's own
       means for a file in a home (a link to the rendered file), so that `gh`
-      reads it and cannot rewrite it. `docs/operations.md` says what the file
-      is and that the token never leaves it as text. The plain secret stays.
+      reads it and cannot rewrite it. weforge-infra's operations guide says
+      what the file is and that the token never leaves it as text. The plain
+      secret stays.
 - [ ] **Step 2: the pin.** The `pentaxis93-nix-config` input to Task 5.1's
-      merged commit, `bin/nix flake lock --update-input
-      pentaxis93-nix-config`; `tests/run --check guest-babbie` passes.
+      merged commit, locked with weforge-infra's Nix; weforge-infra's
+      `guest-babbie` check passes.
 - [ ] **Step 3: commit and hand over** as Task 5.1's Step 3.
 - [ ] **Step 4: the deploy from a workstation,** by the Mayor, as
       loop-in-city's Task 3.4 ran it: the proposal through door 3 with a
       24-hour deadline, then over `ssh oreb` (or `ssh mani`), detached,
-      `bin/deploy --skip-checks .#metal-1` under `systemd-run --user --unit
-      weforge-deploy-github-adapter`, read until `Deployment confirmed.`
-      with no rollback line.
+      weforge-infra's deploy of `metal-1`, skipping its checks, under
+      `systemd-run --user --unit weforge-deploy-github-adapter`, read until
+      `Deployment confirmed.` with no rollback line.
 - [ ] **Step 5: the check.** After Babbie is back, as `pentaxis93`: `command
       -v weforge-forge` prints a path and `weforge-forge --help` lists
       `review` and `reviews`; `stat -L -c '%U %a'

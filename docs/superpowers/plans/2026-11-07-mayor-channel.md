@@ -196,8 +196,8 @@ against the live city but reads.
   lines and bring an async runtime, its macro and schema crates and their
   lock entries into a crate that has no async code, and the next protocol
   probe is answered the same way by a `-32601`.
-- **(b) The carrier's calls.** weforge-infra's `ops/src/healthchecks.rs` and
-  `os/mixin/health-ping.nix` ping by `curl --config -` with the URL in the
+- **(b) The carrier's calls.** weforge-infra's Healthchecks client and its
+  health ping service ping by `curl --config -` with the URL in the
   configuration on standard input: success is `POST <url>`, failure
   `POST <url>/fail`, a body by `--data-binary @<file>`. Against a stub
   endpoint on `127.0.0.1` (a few lines that log each request's method, path
@@ -252,11 +252,11 @@ against the live city but reads.
   (`name = "bridge"`, then `[orders.overrides.env]`), and an order at city
   scope without a work gate is `scope = "city"` and `no_work_gate = true`,
   as `orders/bridge.toml` declares.
-- **(e) The secrets.** weforge-infra's `os/mixin/checks.nix` turns each
+- **(e) The secrets.** weforge-infra's checks module turns each
   `weforge.checks.<name>` into the sops secret `pings/<name>` in the
-  machine's default file, and `bin/ops secrets reconcile <machine>` mints a
-  declared check's URL into that file and commits it (`docs/operations.md`,
-  "Create, change and remove a guest"). sops-nix at the pinned `ee48786`
+  machine's default file, and weforge-infra's secrets tool, reconciling a
+  machine, mints a declared check's URL into that file and commits it, as
+  weforge-infra's operations guide describes. sops-nix at the pinned `ee48786`
   takes `owner` as a user name, the group defaulting to that user's, mode
   `0400`, path `/run/secrets/<name>`. On Babbie `/run/secrets/pings` is
   `drwxr-x--x root:keys`, traversable, and `pings/babbie-healthy` is
@@ -1500,10 +1500,9 @@ Built by the dispatched path for Tasks 3.1 to 3.3: a convoy in that order,
 Blocks Task 3.2.
 
 **Files:**
-- Modify: `os/guest/babbie/default.nix`, `os/checks.nix` (the assertion
-  `babbie-checks-and-health`), `tests/nixos/fixtures/babbie-secrets.yaml`,
-  and `tests/nixos/fixtures/probe-secrets.yaml` if a check needs it,
-  `tests/nixos/fixtures/README.md`
+- Modify: Babbie's guest configuration, the check in weforge-infra that
+  asserts Babbie's health checks, and the test fixtures of Babbie's secrets
+  with their README
 
 **Brief:**
 
@@ -1514,7 +1513,7 @@ shares in its healthy check. The spec is weforge-method's
 public, at `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, read it in
 `/var/home/pentaxis93/src/weforge-method`).
 
-In `os/guest/babbie/default.nix`:
+In Babbie's guest configuration:
 
 ```nix
 weforge.checks = {
@@ -1528,34 +1527,33 @@ sops.secrets."pings/mayor-escalation".owner = "pentaxis93";
 sops.secrets."pings/city-healthy".owner = "pentaxis93";
 ```
 
-beside the existing declarations (`os/mixin/checks.nix` turns each check
-into the secret `pings/<name>`; the `owner` merges into it; sops-nix's mode
-stays `0400` and the path `/run/secrets/pings/<name>`), and add to
+beside the existing declarations (weforge-infra's checks module turns each
+check into the secret `pings/<name>`; the `owner` merges into it; sops-nix's
+mode stays `0400` and the path `/run/secrets/pings/<name>`), and add to
 `weforge.health.conditions`, after the three `df` lines and in their form,
-`/var/mnt/worktrees` and `/var/mnt/scratch` strictly below 80 percent. In
-`os/checks.nix`, `babbie-checks-and-health` expects the checks
-`babbie-backed-up`, `babbie-healthy`, `city-healthy` and `mayor-escalation`
-(in `attrNames` order), the two new ones `*:0/5` and 600, both secrets'
-owner `pentaxis93` and mode `0400`, and the two new conditions among the
-conditions; `babbie-builder-secret` stays. In the fixture
-`tests/nixos/fixtures/babbie-secrets.yaml`, which the `guest-babbie` VM test
-validates (`sops.validateSopsFiles`), add the keys `pings/mayor-escalation`
-and `pings/city-healthy` with empty values, re-encrypted for the fixture
-host key with `bin/with-tools sops` under `tests/nixos/fixtures/.sops.yaml`
-(the fixture keys are public and open nothing outside the VM tests); do the
-same in `probe-secrets.yaml` only if `fixture-policy` asks for the keys.
-Name the new keys in the fixtures' `README.md` where it lists
-`babbie-secrets.yaml`'s contents.
+`/var/mnt/worktrees` and `/var/mnt/scratch` strictly below 80 percent. The check
+in weforge-infra that asserts Babbie's health checks expects the checks
+`babbie-backed-up`, `babbie-healthy`, `city-healthy` and `mayor-escalation` (in
+`attrNames` order), the two new ones `*:0/5` and 600, both secrets' owner
+`pentaxis93` and mode `0400`, and the two new conditions among the conditions;
+Babbie's builder secret stays. In the fixture of Babbie's secrets, which the
+`guest-babbie` VM test validates (`sops.validateSopsFiles`), add the keys
+`pings/mayor-escalation` and `pings/city-healthy` with empty values,
+re-encrypted for the fixture host key with weforge-infra's own `sops` under the
+fixtures' rules (the fixture keys are public and open nothing outside the VM
+tests); do the same in the probe's fixture only if `fixture-policy` asks for the
+keys. Name the new keys in the fixtures' README where it lists the Babbie
+fixture's contents.
 
-Verify: `free -m`; `tests/run --check fixture-policy`, then `tests/run
---check guest-babbie` (a VM test; detached, its log under
-`/var/mnt/scratch/mayor-channel/`), each ending `tests/run: selected checks
-passed`; `git diff --stat` names only the files above.
+Verify: `free -m`; weforge-infra's `fixture-policy` check, then its
+`guest-babbie` check (a VM test; detached, its log under
+`/var/mnt/scratch/mayor-channel/`), each passing; `git diff --stat` names
+only the files above.
 
 Commit: subject `babbie: declare the Mayor's channel checks and watch the shares`.
 
 - [ ] **Step 1: declare the checks, the owners and the conditions.**
-- [ ] **Step 2: update `os/checks.nix` and the fixtures.**
+- [ ] **Step 2: update the check and the fixtures.**
 - [ ] **Step 3: run the two checks**; expected: passed.
 - [ ] **Step 4: commit.**
 
@@ -1564,34 +1562,34 @@ Commit: subject `babbie: declare the Mayor's channel checks and watch the shares
 Blocked on Task 3.1. Blocks Task 3.3.
 
 **Files:**
-- Modify: `os/guest/babbie/secrets.yaml` (by the command, encrypted)
+- Modify: Babbie's encrypted secrets file (by the command, encrypted)
 
 **Brief:**
 
-Run `bin/ops secrets reconcile babbie` from this worktree, as
-`docs/operations.md`, "Create, change and remove a guest", gives a running
-guest a new secret: it reconciles the sops recipients, creates the two
-Healthchecks checks the previous task declared (`mayor-escalation`,
-`city-healthy`), copies their ping URLs into Babbie's encrypted secrets file
-and commits that file itself, with the subject `secrets: reconcile babbie`.
-This is the task's one `bin/ops` command and its target, as `AGENTS.md`
-requires; run nothing else of `bin/ops`. A new check stays in Healthchecks'
-"new" state until its first ping, so nothing alerts before the city's
-watchdog runs. The machine is untouched until the deploy.
+Run weforge-infra's secrets tool to reconcile Babbie from this worktree, as
+weforge-infra's operations guide gives a running guest a new secret: it
+reconciles the sops recipients, creates the two Healthchecks checks the previous
+task declared (`mayor-escalation`, `city-healthy`), copies their ping URLs into
+Babbie's encrypted secrets file and commits that file itself, with the subject
+`secrets: reconcile babbie`. This is the task's one command of that tool and its
+target, as weforge-infra's agent guidance requires; run nothing else of the
+tool. A new check stays in Healthchecks' "new" state until its first ping, so
+nothing alerts before the city's watchdog runs. The machine is untouched until
+the deploy.
 
 Never print, log or paste a ping URL or a decrypted value: do not run
 `sops --decrypt`, do not read the file's values. Verify by names only: the
 command's lines end `done:` or `unchanged:` for the two checks; `git show
---stat HEAD` names only `os/guest/babbie/secrets.yaml`; `grep -c
-'mayor-escalation\|city-healthy' os/guest/babbie/secrets.yaml` counts the two
-key names (sops keeps keys in the clear); `tests/run --check fixture-policy`
-still passes. Record in your report the command's result lines without any
-value. If the command refuses or fails, stop and report its `refused:` or
-failing line; do not retry with other arguments.
+--stat HEAD` names only Babbie's secrets file; `grep -c
+'mayor-escalation\|city-healthy'` on that file counts the two key names (sops
+keeps keys in the clear); the `fixture-policy` check still passes. Record in
+your report the command's result lines without any value. If the command refuses
+or fails, stop and report its `refused:` or failing line; do not retry with
+other arguments.
 
 Commit: the command's own commit; make no other.
 
-- [ ] **Step 1: `free -m`, then `bin/ops secrets reconcile babbie`.**
+- [ ] **Step 1: `free -m`, then the secrets tool's reconcile of Babbie.**
 - [ ] **Step 2: verify by names, as above.**
 
 #### Task 3.3: the input and the documents
@@ -1694,27 +1692,20 @@ stands>"`, and gives the steps from the session that follows:
 
 > weforge-infra `<commit>` (the Mayor's channel: Babbie's interior takes
 > `weforge-channel` and `weforge-watchdog`, and the checks `mayor-escalation`
-> and `city-healthy` with their URLs) is merged on `main` and its full
-> `tests/run` passed on Babbie at `<time>`. The deploy restarts Babbie, so it
-> runs from Oreb (or Mani), as `docs/operations.md`, Deploy and roll back,
-> says. The commit goes over SSH from Babbie as bootstrap's refresh does: on
-> Babbie, `git -C ~/src/weforge-infra fetch rad` and `git -C
-> ~/src/weforge-infra push oreb:src/weforge-infra <commit>:refs/heads/reviewed`.
-> On Oreb, in `~/src/weforge-infra`: `systemctl --user stop
-> weforge-mirror.timer`, wait for `weforge-mirror.service` to end, `git
-> merge --ff-only reviewed`, `git status --porcelain` prints nothing, then run
-> the deploy detached so that Babbie's restart cannot end it:
->
-> ```sh
-> systemd-run --user --unit weforge-deploy-mayor-channel --collect \
->   -p WorkingDirectory=$HOME/src/weforge-infra \
->   -E WEFORGE_INFRA_OPERATOR_KEY=$HOME/.ssh/id_ed25519 \
->   $HOME/src/weforge-infra/bin/deploy --skip-checks .#metal-1
-> journalctl --user -u weforge-deploy-mayor-channel -f
-> ```
+> and `city-healthy` with their URLs) is merged on `main` and its full checks
+> passed on Babbie at `<time>`. The deploy restarts Babbie, so it runs from
+> Oreb (or Mani), as weforge-infra's operations guide says. The commit goes over
+> SSH from Babbie as bootstrap's refresh does: on Babbie, fetch the commit into
+> its weforge-infra checkout and push it to the `reviewed` branch of Oreb's. On
+> Oreb, in that checkout: `systemctl --user stop weforge-mirror.timer`, wait for
+> `weforge-mirror.service` to end, `git merge --ff-only reviewed`, `git status
+> --porcelain` prints nothing, then run weforge-infra's deploy of `metal-1` with
+> the operator's key, skipping its checks, detached under `systemd-run --user
+> --unit weforge-deploy-mayor-channel --collect` so that Babbie's restart cannot
+> end it, and follow `journalctl --user -u weforge-deploy-mayor-channel -f`.
 >
 > Look for `Deployment confirmed.` and no `De-activating due to error` or
-> `Failed to get activation confirmation`; `bin/deploy` prints `failed:
+> `Failed to get activation confirmation`; the deploy prints `failed:
 > deploy-rs rolled the deployment back` on a rollback, which is a failed
 > deploy to report, not retry. Then `systemctl --user start
 > weforge-mirror.timer`. Afterwards, from Oreb: `ssh babbie command -v

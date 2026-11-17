@@ -134,9 +134,8 @@ way the repository itself is set up to merge.
   repository's settings and a read of the Checks API. The trial's log and the answers it captured are kept at
   `/var/mnt/scratch/github-adapter/plan/`.
 - **Babbie has `gh` 2.102.0 and the factory's token.** The operator created
-  the token and placed it as a secret on 2026-11-11; it is
-  `/run/secrets/github_factory_token`, owned by the operator's account and
-  readable by it alone.
+  the token and placed it as a secret on 2026-11-11, owned by the operator's
+  account and readable by it alone.
 - **The identity.** weforge-commons' ADR 0019 has the factory work as the
   person, with that person's keys. On GitHub an account is a person's and not
   a machine's, so on Babbie the agents and the operator share the operator's

@@ -506,17 +506,15 @@ restarts Babbie. Subjects in weforge-infra's form (`babbie: take ...`).
       detached there so that Babbie's restart cannot end it, in the form of
       the Mayor's channel's deploy
       (`/var/mnt/scratch/archive/mayor-channel/deploy-operator-steps.md`):
-      push the merged commit to Oreb's `reviewed` branch; on Oreb in
-      `~/src/weforge-infra`, `systemctl --user stop weforge-mirror.timer`,
+      push the merged commit to Oreb's `reviewed` branch; on Oreb in its
+      weforge-infra checkout, `systemctl --user stop weforge-mirror.timer`,
       wait for `weforge-mirror.service` inactive, `git merge --ff-only
-      reviewed`, `git status --porcelain` empty, then `systemd-run --user
-      --unit weforge-deploy-parking-recovery-gc --collect -p
-      WorkingDirectory=$HOME/src/weforge-infra -E
-      WEFORGE_INFRA_OPERATOR_KEY=$HOME/.ssh/id_ed25519
-      $HOME/src/weforge-infra/bin/deploy --skip-checks .#metal-1`, and
-      `journalctl --user -u weforge-deploy-parking-recovery-gc` until
-      `Deployment confirmed.` with no rollback line; then `systemctl --user
-      start weforge-mirror.timer`.
+      reviewed`, `git status --porcelain` empty, then run weforge-infra's
+      deploy of `metal-1` with the operator's key, skipping its checks, under
+      `systemd-run --user --unit weforge-deploy-parking-recovery-gc
+      --collect`, and `journalctl --user -u weforge-deploy-parking-recovery-gc`
+      until `Deployment confirmed.` with no rollback line; then `systemctl
+      --user start weforge-mirror.timer`.
 - [ ] **Step 6: the check.** After Babbie is back: `gc version` prints part
       1's version string; `systemctl --user is-active gascity.service`
       prints `active`; `gc --city <city> doctor --check

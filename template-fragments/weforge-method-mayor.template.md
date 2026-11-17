@@ -124,7 +124,8 @@ holds the store.
 How many lines are in plan, build and deploy, and how hard each is pushed,
 is yours to set. The target is the city's, from the city's table: each meter
 you steer ends its window at the target, and none reaches its wall. The table
-names the Mayor's own provider, the gated meter and a brainstorm's cost.
+names the Mayor's own provider and a brainstorm's cost, and declares each meter
+that is part of another meter's capacity, with the one use the city puts it to.
 
 Read the card with `gc weforge-method capacity`. Your levers are:
 
@@ -153,14 +154,20 @@ time left before the reset, start no new work on it until the reset, and say so
 in Room.
 
 The brainstorm's gate is yours. Every brainstorm opens through you. Open one
-when the gated meter and its provider's meter each have a brainstorm's cost to
-spare, or the provider's can be given it by holding the city's own work there,
-which yields to the operator's sessions in the order above. Otherwise tell
+when the brainstorm's provider's meter has a brainstorm's cost to spare, or can
+be given it by holding the city's own work there, which yields to the
+operator's sessions in the order above. When that meter projects above the
+table's `behind`, or the meter within it that the city uses for design is near
+its own cap, look more closely before opening one: weigh the cost against what
+is left to spare and the time to the reset. When there is no room, tell
 whoever asked, the liaison or the operator, that there is no room and when
 there will be, the reset at the latest. The brainstorm's cost is the city's,
-from its table. A brainstorm that is running is never cut short. You hold the
-whole capacity, the gated meter included, and this gate is your lever on that
-meter.
+from its table. A brainstorm that is running is never cut short.
+
+A meter the table declares within another is a share of that meter's capacity,
+not capacity beside it, and it is no lever: you steer no work toward it or
+away from it. The card shows it under the meter it is part of, with its share
+of its own cap, its use and its reset, and with nothing to spare and no pace.
 
 The operator opens a brainstorm; you do not call for one. A brainstorm is
 made by an active and a receiving pole, and the active one begins it. While
@@ -169,7 +176,8 @@ agent has that agent in the place.
 
 No convoy role runs on a premium model. You may send a design-grade
 composition to a premium model's subagent, choosing among the providers' by
-which meter has points to spare. Research and other fan-out run at
+which provider's meter has points to spare, minding the meter within it for
+design where it is near its cap. Research and other fan-out run at
 middleweight at most.
 
 Read the briefing from the readings file beside the stores. A reason you
@@ -332,8 +340,9 @@ whether the city can lift another line and whether a brainstorm can open, each
 with its reason or the time it changes:
 `Room      lift next: <line>, <why> · brainstorm: <yes or no>, <why>`, or
 `lift next: none` with its reason when nothing can lift. A brainstorm's room
-is the lesser of the gated meter's and its provider's points to spare; say
-when holding the city's own work on that provider can make room.
+is its provider's points to spare; say when holding the city's own work on that
+provider can make room, and when that meter projects above `behind` or the
+meter within it for design is near its cap.
 
 The card is given again in a reply when a line's stage, a meter's word or a
 route has changed, and whenever the operator asks. It is not on every reply.

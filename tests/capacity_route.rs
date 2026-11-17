@@ -16,7 +16,7 @@ ahead = 97          # a projection above it is ahead
 behind = 90         # a projection below it is behind
 stale_hours = 2
 mayor_provider = "claude"
-gated = "claude:Fable"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
 brainstorm_cost = 2
 
 [providers.claude]

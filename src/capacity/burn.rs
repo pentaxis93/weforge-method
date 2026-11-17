@@ -9,7 +9,6 @@ use super::table::Table;
 pub enum State {
     Fresh,
     Early,
-    Gated,
     Old,
     Missing,
     NoGauge,
@@ -34,6 +33,10 @@ pub struct Row {
     pub projection: Option<i64>,
     pub spare: Option<i64>,
     pub word: Option<String>,
+    /// The meter this one is part of, when the table declares it within one.
+    pub within: Option<String>,
+    /// The one use the city puts a meter within another to.
+    pub purpose: Option<String>,
     pub resets_at: Option<Utc>,
     /// The successful meter run's time, independent of the gauge's timestamp.
     pub as_of: Option<Utc>,
@@ -41,7 +44,8 @@ pub struct Row {
 }
 
 /// Return each observed meter and a fallback for a provider with no readings.
-/// Provider order comes from the table; its main meter precedes scoped meters.
+/// Provider order comes from the table; its main meter precedes scoped meters,
+/// and a meter within another follows the one it is part of.
 /// Previously observed providers absent from the table follow in name order.
 pub fn rows(table: &Table, readings: &[Reading], now: Utc) -> Vec<Row> {
     let mut providers: Vec<&str> = table.providers.keys().map(String::as_str).collect();
@@ -86,7 +90,11 @@ pub fn rows(table: &Table, readings: &[Reading], now: Utc) -> Vec<Row> {
         let failure = provider_failure(provider, readings, last_good);
         let longest = meters.values().filter_map(|meter| meter.window).max();
         let mut meters: Vec<_> = meters.into_values().collect();
-        meters.sort_by_key(|meter| (meter.meter != provider, meter.meter));
+        meters.sort_by_key(|meter| {
+            let within = table.meters.get(meter.meter);
+            let parent = within.map_or(meter.meter, |part| part.within.as_str());
+            (parent != provider, parent, within.is_some(), meter.meter)
+        });
         if meters.is_empty() {
             let mut row = empty_row(provider);
             if table
@@ -118,8 +126,10 @@ struct Meter<'a> {
     window: Option<u64>,
 }
 
-fn empty_row(meter: &str) -> Row {
-    let label = if let Some((_, name)) = meter.split_once(':') {
+/// A meter's name on the card: a scoped meter's scope, or its provider's
+/// name capitalised.
+pub fn label(meter: &str) -> String {
+    if let Some((_, name)) = meter.split_once(':') {
         name.to_owned()
     } else {
         let mut chars = meter.chars();
@@ -127,9 +137,12 @@ fn empty_row(meter: &str) -> Row {
             .next()
             .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
             .unwrap_or_default()
-    };
+    }
+}
+
+fn empty_row(meter: &str) -> Row {
     Row {
-        label,
+        label: label(meter),
         meter: meter.into(),
         state: State::Missing,
         percent: None,
@@ -137,6 +150,8 @@ fn empty_row(meter: &str) -> Row {
         projection: None,
         spare: None,
         word: None,
+        within: None,
+        purpose: None,
         resets_at: None,
         as_of: None,
         failure: None,
@@ -177,6 +192,9 @@ fn burn(
     now: Utc,
 ) -> Row {
     let mut row = empty_row(meter.meter);
+    let within = table.meters.get(meter.meter);
+    row.within = within.map(|part| part.within.clone());
+    row.purpose = within.and_then(|part| part.purpose.clone());
     row.state = State::Fresh;
     row.percent = Some(meter.percent);
     row.resets_at = meter.reset;
@@ -202,10 +220,9 @@ fn burn(
     };
     let gone = elapsed as f64 / window as f64;
     row.gone = Some(gone);
-    if meter.meter == table.gated {
-        row.state = State::Gated;
-        row.spare = Some(i64::from(table.target) - i64::from(meter.percent));
-        row.word = Some("gated".into());
+    // A meter within another is a share of that one's capacity, not capacity
+    // beside it: it has no pace, nothing to spare and no word of its own.
+    if within.is_some() {
         return row;
     }
     let is_longest = Some(window) == longest;
@@ -273,12 +290,14 @@ ahead = 97
 behind = 90
 stale_hours = 2
 mayor_provider = "claude"
-gated = "claude:Fable"
 brainstorm_cost = 2
 classes = {}
 groups = {}
 [providers.claude]
 reader = "claude-oauth-usage"
+[meters."claude:Fable"]
+within = "claude"
+use = "design"
 "#,
         )
         .unwrap();
@@ -335,12 +354,14 @@ ahead = 97
 behind = 90
 stale_hours = 2
 mayor_provider = "claude"
-gated = "claude:Fable"
 brainstorm_cost = 2
 classes = {}
 groups = {}
 [providers.claude]
 reader = "claude-oauth-usage"
+[meters."claude:Fable"]
+within = "claude"
+use = "design"
 "#,
         )
         .unwrap()
@@ -457,14 +478,46 @@ reader = "claude-oauth-usage"
     }
 
     #[test]
-    fn a_gated_meter_shows_its_spare_and_no_projection() {
+    fn a_meter_within_another_has_its_use_and_no_pace_spare_or_word() {
         let row = only(&[weekly("claude:Fable", 5 * DAY, 70)], START.plus(5 * DAY));
         assert_eq!(row.label, "Fable");
-        assert_eq!(row.state, State::Gated);
+        assert_eq!(row.state, State::Fresh);
+        assert_eq!(row.percent, Some(70));
+        assert_eq!(row.within.as_deref(), Some("claude"));
+        assert_eq!(row.purpose.as_deref(), Some("design"));
         assert_eq!(row.projection, None);
-        assert_eq!(row.spare, Some(25));
-        assert_eq!(row.word.as_deref(), Some("gated"));
+        assert_eq!(row.spare, None);
+        assert_eq!(row.word, None);
         assert!((row.gone.unwrap() - 5.0 / 7.0).abs() < 1e-10);
+        // Halfway with little used, where a top-level meter reads behind, it
+        // has no word, so the wake's sweep never counts it as room.
+        let row = only(&[weekly("claude:Fable", WEEK / 2, 1)], START.plus(WEEK / 2));
+        assert_eq!(row.word, None);
+        let row = only(&[weekly("claude", WEEK / 2, 1)], START.plus(WEEK / 2));
+        assert_eq!(row.word.as_deref(), Some("behind"));
+        // Early in the window, too, it has no word.
+        let row = only(&[weekly("claude:Fable", DAY / 2, 1)], START.plus(DAY / 2));
+        assert_eq!(row.state, State::Fresh);
+        assert_eq!(row.word, None);
+    }
+
+    #[test]
+    fn a_meter_within_another_follows_the_one_it_is_part_of() {
+        let now = START.plus(5 * DAY);
+        let result = rows(
+            &table(),
+            &[
+                weekly("claude:Fable", 5 * DAY, 70),
+                weekly("claude:Alpha", 5 * DAY, 70),
+                weekly("claude", 5 * DAY, 70),
+            ],
+            now,
+        );
+        assert_eq!(
+            result.iter().map(|r| r.meter.as_str()).collect::<Vec<_>>(),
+            ["claude", "claude:Fable", "claude:Alpha"]
+        );
+        assert_eq!(result[2].within, None);
     }
 
     #[test]
@@ -601,7 +654,7 @@ reader = "claude-oauth-usage"
     }
 
     #[test]
-    fn a_fresh_run_with_an_old_gauge_is_fresh_and_stale_gated_is_old() {
+    fn a_fresh_run_with_an_old_gauge_is_fresh_and_a_stale_meter_within_another_is_old() {
         let at = START.plus(5 * DAY);
         let mut reading = weekly("claude", 5 * DAY, 70);
         if let Reading::Meter { gauge_at, .. } = &mut reading {

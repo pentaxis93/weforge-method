@@ -14,7 +14,7 @@ ahead = 97
 behind = 90
 stale_hours = 2
 mayor_provider = "claude"
-gated = "claude:Fable"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
 brainstorm_cost = 2
 
 [providers.claude]
@@ -229,7 +229,13 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         .skip(1)
         .map(|line| line.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(meters, ["Claude", "Fable", "Codex"]);
+    assert_eq!(meters, ["Claude", "of", "Codex"]);
+    // Fable is part of Claude's capacity: under it, with its share of its own
+    // cap and its use, and nothing to spare, no projection and no word.
+    assert_eq!(
+        burn.lines().nth(2).unwrap(),
+        "    of it, Fable  70% of its cap · design only · resets Sat 12:00Z"
+    );
     assert_eq!(
         city.h.calls().len(),
         3,
@@ -298,6 +304,17 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(burn["projection"], 98);
     assert_eq!(burn["spare"], -3);
     assert_eq!(burn["word"], "ahead");
+    assert_eq!(burn["within"], Value::Null);
+    assert_eq!(burn["use"], Value::Null);
+    let fable = &data["burn"][1];
+    assert_eq!(fable["label"], "Fable");
+    assert_eq!(fable["state"], "fresh");
+    assert_eq!(fable["percent"], 70);
+    assert_eq!(fable["within"], "claude");
+    assert_eq!(fable["use"], "design");
+    for key in ["projection", "spare", "word"] {
+        assert_eq!(fable[key], Value::Null, "{key}");
+    }
     assert_eq!(data["routes"][0]["model"], "heavyweight");
     assert_eq!(data["routes"][0]["alternate"], "Sonnet");
     assert_eq!(data["routes"][0]["proven"], false);
@@ -457,6 +474,7 @@ fn one_provider_has_no_routes_line() {
         let city = CardCity::new();
         let mut table: toml::Value = toml::from_str(TABLE).unwrap();
         table["providers"].as_table_mut().unwrap().remove("claude");
+        table.as_table_mut().unwrap().remove("meters");
         for (_, group) in table["groups"].as_table_mut().unwrap().iter_mut() {
             group["standing"] = toml::Value::Array(vec![toml::Value::String("gpt-6.1-sol".into())]);
         }
@@ -659,11 +677,102 @@ fn burn_words_and_reset_times_keep_the_spec_s_columns() {
     let text = successful(city.card(&[]));
     let columns: Vec<_> = text
         .lines()
+        .filter(|line| !line.starts_with("    of "))
         .filter_map(|line| line.find("resets ").map(|at| line[..at].chars().count()))
         .collect();
-    assert_eq!(columns.len(), 3);
+    assert_eq!(columns.len(), 2);
     assert!(
         columns.iter().all(|column| *column == columns[0]),
         "unaligned resets: {text}"
     );
+}
+
+#[test]
+fn a_table_that_still_names_a_gated_meter_shows_it_within_its_provider_and_warns() {
+    // A city's table drops `gated` after the program that retires it is
+    // installed; between the two the meter reads as within its provider's,
+    // with no use, and the program says what to change.
+    let city = CardCity::new();
+    let path = city.city.join("capacity.toml");
+    let table = fs::read_to_string(&path).unwrap().replace(
+        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
+        "gated = \"claude:Fable\"",
+    );
+    assert!(table.contains("gated = "));
+    fs::write(&path, table).unwrap();
+    let output = city.card(&[]);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let text = successful(output);
+    assert!(
+        text.contains("\n    of it, Fable  70% of its cap · resets Sat 12:00Z\n"),
+        "{text}"
+    );
+    assert!(
+        stderr.contains(
+            "`gated`, which is retired: replace it with a [meters.\"claude:Fable\"] table"
+        ),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_meter_within_one_with_no_row_names_the_whole_it_is_part_of() {
+    let city = CardCity::new();
+    let path = city.city.join("state/readings.jsonl");
+    let readings: Vec<_> = fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.contains("\"meter\":\"claude\""))
+        .map(str::to_owned)
+        .collect();
+    fs::write(&path, readings.join("\n") + "\n").unwrap();
+    let text = successful(city.card(&[]));
+    assert!(
+        text.contains("\n    of Claude, Fable  70% of its cap · design only · resets Sat 12:00Z\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_meter_within_another_keeps_out_of_the_burn_columns_and_shows_an_old_reading_as_of() {
+    // A label longer than every top-level one moves no column, and an old
+    // reading is shown with its time in place of its reset.
+    let city = CardCity::new();
+    let path = city.city.join("capacity.toml");
+    let table = fs::read_to_string(&path)
+        .unwrap()
+        .replace("\"claude:Fable\" =", "\"claude:Longer than any\" =");
+    fs::write(&path, table).unwrap();
+    let path = city.city.join("state/readings.jsonl");
+    let mut readings = fs::read_to_string(&path).unwrap();
+    readings.push_str(
+        &json!({
+            "at":"2026-11-12T08:00:00Z",
+            "provider":"claude",
+            "meter":"claude:Longer than any",
+            "percent":40,
+            "resets_at":"2026-11-14T12:00:00Z",
+            "window_seconds":604800
+        })
+        .to_string(),
+    );
+    readings.push('\n');
+    fs::write(&path, readings).unwrap();
+    let text = successful(city.card(&[]));
+    assert!(
+        text.contains(
+            "\n    of it, Longer than any  40% of its cap as of Thu 08:00Z · design only\n"
+        ),
+        "{text}"
+    );
+    let claude = text
+        .lines()
+        .find(|line| line.starts_with("  Claude"))
+        .unwrap();
+    assert!(claude.starts_with("  Claude  "), "{claude}");
+    let codex = text
+        .lines()
+        .find(|line| line.starts_with("  Codex"))
+        .unwrap();
+    assert!(codex.starts_with("  Codex   "), "{codex}");
 }

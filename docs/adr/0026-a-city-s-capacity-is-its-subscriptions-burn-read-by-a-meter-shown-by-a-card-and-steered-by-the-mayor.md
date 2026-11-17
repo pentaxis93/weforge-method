@@ -23,6 +23,16 @@ scopes. Neither source alone can give the Mayor the city's capacity. Keeping
 the facts in a card and the decisions with the Mayor follows the pack's
 principle: a program reports what it can know and the Mayor acts on it.
 
+A provider can also cap one model's use at a share of the same subscription,
+and gauge that share as a meter of its own. Such a meter is part of the
+provider's capacity, not capacity beside it: what it has left is not spare,
+and the city presses no work toward it. Shown beside the provider's meter with
+points of its own to spare, it reads as a second subscription with room to
+fill. Leaving it off the card loses what it records. The table therefore
+declares such a meter within the meter it is part of, with the one use the
+city puts it to, and the card shows it under that meter as a share of its own
+cap, with no pace and nothing to spare.
+
 The cross-repository change to priority and the queue is proposed in
 weforge-commons' ADR 0024, *A city's capacity is its subscriptions' burn and
 priority orders the queue*, in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`. This
@@ -36,7 +46,8 @@ with no count of slots or builds. The Mayor steers it from a card. The pack
 supplies `weforge-capacity`, whose `meter`, `card`, `route` and `models`
 commands read one city table, `capacity.toml`, tracked in that city's
 repository. The table names the target, pace bands, freshness, providers and
-readers, the Mayor's provider, the gated meter and a brainstorm's cost.
+readers, the Mayor's provider and a brainstorm's cost, and declares each
+meter that is part of another's capacity, with its use.
 Capacity classes name each provider's models. Groups name the roles that
 move together, their class ranges, effort per provider, default, proving
 formula and standing alternatives. These are city settings, not pack constants.
@@ -74,8 +85,10 @@ brainstorms) with no limit on it, in text or JSON. Beside what is running it
 reports the machine's reading from the host: its load against its cores, its
 available memory, and whether a Nix build is running in its store. It writes nothing.
 The Mayor supplies the heading and Room judgement. Burn projects from the
-window's rate and the recent day's rate; early, gated, stale and missing
-gauges remain explicit rather than pretending to be projections.
+window's rate and the recent day's rate; early, stale and missing gauges
+remain explicit rather than pretending to be projections. A meter within
+another shows its used share of its own cap and its use, indented under the
+meter it is part of, with no projection, points to spare or word.
 
 `gc weforge-method route` shows, sets and proves group or role routes within
 the table's ranges. A normal swap needs a proven pair on the current pins
@@ -98,9 +111,11 @@ build is never stopped for pace; a hold takes effect at a part's close. The
 Mayor's own provider's points have an order: the Mayor's running first, the
 operator's sessions next, and convoy work and hands last. The latter yield
 first by swapping where a proven route exists, or waiting where none does.
-The Mayor preserves a brainstorm's budget through the table's gated meter
-and cost, and starts no new work on its own provider after its target is
-reached with time left before reset. Nothing in the program acts on a threshold:
+The Mayor opens a brainstorm when its provider's meter has the table's
+brainstorm cost to spare, and looks more closely first when that meter
+projects above the behind band or the meter within it for design is near its
+cap. It starts no new work on its own provider after its target is reached
+with time left before reset. Nothing in the program acts on a threshold:
 the wake's sweep reports a meter that reads behind while the queue holds ready
 work, so that room left unused opens the Mayor's turn
 ([ADR 0024](0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)),

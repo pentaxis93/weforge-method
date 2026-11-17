@@ -26,9 +26,15 @@ output. The program starts at `Queues` and reports facts from these sources:
   deploy tasks. Waiting notes and `parked`, `held:` or `idle` explain a pause.
 - `Burn`: each meter in `readings.jsonl`, or a missing/no gauge row for a provider.
   It shows used points, the window gone, projection at reset and points to spare.
-  Gated meters show spare without a projection. Old readings show `as of` with
-  their time and no computed values. A failed run adds its kind and first failure
-  time. Missing reset times are shown as unknown. Times are UTC.
+  Old readings show `as of` with their time and no computed values. A failed run
+  adds its kind and first failure time. Missing reset times are shown as
+  unknown. Times are UTC. A meter the table declares within another
+  (`[meters."<meter>"]`, with `within` and `use`) is a share of that meter's
+  capacity, not capacity beside it: it is indented under the meter it is part
+  of, as `of it, <name>  <used>% of its cap · <use> only · resets <time>`, with
+  no window gone, projection, points to spare or word. Where that meter has no
+  row, the line names it in place of `it`; where the table gives no use, the
+  use is left out; an old reading shows `as of <time>` in place of its reset.
 - `Routes`: each group's city model by its capacity class name, plus the standing
   alternate's display name on another provider and its current proof status.
   `set apart` counts role, rig and proof entries
@@ -48,6 +54,18 @@ output. The program starts at `Queues` and reports facts from these sources:
 An unreadable scope or local input is named after the card as `unreadable:`;
 readable scopes still appear. No store identifiers are printed.
 
+The card decides nothing. The Mayor opens a brainstorm when the brainstorm's
+provider's meter has a brainstorm's cost to spare, the table's
+`brainstorm_cost`; when that meter projects above the table's `behind`, or the
+meter within it for design is near its cap, the Mayor looks more closely
+before opening one.
+
+A table that still names a meter with the retired `gated` key is read as that
+meter within its provider's, with no use, and every command warns on standard
+error that the key is to be replaced by the meter's declaration. A `gated`
+that names no scoped meter of a provider in the table is not read, and the
+warning says to remove it.
+
 ## JSON output
 
 `--json` prints one object with the same facts. Its keys are:
@@ -58,9 +76,12 @@ readable scopes still appear. No store identifiers are printed.
   `priority`, `note`, `parts`, `tasks`, `deploy`, and `reason`. Counts have
   `closed` and `total`; a reason has `kind` and `text`.
 - `burn`: rows with `label`, `meter`, `state`, `percent`, `gone` (a fraction),
-  `projection`, `spare`, `word`, `resets_at`, `as_of`, and `failure`. States are
-  `fresh`, `early`, `gated`, `old`, `missing`, and `no_gauge`. A failure has
-  `kind` and `since`. Times use the UTC ISO format.
+  `projection`, `spare`, `word`, `within`, `use`, `resets_at`, `as_of`, and
+  `failure`. States are `fresh`, `early`, `old`, `missing`, and `no_gauge`. A
+  meter within another names that meter in `within` and its use in `use`, and
+  its `projection`, `spare` and `word` are null; `within` and `use` are null
+  for any other meter. A failure has `kind` and `since`. Times use the UTC ISO
+  format.
 - `routes`: `group`, `model` (the city model's capacity class name), `alternate`
   (its display name), `proven` for the alternate, and `set_apart`. A single
   provider gives an empty array.

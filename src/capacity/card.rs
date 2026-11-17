@@ -181,7 +181,6 @@ pub fn json(card: &Card) -> Value {
                 let state = match row.state {
                     burn::State::Fresh => "fresh",
                     burn::State::Early => "early",
-                    burn::State::Gated => "gated",
                     burn::State::Old => "old",
                     burn::State::Missing => "missing",
                     burn::State::NoGauge => "no_gauge",
@@ -198,6 +197,8 @@ pub fn json(card: &Card) -> Value {
                     "projection": row.projection,
                     "spare": row.spare,
                     "word": row.word,
+                    "within": row.within,
+                    "use": row.purpose,
                     "resets_at": row.resets_at.map(|at| at.to_string()),
                     "as_of": row.as_of.map(|at| at.to_string()),
                     "failure": failure
@@ -350,6 +351,37 @@ fn burn_text(row: &Row) -> String {
     result
 }
 
+/// A meter within another: its share of its own cap, its use and its reset,
+/// and nothing that could be read as pace or capacity to spare.
+fn within_text(row: &Row) -> String {
+    let mut result = match row.percent {
+        Some(percent) => format!("{percent}% of its cap"),
+        None => "missing".into(),
+    };
+    if row.state == burn::State::Old
+        && let Some(at) = row.as_of
+    {
+        result.push_str(&format!(" as of {}", time(at)));
+    }
+    if let Some(purpose) = &row.purpose {
+        result.push_str(&format!(" · {purpose} only"));
+    }
+    if row.state != burn::State::Old {
+        match row.resets_at {
+            Some(at) => result.push_str(&format!(" · resets {}", time(at))),
+            None => result.push_str(" · resets unknown"),
+        }
+    }
+    if let Some(failure) = &row.failure {
+        result.push_str(&format!(
+            " · {} since {}",
+            failure.kind,
+            time(failure.since)
+        ));
+    }
+    result
+}
+
 fn machine_text(machine: &Machine) -> String {
     let gib = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1u32 << 30));
     let load = match (machine.load, machine.cores) {
@@ -415,10 +447,28 @@ pub fn text(card: &Card) -> String {
     let label_width = card
         .burn
         .iter()
+        .filter(|row| row.within.is_none())
         .map(|row| row.label.chars().count())
         .max()
         .unwrap_or(0);
+    let mut above = None;
     for row in &card.burn {
+        if let Some(within) = &row.within {
+            // Under the meter it is part of, `it` is that meter; where that
+            // meter has no row, the line names it.
+            let whole = if above == Some(within.as_str()) {
+                "it".to_owned()
+            } else {
+                burn::label(within)
+            };
+            out.push_str(&format!(
+                "    of {whole}, {}  {}\n",
+                row.label,
+                within_text(row)
+            ));
+            continue;
+        }
+        above = Some(row.meter.as_str());
         out.push_str(&format!(
             "  {}{}{}\n",
             row.label,

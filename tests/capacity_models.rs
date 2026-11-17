@@ -34,7 +34,7 @@ ahead = 97
 behind = 90
 stale_hours = 2
 mayor_provider = "claude"
-gated = "claude:Fable"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
 brainstorm_cost = 2
 groups = {}
 [providers.claude]

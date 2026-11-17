@@ -55,6 +55,9 @@ pub fn run(args: Args, env: &Env) -> i32 {
             return 2;
         }
     };
+    for warning in &table.warnings {
+        eprintln!("capacity: warning: {warning}");
+    }
     match args.command {
         Command::Meter => meter::meter(&table, &city, env),
         Command::Route { command } => routes::run(&table, &city, env, command),

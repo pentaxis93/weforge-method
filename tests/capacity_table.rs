@@ -17,7 +17,7 @@ ahead = 97          # a projection above it is ahead
 behind = 90         # a projection below it is behind
 stale_hours = 2
 mayor_provider = "claude"
-gated = "claude:Fable"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
 brainstorm_cost = 2
 
 [providers.claude]
@@ -102,6 +102,92 @@ fn a_table_that_still_counts_builds_loads() {
     );
     assert!(text.contains("builds = 2"));
     assert!(load_text(&text).is_ok());
+}
+
+#[test]
+fn a_meter_within_another_is_read_with_its_use() {
+    let table = load_text(TABLE).unwrap();
+    let fable = &table.meters["claude:Fable"];
+    assert_eq!(fable.within, "claude");
+    assert_eq!(fable.purpose.as_deref(), Some("design"));
+    assert!(table.warnings.is_empty());
+}
+
+#[test]
+fn a_table_that_still_names_a_gated_meter_loads_with_a_warning() {
+    // A city's table drops `gated` after the program that retires it is
+    // installed; between the two the meter is read as within its provider's
+    // meter, with no use, and the warning says what to write instead.
+    let text = TABLE.replace(
+        "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
+        "gated = \"claude:Fable\"",
+    );
+    assert!(text.contains("gated = "));
+    let table = load_text(&text).unwrap();
+    let fable = &table.meters["claude:Fable"];
+    assert_eq!(fable.within, "claude");
+    assert_eq!(fable.purpose, None);
+    assert_eq!(table.warnings.len(), 1);
+    assert!(
+        table.warnings[0].contains(
+            "`gated`, which is retired: replace it with a [meters.\"claude:Fable\"] \
+             table holding within = \"claude\" and use = \"<its use>\""
+        ),
+        "{}",
+        table.warnings[0]
+    );
+}
+
+#[test]
+fn a_gated_meter_that_cannot_be_within_its_provider_s_is_dropped_with_a_warning() {
+    // An older table loaded whatever `gated` named; one naming a provider's
+    // main meter or another provider's still loads, with nothing declared.
+    for gated in ["claude", "other:X"] {
+        let text = TABLE.replace(
+            "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }",
+            &format!("gated = \"{gated}\""),
+        );
+        let table = load_text(&text).unwrap();
+        assert!(table.meters.is_empty(), "{gated}");
+        assert_eq!(table.warnings.len(), 1);
+        assert!(
+            table.warnings[0].contains("`gated`, which is retired and is not read: remove it"),
+            "{}",
+            table.warnings[0]
+        );
+    }
+}
+
+#[test]
+fn a_misspelt_key_in_a_meter_s_declaration_is_refused() {
+    let text = TABLE.replace("use = \"design\"", "uses = \"design\"");
+    assert!(load_text(&text).unwrap_err().contains("uses"));
+}
+
+#[test]
+fn a_meter_within_another_provider_s_or_a_nested_meter_is_refused() {
+    let declared = "meters = { \"claude:Fable\" = { within = \"claude\", use = \"design\" } }";
+    for (meters, error) in [
+        (
+            "meters = { \"claude:Fable\" = { within = \"codex\" } }",
+            "another provider's meter",
+        ),
+        (
+            "meters = { \"other:Fable\" = { within = \"other\" } }",
+            "a meter of no provider in the table",
+        ),
+        (
+            "meters = { \"claude:Fable\" = { within = \"claude:Fable\" } }",
+            "itself declared within a meter",
+        ),
+        (
+            "meters = { \"claude:Fable\" = { within = \"claude\" }, \"claude:Quick\" = { within = \"claude:Fable\" } }",
+            "itself declared within a meter",
+        ),
+    ] {
+        let error_text = load_text(&TABLE.replace(declared, meters)).unwrap_err();
+        assert!(error_text.contains(error), "{meters}: {error_text}");
+    }
 }
 
 #[test]

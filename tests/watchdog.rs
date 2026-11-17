@@ -751,10 +751,10 @@ fn a_store_that_fails_fails_condition_two_with_its_line() {
 
 #[test]
 #[ignore = "needs curl on PATH"]
-fn the_bridge_last_run_past_thirty_minutes_fails_condition_four() {
+fn the_bridge_last_run_past_forty_five_minutes_fails_condition_four() {
     for (executed, held) in [
-        ("2026-11-07T11:29:00Z", false),
-        ("2026-11-07T11:30:00Z", true),
+        ("2026-11-07T11:14:00Z", false),
+        ("2026-11-07T11:15:00Z", true),
     ] {
         let mut watch = Watch::new();
         watch.sessions(Some(("active", false)));
@@ -767,7 +767,7 @@ fn the_bridge_last_run_past_thirty_minutes_fails_condition_four() {
             assert_held(line);
         } else {
             assert!(
-                line.ends_with("failed: the bridge last ran 31 minutes ago"),
+                line.ends_with("failed: the bridge last ran 46 minutes ago"),
                 "{line}"
             );
             let requests = watch.endpoint.requests();
@@ -775,7 +775,7 @@ fn the_bridge_last_run_past_thirty_minutes_fails_condition_four() {
             assert_eq!(requests[0].path, Watch::fail_path());
             assert_eq!(
                 requests[0].body.trim(),
-                "the bridge last ran 31 minutes ago"
+                "the bridge last ran 46 minutes ago"
             );
         }
     }
@@ -832,7 +832,7 @@ fn two_failures_give_one_fail_ping_with_both_lines_the_first_first() {
     watch.sessions(Some(("active", false)));
     watch.inbox(&[]);
     watch.store("dolt server unreachable", 1);
-    watch.bridge(Some("2026-11-07T11:29:00Z"));
+    watch.bridge(Some("2026-11-07T11:14:00Z"));
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let requests = watch.endpoint.requests();
@@ -842,7 +842,7 @@ fn two_failures_give_one_fail_ping_with_both_lines_the_first_first() {
         requests[0].body.lines().collect::<Vec<_>>(),
         vec![
             "dolt server unreachable",
-            "the bridge last ran 31 minutes ago"
+            "the bridge last ran 46 minutes ago"
         ]
     );
     assert!(!watch.everything(&outcome).contains(SECRET));

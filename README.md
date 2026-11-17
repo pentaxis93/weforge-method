@@ -383,11 +383,11 @@ operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
 session is active with no mail to it unread past an hour and no passed proposal
 left open past an hour; that the city's store answers within a minute; that
 every escalation bead is attended; and that the bridge, when enabled, ran within
-half an hour. Attending the escalations is the lifecycle's clock: it delivers a
-proposal whose ping failed and one that a running liaison has not taken within
-the bound, reminds the operator, mails the Mayor what the operator commented or
-closed, mails the Mayor when a proposal passed, and keeps the escalation check
-up while none is open. The run pings the dead-man's check `city-healthy` up when
+45 minutes, three of its periods. Attending the escalations is the lifecycle's
+clock: it delivers a proposal whose ping failed and one that a running liaison
+has not taken within the bound, reminds the operator, mails the Mayor what the
+operator commented or closed, mails the Mayor when a proposal passed, and keeps
+the escalation check up while none is open. The run pings the dead-man's check `city-healthy` up when
 every condition holds, and down with the reasons when one does not. Each
 session, mail or order read is allowed 45 seconds; a store too slow to answer
 that read within the bound fails its condition. The run has a 210-second budget

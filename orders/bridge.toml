@@ -4,10 +4,11 @@
 # [orders.overrides.env]
 # WEFORGE_BRIDGE_PUSH = "weforge"
 # An empty allowlist pushes nothing; every scope still publishes to its own hub.
+# The interval is upstream dolt-remotes-patrol's, and the timeout is upstream's
+# default for an exec order: five minutes.
 [order]
 scope = "city"
 no_work_gate = true
 trigger = "cooldown"
-interval = "10m"
-timeout = "10m"
+interval = "15m"
 exec = 'weforge-bridge'

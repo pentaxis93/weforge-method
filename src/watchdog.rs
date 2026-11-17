@@ -48,8 +48,9 @@ const STORE_BOUND: Duration = Duration::from_secs(60);
 /// A message to the Mayor unread for longer than this fails the Mayor's
 /// condition.
 const MAIL_LIMIT_SECS: i64 = 60 * 60;
-/// The bridge's last run older than this fails its condition.
-const BRIDGE_LIMIT_SECS: i64 = 30 * 60;
+/// The bridge's last run older than this, three of its 15-minute periods,
+/// fails its condition.
+const BRIDGE_LIMIT_SECS: i64 = 45 * 60;
 
 /// The variable that sets how long a running liaison has to take a proposal
 /// before the watchdog delivers it: a duration in `<n>s`, `<n>m` or `<n>h`.
@@ -1028,7 +1029,7 @@ fn store(watch: &Watch) -> Verdict {
     }
 }
 
-/// Condition 4: the bridge, when it is enabled, ran within half an hour.
+/// Condition 4: the bridge, when it is enabled, ran within 45 minutes.
 fn bridge(watch: &Watch) -> Verdict {
     let failed = |reason: String| Verdict::Failed(vec![reason]);
     let orders = match watch.gc_json(&["order", "list", "--json"]) {

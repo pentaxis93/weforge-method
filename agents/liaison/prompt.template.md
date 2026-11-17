@@ -174,6 +174,7 @@ slug names the change in every store and repository, where a store ID names it
 only in its own store. The path is left to the Mayor, who decides which rig,
 when, on what model, and whether to hold or lift: how and when are the Mayor's.
 Mail is sent with `--notify`, because a notified mail opens its receiver's turn.
+You do not sign a mail, since its sender is the mail's own field.
 
 A mail that tells the Mayor a fact about the city's machinery says in its first
 line that it is your own observation and carries no intent of the operator's,

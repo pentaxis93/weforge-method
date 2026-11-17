@@ -303,6 +303,23 @@ fn the_start_reads_the_index_before_the_note() {
 }
 
 #[test]
+fn the_liaison_does_not_sign_its_mail() {
+    let mail = section("Your mail");
+    holds(
+        &squash(&mail),
+        &[
+            "You do not sign a mail",
+            "its sender is the mail's own field",
+        ],
+        "`## Your mail`",
+    );
+    assert!(
+        !mail.contains('\u{2014}'),
+        "`## Your mail` carries an em-dash"
+    );
+}
+
+#[test]
 fn a_fact_about_the_machinery_is_the_liaison_s_own_observation() {
     holds(
         &squash(&section("Your mail")),

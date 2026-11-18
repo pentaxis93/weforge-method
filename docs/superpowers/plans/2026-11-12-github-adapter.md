@@ -142,9 +142,18 @@ line's test is added to the task that owns it.
 9. **The installation's boundary.** A refusal on a repository outside the
    App's installation is `not-installed`, naming the repository, and never a
    generic error (Task 4.2).
-10. **The key read by the minter alone.** No program but the minter opens the
-    key's path; the token file is replaced whole, so a reader never sees half
-    a token (Task 4.9).
+10. **The key read by the minter's account alone.** No program but the
+    minter and the registration, both run as the minter's account, opens
+    the key's path; the token file is replaced whole, so a reader never sees
+    half a token (Tasks 4.9 and 4.10).
+11. **No credential of the person's.** A global `url.<base>.insteadOf` rule
+    that rewrites `https://github.com/` to SSH, an `http.extraHeader` and a
+    `GIT_ASKPASS` in the environment each leave every remote git call on
+    HTTPS through `gh`'s helper with the App's token, or make it fail; none
+    succeeds as the person (Task 4.2).
+12. **The settings under the gate.** With `HOME` replaced and the
+    environment whitelisted, as the merged check runs, the adapter still
+    finds the factory's settings for GitHub (Task 4.2).
 
 ---
 
@@ -201,7 +210,8 @@ read. The spec states each answer where its design uses it; in short:
   archived, and the organisation refuses this token every read for its
   lifetime of over 366 days. The four writes succeeded on the scratch
   repository. No write outside the account succeeded; the push's refusal by
-  the token waits on a repository that is not archived (Task 7.6).
+  the token waits on a repository that is not archived (the App's trial,
+  Part 3b, Step 3, since the amendment of 2026-11-18).
 
 ## Decisions this plan makes
 
@@ -240,9 +250,11 @@ brief can carry them.
   `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`, so no
   token of the session's own reaches a child.
 - **The factory's settings for GitHub.** One file of the install's, not a
-  city's, at `$XDG_CONFIG_HOME/weforge/github.toml` (by default
-  `~/.config/weforge/github.toml`), or the path in
-  `WEFORGE_GITHUB_SETTINGS`, which Babbie's declaration sets: `client_id`,
+  city's, found where every program of the pack finds it whatever
+  environment it is given: `/etc/weforge/github.toml` when it exists, which a
+  box and Babbie declare; otherwise `.config/weforge/github.toml` under the
+  home that the running account's passwd entry names, never `HOME` or
+  `XDG_CONFIG_HOME`, which the gate replaces. Its fields: `client_id`,
   `installation_id`, `slug`, `bot_login` (`<slug>[bot]`), `bot_id`,
   `owner_login`, `key_path`, `token_file` and `gh_config_dir`, none of them
   secret. `src/github_settings.rs` reads it; a missing file or field is an
@@ -269,8 +281,13 @@ brief can carry them.
   not point at github.com: <url>`.
 - **Git that reaches GitHub.** Every `push`, `fetch` and `ls-remote` of the
   GitHub adapter is `git -c credential.helper= -c 'credential.helper=!gh auth
-  git-credential' -c core.askPass= <verb> ... <https address> ...`, with the
-  address, never a remote's name. Local git (`rev-parse`, `merge-base`,
+  git-credential' -c core.askPass= -c protocol.allow=never -c
+  protocol.https.allow=always -c http.extraHeader= <verb> ... <https
+  address> ...`, with the address, never a remote's name, run with
+  `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1` and without
+  `GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_CONFIG_PARAMETERS` and
+  `GIT_CONFIG_COUNT`, so that no `insteadOf` rule, header or askpass program
+  of the person's reaches it. Local git (`rev-parse`, `merge-base`,
   `cat-file`, `config`) runs plain.
 - **`gh api`.** Every call is `gh api -X <METHOD> <path> [-f key=value]...
   [-F key=value]...`, strings by `-f` (a body's text is passed whole as the
@@ -437,13 +454,31 @@ revised from any that contradicts it.
       `pentaxis93-weforge`, `public: false`, no webhook, the spec's
       permissions, the loopback `redirect_url`), and a state, and gives the
       operator the site's link. The operator creates the App and installs it
-      on the scratch repository alone. The exchange is made as
-      `weforge-github`: the operator runs it at a terminal, or pastes the
-      code into a prompt the hand's process holds, and never into a message,
-      a bead or any store. The key is written to
-      `/var/lib/weforge-github/app-key.pem`, mode 0400, where it stays.
-- [ ] **Step 2: the measures.** As `weforge-github`, a token minted by hand
-      into a scratch token file of the hand's, mode 0440; then, with
+      on the scratch repository alone. The exchange is the operator's alone,
+      at a terminal on Babbie, never through the hand's session: a session's
+      transcript is a store, and the code, pasted there, would be in it. The
+      hand gives the operator this recipe, to run as `weforge-github` with
+      `umask 077`, in `/var/lib/weforge-github`. `read -rs CODE` takes the
+      code without echoing it. One `curl -sS -X POST --config -` reads its
+      URL, `https://api.github.com/app-manifests/<code>/conversions`, from
+      standard input (`printf` of a `url = "..."` line), so the code is on
+      no command line, and saves the answer to `conversion.json`, mode
+      0600, since the code is spent by that one exchange. `jq -r .pem`
+      writes the key to `app-key.pem`, then `chmod 0400`; `jq` prints only
+      `id`, `slug`, `client_id`, `owner.login`, `permissions`, `events` and
+      `redirect_url`; and `conversion.json` is deleted. The client secret
+      and the webhook secret are never printed. The operator gives the hand
+      the printed fields, which are no secret, and the hand checks them
+      against the manifest.
+- [ ] **Step 2: the measures.** A checkout at
+      `/var/mnt/scratch/github-adapter/app-trial/checkout`, made with `git
+      init`, `remote add` and a fetch over HTTPS through `gh`'s helper with
+      the App's token and the Decisions' options for git that reaches
+      GitHub, since `weforge-forge` is not built yet; Task 5.2's check reads
+      it. A token
+      minted by the operator as `weforge-github`, by a recipe the hand gives
+      that prints nothing, into a scratch token file mode 0440 of group
+      `weforge-github-token`; then, with
       `GH_TOKEN` from it and an empty `GH_CONFIG_DIR`, never on a command
       line: `gh api` on the repository; git `ls-remote`, `fetch` and `push`
       through `gh auth git-credential`; a commit pushed under
@@ -453,8 +488,8 @@ revised from any that contradicts it.
       merged by each method the repository allows, with the author and
       committer GitHub records for each merge; `GET installation/repositories`;
       a call on a repository outside the installation, and its answer; a
-      repository created with `POST user/repos`, private, and whether it is
-      in the installation's list (if not, the operator adds it, and the
+      repository created with `POST user/repos`, private, and that it is in
+      the installation's list, as GitHub's page says it will be (if not, the
       finding goes to the operator); and `gh auth status` with the token, for
       the record only.
 - [ ] **Step 3: the boundary test.** The operator names a repository of
@@ -700,6 +735,14 @@ settings' `GH_CONFIG_DIR`, and none has `GITHUB_TOKEN`),
 `HOME` holding a different login changes no call),
 `a_repository_outside_the_installation_is_not_installed` (a 404 on the
 repository and an installation list without it),
+`no_person_s_git_configuration_reaches_a_remote_call` (with a global
+`url."git@github.com:".insteadOf https://github.com/`, an
+`http.extraHeader` and `GIT_ASKPASS` set, every remote call carries the
+protocol and header options, `GIT_CONFIG_GLOBAL=/dev/null` and
+`GIT_CONFIG_NOSYSTEM=1`, and no askpass),
+`the_settings_are_found_under_the_gate` (with `HOME` set to the city and
+the environment whitelisted, the settings are read from the passwd home or
+`/etc/weforge/github.toml`),
 `the_adapter_restores_home_and_path_for_gh` (the whitelist
 environment of `tests/forge.rs`'s `adapter_restores_passwd_home_and_nix_tools_under_check_whitelist`,
 with `gh` and `git` only in the fake profile),
@@ -1231,9 +1274,10 @@ factory's settings for GitHub, then the key at `key_path`, and nothing else
 reads that path in the pack. It makes a JWT, RS256, with `iat` 60 seconds
 in the past, `exp` 540 seconds after now and `iss` the settings'
 `client_id`; asks `POST app/installations/<installation_id>/access_tokens`
-with the body's `permissions` set to the App's (contents, pull requests,
-issues and workflows write; actions, statuses, checks and metadata read;
-repository creation write is the installation's and not narrowed); and
+with the body's `permissions` naming every permission the App holds,
+repository creation among it, by the names the App's trial reads in the
+installation's answer (naming them narrows nothing today; it keeps a later
+widening of the App's permissions from reaching the sessions unasked); and
 writes the token and its `expires_at` to a temporary file beside
 `token_file`, mode 0440, then renames it over `token_file`. The JWT reaches
 GitHub in the request's header, read by the HTTP call from a file or a pipe
@@ -1265,8 +1309,8 @@ Commit: `Add the minter, the one reader of the factory's GitHub App key`.
 **Covers:** 9
 
 **Files:**
-- Create: `assets/github/manifest.json`, `src/bin/github_register.rs` (the binary `weforge-github-register`), `src/github_register.rs`, `tests/github_register.rs`
-- Modify: `Cargo.toml`, `src/lib.rs`, `flake.nix`, `README.md`
+- Create: `assets/github/manifest.json`, `src/bin/github_register.rs` (the binary `weforge-github-register`), `src/github_register.rs`, `tests/github_register.rs`, `commands/identity/` (the command `gc weforge-method identity`), `tests/identity.rs`
+- Modify: `Cargo.toml`, `src/lib.rs`, `flake.nix`, `README.md`, `src/hand.rs`
 
 **Brief:**
 
@@ -1282,17 +1326,39 @@ The command: a random state of 32 bytes in hex; the link to the site's page
 opened with `xdg-open` where one exists; a listener on the loopback port
 for one request, and at the same time a prompt for the pasted address;
 the state checked, the code taken from either, and `POST
-app-manifests/<code>/conversions` made at once (no token needed); the key
-written to the settings' `key_path`, by default beside the settings,
-mode 0400, refusing to replace a key already there without `--replace-key`;
-the settings written from the answer (`client_id`, `slug`, `owner.login` as
-`owner_login`, `bot_login`, and `bot_id` from `GET users/<slug>[bot]`); the
-installation page printed; then every 5 seconds for 10 minutes, `GET
+app-manifests/<code>/conversions` made at once (no token needed), its URL
+given to the HTTP call on standard input and never as an argument; the
+answer's `pem` written to the key's path, mode 0400 in a directory of mode
+0700, refusing to replace a key already there without `--replace-key`, and
+its `client_secret` and `webhook_secret` discarded unwritten and unprinted;
+the App the answer describes compared with the manifest (its permissions,
+its events, its `redirect_url` and `public`), and on any difference the
+command stops, writes nothing more, and tells the owner to delete that App
+in their settings; then every field of the settings written, at the path of
+the Decisions' rule for the account it runs as, or the path `--settings`
+names where the minter's account is not the workers' (on Babbie,
+`/etc/weforge/github.toml` is declared by weforge-infra from what the
+command prints): `client_id`, `slug`, `owner.login` as `owner_login`,
+`bot_login`, `bot_id` from `GET users/<slug>[bot]`, `key_path` (by default
+`.local/state/weforge/github/app-key.pem` under the passwd home), `token_file`
+(by default `$XDG_RUNTIME_DIR/weforge/github/token`, and on Babbie
+`/run/weforge-github/token`) and `gh_config_dir`; the installation page
+printed; then every 5 seconds for 10 minutes, `GET
 users/<owner_login>/installation` with the App's JWT until it answers,
 `installation_id` written, the minter run once, and the installation's
 repositories printed. The code and the key are never printed or written but
 to the key file, and the prompt says that the address pasted must not be
-sent anywhere else.
+sent anywhere else. The command runs as the minter's account, which alone
+can read the key, and it signs the JWT for the installation's wait with the
+minter's own code.
+
+The same task adds `gc weforge-method identity --repo <path>`: when the
+project's file names GitHub it writes `user.name` `<bot_login>` and
+`user.email` `<bot_id>+<bot_login>@users.noreply.github.com` into the
+repository's own git configuration, and for a project on Radicle it does
+nothing; the hand command runs it on the repository it is given. Its tests:
+both forges, and a hand's worktree taking the identity from its
+repository.
 
 Tests in `tests/github_register.rs`, against the test double and a loopback
 client: the manifest's fields; the link's fragment; a wrong state refused;
@@ -1373,11 +1439,11 @@ part 2 placed: the fine-grained token's secret gives way to the minter.
       trial wrote: a oneshot unit running `weforge-github-token` as that
       user, with a timer every 30 minutes and once at boot; the token file
       `/run/weforge-github/token`, its directory of mode 0750 owned by
-      `weforge-github` with the operator's account's group, the file 0440;
-      and the factory's settings for GitHub at
-      `/etc/weforge/github.toml`, from the App's trial's answers (none of it
-      secret), with `WEFORGE_GITHUB_SETTINGS` set to it in the operator's
-      account's environment. weforge-infra holds no copy of the key; its
+      `weforge-github` with a group of its own, `weforge-github-token`, of
+      which the operator's account is the only other member, the file 0440;
+      and the factory's settings for GitHub at `/etc/weforge/github.toml`,
+      from the App's trial's answers (none of it secret), which every
+      account reads by the Decisions' rule. weforge-infra holds no copy of the key; its
       operations guide says where the key is, that it is never copied, and
       that a lost key is replaced from the App's settings and written in as
       `weforge-github`. Checks in `os/checks.nix`: the unit's user, the
@@ -1401,7 +1467,8 @@ part 2 placed: the fine-grained token's secret gives way to the minter.
       `review` and `reviews`; `stat -c '%U %a' /run/weforge-github/token`
       prints `weforge-github 440`; `test -r
       /var/lib/weforge-github/app-key.pem` fails; `weforge-forge --repo
-      <the scratch repository's checkout> default-branch` answers `main`;
+      /var/mnt/scratch/github-adapter/app-trial/checkout default-branch`, the
+      App's trial's checkout, answers `main`;
       `systemctl --user is-active gascity.service` prints `active`. The
       token's content is never read for the check.
 - [ ] **Step 7: the token revoked (the operator's act).** The Mayor asks the
@@ -1503,15 +1570,17 @@ recorded and the rig is gone.
 
 #### Task 7.1: the rig
 
-- [ ] **Step 1: the checkout.** `git -c credential.helper= -c
-      'credential.helper=!gh auth git-credential' clone
-      https://github.com/pentaxis93/weforge-adapter-trial.git
-      /var/home/pentaxis93/src/weforge-adapter-trial`, the one git command of
-      the drill outside the contract, since the contract has no clone, and
-      a setup step of the Mayor's held in no skill, prompt, order, fragment
-      or script, the files the one-path test and Task 6.1 read; its
-      `.weforge/config.toml` names `github`, and `weforge-forge --repo <it>
-      default-branch` answers `main`.
+- [ ] **Step 1: the checkout,** with no credential but the App's: `git init
+      /var/home/pentaxis93/src/weforge-adapter-trial`, then in it `git remote
+      add origin https://github.com/pentaxis93/weforge-adapter-trial.git`,
+      then `weforge-forge --forge github --repo <it> default-branch`, which
+      fetches `main` as the App, and `git checkout -b main
+      refs/weforge/default-branch/main`. These are setup steps of the
+      Mayor's, held in no skill, prompt, order, fragment or script, the
+      files the one-path test and Task 6.1 read. Its `.weforge/config.toml`
+      names `github`, `weforge-forge --repo <it> default-branch` answers
+      `main`, and `gc weforge-method identity --repo <it>` gives it the
+      App's commit identity.
 - [ ] **Step 2: the rig,** added as the city's procedure adds one, with the
       four imports, and named in the bridge's allowlist
       (`WEFORGE_BRIDGE_PUSH`); `gc doctor --check
@@ -1563,8 +1632,9 @@ recorded and the rig is gone.
       project's file's. Publish proposes one pull request from the slug's
       branch, waits for Actions with `state --wait`, merges it; record the
       pull request, the `ci` it read and when, the merge's method and commit,
-      that its review comment and its commits are the App's, and the rig
-      left clean.
+      that its commits are the App's, and the rig left clean. Publish
+      records no review comment on the dispatched path until owner-merge
+      adds one (Left to the Mayor).
 
 #### Task 7.5: the planning store
 
@@ -1772,6 +1842,12 @@ in `reviews`, and the review's fixed sentence; Parts 3a and 3b, new; part
 4.10, new; part 5's requirements and Task 5.2, rewritten; part 7's
 requirement 5, Tasks 7.3 and 7.4, and Task 7.6, replaced by the owner's
 approval; and the tables and Left to the Mayor.
+
+The outside review of 2026-11-18 is taken in: Review Focus 11 and 12, the
+Decisions on the settings' place and on git that reaches GitHub, Task 4.2's
+tests, the minter's `permissions`, Task 4.10's settings, secrets and
+comparison and its identity command, Part 3b's exchange and checkout, Task
+5.2's group and check, Task 7.1's checkout and Task 7.4's review comment.
 
 The amendment's order: the revision of both specs, this plan and the
 records goes to an outside review, then to the operator's approval through

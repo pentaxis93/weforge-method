@@ -100,9 +100,13 @@ way the repository itself is set up to merge.
   the city runs `rad`, `gh` or a `git` command that reaches a forge, except
   through `weforge-forge`. A caller that chooses between forges itself fails
   this change even if it works.
-- A token or the App's key where a session can quote it. A token is never
-  put on a command line, in a log, or in any record or message: no bead,
-  mail, patch, report, prompt or URL. The key is read by the minter alone.
+- A token, the App's key or the manifest's code written into text. No
+  program or session puts a token on a command line, in a log, or in any
+  record or message: no bead, mail, patch, report, prompt or URL. The token
+  file is readable by the workers' account, since the adapter runs as it;
+  what is forbidden is copying what it holds anywhere. The key is read by
+  the minter and by the registration that writes it, both as the minter's
+  account, and by nothing else.
 - The owner's login used by the factory, for anything, at any step. A
   missing token is an error, never a fall back to the `gh` login a person
   keeps for themselves.
@@ -415,7 +419,18 @@ command of the adapter that reaches GitHub clears the credential helpers the
 machine has configured, with `-c credential.helper=`, names `gh`'s as the
 only one, `-c 'credential.helper=!gh auth git-credential'`, and forbids git to
 prompt. The empty helper clears one configured for `https://github.com`
-itself as well as a general one. Git then authenticates through `gh` or
+itself as well as a general one. The helper is not the only way a person's
+configuration could carry a call to another credential: a global
+`url.<base>.insteadOf` rule, common where a person pushes over SSH, would
+turn the HTTPS address into an SSH one signed with the person's own key, and
+`http.<url>.extraHeader` or an askpass program could supply another
+credential. So every git command of the adapter that reaches GitHub also
+runs with the person's global and the system's git configuration left
+unread (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), with only
+HTTPS allowed (`-c protocol.allow=never -c protocol.https.allow=always`), and
+with `GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_CONFIG_PARAMETERS` and
+`GIT_CONFIG_COUNT` removed from its environment. A rewrite to SSH then
+fails, and never succeeds as the person. Git then authenticates through `gh` or
 fails at once: it never uses a broader credential that another helper holds,
 and never waits at a terminal no one is at.
 
@@ -559,9 +574,15 @@ one included; it cannot delete or change one that exists.
 **The factory's settings for GitHub** are the install's, not a city's, since
 one App serves every city an account holds: the App's client ID, its
 installation's ID, its slug, its bot's login (`<slug>[bot]`) and the bot's
-user ID, the owner's login, the path of the key and the path of the token
-file. None of it is a secret. The registration command writes it
-(Registering and installing the App).
+user ID, the owner's login, the path of the key, the path of the token file
+and the factory's directory for `gh`'s configuration. None of it is a
+secret. The registration command writes all of it (Registering and
+installing the App). Every program that reads it finds it by a path that
+holds wherever it runs, since the gate that runs the merged check replaces
+`HOME` and strips the environment: first the machine's
+`/etc/weforge/github.toml`, which a box and Babbie declare, then
+`.config/weforge/github.toml` under the home that the account's passwd entry
+names, not under `HOME` as the gate leaves it.
 
 **The minter**, `weforge-github-token`, a program of the pack, is the one
 reader of the App's key. It signs a JWT with RS256 whose `iat` is 60 seconds
@@ -595,10 +616,10 @@ call because the repository is outside the installation is the contract's
 refusal `not-installed`, which names the repository and says the owner adds
 it in the App's settings; the adapter tells it from other refusals by the
 installation's list of repositories, `GET installation/repositories`, which
-an installation token can read. Whether a repository the App itself creates
-falls inside a select-repositories installation is measured by the App's
-trial; if it does not, the owner adds it, and that comes back to the
-operator as a finding, never as a fall back to another credential. The Method
+an installation token can read. A repository the App itself creates falls
+inside its installation: "If the app creates any repositories, the app will
+automatically be granted access to those repositories as well" (installing
+your own GitHub App); the App's trial confirms it. The Method
 states the boundary, in the forge skill and the README.
 
 GitHub's documentation supports the boundary, and the claim is still tested
@@ -622,9 +643,14 @@ as that token's record.
 **Commits.** In a project on GitHub the factory's commits name the App's bot
 as author and committer, `<slug>[bot]` and its noreply address
 `<bot id>+<slug>[bot]@users.noreply.github.com`, which GitHub links to the
-App. The procedure that takes a checkout into the factory, a rig's or a
-hand's repository, writes them into that checkout's own git configuration,
-which its worktrees share; the owner's own commits keep the owner's name.
+App. A command of the pack, `gc weforge-method identity --repo <path>`,
+writes them as `user.name` and `user.email` into the repository's own git
+configuration when its project's file names GitHub, from the factory's
+settings, and does nothing for a project on Radicle. A repository's
+worktrees share its configuration, so every build's worktree and every
+hand's takes them. The hand command runs it on the repository it is given;
+the city's procedure for adding a rig runs it on the rig's checkout. The
+owner's own commits, made from their own checkouts, keep the owner's name.
 GitHub's page on signature verification says a commit is shown verified as
 the bot's only when GitHub makes it for the App through the API with no
 custom author; commits pushed with git are unsigned, as the factory's are
@@ -694,11 +720,18 @@ needs of the owner's device a browser and nothing more.
 3. It refuses a state it did not make, exchanges the code at once, which
    spends it (whoever exchanges the code first receives the App's key, so
    the code is pasted only into the command's own prompt, and never into
-   mail, a bead, a message or any store), and writes the key straight to where the minter reads it, mode
-   0400, never printing it; it writes the factory's settings for GitHub, the
+   mail, a bead, a message or any store), and writes the key straight to
+   where the minter reads it, mode 0400, never printing it. The answer also
+   carries the App's client secret and webhook secret, which the factory
+   has no use for; they are discarded unwritten and unprinted. The command
+   compares the App GitHub created, its permissions, its events and its
+   `redirect_url`, with the manifest it built, and refuses on any
+   difference, telling the owner to delete that App: the page on WeForge's
+   site is trusted to post the manifest unchanged, and this is the check
+   that it did. It then writes the factory's settings for GitHub, the
    owner's login among them, read from the exchange's answer, so the owner
-   never types it. A key already there is never replaced without the owner's
-   word.
+   never types it. A key already there is never replaced without the
+   owner's word.
 4. It prints the installation page, `https://github.com/apps/<slug>/installations/new`,
    waits until the owner has installed the App, by asking GitHub with the
    App's JWT, records the installation's ID, runs the minter once and prints
@@ -822,10 +855,11 @@ a test, and `WEFORGE_FORGE_CMD` names the program.
      writes as the pack's, by the site's page, and installs it on the scratch repository alone; the
      command does not exist yet, so the exchange is made by hand as the
      minter's user, writing the key into that user's state directory, where
-     it stays. The operator makes the exchange at a terminal, or pastes the
-     code into a prompt the planning hand's process holds, and never into a
-     message, a bead or any store, since whoever exchanges the code first
-     receives the key. With a token minted by hand, the hand measures: `gh api`
+     it stays. The exchange is the operator's alone, at a terminal on
+     Babbie, by a recipe the plan gives that puts the code on no command
+     line and prints neither the key nor the App's other secrets, and never
+     through a session, whose transcript is a store, since whoever
+     exchanges the code first receives the key. With a token minted by hand, the hand measures: `gh api`
      and git through `gh`'s helper with `GH_TOKEN` and a `GH_CONFIG_DIR` of
      the factory's; a pull request opened, commented on, given the review's
      record and merged by each method the repository allows, and whom GitHub
@@ -996,6 +1030,21 @@ records goes to an outside review, by a session that did not make it; then,
 with the review taken in, to the operator's approval through the liaison;
 and only then does the Mayor merge this branch and weforge-commons' branch
 `factory-identity` together.
+
+An outside review of the finished revision, on 2026-11-18, by a session
+that did not make it, found eleven problems, and the revision takes nine of
+them: git's remote calls now read none of the person's configuration, so an
+`insteadOf` rule cannot turn the App's push into one signed with the
+person's key; the settings are found under the merged check's gate; a
+command gives a repository the App's commit identity; the drill's checkout
+is made with no credential but the App's; the registration writes every
+setting, discards the App's other secrets and compares the App GitHub made
+with its manifest; the trial's exchange of the code is the operator's
+alone, at a terminal; the token file has a group of its own; the anti-goal
+on tokens says what it forbids; and a repository the App creates is in its
+installation, as GitHub's page says. Two go to the operator: how the agents
+create a repository, and a GitHub login stored in the workers' account on
+Babbie.
 
 Filed by the revision, in the city's scope: reading check runs for `ci`;
 Babbie's commits on Radicle naming the factory; and, for the change that

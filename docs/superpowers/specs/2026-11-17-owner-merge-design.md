@@ -504,8 +504,13 @@ the owner's account owns the repository and can. On Radicle a merge is a
 delegate's act, so the feature requires of a repository on Radicle that one
 of the owner's DIDs is among its delegates and that the owner's DIDs alone
 can meet its threshold, so that their push moves the canonical default
-branch. The factory's node stays a delegate only where the city's merge line
-has the factory push. Where a repository does not meet the requirement it is
+branch. The factory's node stays a delegate, since it also publishes a
+scope's planning store and a delivery's tags to the repository, and Radicle
+makes canonical only what delegates sign; with the owner's DIDs and the
+factory's node as delegates, a threshold of one lets the owner merge alone.
+That a delegate's push could also merge is no wall the factory relies on:
+the merge line, held by `weforge-forge merge`, is what keeps the factory
+from merging (weforge-commons' ADR 0031). Where a repository does not meet the requirement it is
 never a silent wait: `gc doctor` names the repository and what it lacks, the
 patrol mails the Mayor once that a proposal there waits on an owner who
 cannot merge it, and the card says so on the line. WeForge's own
@@ -625,8 +630,11 @@ record is not the factory's, since its author is not.
 is the one it runs as: on GitHub its App's bot login, on Radicle its node's
 key. The owner's identities are a list for each forge, in the factory's
 settings: on GitHub the login of the account that registered the App, which
-the registration writes; on Radicle the DID of each of the owner's devices,
-since a Radicle key is a device's. The settings' check, which `gc doctor`
+the registration writes into the factory's settings for GitHub; on Radicle
+the DID of each of the owner's devices, since a Radicle key is a device's,
+in the factory's settings for Radicle, `radicle.toml` beside them, as
+`owner_dids`, which the release's install writes and the owner may edit,
+and which the drill's Mayor writes for its scratch repository. The settings' check, which `gc doctor`
 runs, refuses a list that includes the factory's identity, and an empty one
 for a forge where a proposal waits, so the patrol never runs where it could
 not tell the owner's word from the factory's own. A light install on
@@ -1313,6 +1321,12 @@ settings; the requirement on a Radicle repository's delegates and its
 threshold; and that a light install on Radicle runs no patrol until the
 factory has a key of its own, which is filed for the change that builds the
 install.
+
+The outside review of 2026-11-18 found that the owner's Radicle DIDs had no
+home and no writer, and that a factory's node removed from the delegates
+could not publish the planning store or a delivery's tags; the revision
+gives the DIDs the factory's settings for Radicle, and keeps the factory's
+node a delegate with a threshold of one.
 
 The revision's order is `github-adapter`'s: an outside review of the
 finished revision, then the operator's approval through the liaison, then

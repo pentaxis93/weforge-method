@@ -210,24 +210,40 @@ a refusal parks the work and mails you, without a forced retry.
 ### Hands and work that stops
 
 Start a hand for work outside a pool's build, including a repository that is
-not a rig, and mail it the charge. A session you created that has not started
-within the reconciler's ten-minute lease is closed and created again. A
-handover for a change that begins in the Mayor's own session is written with
-`weforge-method.handover`.
+not a rig, by three steps, in this order. The first is the charge's record,
+written on the bead the work belongs to, and, for a hand that works alone, the
+charge's metadata with it.
 
-- **The charge's record.** Before mailing a hand its charge, record it on the
-  bead the work belongs to: `gc --city <city> bd [--rig <rig>] update <bead>
-  --set-metadata 'weforge.charge.hand=<alias>' --set-metadata
+{{ template "weforge-method-charge-record" . }}
+
+The second is the assignment of the bead to the hand's alias: `gc --city
+<city> bd [--rig <rig>] update <bead> --assignee <alias>`. The third starts the
+hand: `gc weforge-method hand <rig|city> <slug> [--repo <path>] --no-attach`.
+The hand's hook finds its charge there, on the bead assigned to its alias, and
+nothing is mailed. The bead must be ready, since a hand's hook takes ready work
+only, and must carry no route, since the controller releases a routed bead whose
+assignee has no session it knows, one not yet started or closed. A hand already running with an
+empty hook is nudged once it is given a bead. It is not given one while a person
+is working in it: a second bead, after a first has closed, restarts it. A
+session you created that has not started within the reconciler's ten-minute
+lease is closed and created again. A handover for a change that begins in the
+Mayor's own session is written with `weforge-method.handover`.
+
+Nothing is ever routed to the hand agent. No hand's claim takes routed work,
+and a route to it starts sessions of the hand agent with no alias and no
+person; work reaches a hand by assignment to its alias alone.
+
+- **The charge's metadata.** For a hand that works alone, it is written with
+  the record in the first step:
+  `gc --city <city> bd [--rig <rig>] update <bead> --set-metadata
+  'weforge.charge.hand=<alias>' --set-metadata
   "weforge.charge.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"`, the time to the second
   as that command writes it, and the alias as gc session list lists it, a
-  rig's prefix with it. It stands until the bead closes or you close the
-  hand: closing a hand whose bead stays open, as a route audit's waits for its
-  proving run, drop the record in the same act with `gc --city <city> bd
-  [--rig <rig>] update <bead> --unset-metadata weforge.charge.hand
-  --unset-metadata weforge.charge.at`. The wake's sweep reports a charged hand
-  that has not started, is quiet or is gone, and a charge whose time it cannot
-  read.
-  A hand a person works in gets no charge record.
+  rig's prefix with it. It stands until the bead closes or the hand is closed,
+  and `gc weforge-method close hand` removes it with the hand's release. The
+  wake's sweep reports a charged hand that has not started, is quiet or is
+  gone, and a charge whose time it cannot read. A hand a person works in gets
+  the record and no metadata.
 - **A park.** A park's mail names the rig, the task, the step and the reason.
   Remove the cause when the documents allow, and otherwise send a proposal
   through the third door with `waits` (see Escalation). Then resume in place
@@ -249,7 +265,12 @@ handover for a change that begins in the Mayor's own session is written with
   the same convoy. A quiet hand: read it and nudge it once. A hand gone, or
   one that does not answer the nudge: close it with `gc --city <city> session
   close <alias>` before another is started on the same bead, so that two hands
-  never share a worktree. A check down: act where the documents allow,
+  never share a worktree. A hand reported gone is then started again by the
+  same three steps, its record and assignment still on the bead and the
+  assignment made again as a check. A bead a hand holds is closed by the hand,
+  or after `gc weforge-method close hand` has released it, and never with `--force`, which
+  would override a claim that may still be live; `bd` refuses the close
+  otherwise. A check down: act where the documents allow,
   otherwise a proposal. A meter behind while the queue holds ready work: read
   the card and lift by the capacity rule, or say in Room why the work waits. A
   crashed session: read the cause; a pool's worker is restarted by Gas City.

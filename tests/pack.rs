@@ -488,3 +488,228 @@ fn the_flake_reads_the_version_from_cargo_toml() {
         "the pins check must use the shared version instead of a literal"
     );
 }
+
+// Nothing is routed to the hand agent: no hand's claim takes routed work, and a
+// route to it starts sessions of the hand agent with no alias and no person.
+// Work reaches a hand by assignment to its alias alone. These are the shapes in
+// which a file of the pack could send work to it; a shape not listed is not
+// read: among those not read are a formula variable whose default names the
+// agent (`default = "hand"`, passed into `gc.run_target` by a `{{ var }}`), a
+// `gc sling` flag that takes a value before the target (`--formula f hand`) and
+// a quoted, prefixed name (`"$CITY/hand"`). The agent is named `hand`, `weforge-method.hand` or, qualified by a
+// rig, `<rig>/hand`.
+const HAND: &str = r#"(?:[\w<>-]+/)?(?:weforge-method\.)?hand"#;
+const AFTER_HAND: &str = r#"(?:["'\s,;\]\)}]|$)"#;
+
+/// The patterns the scan reads, each with the shape it names.
+fn routing_patterns() -> Vec<(&'static str, regex::Regex)> {
+    let shapes = [
+        (
+            "gc.routed_to",
+            format!(r#"gc\.routed_to["']?\s*[=:]\s*["']?{HAND}{AFTER_HAND}"#),
+        ),
+        (
+            "gc.run_target",
+            format!(r#"gc\.run_target["']?\s*[=:]\s*["']?{HAND}{AFTER_HAND}"#),
+        ),
+        (
+            "a target, pool or routes key",
+            format!(r#"\b(?:target|pool|routes)["']?\s*[=:]\s*\[?\s*["']?{HAND}{AFTER_HAND}"#),
+        ),
+        (
+            "the target of gc sling",
+            format!(r#"\bsling\s+(?:-\S+\s+)*["']?{HAND}{AFTER_HAND}"#),
+        ),
+    ];
+    shapes
+        .into_iter()
+        .map(|(name, pattern)| (name, regex::Regex::new(&pattern).unwrap()))
+        .collect()
+}
+
+/// The lines of `text` that route work to the hand agent, each with its shape.
+fn routes_to_the_hand_agent(text: &str) -> Vec<String> {
+    let patterns = routing_patterns();
+    let mut found = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        for (name, pattern) in &patterns {
+            if pattern.is_match(line) {
+                found.push(format!("line {}: {name}: {}", number + 1, line.trim()));
+            }
+        }
+    }
+    found
+}
+
+/// The files of the pack that could route work, read under `root`:
+/// everything under `formulas/`, `orders/`, `methodologies/superpowers/formulas/`
+/// and `methodologies/superpowers/orders/`, with the step instructions and
+/// scripts the formulas load from `assets/workflows/` and `assets/scripts/`,
+/// each `commands/*/run.sh`, and each `src/**/*.rs` up to its test module.
+fn routing_sources(root: &Path) -> Vec<(String, String)> {
+    fn walk(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for dir in [
+        "formulas",
+        "orders",
+        "methodologies/superpowers/formulas",
+        "methodologies/superpowers/orders",
+        "assets/workflows",
+        "assets/scripts",
+    ] {
+        walk(&root.join(dir), &mut files);
+    }
+    if let Ok(commands) = fs::read_dir(root.join("commands")) {
+        for command in commands {
+            let run = command.unwrap().path().join("run.sh");
+            if run.is_file() {
+                files.push(run);
+            }
+        }
+    }
+    let mut sources = Vec::new();
+    walk(&root.join("src"), &mut sources);
+    files.extend(
+        sources
+            .into_iter()
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs")),
+    );
+    files.sort();
+    files
+        .into_iter()
+        .map(|path| {
+            let mut text = fs::read_to_string(&path).unwrap();
+            if path.extension().is_some_and(|ext| ext == "rs") {
+                // What follows the test module is not the program's.
+                if let Some(at) = text.find("#[cfg(test)]") {
+                    text.truncate(at);
+                }
+            }
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            (name, text)
+        })
+        .collect()
+}
+
+fn routings_under(root: &Path) -> Vec<String> {
+    routing_sources(root)
+        .into_iter()
+        .flat_map(|(name, text)| {
+            routes_to_the_hand_agent(&text)
+                .into_iter()
+                .map(move |found| format!("{name}: {found}"))
+        })
+        .collect()
+}
+
+#[test]
+fn the_scan_sees_each_shape_of_a_route_to_the_hand_agent() {
+    for routed in [
+        r#"gc.routed_to = "weforge-method.hand""#,
+        r#"gc.routed_to = "weforge-method/hand""#,
+        r#""gc.routed_to": "hand""#,
+        r#"--set-metadata 'gc.routed_to=weforge-method.hand'"#,
+        r#"metadata = { "gc.run_target" = "weforge-method.hand" }"#,
+        r#"metadata = { "gc.run_target" = "hand", "x" = "y" }"#,
+        r#"target = "weforge-method.hand""#,
+        r#"pool = "hand""#,
+        r#"routes = ["weforge-method.hand"]"#,
+        r#"gc sling weforge-method.hand wm-1"#,
+        r#"gc --city "$CITY" sling hand wm-1"#,
+        r#"gc sling --nudge <rig>/hand wm-1"#,
+        r#"`gc --city "$GC_CITY" sling hand publish --formula`."#,
+    ] {
+        assert_eq!(
+            routes_to_the_hand_agent(routed).len(),
+            1,
+            "the scan must see {routed:?}"
+        );
+    }
+    for harmless in [
+        r#"provider = "hand""#,
+        r#"gc.routed_to = "weforge-method/superpowers.implementer""#,
+        r#"gc.routed_to = "weforge-method.handover""#,
+        r#"metadata = { "gc.run_target" = "superpowers.implementer" }"#,
+        r#"metadata = { "gc.run_target" = "weforge-method.handover" }"#,
+        r#"target = 95"#,
+        r#"gc sling weforge-method.claude wm-1"#,
+        r#"a hand is charged by assignment to its alias"#,
+        r#"let hand = hand::resolve_target(&args);"#,
+    ] {
+        assert!(
+            routes_to_the_hand_agent(harmless).is_empty(),
+            "the scan must not see {harmless:?}"
+        );
+    }
+}
+
+#[test]
+fn the_scan_fails_on_an_order_that_routes_to_the_hand_agent() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("orders")).unwrap();
+    fs::write(
+        root.path().join("orders/fixture.toml"),
+        "[order]\nscope = \"city\"\ntarget = \"weforge-method.hand\"\nexec = 'true'\n",
+    )
+    .unwrap();
+    let found = routings_under(root.path());
+    assert_eq!(found.len(), 1, "the fixture order must be seen: {found:?}");
+    assert!(found[0].starts_with("orders/fixture.toml: line 3: a target, pool or routes key"));
+}
+
+#[test]
+fn the_scan_fails_on_a_formula_step_that_routes_to_the_hand_agent() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("formulas")).unwrap();
+    fs::write(
+        root.path().join("formulas/fixture.toml"),
+        "[[steps]]\nid = \"work\"\nmetadata = { \"gc.run_target\" = \"weforge-method.hand\" }\n",
+    )
+    .unwrap();
+    let found = routings_under(root.path());
+    assert_eq!(found.len(), 1, "the fixture step must be seen: {found:?}");
+    assert!(found[0].starts_with("formulas/fixture.toml: line 3: gc.run_target"));
+}
+
+#[test]
+fn the_scan_fails_on_a_step_instruction_that_slings_to_the_hand_agent() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("assets/workflows/fixture")).unwrap();
+    fs::write(
+        root.path().join("assets/workflows/fixture/publish.md"),
+        "Hand the work on.\n\n`gc --city \"$GC_CITY\" sling <rig>/hand publish --formula`\n",
+    )
+    .unwrap();
+    let found = routings_under(root.path());
+    assert_eq!(
+        found.len(),
+        1,
+        "the fixture instruction must be seen: {found:?}"
+    );
+    assert!(
+        found[0].starts_with("assets/workflows/fixture/publish.md: line 3: the target of gc sling")
+    );
+}
+
+#[test]
+fn nothing_of_the_pack_routes_work_to_the_hand_agent() {
+    let found = routings_under(Path::new(ROOT));
+    assert!(
+        found.is_empty(),
+        "the pack must route nothing to the hand agent; work reaches a hand by \
+         assignment to its alias:\n{}",
+        found.join("\n")
+    );
+}

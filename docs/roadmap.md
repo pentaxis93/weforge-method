@@ -117,9 +117,10 @@ through merge and delivery.
 - The bridge's outcome: each run declares its failed scopes in gc's order
   outcome, and the same failure on three runs in a row mails the Mayor once.
 - The hand, the pack's session for a person: the agent `weforge-method.hand` at
-  the city and `<rig>/weforge-method.hand` in every rig, interactive, claiming
-  nothing and never draining, and the command `gc weforge-method hand`, which
-  makes a change's worktree and starts or attaches to the hand in it.
+  the city and `<rig>/weforge-method.hand` in every rig, interactive, taking
+  its charge from its hook and never draining, and the command `gc weforge-method
+  hand`, which makes a change's worktree and starts or attaches to the hand in
+  it.
 - The close: `weforge-close`, run as `gc weforge-method close hand|build|sweep`,
   removes what merged work left, a dispatched part's or a hand's: the session,
   the worktrees, the branches local and on the forge, the convoy, the build's

@@ -27,7 +27,7 @@ Delivery target and procedure: [docs/delivery.md](docs/delivery.md).
 
 WeForge's sessions start through the weforge city on Babbie, and a person's
 session is the hand, which this pack declares at the city and in every rig. It
-claims nothing, never drains and waits for its charge in its first message.
+takes its charge from its hook and never drains.
 `gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach]` makes
 the change's worktree and starts the hand there; its help is
 [commands/hand/help.md](commands/hand/help.md). `gc session new claude` in

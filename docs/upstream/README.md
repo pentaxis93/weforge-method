@@ -16,6 +16,9 @@ Each contribution has one document, in this form:
 Where a pack in this repository carries a copy of the fix, the copy is the patch.
 The pin bump that takes upstream's fix retires the copy.
 
+The departures from upstream that the city keeps, each with its reason and what
+would retire it, are listed in [the ledger of departures](departures.md).
+
 ## Filing
 
 The Mayor posts each contribution once its review has passed, without the

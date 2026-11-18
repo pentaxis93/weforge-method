@@ -300,6 +300,56 @@ fn the_notebook_record_stands_beside_the_liaison_s() {
 }
 
 #[test]
+fn the_continuity_record_and_its_ledger_stand() {
+    let continuity = "A session's continuity is Gas City's, and the city lists each departure from upstream with its reason";
+    let (_, status) = record_section(continuity, "Status");
+    assert!(
+        status.starts_with("Proposed "),
+        "the continuity record stays Proposed until a release contains it"
+    );
+    let (_, text) = record_file(continuity);
+    assert!(
+        text.contains("](../upstream/departures.md)"),
+        "the continuity record does not link the ledger of departures"
+    );
+
+    let ledger = fs::read_to_string(Path::new(ROOT).join("docs/upstream/departures.md"))
+        .expect("the ledger of departures is missing");
+    let rows: Vec<Vec<&str>> = ledger
+        .lines()
+        .filter(|line| line.starts_with('|'))
+        .map(|line| line.trim_matches('|').split('|').map(str::trim).collect())
+        .collect();
+    assert_eq!(
+        rows[0],
+        [
+            "What departs",
+            "Where it lives",
+            "Reason",
+            "What retires it"
+        ],
+        "the ledger's columns"
+    );
+    assert!(
+        rows[1].iter().all(|cell| cell.starts_with("---")),
+        "the ledger's header is followed by its rule"
+    );
+    let entries = &rows[2..];
+    assert_eq!(entries.len(), 5, "the ledger holds its five first entries");
+    for entry in entries {
+        assert_eq!(entry.len(), 4, "a ledger row has four cells: {entry:?}");
+        assert!(
+            entry.iter().all(|cell| !cell.is_empty()),
+            "a ledger row leaves no cell empty: {entry:?}"
+        );
+        assert!(
+            ["the pack", "WeForge's city"].contains(&entry[1]),
+            "a ledger row says where it lives: {entry:?}"
+        );
+    }
+}
+
+#[test]
 fn capacity_tools_and_their_decisions_are_discoverable() {
     let document = |name: &str| {
         fs::read_to_string(Path::new(ROOT).join(name))

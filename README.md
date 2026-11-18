@@ -154,10 +154,15 @@ A person who works in a WeForge project, or a part of a repository that no rig
 can take, needs a session of its own, and the pack supplies one: the agent
 `hand`. It is declared without a scope, so a city that imports the pack gets
 `weforge-method.hand` and every rig gets `<rig>/weforge-method.hand`. A hand is
-interactive. It claims nothing and never drains, and it does nothing until its
-first message arrives, because that message is its charge. Its `work_dir` is the
-change's worktree, named `weforge-method.<slug>`, under the rig's `worktrees`
-link or the city's `.gc/worktrees` link. The posture these sessions work under
+interactive. It takes its work from its hook and never drains: the charge is a
+comment on the bead the work belongs to, and a hand that starts again, for
+whatever reason, finds it there. It starts fresh through the pack's provider
+`hand`, whose command is `weforge-launch`, and it appears in Remote Control as
+`<slug> · <rig>` or `<slug> · city`. A city whose `claude` provider names its
+own command declares its own `[providers.hand]`. `close hand` ends the hand's
+work and releases every unclosed bead assigned to its alias. Its `work_dir` is
+the change's worktree, named `weforge-method.<slug>`, under the rig's
+`worktrees` link or the city's `.gc/worktrees` link. The posture these sessions work under
 is weforge-commons' ADR 0015 (`docs/adr/0015-weforge-s-sessions-are-autonomous-and-the-mayor-is-their-executive.md`
 in `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`).
 

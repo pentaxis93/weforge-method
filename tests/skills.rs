@@ -168,17 +168,54 @@ fn the_three_liaison_skills_are_present_under_their_names() {
     }
 }
 
+/// The text of one `## ` section of a skill, from its heading to the next.
+fn section(raw: &str, heading_start: &str) -> String {
+    let mut lines = raw
+        .lines()
+        .skip_while(|line| !line.starts_with(heading_start));
+    let heading = lines
+        .next()
+        .unwrap_or_else(|| panic!("the skill must have a section {heading_start}"));
+    let body: Vec<&str> = lines.take_while(|line| !line.starts_with("## ")).collect();
+    format!("{heading}\n{}", body.join("\n"))
+}
+
 #[test]
 fn leave_note_writes_a_mail_to_itself_and_restarts_nothing() {
-    let text = squashed(&skill(LEAVE_NOTE));
-    assert!(
-        text.contains("gc mail send liaison"),
-        "leave-note must mail the liaison itself"
-    );
+    let raw = skill(LEAVE_NOTE);
+    let writing = squashed(&format!(
+        "{}\n{}",
+        section(&raw, "## 4."),
+        section(&raw, "## Keeping the note")
+    ));
+    for phrase in ["gc mail send liaison", "gc mail mark-read", ".liaison-note"] {
+        assert!(
+            writing.contains(phrase),
+            "leave-note's step 4 and its section on keeping the note must name {phrase}"
+        );
+    }
+    let text = squashed(&raw);
     for forbidden in ["gc handoff", "request-restart"] {
         assert!(
             !text.contains(forbidden),
             "leave-note must not name {forbidden}"
+        );
+    }
+}
+
+#[test]
+fn the_note_is_kept_by_its_id() {
+    let keeping = squashed(&section(&skill(LEAVE_NOTE), "## Keeping the note"));
+    for phrase in [
+        "natural pause",
+        "by its id",
+        "gc mail read",
+        "at a start",
+        "archive",
+    ] {
+        assert!(
+            keeping.contains(phrase),
+            "leave-note's section on keeping the note must say: {phrase}"
         );
     }
 }
@@ -194,6 +231,14 @@ fn fresh_start_requests_a_restart_and_writes_nothing() {
         !text.contains("mail send"),
         "fresh-start must write no note"
     );
+}
+
+#[test]
+fn fresh_start_reads_the_note_by_its_id() {
+    let text = squashed(&skill(FRESH_START));
+    for phrase in ["by its id", "first note"] {
+        assert!(text.contains(phrase), "fresh-start must say: {phrase}");
+    }
 }
 
 #[test]

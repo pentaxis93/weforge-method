@@ -263,10 +263,10 @@ unreadable, but any session that can reach the service mints tokens without
 limit, so it bounds nothing more. *A minter apart from the sessions, which
 alone reads the key and leaves a token for them*: chosen. A session that
 goes wrong in the ordinary way then holds at most an hour of the App's
-reach, narrowed to the contract's permissions. Where a session can escalate
-to another account, as every session on Babbie can by sudo, the minter's
-account keeps the key out of the ordinary path and out of an accident, and
-not from a session that escalates.
+reach, narrowed to the contract's permissions. The minter's account keeps
+the key from the workers' account once they hold no root, which is a gate
+of the release the operator decided on 2026-11-18, on Babbie and in the
+product; until it lands, a session that escalates by sudo can read the key.
 
 **Where the GitHub lifecycle is proven.** *One of the operator's own
 projects*, as a rig of the WeForge city or as a city of its own: real work,
@@ -593,11 +593,13 @@ whole, readable by the workers' account and not writable by it. A timer runs
 it every 30 minutes and once at start, so a token in the file always has at
 least half an hour left. Neither the key, the JWT nor the token is ever an
 argument, a log line or printed. On a machine where the factory runs day and
-night, Babbie and the box, the minter runs under a user of its own, and the
-key is not readable by the workers' account without escalation; in a light
-install, which is one account, it is that
-account's timer, and every session of the account can read the key, which
-the README says plainly. How it signs, by a crate or by the host's
+In every form of the factory the minter runs under an account of its own,
+and the key is not readable by the workers' account: on Babbie and the box
+weforge-infra and the box's definition declare it, and a light install,
+which creates an account for the factory at install, creates the minter's
+beside it. What makes the key unreadable is the release's gate that the
+workers hold no root; until it lands, a session that escalates can read it,
+which the README says. How it signs, by a crate or by the host's
 `openssl`, is the builder's, within ADR 0014.
 
 **The token in the adapter.** For each verb the adapter reads the token
@@ -740,7 +742,7 @@ needs of the owner's device a browser and nothing more.
 
 Where the factory runs under a minter's user of its own, the owner runs the
 command as that user, so the key never rests where the workers' account can
-read it without escalation. An owner who passes the hour runs the command again. It is not a
+read it. An owner who passes the hour runs the command again. It is not a
 server: it answers one redirect and exits.
 
 The release's install calls the command at its GitHub step for an owner
@@ -1020,10 +1022,14 @@ App's bot; the owner selecting the repositories; the minter apart from the
 sessions; the key written straight into the minter's account and never
 copied; the registration page on WeForge's site; and ADR 0022 superseded.
 
-With the operator when the revision was written: what the records claim
-for the key's isolation on Babbie, where every session has passwordless
-sudo, and whether the workers keep root. Until they answer, the spec's claim
-is that the key is not readable by the workers' account without escalation.
+Decided by the operator during the revision, as a gate of the release: the
+factory's workers hold no root, no passwordless sudo included, on Babbie
+and in the product, and Babbie becomes the factory's machine. That gate is
+what makes the key unreadable by the workers' account; until it lands, a
+session that escalates can read it. A light install creates an account for
+the factory at install, which the install's change records; this design
+assumes it creates the minter's account beside it, so the key is held apart
+in every form.
 
 The revision's order: the finished revision of both specs, the plan and the
 records goes to an outside review, by a session that did not make it; then,

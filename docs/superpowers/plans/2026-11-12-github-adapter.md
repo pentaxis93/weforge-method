@@ -1236,9 +1236,10 @@ file names the forge, `--forge` overrides it for a test, and
 the two adapters; on GitHub, the factory's own App, registered and
 installed by its owner with `weforge-github-register`, acting with the
 minter's tokens and never with a login of the owner's, its commits naming
-the App's bot (so they stop counting toward the owner's own activity); in a
-light install, that every session of the one account can read the App's
-key; the boundary, as the forge skill states it; and that a repository rule
+the App's bot (so they stop counting toward the owner's own activity); that
+the App's key is held by the minter's account apart from the workers', in
+every form, and that until the release's gate that the workers hold no root
+lands, a session that escalates can read it; the boundary, as the forge skill states it; and that a repository rule
 requiring an approval is now a wall the owner can raise, since the App
 cannot approve its own pull request. `docs/delivery.md`: the GitHub adapter
 needs `gh` on the host, the minter's timer and the factory's settings for

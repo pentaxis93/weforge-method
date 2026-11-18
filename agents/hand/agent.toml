@@ -1,3 +1,5 @@
-description = "A session for a person, or for a part no rig can take: interactive, claims nothing, never drains"
+description = "A session for a person, or for a part no rig can take: interactive, it takes its work from its hook and never drains"
 prompt_mode = "arg"
+provider = "hand"
+wake_mode = "fresh"
 work_dir = "{{ if .RigRoot }}{{.RigRoot}}/worktrees{{ else }}{{.CityRoot}}/.gc/worktrees{{ end }}/{{.AgentBase}}"

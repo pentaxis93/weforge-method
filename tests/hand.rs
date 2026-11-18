@@ -17,16 +17,27 @@ fn squash(text: &str) -> String {
 }
 
 #[test]
-fn the_manifest_has_exactly_three_keys() {
+fn the_manifest_has_exactly_five_keys() {
     let table: toml::Table = read("agents/hand/agent.toml").parse().unwrap();
     let mut keys: Vec<&str> = table.keys().map(String::as_str).collect();
     keys.sort();
-    assert_eq!(keys, ["description", "prompt_mode", "work_dir"]);
+    assert_eq!(
+        keys,
+        [
+            "description",
+            "prompt_mode",
+            "provider",
+            "wake_mode",
+            "work_dir"
+        ]
+    );
     assert_eq!(
         table["description"].as_str().unwrap(),
-        "A session for a person, or for a part no rig can take: interactive, claims nothing, never drains"
+        "A session for a person, or for a part no rig can take: interactive, it takes its work from its hook and never drains"
     );
     assert_eq!(table["prompt_mode"].as_str().unwrap(), "arg");
+    assert_eq!(table["provider"].as_str().unwrap(), "hand");
+    assert_eq!(table["wake_mode"].as_str().unwrap(), "fresh");
     assert_eq!(
         table["work_dir"].as_str().unwrap(),
         "{{ if .RigRoot }}{{.RigRoot}}/worktrees{{ else }}{{.CityRoot}}/.gc/worktrees{{ end }}/{{.AgentBase}}"

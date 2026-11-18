@@ -1,3 +1,22 @@
 [pack]
 name = "weforge-method"
 schema = 2
+
+# The provider the hand's agent starts through: it runs `weforge-launch`, which
+# names the session and starts Remote Control, and then replaces itself with
+# `claude`.
+#
+# It is named for the hand agent because Gas City makes an implicit pool-worker
+# agent of every provider's name, at the city and in each rig, except where an
+# agent of that name already exists. The pack declares the hand at the city and
+# in every rig, so under this name the provider adds no pool worker; under any
+# other name it would add one at the city and in every rig.
+#
+# Its base is `claude`, which resolves to the city's own provider of that name,
+# so a hand has the city's model, effort and environment. A city whose `claude`
+# provider names a command of its own declares its own `[providers.hand]`,
+# which replaces this one.
+[providers.hand]
+base = "claude"
+command = "weforge-launch"
+args = ["claude"]

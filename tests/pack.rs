@@ -38,9 +38,37 @@ fn the_pack_is_named_for_its_repository() {
 }
 
 #[test]
-fn the_pack_imports_nothing() {
+fn the_pack_declares_only_itself_and_the_hand_s_provider() {
     let pack = read_pack();
-    assert_eq!(pack.keys().collect::<Vec<_>>(), ["pack"]);
+    let mut keys: Vec<&str> = pack.keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, ["pack", "providers"]);
+    let providers = pack["providers"].as_table().unwrap();
+    assert_eq!(providers.keys().collect::<Vec<_>>(), ["hand"]);
+}
+
+#[test]
+fn the_pack_declares_the_hand_s_provider() {
+    let pack = read_pack();
+    let provider = pack["providers"]["hand"].as_table().unwrap();
+    let mut keys: Vec<&str> = provider.keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, ["args", "base", "command"]);
+    assert_eq!(provider["base"].as_str(), Some("claude"));
+    assert_eq!(provider["command"].as_str(), Some("weforge-launch"));
+    let args: Vec<&str> = provider["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect();
+    assert_eq!(args, ["claude"]);
+    // Gas City makes an implicit pool worker of every provider's name unless
+    // an agent of that name exists, so the provider is named for the hand.
+    assert!(
+        Path::new(ROOT).join("agents").join("hand").is_dir(),
+        "the provider's name must be an agent's directory under agents/"
+    );
 }
 
 fn flake_text() -> String {

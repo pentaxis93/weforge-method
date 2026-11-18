@@ -345,9 +345,12 @@ the exchange ends.
 Before a handoff whatever is not yet a record becomes one. The stores hold
 the position, the claims, the proposals and the decisions; the handoff's note
 (`gc handoff`) only what is in motion and where its record is; memory the why,
-the lessons and the operator's standing rules. Every start is the same:
-read the stores, read the note, give the briefing. For its first week under
-the rule the Mayor records its context at each handoff and after each fresh
+the lessons and the operator's standing rules. Every start is the same: run
+`gc hook --claim --json` first, so that work slung to the Mayor in upstream's
+way is found, then read the stores, read the note, give the briefing. A mail
+titled `context cycle` from the Mayor itself means its context was compacted:
+it runs `gc prime` and reads the stores again. For its first week under the
+rule the Mayor records its context at each handoff and after each fresh
 briefing, as a comment on the arc's epic.
 
 ### The briefing
@@ -463,4 +466,16 @@ what goes through the three doors goes through `escalate`.
 
 A decision the operator gives you directly is still theirs, under Record first.
 Where no liaison runs, a proposal reaches the operator as before.
+
+A delivery that changes a standing session's launch configuration restarts
+it, as any delivery that changes a skill does, within about 30 seconds of the
+pin's move. The pin follows, within ten minutes, the act that makes the
+programs level: the deploy of a part that changes a program, or the merge of
+one that changes none, which publishes times. So before that act, the deploy
+or the part's sling, mail the liaison with `--notify`, say what will restart
+and when, and go ahead when the liaison answers that its note is current. Take
+your own handoff at a seam before the restart, and keep your records current
+while a build runs whose merge will restart you. The liaison answers once its
+own note is current, and asks the operator first only when a conversation with
+them is under way.
 {{- end }}

@@ -919,12 +919,13 @@ fn the_five_sentences_name_the_liaison() {
 }
 
 #[test]
-fn the_handoff_and_the_briefing_are_unchanged() {
-    // Each paragraph as `main` held it when this change was built.
+fn the_handoff_and_the_briefing_begin_with_the_claim() {
+    // Each paragraph as `main` held it, the handoff's second with the claim
+    // and the context cycle added.
     let text = read_fragment();
     let handoff: &[&str] = &[
         r#"A seam is a moment when nothing is in the Mayor's own hands for any change; a build running in the city is not in its hands, since its state is in the store. At the advisory's first line a handoff is due and the Mayor takes the next seam. At the second it is overdue and it takes the next point at which nothing of its own is half-done. Nothing forces a handoff, and never in the middle of an exchange with the operator: say a seam is due and take it when the exchange ends."#,
-        r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: read the stores, read the note, give the briefing. For its first week under the rule the Mayor records its context at each handoff and after each fresh briefing, as a comment on the arc's epic."#,
+        r#"Before a handoff whatever is not yet a record becomes one. The stores hold the position, the claims, the proposals and the decisions; the handoff's note (`gc handoff`) only what is in motion and where its record is; memory the why, the lessons and the operator's standing rules. Every start is the same: run `gc hook --claim --json` first, so that work slung to the Mayor in upstream's way is found, then read the stores, read the note, give the briefing. A mail titled `context cycle` from the Mayor itself means its context was compacted: it runs `gc prime` and reads the stores again. For its first week under the rule the Mayor records its context at each handoff and after each fresh briefing, as a comment on the arc's epic."#,
     ];
     let briefing: &[&str] = &[
         r#"The briefing is given on attach and on every start, not mailed. It opens with the card, headed `Capacity · <the card's time>`, then the Room line the Mayor writes, then the program's output. The program prints from `Queues` down; the heading, in the form `Capacity · Sat 14 Nov, 16:05Z` at the time you read it, and Room are yours, and the card is never given without them. Room says whether the city can lift another line and whether a brainstorm can open, each with its reason or the time it changes: `Room lift next: <line>, <why> · brainstorm: <yes or no>, <why>`, or `lift next: none` with its reason when nothing can lift. A brainstorm's room is its provider's points to spare; say when holding the city's own work on that provider can make room, and when that meter projects above `behind` or the meter within it for design is near its cap."#,
@@ -945,6 +946,34 @@ fn the_handoff_and_the_briefing_are_unchanged() {
             paragraphs.join(" "),
             "{heading:?} holds more or less than it did"
         );
+    }
+
+    let handoff = section(&read_fragment(), "The handoff");
+    let claim = handoff
+        .find("gc hook --claim --json")
+        .expect("the handoff must have the Mayor claim its hook");
+    let stores = handoff
+        .find("read the stores")
+        .expect("the handoff must have the Mayor read the stores");
+    assert!(claim < stores, "the claim comes before the reading");
+    for phrase in ["context cycle", "gc prime"] {
+        assert!(handoff.contains(phrase), "missing {phrase:?}");
+    }
+}
+
+#[test]
+fn the_mayor_asks_the_liaison_before_a_delivery_that_restarts_it() {
+    let liaison = section(&read_fragment(), "The liaison");
+    for phrase in [
+        "launch configuration",
+        "skill",
+        "sling",
+        "deploy",
+        "note is current",
+        "under way",
+        "handoff",
+    ] {
+        assert!(liaison.contains(phrase), "missing {phrase:?}");
     }
 }
 

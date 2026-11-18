@@ -66,6 +66,11 @@ fn the_liaison_is_city_scoped_in_its_own_directory() {
     );
     assert_eq!(agent["scope"].as_str(), Some("city"));
     assert_eq!(agent["work_dir"].as_str(), Some(".gc/agents/liaison"));
+    assert_eq!(
+        agent["wake_mode"].as_str(),
+        Some("fresh"),
+        "the liaison starts fresh, so every start is a first start"
+    );
     for key in ["prompt_mode", "args", "patch"] {
         assert!(!agent.contains_key(key), "the agent has no {key}");
     }
@@ -291,14 +296,62 @@ fn the_start_reads_the_index_before_the_note() {
     let index = keep
         .find("notebook's index")
         .expect("`## What you keep` names the notebook's index");
-    let note = keep
-        .find("mail from yourself")
-        .expect("`## What you keep` names the mail from yourself");
-    assert!(index < note, "the index is read before the note");
+    // The table's last row says "your note" earlier, so the note read at a start
+    // is the one named after the index.
+    keep[index..]
+        .find("your note")
+        .expect("`## What you keep` names your note after the index");
     holds(
         &keep,
         &["context cycle", "when the conversation begins"],
         "`## What you keep`",
+    );
+}
+
+#[test]
+fn the_liaison_keeps_its_note_at_each_pause() {
+    holds(
+        &squash(&section("What you keep")),
+        &[
+            "natural pause",
+            "weforge-method.leave-note",
+            "Keeping the note",
+            "turn in flight",
+        ],
+        "`## What you keep`",
+    );
+}
+
+#[test]
+fn a_start_reads_its_note_and_writes_its_own() {
+    let keep = squash(&section("What you keep"));
+    let index = keep
+        .find("notebook's index")
+        .expect("`## What you keep` names the notebook's index");
+    let note = keep[index..]
+        .find("your note")
+        .map(|at| at + index)
+        .expect("a start reads your note after the index");
+    keep[note..]
+        .find("first note")
+        .expect("a start writes its first note after reading the note");
+    holds(
+        &keep,
+        &[
+            "every start is a first start",
+            "where the last session left you nothing",
+            "your first line says so",
+        ],
+        "`## What you keep`",
+    );
+}
+
+#[test]
+fn the_liaison_answers_the_mayor_once_its_note_is_current() {
+    holds(
+        &squash(&section("Your mail")),
+        &["note is current", "under way", "leave-note"],
+        "`## Your mail`",
     );
 }
 

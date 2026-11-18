@@ -1,5 +1,5 @@
-//! The hand is the pack's session for a person: interactive, claims nothing,
-//! never drains.
+//! The hand is the pack's session for a person: interactive, takes its work
+//! from its hook, never drains.
 
 use std::fs;
 use std::path::Path;
@@ -49,16 +49,17 @@ fn the_prompt_names_the_hands_duties() {
     let text = squash(&read("agents/hand/prompt.template.md"));
     assert!(text.contains("# Hand"));
     for duty in [
-        "claims nothing",
         "never drains",
         "runs no formula",
-        "seeks no work",
-        "first message",
         "before asking anything",
         "starts from nothing else",
-        "does nothing",
         "loads no skill",
         "answers in one line",
+        "gc hook --claim --json",
+        "weforge-method-charge-record",
+        "gc prime",
+        "context cycle",
+        "gc handoff \"HANDOFF:",
         "gc bd --city {{ .CityRoot }}",
         "CONTRIBUTING.md",
         "$GC_ALIAS",
@@ -73,18 +74,22 @@ fn the_prompt_names_the_hands_duties() {
 fn the_prompt_keeps_to_what_a_hand_may_do() {
     let text = read("agents/hand/prompt.template.md");
     for forbidden in [
-        "gc hook --claim",
         "drain-ack",
-        "request-restart",
+        "gc runtime request-restart",
         "gc mail send human",
     ] {
         assert!(!text.contains(forbidden), "contains {forbidden:?}");
     }
+    assert!(
+        squash(&text).contains("never acknowledges a drain"),
+        "the prompt must say a hand never acknowledges a drain"
+    );
     let ids = Regex::new(r"\b(?:wf|wc|wm|wi)-[a-z0-9]+\b").unwrap();
     assert!(!ids.is_match(&text));
     assert!(
-        text.lines().count() < 66,
-        "the prompt is over sixty-five lines"
+        text.lines().count() < 110,
+        "the prompt stays lean: it is over one hundred and nine lines, \
+         though the start protocol and what a hand keeps are its new duties"
     );
     assert_eq!(
         text.matches("Mayor").count(),
@@ -110,18 +115,69 @@ fn the_prompt_notes_the_work_on_the_bead_its_charge_names() {
 }
 
 #[test]
-fn the_hand_sets_its_phase_bead_in_progress() {
+fn the_claim_sets_the_bead_in_progress() {
+    let text = read("agents/hand/prompt.template.md");
+    assert!(
+        !text.contains("update <bead> --status in_progress"),
+        "the claim sets the bead in progress; the prompt must not say to"
+    );
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("\n## ").next().unwrap());
+    assert!(
+        charge.contains("whoever the loop names"),
+        "the hand still leaves the bead's close to whoever the loop names"
+    );
+}
+
+#[test]
+fn the_claim_comes_before_anything_else() {
     let text = read("agents/hand/prompt.template.md");
     let charge = text.split_once("## Your charge").unwrap().1;
-    let charge = squash(charge.split("## ").next().unwrap());
-    for duty in [
-        "When the charge names a phase bead",
-        "phase:<name>",
-        "sets it in progress as it starts",
-        "gc bd --city {{ .CityRoot }} update <bead> --status in_progress",
-        "leaves its close to whoever the loop names",
+    let charge = charge.split("\n## ").next().unwrap();
+    let claim = charge
+        .find("gc hook --claim --json")
+        .expect("`## Your charge` must give `gc hook --claim --json`");
+    for later in ["skill", "gc bd show", "gc mail"] {
+        let at = charge
+            .find(later)
+            .unwrap_or_else(|| panic!("`## Your charge` must mention {later:?}"));
+        assert!(claim < at, "{later:?} comes before the claim");
+    }
+}
+
+#[test]
+fn a_hand_with_a_person_waits_and_warns_of_the_clear() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("\n## ").next().unwrap());
+    for part in [
+        "where the last note left off",
+        "a fresh start is asked of the hand, which hands off",
+        "clear",
+        "without its instructions",
+        "wait",
     ] {
-        assert!(charge.contains(duty), "missing {duty:?}");
+        assert!(charge.contains(part), "missing {part:?}");
+    }
+}
+
+#[test]
+fn an_empty_hook_drains_nothing() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("\n## ").next().unwrap());
+    for part in ["drain", "empty", "claims again"] {
+        assert!(charge.contains(part), "missing {part:?}");
+    }
+}
+
+#[test]
+fn a_spoken_charge_is_recorded_before_the_work() {
+    let text = read("agents/hand/prompt.template.md");
+    let charge = text.split_once("## Your charge").unwrap().1;
+    let charge = squash(charge.split("\n## ").next().unwrap());
+    for part in ["the record", "its own alias", "before the work"] {
+        assert!(charge.contains(part), "missing {part:?}");
     }
 }
 
@@ -146,7 +202,8 @@ fn the_rule_s_reach_for_a_hand_is_its_own_sentence() {
     let charge = squash(charge.split("\n## ").next().unwrap());
     for duty in [
         "holds where a person works with the hand in its session",
-        "charged by mail records no decision as the operator's",
+        "a hand that works alone records no decision",
+        "as the operator's",
         "tells the operator nothing",
         "the brainstorm's phase bead",
         "the quoting rule",

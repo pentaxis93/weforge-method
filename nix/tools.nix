@@ -54,9 +54,20 @@ in
   # utils/cli/src/config_override.rs documents -c key=value. Pass the override
   # on the command line, without writing the account's ~/.codex/config.toml.
   codex = wrapHarness "codex" agents.codex "--add-flags '-c check_for_update_on_startup=false'";
+  # Heartwood 1.10.3 crates/radicle-cli/tests/commands/patch.rs: this test
+  # waits for alice's and bob's routing tables to converge, not for bob's
+  # clone of alice's repository, and its script then expects alice's first
+  # push to sync with bob. On a loaded builder bob is still cloning and has
+  # not announced the repository, alice's node knows no seed for it, and the
+  # push prints "No seeds found" instead. nixpkgs already skips the package's
+  # other timing-bound tests in checkFlags. Heartwood main has the test
+  # unchanged as of 2026-11-06; drop this skip once a release waits for the
+  # clone.
+  radicle-node = pkgs.radicle-node.overrideAttrs (old: {
+    checkFlags = old.checkFlags ++ [ "--skip=rad_patch_merge_unauthorized_branch" ];
+  });
   inherit (pkgs)
     gh
-    radicle-node
     git
     jq
     tmux

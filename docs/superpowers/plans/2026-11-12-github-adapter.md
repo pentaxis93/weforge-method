@@ -1524,10 +1524,9 @@ part 2 placed: the fine-grained token's secret gives way to the minter.
       `waits`, now that Babbie's App has passed its check, to revoke the
       fine-grained token on GitHub and delete it from where they keep it,
       and to remove the GitHub login stored in their account on Babbie
-      (`~/.config/gh/hosts.yml` and any other GitHub credential of theirs
-      there), since Babbie's one account holds nothing of the operator's
-      that the factory does not use (their decision of 2026-11-18, about
-      06:32Z). The answer is recorded on the part; neither the token nor
+      (`~/.config/gh/hosts.yml`), because Babbie becomes the factory's
+      machine and the factory's path uses no credential of the owner's
+      (their decision of 2026-11-18, about 06:32Z). The answer is recorded on the part; neither the token nor
       the login's content is read for it.
 
 #### Task 5.3: the city's pin

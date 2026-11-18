@@ -694,9 +694,9 @@ documents give way to the minter's declarations above, in the delivery's
 task in weforge-infra. Once Babbie's App has passed its check there, the
 operator revokes the token on GitHub and deletes it from where they keep it,
 and removes the GitHub login stored in their account on Babbie, the account
-the workers run as, since Babbie's one account holds nothing of the
-operator's that the factory does not use (their decision of 2026-11-18,
-about 06:32Z); these are their acts, put to them then; the secret is
+the workers run as, because Babbie becomes the factory's machine and the
+factory's path uses no credential of the owner's (their decision of
+2026-11-18, about 06:32Z); these are their acts, put to them then; the secret is
 removed in the same task. Nothing on Babbie changes before that task.
 
 ### Registering and installing the App
@@ -1069,9 +1069,9 @@ installation, as GitHub's page says. Two went to the operator, and their answers
 agents create a repository through a verb of the contract,
 `create-repository`; and the GitHub login stored in the operator's account
 on Babbie, the account the workers run as, is removed with the token's
-revocation once Babbie's App has passed its check, since the operator
-decided at about 06:32Z that Babbie's one account holds nothing of the
-operator's that the factory does not use.
+revocation once Babbie's App has passed its check, because the operator
+decided at about 06:32Z that Babbie becomes the factory's machine, and the
+factory's path uses no credential of the owner's.
 
 Filed by the revision, in the city's scope: reading check runs for `ci`;
 Babbie's commits on Radicle naming the factory; and, for the change that

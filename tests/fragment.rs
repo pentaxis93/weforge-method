@@ -970,6 +970,7 @@ fn the_mayor_asks_the_liaison_before_a_delivery_that_restarts_it() {
         "sling",
         "deploy",
         "note is current",
+        "whose moment publish sets",
         "under way",
         "handoff",
     ] {

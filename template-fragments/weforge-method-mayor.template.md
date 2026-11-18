@@ -471,10 +471,10 @@ A delivery that changes a standing session's launch configuration restarts
 it, as any delivery that changes a skill does, within about 30 seconds of the
 pin's move. The pin follows, within ten minutes, the act that makes the
 programs level: the deploy of a part that changes a program, or the merge of
-one that changes none, which publishes times. So before that act, the deploy
-or the part's sling, mail the liaison with `--notify`, say what will restart
-and when, and go ahead when the liaison answers that its note is current. Take
-your own handoff at a seam before the restart, and keep your records current
+one that changes none, whose moment publish sets. So before that act, the
+deploy or the part's sling, mail the liaison with `--notify`, say what will
+restart and when, and go ahead when the liaison answers that its note is
+current. Take your own handoff at a seam before the restart, and keep your records current
 while a build runs whose merge will restart you. The liaison answers once its
 own note is current, and asks the operator first only when a conversation with
 them is under way.

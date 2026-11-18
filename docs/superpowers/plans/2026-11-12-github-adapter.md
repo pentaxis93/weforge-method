@@ -1,7 +1,9 @@
 # The GitHub adapter: implementation plan
 
 Date: 2026-11-12. Status: planned by the Mayor's session on 2026-11-12,
-awaiting the Mayor's approval. Slug: `github-adapter`. Home: weforge-method,
+awaiting the Mayor's approval. Amended on 2026-11-18 by the revision
+`factory-identity`, for the factory's own GitHub App; what it amended is
+listed under The amendment of 2026-11-18. Slug: `github-adapter`. Home: weforge-method,
 the WeForge pack. Change 9 of the city upgrade (`gascity-adoption`), whose
 build is the arc's proof run, planned from the approved spec
 `docs/superpowers/specs/2026-11-11-github-adapter-design.md` in this
@@ -20,8 +22,9 @@ record in the weforge repository,
 every caller reaches that forge through `weforge-forge` alone; on GitHub a
 part is delivered as a merged pull request, its Actions read through `ci` and
 waited for; reviews are recorded and read back through the contract and say
-what they are; and the factory's token writes only to what the operator's
-account owns.
+what they are; and the factory acts on GitHub as its own App, writing only
+to the repositories the App is installed on, with tokens from a minter that
+alone reads the App's key.
 
 **Architecture:** the program `weforge-forge` reads the forge's name from the
 project's file and hands each verb to one of two adapters behind one seam
@@ -30,9 +33,12 @@ credential helper alone (Tasks 4.2 to 4.5); both adapters gain `review` and
 `reviews` (Task 4.6); publish, `ship`, a new forge skill, the `radicle`
 skill, the Mayor's fragment and the hand's prompt go through the verbs
 (Task 4.7); the documents, the pack's record and a test that there is one
-path finish the part (Task 4.8). Part 4 is built on Radicle through the loop,
-the arc's proof run. Part 5 delivers it to Babbie, with the token rendered as
-`gh`'s stored login, and moves the city's pin after the programs; part 6
+path finish the part (Task 4.8); the factory's settings for GitHub and the
+minter (Task 4.9) and the App's registration (Task 4.10) end it. Part 4 is
+built on Radicle through the loop, the arc's proof run. Before it, in the
+plan phase, the App's trial measures GitHub through Babbie's App (Part 3b).
+Part 5 delivers the pack to Babbie, with the minter in place of the
+fine-grained token, and moves the city's pin after the programs; part 6
 brings the city and weforge-commons' documents level; part 7 drills the
 GitHub lifecycle on the trial's scratch repository and tears it down.
 
@@ -75,9 +81,11 @@ Every dispatched task's brief includes these.
   with the owner `pentaxis93` and the repository `weforge-adapter-trial` as
   captured. Prompt, skill and fragment tests squash the text and assert
   phrases, in `tests/publish.rs`'s and `tests/fragment.rs`'s style.
-- No token, credential or key appears in any argument, fixture, log,
-  commit, bead, mail or report; the adapter sets no `GH_TOKEN` and passes no
-  token. The city's and rigs' scopes are public: every bead, mail, patch,
+- No token, credential, key or manifest code appears in any argument,
+  fixture, log, commit, bead, mail or report (a token begins `ghs_`, and the
+  first design's began `github_pat_`; neither may appear). The adapter gives
+  its children the App's token as `GH_TOKEN`, read from the minter's token
+  file, and never on a command line. The city's and rigs' scopes are public: every bead, mail, patch,
   commit message, report and fixture names the change by its slug,
   `github-adapter`, never by a store ID.
 - A decision about the pack is a record in weforge-method's series, Proposed
@@ -108,11 +116,14 @@ line's test is added to the task that owns it.
 2. **A project's word, not the session's.** `WEFORGE_FORGE=github` in the
    environment changes nothing; `--forge` overrides the file; an invalid
    file or name is an error, never Radicle (Task 4.1).
-3. **One credential.** Every git call that reaches GitHub carries `-c
-   credential.helper= -c credential.helper=!gh auth git-credential -c
+3. **One credential, the App's.** Every git call that reaches GitHub carries
+   `-c credential.helper= -c credential.helper=!gh auth git-credential -c
    core.askPass=` and the HTTPS address, whatever the remote's form; a remote
    with credentials in it is refused without being printed; no call's
-   arguments carry a token (Task 4.2).
+   arguments carry a token; every child has `GH_TOKEN` from the token file
+   and the factory's `GH_CONFIG_DIR`, so a stored login of the owner's is
+   never read; a missing, unreadable or expired token is an error naming the
+   minter, never a fall back (Task 4.2).
 4. **Checks that have not started.** A pull request with workflows and no
    run reads `pending` until 120 seconds after its `updated_at` by GitHub's
    own `Date`, and `none` after, so it never reads as one with no checks
@@ -128,10 +139,30 @@ line's test is added to the task that owns it.
 8. **A review that claims no more than it shows.** `reviews` counts no
    comment by an account without write access, whatever GitHub's
    association beside it says (Task 4.6).
+9. **The installation's boundary.** A refusal on a repository outside the
+   App's installation is `not-installed`, naming the repository, and never a
+   generic error (Task 4.2).
+10. **The key read by the minter's account alone.** No program but the
+    minter and the registration, both run as the minter's account, opens
+    the key's path; the token file is replaced whole, so a reader never sees
+    half a token (Tasks 4.9 and 4.10).
+11. **No credential of the person's.** A global `url.<base>.insteadOf` rule
+    that rewrites `https://github.com/` to SSH, an `http.extraHeader` and a
+    `GIT_ASKPASS` in the environment each leave every remote git call on
+    HTTPS through `gh`'s helper with the App's token, or make it fail; none
+    succeeds as the person (Task 4.2).
+12. **The settings under the gate.** With `HOME` replaced and the
+    environment whitelisted, as the merged check runs, the adapter still
+    finds the factory's settings for GitHub (Task 4.2).
 
 ---
 
 ## What the trial settled
+
+This is the first trial's record, made with the fine-grained token of the
+first design. What the adapter reads of GitHub through the App is measured
+again by the App's trial (Part 3b), whose answers replace these where they
+differ.
 
 Run on 2026-11-12, 00:30Z to 00:43Z, from Babbie as `pentaxis93`, on the
 private scratch repository `pentaxis93/weforge-adapter-trial`, which the
@@ -151,8 +182,9 @@ read. The spec states each answer where its design uses it; in short:
 - **The credential.** `gh` serves git as its credential helper with the
   token in its environment, and also from a stored login it cannot rewrite
   (a `hosts.yml` of mode 0400 in a directory of mode 0500), writing nothing.
-  Settled: the stored login; weforge-infra renders the secret as `gh`'s
-  `hosts.yml` (Task 5.2) and the adapter passes no token. `-c
+  Settled then: the stored login, rendered as `gh`'s `hosts.yml`. The
+  amendment of 2026-11-18 replaces it: the adapter gives `gh` the App's
+  token from the minter (Task 5.2) and never reads a stored login. `-c
   credential.helper=` clears a helper configured for `https://github.com`
   as well as a general one.
 - **Merging.** The repository's merge methods are readable with the token
@@ -178,7 +210,8 @@ read. The spec states each answer where its design uses it; in short:
   archived, and the organisation refuses this token every read for its
   lifetime of over 366 days. The four writes succeeded on the scratch
   repository. No write outside the account succeeded; the push's refusal by
-  the token waits on a repository that is not archived (Task 7.6).
+  the token waits on a repository that is not archived (the App's trial,
+  Part 3b, Step 3, since the amendment of 2026-11-18).
 
 ## Decisions this plan makes
 
@@ -211,8 +244,31 @@ brief can carry them.
   `.local/bin`, GitHub `.local/bin`); `RAD_HOME` stays the Radicle
   adapter's. The GitHub adapter adds `GIT_TERMINAL_PROMPT=0`,
   `GCM_INTERACTIVE=never`, `GH_PROMPT_DISABLED=1`, `GH_NO_UPDATE_NOTIFIER=1`
-  and `GH_NO_EXTENSION_UPDATE_NOTIFIER=1`, and leaves `GH_TOKEN`,
-  `GH_CONFIG_DIR` and `XDG_CONFIG_HOME` as it finds them.
+  and `GH_NO_EXTENSION_UPDATE_NOTIFIER=1`; sets `GH_TOKEN` to the token read
+  from the token file and `GH_CONFIG_DIR` to the factory's own directory for
+  `gh` (the settings' `gh_config_dir`, created empty if absent); and removes
+  `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`, so no
+  token of the session's own reaches a child.
+- **The factory's settings for GitHub.** One file of the install's, not a
+  city's, found where every program of the pack finds it whatever
+  environment it is given: `/etc/weforge/github.toml` when it exists, which a
+  box and Babbie declare; otherwise `.config/weforge/github.toml` under the
+  home that the running account's passwd entry names, never `HOME` or
+  `XDG_CONFIG_HOME`, which the gate replaces. Its fields: `client_id`,
+  `installation_id`, `slug`, `bot_login` (`<slug>[bot]`), `bot_id`,
+  `owner_id`, `owner_login`, `key_path`, `token_file` and `gh_config_dir`, none of them
+  secret. `src/github_settings.rs` reads it; a missing file or field is an
+  error naming the registration command. owner-merge's lists of the owner's
+  identities join it in that feature's build.
+- **The token file.** Two lines, the token and its expiry in RFC 3339 UTC,
+  written by the minter alone, replaced whole by a rename. The adapter
+  refuses a token that expires within 60 seconds, as expired.
+- **`not-installed`.** A `gh api` call answered 404 or 403 on the
+  repository's own path, or a git push or fetch refused with 403 or `not
+  found`, is checked against `GET installation/repositories` (every page);
+  when the repository is absent there, the verb is refused
+  `{"refused": "not-installed", "message": "<owner>/<name> is not in the
+  App's installation; add it in the App's settings"}`.
 - **The repository on GitHub.** `git config --get remote.origin.url`, read
   locally, in one of the forms `https://github.com/<owner>/<name>[.git][/]`,
   `git@github.com:<owner>/<name>[.git]` or
@@ -225,8 +281,13 @@ brief can carry them.
   not point at github.com: <url>`.
 - **Git that reaches GitHub.** Every `push`, `fetch` and `ls-remote` of the
   GitHub adapter is `git -c credential.helper= -c 'credential.helper=!gh auth
-  git-credential' -c core.askPass= <verb> ... <https address> ...`, with the
-  address, never a remote's name. Local git (`rev-parse`, `merge-base`,
+  git-credential' -c core.askPass= -c protocol.allow=never -c
+  protocol.https.allow=always -c http.extraHeader= <verb> ... <https
+  address> ...`, with the address, never a remote's name, run with
+  `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1` and without
+  `GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_CONFIG_PARAMETERS` and
+  `GIT_CONFIG_COUNT`, so that no `insteadOf` rule, header or askpass program
+  of the person's reaches it. Local git (`rev-parse`, `merge-base`,
   `cat-file`, `config`) runs plain.
 - **`gh api`.** Every call is `gh api -X <METHOD> <path> [-f key=value]...
   [-F key=value]...`, strings by `-f` (a body's text is passed whole as the
@@ -305,7 +366,7 @@ brief can carry them.
   ```text
   Review: <accept|reject>, at <40-hex head>, fingerprint sha256:<64-hex>.
 
-  This is the factory's own review, made by a separate session under the author's identity, and not a second person's approval.
+  This is the factory's own review, made by a separate session of the factory, and not a second person's approval.
 
   <the body file, as written>
   ```
@@ -317,8 +378,9 @@ brief can carry them.
   `{"announced": <bool>}`; `reviews` answers `{"reviews": [{"verdict",
   "head", "fingerprint", "author", "counts"}]}` in the forge's order, the
   author a GitHub login or a Radicle DID. On GitHub a review counts when its
-  author is `GET user`'s login or `collaborators/<author>/permission`'s
-  `permission` is `admin` or `write`; on Radicle when its author is `rad self
+  author is the settings' `bot_login` (an installation token cannot call
+  `GET user`) or `collaborators/<author>/permission`'s `permission` is
+  `admin` or `write`; on Radicle when its author is `rad self
   --did` or a delegate (`rad inspect --delegates`). A Radicle review without
   the record's first line is reported with Radicle's verdict, its revision's
   head and `"fingerprint": null`.
@@ -344,16 +406,114 @@ brief can carry them.
 
 Parts 1 to 3 are done: the three records are on weforge-commons' `main`
 (ADRs 0021 to 0023); the token and `gh` reached Babbie in the deploy of
-2026-11-11 22:43Z; the trial ran on 2026-11-12 (above). Part 4's work in
+2026-11-11 22:43Z; the trial ran on 2026-11-12 (above). The revision of
+2026-11-18 amends part 2 (the token gives way to the minter, in Task 5.2)
+and adds Parts 3a and 3b, which come before part 4's sling. Part 4's work in
 weforge-method goes on the branch the dispatched path cuts; this plan's
 branch, `github-adapter-plan`, carries only the spec's revision, this plan
 and the part's build inputs.
+
+### Part 3a: before the App's trial
+
+Two tasks in other repositories, ordered by the Mayor, each a hand's, and
+neither changing how the city runs. The part is done when both are merged
+and the second is deployed.
+
+#### Task 3a.1: weforge-explorer, the registration page
+
+Repository weforge-explorer, `rad:zfDzx7HXQQjT1x9ue1iMyHsjydQy`, which
+serves weforge.build. A static page, the same for every owner, at a path
+the hand chooses within the site's conventions and names on the task: it
+reads `manifest` and `state` from the link's fragment, which the browser
+never sends to the server, and renders one form that posts the manifest to
+`https://github.com/settings/apps/new?state=<state>`, with a sentence that
+this registers the owner's own WeForge factory as a GitHub App on their
+account. It loads nothing from another origin and keeps nothing. Its test:
+a manifest and a state in a fragment give the form's action and its hidden
+field, and a page without them says what it is for.
+
+#### Task 3a.2: weforge-infra, the minter's user
+
+Repository weforge-infra, `rad:z4UfkCMB1pmskpWMQUutj8yr7aLF3`. On Babbie, a
+system user for the minter, `weforge-github`, with a state directory
+`/var/lib/weforge-github` of mode 0700 owned by it, holding no key yet; a
+check in `os/checks.nix` of the user, the directory and its mode; deployed
+by weforge-infra's procedure. The fine-grained token's secret stays until
+Task 5.2.
+
+### Part 3b: the App's trial, in the plan phase
+
+A planning hand, after Part 3a, on the existing scratch repository
+`pentaxis93/weforge-adapter-trial`, with the operator for steps 1 and 3.
+Its log and captures go to `/var/mnt/scratch/github-adapter/app-trial/`.
+The part is done when every answer below is recorded and the spec is
+revised from any that contradicts it.
+
+- [ ] **Step 1: Babbie's App (the operator's act).** The hand writes the
+      manifest as the pack's will be (Task 4.10's form: the name
+      `pentaxis93-weforge`, `public: false`, no webhook, the spec's
+      permissions, the loopback `redirect_url`), and a state, and gives the
+      operator the site's link. The operator creates the App and installs it
+      on the scratch repository alone. The exchange is the operator's alone,
+      at a terminal on Babbie, never through the hand's session: a session's
+      transcript is a store, and the code, pasted there, would be in it. The
+      hand gives the operator this recipe, to run as `weforge-github` with
+      `umask 077`, in `/var/lib/weforge-github`. `read -rs CODE` takes the
+      code without echoing it. One `curl -sS -X POST --config -` reads its
+      URL, `https://api.github.com/app-manifests/<code>/conversions`, from
+      standard input (`printf` of a `url = "..."` line), so the code is on
+      no command line, and saves the answer to `conversion.json`, mode
+      0600, since the code is spent by that one exchange. `jq -r .pem`
+      writes the key to `app-key.pem`, then `chmod 0400`; `jq` prints only
+      `id`, `slug`, `client_id`, `owner.id`, `owner.login`, `permissions`, `events` and
+      `redirect_url`; and `conversion.json` is deleted. The client secret
+      and the webhook secret are never printed. The operator gives the hand
+      the printed fields, which are no secret, and the hand checks them
+      against the manifest.
+- [ ] **Step 2: the measures.** A checkout at
+      `/var/mnt/scratch/github-adapter/app-trial/checkout`, made with `git
+      init`, `remote add` and a fetch over HTTPS through `gh`'s helper with
+      the App's token and the Decisions' options for git that reaches
+      GitHub, since `weforge-forge` is not built yet; Task 5.2's check reads
+      it. A token
+      minted by the operator as `weforge-github`, by a recipe the hand gives
+      that prints nothing, into a scratch token file mode 0440 of group
+      `weforge-github-token`; then, with
+      `GH_TOKEN` from it and an empty `GH_CONFIG_DIR`, never on a command
+      line: `gh api` on the repository; git `ls-remote`, `fetch` and `push`
+      through `gh auth git-credential`; a commit pushed under
+      `pentaxis93-weforge[bot]` and its noreply address (the bot's ID from
+      `GET users/pentaxis93-weforge%5Bbot%5D`), and how GitHub shows it; a
+      pull request opened, commented on, given the review's record, and
+      merged by each method the repository allows, with the author and
+      committer GitHub records for each merge; `GET installation/repositories`;
+      a call on a repository outside the installation, and its answer; a
+      repository created with `POST user/repos`, private, and that it is in
+      the installation's list, as GitHub's page says it will be (if not, the
+      finding goes to the operator); and `gh auth status` with the token, for
+      the record only.
+- [ ] **Step 3: the boundary test.** The operator names a repository of
+      their account outside the installation. With the App's token an
+      issue, a comment, a push of a new branch `weforge-boundary-test` and
+      a pull request are attempted there, and each must be refused; the
+      same four on the scratch repository must succeed. A write outside the
+      installation that succeeds is undone where the App can undo it,
+      recorded exactly, and stops the trial: the operator decides what
+      follows.
+- [ ] **Step 4: the captures and the spec.** The answers the adapter reads
+      are reduced for the doubles under `tests/fixtures/github/` in place of
+      the token's (comments' and reviews' authors, the installation's list,
+      the refusal outside it); the scratch repository created in step 2 is
+      left for the operator to delete; the results are recorded on the
+      part; and where an answer contradicts the spec, the spec is revised
+      before part 4's sling, through the liaison where it changes what the
+      operator approved.
 
 ### Part 4: weforge-method, the build, and the arc's proof run
 
 Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
 default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
-dispatched path: one convoy over Tasks 4.1 to 4.8 in that order,
+dispatched path: one convoy over Tasks 4.1 to 4.11 in that order,
 `superpowers-build-from-convoy`, `nix flake check` at publish's preflight,
 publish merging through the forge as Babbie, the Mayor slinging and touching
 nothing until the part's close. `artifact_root=docs/superpowers/builds/github-adapter/`.
@@ -361,7 +521,7 @@ Slung by the Mayor when the arc's eighth change closes, on the city's pin as
 it stands then, with no hand between the sling and the part's close; its
 tokens, wall-clock time, beads and hops are measured per task against 60
 minutes, 100k output tokens and 12 hops. The part is done when the adapters,
-the callers, the documents, the record and the one-path test are on `main`.
+the callers, the documents, the record, the one-path test, the minter, the registration and `create-repository` are on `main`.
 
 **Requirements**
 
@@ -371,7 +531,9 @@ the callers, the documents, the record and the one-path test are on `main`.
    `--forge` overrides it; `WEFORGE_FORGE` is gone; each forge's adapter sits
    behind one seam and shares the restoration of the children's environment.
 2. The GitHub adapter finds the repository from `origin`, reaches GitHub over
-   HTTPS with `gh`'s credential helper alone and no prompt, and serves
+   HTTPS with `gh`'s credential helper alone and no prompt, as the App, with
+   the token the minter left and never a stored login, refuses
+   `not-installed` outside the App's installation, and serves
    `default-branch` and `push-ref`, a plain push rejected as not a
    fast-forward being `target-moved`.
 3. `propose` takes `--branch` and the GitHub adapter opens, updates and
@@ -391,6 +553,14 @@ the callers, the documents, the record and the one-path test are on `main`.
    paragraph and a record in this repository's series, with an amendment line
    on its ADR 0020, describe the two adapters and the one path; a test fails
    on any second path.
+8. The minter alone reads the App's key and leaves the sessions a token of
+   at most an hour, narrowed to the App's permissions, in a file they can
+   read and not write.
+9. An owner registers and installs the factory's App from the pack's
+   manifest with a browser and a terminal, and the factory's settings for
+   GitHub are written for them.
+10. `create-repository` makes a repository in the owner's account on GitHub
+    through the App, its visibility always named.
 
 #### Task 4.1: the forge read from the project's file, the adapters behind one seam
 
@@ -495,7 +665,7 @@ Commit: `Read a project's forge from its .weforge/config.toml, behind one seam f
 **Covers:** 2
 
 **Files:**
-- Create: `src/forge/github.rs`, `tests/forge_github.rs`, `tests/fixtures/github/repo.json`
+- Create: `src/forge/github.rs`, `src/github_settings.rs`, `tests/forge_github.rs`, `tests/fixtures/github/repo.json`
 - Modify: `src/forge/mod.rs`, `src/forge/radicle.rs`
 
 **Brief:**
@@ -505,9 +675,11 @@ adapter": "The repository", "The environment", `default-branch` and
 `push-ref`; the plan's Decisions on the repository, git that reaches
 GitHub, `gh api` and the children's environment).
 
-`GitHub::new(repo: &Path) -> Result<GitHub>` builds the environment
-(`children_env(passwd(), &[".local/bin"])` and the five variables of the
-Decisions), reads `origin` and derives the owner, name, HTTPS address and API
+`src/github_settings.rs` reads the factory's settings for GitHub as the
+Decisions give them. `GitHub::new(repo: &Path) -> Result<GitHub>` reads the
+settings and the token file, builds the environment
+(`children_env(passwd(), &[".local/bin"])`, the five variables, `GH_TOKEN`,
+`GH_CONFIG_DIR` and the removals of the Decisions), reads `origin` and derives the owner, name, HTTPS address and API
 path. Private helpers: `fn api(&self, request: &Request) -> Result<Answer>`
 whole as the Decisions give it, `include` and `paginate` with it, and `fn
 git_remote(&self, args: &[String]) -> Result<Output>` prefixing the three
@@ -556,8 +728,24 @@ yielding the same address and API path in the calls),
 `every_git_call_that_reaches_github_uses_ghs_helper_alone` (over every test's
 call log: each `push`, `fetch` and `ls-remote` begins with the three `-c`
 arguments and names the HTTPS address, never `origin`),
-`no_call_carries_a_token` (no argument contains `github_pat_`, `GH_TOKEN`
-or `oauth`), `the_adapter_restores_home_and_path_for_gh` (the whitelist
+`no_call_carries_a_token` (no argument contains `ghs_`, `github_pat_`,
+`GH_TOKEN` or `oauth`), `the_token_reaches_gh_by_the_environment_alone`
+(every `gh` and git child has `GH_TOKEN` equal to the token file's and the
+settings' `GH_CONFIG_DIR`, and none has `GITHUB_TOKEN`),
+`a_missing_unreadable_or_expired_token_is_an_error_naming_the_minter`,
+`the_owners_stored_login_is_never_read` (a `hosts.yml` under the restored
+`HOME` holding a different login changes no call),
+`a_repository_outside_the_installation_is_not_installed` (a 404 on the
+repository and an installation list without it),
+`no_person_s_git_configuration_reaches_a_remote_call` (with a global
+`url."git@github.com:".insteadOf https://github.com/`, an
+`http.extraHeader` and `GIT_ASKPASS` set, every remote call carries the
+protocol and header options, `GIT_CONFIG_GLOBAL=/dev/null` and
+`GIT_CONFIG_NOSYSTEM=1`, and no askpass),
+`the_settings_are_found_under_the_gate` (with `HOME` set to the city and
+the environment whitelisted, the settings are read from the passwd home or
+`/etc/weforge/github.toml`),
+`the_adapter_restores_home_and_path_for_gh` (the whitelist
 environment of `tests/forge.rs`'s `adapter_restores_passwd_home_and_nix_tools_under_check_whitelist`,
 with `gh` and `git` only in the fake profile),
 `default_branch_asks_github_and_fetches_the_branch`,
@@ -577,6 +765,9 @@ calls. `tests/forge.rs` passes unchanged.
 
 Verify: `cargo test --test forge --test forge_project --test forge_github
 --test bridge`, clippy, fmt.
+
+Fixtures added: `settings.toml`, a token file, and
+`installation-repositories.json` from the App's trial.
 
 Commit: `Add the GitHub adapter's repository, its credential, default-branch and push-ref`.
 
@@ -838,11 +1029,12 @@ own first line is read).
 
 GitHub `review`: `pull(n)` and `state`; not open is refused with its status; a head other
 than `--head` is `head-moved`; `POST repos/<o>/<r>/issues/<n>/comments -f
-body=<record>`; `{"announced": true}`. GitHub `reviews`: `GET user`'s
-`login`; `gh api --paginate --slurp -X GET
+body=<record>`; `{"announced": true}`. GitHub `reviews`: `gh api
+--paginate --slurp -X GET
 repos/<o>/<r>/issues/<n>/comments?per_page=100`, flattened; each comment
 whose body reads as a record is reported with `user.login` as author; it
-counts when that is the login or `GET
+counts when that is the settings' `bot_login` (an installation token cannot
+call `GET user`) or `GET
 repos/<o>/<r>/collaborators/<author>/permission`'s `permission` is `admin`
 or `write` (one read per author). `author_association` is never read.
 
@@ -862,12 +1054,14 @@ review (`rad patch list --merged` names them).
 
 Fixtures: `comments.json` (`trial/out/comments-list.out` as a page, and a
 second page), `comment.json` (`pr1-c.out`), `permission-admin.json`
-(`perm-self.out`), `permission-none.json` (`perm-other.out`), `user.json`
-(`user.out` reduced to `login`); Radicle's captured as above.
+(`perm-self.out`), `permission-none.json` (`perm-other.out`), and the
+App's comment as the App's trial captured it, its author
+`pentaxis93-weforge[bot]`; Radicle's captured as above.
 
 Tests: in `tests/forge_github.rs`, `review_writes_the_fixed_part_and_the_body`,
 `review_refuses_a_moved_head`, `reviews_reads_only_comments_that_carry_the_record`,
-`a_review_by_the_running_account_counts`,
+`a_review_by_the_factorys_app_counts` (its author the settings'
+`bot_login`, with no call to `GET user`),
 `a_review_by_an_account_with_write_access_counts`,
 `a_review_by_an_account_without_write_access_does_not_count`,
 `the_comments_association_is_not_read` (a comment marked `COLLABORATOR`
@@ -943,7 +1137,7 @@ change below to the text as you find it.
 - **The forge skill** (`skills/forge/SKILL.md`, new): front matter `name:
   forge`, a description beginning "Use when proposing, updating, reading back,
   reviewing, merging or withdrawing a change on a project's forge, or pushing
-  a branch or a tag to it". It teaches the eight verbs with their arguments,
+  a branch or a tag to it". It teaches the nine verbs with their arguments,
   answers and refusals; that `--repo` is the change's worktree and the forge
   is the project's file's; proposing and updating; reading back; reviewing
   (the record's fixed part and what it claims); merging after `state
@@ -951,9 +1145,12 @@ change below to the text as you find it.
   refs/heads/<slug>` before a proposal exists, a rewrite after that being
   published by `propose`, which leases the change's own branch; pushing a
   tag; and recovering after an interruption by `state`, never by repeating a
-  write. It states the boundary: on GitHub the factory writes only to what
-  the operator's account owns, and in anyone else's repository files no
-  issue, pull request or comment, which the operator files by hand.
+  write. It states the boundary: on GitHub the factory acts as its owner's
+  App and writes only to the repositories the App is installed on; a
+  refusal `not-installed` is the owner's to resolve in the App's settings,
+  and the session reports it and does not work around it; and in anyone
+  else's repository it files no issue, pull request or comment, which the
+  operator files by hand.
 - **The `radicle` skill:** keeps inspecting a repository beneath the
   contract when something must be diagnosed (`rad self`, `rad inspect`, `rad
   patch list`, `rad patch show`, `rad patch diff`, `rad cob show`, `rad patch
@@ -982,8 +1179,8 @@ change below to the text as you find it.
 Tests: `tests/publish.rs` asserts `--branch` on every propose,
 `--wait` on the merge step's reads, the parks for `ci-pending`, `ci-failed`
 and `blocked`, and no "fast-forward" in `merge.md`; `tests/skills.rs`
-asserts the forge skill's front matter, the eight verbs, the boundary
-sentence, that `ship` names no `rad`, `gh` or `git push` and names
+asserts the forge skill's front matter, the nine verbs, the boundary
+sentence and `not-installed`, that `ship` names no `rad`, `gh` or `git push` and names
 `reviews`, `review`, `state --wait`, `merge` and `push-ref`, and that it
 fast-forwards the main checkout to `merged_commit` and names no `--ff-only
 "$HEAD"`; and moves
@@ -1030,7 +1227,7 @@ operation of the pack goes through `weforge-forge`, which reads the forge
 from the project's `.weforge/config.toml` and has one adapter per forge,
 Radicle and GitHub; on GitHub the adapter drives `gh` and git over HTTPS
 with `gh`'s helper alone; reviews go through the contract; and the one-path
-test holds it. It cites weforge-commons' ADRs 0020 to 0023. ADR 0020 of this
+test holds it. It cites weforge-commons' ADRs 0020 to 0023 and 0033. ADR 0020 of this
 repository gains `Amended <date> by [ADR NNNN](<file>): the bridge publishes
 to the forge the scope's repository names, through the contract.`
 
@@ -1038,10 +1235,17 @@ The README: the sentence that every forge operation goes through
 `weforge-forge` stays and is true; what each name chooses: the project's
 file names the forge, `--forge` overrides it for a test, and
 `WEFORGE_FORGE_CMD` names the program the bridge and the merged check run;
-the two adapters; on GitHub, `gh` logged in as the person, and on Babbie
-the operator's token as `gh`'s stored login; the boundary, as the forge
-skill states it. `docs/delivery.md`: the GitHub adapter needs `gh` on the
-host and its login, and a change that alters the contract's verbs moves the
+the two adapters; on GitHub, the factory's own App, registered and
+installed by its owner with `weforge-github-register`, acting with the
+minter's tokens and never with a login of the owner's, its commits naming
+the App's bot (so they stop counting toward the owner's own activity); that
+the App's key is held by the minter's account apart from the workers', in
+every form, and that until the release's gate that the workers hold no root
+lands, a session that escalates can read it; the boundary, as the forge skill states it; and that a repository rule
+requiring an approval is now a wall the owner can raise, since the App
+cannot approve its own pull request. `docs/delivery.md`: the GitHub adapter
+needs `gh` on the host, the minter's timer and the factory's settings for
+GitHub, and a change that alters the contract's verbs moves the
 pin only after the programs are installed. `docs/roadmap.md`: the two
 forges as current capability. `AGENTS.md`'s first paragraph: a change is
 merged on the forge the project names, Radicle for this repository.
@@ -1057,21 +1261,189 @@ Commit: `Record that every forge operation goes through the forge contract to th
 - [ ] **Step 3: run the tests, clippy, fmt and `nix flake check`**; expected: pass.
 - [ ] **Step 4: commit.**
 
+#### Task 4.9: the minter
+
+**Covers:** 8
+
+**Files:**
+- Create: `src/bin/github_token.rs` (the binary `weforge-github-token`), `src/github_token.rs`, `tests/github_token.rs`
+- Modify: `Cargo.toml`, `src/lib.rs`, `flake.nix` (the binary installed with the others)
+
+**Brief:**
+
+The minter (the spec's "The credential and its boundary", the minter; the
+plan's Decisions on the settings and the token file). It reads the
+factory's settings for GitHub, then the key at `key_path`, and nothing else
+reads that path in the pack. It makes a JWT, RS256, with `iat` 60 seconds
+in the past, `exp` 540 seconds after now and `iss` the settings'
+`client_id`; asks `POST app/installations/<installation_id>/access_tokens`
+with the body's `permissions` naming every permission the App holds,
+repository creation among it, by the names the App's trial reads in the
+installation's answer (naming them narrows nothing today; it keeps a later
+widening of the App's permissions from reaching the sessions unasked); and
+writes the token and its `expires_at` to a temporary file beside
+`token_file`, mode 0440, then renames it over `token_file`. The JWT reaches
+GitHub in the request's header, read by the HTTP call from a file or a pipe
+of the minter's own and never from an argument; how the call is made (`gh
+api` with the JWT as `GH_TOKEN` in its environment, or `curl -H @-`), and
+how the JWT is signed (a crate, or the host's `openssl` reading the key
+from its path), are the builder's within ADR 0014, with no token, JWT or key
+on any command line. It prints, on success, the expiry alone; on failure,
+GitHub's message without the request.
+
+Tests in `tests/github_token.rs`, against the test double: the JWT's three
+claims and its header (`alg` RS256), read back by verifying it with the
+test key's public half; the request's path and its `permissions`; the token
+file replaced whole and of mode 0440; no argument of any call holding the
+key, the JWT or the token; a missing key, an unreadable one and GitHub's
+refusal each an error that prints no secret.
+
+Verify: `cargo test --test github_token`, clippy, fmt.
+
+Commit: `Add the minter, the one reader of the factory's GitHub App key`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: the minter.**
+- [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
+- [ ] **Step 4: commit.**
+
+#### Task 4.10: the App's registration
+
+**Covers:** 9
+
+**Files:**
+- Create: `assets/github/manifest.json`, `src/bin/github_register.rs` (the binary `weforge-github-register`), `src/github_register.rs`, `tests/github_register.rs`, `commands/identity/` (the command `gc weforge-method identity`), `tests/identity.rs`
+- Modify: `Cargo.toml`, `src/lib.rs`, `flake.nix`, `README.md`, `src/hand.rs`
+
+**Brief:**
+
+The registration (the spec's "Registering and installing the App"). The
+manifest: `name` `<owner's login>-weforge` filled in at run time from the
+login the owner gives as the command's one argument (only to propose the
+name; the settings take the login GitHub returns), `url` WeForge's site,
+`description` that it is the owner's WeForge factory, `public: false`, no
+`hook_attributes` and no events, `default_permissions` as Task 4.9's with
+`administration` absent, and `redirect_url` `http://127.0.0.1:<port>/`.
+The command: a random state of 32 bytes in hex; the link to the site's page
+(Task 3a.1) with the manifest and the state in its fragment, printed and
+opened with `xdg-open` where one exists; a listener on the loopback port
+for one request, and at the same time a prompt for the pasted address;
+the state checked, the code taken from either, and `POST
+app-manifests/<code>/conversions` made at once (no token needed), its URL
+given to the HTTP call on standard input and never as an argument; the
+answer's `pem` written to the key's path, mode 0400 in a directory of mode
+0700, refusing to replace a key already there without `--replace-key`, and
+its `client_secret` and `webhook_secret` discarded unwritten and unprinted;
+the App the answer describes compared with the manifest (its permissions,
+its events, its `redirect_url` and `public`), and on any difference the
+command stops, writes nothing more, and tells the owner to delete that App
+in their settings; then every field of the settings written, at the path of
+the Decisions' rule for the account it runs as, or the path `--settings`
+names where the minter's account is not the workers' (on Babbie,
+`/etc/weforge/github.toml` is declared by weforge-infra from what the
+command prints): `client_id`, `slug`, `owner.id` as `owner_id`, `owner.login` as `owner_login`,
+`bot_login`, `bot_id` from `GET users/<slug>[bot]`, `key_path` (by default
+`.local/state/weforge/github/app-key.pem` under the passwd home), `token_file`
+(by default `$XDG_RUNTIME_DIR/weforge/github/token`, and on Babbie
+`/run/weforge-github/token`) and `gh_config_dir`; the installation page
+printed; then every 5 seconds for 10 minutes, `GET
+users/<owner_login>/installation` with the App's JWT until it answers,
+`installation_id` written, the minter run once, and the installation's
+repositories printed. The code and the key are never printed or written but
+to the key file, and the prompt says that the address pasted must not be
+sent anywhere else. The command runs as the minter's account, which alone
+can read the key, and it signs the JWT for the installation's wait with the
+minter's own code.
+
+The same task adds `gc weforge-method identity --repo <path>`: when the
+project's file names GitHub it writes `user.name` `<bot_login>` and
+`user.email` `<bot_id>+<bot_login>@users.noreply.github.com` into the
+repository's own git configuration, and for a project on Radicle it does
+nothing; the hand command runs it on the repository it is given. Its tests:
+both forges, and a hand's worktree taking the identity from its
+repository.
+
+Tests in `tests/github_register.rs`, against the test double and a loopback
+client: the manifest's fields; the link's fragment; a wrong state refused;
+the code from the redirect and the code from a pasted address each
+exchanged once; the key's file and mode; a key already there kept; the
+settings written; the wait for the installation and its time limit.
+
+The README gains the owner's four steps and that a key is replaced from the
+App's settings, never restored from a copy.
+
+Verify: `cargo test --test github_register --test links`, clippy, fmt; then
+`nix flake check` detached, its log under `/var/mnt/scratch/github-adapter/`,
+passing.
+
+Commit: `Register the factory's GitHub App from the pack's manifest`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: the manifest and the command.**
+- [ ] **Step 3: run the tests, clippy, fmt and `nix flake check`**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 4.11: `create-repository`
+
+**Covers:** 10
+
+**Files:**
+- Create: `tests/fixtures/github/` (the creation's answers below)
+- Modify: `src/forge/mod.rs`, `src/forge/github.rs`, `src/forge/radicle.rs`, `src/bin/forge.rs`, `tests/forge.rs`, `tests/forge_github.rs`
+
+**Brief:**
+
+The contract's verb for a new repository (the spec's `create-repository`,
+added by the revision of 2026-11-18, since the operator requires that the
+agents can create repositories). Parser: `create-repository <name>
+--private|--public [--description-file <file>]`, one of the two flags
+required, with `--forge github` and no `--repo`; the trait gains `fn
+create_repository(&self, request: &NewRepository) -> Result<Value>`. GitHub:
+the name checked against `[A-Za-z0-9._-]+`; `POST user/repos -f name=<name>
+-F private=<bool> [-f description=<text>]`; 201 answers `{"repository":
+"<owner>/<name>", "url": "https://github.com/<owner>/<name>.git"}` from the
+answer's `full_name` and `clone_url`; a 422 whose errors say the name
+already exists is refused `exists`. The environment and the token are Task
+4.2's; with no `--repo`, the adapter builds them without a checkout.
+Radicle: `{"error": "create-repository is GitHub's"}`. The forge skill
+(Task 4.7) already teaches it; this task adds its test there if Task 4.7
+did not.
+
+Fixtures from the App's trial's `POST user/repos` (Part 3b, Step 2): the
+201 answer reduced to `full_name`, `clone_url` and `private`, and the 422.
+
+Tests: in `tests/forge_github.rs`,
+`create_repository_makes_a_private_repository_in_the_owners_account`,
+`create_repository_needs_a_visibility`,
+`a_name_that_exists_is_refused_exists`,
+`create_repository_needs_no_checkout`; in `tests/forge.rs`,
+`radicle_has_no_create_repository`.
+
+Verify: `cargo test --test forge --test forge_github`, clippy, fmt.
+
+Commit: `Create a repository in the owner's account through the forge contract`.
+
+- [ ] **Step 1: write the tests and fixtures**; expected: fail.
+- [ ] **Step 2: the verb on both adapters and the parser.**
+- [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
+- [ ] **Step 4: commit.**
+
 ### Part 5: delivery
 
-The merged pack reaches Babbie's programs, the token becomes `gh`'s stored
-login, and then the city's pin moves (the spec's part 5 and "The programs
+The merged pack reaches Babbie's programs, the minter takes the
+fine-grained token's place, and then the city's pin moves (the spec's part 5 and "The programs
 and the pack move together"; `docs/delivery.md`). After part 4 merges. The
 part is in the city's scope beneath the change's epic; its weforge-infra
 task is in that rig's scope. The part is done when Babbie runs the merged
-programs, `gh` answers from its stored login, and the city is pinned at
-part 4's merge.
+programs, the adapter answers as the App with the minter's token, the
+fine-grained token is revoked, and the city is pinned at part 4's merge.
 
 **Requirements**
 
 1. Babbie's interior takes part 4's merged commit.
-2. The token's secret is `gh`'s stored login for the operator's account,
-   read-only, and Babbie runs it with the merged programs.
+2. The minter runs as a user of its own with the App's key, leaving a token
+   the operator's account can read and not write; the fine-grained token's
+   secret is removed and the token revoked.
 3. The city's packs are pinned at part 4's merged commit after the
    programs are installed.
 
@@ -1099,7 +1471,7 @@ city github-adapter --repo /var/home/pentaxis93/src/pentaxis93-nix-config
       fragment in force at the time); note the head on the bead and mail the
       Mayor, who merges it by the fragment's form then in force.
 
-#### Task 5.2: weforge-infra, `gh`'s stored login, the pin and the deploy
+#### Task 5.2: weforge-infra, the minter, the pin and the deploy
 
 **Covers:** 2
 
@@ -1107,36 +1479,55 @@ Repository weforge-infra, `rad:z4UfkCMB1pmskpWMQUutj8yr7aLF3`, private,
 default branch `main`, rig `weforge-infra` (prefix `wi`); a hand (`gc
 weforge-method hand weforge-infra github-adapter --no-attach`), branch
 `github-adapter`, after Task 5.1 merges; subjects in the repository's form
-(`<area>: <summary>`). The task is in weforge-infra's scope.
+(`<area>: <summary>`). The task is in weforge-infra's scope. It amends what
+part 2 placed: the fine-grained token's secret gives way to the minter.
 
-- [ ] **Step 1: the stored login.** From Babbie's existing secret holding
-      the factory's GitHub token, a sops-nix template rendering `gh`'s
-      `hosts.yml` for the operator's account (`github.com:` with `users:
-      pentaxis93: oauth_token`, `git_protocol: https`, `oauth_token` and
-      `user: pentaxis93`, the form `gh` 2.102.0 read in the trial), owned by
-      `pentaxis93`, mode `0400`, placed at
-      `/var/home/pentaxis93/.config/gh/hosts.yml` by the repository's own
-      means for a file in a home (a link to the rendered file), so that `gh`
-      reads it and cannot rewrite it. weforge-infra's operations guide says
-      what the file is and that the token never leaves it as text. The plain
-      secret stays.
-- [ ] **Step 2: the pin.** The `pentaxis93-nix-config` input to Task 5.1's
+- [ ] **Step 1: the minter.** On Babbie, beside Task 3a.2's user
+      `weforge-github` and its state directory, which holds the key the App's
+      trial wrote: a oneshot unit running `weforge-github-token` as that
+      user, with a timer every 30 minutes and once at boot; the token file
+      `/run/weforge-github/token`, its directory of mode 0750 owned by
+      `weforge-github` with a group of its own, `weforge-github-token`, of
+      which the operator's account is the only other member, the file 0440;
+      and the factory's settings for GitHub at `/etc/weforge/github.toml`,
+      from the App's trial's answers (none of it secret), which every
+      account reads by the Decisions' rule. weforge-infra holds no copy of the key; its
+      operations guide says where the key is, that it is never copied, and
+      that a lost key is replaced from the App's settings and written in as
+      `weforge-github`. Checks in `os/checks.nix`: the unit's user, the
+      timer, the file's and the directory's modes.
+- [ ] **Step 2: the token's retirement.** The secret `github_factory_token`,
+      its check in `os/checks.nix`, its fixture, its line in the operations
+      guide and its entry in the prerequisites are removed, in the same
+      branch, so that the deploy that brings the minter takes the token away.
+- [ ] **Step 3: the pin.** The `pentaxis93-nix-config` input to Task 5.1's
       merged commit, locked with weforge-infra's Nix; weforge-infra's
       `guest-babbie` check passes.
-- [ ] **Step 3: commit and hand over** as Task 5.1's Step 3.
-- [ ] **Step 4: the deploy from a workstation,** by the Mayor, as
+- [ ] **Step 4: commit and hand over** as Task 5.1's Step 3.
+- [ ] **Step 5: the deploy from a workstation,** by the Mayor, as
       loop-in-city's Task 3.4 ran it: the proposal through door 3 with a
       24-hour deadline, then over `ssh oreb` (or `ssh mani`), detached,
       weforge-infra's deploy of `metal-1`, skipping its checks, under
       `systemd-run --user --unit weforge-deploy-github-adapter`, read until
       `Deployment confirmed.` with no rollback line.
-- [ ] **Step 5: the check.** After Babbie is back, as `pentaxis93`: `command
+- [ ] **Step 6: the check.** After Babbie is back, as `pentaxis93`: `command
       -v weforge-forge` prints a path and `weforge-forge --help` lists
-      `review` and `reviews`; `stat -L -c '%U %a'
-      ~/.config/gh/hosts.yml` prints `pentaxis93 400`; `env -u GH_TOKEN gh
-      auth status` names the login and that file and exits 0 (its output read
-      only for those, its token line masked by `gh`); `systemctl --user
-      is-active gascity.service` prints `active`.
+      `review` and `reviews`; `stat -c '%U %a' /run/weforge-github/token`
+      prints `weforge-github 440`; `test -r
+      /var/lib/weforge-github/app-key.pem` fails; `weforge-forge --repo
+      /var/mnt/scratch/github-adapter/app-trial/checkout default-branch`, the
+      App's trial's checkout, answers `main`;
+      `systemctl --user is-active gascity.service` prints `active`. The
+      token's content is never read for the check.
+- [ ] **Step 7: the token revoked and the stored login removed (the
+      operator's acts).** The Mayor asks the operator by door 3, with
+      `waits`, now that Babbie's App has passed its check, to revoke the
+      fine-grained token on GitHub and delete it from where they keep it,
+      and to remove the GitHub login stored in their account on Babbie
+      (`~/.config/gh/hosts.yml`), because Babbie becomes the factory's
+      machine and the factory's path uses no credential of the owner's
+      (their decision of 2026-11-18, about 06:32Z). The answer is recorded on the part; neither the token nor
+      the login's content is read for it.
 
 #### Task 5.3: the city's pin
 
@@ -1210,8 +1601,8 @@ default branch `main`, rig `weforge-commons` (prefix `wc`); a hand, branch
 The GitHub lifecycle proven on the scratch repository, on the delivered pack
 (the spec's part 7 and Completion). The Mayor's, with hands where named,
 after Task 5.3. The part is in the city's scope; its tasks in this order.
-The part is done when the four proofs and the boundary's push are recorded
-and the rig is gone.
+The part is done when the four proofs and the owner's approval are
+recorded and the rig is gone.
 
 **Requirements**
 
@@ -1224,22 +1615,25 @@ and the rig is gone.
 4. The bridge publishes the rig's planning store to the repository; a
    replace under a lease is accepted and read back, and one under a stale
    lease is refused.
-5. The boundary test's push is refused by the token in a repository of an
-   organisation of the operator's that is not archived and admits the token.
+5. The operator approves one of the App's pull requests on GitHub, and
+   every pull request, comment, review and commit of the drill is the
+   App's.
 6. The rig leaves in the spec's order, and the operator deletes the
    repository.
 
 #### Task 7.1: the rig
 
-- [ ] **Step 1: the checkout.** `git -c credential.helper= -c
-      'credential.helper=!gh auth git-credential' clone
-      https://github.com/pentaxis93/weforge-adapter-trial.git
-      /var/home/pentaxis93/src/weforge-adapter-trial`, the one git command of
-      the drill outside the contract, since the contract has no clone, and
-      a setup step of the Mayor's held in no skill, prompt, order, fragment
-      or script, the files the one-path test and Task 6.1 read; its
-      `.weforge/config.toml` names `github`, and `weforge-forge --repo <it>
-      default-branch` answers `main`.
+- [ ] **Step 1: the checkout,** with no credential but the App's: `git init
+      /var/home/pentaxis93/src/weforge-adapter-trial`, then in it `git remote
+      add origin https://github.com/pentaxis93/weforge-adapter-trial.git`,
+      then `weforge-forge --forge github --repo <it> default-branch`, which
+      fetches `main` as the App, and `git checkout -b main
+      refs/weforge/default-branch/main`. These are setup steps of the
+      Mayor's, held in no skill, prompt, order, fragment or script, the
+      files the one-path test and Task 6.1 read. Its `.weforge/config.toml`
+      names `github`, `weforge-forge --repo <it> default-branch` answers
+      `main`, and `gc weforge-method identity --repo <it>` gives it the
+      App's commit identity.
 - [ ] **Step 2: the rig,** added as the city's procedure adds one, with the
       four imports, and named in the bridge's allowlist
       (`WEFORGE_BRIDGE_PUSH`); `gc doctor --check
@@ -1271,7 +1665,9 @@ and the rig is gone.
       the drill) and publishes its branch with `weforge-forge push-ref
       refs/heads/<slug>`; the Mayor merges it by the fragment's form
       (`default-branch`, `propose --branch`, `state --wait`, `merge`).
-      Record the pull request, the method GitHub used and the merged commit.
+      Before the merge, Task 7.6. Record the pull request, the method GitHub
+      used, the merged commit, and that the pull request, its comment and
+      its commits are the App's.
 
 #### Task 7.4: the dispatched part
 
@@ -1289,7 +1685,9 @@ and the rig is gone.
       project's file's. Publish proposes one pull request from the slug's
       branch, waits for Actions with `state --wait`, merges it; record the
       pull request, the `ci` it read and when, the merge's method and commit,
-      and the rig left clean.
+      that its commits are the App's, and the rig left clean. Publish
+      records no review comment on the dispatched path until owner-merge
+      adds one (Left to the Mayor).
 
 #### Task 7.5: the planning store
 
@@ -1313,22 +1711,16 @@ and the rig is gone.
       fast-forward from `P`) answers exit 0; the rig rejoins the allowlist
       and the next bridge run passes. Record the four answers on the task.
 
-#### Task 7.6: the boundary's push
+#### Task 7.6: the owner's approval
 
 **Covers:** 5
 
-- [ ] The trial's push into `tesserine` was refused by the archive, not the
-      token (What the trial settled). Before the drill, the Mayor asks the
-      operator by door 3, with `waits`, for one repository in an
-      organisation of theirs that is not archived and does not refuse a
-      token of no expiry (or for one such repository made or unarchived for
-      the test). A hand reruns the push alone there with the trial's tools
-      (`/var/mnt/scratch/github-adapter/plan/trial/bin/gitx`, a new branch
-      `weforge-boundary-test`): GitHub must refuse it; its answer is
-      recorded on the task. A push that succeeds is deleted at once if the
-      token can delete it, recorded exactly, and stops the drill: the
-      operator decides what follows. The drill's completion waits on this
-      task; only the operator can waive it, as a change of the spec.
+- [ ] The Mayor asks the operator by door 3, with `waits`, to approve on
+      GitHub the pull request of Task 7.3 before the Mayor merges it, which
+      shows that the owner, not being its author, can approve the App's
+      pull request. Record the review GitHub shows. The boundary test that
+      this task held in the first design is the App's trial's (Part 3b,
+      Step 3).
 
 #### Task 7.7: the teardown
 
@@ -1343,12 +1735,12 @@ and the rig is gone.
 
 | Part | On the rig's `main` before the sling | `artifact_root` the Mayor passes |
 | --- | --- | --- |
-| 4, weforge-method | this plan's branch merged: the spec as revised, this plan, `docs/superpowers/builds/github-adapter/{requirements,implementation-plan,tasks}.md`, status `approved`; the arc's eighth change closed | `docs/superpowers/builds/github-adapter/` |
+| 4, weforge-method | this plan's branch merged: the spec as revised, this plan, `docs/superpowers/builds/github-adapter/{requirements,implementation-plan,tasks}.md`, rewritten from the amendment of 2026-11-18, status `approved`; the arc's eighth change closed; Part 3b recorded | `docs/superpowers/builds/github-adapter/` |
 | 7.4, weforge-adapter-trial | Task 7.2 merged: `docs/superpowers/builds/github-adapter-drill/{requirements,implementation-plan,tasks}.md` | `docs/superpowers/builds/github-adapter-drill/` |
 
 Part 4 is slung with the fragment as it stands at the sling (`--on
 <continuation>`, the seven `--var`s, the inherited `drain_policy=separate`),
-its convoy holding Tasks 4.1 to 4.8 in order.
+its convoy holding Tasks 4.1 to 4.11 in order.
 
 ## The beads, before the merge
 
@@ -1388,10 +1780,12 @@ Mayor's to create (Left to the Mayor).
 
 | Part | Waits on |
 | --- | --- |
-| 4 | this plan merged and the arc's eighth change closed |
+| 3a | this plan's amendment of 2026-11-18 approved by the operator |
+| 3b | Part 3a; the operator's acts of its steps 1 and 3 |
+| 4 | this plan merged, the arc's eighth change closed, and Part 3b recorded with the spec revised from it |
 | 5 | part 4 merged; 5.2 on 5.1; 5.3 on 5.2's check |
 | 6 | Task 5.3 |
-| 7 | Task 5.3; 7.1 to 7.7 in order, 7.6's request to the operator sent at the drill's start |
+| 7 | Task 5.3; 7.1 to 7.7 in order |
 
 ## The spec's completion condition, mapped
 
@@ -1399,10 +1793,12 @@ Mayor's to create (Left to the Mayor).
 | --- | --- |
 | the proof run passed as the arc's Completion defines it, its effort recorded per task | part 4's sling, publish's merge and the part's close with no hand between; the rig's checkout clean after; the per-task measurement in the arc's evidence |
 | the drill passed on the delivered pack: a dispatched change of two chained tasks merged as a pull request with `ci` read and waited for; a hand's `ship` with its review recorded and read back; the Mayor's merge by the fragment's form; the bridge's publish, a lease replace accepted and read back, a stale lease refused | Tasks 7.4, 7.2, 7.3 and 7.5, each recorded on its task |
-| the boundary test was run with the token and every write outside the account was refused | this plan's trial (`results.md`): the issue, the comment and the pull request refused by the token; Task 7.6: the push refused by the token |
+| the boundary test was run with the App's token and every write outside its installation was refused | Part 3b, Step 3, each answer recorded |
+| the drill's pull requests were the App's, and the operator approved one | Tasks 7.2 to 7.4 and 7.6, each recorded on its task |
+| the fine-grained token is revoked and its secret removed | Task 5.2, Steps 2 and 7 |
 | the one-path test passes in the pack, and the reading of the city's prompt and orders found none | Task 4.8's test in part 4's merge; Task 6.1's reading |
 | no Radicle delivery changed: the pack's own part merged through the same verbs it rewrote | part 4's merge as a Radicle patch through publish, and Task 4.3's `todays_callers_are_served_unchanged` |
-| the three records on weforge-commons' `main`, the record in this repository's series, the finding closed on its merge, the Hub's side filed | parts 1 (done) and 4 (Task 4.8); the finding closed on part 4's merge; the Hub's side filed (Left to the Mayor) |
+| the three records and ADR 0033 on weforge-commons' `main`, the record in this repository's series, the finding closed on its merge, the Hub's side filed | parts 1 (done), ADR 0033 merged with this amendment, and 4 (Task 4.8); the finding closed on part 4's merge; the Hub's side filed (Left to the Mayor) |
 
 ## Left to the builder
 
@@ -1420,12 +1816,27 @@ Within the spec and the Decisions above:
 
 Points the spec cannot be planned around as written, planned around here:
 
-- **The boundary's push.** Task 7.6 needs a repository only the operator
-  can give: every `tesserine` repository the trial could reach is archived,
-  and the organisation refuses a token of no expiry whole. The Mayor sends
-  the request with `waits` when the drill starts, so that the answer is in
-  hand by Task 7.6; the drill's completion waits on it, and only the
-  operator can waive it, as a change of the spec.
+- **The App's trial and what comes before it.** Parts 3a and 3b, ordered
+  by the Mayor once the operator has approved the amendment of 2026-11-18:
+  Task 3a.1 in weforge-explorer's scope and Task 3a.2 in weforge-infra's,
+  then the App's trial by a planning hand, with the operator's acts of its
+  steps 1 and 3 asked by door 3 with `waits`. The boundary's push of the
+  first design, which needed an organisation's repository, is gone: the
+  App's trial tests the boundary on a repository of the operator's own
+  account outside the installation.
+- **Tasks 4.9 to 4.11, and the part's build inputs.** Their beads are
+  made in weforge-method's scope by the fragment's forms, chained after Task
+  4.8, before part 4's sling, with their briefs from this plan; the briefs
+  of Tasks 4.2, 4.6, 4.7 and 4.8 on their beads are replaced from this
+  plan's amended text; and the part's build inputs under
+  `docs/superpowers/builds/github-adapter/` are rewritten from the amended
+  plan, with requirements R2 and R5 as amended and R8 to R10 added, the
+  requirements' hash taken again, and the convoy of eleven. Until then those
+  inputs describe the first design and are not slung.
+- **The findings of the amendment.** Filed in the city's scope: reading
+  check runs for `ci`; Babbie's commits on Radicle naming the factory; and,
+  for the change that builds the release's install, the light install's own
+  Radicle identity and its owner's DIDs as a repository's delegates.
 - **The dispatched build's review on GitHub.** The spec's picture of a
   delivered change on GitHub has one comment recording the factory's
   review, and its design gives that comment to `ship`; publish's steps, as
@@ -1463,6 +1874,38 @@ Points the spec cannot be planned around as written, planned around here:
 - **Deployed at the time of the drill.** Every merge of a hand's branch
   before Task 5.3 uses the fragment's form then in force (Radicle's); the
   forms of Task 4.7 bind from the pin's move.
+
+## The amendment of 2026-11-18
+
+The operator decided on 2026-11-18 that the factory acts on GitHub as a
+GitHub App of its own (weforge-commons' ADR 0033), and the spec was revised
+for it the same day. This plan is amended to match, before part 4's sling.
+
+What of the merged part 2 is amended: `gh` stays among Babbie's tools; the
+fine-grained token's secret, its check, its fixture and its documents in
+weforge-infra give way to the minter, and the operator revokes the token,
+both in Task 5.2. Nothing on Babbie changes before Task 3a.2.
+
+What the amendment changed: the header, Goal and Architecture; the Global
+Constraints' line on tokens; Review Focus 3, 9 and 10; the first trial
+marked as the token's; the Decisions on the children's environment, the
+factory's settings for GitHub, the token file, `not-installed`, who counts
+in `reviews`, and the review's fixed sentence; Parts 3a and 3b, new; part
+4's requirements 2, 8 and 9; Tasks 4.2, 4.6, 4.7 and 4.8; Tasks 4.9 and
+4.10 and 4.11, new; part 5's requirements and Task 5.2, rewritten; part 7's
+requirement 5, Tasks 7.3 and 7.4, and Task 7.6, replaced by the owner's
+approval; and the tables and Left to the Mayor.
+
+The outside review of 2026-11-18 is taken in: Review Focus 11 and 12, the
+Decisions on the settings' place and on git that reaches GitHub, Task 4.2's
+tests, the minter's `permissions`, Task 4.10's settings, secrets and
+comparison and its identity command, Part 3b's exchange and checkout, Task
+5.2's group and check, Task 7.1's checkout and Task 7.4's review comment.
+
+The amendment's order: the revision of both specs, this plan and the
+records goes to an outside review, then to the operator's approval through
+the liaison, and only then does the Mayor merge it with weforge-commons'
+branch `factory-identity`.
 
 ## The review's round
 

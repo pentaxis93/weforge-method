@@ -588,7 +588,7 @@ one included; it cannot delete or change one that exists.
 **The factory's settings for GitHub** are the install's, not a city's, since
 one App serves every city an account holds: the App's client ID, its
 installation's ID, its slug, its bot's login (`<slug>[bot]`) and the bot's
-user ID, the owner's login, the path of the key, the path of the token file
+user ID, the owner's account ID and login, the path of the key, the path of the token file
 and the factory's directory for `gh`'s configuration. None of it is a
 secret. The registration command writes all of it (Registering and
 installing the App). Every program that reads it finds it by a path that
@@ -748,8 +748,8 @@ needs of the owner's device a browser and nothing more.
    difference, telling the owner to delete that App: the page on WeForge's
    site is trusted to post the manifest unchanged, and this is the check
    that it did. It then writes the factory's settings for GitHub, the
-   owner's login among them, read from the exchange's answer, so the owner
-   never types it. A key already there is never replaced without the
+   owner's account ID and login among them, read from the exchange's
+   answer, so the owner never types them. A key already there is never replaced without the
    owner's word.
 4. It prints the installation page, `https://github.com/apps/<slug>/installations/new`,
    waits until the owner has installed the App, by asking GitHub with the
@@ -1072,6 +1072,10 @@ on Babbie, the account the workers run as, is removed with the token's
 revocation once Babbie's App has passed its check, because the operator
 decided at about 06:32Z that Babbie becomes the factory's machine, and the
 factory's path uses no credential of the owner's.
+
+With owner-merge's outside review of the same day, the factory's settings
+for GitHub hold the owner's account ID beside their login, since
+owner-merge holds the owner by an ID that a rename does not change.
 
 Filed by the revision, in the city's scope: reading check runs for `ci`;
 Babbie's commits on Radicle naming the factory; and, for the change that

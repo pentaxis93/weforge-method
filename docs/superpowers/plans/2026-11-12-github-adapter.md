@@ -256,7 +256,7 @@ brief can carry them.
   home that the running account's passwd entry names, never `HOME` or
   `XDG_CONFIG_HOME`, which the gate replaces. Its fields: `client_id`,
   `installation_id`, `slug`, `bot_login` (`<slug>[bot]`), `bot_id`,
-  `owner_login`, `key_path`, `token_file` and `gh_config_dir`, none of them
+  `owner_id`, `owner_login`, `key_path`, `token_file` and `gh_config_dir`, none of them
   secret. `src/github_settings.rs` reads it; a missing file or field is an
   error naming the registration command. owner-merge's lists of the owner's
   identities join it in that feature's build.
@@ -465,7 +465,7 @@ revised from any that contradicts it.
       no command line, and saves the answer to `conversion.json`, mode
       0600, since the code is spent by that one exchange. `jq -r .pem`
       writes the key to `app-key.pem`, then `chmod 0400`; `jq` prints only
-      `id`, `slug`, `client_id`, `owner.login`, `permissions`, `events` and
+      `id`, `slug`, `client_id`, `owner.id`, `owner.login`, `permissions`, `events` and
       `redirect_url`; and `conversion.json` is deleted. The client secret
       and the webhook secret are never printed. The operator gives the hand
       the printed fields, which are no secret, and the hand checks them
@@ -1341,7 +1341,7 @@ in their settings; then every field of the settings written, at the path of
 the Decisions' rule for the account it runs as, or the path `--settings`
 names where the minter's account is not the workers' (on Babbie,
 `/etc/weforge/github.toml` is declared by weforge-infra from what the
-command prints): `client_id`, `slug`, `owner.login` as `owner_login`,
+command prints): `client_id`, `slug`, `owner.id` as `owner_id`, `owner.login` as `owner_login`,
 `bot_login`, `bot_id` from `GET users/<slug>[bot]`, `key_path` (by default
 `.local/state/weforge/github/app-key.pem` under the passwd home), `token_file`
 (by default `$XDG_RUNTIME_DIR/weforge/github/token`, and on Babbie

@@ -600,7 +600,7 @@ An owner answers a proposal where it is, on the forge, and the factory
 answers there too.
 
 **The contract gains two verbs,** beside `review` and `reviews`, and has
-twelve.
+thirteen, `github-adapter`'s `create-repository` among them.
 
 - `comments <id>` returns what has been written on the proposal, oldest
   first: each entry's identifier, author, time and text; whether it is a
@@ -984,7 +984,7 @@ verdict, and a merge is what the forge says, with its difference from what
 was tested recorded and never a gate; the step that confirms an owner's
 merge is the patrol; and the factory answers its owner on the proposal,
 under its own identity, by dissent first and by refusing only what it can
-show to be broken. It amends ADR 0020, whose contract has twelve verbs; ADR
+show to be broken. It amends ADR 0020, whose contract has thirteen verbs; ADR
 0031, whose consequence describing the time before this feature has ended;
 and ADR 0032, for the proof at an owner's merge. It cites ADR 0033 for the
 two identities, and amends no mark, since no comment carries one.

@@ -513,7 +513,7 @@ revised from any that contradicts it.
 
 Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
 default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
-dispatched path: one convoy over Tasks 4.1 to 4.10 in that order,
+dispatched path: one convoy over Tasks 4.1 to 4.11 in that order,
 `superpowers-build-from-convoy`, `nix flake check` at publish's preflight,
 publish merging through the forge as Babbie, the Mayor slinging and touching
 nothing until the part's close. `artifact_root=docs/superpowers/builds/github-adapter/`.
@@ -521,7 +521,7 @@ Slung by the Mayor when the arc's eighth change closes, on the city's pin as
 it stands then, with no hand between the sling and the part's close; its
 tokens, wall-clock time, beads and hops are measured per task against 60
 minutes, 100k output tokens and 12 hops. The part is done when the adapters,
-the callers, the documents, the record, the one-path test, the minter and the registration are on `main`.
+the callers, the documents, the record, the one-path test, the minter, the registration and `create-repository` are on `main`.
 
 **Requirements**
 
@@ -559,6 +559,8 @@ the callers, the documents, the record, the one-path test, the minter and the re
 9. An owner registers and installs the factory's App from the pack's
    manifest with a browser and a terminal, and the factory's settings for
    GitHub are written for them.
+10. `create-repository` makes a repository in the owner's account on GitHub
+    through the App, its visibility always named.
 
 #### Task 4.1: the forge read from the project's file, the adapters behind one seam
 
@@ -1135,7 +1137,7 @@ change below to the text as you find it.
 - **The forge skill** (`skills/forge/SKILL.md`, new): front matter `name:
   forge`, a description beginning "Use when proposing, updating, reading back,
   reviewing, merging or withdrawing a change on a project's forge, or pushing
-  a branch or a tag to it". It teaches the eight verbs with their arguments,
+  a branch or a tag to it". It teaches the nine verbs with their arguments,
   answers and refusals; that `--repo` is the change's worktree and the forge
   is the project's file's; proposing and updating; reading back; reviewing
   (the record's fixed part and what it claims); merging after `state
@@ -1177,7 +1179,7 @@ change below to the text as you find it.
 Tests: `tests/publish.rs` asserts `--branch` on every propose,
 `--wait` on the merge step's reads, the parks for `ci-pending`, `ci-failed`
 and `blocked`, and no "fast-forward" in `merge.md`; `tests/skills.rs`
-asserts the forge skill's front matter, the eight verbs, the boundary
+asserts the forge skill's front matter, the nine verbs, the boundary
 sentence and `not-installed`, that `ship` names no `rad`, `gh` or `git push` and names
 `reviews`, `review`, `state --wait`, `merge` and `push-ref`, and that it
 fast-forwards the main checkout to `merged_commit` and names no `--ff-only
@@ -1381,6 +1383,51 @@ Commit: `Register the factory's GitHub App from the pack's manifest`.
 - [ ] **Step 3: run the tests, clippy, fmt and `nix flake check`**; expected: pass.
 - [ ] **Step 4: commit.**
 
+#### Task 4.11: `create-repository`
+
+**Covers:** 10
+
+**Files:**
+- Create: `tests/fixtures/github/` (the creation's answers below)
+- Modify: `src/forge/mod.rs`, `src/forge/github.rs`, `src/forge/radicle.rs`, `src/bin/forge.rs`, `tests/forge.rs`, `tests/forge_github.rs`
+
+**Brief:**
+
+The contract's verb for a new repository (the spec's `create-repository`,
+added by the revision of 2026-11-18, since the operator requires that the
+agents can create repositories). Parser: `create-repository <name>
+--private|--public [--description-file <file>]`, one of the two flags
+required, with `--forge github` and no `--repo`; the trait gains `fn
+create_repository(&self, request: &NewRepository) -> Result<Value>`. GitHub:
+the name checked against `[A-Za-z0-9._-]+`; `POST user/repos -f name=<name>
+-F private=<bool> [-f description=<text>]`; 201 answers `{"repository":
+"<owner>/<name>", "url": "https://github.com/<owner>/<name>.git"}` from the
+answer's `full_name` and `clone_url`; a 422 whose errors say the name
+already exists is refused `exists`. The environment and the token are Task
+4.2's; with no `--repo`, the adapter builds them without a checkout.
+Radicle: `{"error": "create-repository is GitHub's"}`. The forge skill
+(Task 4.7) already teaches it; this task adds its test there if Task 4.7
+did not.
+
+Fixtures from the App's trial's `POST user/repos` (Part 3b, Step 2): the
+201 answer reduced to `full_name`, `clone_url` and `private`, and the 422.
+
+Tests: in `tests/forge_github.rs`,
+`create_repository_makes_a_private_repository_in_the_owners_account`,
+`create_repository_needs_a_visibility`,
+`a_name_that_exists_is_refused_exists`,
+`create_repository_needs_no_checkout`; in `tests/forge.rs`,
+`radicle_has_no_create_repository`.
+
+Verify: `cargo test --test forge --test forge_github`, clippy, fmt.
+
+Commit: `Create a repository in the owner's account through the forge contract`.
+
+- [ ] **Step 1: write the tests and fixtures**; expected: fail.
+- [ ] **Step 2: the verb on both adapters and the parser.**
+- [ ] **Step 3: run the tests, clippy and fmt**; expected: pass, clean.
+- [ ] **Step 4: commit.**
+
 ### Part 5: delivery
 
 The merged pack reaches Babbie's programs, the minter takes the
@@ -1472,10 +1519,16 @@ part 2 placed: the fine-grained token's secret gives way to the minter.
       App's trial's checkout, answers `main`;
       `systemctl --user is-active gascity.service` prints `active`. The
       token's content is never read for the check.
-- [ ] **Step 7: the token revoked (the operator's act).** The Mayor asks the
-      operator by door 3, with `waits`, to revoke the fine-grained token on
-      GitHub and delete it from where they keep it, now that Babbie's App
-      has passed its check; the answer is recorded on the part.
+- [ ] **Step 7: the token revoked and the stored login removed (the
+      operator's acts).** The Mayor asks the operator by door 3, with
+      `waits`, now that Babbie's App has passed its check, to revoke the
+      fine-grained token on GitHub and delete it from where they keep it,
+      and to remove the GitHub login stored in their account on Babbie
+      (`~/.config/gh/hosts.yml` and any other GitHub credential of theirs
+      there), since Babbie's one account holds nothing of the operator's
+      that the factory does not use (their decision of 2026-11-18, about
+      06:32Z). The answer is recorded on the part; neither the token nor
+      the login's content is read for it.
 
 #### Task 5.3: the city's pin
 
@@ -1688,7 +1741,7 @@ recorded and the rig is gone.
 
 Part 4 is slung with the fragment as it stands at the sling (`--on
 <continuation>`, the seven `--var`s, the inherited `drain_policy=separate`),
-its convoy holding Tasks 4.1 to 4.10 in order.
+its convoy holding Tasks 4.1 to 4.11 in order.
 
 ## The beads, before the merge
 
@@ -1772,14 +1825,14 @@ Points the spec cannot be planned around as written, planned around here:
   first design, which needed an organisation's repository, is gone: the
   App's trial tests the boundary on a repository of the operator's own
   account outside the installation.
-- **Tasks 4.9 and 4.10, and the part's build inputs.** Their beads are
+- **Tasks 4.9 to 4.11, and the part's build inputs.** Their beads are
   made in weforge-method's scope by the fragment's forms, chained after Task
   4.8, before part 4's sling, with their briefs from this plan; the briefs
   of Tasks 4.2, 4.6, 4.7 and 4.8 on their beads are replaced from this
   plan's amended text; and the part's build inputs under
   `docs/superpowers/builds/github-adapter/` are rewritten from the amended
-  plan, with requirements R2 and R5 as amended and R8 and R9 added, the
-  requirements' hash taken again, and the convoy of ten. Until then those
+  plan, with requirements R2 and R5 as amended and R8 to R10 added, the
+  requirements' hash taken again, and the convoy of eleven. Until then those
   inputs describe the first design and are not slung.
 - **The findings of the amendment.** Filed in the city's scope: reading
   check runs for `ci`; Babbie's commits on Radicle naming the factory; and,
@@ -1840,7 +1893,7 @@ marked as the token's; the Decisions on the children's environment, the
 factory's settings for GitHub, the token file, `not-installed`, who counts
 in `reviews`, and the review's fixed sentence; Parts 3a and 3b, new; part
 4's requirements 2, 8 and 9; Tasks 4.2, 4.6, 4.7 and 4.8; Tasks 4.9 and
-4.10, new; part 5's requirements and Task 5.2, rewritten; part 7's
+4.10 and 4.11, new; part 5's requirements and Task 5.2, rewritten; part 7's
 requirement 5, Tasks 7.3 and 7.4, and Task 7.6, replaced by the owner's
 approval; and the tables and Left to the Mayor.
 

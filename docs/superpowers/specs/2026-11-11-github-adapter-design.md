@@ -341,7 +341,8 @@ executable that the bridge and the merged check run in place of
 ### The contract
 
 The six verbs keep their meaning, `propose` and `state` each gain one
-argument, and `state` gains one field. Two verbs are added for reviews. An
+argument, and `state` gains one field. Two verbs are added for reviews, and
+one, `create-repository`, by the revision of 2026-11-18. An
 identifier is opaque to every caller: a Radicle patch's is its 40-character
 ID, a pull request's is its number.
 
@@ -396,6 +397,15 @@ serves the old prompts, and it must serve them unchanged.
   a comment that carries the fixed part. A Radicle review recorded before
   this change has no fingerprint and
   is reported without one.
+- **`create-repository <name> --private|--public [--description-file
+  <file>]`**, given `--forge github` and no `--repo`, since the repository
+  does not exist yet, creates a repository in the owner's account through
+  the App, as the operator requires that the agents can. Its visibility has
+  no default: one of the two flags is required. It answers `{"repository":
+  "<owner>/<name>", "url": "https://github.com/<owner>/<name>.git"}`, and
+  refuses `exists` when the account already holds the name. GitHub grants
+  the App access to a repository it creates, so the factory can work there
+  at once. On Radicle it is an error that says the verb is GitHub's.
 
 `delete` withdraws a proposal the project has decided against. `push-ref`
 publishes one ref, with a lease for a ref that must be replaced; it refuses a
@@ -525,6 +535,10 @@ its boundary).
   GitHub would answer a second call with the first merge's commit. After a
   confirmed merge the verb deletes the pull request's branch, and reports a
   branch it could not delete without failing.
+- `create-repository` is `POST user/repos` with the name, `private` and the
+  description, which an installation token may call with the repository
+  creation permission; a 422 whose message says the name exists is the
+  refusal `exists`.
 - `delete` closes the pull request and deletes its branch; a branch already
   absent (422, `Reference does not exist`) is no failure.
 - `push-ref` pushes the one ref. A ref GitHub does not hold yet is created
@@ -679,8 +693,11 @@ among Babbie's tools. `gh` stays. The token's secret, its check and its
 documents give way to the minter's declarations above, in the delivery's
 task in weforge-infra. Once Babbie's App has passed its check there, the
 operator revokes the token on GitHub and deletes it from where they keep it,
-which is their act, put to them then; the secret is removed in the same
-task. Nothing on Babbie changes before that task.
+and removes the GitHub login stored in their account on Babbie, the account
+the workers run as, since Babbie's one account holds nothing of the
+operator's that the factory does not use (their decision of 2026-11-18,
+about 06:32Z); these are their acts, put to them then; the secret is
+removed in the same task. Nothing on Babbie changes before that task.
 
 ### Registering and installing the App
 
@@ -1048,9 +1065,13 @@ setting, discards the App's other secrets and compares the App GitHub made
 with its manifest; the trial's exchange of the code is the operator's
 alone, at a terminal; the token file has a group of its own; the anti-goal
 on tokens says what it forbids; and a repository the App creates is in its
-installation, as GitHub's page says. Two go to the operator: how the agents
-create a repository, and a GitHub login stored in the workers' account on
-Babbie.
+installation, as GitHub's page says. Two went to the operator, and their answers are in: the
+agents create a repository through a verb of the contract,
+`create-repository`; and the GitHub login stored in the operator's account
+on Babbie, the account the workers run as, is removed with the token's
+revocation once Babbie's App has passed its check, since the operator
+decided at about 06:32Z that Babbie's one account holds nothing of the
+operator's that the factory does not use.
 
 Filed by the revision, in the city's scope: reading check runs for `ci`;
 Babbie's commits on Radicle naming the factory; and, for the change that

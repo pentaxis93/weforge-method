@@ -1,10 +1,11 @@
 # Remove what a change's merged work left
 
 Remove what a change left behind once its work is merged: a hand's session,
-worktree and branches, a build's convoy, and the files and processes no entry
-names. A close removes only what it can prove is merged or empty, lists what it
-leaves and why, and removes work that will never merge only on a decision
-someone recorded. Its inverse is `gc weforge-method hand`.
+the assignment of its beads, its worktree and branches, a build's convoy, and
+the files and processes no entry names. A close removes only what it can prove
+is merged or empty, lists what it leaves and why, and removes work that will
+never merge only on a decision someone recorded. Its inverse is
+`gc weforge-method hand`.
 
 ```sh
 gc weforge-method close hand <rig> <slug> [--proposal <id>] [--discard]
@@ -46,18 +47,36 @@ printed while the later steps still run:
    child makes its own session, waits for its parent to exit and runs the
    steps, writing to
    `<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`.
-3. Remove the worktree, then look again every 5 seconds for
+3. Release the hand's beads, once the session is closed or gone. When the
+   session did not close, it prints `left: beads of <alias>, its session did
+   not close` and releases nothing, since a live hand may still be working its
+   bead. Otherwise, in the rig's scope and then the city's (a hand at `city`
+   has the city's alone), it lists the beads assigned to the alias, open or in
+   progress, and releases each while the alias still holds it: a bead in
+   progress by `gc bd release-if-current <id> <alias>`, which prints `skipped`
+   when another holds it now, and an open one by `gc bd update <id> --assignee
+   '' --if-assignee <alias>`, which exits 13 then. A bead that carries
+   `weforge.charge.hand` or `weforge.charge.at` has them removed. It prints
+   `released: bead <id>` for each bead released, and `left: bead <id> held by
+   another` for one whose lease no longer held, which it changes no further.
+   It runs under `--discard` too, since a discarded hand holds nothing either.
+   Upstream's close leaves a bead assigned to a closed session's alias, and its
+   orphan sweep keeps a bead in progress that a hand claimed, so after a
+   deliberate close a bead would name a hand that no longer exists, and the
+   charge's metadata would have the wake's sweep report a hand closed on
+   purpose as gone.
+4. Remove the worktree, then look again every 5 seconds for
    `WEFORGE_CLOSE_LOOK_AGAIN` seconds (default 150), because Gas City writes
    into a session's directory after the session closes. A directory that comes
    back holding nothing but litter is removed again; one holding anything else
    is left.
-4. Delete the local branch when its tip is the commit proved merged (any tip
+5. Delete the local branch when its tip is the commit proved merged (any tip
    under `--discard`), and its remote-tracking refs. Any other tip is left.
-5. Delete the forge's branch of the slug with `weforge-forge delete-ref`,
+6. Delete the forge's branch of the slug with `weforge-forge delete-ref`,
    leased to its head, when that head is the commit proved merged or an
    ancestor of the default branch's head (any head under `--discard`). Any
    other head is left.
-6. Bring the repository's main checkout level with the default branch's head
+7. Bring the repository's main checkout level with the default branch's head
    by a fast-forward, when it is on that branch with no change to a tracked
    file and no commit past the head. Any other case is left with its reason
    (`it has commits past <12 hex>` for a local commit the forge lacks).

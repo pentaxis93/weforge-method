@@ -1,5 +1,6 @@
-//! `close hand`: remove a hand's worktree, session and branches once its work
-//! is merged, or on a recorded decision with `--discard`.
+//! `close hand`: remove a hand's session, the assignment of its beads, its
+//! worktree and its branches once its work is merged, or on a recorded
+//! decision with `--discard`.
 //!
 //! The close proves before it removes. Without `--discard` the branch's tip
 //! must be merged (an ancestor of the forge's default branch's head, or a
@@ -9,7 +10,7 @@
 //! what is already gone, and a step that fails is printed while the later
 //! steps still run.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
@@ -21,8 +22,8 @@ use crate::litter::{self, LITTER};
 use crate::merged;
 
 use super::{
-    Change, Env, HAND_PREFIX, argv, bring_level, call, change_beyond_litter, delete_branch,
-    find_city, forge, git, is_ancestor, list_worktrees, remove_worktree, say, short,
+    Change, Env, HAND_PREFIX, argv, bring_level, call, call_json, change_beyond_litter,
+    delete_branch, find_city, forge, git, is_ancestor, list_worktrees, remove_worktree, say, short,
 };
 
 /// How long to look again for Gas City's last write, in seconds.
@@ -30,6 +31,8 @@ const LOOK_AGAIN: &str = "WEFORGE_CLOSE_LOOK_AGAIN";
 const LOOK_AGAIN_DEFAULT: u64 = 150;
 /// How often the look-again reads the path.
 const POLL: Duration = Duration::from_secs(5);
+/// The metadata of a charge, which a released bead no longer carries.
+const CHARGE_KEYS: [&str; 2] = ["weforge.charge.hand", "weforge.charge.at"];
 
 /// What `close hand` was asked for.
 pub struct Args {
@@ -270,8 +273,12 @@ impl Plan<'_> {
 
         // The session, detaching first when this is the session.
         let alias = &self.target.alias;
+        let mut session_closed = true;
         match hand::find_session(&self.city, alias, &self.here, self.env) {
-            Err(error) => fail("session", error),
+            Err(error) => {
+                session_closed = false;
+                fail("session", error);
+            }
             Ok(None) => say(&format!("gone: session {alias}")),
             Ok(Some(id)) => {
                 if self.is_this_session(alias, &id) {
@@ -292,9 +299,24 @@ impl Plan<'_> {
                 );
                 match closed {
                     Ok(_) => say(&format!("closed: session {alias}")),
-                    Err(error) => fail("session", error),
+                    Err(error) => {
+                        session_closed = false;
+                        fail("session", error);
+                    }
                 }
             }
+        }
+
+        // The alias's beads, once the session is closed or gone: a live hand
+        // may still be working its bead.
+        if session_closed {
+            if let Err(error) = self.release_beads() {
+                fail("beads", error);
+            }
+        } else {
+            say(&format!(
+                "left: beads of {alias}, its session did not close"
+            ));
         }
 
         // The worktree, then a look again for Gas City's last write.
@@ -318,6 +340,100 @@ impl Plan<'_> {
         // The main checkout.
         self.bring_level();
         Ok(Outcome::Done { failed })
+    }
+
+    /// Release every unclosed bead assigned to the hand's alias, in the
+    /// rig's scope and the city's (the city's alone for a hand at the city):
+    /// a bead in progress returns to open, an open one is unassigned, each
+    /// only while the alias still holds it, and the charge's metadata goes
+    /// from each that carries it.
+    fn release_beads(&self) -> Result<(), Stop> {
+        let rig = (self.args.target != "city").then_some(self.args.target.as_str());
+        for scope in rig.into_iter().map(Some).chain([None]) {
+            self.release_scope(scope)?;
+        }
+        Ok(())
+    }
+
+    /// The beads of one scope: a rig's, or the city's when `rig` is `None`.
+    fn release_scope(&self, rig: Option<&str>) -> Result<(), Stop> {
+        let alias = self.target.alias.as_str();
+        let scope = rig.map_or_else(|| "the city's scope".to_string(), |r| format!("rig {r}"));
+        let bd = |rest: &[&str]| {
+            let mut args = argv!["--city", &self.city, "bd"].to_vec();
+            if let Some(rig) = rig {
+                args.extend(argv!["--rig", rig]);
+            }
+            args.extend(rest.iter().map(OsString::from));
+            args
+        };
+        let listing = call_json(
+            self.env,
+            &self.here,
+            "gc",
+            &bd(&[
+                "list",
+                "--assignee",
+                alias,
+                "--status",
+                "open,in_progress",
+                "--json",
+                "-n",
+                "0",
+            ]),
+        )
+        .map_err(|error| Stop::Failed(format!("{scope}: list: {error}")))?;
+        let beads = listing
+            .as_array()
+            .ok_or_else(|| Stop::Failed(format!("{scope}: gc bd list gave no list")))?;
+        for bead in beads {
+            let id = bead["id"]
+                .as_str()
+                .ok_or_else(|| Stop::Failed("gc bd list gave a bead with no id".into()))?;
+            let held = if bead["status"].as_str() == Some("in_progress") {
+                // Exits 0 either way; `skipped` says another holds the bead.
+                let output = call(
+                    self.env,
+                    &self.here,
+                    "gc",
+                    &bd(&["release-if-current", id, alias]),
+                    &[],
+                )
+                .map_err(|error| Stop::Failed(format!("bead {id}: release: {error}")))?;
+                output.stdout.trim() != "skipped"
+            } else {
+                // Exits 13 when the assignee is no longer the alias.
+                let output = call(
+                    self.env,
+                    &self.here,
+                    "gc",
+                    &bd(&["update", id, "--assignee", "", "--if-assignee", alias]),
+                    &[13],
+                )
+                .map_err(|error| Stop::Failed(format!("bead {id}: unassign: {error}")))?;
+                output.status == 0
+            };
+            if !held {
+                say(&format!("left: bead {id} held by another"));
+                continue;
+            }
+            if CHARGE_KEYS
+                .iter()
+                .any(|key| bead["metadata"].get(key).is_some())
+            {
+                let mut rest = vec!["update", id];
+                for key in CHARGE_KEYS {
+                    rest.extend(["--unset-metadata", key]);
+                }
+                call(self.env, &self.here, "gc", &bd(&rest), &[]).map_err(|error| {
+                    Stop::Failed(format!(
+                        "bead {id}: released, but its charge metadata is still on it: {error}"
+                    ))
+                })?;
+            }
+            say(&format!("released: bead {id}"));
+        }
+        Ok(())
     }
 
     /// `--discard` withdraws an open proposal before anything is removed.

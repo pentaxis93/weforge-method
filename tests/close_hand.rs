@@ -209,6 +209,12 @@ impl Fixture {
         self.default_branch();
         self.open_session();
         self.gc(&["session", "close", ALIAS], "", 0);
+        self.no_beads();
+        self.forge_tail();
+    }
+
+    /// The forge's branch of the slug, then its deletion at the tip.
+    fn forge_tail(&mut self) {
         let listing = json!({"branches": [{"name": SLUG, "head": self.tip}]}).to_string();
         self.forge(&["branches"], &listing, 0);
         let tip = self.tip.clone();
@@ -233,6 +239,8 @@ impl Fixture {
                 ],
             ),
             call("gc", &["--city", &city, "session", "close", ALIAS]),
+            self.list_call(true),
+            self.list_call(false),
             call("weforge-forge", &["--repo", &repo, "branches"]),
             call(
                 "weforge-forge",
@@ -246,6 +254,59 @@ impl Fixture {
                 ],
             ),
         ]
+    }
+
+    /// The arguments after `--city <city>` of a `gc bd` call in the rig's
+    /// scope or the city's.
+    fn bd_args(rig: bool, rest: &[&str]) -> Vec<String> {
+        let mut args = vec!["bd".to_string()];
+        if rig {
+            args.extend(["--rig".to_string(), "rig".to_string()]);
+        }
+        args.extend(rest.iter().map(|arg| arg.to_string()));
+        args
+    }
+
+    /// The release's listing of the beads assigned to the alias.
+    const LIST: [&str; 8] = [
+        "list",
+        "--assignee",
+        ALIAS,
+        "--status",
+        "open,in_progress",
+        "--json",
+        "-n",
+        "0",
+    ];
+
+    /// The call that lists the alias's beads in the rig's scope or the city's.
+    fn list_call(&self, rig: bool) -> (String, Vec<String>) {
+        self.bd_call(rig, &Self::LIST)
+    }
+
+    /// A `gc bd` call in the rig's scope or the city's.
+    fn bd_call(&self, rig: bool, rest: &[&str]) -> (String, Vec<String>) {
+        let mut args = vec!["--city".to_string(), self.city_arg()];
+        args.extend(Self::bd_args(rig, rest));
+        ("gc".to_string(), args)
+    }
+
+    /// Answer a `gc bd` call in the rig's scope or the city's.
+    fn bd(&mut self, rig: bool, rest: &[&str], stdout: &str, code: i64) {
+        let args = Self::bd_args(rig, rest);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.gc(&args, stdout, code);
+    }
+
+    /// The beads assigned to the alias in the rig's scope or the city's.
+    fn assigned(&mut self, rig: bool, beads: Value) {
+        self.bd(rig, &Self::LIST, &beads.to_string(), 0);
+    }
+
+    /// No bead is assigned to the alias in either scope.
+    fn no_beads(&mut self) {
+        self.assigned(true, json!([]));
+        self.assigned(false, json!([]));
     }
 
     /// The calls of a close that stopped after reading the head.
@@ -374,6 +435,366 @@ fn a_merged_hand_is_closed_whole() {
     assert_eq!(git(&f.repo, &["for-each-ref", "refs/remotes/origin/x"]), "");
     // The main checkout is level with the forge's head.
     assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.tip);
+}
+
+#[test]
+fn the_close_releases_the_alias_s_beads_in_both_scopes() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    // One open bead in the rig's scope, with the hand's mark of the charge,
+    // and one in progress in the city's, with both keys of it.
+    f.assigned(
+        true,
+        json!([{
+            "id": "wm-r1",
+            "status": "open",
+            "assignee": ALIAS,
+            "metadata": {"weforge.charge.hand": ALIAS},
+        }]),
+    );
+    f.assigned(
+        false,
+        json!([{
+            "id": "wm-c1",
+            "status": "in_progress",
+            "assignee": ALIAS,
+            "metadata": {
+                "weforge.charge.hand": ALIAS,
+                "weforge.charge.at": "2026-11-18T09:00:00Z",
+            },
+        }]),
+    );
+    let unset = [
+        "--unset-metadata",
+        "weforge.charge.hand",
+        "--unset-metadata",
+        "weforge.charge.at",
+    ];
+    let leased = ["update", "wm-r1", "--assignee", "", "--if-assignee", ALIAS];
+    f.bd(true, &leased, "", 0);
+    f.bd(true, &[&["update", "wm-r1"][..], &unset].concat(), "", 0);
+    f.bd(
+        false,
+        &["release-if-current", "wm-c1", ALIAS],
+        "released\n",
+        0,
+    );
+    f.bd(false, &[&["update", "wm-c1"][..], &unset].concat(), "", 0);
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let closed = line_at(&lines, &format!("closed: session {ALIAS}"));
+    let rig_bead = line_at(&lines, "released: bead wm-r1");
+    let city_bead = line_at(&lines, "released: bead wm-c1");
+    let worktree = line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    assert!(
+        closed < rig_bead && rig_bead < city_bead && city_bead < worktree,
+        "the release ran out of order: {lines:#?}"
+    );
+
+    // The rig's scope is read and released before the city's; a bead in progress goes
+    // through `release-if-current` and an open one through the leased update;
+    // each one's metadata is removed after its release.
+    let calls = f.calls();
+    let from = calls
+        .iter()
+        .position(|call| *call == f.list_call(true))
+        .unwrap_or_else(|| panic!("no listing of the rig's scope in {calls:#?}"));
+    let to = from
+        + calls[from..]
+            .iter()
+            .position(|(_, args)| args.last().map(String::as_str) == Some("branches"))
+            .unwrap();
+    assert_eq!(
+        calls[from..to],
+        [
+            f.list_call(true),
+            f.bd_call(true, &leased),
+            f.bd_call(true, &[&["update", "wm-r1"][..], &unset].concat()),
+            f.list_call(false),
+            f.bd_call(false, &["release-if-current", "wm-c1", ALIAS]),
+            f.bd_call(false, &[&["update", "wm-c1"][..], &unset].concat()),
+        ]
+    );
+}
+
+/// The calls of `verb` in the rig's scope or the city's, without that
+/// scope's listing.
+fn bd_calls(f: &Fixture, rig: bool, verb: &str) -> Vec<(String, Vec<String>)> {
+    f.calls()
+        .into_iter()
+        .filter(|call| {
+            *call != f.list_call(rig)
+                && call.1.get(2).map(String::as_str) == Some("bd")
+                && call.1.contains(&verb.to_string())
+                && call.1.contains(&"--rig".to_string()) == rig
+        })
+        .collect()
+}
+
+#[test]
+fn the_release_waits_for_the_session() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "stuck", 1);
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!("left: beads of {ALIAS}, its session did not close"),
+    );
+    assert!(
+        !f.calls().iter().any(|call| call.1.contains(&"bd".into())),
+        "the beads were read before the session closed: {:#?}",
+        f.calls()
+    );
+}
+
+#[test]
+fn a_lost_lease_is_left() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.assigned(true, json!([]));
+    f.assigned(
+        false,
+        json!([{
+            "id": "wm-c1",
+            "status": "in_progress",
+            "assignee": ALIAS,
+            "metadata": {"weforge.charge.hand": ALIAS},
+        }]),
+    );
+    f.bd(
+        false,
+        &["release-if-current", "wm-c1", ALIAS],
+        "skipped\n",
+        0,
+    );
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, "left: bead wm-c1 held by another");
+    assert!(
+        !lines.iter().any(|line| line.starts_with("released:")),
+        "{lines:#?}"
+    );
+    assert!(bd_calls(&f, false, "update").is_empty(), "{:#?}", f.calls());
+}
+
+#[test]
+fn a_bead_another_holds_is_left() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.assigned(
+        true,
+        json!([{
+            "id": "wm-r1",
+            "status": "open",
+            "assignee": ALIAS,
+            "metadata": {"weforge.charge.hand": ALIAS},
+        }]),
+    );
+    f.assigned(false, json!([]));
+    f.bd(
+        true,
+        &["update", "wm-r1", "--assignee", "", "--if-assignee", ALIAS],
+        "",
+        13,
+    );
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, "left: bead wm-r1 held by another");
+    assert!(
+        !lines.iter().any(|line| line.starts_with("released:")),
+        "{lines:#?}"
+    );
+    // Only the leased update was made: no call removes the metadata.
+    assert_eq!(bd_calls(&f, true, "update").len(), 1, "{:#?}", f.calls());
+}
+
+#[test]
+fn a_failed_release_is_printed_and_the_close_goes_on() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.bd(true, &Fixture::LIST, "the store is down", 1);
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("close hand: beads: rig rig: list:"),
+        "{}",
+        stderr(&output)
+    );
+    let lines = stdout(&output);
+    line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_failed_unset_names_the_bead_it_leaves() {
+    let mut f = Fixture::merged();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.assigned(
+        true,
+        json!([{
+            "id": "wm-r1",
+            "status": "open",
+            "assignee": ALIAS,
+            "metadata": {"weforge.charge.hand": ALIAS},
+        }]),
+    );
+    f.bd(
+        true,
+        &["update", "wm-r1", "--assignee", "", "--if-assignee", ALIAS],
+        "",
+        0,
+    );
+    f.bd(
+        true,
+        &[
+            "update",
+            "wm-r1",
+            "--unset-metadata",
+            "weforge.charge.hand",
+            "--unset-metadata",
+            "weforge.charge.at",
+        ],
+        "the store is down",
+        1,
+    );
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let error = stderr(&output);
+    assert!(
+        error.contains("close hand: beads: bead wm-r1: released, but its charge metadata"),
+        "{error}"
+    );
+    line_at(
+        &stdout(&output),
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+}
+
+#[test]
+fn discard_releases_too() {
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.assigned(true, json!([]));
+    f.assigned(
+        false,
+        json!([{"id": "wm-c2", "status": "open", "assignee": ALIAS, "metadata": {}}]),
+    );
+    f.bd(
+        false,
+        &["update", "wm-c2", "--assignee", "", "--if-assignee", ALIAS],
+        "",
+        0,
+    );
+    f.forge_tail();
+
+    let output = f.run(&["hand", "rig", SLUG, "--discard"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let closed = line_at(&lines, &format!("closed: session {ALIAS}"));
+    let released = line_at(&lines, "released: bead wm-c2");
+    let worktree = line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    assert!(closed < released && released < worktree, "{lines:#?}");
+    // A bead that carries no charge key has its assignment cleared and nothing else.
+    assert_eq!(bd_calls(&f, false, "update").len(), 1, "{:#?}", f.calls());
+}
+
+#[test]
+fn a_city_hand_s_release_reads_one_scope() {
+    let mut f = Fixture::merged();
+    // A hand at the city: its worktree is the city's, so the rig's worktree
+    // the fixture made is not this hand's, and the session is gone.
+    git(
+        &f.repo,
+        &["worktree", "remove", f.worktree.to_str().unwrap()],
+    );
+    let city_alias = format!("weforge-method.{SLUG}");
+    f.default_branch();
+    f.gc(
+        &["session", "list", "--json", "--state", "all"],
+        &json!({"ok": true, "schema_version": "1", "sessions": [], "summary": {}, "filters": {}})
+            .to_string(),
+        0,
+    );
+    let list = [
+        "list",
+        "--assignee",
+        city_alias.as_str(),
+        "--status",
+        "open,in_progress",
+        "--json",
+        "-n",
+        "0",
+    ];
+    f.bd(false, &list, "[]", 0);
+    f.forge_tail();
+
+    let repo = f.repo_arg();
+    let output = f.run(&["hand", "city", SLUG, "--repo", &repo]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lists: Vec<_> = f
+        .calls()
+        .into_iter()
+        .filter(|call| call.1.get(2).map(String::as_str) == Some("bd"))
+        .collect();
+    assert_eq!(lists, [f.bd_call(false, &list)], "{:#?}", f.calls());
 }
 
 #[test]
@@ -652,6 +1073,7 @@ fn a_forge_branch_at_another_tip_is_left() {
     f.default_branch();
     f.open_session();
     f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
     let elsewhere = "1".repeat(40);
     let listing = json!({"branches": [{"name": SLUG, "head": elsewhere}]}).to_string();
     f.forge(&["branches"], &listing, 0);
@@ -684,6 +1106,7 @@ fn a_second_run_finishes_what_the_first_left() {
     f.default_branch();
     f.open_session();
     f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
     let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
     f.forge(&["branches"], &listing, 0);
     let delete = [
@@ -734,6 +1157,7 @@ fn a_second_run_finishes_what_the_first_left() {
             .to_string(),
         0,
     );
+    f.no_beads();
     f.forge(&["branches"], &listing, 0);
     f.forge(&delete, &json!({"deleted": true}).to_string(), 0);
 
@@ -770,6 +1194,7 @@ fn a_proposal_that_reads_merged_at_the_tip_proves_it() {
     f.forge(&["state", "p1"], &state.to_string(), 0);
     f.open_session();
     f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
     let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
     f.forge(&["branches"], &listing, 0);
     let tip = f.tip.clone();
@@ -802,6 +1227,7 @@ fn discard_withdraws_an_open_proposal_before_removing_anything_and_removes_any_t
     f.forge(&["delete", "p1"], &json!({"deleted": true}).to_string(), 0);
     f.open_session();
     f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
     let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
     f.forge(&["branches"], &listing, 0);
     let tip = f.tip.clone();

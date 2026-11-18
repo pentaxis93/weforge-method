@@ -5,8 +5,7 @@ Date: 2026-11-17, revised 2026-11-18. Status: approved by the operator on
 check of it against the brainstorming skill's design method and an outside
 review the operator brought. The liaison checked this text against the list
 of revisions and approved it as the operator's on 2026-11-18 at 00:43Z. The
-plan's spike then ran the behaviours the design rests on, and this text takes
-in its readings; that revision stands once the liaison has checked it as the
+liaison checks this text against the plan's spike's readings as the
 operator's. The spec was derived from upstream's source by a session working
 alone, a method the operator has since retired.
 Home: weforge-method, with one part in the city's repository.
@@ -184,8 +183,9 @@ they treat a hand's alias differently. The sweep's path below is
   fails, and a failed probe of any identity other than the assignee counts
   as unverifiable. The sweep keeps an unverifiable bead as it is and counts
   it in its summary. So it releases no bead that a hand claimed, in any city.
-  When it does release one, it writes a note of the reset on the bead and mails a summary to
-  `human`, unless the city names another address (`:36` and `:689-700`).
+  When it does release one, it writes a note of the reset on the bead and
+  mails a summary to `human`, unless the city names another address (`:36`
+  and `:689-700`).
 - *The controller's own release of orphaned assignments* reads only work that
   carries a route to an agent, in `gc.routed_to` or as a workflow's target
   (`cmd/gc/pool_session_name.go:291-309`). Such a bead it releases whether
@@ -222,16 +222,23 @@ fingerprint differs from its agent's is stopped, though not while it is
 attached, which means a tmux client is connected to its pane
 (`internal/runtime/tmux/tmux.go:1683`,
 `cmd/gc/session_reconciler.go:6099-6126`), and not while it waits on an
-interaction. A conversation held over Remote Control is the provider's own
-connection and leaves the pane unattached, so it holds nothing off. Beyond
-that the two kinds differ. A manual session is not stopped while it holds
-open assigned work, a blocked bead included (`:3489-3502`). A manual session
-with none is drained, and stays asleep until something wakes it
-(`:3527-3540`). A named session is restarted at once, whatever work it holds,
-and its being active does little to delay it: output in the last 2 minutes
-holds the restart off for 30 seconds at most, counted from the first tick
-that saw the change (`:5875-5876`, `:5968-6020`). The spike saw the Mayor
-restarted 24 seconds after a skill was added to the pack.
+interaction. After a detach the restart can wait up to five minutes more
+(`:5903`); the spike saw the Mayor restarted 3 minutes 52 seconds after one.
+A conversation held over Remote Control is the provider's own connection and
+leaves the pane unattached, so it holds nothing off. Beyond that the two
+kinds differ. A manual session is not stopped while it holds open assigned
+work, a blocked bead included (`:3489-3502`). A manual session with none is
+treated by which half of the fingerprint changed
+(`internal/runtime/fingerprint_partition.go:28-31`, `:3360-3366` and
+`:3503-3540`). A change to the session's provision, which is its skills, its
+wake mode, its provider and its environment, drains it, and it stays asleep
+until something wakes it. A change to the launch alone, which is its command,
+its arguments, the model, the effort and the MCP servers, starts it again in
+place. A named session is restarted at once, whatever work it holds, and its
+being active does little to delay it: output in the last 2 minutes holds the
+restart off for 30 seconds at most, counted from the first tick that saw the
+change (`:5875-5876`, `:5968-6020`). The spike saw the Mayor restarted 24
+seconds after a skill was added to the pack.
 
 **How long a mail lasts.** An unread mail stays until it is read. A read mail
 is closed by the controller once it is 60 minutes old, by default
@@ -296,7 +303,7 @@ whose agent sets `wake_mode = "fresh"`.
 | The host restarts (the preserve path) | Started again by itself in a new conversation, shaped as a first start. | Started again resuming the old conversation, with the prompt typed in again. | A new conversation, shaped as a first start. |
 | The provider's process dies | As a host restart. | As a host restart, unless it died between 30 seconds and 5 minutes after its last start, which clears the conversation. | A new conversation. |
 | `gc handoff`, or `gc runtime request-restart` | A new conversation, with the handoff mail unread at the start. | The same. | The same. |
-| The agent's launch configuration changes, as any change to a skill it has does | Stopped when not attached, not waiting on an interaction, and holding no open assigned work, and left asleep until something wakes it; then it resumes, with the prompt typed in again. | Restarted when not attached and not waiting on an interaction, whatever work it holds, and within about 30 seconds even while it is active; it resumes, with the prompt typed in again. | The same conditions; the start that follows is a new conversation. |
+| The agent's launch configuration changes, as any change to a skill it has does | When not attached, not waiting on an interaction, and holding no open assigned work: a change to its skills, wake mode, provider or environment stops it and leaves it asleep until something wakes it; a change to its command, arguments, model, effort or MCP servers alone starts it again in place. Either start resumes, with the prompt typed in again. | Restarted when not attached and not waiting on an interaction, whatever work it holds, and within about 30 seconds even while it is active; it resumes, with the prompt typed in again. | The same conditions; the start that follows is a new conversation. |
 | Idle | Never slept: the city sets no idle policy, and upstream's default is none. | Never slept. | The same. |
 
 Four facts in this table matter most to the design.
@@ -594,7 +601,7 @@ its alias and in no other way, so it is an invariant of the design that
 nothing is routed to the hand agent: the Mayor's role states it beside the
 charging steps, and a test of the pack holds that none of its formulas,
 orders or routes names the hand agent as a target. Upstream also has a form
-that stops an agent's pool from starting sessions, a cap of none on its
+that stops an agent's pool from starting sessions, a cap of zero on its
 active sessions (`docs/reference/config.md:108`). The design does not use
 it: the cap counts every session of the agent, so it would bear on the hands
 themselves, and nothing has run it.
@@ -654,11 +661,11 @@ hand's scope and the city's, it:
   it. The Mayor's role asks the Mayor to drop it by hand today; the command
   now does.
 
-The release also lets the loop close the bead. `bd` refuses to close a bead
-in progress that is assigned to another actor, and asks for a reclaim or
-`--force`. A hand leaves its bead's close to whoever the loop names, so that
-one closes the bead after the hand's close has released it, and the Mayor's
-role says so beside the close.
+The release also bears on the bead's close. `bd` refuses to close a bead in
+progress that is assigned to another actor, and asks for a reclaim or
+`--force`, so a bead a hand holds can be closed by the hand, or by whoever
+the loop names once the hand's close has released it. A proposal on this is
+in [What the spike's readings put to the operator](#what-the-spikes-readings-put-to-the-operator).
 
 **A hand that Gas City closed is started again by the same three steps.** Gas
 City can close a hand itself, as it may one caught while still starting at a
@@ -724,7 +731,9 @@ each with a prototype.
   City passed, so the hand has its hooks and its prompt. The failure shows
   where the name would have shown: the session appears under a name that says
   its slug could not be read, and the reason is written where the pack's
-  commands log.
+  commands log. A hand started with no alias is not such a case: Gas City
+  gives it one, `<rig>/weforge-method.hand-adhoc-<hex>`, which reads as a
+  slug, and the hand is named by it.
 
 The Mayor's and the liaison's fixed names stay as arguments, as they are.
 With the charge on the hook, the operator needs no line to paste: they open
@@ -745,8 +754,7 @@ every session, hook and order, so with both standing sessions fresh it is two
 lines on each command. A hook's standard error reaches no session's context;
 a command a session runs shows the lines to it. The warning stops nothing,
 even in strict mode, Gas Town's own Mayor raises it, and the city accepts it
-for the Mayor and the liaison. A program of the pack's that reads a `gc`
-command's standard error as part of its result must read past the two lines.
+for the Mayor and the liaison.
 
 **Its start and its handoff are upstream's.** The Mayor's role already says
 that every start is the same: read the stores, read the note, give the
@@ -879,8 +887,9 @@ conversation's own words, which nothing in the city carries for any session.
 ### A delivery that restarts a standing session
 
 A delivery that changes a standing session's launch configuration restarts
-that session unless a terminal is attached to it, within about 30 seconds
-even while it is active. A conversation over Remote Control holds nothing
+that session within about 30 seconds even while it is active, unless a
+terminal is attached to it; once the terminal detaches, the restart can wait
+up to about five minutes. A conversation over Remote Control holds nothing
 off. The Mayor, which orchestrates a delivery, cannot see whether the
 operator is in the middle of a conversation with the liaison. The liaison
 can. So before such a delivery the Mayor asks the liaison by mail, and goes
@@ -1042,20 +1051,45 @@ them.
 
 ### What the spike's readings put to the operator
 
-No reading of the spike needs the design changed, and this spec takes each
-in as a statement and a reason. One reading bears on a cost the operator
-weighed in the first choice. A liaison that starts fresh loses its
-conversation at each delivery that changes its launch configuration, and
-that is every delivery that changes a skill the liaison has, which is most
-of the pack's deliveries. A liaison that resumed would be restarted by the
-same deliveries and would keep its conversation, with its prompt typed in
-again.
+The three behaviours that differed from the source as read need no change to
+what the design does. The orphan sweep's keeping of a closed hand's bead
+leaves the close step and the charging steps as they are; the bead routed to
+the hand agent leaves the invariant standing, for the reason section 3 now
+gives; and the deliveries that restart a standing session are met by the
+practice of asking the liaison first. Two other readings would add to what
+the design does, and each is put here with a recommendation and is not in
+the design above until the operator decides it.
 
-The recommendation is that the choice stands. At each such delivery the
-bound the operator chose holds: the Mayor asks the liaison first, the
-liaison answers once its note is current, and the restart costs the
-conversation's own words and nothing that is in motion. Confirming the
-choice on this reading, or reopening it, is the operator's.
+- **Closing a bead a hand holds.** `bd` refuses to close a bead in progress
+  that is assigned to another actor. The recommendation is one sentence in
+  the Mayor's role, in part 1, beside a hand's close: a bead a hand holds is
+  closed by the hand or after the hand's close has released it. The other
+  way, closing with `--force`, overrides a claim that may still be live.
+- **Gating part 1's delivery.** Part 1 changes a skill, so its delivery
+  restarts the Mayor and the liaison, which then still resume. The texts by
+  which the Mayor asks the liaison first and the liaison keeps its note
+  current come only in part 2. The recommendation is that the Mayor gates
+  part 1's delivery by this spec's practice all the same: it asks the
+  liaison by mail before the pin moves, the liaison answers once the
+  operator has called the leave-note or said that none is needed, and the
+  Mayor hands off first. The other way is to move part 2's text on asking
+  the liaison into part 1, which changes the parts' contents.
+
+One reading narrows a choice left to the planner and changes nothing the
+design does: the pack's provider is named `hand`, since under another name
+it would add pool workers that the design does not have.
+
+One reading bears on a cost the operator weighed in the first choice. A
+liaison that starts fresh loses its conversation at each delivery that
+changes its launch configuration, and that is every delivery that changes a
+skill the liaison has, which is most of the pack's deliveries. A liaison
+that resumed would be restarted by the same deliveries and would keep its
+conversation, with its prompt typed in again. The recommendation is that the
+choice stands. At each such delivery the bound the operator chose holds: the
+Mayor asks the liaison first, the liaison answers once its note is current,
+and the restart costs the conversation's own words and nothing that is in
+motion. Confirming the choice on this reading, or reopening it, is the
+operator's.
 
 ## Where this spec corrects its inputs
 
@@ -1144,11 +1178,10 @@ scope.
    mode and the pack's provider; the launcher and its tests; the hand's prompt
    and its tests; the one statement of the charge's record and the test that
    holds its three users equal; the close's release of the alias's beads; the
-   Mayor's role on charging a hand through the hook, on the invariant, and on
-   closing a hand's bead after the hand's close has released it; the test
-   that nothing of the pack's routes to the hand agent; the handover skill,
-   which no longer gives a line to paste; the ledger; the decision record; and
-   the pack's documents that describe how a hand gets its charge.
+   Mayor's role on charging a hand through the hook and on the invariant; the
+   test that nothing of the pack's routes to the hand agent; the handover
+   skill, which no longer gives a line to paste; the ledger; the decision
+   record; and the pack's documents that describe how a hand gets its charge.
 
    This part's delivery changes every hand's launch configuration, since the
    wake mode, the provider and the command are all part of it. No hand has
@@ -1172,8 +1205,11 @@ scope.
 
    The delivery also changes the handover skill, which both standing sessions
    have, so it restarts the Mayor and the liaison as well, each resuming its
-   conversation as part 1 leaves them. The Mayor asks the liaison before it,
-   as before any delivery that restarts a standing session.
+   conversation with its prompt typed in again, since part 1 leaves their wake
+   mode as it is. The texts by which the Mayor asks the liaison first, and by
+   which the liaison keeps its note current, come in part 2. How part 1's
+   delivery is gated is a proposal in
+   [What the spike's readings put to the operator](#what-the-spikes-readings-put-to-the-operator).
 2. **weforge-method, the standing sessions.** The liaison's manifest; its
    prompt, on the note at each pause, the start and what ends a conversation;
    the leave-note skill's fourth step and the fresh-start skill's account of a
@@ -1215,8 +1251,8 @@ completion below proves those in the city.
    once started, claimed its bead in its first turn with nothing sent to it,
    and the claim set it in progress. A hand waiting with an empty hook was not
    restarted when it was given its first bead, and claimed the bead when
-   nudged. A hand started again found its bead in progress. A sleeping hand's
-   bead survived the sweep, and the controller woke the hand for it.
+   nudged. A hand started again found its bead in progress. A suspended
+   hand's bead survived the sweep, and the controller woke the hand for it.
 3. **A closed hand's beads.** Of two hands closed with upstream's close, the
    one holding a bead in progress left it in progress and assigned to its
    alias through two runs of the orphan sweep, which counted it unverifiable.
@@ -1250,7 +1286,9 @@ completion below proves those in the city.
    its handoff mail added at the start, and its claim found a bead routed to
    it. A skill added to the pack restarted it within 24 seconds; a change to
    its arguments did once no terminal was attached; a change to its prompt's
-   text or to the city's settings file did not.
+   text or to the city's settings file did not. A change of the wake mode
+   alone was not run on it: that it restarts a named session, as parts 2 and
+   3 rely on, rests on the source (`cmd/gc/cmd_start.go:1771-1773`).
 8. **The liaison's note.** A mail to self marked read as it was sent was
    shown neither at the next prompt nor by the start hook. After the
    controller closed it, about an hour on, a fresh start read it whole by the
@@ -1315,9 +1353,9 @@ is made for the proof alone.
   the last session left none.
 - What the launcher starts in a city whose own `claude` provider names a
   command of its own.
-- Which of the pack's programs read a `gc` command's standard error as part
-  of its result, and how each reads past the warning that fresh standing
-  sessions raise.
+- Whether any of the pack's programs reads a `gc` command's standard error as
+  part of its result, where the warning that fresh standing sessions raise
+  would reach it.
 - Where among the close's steps the release of the hand's beads sits.
 - Whether the Mayor's wake mode is set in an agent manifest in the city or as
   a patch in `city.toml`.

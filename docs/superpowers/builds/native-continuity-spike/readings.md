@@ -5,7 +5,7 @@ run first ("What the plan proves first, in a scratch city"), run by the
 planning session from 00:58Z, before any task was written. Each behaviour
 below is given with its reading: as the spec says, or how it differs, with
 the evidence. Three differ, and the plan stops on them until the spec takes
-them in.
+them in. The scratch city is gone.
 
 ## How it ran
 
@@ -220,13 +220,15 @@ the city's own `claude` (`hand → claude → builtin:claude`):
   both standing sessions fresh, it is two lines on each command. It is not
   fatal, even in strict mode.
 
-### 8. The liaison's note: pending its last reading
+### 8. The liaison's note: as the spec says
 
-A mail a named session sent itself, marked read as it was sent, with its id
-kept in one line in the working directory, was shown neither at the next
-prompt nor by the start hook after `gc runtime request-restart`. The last
-reading, the note read by its id from a fresh start once the controller has
-closed it, is due once the note is 60 minutes old.
+A named session sent itself a mail at 01:53:40Z, marked it read as it was
+sent, and kept its id in one line in its working directory. The note was
+shown neither at the next prompt nor by the start hook after `gc runtime
+request-restart`. The controller closed it at 02:55:28Z (`mail gc-swept:
+read mail bead past gc retention window`), after which the inbox showed
+nothing. A fresh start at 02:56:38Z, whose start hook showed no mail, read
+the line and then the note whole by its id with `gc mail read <id>`.
 
 ### 9. The cut-over: as the spec says
 
@@ -254,5 +256,11 @@ closed it, is due once the note is 60 minutes old.
 
 ## The scratch city
 
-Pending: it runs until item 8's last reading, and is then stopped and
-removed.
+Stopped at 02:58Z with `gc stop` and `gc supervisor stop` in the spike's own
+environment, which unregistered it from the spike's own registry; no process
+naming the spike's tree was left, and its tmux server was gone. The spike's
+directory was then removed, the city, its rigs, stores, homes and sockets
+with it. The trace and the sessions' logs are kept as one archive beside the
+spike's log in scratch. Babbie's supervisor and the live city's five stores
+were the same processes at the end as at the start, its tmux sessions the
+same, and its supervisor registry hashed the same.

@@ -300,3 +300,36 @@ fn fresh_start_begins_from_the_notebook_too() {
         "a fresh start with no leave-note must begin from the notebook too"
     );
 }
+
+/// The handover skill without the copy of the charge's record, which holds
+/// the record's own phrases whether or not the paragraph before it does.
+fn handover_outside_the_record() -> String {
+    let text = skill(HANDOVER);
+    let (before, rest) = text
+        .split_once("<!-- the charge's record, as weforge-method-charge-record states it -->")
+        .expect("handover must open the copy of the charge's record with its marker");
+    let (_, after) = rest
+        .split_once("<!-- end of the charge's record -->")
+        .expect("handover must close the copy of the charge's record with its marker");
+    format!("{before}{after}")
+}
+
+#[test]
+fn the_handover_needs_no_line_to_paste() {
+    let outside = squashed(&handover_outside_the_record());
+    for phrase in [
+        "Remote Control",
+        "Charge: with the person",
+        "Charge: below",
+        "Works: with a person",
+    ] {
+        assert!(
+            outside.contains(phrase),
+            "handover must say, outside the copy of the record: {phrase}"
+        );
+    }
+    assert!(
+        !skill(HANDOVER).to_lowercase().contains("paste"),
+        "handover must give the operator no line to paste"
+    );
+}

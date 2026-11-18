@@ -66,3 +66,81 @@ fn the_record_names_no_place() {
         assert!(!text.contains(place), "the record names {place:?}");
     }
 }
+
+const SKILL: &str = "skills/handover/SKILL.md";
+const FIRST_MARKER: &str =
+    "<!-- the charge's record, as weforge-method-charge-record states it -->";
+const LAST_MARKER: &str = "<!-- end of the charge's record -->";
+const CALL: &str = r#"{{ template "weforge-method-charge-record" . }}"#;
+
+/// The fragment's body: the text between its define line and its end line.
+fn fragment_body() -> String {
+    let text = read(SOURCE);
+    let (_, rest) = text
+        .split_once("{{ define \"weforge-method-charge-record\" -}}")
+        .expect("the fragment has no define line");
+    let (body, _) = rest
+        .rsplit_once("{{- end }}")
+        .expect("the fragment has no end line");
+    body.trim().to_string()
+}
+
+/// What a text that renders the record must hold: the template call once, and
+/// no line of the record's own.
+fn renders_the_record(text: &str) -> Result<(), String> {
+    let calls = text.matches(CALL).count();
+    if calls != 1 {
+        return Err(format!("holds the template call {calls} times, not once"));
+    }
+    if text.contains("Charge for <alias>") {
+        return Err("holds the line `Charge for <alias>` of its own".to_string());
+    }
+    Ok(())
+}
+
+#[test]
+fn the_handover_skill_copies_the_record() {
+    let skill = read(SKILL);
+    for marker in [FIRST_MARKER, LAST_MARKER] {
+        assert_eq!(
+            skill.lines().filter(|line| *line == marker).count(),
+            1,
+            "{SKILL} must hold the line {marker:?} once"
+        );
+    }
+    let (_, rest) = skill.split_once(FIRST_MARKER).unwrap();
+    let (copy, _) = rest
+        .split_once(LAST_MARKER)
+        .unwrap_or_else(|| panic!("{SKILL}: the end marker comes before the first"));
+    assert_eq!(
+        copy.trim(),
+        fragment_body(),
+        "the skill's copy of the record differs from the fragment's body"
+    );
+}
+
+#[test]
+fn the_prompt_and_the_role_render_the_record() {
+    for relative in [
+        "agents/hand/prompt.template.md",
+        "template-fragments/weforge-method-mayor.template.md",
+    ] {
+        if let Err(reason) = renders_the_record(&read(relative)) {
+            panic!("{relative} {reason}");
+        }
+    }
+}
+
+#[test]
+fn the_check_sees_a_second_call_and_a_line_of_its_own() {
+    assert_eq!(renders_the_record(CALL), Ok(()));
+    assert!(renders_the_record("").is_err(), "no call must fail");
+    assert!(
+        renders_the_record(&format!("{CALL}\n\n{CALL}")).is_err(),
+        "a second call must fail"
+    );
+    assert!(
+        renders_the_record(&format!("{CALL}\n\nCharge for <alias>\nWorks: alone")).is_err(),
+        "a line of the record's own must fail"
+    );
+}

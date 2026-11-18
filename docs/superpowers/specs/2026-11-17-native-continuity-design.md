@@ -223,7 +223,8 @@ attached, which means a tmux client is connected to its pane
 (`internal/runtime/tmux/tmux.go:1683`,
 `cmd/gc/session_reconciler.go:6099-6126`), and not while it waits on an
 interaction. After a detach the restart can wait up to five minutes more
-(`:5903`); the spike saw the Mayor restarted 3 minutes 52 seconds after one.
+(`:5903`); the spike saw the Mayor restarted 3 minutes 52 seconds after one,
+and the bound itself is read from the source and held by the build's tests.
 A conversation held over Remote Control is the provider's own connection and
 leaves the pane unattached, so it holds nothing off. Beyond that the two
 kinds differ. A manual session is not stopped while it holds open assigned
@@ -234,11 +235,12 @@ treated by which half of the fingerprint changed
 wake mode, its provider and its environment, drains it, and it stays asleep
 until something wakes it. A change to the launch alone, which is its command,
 its arguments, the model, the effort and the MCP servers, starts it again in
-place. A named session is restarted at once, whatever work it holds, and its
-being active does little to delay it: output in the last 2 minutes holds the
-restart off for 30 seconds at most, counted from the first tick that saw the
-change (`:5875-5876`, `:5968-6020`). The spike saw the Mayor restarted 24
-seconds after a skill was added to the pack.
+place; the spike did not run that on a hand, and the build's tests hold it. A
+named session is restarted at once, whatever work it holds, and its being
+active does little to delay it: output in the last 2 minutes holds the restart
+off for 30 seconds at most, counted from the first tick that saw the change
+(`:5875-5876`, `:5968-6020`). The spike saw the Mayor restarted 24 seconds
+after a skill was added to the pack.
 
 **How long a mail lasts.** An unread mail stays until it is read. A read mail
 is closed by the controller once it is 60 minutes old, by default
@@ -663,9 +665,11 @@ hand's scope and the city's, it:
 
 The release also bears on the bead's close. `bd` refuses to close a bead in
 progress that is assigned to another actor, and asks for a reclaim or
-`--force`, so a bead a hand holds can be closed by the hand, or by whoever
-the loop names once the hand's close has released it. A proposal on this is
-in [What the spike's readings put to the operator](#what-the-spikes-readings-put-to-the-operator).
+`--force`. So the Mayor's role says, beside a hand's close, that a bead a
+hand holds is closed by the hand, or after the hand's close has released it,
+and never with `--force`, which would override a claim that may still be
+live. The operator decided this on 2026-11-18
+([What the operator chose](#4-a-bead-a-hand-holds-is-closed-by-its-owner)).
 
 **A hand that Gas City closed is started again by the same three steps.** Gas
 City can close a hand itself, as it may one caught while still starting at a
@@ -894,7 +898,9 @@ off. The Mayor, which orchestrates a delivery, cannot see whether the
 operator is in the middle of a conversation with the liaison. The liaison
 can. So before such a delivery the Mayor asks the liaison by mail, and goes
 ahead when the liaison answers that its note is current. The liaison answers
-at its next pause, when it has written its note. The Mayor takes its own
+once its own note is current, which it is at every natural pause, and asks
+the operator first only when a conversation with them is under way; it does
+not wait for the operator to call the leave-note. The Mayor takes its own
 restart at a seam, after its own handoff, as its role already says, and the
 restart comes within a tick of the pin's move.
 
@@ -1003,8 +1009,11 @@ three of the day's boots, and the finding is parked with that evidence.
 
 Three choices in this design were the operator's. The operator answered them
 on 2026-11-18, and the liaison recorded the answers on the change's
-brainstorm bead. Everything else in this spec was settled by the session that
-wrote it, with the reason beside it.
+brainstorm bead. The plan's spike then brought two more, and a reading that
+bore on the first choice; the operator decided them the same day at about
+04:12Z, taking the liaison's recommendation on each, and the liaison recorded
+them on the plan's phase bead. Everything else in this spec was settled by
+the session that wrote it, with the reason beside it.
 
 ### 1. The liaison starts fresh, and keeps its own note
 
@@ -1031,6 +1040,15 @@ bound that waits on the operator calling a leave-note is weak, and a liaison
 that keeps its own note is what ships to other cities, whose owners may never
 call one. [The liaison](#the-liaison) holds the design.
 
+The spike showed that a fresh liaison loses its conversation at most of the
+pack's deliveries, since every delivery that changes a skill the liaison has
+restarts it. The operator confirmed the choice on that reading, and declined
+going back to resuming. Their reasons: under the fifth choice each such
+restart comes at a pause the liaison and the operator choose, and what is in
+motion lives in the note, the beads and the notebook, not in the
+conversation; and restarts are frequent now because of the current arc, and
+the operator expects fewer over time.
+
 ### 2. Every hand appears in Remote Control
 
 The other position was to show only a hand a person works in, so that the
@@ -1049,47 +1067,28 @@ to close the investigation without restarting the host to answer a question
 the city has dropped. Its other recommendations go where this spec places
 them.
 
-### What the spike's readings put to the operator
+### 4. A bead a hand holds is closed by its owner
 
-The three behaviours that differed from the source as read need no change to
-what the design does. The orphan sweep's keeping of a closed hand's bead
-leaves the close step and the charging steps as they are; the bead routed to
-the hand agent leaves the invariant standing, for the reason section 3 now
-gives; and the deliveries that restart a standing session are met by the
-practice of asking the liaison first. Two other readings would add to what
-the design does, and each is put here with a recommendation and is not in
-the design above until the operator decides it.
+`bd` refuses to close a bead in progress that is assigned to another actor,
+as the spike saw. The operator decided that the Mayor's role says, in part
+1, beside a hand's close, that a bead a hand holds is closed by the hand, or
+after the hand's close has released it. They declined closing with
+`--force`. Their reason: it keeps the rule that a bead is closed by its
+owner, and `--force` would override a claim that may still be live.
 
-- **Closing a bead a hand holds.** `bd` refuses to close a bead in progress
-  that is assigned to another actor. The recommendation is one sentence in
-  the Mayor's role, in part 1, beside a hand's close: a bead a hand holds is
-  closed by the hand or after the hand's close has released it. The other
-  way, closing with `--force`, overrides a claim that may still be live.
-- **Gating part 1's delivery.** Part 1 changes a skill, so its delivery
-  restarts the Mayor and the liaison, which then still resume. The texts by
-  which the Mayor asks the liaison first and the liaison keeps its note
-  current come only in part 2. The recommendation is that the Mayor gates
-  part 1's delivery by this spec's practice all the same: it asks the
-  liaison by mail before the pin moves, the liaison answers once the
-  operator has called the leave-note or said that none is needed, and the
-  Mayor hands off first. The other way is to move part 2's text on asking
-  the liaison into part 1, which changes the parts' contents.
+### 5. Part 1's delivery is gated like any other
 
-One reading narrows a choice left to the planner and changes nothing the
-design does: the pack's provider is named `hand`, since under another name
-it would add pool workers that the design does not have.
-
-One reading bears on a cost the operator weighed in the first choice. A
-liaison that starts fresh loses its conversation at each delivery that
-changes its launch configuration, and that is every delivery that changes a
-skill the liaison has, which is most of the pack's deliveries. A liaison
-that resumed would be restarted by the same deliveries and would keep its
-conversation, with its prompt typed in again. The recommendation is that the
-choice stands. At each such delivery the bound the operator chose holds: the
-Mayor asks the liaison first, the liaison answers once its note is current,
-and the restart costs the conversation's own words and nothing that is in
-motion. Confirming the choice on this reading, or reopening it, is the
-operator's.
+Part 1 changes a skill, so its delivery restarts the Mayor and the liaison,
+before part 2 writes the practice of asking the liaison into the Mayor's
+role. The operator decided that the Mayor gates part 1's delivery by the
+practice all the same: it asks the liaison by mail before the pin moves, and
+hands off first. The liaison answers once its own note is current, which it
+keeps at every natural pause, and asks the operator only when a conversation
+with them is under way. The operator declined a liaison that answers only
+once the operator has called the leave-note or said none is needed, because
+that would hold every delivery while the operator is away, for no gain,
+since the note is already current. They declined moving part 2's text into
+part 1.
 
 ## Where this spec corrects its inputs
 
@@ -1178,8 +1177,9 @@ scope.
    mode and the pack's provider; the launcher and its tests; the hand's prompt
    and its tests; the one statement of the charge's record and the test that
    holds its three users equal; the close's release of the alias's beads; the
-   Mayor's role on charging a hand through the hook and on the invariant; the
-   test that nothing of the pack's routes to the hand agent; the handover
+   Mayor's role on charging a hand through the hook, on the invariant, and on
+   closing a bead a hand holds only by the hand or after the hand's close;
+   the test that nothing of the pack's routes to the hand agent; the handover
    skill, which no longer gives a line to paste; the ledger; the decision
    record; and the pack's documents that describe how a hand gets its charge.
 
@@ -1206,10 +1206,12 @@ scope.
    The delivery also changes the handover skill, which both standing sessions
    have, so it restarts the Mayor and the liaison as well, each resuming its
    conversation with its prompt typed in again, since part 1 leaves their wake
-   mode as it is. The texts by which the Mayor asks the liaison first, and by
-   which the liaison keeps its note current, come in part 2. How part 1's
-   delivery is gated is a proposal in
-   [What the spike's readings put to the operator](#what-the-spikes-readings-put-to-the-operator).
+   mode as it is. The texts by which the Mayor asks the liaison first come in
+   part 2, and the Mayor gates part 1's delivery by the practice all the
+   same, as the operator decided
+   ([What the operator chose](#5-part-1s-delivery-is-gated-like-any-other)):
+   it hands off, asks the liaison by mail before the pin moves, and moves the
+   pin when the liaison answers.
 2. **weforge-method, the standing sessions.** The liaison's manifest; its
    prompt, on the note at each pause, the start and what ends a conversation;
    the leave-note skill's fourth step and the fresh-start skill's account of a
@@ -1301,6 +1303,24 @@ completion below proves those in the city.
 The scratch city was stopped and removed when the spike ended, and the live
 city was untouched.
 
+### What the build's tests hold beyond the spike
+
+Three behaviours the design states rest on the source and were not run in
+the spike. The plan's tests hold each, in a scratch city kept apart from the
+live one as the spike's was, before part 1's pin moves.
+
+1. **A released bead assigned again.** A bead released from a closed hand's
+   alias, as the close step releases it, and then assigned again to that
+   alias, is returned by the claim of a new hand of the same slug. This holds
+   the assignment that the charging steps make again when a hand is started
+   again.
+2. **A change of launch settings alone.** A manual session holding no
+   assigned work, whose agent's command or arguments alone change, is
+   started again in place and not drained.
+3. **The wait after a detach.** A restart for a changed launch configuration,
+   held off while a terminal is attached, comes within about five minutes of
+   the terminal's detach.
+
 ## Completion
 
 The change is complete when:
@@ -1337,6 +1357,8 @@ is made for the proof alone.
   lands second, so that the pack's Mayor carries both.
 - Each running hand's assignment before part 1's delivery, and its
   change-over at a seam after it.
+- Gating each part's delivery, part 1's included, by asking the liaison
+  first and handing off before the pin moves.
 - Filing the requests to upstream, in the order the alignment reaches them.
 - Closing the restart investigation with its test unrun.
 

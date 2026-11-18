@@ -1,7 +1,10 @@
 # Owner merge: a build ends at its reviewed proposal, and the city reads its owner's verdict from the forge
 
 Date: 2026-11-17. Status: approved by the operator on 2026-11-17, after two
-outside reviews and a round of changes for each. Derived from first
+outside reviews and a round of changes for each. Revised on 2026-11-18 for
+the factory's own identity (the revision `factory-identity`), from the
+operator's decision of that day; what the revision changed is listed under
+The revision of 2026-11-18, and it awaits the operator's approval. Derived from first
 principles by a design session working alone, which is the method the
 operator chose for this design.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
@@ -77,10 +80,14 @@ proposed.
 verdict. **The verdict** is the owner's merge of the proposal or their close
 of it unmerged.
 
-**The owner's word** is what the owner writes on a proposal: an entry by
-the identity the factory runs as that does not carry the factory's mark.
-Others with authority over the repository are read and answered there too,
-and only the owner's word starts work (The owner's word).
+**The owner's word** is what the owner writes on a proposal: an entry whose
+author is one of the owner's identities on that forge, which the factory's
+settings name (The owner's word). Others with authority over the repository
+are read and answered there too, and only the owner's word starts work.
+
+**The factory's identity** on a forge is the one it runs as: on GitHub its
+App's bot, on Radicle its node's key. It is never one of the owner's
+(weforge-commons' ADR 0033).
 
 **A round** is one piece of further work on a waiting proposal that its
 owner asked for.
@@ -133,8 +140,8 @@ owner included (the operator's decision of 2026-11-17).
 - A proposal closed unmerged is reported once, and nothing is removed for
   it.
 - What an owner writes on a proposal reaches the Mayor within a few minutes,
-  and the factory's answer is written on the proposal, marked as the
-  factory's.
+  and the factory's answer is written on the proposal under the factory's
+  own identity.
 - A round passes every gate a first delivery passes and updates the same
   proposal.
 - A hand's proposal and a branch the Mayor proposes wait and are noticed the
@@ -209,15 +216,20 @@ owner included (the operator's decision of 2026-11-17).
 - **GitHub, as `github-adapter`'s spec records it.** `state` reads a merged
   pull request as `merged` with GitHub's merge commit, however it was
   merged, and `head` stays the pull request's head commit. Every merge
-  GitHub makes writes a new commit. The factory works as the owner's own
-  account (weforge-commons ADR 0022), so the author of every proposal is the
-  owner.
-- **GitHub's reviews, read in its documentation on 2026-11-17.** "Pull
-  request authors cannot approve their own pull requests." The pages do not
-  say whether an author may submit a review that requests changes; the
-  design does not depend on the answer, and the plan's trial measures it. A
-  person's notification of their own activity is a setting of their
-  account, which the design does not rely on either.
+  GitHub makes writes a new commit. The factory acts as its own GitHub App
+  (weforge-commons' ADR 0033), so the App is the author of every proposal
+  the factory makes, and the owner is not.
+- **GitHub's reviews, read in its documentation on 2026-11-17 and
+  2026-11-18.** "Pull request authors cannot approve their own pull
+  requests." The owner is not the author, so they can approve a proposal and
+  request changes on it; where a repository's rule asks for an approval, the
+  owner's meets it. A person's notification of their own activity is a
+  setting of their account, and the App's pull requests are not the owner's
+  activity, so GitHub notifies the owner of them as of any watched
+  repository's.
+- **Radicle's delegates.** On Radicle a merge is a delegate's act: a patch
+  is merged when the repository's canonical default branch, which its
+  delegates' signatures and its threshold make, takes a revision of it.
 - **Radicle, as `factory-definition`'s second spike ran it.** An owner's
   merge commit of the tested head made the patch merged at that head. A
   rebase left the patch open.
@@ -278,13 +290,11 @@ here that is the owner's right, and it is information.
 
 **How a request for changes is read.** *The forge's review states,* a
 review that requests changes on GitHub and a rejecting review on Radicle:
-the handover's starting point. On GitHub the factory writes as the owner's
-account, so the owner is the author of the proposal, and GitHub's
-documentation withholds an approval from the author; whether it withholds a
-request for changes the trial measures. A design that needed those states
-would rest on something the one person the first release serves may not be
-able to use. *Everything the owner writes on the proposal, read by an
-agent:* chosen. A request, a question and a thank-you arrive the same way,
+the handover's starting point. The owner can use them, since the factory's
+App, not the owner, is the author of its proposals; but an owner asks as
+often in a plain comment, and a question or a thank-you has no state at all.
+A design that read the states alone would miss what is written beside them.
+*Everything the owner writes on the proposal, read by an agent:* chosen. A request, a question and a thank-you arrive the same way,
 and telling them apart is judgement, which is an agent's work. The
 program's part is to notice that the owner has written. A review with a
 verdict is read as one more thing written.
@@ -489,6 +499,23 @@ removes the work with `close build --discard` on that record, which is how
 proposal `state` reports the head that was merged: on Radicle the head of
 the merged revision, where today it reports the author's latest.
 
+**Who can merge.** An owner's merge needs an owner who can merge. On GitHub
+the owner's account owns the repository and can. On Radicle a merge is a
+delegate's act, so the feature requires of a repository on Radicle that one
+of the owner's DIDs is among its delegates and that the owner's DIDs alone
+can meet its threshold, so that their push moves the canonical default
+branch. The factory's node stays a delegate only where the city's merge line
+has the factory push. Where a repository does not meet the requirement it is
+never a silent wait: `gc doctor` names the repository and what it lacks, the
+patrol mails the Mayor once that a proposal there waits on an owner who
+cannot merge it, and the card says so on the line. WeForge's own
+repositories do not meet it today (weforge-method's only delegate is Babbie,
+and weforge-commons' are Babbie and two of the operator's other devices),
+and need not: their city sets the merge line, so this path does not run
+there. The drill's Radicle repository is made with an owner's DID as a
+delegate, and an adopter's repository on Radicle gets the owner's DIDs as
+delegates from the release's install, which is that change's to build.
+
 ### The close at an owner's merge
 
 The step that confirms a merge removes what the work left (weforge-commons
@@ -574,35 +601,44 @@ twelve.
   first: each entry's identifier, author, time and text; whether it is a
   comment or a review, with a review's verdict; the file and line of a
   comment on code; its `version`, a value that changes whenever its text
-  does; `factory`, whether it carries the factory's mark; `counts`, whether
-  its author has authority over the repository; and `owner`, whether its
-  author is the identity the factory runs as. The version is the forge's
+  does; `factory`, whether its author is the factory's identity; `counts`,
+  whether its author has authority over the repository; and `owner`, whether
+  its author is one of the owner's identities on that forge. The version is the forge's
   time of the entry's last change, and a digest of its text where the forge
   records no such time. On GitHub it
   reads the pull request's comments, its reviews and their comments on
   code. On Radicle it reads the patch's reviews and the comments on its
   revisions. It reads a closed proposal as it reads an open one.
-- `comment <id> --body-file <file>` writes one comment on the proposal. The
-  adapter puts the factory's mark first: a fixed line saying that the
-  comment is the factory's own, written by a session under the author's
-  identity.
+- `comment <id> --body-file <file>` writes one comment on the proposal, as
+  written, under the factory's identity.
 
-**The mark is what tells the two apart.** On GitHub the factory and its
-owner are one account, and on Radicle a person's factory signs with that
-person's key. Everything the factory writes on a proposal names itself, as
-its review already does (weforge-commons ADR 0023). The factory has two
-marks, and `comments` reads both: an entry is the factory's when it is a
-review's record as `reviews` recognises one, by the fixed part ADR 0023
-gives it, or when its text begins with the comment mark's line exactly. A
-reply that quotes either is not the factory's. Publish records the build's
-review on every proposal under the owner's own account, so without the
-first of these the factory's review would read as its owner's word. What
-the running identity writes without a mark is its owner's.
+**The authors tell the two apart.** On every forge the factory signs as
+itself and its owner as themselves (weforge-commons' ADR 0033), so who wrote
+an entry is the author the forge records: an entry by the factory's
+identity is the factory's, and one by an owner's identity is the owner's.
+No mark is written, and none is read for this. A review's record keeps its
+fixed part, since `reviews` reads its verdict, head and fingerprint from it,
+and `comments` reports such an entry as a review; a reply that quotes a
+record is not the factory's, since its author is not.
+
+**The two identities, from the factory's settings.** The factory's identity
+is the one it runs as: on GitHub its App's bot login, on Radicle its node's
+key. The owner's identities are a list for each forge, in the factory's
+settings: on GitHub the login of the account that registered the App, which
+the registration writes; on Radicle the DID of each of the owner's devices,
+since a Radicle key is a device's. The settings' check, which `gc doctor`
+runs, refuses a list that includes the factory's identity, and an empty one
+for a forge where a proposal waits, so the patrol never runs where it could
+not tell the owner's word from the factory's own. A light install on
+Radicle, whose factory signs with its owner's key until the change that
+builds the install gives it a key of its own, is refused by that check, and
+the README says so.
 
 **Who counts** is who could merge: the running identity, a delegate on
 Radicle, an account with write access on GitHub. That is `reviews`' rule,
 with one narrowing: an account GitHub marks as a bot does not count, so
-that a check's summary wakes no one. On a public repository anyone may
+that a check's summary wakes no one. The factory's own bot is reported
+`factory` before that narrowing is read. On a public repository anyone may
 comment. Such an entry is returned with `counts` false, and the patrol does
 not wake the Mayor for it.
 
@@ -610,12 +646,10 @@ not wake the Mayor for it.
 choosing the liaison's recommendation and giving no reason beyond the
 choice. The liaison's reason: every round is paid from the owner's
 subscription, and the narrow rule is the cautious default, easy to widen
-later. The owner, on a proposal, is the identity the factory runs as: on
-GitHub the account `gh` is logged in as, and on Radicle the node's own key.
-The factory works as the person who installed it (weforge-commons ADRs 0019
-and 0022), so that identity is the one account that is certainly its
-owner's, and it is the author of every proposal the factory makes.
-`comments` marks such an entry `owner`.
+later. The owner, on a proposal, is one of the owner's identities that the
+factory's settings name for that forge: on GitHub the account that
+registered the factory's App, and on Radicle the keys of the owner's own
+devices. `comments` marks such an entry `owner`.
 
 What another account that counts writes is still mailed, read and
 answered, as a collaborator's question or review deserves. Where it asks
@@ -624,7 +658,8 @@ its owner's word, names the request in the briefing, and slings nothing.
 The owner's word then starts the round: an entry of their own on the
 proposal that takes the request up, or their decision given in the city
 and recorded on the feature's epic. The same holds for an owner who writes
-from an account or a key that is not the one their factory runs as.
+from an account or a key that the factory's settings do not name as
+theirs.
 
 A merge is not a request. A proposal merged by anyone the forge lets merge
 is merged, and finishes the part.
@@ -882,7 +917,7 @@ and nothing else could be slung in its rig meanwhile.
 | No entry of the owner's goes unmailed | A program: the patrol mails for every owner's entry the record does not hold, and looks at nothing of the factory's. That an answered entry is not mailed again rests on the Mayor's writing of the entries it read |
 | A stranger's comment starts no work, and nor does a collaborator's | A program does not wake the Mayor for an entry that does not count, and marks each entry `counts` and `owner`; that the Mayor slings a round only at an `owner` entry or the owner's recorded decision is an instruction |
 | No waiting proposal goes unwatched | Programs: the wait's record is written by `close build` and again by `wake-closed` |
-| The factory's words on a proposal name themselves | A program: the adapter writes the mark |
+| The factory's words on a proposal are told from its owner's | The forges: each signs an entry with its author's identity, and the factory and its owner have identities of their own (weforge-commons' ADR 0033); and a program: the settings' check refuses an owner's identity that is the factory's |
 | The factory dissents where it has grounds, and makes no change that contradicts a stated constraint | The Mayor's judgement, by the fragment's text. A wrong call here costs a round or a reply, and cannot put out a broken change, which the gates above hold |
 
 ### What the instructions say
@@ -921,13 +956,15 @@ their merge.
 **The README** tells an owner what to expect: the factory stops at a
 reviewed proposal; merging it in any way the forge records finishes the
 part; closing it declines it; writing on it asks the factory something, and
-the factory answers there under the owner's own name with a line that says
-it is the factory; an edit of what they wrote is read as a new entry is;
+the factory answers there under its own name, the App's on GitHub and its
+node's on Radicle; an edit of what they wrote is read as a new entry is;
 the factory will say when it disagrees and will not make a change it can
 show to be broken; the factory answers anyone with write access and starts
-work only at the owner's own word, written from the account their factory
-runs as or given in their city; and on Radicle a merge is what the patch
-records.
+work only at the owner's own word, written from an account or key named as
+theirs in the factory's settings or given in their city; on Radicle a merge
+is what the patch records, and needs one of the owner's devices among the
+repository's delegates; and a light install on Radicle runs no patrol until
+the factory has a key of its own.
 
 ### The records
 
@@ -938,11 +975,11 @@ the work waits under a record; the forge is the record of the owner's
 verdict, and a merge is what the forge says, with its difference from what
 was tested recorded and never a gate; the step that confirms an owner's
 merge is the patrol; and the factory answers its owner on the proposal,
-marked as itself, by dissent first and by refusing only what it can show to
-be broken. It amends ADR 0020, whose contract has twelve verbs; ADR 0023,
-whose mark covers the factory's comments; ADR 0031, whose consequence
-describing the time before this feature has ended; and ADR 0032, for the
-proof at an owner's merge.
+under its own identity, by dissent first and by refusing only what it can
+show to be broken. It amends ADR 0020, whose contract has twelve verbs; ADR
+0031, whose consequence describing the time before this feature has ended;
+and ADR 0032, for the proof at an owner's merge. It cites ADR 0033 for the
+two identities, and amends no mark, since no comment carries one.
 
 In weforge-method's own series the builder records the build's end at
 `proposed` and the wait's record, and amends ADR 0023, since a refusal
@@ -967,9 +1004,13 @@ proof, its guard, its ref and its discard of one task.
   `close hand` refuses a tip the merged head does not hold.
 - The patrol's tests cover each row of the states' table and of the round's,
   one mail an episode, a run cut short between the close and the mail, a
-  comment that does not count, a bot's, and a reply that quotes a mark.
-- `comments` marks `owner` on the running identity's entries alone, on both
-  adapters.
+  comment that does not count, a bot's, a reply that quotes a review's
+  record, and a repository on Radicle whose delegates no owner's DID is
+  among, which is mailed once and never waited on silently.
+- `comments` marks `factory` on the running identity's entries and `owner`
+  on the owner's identities' entries alone, on both adapters, with an owner
+  of two Radicle devices; the settings' check refuses an owner's identity
+  that is the factory's, and an empty list where a proposal waits.
 - A proposal that carries only publish's own review wakes no one.
 - An owner's entry written while a round runs is mailed although the
   round's review is recorded after it; an entry the Mayor's answer covered
@@ -1032,9 +1073,11 @@ to decide, and they decided each.
   both; a merge is the ordinary end of every part, and an owner who left
   the merge line off chose to merge by hand. A reminder is a rule an owner
   can be offered later as a setting, off until they turn it on. The cost
-  taken: GitHub may not notify a person of a pull request their own account
-  opened, so an owner who looks at their city rarely learns of a waiting
-  proposal when they next do.
+  first taken, that GitHub may not notify a person of a pull request their
+  own account opened, is lifted by the revision of 2026-11-18: the factory's
+  pull requests are its App's, and GitHub notifies the owner of them as of
+  any other account's in a repository they watch. On Radicle the cost
+  stands as first taken.
 - *Only the owner starts a round.* The other course was that anyone with
   write access to the repository does, which is the rule `reviews` uses for
   whose review counts. The operator chose the liaison's recommendation and
@@ -1074,12 +1117,20 @@ them, and an objection can name one.
   what it was given).
 - A hand's proposal and a branch the Mayor proposes are in scope (the same
   section).
-- The factory writes on a proposal under its owner's own name, with a mark
-  that says it is the factory, as its review already does (The owner's
-  word).
-- The owner, on a proposal, is the identity the factory runs as, and an
-  owner writing from another account or key gives their word in the city or
-  from the factory's own (The owner's word).
+- The owner, on a proposal, is one of the owner's identities the factory's
+  settings name, a list for each forge, and an owner writing from an account
+  or key not named gives their word in the city or from one that is (The
+  owner's word). This replaces the item of the approval of 2026-11-17 that
+  the owner is the identity the factory runs as.
+- On Radicle a repository whose delegates no owner's DID is among, or whose
+  threshold the owner's DIDs cannot meet, is reported and never waited on
+  silently (What counts as the owner's merge).
+
+The approval of 2026-11-17 also held the item that the factory writes on a
+proposal under its owner's own name, with a mark that says it is the
+factory. The operator has said that approval did not cover it, and their
+decision of 2026-11-18 replaced it: the factory writes under its own
+identity, and no comment carries a mark.
 - No count limits the rounds of a part (A round).
 - What an objective problem is, in three kinds, and that an owner changes a
   stated constraint where it is written (Dissent, and an objective problem).
@@ -1100,7 +1151,7 @@ them, and an objection can name one.
 | `factory-definition`'s upgrade reads `weforge.forge.merge.refused=operator-merge` on an open helper root to know a build stopped at its proposal | Taken whole: such a build has ended and holds no open root, and the upgrade's exception goes |
 | A route's proof ends only on a merge and holds its rig until then, so a proving run in a city whose owner merges would hold its rig for as long as the owner takes | Taken whole: `route proved` passes at `proposed` |
 | On Radicle a rebase or a squash pushed without a revision leaves the patch open (`factory-definition`'s second spike) | Taken as a limit, stated in the README, and filed in weforge-method's scope, parked |
-| On GitHub the factory's comments, its reviews and its owner's words come from one account | Taken whole, by the two marks |
+| On GitHub the factory's comments, its reviews and its owner's words come from one account | Taken whole, by the two identities of weforge-commons' ADR 0033, which the revision of 2026-11-18 put in place of two marks |
 | `close build` run by itself guards no worktree a session works in, and its discard is of a whole part | Taken whole, by the guard and by `--task` |
 
 ## Parts, in order
@@ -1118,8 +1169,9 @@ verbs, both on `main`.
 2. *weforge-commons, the record.* A hand.
 3. *weforge-method, the build.* One part, its tasks in one chain,
    dispatched: the merged rule's two halves, the merged check and `close
-   hand`'s proof; `comments` and `comment` on both adapters, with both
-   marks read, and `state`'s head for a merged patch; `close build` on an
+   hand`'s proof; `comments` and `comment` on both adapters, with the two
+   identities read from the factory's settings and their check, and
+   `state`'s head for a merged patch; `close build` on an
    open proposal, at an owner's merge and at a round's end, with its guard,
    its ref for replaced history and its discard of one task; `close
    sweep`'s leaving of a waiting part's convoy; the wake's fourth order and
@@ -1130,8 +1182,9 @@ verbs, both on `main`.
    skill; the commands' help and the README; the records in this
    repository's series; the upgrade's exception removed.
 4. *The drill.* The Mayor, with a hand, in a scratch city made from the
-   template with no merge line, on a scratch GitHub repository and a
-   scratch Radicle one.
+   template with no merge line, on a scratch GitHub repository the
+   factory's App is installed on and a scratch Radicle one whose delegates
+   include an owner's DID.
 
 WeForge's own city needs no part. It holds the merge line, and what changes
 there is named under Goals.
@@ -1147,7 +1200,7 @@ The feature is complete when, on the delivered factory:
   runs while the pull request carried only the build's review mailed no
   one;
 - its owner wrote a request on the pull request, the Mayor was mailed
-  within two runs of the patrol and answered there with the factory's mark,
+  within two runs of the patrol and answered there by the factory's App,
   no second mail came for the entry it answered, and a round updated the
   same pull request and waited again;
 - its owner wrote two requests at once, one of which met a dissent, and
@@ -1186,7 +1239,7 @@ The feature is complete when, on the delivered factory:
   session, which folds it in.
 - The scratch city and the two scratch repositories of the trial and the
   drill, and their removal; the GitHub repository's deletion is the
-  operator's, as the factory's token cannot delete one.
+  operator's, as the factory's App cannot delete one.
 - The record's number in weforge-commons, the next free at its merge.
 - The order against `factory-definition` and `github-adapter`: this
   feature's build is slung once both parts named above are on `main`, and
@@ -1202,10 +1255,11 @@ The trial measures, and the plan states:
   task alone and publishes the whole chain; and that a convoy whose tasks
   are all closed stays open, or reopens, for it. A round by a second sling
   rests on these, and A round names what follows if one is false;
-- what GitHub answers when a pull request's author submits a review that
-  requests changes; how a comment, a review's text and a comment on code
-  each read through the REST calls a fine-grained token may make, and which
-  of them carry a time of last change; and how it marks a bot;
+- how an owner's approving review and their review that requests changes
+  read through `comments`; how a comment, a review's text and a comment on
+  code each read through the REST calls the App's token may make, and which
+  of them carry a time of last change; and how GitHub marks a bot, the
+  factory's App's own among them;
 - how the merged head of a pull request is brought into the repository for
   the descent test, where the owner pushed to it;
 - what Radicle records when a delegate merges a patch by a merge commit, by
@@ -1214,12 +1268,55 @@ The trial measures, and the plan states:
   time among it;
 - what a round's evidence file holds of the rounds before it.
 
-The builder decides: the comment mark's line; the names of the keys that
+The builder decides: the names of the keys that
 record how a merge differs and that name the ref on the part; the patrol's
 time limit; the wording of the mails; how the card prints an empty `merge`
 stage; how `route proved` is told of a proposal and where its record holds
 one; how the record of read entries is laid out in one key; and the names
 and numbers of the records.
+
+## The revision of 2026-11-18
+
+The operator decided on 2026-11-18, at about 04:49Z, that on every forge the
+factory signs as itself and the owner as themselves, and that on GitHub the
+factory is a GitHub App of its own (weforge-commons' ADR 0033). This spec
+had the factory write on a proposal under its owner's own name with a mark,
+and take the owner to be the identity the factory runs as. The operator
+said their approval of 2026-11-17 did not cover the first: what they had
+stated was a fact of Radicle, that a node signs as itself. The revision was
+made with `github-adapter`'s, in an envoy brainstorm with the liaison in the
+user's chair; everything else this spec decided stands.
+
+What the revision changed:
+
+- Terms: the owner's word and the factory's identity, by authors, not by a
+  mark.
+- Constraints: the App is the author of the factory's proposals, so the
+  owner can approve and request changes and GitHub notifies them; Radicle's
+  delegates.
+- Approaches: how a request for changes is read, its choice kept and its
+  reason restated.
+- The owner's word: the comment mark retires; `comments` marks `factory`
+  and `owner` by the two identities; the owner's identities are a list for
+  each forge in the factory's settings, checked against the factory's own.
+- What counts as the owner's merge: who can merge, and on Radicle the
+  owner's DIDs among the delegates, never a silent wait where they are not.
+- What holds each guarantee, What the instructions say, The records, The
+  checks, Settled here, Findings, Parts, Completion and Left to the planner:
+  each brought level with the above.
+- For the operator: the cost taken under the decision on no reminder is
+  lifted on GitHub.
+
+Settled with the liaison, for the operator's approval of the revision: the
+owner's identities as a list for each forge, read from the factory's
+settings; the requirement on a Radicle repository's delegates and its
+threshold; and that a light install on Radicle runs no patrol until the
+factory has a key of its own, which is filed for the change that builds the
+install.
+
+The revision's order is `github-adapter`'s: an outside review of the
+finished revision, then the operator's approval through the liaison, then
+the Mayor's merge of both branches together.
 
 ## Inputs
 
@@ -1228,6 +1325,7 @@ and numbers of the records.
   decisions on this spec, as recorded on the feature's design bead; and the
   Mayor's mail that carried the six revisions.
 - weforge-commons' ADRs 0013, 0016, 0020, 0022, 0023, 0030, 0031 and 0032,
+  and, for the revision of 2026-11-18, ADR 0033 as proposed,
   `CONTRIBUTING.md`, and `factory-definition`'s amended spec: The line, The
   factory's autonomy and Left to the Mayor.
 - This repository's `docs/superpowers/specs/2026-11-11-github-adapter-design.md`,
@@ -1243,5 +1341,9 @@ and numbers of the records.
 - Gas City's `gastown` pack at the city's pin: `commands/pr-merge-reconcile`.
 - GitHub's documentation as read on 2026-11-17: reviewing proposed changes
   in a pull request, the REST calls for pull request reviews, and
+  configuring notifications; and as read on 2026-11-18 for the revision,
+  each page listed in `github-adapter`'s spec's Inputs: approving a pull
+  request with required reviews, about protected branches, the REST calls
+  for issue comments and for a user's permission on a repository, and
   configuring notifications.
 - Two outside reviews of 2026-11-17, each by a fresh session.

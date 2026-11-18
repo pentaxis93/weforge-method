@@ -135,13 +135,10 @@ Every dispatched task of parts 1 and 2 carries these in its brief.
 - Commit subjects are one imperative sentence with no prefix, as the
   repository's history shows. No em-dashes in any text.
 - weforge-method's `Checks:` line, which publish's preflight runs, is `nix
-  flake check`. Its `radicle-node` 1.10.3 build fails at this plan's writing
-  in that package's own test `rad_patch_merge_unauthorized_branch` on the
-  remote builder, a known failure filed in weforge-method's scope and not
-  this change's; a task's own verification runs the smaller checks it
-  names, with `cargo clippy --all-targets -- -D warnings` and `cargo fmt
-  --check` where it touches Rust, and reports the flake check's result as
-  it stands.
+  flake check`, and it passes on the remote builder, so a failure of it is
+  real. A task's own verification runs the smaller checks it names, with
+  `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` where
+  it touches Rust, and then the flake check.
 - On Babbie `cargo` is the compute-pool client; set
   `CARGO_TARGET_DIR=/var/mnt/scratch/native-continuity/target`. A tool call
   ends after ten minutes, so `nix flake check` is started detached
@@ -885,14 +882,13 @@ column headings and five rows). No test of the pack asserts the README's
 or `AGENTS.md`'s old words; the documents' list of programs is Task 1.2's.
 
 Verify: `cargo test --test pack --test links --test hand`, then `nix flake
-check` detached, read from its log's end, its known failure named as the
-Global Constraints say.
+check` detached, read from its log's end.
 
 Commit: subject `Record that a session's continuity is Gas City's, and start the ledger of departures`.
 
 - [ ] **Step 1: write the tests**; expected: they fail.
 - [ ] **Step 2: write the documents, the ledger and the record.**
-- [ ] **Step 3: run the tests and the flake check**; expected: pass but the known failure.
+- [ ] **Step 3: run the tests and the flake check**; expected: pass.
 - [ ] **Step 4: commit.**
 
 ### Part 2: weforge-method, the standing sessions

@@ -166,16 +166,22 @@ they treat a hand's alias differently. The sweep's path below is
   still open, and returns it to open and unassigned (`orphan-sweep.sh:339-357`
   and `:362-411`). A sleeping session is still open. A closed one is not, and
   the sweep releases its bead when the city's own record of the session, open
-  or closed, vouches that the holder was the city's (`:414-431`).
+  or closed, vouches that the holder was the city's (`:414-431`). It writes a
+  note of the reset on the bead and mails a summary to `human`, unless the
+  city names another address (`:36` and `:689-700`).
 - *The controller's own release of orphaned assignments* reads only work that
-  carries a route to a pool agent (`cmd/gc/pool_session_name.go:211-320`), so
-  it leaves a bead with no route alone, whatever its status.
+  carries a route to an agent, in `gc.routed_to` or as a workflow's target
+  (`cmd/gc/pool_session_name.go:291-309`). Such a bead it releases whether
+  open or in progress, once no open session answers to the assignee and the
+  city's own record vouches for it (`:320-344`). It leaves a bead with no
+  route alone, whatever its status.
 
-So what a closed hand leaves depends on its bead's status, whoever closed the
-hand, Gas City included. A bead that is open and assigned to the hand's alias
-stays assigned, and a later hand with the same alias finds it on its hook. A
-bead in progress does not stay: the sweep returns it to open and unassigned
-within minutes of the close, and it is on no hook until someone assigns it
+So what a closed hand leaves depends on its bead, whoever closed the hand, Gas
+City included. A bead that is open, carries no route and is assigned to the
+hand's alias stays assigned, and a later hand with the same alias finds it on
+its hook. A bead in progress does not stay: the sweep returns it to open and
+unassigned within minutes of the close. Nor does a bead that carries a route,
+open or in progress. A released bead is on no hook until someone assigns it
 again.
 
 **One bead, one conversation.** For a session that starts fresh, upstream
@@ -193,10 +199,22 @@ agent's is restarted, though not while it is attached, which means a terminal
 is connected to its pane (`cmd/gc/session_reconciler.go:6099-6126`), and not
 while it waits on an interaction. Beyond that the two kinds differ. A manual
 session is not restarted while it holds open assigned work (`:3489-3502`). A
-named session is restarted whatever work it holds, once it has also been quiet
-for 2 minutes (`:5875`). The source read here does not settle whether a
+named session is restarted whatever work it holds, and its being active does
+little to delay it: output in the last 2 minutes holds the restart off for 30
+seconds at most, counted from the first tick that saw the change
+(`:5875-5876`, `:5968-6020`). The source read here does not settle whether a
 conversation held over Remote Control counts as attached. An outside review
 says it does not, and the spike settles it.
+
+**How long a mail lasts.** An unread mail stays until it is read. A read mail
+is closed by the controller once it is 60 minutes old, by default
+(`cmd/gc/nudge_mail_sweep.go:21-23` and `:137-150`), and a closed mail is in
+no listing: the inbox, a thread and the dry run of `gc mail archive` show
+open mail alone (`internal/mail/beadmail/beadmail.go:448-451` and
+`:738-742`). A mail closed
+that way can still be read by its id (`:744-761`), until a purge that runs
+only in a city that sets a retention time
+(`internal/config/config.go:1814-1837`). A mail someone archived cannot.
 
 **The handoff.** `gc handoff "<subject>" "<body>"` sends the session a mail
 and, for a session the controller keeps running, asks for a restart
@@ -251,7 +269,7 @@ whose agent sets `wake_mode = "fresh"`.
 | The host restarts (the preserve path) | Started again by itself in a new conversation, shaped as a first start. | Started again resuming the old conversation, with the prompt typed in again. | A new conversation, shaped as a first start. |
 | The provider's process dies | As a host restart. | As a host restart, unless it died between 30 seconds and 5 minutes after its last start, which clears the conversation. | A new conversation. |
 | `gc handoff`, or `gc runtime request-restart` | A new conversation, with the handoff mail unread at the start. | The same. | The same. |
-| The agent's launch configuration changes | Restarted when not attached, not waiting on an interaction, and holding no open assigned work; it resumes, with the prompt typed in again. | Restarted when also quiet for 2 minutes; it resumes, with the prompt typed in again. | The same conditions; a new conversation. |
+| The agent's launch configuration changes | Restarted when not attached, not waiting on an interaction, and holding no open assigned work; it resumes, with the prompt typed in again. | Restarted when not attached and not waiting on an interaction, whatever work it holds, and within about 30 seconds even while it is active; it resumes, with the prompt typed in again. | The same conditions; a new conversation. |
 | Idle | Never slept: the city sets no idle policy, and upstream's default is none. | Never slept. | The same. |
 
 Four facts in this table matter most to the design.
@@ -351,7 +369,9 @@ sweep reads them to report a hand that has not started, is quiet or is gone.
 This is a second record of what upstream records as the bead's assignee. It
 protected the Mayor's knowledge of which hand holds which work. That knowledge
 is native-watch's subject, so this change adds the assignment and leaves the
-metadata for that review.
+Mayor's use of the metadata for that review. It changes one thing about it:
+the close of a hand removes it, as the Mayor's role already asks the Mayor to
+do by hand.
 
 **The Mayor and the liaison resume their conversations.** Neither agent sets a
 wake mode, so both resume. This is upstream's default and not a departure from
@@ -430,7 +450,9 @@ bead is in its own scope is also reminded of it at each prompt.
 **The charge is on the hook before the hand starts.** Whoever charges a hand
 does three things, in this order:
 
-1. writes the charge's record on the bead the work belongs to;
+1. writes the charge's record on the bead the work belongs to, and, where the
+   Mayor charges a hand that works alone, the Mayor's own metadata of the
+   charge with it;
 2. assigns the bead to the hand's alias, with `gc bd update <bead> --assignee
    <alias>` in the bead's scope;
 3. starts the hand, with `gc weforge-method hand`.
@@ -438,10 +460,15 @@ does three things, in this order:
 The bead is the one the work already has: a phase bead for a brainstorm or a
 plan, the task for a quick fix or a deploy. Upstream's `gc sling` cannot do
 the second step, because its target is an agent and not one session; the
-assignment by `bd update` is the form its work query reads. An assignment made
-before the session exists stands until the hand claims it: the bead is open,
-the orphan sweep reads only beads in progress, and the controller's release
-reads only routed work.
+assignment by `bd update` is the form its work query reads.
+
+Two conditions on the bead make the steps hold. It is ready, since a claim
+takes an open bead only when nothing blocks it, and a hand given a blocked
+bead would report an empty hook. And it carries no route, since the
+controller releases a routed bead whose assignee has no session it knows. An
+assignment of such a bead, made before the session exists, stands until the
+hand claims it: the orphan sweep reads only beads in progress, and the
+controller's release reads only routed work.
 
 **No mail carries the charge.** A fresh start opens a hand's first turn with
 its prompt, the prompt's first step is the claim, and the claim returns the
@@ -457,13 +484,18 @@ its place and its form are fixed. It is a comment on the bead in this form:
 ```text
 Charge for <alias>
 Works: alone | with a person
-Charge: <a path to the charge, or the charge's text from the next line on>
+Charge: at <path> | below | with the person
 ```
 
 The first line is fixed so that a reader finds the record among the notes a
 bead collects, and the second says who drives in one of two fixed phrases.
-The newest comment that opens with `Charge for` and the hand's own alias
-governs. A hand that finds no such comment, or one it cannot read by this
+The third says where the charge is, in one of three. `at <path>` names a file
+on the city's host. `below` means the charge's text follows, from the next
+line to the comment's end. `with the person` means the charge is held where
+public text cannot point, as a handover written in the operator's own record
+is, and the person who works in the hand brings it. The comment is public
+text on a bead and holds nothing private. The newest comment that opens with
+`Charge for` and the hand's own alias governs. A hand that finds no such comment, or one it cannot read by this
 form, does not guess: it says so in one line and waits, as it does with an
 empty hook. The pack states the form in one place, and the Mayor's role, the
 handover skill and the hand's prompt each give it as that statement does; a
@@ -575,14 +607,16 @@ city's, it:
 - clears the assignment;
 - removes the charge's metadata, `weforge.charge.hand` and
   `weforge.charge.at`. With it left in place, the wake's sweep would find a
-  charge that names a hand with no session, and report the hand gone at every
-  tick.
+  charge that names a hand with no session and report a hand closed on
+  purpose as gone, and the bead would go on naming a hand that does not hold
+  it. The Mayor's role asks the Mayor to drop it by hand today; the command
+  now does.
 
 **A hand that Gas City closed is started again by the same three steps.** Gas
 City can close a hand itself, as it may one caught while still starting at a
 boot. The pack's command has then not run. The hand's bead, if still open,
 stays assigned to its alias, and if in progress is returned to open and
-unassigned by the sweep. Where the Mayor recorded the charge's metadata, it is
+unassigned by the sweep, as section 1 says. Where the Mayor recorded the charge's metadata, it is
 still on the bead, so the wake's sweep reports the hand gone, which is the
 signal wanted. Whoever
 starts a hand again for that slug assigns the bead again and then starts the
@@ -597,12 +631,14 @@ differs by session cannot be an argument in the agent's manifest. The design
 uses the form upstream documents for this: a provider that inherits from
 another and names a launcher as its command
 (`docs/guides/configuring-an-agent.md:55-82`). The pack declares one such
-provider, and the hand's agent names it. It inherits from the provider named
-`claude`, which is the city's own where the city declares one, so that the
-city's model, effort and environment still apply, and the built-in one
-otherwise (`internal/config/provider.go:66-73`). An agent's `start_command`
-is not the form: it replaces the provider whole, and a session started by it
-gets no settings file and so no hooks (`internal/config/resolve.go:35-62`).
+provider, which inherits from Claude's, and the hand's agent names it. Which
+base it names is the planner's, within one condition the spike holds: a hand
+still gets the model, effort and environment the city gives its Claude
+sessions. A base named `claude` resolves to the city's own provider of that
+name where the city declares one, and to the built-in one otherwise
+(`internal/config/provider.go:66-73`). An agent's `start_command` is not the
+form: it replaces the provider whole, and a session started by it gets no
+settings file and so no hooks (`internal/config/resolve.go:35-62`).
 
 The launcher meets four conditions, and its tests and the spike hold each.
 
@@ -616,9 +652,11 @@ The launcher meets four conditions, and its tests and the spike hold each.
 - *Claude's flags go only to Claude.* `--name` and `--remote-control` are
   Claude's own. The launcher is told which program it starts, and adds the
   two flags only when that program is Claude's; in front of any other program
-  it adds nothing. A city that runs its hands on another provider sets the
-  hand agent's provider, and its hands start with their hooks and without
-  Remote Control, which that provider does not have.
+  it adds nothing, which covers a city that points the pack's provider at
+  another base. A city that runs its hands on another provider by setting the
+  hand agent's provider has no launcher in front of them, and its hands start
+  with their hooks and without Remote Control, which that provider does not
+  have.
 - *A name is unique in the city.* A change with parts in two rigs has a hand
   of the same slug in each. The name therefore carries the rig as well as the
   slug, the slug first so that a phone's list reads by change, and a hand at
@@ -660,7 +698,8 @@ takes the three charging steps of [The hands](#the-hands) in place of the
 charge's mail: the record, the assignment, then the start, and a nudge for a
 hand that was already waiting. It states the invariant that nothing is routed
 to the hand agent. It says that a hand reported gone is started again by the
-same steps. The charge's metadata stays as it is until native-watch's review.
+same steps. The Mayor writes the charge's metadata as it does today, with the
+record in the first step, and native-watch reviews whether it stays.
 
 **The city's prompt for the Mayor is one Mayor.** The city's prompt keeps its
 charter line, a short frame, the city's own section and the pack's role. Of
@@ -679,10 +718,17 @@ the pack by copying the city's prompt (its Task 4.1), so that change and this
 one edit the same text, and either may land first. Whichever lands second
 carries the other's result: the pack's Mayor sets `wake_mode = "fresh"` and
 has the one-Mayor prompt, and the prompt keeps the four `templateFirst` slots
-personal-pack gave it, `mayor-charter`, `strategy-tool`, `city-facts` and
-`weforge-methodology`. This change edits the prompt where it is when its
-build runs. It builds no pack template for a Mayor that the pack does not yet
-have.
+personal-pack names for it, `mayor-charter`, `strategy-tool`, `city-facts` and
+`weforge-methodology`, and Gas City's `mayor-slash-note` blocks. This change
+edits the prompt where it is when its build runs. It builds no pack template
+for a Mayor that the pack does not yet have.
+
+The two changes disagree on one point, which the Mayor reconciles when it
+amends the later plan. factory-definition's plan and personal-pack's spec
+treat the pack's prompt as a copy of upstream's scaffolded prompt, made again
+at each bump of Gas City's pin and checked against upstream's source. The
+one-Mayor prompt keeps part of that copy and drops the rest. So the record of
+the copy, and its test, cover the part that is kept.
 
 ### The liaison
 
@@ -699,26 +745,37 @@ when the operator calls `/weforge-method.leave-note`. Under this design it
 writes one by itself at each natural pause, which is the end of a turn in
 which what is in motion changed: a thread with the operator opened, moved or
 closed, or something went to the Mayor or came back. A session that ends
-without warning then leaves a note no older than its last finished turn. The
-operator chose this over a note that waits on their command, for two reasons:
-a bound that waits on someone calling a command is weak, and the pack ships
-this liaison to other cities, whose owners may never call one.
+without warning then leaves a note that is current as of its last finished
+turn. The operator chose this over a note that waits on their command, for
+two reasons: a bound that waits on someone calling a command is weak, and the
+pack ships this liaison to other cities, whose owners may never call one.
 
 The note stays a plain mail from the liaison to itself. Two conditions shape
-how it is kept.
+how it is kept, and upstream's handling of read mail decides the form.
 
 - *A note is not shown again at every turn.* The check at each prompt shows
   unread mail again until it is marked read, and shows three at most. A note
   left unread would repeat in every prompt of the conversation that wrote it,
   and could keep newer mail out. So the liaison marks its note read as it
-  sends it, and archives the note it replaces, and one note stands.
+  sends it.
 - *A start finds the newest note whether or not it was read.* The start hook
-  shows only unread mail, so the start does not rely on it. The liaison's
-  start lists its own notes, read ones included, and takes the newest by its
-  time. Upstream's commands list read mail in one place today, the dry run of
-  `gc mail archive` with `--include-read` and a filter on sender and subject
-  (`cmd/gc/cmd_mail.go:202-210`). The planner settles the command and the
-  spike runs it.
+  shows only unread mail, and the controller closes a read mail after 60
+  minutes, after which no listing shows it. A start therefore cannot find a
+  read note by looking through its mail. It can read one by its id, which
+  survives that close. So the liaison keeps the id of its newest note in one
+  line in its working directory, as it already keeps one line there naming
+  its notebook's place. At each pause it sends the note, marks it read, and
+  writes the id. At a start it reads the line and then the note by that id.
+
+The liaison archives no note of its own. An archived mail cannot be read by
+its id, and the controller closes each replaced note in its turn. In a city
+that sets a retention time for mail, a note older than that time is purged;
+a start that finds the line and no mail says that the note it names is gone.
+
+The note could be a file beside that line, with no mail at all, and that
+would be the simpler mechanism. It stays a mail because the direction the
+operator decided is that a session's note to itself is a mail, and a change
+of that direction is the operator's to make.
 
 **A start says what it begins from.** Every start reads the notebook's index,
 then the newest note, and takes up what the note points at. Its first act
@@ -727,13 +784,14 @@ what is still in motion and says that it was written at a start. A start that
 finds such a note as the newest knows that the session before it wrote none
 of its own: nothing is newer than that session's own beginning. It says so in
 its first line to the operator, with the time of the note it holds. A start
-that finds no note says that. The planner may reach the same result by
-another means; what binds is that the liaison tells the operator when the
-last session left it nothing.
+that finds no line, or no note, says that. The planner may reach the same
+result by another means; what binds is that the liaison tells the operator
+when the last session left it nothing.
 
 The liaison recovers nothing from the harness's transcript. Its notebook's
-skill already rules that out for the notebook, since a transcript would bind
-the liaison to one harness's format, and the same holds for the note.
+skill rules that out for the notebook's own pass, since a transcript would
+bind the liaison to one harness's format, and this design holds the note to
+the same rule.
 
 **The operator's two commands stay.** `/weforge-method.leave-note` is for the
 unexpected and the longer goodbye. Its first three steps are still acts only
@@ -750,17 +808,17 @@ says that every start is a first start.
 **What a restart costs the operator.** A liaison's conversation ends whenever
 its session is restarted, where today it is resumed. That happens at a host
 restart, at a crash, and when a delivery changes the liaison's launch
-configuration. The new liaison has the stores, the notebook, and a note no
-older than the last finished turn. What is lost is the turn in flight, and
+configuration. The new liaison has the stores, the notebook, and a note that
+is current as of the last finished turn. What is lost is the turn in flight, and
 the conversation's own words, which nothing in the city carries for any
 session.
 
 ### A delivery that restarts a standing session
 
 A delivery that changes a standing session's launch configuration restarts
-that session once it is not attached and has been quiet for 2 minutes. The
-Mayor, which orchestrates a delivery, cannot see whether the operator is in
-the middle of a conversation with the liaison. The liaison can. So before
+that session unless a terminal is attached to it, within about 30 seconds
+even while it is active. The Mayor, which orchestrates a delivery, cannot see
+whether the operator is in the middle of a conversation with the liaison. The liaison can. So before
 such a delivery the Mayor asks the liaison by mail, and goes ahead when the
 liaison answers that its note is current. The liaison answers at its next
 pause, when it has written its note. The Mayor takes its own restart at a
@@ -770,8 +828,8 @@ Most deliveries restart no standing session, since a prompt's text is not
 part of the launch configuration. The spike records which of a delivery's
 changes are, and whether a conversation over Remote Control counts as
 attached. The practice does not wait on that answer: asking the liaison is
-right in either case, because 2 minutes of quiet is not the end of a
-conversation.
+right in either case, because nothing the controller reads tells it that a
+conversation is over.
 
 ### What the Mayor's and the liaison's sessions do not use
 
@@ -793,7 +851,7 @@ WeForge's city), the reason, and what would retire it. The first entries:
 | Departure kept | Reason | What retires it |
 | --- | --- | --- |
 | A hand a person works in claims its hook and then waits for the person, where Gas Town's rule is to execute what the hook holds at once. | The person chooses the model and the moment, and a brainstorm is the person's conversation. A hand that works alone follows Gas Town's rule. | Nothing foreseen; it is a difference of role. |
-| The liaison keeps its note as a plain mail to itself, written at each natural pause and marked read as it is sent, and its start lists its notes and reads the newest. Its fresh start is a separate command. Upstream's `gc handoff` writes the note and restarts in one act, and its start hook shows a note only while the note is unread. | An end nobody called must cost at most the turn in flight, in any city, without the owner calling a command; and when a conversation ends is the operator's to choose. `gc handoff` would end the conversation as each note is written, the mail its `--auto` form sends is archived at its first delivery, and a note left unread is shown again at every prompt. | An upstream note to self that stands across starts without a restart, and is shown at a start and not at each prompt. |
+| The liaison keeps its note as a plain mail to itself, written at each natural pause and marked read as it is sent, and keeps the newest note's id in one line in its working directory, by which its start reads the note. Its fresh start is a separate command. Upstream's `gc handoff` writes the note and restarts in one act, and its start hook shows a note only while the note is unread. | An end nobody called must cost at most the turn in flight, in any city, without the owner calling a command; and when a conversation ends is the operator's to choose. `gc handoff` would end the conversation as each note is written, the mail its `--auto` form sends is archived at its first delivery, a note left unread is shown again at every prompt, and a read one leaves every listing after 60 minutes. | An upstream note to self that stands across starts without a restart, and is shown at a start and not at each prompt. |
 | The hand's launcher, the command of a provider the pack declares, which names the session by its slug and rig and starts Remote Control. | Gas City gives an agent one argument list for all its sessions. | Upstream expanding an agent's arguments for each session. |
 | The hand command's close releases every unclosed bead assigned to the hand's alias, and removes the charge's metadata. | Upstream's close releases work by a session's id and names, and not by its alias, and its orphan sweep releases only a bead in progress. | Upstream's close releasing work assigned to a manual session's alias. |
 | The Mayor's record of a charge as bead metadata, beside the assignment. | The wake's sweep reads it. | native-watch's review, which keeps or retires it. |
@@ -835,13 +893,13 @@ on from its last note, so the loss is bounded by one step. A hand a person
 works in starts again, says what it holds and where its last note left off,
 and waits. The Mayor starts from the stores, gives its briefing, and has its
 handoff note if it wrote one. The liaison starts from the notebook and its
-newest note, which is no older than its last finished turn.
+newest note, which is current as of its last finished turn.
 
 A hand caught while it was still starting may be closed by Gas City at the
 boot (`cmd/gc/session_beads.go:2898-2981`). What it leaves follows the rule
 of section 1. Its bead, if still open, stays assigned to its alias. If the
 bead is in progress, the orphan sweep returns it to open and unassigned,
-since a closed hand's alias is no session and no agent. Whoever starts the
+since a closed hand's alias is no open session and no agent. Whoever starts the
 hand again for that slug assigns the bead again and then starts the hand, as
 the charging steps order it.
 
@@ -936,6 +994,19 @@ problem. Four points, each with its evidence in the sections above.
   on a reading of the hooks' names. The needs behind them were real and are
   met by upstream as it is.
 
+The list of revisions of 2026-11-18 has two statements the source does not
+bear out, and the spec follows the source in both.
+
+- **A named session's activity does not hold a restart off for 2 minutes.**
+  Two minutes is how recent output must be to count as activity. Activity
+  then delays a restart for a changed launch configuration by 30 seconds at
+  most. The practice the revision asked for, that the Mayor asks the liaison
+  first, matters more for it.
+- **The wake's sweep reports a hand gone once, not at every tick.** It mails
+  once for each time a charged hand is found without a session
+  (`src/wake.rs:337-414` in the pack). The close still removes the charge's
+  metadata, for the reason the design gives.
+
 The handover's two other proposals hold: the shutdown path that saves nothing
 is enough, and the boundary with native-watch is as it drew it. This change is
 how a session carries itself across an end and takes its work up again;
@@ -960,7 +1031,7 @@ state under this design comes first.
 | Let `gc sling` take one session, by its alias, as its target, assigning the bead and nudging the session. Today an assignment to a manual session takes `bd update`. | To file. |
 | Expand an agent's arguments for each session, as `work_dir` is expanded, so that a session's name needs no launcher. | To file. Retires the hand's launcher. |
 | Closing a manual session releases the work assigned to its id and names and not to its alias, though a claim records such a session under its alias. | To file. Retires the close step the hand command gains. |
-| A note to self that stands across starts: shown at a start, not shown again at each prompt, and listed with read mail by a command made for listing. Today a read mail is listed only by the dry run of `gc mail archive`. | To file. Retires the liaison's way of keeping its note. |
+| A note to self that stands across starts: shown at a start, not shown again at each prompt, and found by a later start without an id kept elsewhere. Today an unread mail is shown at every prompt, and a read one leaves every listing after 60 minutes. | To file. Retires the liaison's way of keeping its note. |
 | The pool worker's prompt says `gc runtime request-restart` blocks until the restart; the command's help says it returns at once. | To file, as a correction to the text. |
 
 ## Findings met, and their triage
@@ -1035,9 +1106,10 @@ behaviour that differs returns to this spec before any part is built.
 1. **A fresh manual session.** A manual session with `wake_mode = "fresh"`
    whose pane is killed starts again by itself in a new conversation with its
    prompt on the command line.
-2. **The charge on the hook.** A bead in the city's scope, assigned to a rig
-   hand's alias before the hand exists, stays assigned through the
-   controller's ticks and a run of the orphan sweep. The hand, once started,
+2. **The charge on the hook.** A ready bead in the city's scope that carries
+   no route, assigned to a rig hand's alias before the hand exists, stays
+   assigned through the controller's ticks and a run of the orphan sweep. A
+   blocked bead so assigned is not returned by the hand's claim. The hand, once started,
    claims it in its first turn with nothing sent to it, and the claim sets it
    in progress. A hand that was waiting with an empty hook is not restarted
    when it is given its first bead, and claims the bead when nudged. The hand
@@ -1045,8 +1117,9 @@ behaviour that differs returns to this spec before any part is built.
    sweep.
 3. **A closed hand's beads.** The orphan sweep is run against a closed hand's
    bead in progress and returns it to open and unassigned. A closed hand's
-   open bead stays assigned, and a new hand of the same slug finds it. The
-   in-progress one is found by the new hand once it is assigned again.
+   open bead that carries no route stays assigned, and a new hand of the same
+   slug finds it; one that carries a route is released by the controller. A
+   released bead is found by the new hand once it is assigned again.
 4. **One bead, and no routes.** A second bead assigned to a living hand whose
    first has closed starts the hand again. A hand's claim returns nothing
    that is unassigned or routed to another agent. A bead routed to the hand
@@ -1070,9 +1143,9 @@ behaviour that differs returns to this spec before any part is built.
    configuration, and whether a session in a conversation over Remote
    Control, with no terminal connected, is restarted on such a change.
 8. **The liaison's note.** A mail to self that is marked read as it is sent is
-   shown neither at the next prompt nor by the start hook. A fresh start
-   finds it, with its time, by the listing the planner chose, and takes the
-   newest of several.
+   shown neither at the next prompt nor by the start hook. After the
+   controller has closed it, 60 minutes on, a fresh start still reads it by
+   the id kept in the liaison's working directory.
 9. **The cutover.** A running manual session that holds assigned work is not
    restarted when its agent's wake mode and command change. A restart
    requested for it starts it with the new command, fresh, on its bead.
@@ -1093,8 +1166,9 @@ The change is complete when:
 - the city's settings file is what Gas City generates, with no exclusion;
 - after a restart of the host, the Mayor and the liaison each begin in a new
   conversation with the whole prompt, neither is given its prompt as a turn,
-  the Mayor gives its briefing, and the liaison takes up a note no older
-  than its last finished turn, or says that the last session left none;
+  the Mayor gives its briefing, and the liaison takes up a note that is
+  current as of its last finished turn, or says that the last session left
+  none;
 - the liaison's note is shown in no prompt after the turn that wrote it;
 - the Mayor's prompt in the city states one Mayor;
 - the ledger exists with its first entries, and the decision record is merged;
@@ -1108,6 +1182,8 @@ is made for the proof alone.
 
 - When the standing sessions change over, and the seam for it, after the
   liaison's answer that its note is current.
+- The amendment of whichever of this change's plan and factory-definition's
+  lands second, so that the pack's Mayor carries both.
 - Each running hand's assignment before part 1's delivery, and its
   change-over at a seam after it.
 - Filing the requests to upstream, in the order the alignment reaches them.
@@ -1121,10 +1197,14 @@ is made for the proof alone.
 - The launcher's form: how it is told which program it starts, how it reads
   the rig and the slug from the alias, the name's exact shape, and where it
   logs a failure. The provider's declaration, within the conditions above.
-- The commands by which the liaison sends, marks, replaces and lists its
-  note, and the means by which a start knows the last session left none.
+- The commands by which the liaison sends, marks and reads its note, the
+  name of the line that holds its id, and the means by which a start knows
+  the last session left none.
+- What the launcher starts in a city whose own `claude` provider names a
+  command of its own.
 - How a restart is requested for a hand that changes over after part 1's
   delivery.
+- Where among the close's steps the release of the hand's beads sits.
 - Whether the Mayor's wake mode is set in an agent manifest in the city or as
   a patch in `city.toml`.
 - The decision record's number and title, and the ledger's exact columns.

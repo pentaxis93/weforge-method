@@ -3,8 +3,9 @@
 Date: 2026-11-17, revised 2026-11-18. Status: approved by the operator on
 2026-11-18, subject to revisions that this text holds, after the liaison's
 check of it against the brainstorming skill's design method and an outside
-review the operator brought. The approval stands once the liaison has checked
-this text against the list of revisions. The spec was derived from upstream's
+review the operator brought. The liaison checked this text against the list
+of revisions and approved it as the operator's on 2026-11-18 at 00:43Z. The
+spec was derived from upstream's
 source by a session working alone, a method the operator has since retired.
 Home: weforge-method, with one part in the city's repository.
 Slug: `native-continuity`. The first change of the arc upstream-alignment, and

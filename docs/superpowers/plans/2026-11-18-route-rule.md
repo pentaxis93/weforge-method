@@ -18,8 +18,9 @@ Non-goals in the form `gc weforge-method derive` reads, and nothing more.
 
 **Goal:** the capacity program's proof test follows the operator's decision:
 a pair stays proven across pin moves once a proof of it passed, and is due a
-smoke test only when its harness, its model's version or its effort differs
-from what its newest passing proof recorded.
+smoke test only when its harness, the harness's version or its effort
+differs from what its newest passing proof recorded; a different model is a
+different pair.
 
 **Architecture:** a new module, `src/capacity/harness.rs`, reads each
 provider's harness (its command as `city.toml` names it, and that command's
@@ -67,7 +68,10 @@ Every dispatched task carries these in its brief.
   answering from a fixture keyed `["<program>", [<args>]]`; fragment and
   document tests squash text and assert phrases, as `tests/fragment.rs`
   does. A new or changed test is seen failing before its code or text
-  changes.
+  changes. The double logs every program's calls in one log, so a test
+  that counts or indexes calls reads the `gc` calls alone, and every test
+  that runs `weforge-capacity` links `claude` and `codex` to the double,
+  since `Harness::env` appends the host's `PATH`.
 - Each task ends with `cargo test` for its named tests, `cargo clippy
   --all-targets -- -D warnings` and `cargo fmt --check` passing; the last
   task runs `nix flake check`.
@@ -81,15 +85,22 @@ choices of how the program carries it.
    provider's command is the `command` of `[providers.<provider>]` in the
    city's `city.toml`; without one, the name after `builtin:` in its `base`;
    without either, or without a `city.toml`, the provider's own name. Its
-   version is the first word, beginning with a digit, of the first line its
-   `<command> --version` prints, with trailing punctuation removed
-   (`codex-cli 0.167.0` gives `0.167.0`; `2.1.322 (Claude Code)` gives
-   `2.1.322`). The call is bounded at ten seconds and runs in the city with
-   the program's environment. Reason: the decision names a change of
-   harness and of version as the occasions for a smoke test, and these are
-   the two the city can see without a new store or file; Gas City's resolved
-   configuration names no command for a builtin provider. A command holding
-   whitespace, `=` or `@` cannot be recorded and is refused at `route prove`.
+   version is read from what `<command> --version` prints on standard
+   output: the first line that holds a word beginning with an ASCII digit
+   gives that word, with trailing characters that are not ASCII letters or
+   digits removed (`codex-cli 0.167.0` gives `0.167.0`; `2.1.322 (Claude
+   Code)` gives `2.1.322`; a notice line with no such word before it is
+   passed over; `v1` alone gives none). The call is bounded at ten seconds
+   and runs in the city with the program's environment. Reason: the
+   decision names a change of harness and of its version as occasions for a
+   smoke test, and these are the two the city can see without a new store
+   or file; Gas City's resolved configuration names no command for a
+   builtin provider. On Babbie the providers' programs come from the
+   supervisor's Nix path, so a version changes only by a deliberate change
+   of the host's configuration, not by an update of its own; that change is
+   what the decision gives a smoke test. A command holding whitespace, `=`
+   or `@` cannot be recorded and is refused at `route prove`; the city's
+   providers today are builtins (`claude`, `codex`) and name no command.
 2. **The model and the effort are already in the pair.** A pair is a group
    on a model id, so a new model or a new version of a model (a new id in
    the table) is a new pair with no proof: `unproven`, as now. The effort is
@@ -102,10 +113,13 @@ choices of how the program carries it.
 3. **A proof records the harness of each provider its pairs use.** `route
    prove` writes `weforge.capacity.proof.harness`, the space-separated,
    sorted tokens `<provider>=<command>@<version>`, one per provider among
-   its pairs, and adds `Harness: <tokens>.` after the pins in its
-   description. It refuses, before the lock and any change, when a
-   provider's harness cannot be read. Reason: a smoke test that does not
-   record what it ran cannot be compared later.
+   its pairs, inserted in the metadata JSON directly after
+   `weforge.capacity.proof.pins` (the crate's `serde_json` keeps insertion
+   order, and the tests' fixture keys hold it), and adds `Harness:
+   <tokens>.` after the pins in its description. It refuses, before the
+   lock and any change, when a provider's harness cannot be read, with
+   `cannot read <provider>'s harness version`. Reason: a smoke test that
+   does not record what it ran cannot be compared later.
 4. **The newest passing proof of a pair governs.** Among closed
    `route-proof` tasks with `weforge.capacity.proof.result=proved`, valid
    evidence (a forty-hex merge, or the janitor's city run, as now) and the
@@ -115,12 +129,14 @@ choices of how the program carries it.
    (`unproven`) when no passing proof names it. No `route-audit` task and no
    pin is read. Reason: the newest run is the latest evidence of how the
    pair works; a failed proof changes no pair's standing, as now, and the
-   Mayor judges a model's failures from their record.
+   Mayor judges a model's failures from their record, which is the
+   decision's measure of a model.
 5. **A proof that records no harness is read by its effort alone.** Proofs
    from before this change, the one of 2026-11-17 among them, hold no
    `weforge.capacity.proof.harness`. Their harness and version are not
-   compared; `route show` marks them `(harness not recorded)`. The next
-   passing proof of the pair records its harness and governs. Reason: the
+   compared, for any such proof, not only that one; `route show` marks them
+   `(harness not recorded)`. The next passing proof of the pair records its
+   harness and governs, so the gap closes with the next real run. Reason: the
    operator's decision states that nothing of harness, model, version or
    effort has changed for that model since its proof, and the program
    cannot compare a version it never recorded; reading such a proof as due
@@ -147,13 +163,17 @@ choices of how the program carries it.
    not tell the operator a model is unproven when nothing holds it back,
    and a held pair should say what to do.
 8. **The current harness is read once per command, before the lock.**
-   Every `route` form and the card (when it shows a Routes line, that is,
-   when the table has more than one provider) read the harness of every
-   provider in the table once, before taking the routes lock. Reason: the
+   Every `route` form reads the harness of every provider in the table
+   once, directly after the local refusals and before taking the routes
+   lock; `prove` is refused right after that read when one of its pairs'
+   providers was not read. The card reads it when it shows a Routes line,
+   that is, when the table has more than one provider. Reason: the
    versions are needed by `show`, which every form prints, and reading them
    outside the lock keeps the lock as short as it is.
-9. **ADR 0027 is revised in place.** It is Proposed, not yet in a release,
-   so by ADR 0001 it is revised in place rather than amended by a new ADR.
+9. **ADRs 0027, 0024 and 0031 are revised in place.** They are Proposed,
+   and no release holds them, so by ADR 0001 each is revised in place
+   rather than amended by a new ADR: 0027 states the rule, and 0024's and
+   0031's sentences on the audit stop saying that it holds slings back.
    Reason: one release publishes one coherent set of decisions.
 
 ## Review Focus
@@ -165,8 +185,11 @@ choices of how the program carries it.
    `route show`, `route set` and the card.
 3. A recorded version or effort that differs makes the pair due, and `route
    set` refuses it naming the prove.
-4. The fragment's Standing proofs section and ADR 0027 say the same rule as
-   the program.
+4. The fragment's Standing proofs section and ADRs 0027, 0024 and 0031 say
+   the same rule as the program.
+5. No test runs a host program: every test that runs `weforge-capacity`
+   links `claude` and `codex` to the double, and counts or indexes `gc`
+   calls alone.
 
 ## Parts, in order
 
@@ -253,13 +276,15 @@ pub fn command(city: &Path, provider: &str) -> Result<String, String> {
     Ok(named.to_owned())
 }
 
-/// The first word of the first line that begins with a digit, without
-/// trailing punctuation.
+/// The first word that begins with an ASCII digit, on the first line that
+/// holds one, without trailing characters that are not ASCII letters or
+/// digits.
 pub fn version_of(text: &str) -> Option<String> {
     text.lines()
-        .next()?
-        .split_whitespace()
-        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
+        .find_map(|line| {
+            line.split_whitespace()
+                .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
+        })
         .map(|word| word.trim_end_matches(|c: char| !c.is_ascii_alphanumeric()).to_owned())
 }
 
@@ -326,12 +351,17 @@ If `super::Env` is not the type `process::run_bounded` takes, convert as
 `routes.rs`'s `Gc::call` does. Tests in the new `tests/capacity_harness.rs`,
 calling the library (`weforge_method::capacity::harness`) and, for `read`,
 the test double linked as `codex` in a `tests/support` `Harness` with a
-`STUB_FIXTURE` answer for `["codex", ["--version"]]`:
+`STUB_FIXTURE` answer for `["codex", ["--version"]]`. `read` passes only
+the environment it is given, so the test builds its `Env` from
+`Harness::env()` (a `HashMap<String, String>`), converting each key and
+value to `OsString`, and adds `STUB_FIXTURE` and `STUB_LOG` before calling
+it. The tests:
 `a_builtin_base_names_the_command` (`base = "builtin:codex"` gives
 `codex`); `a_command_wins_over_the_base`; `no_city_toml_names_the_provider`;
 `a_command_with_a_space_cannot_be_recorded`;
 `the_version_is_the_first_word_that_begins_with_a_digit` (both examples of
-Decision 1, and `v1` gives none); `read_runs_the_command_with_version`
+Decision 1, a notice line without a digit before `codex-cli 0.167.0`
+still gives `0.167.0`, and `v1` gives none); `read_runs_the_command_with_version`
 (stdout `codex-cli 0.167.0\n` gives `codex` at `0.167.0`, and the call is
 logged as `codex --version`); `a_failed_version_call_is_an_error`;
 `token_and_parse_are_inverse` (two providers, and a malformed token
@@ -356,37 +386,67 @@ Commit: subject `Read a provider's harness, its command and version, for the rou
 
 **Brief:**
 
-Decisions 3 and 8. In `execute`, before `let dir = table.dir(city);`, read
-`let (harness, harness_warnings) = harness::current(table, city, env);`.
-In the local refusals' `Command::Prove` arm, after `proof_pairs`, refuse
-with that provider's warning text when a provider of any pair's model has
-no entry in `harness`. In the `Command::Prove` arm that creates the task,
-build `let recorded = <the sorted, deduplicated providers of the pairs'
-models>.map(|p| harness::token(p, &harness[p])).join(" ");`, add
-`"weforge.capacity.proof.harness": recorded` to the task's metadata JSON,
-and append ` Harness: {recorded}.` to the description directly after
-`Pins: {pins}.`. Keep `harness_warnings` for Task 1.3, which prints them;
-until then, bind it as `_harness_warnings`.
+Decisions 3 and 8. In `execute`, directly after the local refusals' `match
+&command { … }` ends and before `let dir = table.dir(city);`, read `let
+(harness, harness_warnings) = harness::current(table, city, env);`, and
+then, for `Command::Prove`, refuse with `cannot read {provider}'s harness
+version` when a provider of any of its pairs' models has no entry in
+`harness` (the refusal returns `Err`, so the exit is 2 and nothing is
+locked, written or called after it). In the `Command::Prove` arm that
+creates the task, build `let recorded = <the sorted, deduplicated
+providers of the pairs' models>.map(|p| harness::token(p, &harness[p])).join(" ");`,
+add `"weforge.capacity.proof.harness": recorded` to the task's metadata
+JSON directly after `"weforge.capacity.proof.pins": pins`, and append `
+Harness: {recorded}.` to the description directly after `Pins: {pins}.`.
+Keep `harness_warnings` for Task 1.3, which prints them; until then, bind
+it as `_harness_warnings`.
 
-In `tests/capacity_route.rs`: `Routes::new` links the double as `claude`
-and `codex` and answers `["claude", ["--version"]]` with
-`2.1.322 (Claude Code)\n` and `["codex", ["--version"]]` with
-`codex-cli 0.167.0\n`, once per run (each `command` call writes its own
-fixture, so `Routes::command` adds both answers to every fixture it
-writes). The test city's `city.toml` keeps its codex `resume_command`.
-Update `prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries`
-and `codex_proof_names_the_override_and_the_current_pins` for the new key
-and sentence (`codex=codex@0.167.0` for a Sol proof, `claude=claude@2.1.322`
-for a Sonnet one). New: `a_proof_of_two_providers_records_both_harnesses`
-(implement on Sonnet and review on Sol in one proof records
-`claude=claude@2.1.322 codex=codex@0.167.0`);
-`prove_is_refused_when_a_harness_cannot_be_read` (the codex answer fails;
-the exit is 2, no `bd create` is called and the state is unchanged). Update
-`an_absent_routes_file_is_written_from_the_defaults_before_any_gc_call`'s
-count of calls to the two version calls and the proof read (Task 1.3
-removes the audit read; this task leaves it).
+In `tests/capacity_route.rs`:
 
-Verify: `cargo test --test capacity_route`, clippy and fmt.
+- `Routes::new` links the double as `claude` and `codex`, and
+  `Routes::command` adds to every fixture it writes the answers
+  `["claude", ["--version"]]` with stdout `2.1.322 (Claude Code)\n` and
+  `["codex", ["--version"]]` with stdout `codex-cli 0.167.0\n` (each
+  `command` call writes its own fixture; a test that wants a failed
+  version call replaces that answer). The test city's `city.toml` keeps
+  its codex `resume_command`.
+- Every test that builds its own `support::Harness` for the program links
+  `claude` and `codex` too: `Harness::env` appends the host's `PATH`, and a
+  missing link would run the host's real program.
+- Add a helper `gc_calls(&self) -> Vec<Value>` that keeps the logged calls
+  whose program is `gc`, and use it wherever a test counts, indexes or
+  empties the calls: `set_writes_reloads_soft_and_records_on_the_capacity_bead`
+  (`calls[0]`, `calls[3]`), `proved_closes_removes_and_reloads`
+  (`calls()[2]`, `calls()[3]`),
+  `run_is_refused_for_an_implementation_proof_before_any_command` and
+  `missing_effort_in_the_table_is_refused_instead_of_panicking`
+  (`calls().is_empty()` becomes `gc_calls().is_empty()`, since a refusal
+  made after the harness read leaves the version calls in the log), and
+  `an_absent_routes_file_is_written_from_the_defaults_before_any_gc_call`
+  (its own harness: link `claude` and `codex`, answer their versions, and
+  make its every-call-is-`gc` and snapshot assertions over `gc` calls
+  alone; its count of `gc` calls stays the proof and audit reads until
+  Task 1.3 removes the audit read).
+- `proof_create` adds the new metadata key, after the pins, and the
+  `Harness:` sentence to the `bd create` answer it keys, so that
+  `janitor_proof_opens_city_entries_with_its_group_s_rig`,
+  `an_unrelated_provider_override_is_not_named_on_a_codex_proof`,
+  `invalid_rig_targets_are_refused_before_state_proof_or_reload_changes`
+  and the tests through it match.
+- Update `prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries`
+  and `codex_proof_names_the_override_and_the_current_pins` for the key and
+  sentence (`codex=codex@0.167.0` for a Sol proof, `claude=claude@2.1.322`
+  for a Sonnet one).
+- New: `a_proof_of_two_providers_records_both_harnesses` (implement on
+  Sonnet and review on Sol in one proof records `claude=claude@2.1.322
+  codex=codex@0.167.0`); `prove_is_refused_when_a_harness_cannot_be_read`
+  (the codex answer fails: the exit is 2 with `refused: cannot read codex's
+  harness version`, no `gc` call is made and no state file is written).
+
+Run the whole of `tests/capacity_route.rs` and `tests/capacity_card.rs`:
+the card does not read the harness yet, so its tests pass unchanged.
+
+Verify: `cargo test --test capacity_route --test capacity_card --test capacity_harness`, clippy and fmt.
 
 Commit: subject `Record the harness each proof ran on`.
 
@@ -400,8 +460,8 @@ Commit: subject `Record the harness each proof ran on`.
 **Covers:** 3
 
 **Files:**
-- Modify: `src/capacity/routes.rs` (`proven` replaced by `standing`; `show`; `execute`'s listings and `Command::Set`)
-- Test: `tests/capacity_route.rs`
+- Modify: `src/capacity/routes.rs` (`proven` replaced by `standing`; `show`; `execute`'s listings and `Command::Set`), `src/capacity/card.rs` (`build`'s call and its `audits` argument, so the library compiles)
+- Test: `tests/capacity_route.rs`, `tests/capacity_card.rs`
 
 **Brief:**
 
@@ -452,6 +512,17 @@ a pair with a nonempty `due` with `{group}={model} is due a smoke test
 ({due joined ", "}); run route prove --rig {rig} {group}={model}`, `{rig}`
 chosen as the unproven refusal chooses it.
 
+The card calls `routes::proven` today, so this task changes it just enough
+to compile and to drop the audit: `build` loses its `audits` argument and
+computes `let standing = routes::standing(table, proofs, &BTreeMap::new());`,
+an alternate being proven when its entry is present with an empty `due`;
+`run` drops its `route-audit` filter and the argument. Task 1.4 gives the
+card the harness and the three words. In `tests/capacity_card.rs`, replace
+`a_newer_audit_leaves_the_standing_alternate_unproven` with
+`a_newer_audit_leaves_the_standing_alternate_proven` (the same rows; the
+JSON's `routes[0]["proven"]` is true). The card's other tests pass
+unchanged.
+
 In `tests/capacity_route.rs`: `Routes::reads` takes the proofs alone and
 answers no `route-audit` listing; every caller drops its audits argument.
 Replace `a_proof_after_the_newest_audit_proves_and_one_before_does_not`
@@ -479,10 +550,11 @@ effort alone`). Update `proven_contains_only_proven_pairs_and_a_city_run_has_no_
 and `a_proof_requires_its_current_effort_closed_status_and_evidence` to call
 `standing` (the second: a token at another effort is now present with a
 nonempty `due`, not absent; closed status and evidence still decide
-presence). `an_absent_routes_file_…` counts the two version calls and the
-proof read alone.
+presence). `an_absent_routes_file_…` counts the proof read as its only `gc`
+call, and every test that indexed the calls by `gc_calls()` loses the audit
+read from its indices.
 
-Verify: `cargo test --test capacity_route`, clippy and fmt.
+Verify: `cargo test --test capacity_route --test capacity_card`, clippy and fmt.
 
 Commit: subject `Keep a proven pair proven across pin moves, and name what makes one due`.
 
@@ -513,23 +585,29 @@ pub enum Proof {
 }
 ```
 
-`build` takes `harness: &BTreeMap<String, Harness>` in place of `audits`,
-calls `routes::standing(table, proofs, harness)`, and sets an alternate's
+`build` gains `harness: &BTreeMap<String, Harness>` after `proofs` (Task
+1.3 removed `audits`), calls `routes::standing(table, proofs, harness)`,
+and sets an alternate's
 `proof` from its entry: absent `Unproven`, empty `due` `Proven`, else `Due`.
 `text` prints `({other} proven)`, `({other} smoke test due)` or `({other}
 unproven)`. `json` keeps `"proven": route.proof == Proof::Proven` and adds
-`"proof"` as `"proven"`, `"smoke test due"` or `"unproven"`. `run` drops
-the `route-audit` filter and, when `table.providers.len() > 1`, reads
+`"proof"` as `"proven"`, `"smoke test due"` or `"unproven"`. `run`, when
+`table.providers.len() > 1`, reads
 `harness::current(table, city, env)`, passes the map to `build` and
 extends `card.warnings` with its warnings; with one provider it passes an
 empty map and adds nothing.
 
 In `tests/capacity_card.rs`: `CardCity::new` links the double as `claude`
-and `codex` and answers their `--version` calls as Task 1.2's do (no
-`city.toml` is needed: Decision 1 names the provider's own command).
-Replace `a_newer_audit_leaves_the_standing_alternate_unproven` with
-`a_newer_audit_leaves_the_standing_alternate_proven` (the same rows: the
-JSON's `routes[0]["proven"]` is true and `"proof"` is `"proven"`). New:
+and `codex`, and every fixture the card's tests write answers their
+`--version` calls as Task 1.2's do (no `city.toml` is needed: Decision 1
+names the provider's own command). Add a `gc_calls` helper as Task 1.2's,
+and use it in the tests that count or index the calls:
+`the_card_has_the_spec_s_blocks_in_order`,
+`an_unreadable_rig_is_named_and_exits_1` and
+`unreadable_readings_do_not_hide_the_store_facts` (3 calls), and
+`a_running_build_is_resolved_without_relisting_a_scope` (4 calls, each
+`argv[0] == "--city"`). `a_newer_audit_leaves_the_standing_alternate_proven`
+also asserts `"proof"` is `"proven"`. New:
 `a_changed_version_shows_the_alternate_due` (the proof records
 `claude=claude@2.1.300`: the text reads `(Sonnet smoke test due)` and the
 JSON's `"proof"` is `"smoke test due"`, `"proven"` false);
@@ -587,7 +665,7 @@ Commit: subject `Say that the pin's route audit is information and holds no pair
 **Covers:** 6
 
 **Files:**
-- Modify: `template-fragments/weforge-method-mayor.template.md` (Capacity's paragraph on a meter ahead; Standing proofs), `commands/route/help.md`, `README.md`, `docs/roadmap.md`, `docs/adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md`
+- Modify: `template-fragments/weforge-method-mayor.template.md` (Capacity's paragraph on a meter ahead; Standing proofs), `commands/route/help.md`, `README.md`, `docs/roadmap.md`, `docs/adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md`, `docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md`, `docs/adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md`
 - Test: `tests/fragment.rs`
 
 **Brief:**
@@ -628,8 +706,8 @@ paragraphs, in order:
    alone. This holds until `declared-wiring` replaces the rule; the
    operator decided it on 2026-11-18, so that an idle subscription is not
    held back by a pin move.
-3. The `pin` order opens the route audit for a pin move that changes the
-   route: a task in the city's scope labelled `route-audit` naming the
+3. A pin move is the order's: the `pin` order opens the route audit for a
+   pin move that changes the route, a task in the city's scope labelled `route-audit` naming the
    changed paths and the pins, and a mail to you. The audit is information
    for you and holds no pair back and nothing slung. Read it beside the
    builds that follow; where a build parks on wiring the move changed, the
@@ -656,10 +734,10 @@ paragraphs, in order:
    remove its temporary entries and reload the routes beneath them. `route
    show` warns when a closed proof's entries remain.
 6. The standing set is the city's table's one model on each provider for
-   each group. Where one of its pairs is due a smoke test or unproven,
-   prove it with the next smallest ready part, one run at a time; these are
-   parts the city was going to build, and the proof costs only that each is
-   slung alone. Prove a model outside the standing set when you want it. A
+   each group. Where its pairs are due a smoke test or unproven, prove them
+   with the next smallest ready parts, one run at a time; these are parts
+   the city was going to build, and the proof costs only that each is slung
+   alone. Prove a model outside the standing set when you want it. A
    provider's command override can limit the usable set; record any
    difference between start and resume settings on the proof's task.
 
@@ -699,7 +777,8 @@ test`.
 
 *The README and the roadmap.* `README.md`'s capacity paragraph: `route`
 moves a group or role to a proven model, and a proven model stays proven
-across pin moves until its harness, model's version or effort changes.
+across pin moves until its harness, the harness's version or its effort
+changes.
 `docs/roadmap.md`'s Standing route proofs entry is rewritten to the rule:
 a proof belongs to a group on a model at its effort, on its provider's
 harness and version; a pair stays proven across pin moves and is due a
@@ -709,9 +788,11 @@ real part is the smoke test, alone in its rig; already running builds
 continue; `declared-wiring` replaces the rule.
 
 *ADR 0027* (Decision 9), revised in place, keeping its title, date and
-Proposed status: Context gains a paragraph that on 2026-11-18 the operator
-decided that the rule no longer holds a model back ahead of
-`declared-wiring`, with the reason and accepted cost the spec gives. In
+Proposed status: Context gains a paragraph that the operator decided that
+the rule no longer holds a model back ahead of `declared-wiring`, with the
+reason and accepted cost the spec gives, in general terms: by ADR 0001 an
+ADR names no detail routine change makes stale, so the paragraph names no
+time, model or figure. In
 Decision, item 1 says what makes a pair due a smoke test (Decision 2 and 1
 of this plan: effort, the provider's harness command or version, and a new
 model being a new pair) and that a pin move marks no pair; item 2 drops
@@ -731,6 +812,21 @@ Consequences: an alternate is no longer unproven after each pin move; the
 wiring at a new pin is unchecked for a model until a build runs on it, so a
 build may park where a model reads a prompt's wiring differently, and the
 work goes to another model.
+
+*ADRs 0024 and 0031* (Decision 9), revised in place. ADR 0024's route
+paragraph (`Three acts make a route new: …`) keeps its acts and the hand's
+audit, and its sentences `While open, only its proving run is slung
+through that route; already running builds continue.` and `It fixes
+findings before the sling` give way to: the audit is information for the
+Mayor and holds no sling back, under ADR 0027 as revised; a hand audits a
+path where a build parks on wiring the move changed and fixes what it
+finds. Its Status line's amendment by ADR 0027 adds `, and a pin move
+leaves a proven pair proven`. Its Consequences' last sentence (`… inherits
+the audit rule: touching a route's files opens its audit task before
+further slings.`) becomes: the pin's move opens the audit task, which
+holds no sling back. ADR 0031's `so the route is proved again before
+further slings` becomes `as information for the Mayor, which holds no
+pair back (ADR 0027)`.
 
 Verify: `cargo test --test fragment --test links` and then `nix flake check`.
 

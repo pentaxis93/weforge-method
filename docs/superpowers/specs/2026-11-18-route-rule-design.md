@@ -36,9 +36,9 @@ pair unproven: `route set` refuses the model, and the card calls it unproven.
 When the change is done:
 
 - A pair stays proven across pin moves once a proof of it passed.
-- A pair is due a smoke test only when its harness, its model's version or its
-  effort differs from what its newest passing proof recorded, and a passing
-  proof records them.
+- A pair is due a smoke test only when its harness, the harness's version, its
+  model or its effort differs from what its newest passing proof recorded, and
+  a passing proof records them. A different model is a different pair.
 - `route show` and the card no longer call such a pair unproven, and say when a
   pair is due a smoke test and why.
 - `route set` accepts a proven pair.

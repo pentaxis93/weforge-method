@@ -43,6 +43,21 @@ and what each protected; the design that brings the city into line; and the
 restart practice that follows. Three choices were the operator's, and
 [What the operator chose](#what-the-operator-chose) records the answers.
 
+## Non-goals
+
+- **Noticing a stop, announcing a restart, and recovering what a stop cut
+  off.** They are native-watch's, with the check after a boot and the
+  readiness of orders at a boot.
+- **The pool's workers,** whose sessions Gas City closes at a boot and whose
+  wake mode the city does not set. They are native-pipeline's.
+- **Which planning flow the city follows,** the `gc.mayor` skill's or the
+  pack's role. It is native-pipeline's review.
+- **The Mayor's record of a charge as metadata,** beyond its removal at a
+  hand's close. Whether it stays is native-watch's review.
+- **The store's server killed at a host's shutdown.** It is parked with its
+  evidence.
+- **A restart of the host made for this change's proof alone.**
+
 ## Terms
 
 **Upstream** is Gas City at the version the city runs, 1.5.1, read in its

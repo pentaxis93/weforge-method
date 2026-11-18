@@ -4,9 +4,10 @@
 //! A proxied store refuses `--readonly`, so those scenarios run the launcher
 //! with a `bd` ahead of the real one that refuses it the same way.
 
+mod support;
+
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -224,9 +225,7 @@ impl Fixture {
             .replace("@BD@", &real_bd().display().to_string());
         let dir = self.root.join("proxied");
         fs::create_dir(&dir).unwrap();
-        let shim = dir.join("bd");
-        fs::write(&shim, script).unwrap();
-        fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+        support::stand_in(&dir.join("bd"), &script);
         self.mv_ahead(Some(&dir), args, None)
     }
 

@@ -8,7 +8,6 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
@@ -204,13 +203,10 @@ impl Fixture {
     fn installed_build(&self, commit: &str) {
         let dir = self.root.join("installed");
         fs::create_dir_all(&dir).unwrap();
-        let script = dir.join("weforge-forge");
-        fs::write(
-            &script,
-            format!("#!/bin/sh\necho \"weforge-forge {commit}\"\n"),
-        )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        support::stand_in(
+            &dir.join("weforge-forge"),
+            &format!("#!/bin/sh\necho \"weforge-forge {commit}\"\n"),
+        );
     }
 
     fn expect(&mut self, tool: &str, args: &[String], stdout: &str, code: i64) {
@@ -325,7 +321,10 @@ impl Fixture {
 
     /// The commit the installed script prints.
     fn installed(&self) -> String {
-        let script = fs::read_to_string(self.root.join("installed/weforge-forge")).unwrap();
+        let script = fs::read_to_string(support::stand_in_script(
+            &self.root.join("installed/weforge-forge"),
+        ))
+        .unwrap();
         script
             .split_whitespace()
             .nth(3)

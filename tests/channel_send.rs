@@ -8,7 +8,7 @@ mod support;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -940,9 +940,7 @@ struct StubGc {
 impl StubGc {
     fn new() -> StubGc {
         let dir = TempDir::new().unwrap();
-        let script = dir.path().join("gc");
-        fs::write(&script, GC_STUB).unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        support::stand_in(&dir.path().join("gc"), GC_STUB);
         StubGc { dir }
     }
 

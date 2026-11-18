@@ -4,7 +4,7 @@ mod support;
 
 use std::collections::HashMap;
 use std::fs::{self, File, FileTimes};
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant, SystemTime};
@@ -361,11 +361,13 @@ fn what_curl_echoes_reaches_no_text() {
             let wrapper = t.h.bin.join("curl");
             fs::remove_file(&wrapper).unwrap();
             let double = double_dir.join("curl");
-            fs::write(&wrapper, format!(
-                "#!/bin/sh\nprintf '%s\\n' '{TOKEN} 73%'\nprintf '%s\\n' '{TOKEN} 73%' >&2\nexec '{}' \"$@\"\n",
-                double.display()
-            )).unwrap();
-            fs::set_permissions(wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+            support::stand_in(
+                &wrapper,
+                &format!(
+                    "#!/bin/sh\nprintf '%s\\n' '{TOKEN} 73%'\nprintf '%s\\n' '{TOKEN} 73%' >&2\nexec '{}' \"$@\"\n",
+                    double.display()
+                ),
+            );
         }
         t.answer(
             json!({"stdout": format!("{TOKEN} 73%"), "stderr": format!("{TOKEN} 73%"),

@@ -4,7 +4,7 @@ mod support;
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{CStr, OsString};
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -498,9 +498,7 @@ fn the_factory_profile_is_searched_first() {
     for directory in [".radicle/bin", ".local/bin"] {
         let competing = home.join(directory);
         fs::create_dir_all(&competing).unwrap();
-        let rad = competing.join("rad");
-        fs::write(&rad, "#!/bin/sh\nexit 73\n").unwrap();
-        fs::set_permissions(&rad, fs::Permissions::from_mode(0o755)).unwrap();
+        support::stand_in(&competing.join("rad"), "#!/bin/sh\nexit 73\n");
     }
     let no_tools = f.root().join("no-tools");
     fs::create_dir(&no_tools).unwrap();
@@ -798,12 +796,10 @@ fn propose_folds_every_character_git_would_quote_in_a_push_option() {
     let probe = root.join("probe");
     fs::create_dir(&probe).unwrap();
     let helper = probe.join("git-remote-probe");
-    fs::write(
+    support::stand_in(
         &helper,
         "#!/bin/sh\nwhile IFS= read -r line; do\n  case \"$line\" in\n    capabilities) printf 'option\\npush\\n\\n' ;;\n    'option push-option '*) printf '%s\\n' \"$line\" >> \"$PROBE_LOG\"; echo ok ;;\n    option*) echo unsupported ;;\n    list*) echo ;;\n    *) exit 0 ;;\n  esac\ndone\n",
-    )
-    .unwrap();
-    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let log = root.join("probe.log");
     let path = format!("{}:{}", probe.display(), std::env::var("PATH").unwrap());
     let git = |args: &[&str]| {

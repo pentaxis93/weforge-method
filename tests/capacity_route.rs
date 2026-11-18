@@ -3,7 +3,7 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::process::Command;
 
 use serde_json::{Map, Value, json};
@@ -100,7 +100,7 @@ fn an_absent_routes_file_is_written_from_the_defaults_before_any_gc_call() {
     let double = double_dir.join("gc");
     symlink(env!("CARGO_BIN_EXE_weforge-test-double"), &double).unwrap();
     let wrapper = h.bin.join("gc");
-    fs::write(
+    support::stand_in(
         &wrapper,
         r#"#!/bin/sh
 set -eu
@@ -111,9 +111,7 @@ fi
 cp "$ROUTES_AT_CALL" "$ROUTES_SNAPSHOTS/$$.toml"
 exec "$ROUTE_DOUBLE" "$@"
 "#,
-    )
-    .unwrap();
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    );
 
     let mut fixture = Map::new();
     for label in ["route-proof", "route-audit"] {

@@ -4,6 +4,8 @@
 //! under `sh` in a cleared environment, on scratch repositories whose notes are
 //! invented for these tests.
 
+mod support;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -342,12 +344,9 @@ fn find_in_path(name: &str) -> PathBuf {
 /// A directory holding one command that runs `body`, and the `PATH` that finds
 /// it first.
 fn shim(case: &Case, name: &str, body: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
     let dir = case.path("shim");
     fs::create_dir_all(&dir).unwrap();
-    let file = dir.join(name);
-    fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    support::stand_in(&dir.join(name), &format!("#!/bin/sh\n{body}\n"));
     format!(
         "{}:{}",
         dir.display(),

@@ -4,8 +4,9 @@
 //! program's own process. Each scenario runs the built launcher in front of a
 //! stand-in program, a shell script that records how it was started.
 
+mod support;
+
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -63,8 +64,7 @@ record="${0%/*}/record"
 } > "$record"
 exit 0
 "#;
-        fs::write(&program, script).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        support::stand_in(&program, script);
         Stand {
             dir,
             work: tempfile::tempdir().unwrap(),

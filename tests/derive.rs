@@ -3,7 +3,7 @@
 mod support;
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -320,12 +320,10 @@ fn derive_runs_upstream_s_script_with_weforge_python() {
     symlink(env!("CARGO_BIN_EXE_weforge-test-double"), &python).unwrap();
     let fallback = f.h.bin.join("python3");
     fs::remove_file(&fallback).unwrap();
-    fs::write(
+    support::stand_in(
         &fallback,
         "#!/bin/sh\necho 'factory-definition: unbound python3 was used' >&2\nexit 97\n",
-    )
-    .unwrap();
-    fs::set_permissions(&fallback, fs::Permissions::from_mode(0o755)).unwrap();
+    );
 
     let result = f
         .command()

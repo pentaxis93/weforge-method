@@ -948,16 +948,16 @@ fn the_handoff_and_the_briefing_begin_with_the_claim() {
         );
     }
 
-    let handoff = section(&read_fragment(), "The handoff");
-    let claim = handoff
+    let handoff_text = section(&text, "The handoff");
+    let claim = handoff_text
         .find("gc hook --claim --json")
         .expect("the handoff must have the Mayor claim its hook");
-    let stores = handoff
+    let stores = handoff_text
         .find("read the stores")
         .expect("the handoff must have the Mayor read the stores");
     assert!(claim < stores, "the claim comes before the reading");
     for phrase in ["context cycle", "gc prime"] {
-        assert!(handoff.contains(phrase), "missing {phrase:?}");
+        assert!(handoff_text.contains(phrase), "missing {phrase:?}");
     }
 }
 

@@ -39,6 +39,10 @@ name = "weforge-hand"
 path = "src/bin/hand.rs"
 
 [[bin]]
+name = "weforge-launch"
+path = "src/bin/launch.rs"
+
+[[bin]]
 name = "weforge-stop"
 path = "src/bin/stop.rs"
 

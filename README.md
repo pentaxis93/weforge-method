@@ -355,9 +355,11 @@ capacity`, the capacity card. The `capacity-meter` order runs `weforge-capacity
 meter` hourly, recording provider gauges outside git and the store. The city's
 `capacity.toml` names its providers, capacity classes and role groups with their
 ranges. `gc weforge-method route` moves a group or role to a proven model and
-runs proofs; it writes `routes.toml`, the complete routes fragment the city
-includes, and reloads softly. The `models-current` check warns of newer models,
-unknown configured models and a stale model list. The program reports facts;
+runs proofs. A proven model stays proven across pin moves until its harness,
+the harness's version or its effort changes. The command writes `routes.toml`,
+the complete routes fragment the city includes, and reloads softly. The
+`models-current` check warns of newer models, unknown configured models and a
+stale model list. The program reports facts;
 the Mayor decides what to lift, hold or swap
 ([ADR 0026](docs/adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).
 A route's proof belongs to a group on a model at its effort and is kept ready

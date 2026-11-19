@@ -20,11 +20,18 @@ command, does not. Without either the command is refused. The table is
 ## Choose a route
 
 `show` lists each group's current model, effort and class range, each model
-in that range and its proof, and any rig or role overrides. A role uses the
-range and effort of its group. `set` accepts only a model the table names,
-within that range, and proven since the newest route audit. A standing model
-still needs its proof. While a provider's resume command overrides its model,
-`set` and `prove` refuse another model of that provider.
+in that range as proven, due a smoke test with what differs, or unproven, and
+any rig or role overrides. It warns of a provider's harness it cannot read;
+that provider's pairs are read by effort alone. A role uses the range and
+effort of its group.
+
+`set` accepts only a model the table names, within that range, and proven.
+A pair stays proven across pin moves. It is refused when unproven or due a
+smoke test: its effort or its provider's harness command or version differs
+from its newest passing proof's. A proof that recorded no harness is read by
+effort alone. A standing model still needs its proof. While a provider's
+resume command overrides its model, `set` and `prove` refuse another model of
+that provider.
 
 A swap applies to the city unless `--rig` restricts it to one rig. The command
 writes the routes state and the complete `routes.toml` fragment by rename,
@@ -41,10 +48,12 @@ seconds is a refusal. Keep the included fragment in place.
 
 ## Run and end a proof
 
-`prove` opens a city-scoped `route-proof` task with the pairs, formula and
-current pack pins. It writes temporary entries for those groups in the named
-rig, reloads, and prints the formula to sling. It refuses a rig with an open
-proof or proof entries still present. All pairs in one proof use one formula.
+`prove` opens a city-scoped `route-proof` task with the pairs, formula, current
+pack pins and each provider's harness, its command and version. It is refused
+when a provider's harness cannot be read. It writes temporary entries for those
+groups in the named rig, reloads, and prints the formula to sling. It refuses
+a rig with an open proof or proof entries still present. All pairs in one
+proof use one formula.
 
 While that task is open, every new session of those groups in the rig runs
 the proof's models. Sling only the proving part in that rig until the proof
@@ -79,6 +88,7 @@ removed: proof entries in <rig>
 reloaded: soft
 recorded: capacity <bead>
 warning: proof <task> is closed and its entries remain in <rig>
+warning: cannot read <provider>'s harness version; its pairs are read by effort alone
 refused: <why>
 ```
 
@@ -89,6 +99,6 @@ reports or briefings.
 
 `0` done; `1` a command failed, with the later independent steps still run;
 `2` invalid arguments or a refusal, such as a model outside its range,
-an unproven pair, a command override or an unavailable lock. Local argument
-refusals precede writes; checking proofs through gc can first repair the
-fragment the city's configuration needs.
+a pair unproven or due a smoke test, a command override or an unavailable lock.
+Local argument refusals precede writes; checking proofs through gc can first
+repair the fragment the city's configuration needs.

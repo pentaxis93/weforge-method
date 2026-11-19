@@ -67,8 +67,9 @@ checks, each with an environment that names no city, store or runtime but the
 copy's own. It stops the store processes those checks started for the copy.
 When the move changes a formula, a step's prompt, a check or the worker role, it
 opens a `route-audit` task before the pin moves, naming the files and the pins,
-so the route is proved again before further slings. It then commits the three
-files, proposes and merges the commit on the city's forge through
+as information for the Mayor, which holds no pair back
+([ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
+It then commits the three files, proposes and merges the commit on the city's forge through
 `weforge-forge`, brings the running checkout to it and runs `gc import install`
 there. The copy is removed on every path out. The move's progress is kept in a
 state file written whole by rename, and a run that finds an unfinished move

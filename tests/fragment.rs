@@ -461,7 +461,7 @@ fn a_hand_gone_is_started_again_by_the_same_steps() {
 }
 
 #[test]
-fn the_fragment_audits_a_new_route() {
+fn the_fragment_keeps_the_audit_as_information() {
     let text = read_fragment();
     let audit = text
         .split_once("### Standing proofs")
@@ -469,28 +469,13 @@ fn the_fragment_audits_a_new_route() {
         .1;
     let audit = squash(audit.split("\n### ").next().unwrap()).to_lowercase();
     for rule in [
-        "a formula the city has never run",
-        "a pin move",
-        "changes a formula, a step's prompt, a check or the worker role",
-        "a change to the table",
-        "names a model or a version it did not hold",
-        "between two proven models is not",
-        "a pin move is the order's act",
         "the `pin` order opens the route audit for a pin move that changes the route",
-        "the other two acts are yours",
-        "task in the city's scope",
         "`route-audit`",
-        "names the formula and the pins",
-        "nothing is slung through that route but its proving run",
-        "builds already running continue",
-        "audit is a hand's",
-        "every step on the path",
-        "gate, check or successor reads",
+        "information for you",
+        "holds no pair back",
+        "every step against what its gate, check or successor reads",
         "which bead, which key, which file",
         "step's prompt and gas city's worker role",
-        "every model within the ranges",
-        "once per act",
-        "before anything is slung",
         "what it read in the task's notes",
         "smallest ready part of real work",
         "slung alone",
@@ -499,10 +484,16 @@ fn the_fragment_audits_a_new_route() {
     ] {
         assert!(audit.contains(rule), "missing {rule:?}");
     }
-    assert!(
-        !audit.contains("all three are yours"),
-        "the audit still gives the pin move to the Mayor"
-    );
+    for retired in [
+        "every pair unproven",
+        "leaves every pair unproven",
+        "opened after the newest",
+        "nothing is slung through that route but its proving run",
+        "the other two acts are yours",
+        "once per act",
+    ] {
+        assert!(!audit.contains(retired), "retains {retired:?}");
+    }
 }
 
 #[test]
@@ -581,10 +572,8 @@ fn standing_proofs_replace_the_new_route() {
         "a proof belongs to a pair",
         "a group on a model at its effort",
         "through one formula",
-        "every rig on those pins",
-        "every pair unproven",
+        "every rig",
         "`route-proof`",
-        "opened after the newest",
         "`route-audit`",
         "closed on a merge",
         "route show",
@@ -594,10 +583,15 @@ fn standing_proofs_replace_the_new_route() {
         "nothing else is slung in its rig",
         "other rigs",
         "proven pairs",
-        "first proving run",
-        "pairs in use",
-        "closes the audit's task",
-        "leaves its pairs unproven",
+        "stays proven across pin moves",
+        "real builds' gates",
+        "due a smoke test",
+        "harness",
+        "weforge.capacity.proof.harness",
+        "newest such proof",
+        "by its effort alone",
+        "declared-wiring",
+        "changes no pair's standing",
         "the standing set",
         "one model on each provider",
         "next smallest ready parts",

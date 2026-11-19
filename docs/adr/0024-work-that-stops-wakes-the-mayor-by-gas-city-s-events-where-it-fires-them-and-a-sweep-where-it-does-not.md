@@ -6,7 +6,7 @@ Date: 2026-11-11
 
 Proposed
 
-Amended 2026-11-13 by [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md): a proof belongs to a pair and the standing set is kept proven.
+Amended 2026-11-13 by [ADR 0027](0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md): a proof belongs to a pair and the standing set is kept proven, and a pin move leaves a proven pair proven.
 
 ## Context
 
@@ -164,17 +164,19 @@ the card and met by the capacity rule: lift, or say in Room why the work
 waits. A crashed pool worker is restarted by Gas City. The Mayor marks each
 wake read when handled.
 
-Three acts make a route new: first slinging a formula, changing a role's
+Three acts change a route: first slinging a formula, changing a role's
 provider or model, and moving a pin that changes a formula, step prompt,
-check or worker role. Each opens a task in the city's scope labelled
-`route-audit`, naming the formula and pins. While open, only its proving run
-is slung through that route; already running builds continue. A hand audits
-every step against what its gate, check or successor reads and from which
-bead, key or file, and whether its prompt and worker role permit those writes.
-It fixes findings before the sling and lists what it read in the task's notes.
-The smallest ready part of real work then proves the route, alone on those
-pins. Its merge without a hand closes the audit with the merge in the reason.
-A proof under other role settings does not prove this route.
+check or worker role. Their proof rule is ADR 0027's: a pin move leaves a
+proven pair proven. The `pin` order opens a task in the city's scope labelled
+`route-audit`, naming the changed paths and pins. The audit is information
+for the Mayor and holds no sling back. Where a build parks on wiring the move
+changed, a hand audits that path: every step against what its gate, check or
+successor reads and from which bead, key or file, and whether its prompt and
+worker role permit those writes. It fixes what it finds and lists what it read
+in the task's notes. The smallest ready part of real work is a proving run for
+an unproven pair or one due a smoke test, alone in its rig. Its merge without a
+hand ends the proof with the merge in the reason. Already running builds
+continue. A proof under other role settings does not prove this pair.
 
 ## Consequences
 
@@ -190,5 +192,5 @@ crash event alone is insufficient.
 `wake-closed` and `wake-crashed` are upstream's to have, written as orders
 whose commands read the stream and mail a recipient. Each retires at
 the pin bump that brings upstream's own. This change prepares no upstream
-contribution. Clean close's future move of the city's pin inherits the audit
-rule: touching a route's files opens its audit task before further slings.
+contribution. The pin's move opens the audit task when it changes the route;
+that task holds no sling back.

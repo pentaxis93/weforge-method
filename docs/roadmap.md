@@ -105,14 +105,13 @@ through merge and delivery.
   role routes within the table's ranges, writes the included routes fragment
   and reloads softly. The `models-current` check warns about newer models,
   unknown configured models and stale model lists.
-- Standing route proofs: a formula's first use, a pin move affecting its
-  formula, prompt, check or worker role, or a table change introducing a model
-  opens a city-scope `route-audit` task and invalidates every pair. A hand
-  audits the path, then the smallest ready real part proves the pairs in use
-  alone in its rig; its merge without a hand closes the audit. The Mayor
-  restores the other standing pairs through subsequent real parts. A proof
-  belongs to a group on a model at its effort; swapping between proven pairs
-  on current pins needs no new audit. Already running builds continue
+- Standing route proofs: a proof belongs to a group on a model at its effort,
+  on its provider's harness and version. A pair stays proven across pin moves
+  and is due a smoke test when its effort or harness command or version
+  changes. A new model is a new, unproven pair. The `pin` order's city-scope
+  `route-audit` task is information for the Mayor and holds no pair back. The
+  smallest ready real part is the smoke test, alone in its rig; already
+  running builds continue. `declared-wiring` replaces this rule
   ([ADR 0027](adr/0027-a-route-s-proof-belongs-to-a-pair-and-is-kept-standing.md)).
 - The bridge's outcome: each run declares its failed scopes in gc's order
   outcome, and the same failure on three runs in a row mails the Mayor once.

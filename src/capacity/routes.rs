@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Env;
-use super::harness;
+use super::harness::{self, Harness};
 use super::table::{Class, Model, Table};
 use crate::clock::Utc;
 use crate::process;
@@ -173,15 +173,25 @@ fn merge_id(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Only proven pairs are included. None is a janitor city run without a merge.
-/// Standing sets are suggestions for proving, never a substitute for a proof.
-pub fn proven(
+/// A pair's standing: its newest passing proof and what differs from it now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    /// That proof's merge; None for the janitor's city run.
+    pub merge: Option<String>,
+    /// What differs from that proof, in words; empty when the pair is proven.
+    pub due: Vec<String>,
+    /// Whether that proof recorded its harness.
+    pub recorded: bool,
+}
+
+/// Every pair a passing proof names, by its newest such proof. No audit and
+/// no pin is read: a pin move alone marks no pair.
+pub fn standing(
     table: &Table,
     proofs: &[Value],
-    audits: &[Value],
-) -> BTreeMap<(String, String), Option<String>> {
+    harness: &BTreeMap<String, Harness>,
+) -> BTreeMap<(String, String), Standing> {
     let mut pairs = BTreeMap::new();
-    let newest_audit = audits.iter().filter_map(created).max();
     let mut newest = BTreeMap::new();
     for proof in proofs {
         if proof["status"] != "closed"
@@ -191,9 +201,8 @@ pub fn proven(
             continue;
         }
         let Some(at) = created(proof) else { continue };
-        if newest_audit.is_some_and(|audit| at <= audit) {
-            continue;
-        }
+        let record =
+            harness::parse(metadata(proof, "weforge.capacity.proof.harness").unwrap_or_default());
         let listed = metadata(proof, "weforge.capacity.proof.pairs").unwrap_or_default();
         for token in listed.split_whitespace() {
             let Some((name, id_effort)) = token.split_once('=') else {
@@ -208,9 +217,9 @@ pub fn proven(
             let Some(model) = table.model(id) else {
                 continue;
             };
-            if group.effort.get(&model.provider).map(String::as_str) != Some(effort) {
+            let Some(current_effort) = group.effort.get(&model.provider) else {
                 continue;
-            }
+            };
             let merge = metadata(proof, "weforge.capacity.proof.merge").filter(|m| merge_id(m));
             let run = name == "janitor"
                 && metadata(proof, "weforge.capacity.proof.rig") == Some("city")
@@ -225,7 +234,33 @@ pub fn proven(
                 && model.class <= group.max
                 && newest.get(&key).is_none_or(|old| at > *old)
             {
-                pairs.insert(key.clone(), merge.map(str::to_owned));
+                let mut due = Vec::new();
+                if effort != current_effort {
+                    due.push(format!("effort {effort} to {current_effort}"));
+                }
+                let recorded = record.get(&model.provider);
+                if let (Some(old), Some(current)) = (recorded, harness.get(&model.provider)) {
+                    if old.command != current.command {
+                        due.push(format!(
+                            "{} harness {} to {}",
+                            model.provider, old.command, current.command
+                        ));
+                    }
+                    if old.version != current.version {
+                        due.push(format!(
+                            "{} version {} to {}",
+                            model.provider, old.version, current.version
+                        ));
+                    }
+                }
+                pairs.insert(
+                    key.clone(),
+                    Standing {
+                        merge: merge.map(str::to_owned),
+                        due,
+                        recorded: recorded.is_some(),
+                    },
+                );
                 newest.insert(key, at);
             }
         }
@@ -249,8 +284,14 @@ fn class_name(class: Class) -> &'static str {
 }
 
 /// The human route listing; the card can use the same proof and state facts.
-pub fn show(table: &Table, state: &State, proofs: &[Value], audits: &[Value]) -> String {
-    let proven = proven(table, proofs, audits);
+pub fn show(
+    table: &Table,
+    state: &State,
+    proofs: &[Value],
+    harness: &BTreeMap<String, Harness>,
+    warnings: &[String],
+) -> String {
+    let standing = standing(table, proofs, harness);
     let mut text = String::new();
     for (name, group) in &table.groups {
         let id = state.city.get(name).unwrap_or(&group.default);
@@ -272,9 +313,20 @@ pub fn show(table: &Table, state: &State, proofs: &[Value], audits: &[Value]) ->
             for model in models.values() {
                 let id = &model.id;
                 let resolved = table.model(id).expect("table model");
-                let proof = match proven.get(&(name.clone(), id.clone())) {
-                    Some(Some(merge)) => format!("proven by {}", &merge[..12]),
-                    Some(None) => "proven by run".into(),
+                let proof = match standing.get(&(name.clone(), id.clone())) {
+                    Some(proof) => {
+                        let since = proof.merge.as_ref().map_or("run", |merge| &merge[..12]);
+                        if proof.due.is_empty() {
+                            let note = if proof.recorded {
+                                ""
+                            } else {
+                                " (harness not recorded)"
+                            };
+                            format!("proven by {since}{note}")
+                        } else {
+                            format!("smoke test due: {}, since {since}", proof.due.join(", "))
+                        }
+                    }
                     None => "unproven".into(),
                 };
                 text.push_str(&format!(
@@ -314,6 +366,9 @@ pub fn show(table: &Table, state: &State, proofs: &[Value], audits: &[Value]) ->
                 proof.rig
             ));
         }
+    }
+    for warning in warnings {
+        text.push_str(&format!("warning: {warning}\n"));
     }
     text
 }
@@ -766,7 +821,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         }
         Command::Show => {}
     }
-    let (harness, _harness_warnings) = harness::current(table, city, env);
+    let (harness, harness_warnings) = harness::current(table, city, env);
     if let Command::Prove { rig, pairs } = &command {
         for id in proof_pairs(table, city, rig, pairs)?.values() {
             let provider = &table.model(id).expect("validated model").provider;
@@ -831,9 +886,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         };
         validate_targets(table, agents, &subjects, rig, city_proof)?;
     }
-    let proofs = gc.list("route-proof");
-    let audits = gc.list("route-audit");
-    let (Some(mut proofs), Some(audits)) = (proofs, audits) else {
+    let Some(mut proofs) = gc.list("route-proof") else {
         return Ok(true);
     };
     match command {
@@ -845,11 +898,19 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
             rig,
         } => {
             let (group, resolved) = group_model(table, &subject, &model)?;
-            if !proven(table, &proofs, &audits).contains_key(&(group.clone(), model.clone())) {
+            let standing = standing(table, &proofs, &harness);
+            let rig_name =
+                rig.as_deref()
+                    .unwrap_or(if group == "janitor" { "city" } else { "<rig>" });
+            let Some(proof) = standing.get(&(group.clone(), model.clone())) else {
                 return Err(format!(
-                    "{group}={model} is unproven; run route prove --rig {} {group}={model}",
-                    rig.as_deref()
-                        .unwrap_or(if group == "janitor" { "city" } else { "<rig>" })
+                    "{group}={model} is unproven; run route prove --rig {rig_name} {group}={model}"
+                ));
+            };
+            if !proof.due.is_empty() {
+                return Err(format!(
+                    "{group}={model} is due a smoke test ({}); run route prove --rig {rig_name} {group}={model}",
+                    proof.due.join(", ")
                 ));
             }
             if let Some(rig) = &rig {
@@ -994,7 +1055,10 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
             }
         }
     }
-    print!("{}", show(table, &state, &proofs, &audits));
+    print!(
+        "{}",
+        show(table, &state, &proofs, &harness, &harness_warnings)
+    );
     Ok(gc.failed)
 }
 

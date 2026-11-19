@@ -1,6 +1,6 @@
 //! Read-only capacity facts and their text and JSON presentations.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
@@ -51,12 +51,11 @@ pub fn build(
     readings: &[Reading],
     state: &State,
     proofs: &[Value],
-    audits: &[Value],
     pipeline: Pipeline,
     machine: Machine,
     now: Utc,
 ) -> Card {
-    let proven = routes::proven(table, proofs, audits);
+    let standing = routes::standing(table, proofs, &BTreeMap::new());
     let mut routes = Vec::new();
     let mut warnings = Vec::new();
     if table.providers.len() > 1 {
@@ -98,9 +97,11 @@ pub fn build(
                     Class::Premium => "premium",
                 }
                 .to_owned(),
-                proven: alternate
-                    .as_ref()
-                    .is_some_and(|other| proven.contains_key(&(name.clone(), other.id.clone()))),
+                proven: alternate.as_ref().is_some_and(|other| {
+                    standing
+                        .get(&(name.clone(), other.id.clone()))
+                        .is_some_and(|proof| proof.due.is_empty())
+                }),
                 alternate: alternate.map(|other| other.name),
                 set_apart: apart,
             });
@@ -627,22 +628,11 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
     pipeline.unreadable.extend(unreadable);
     pipeline.unreadable.sort();
     pipeline.unreadable.dedup();
-    let audits: Vec<_> = stores
-        .city
-        .iter()
-        .filter(|row| {
-            row["labels"]
-                .as_array()
-                .is_some_and(|labels| labels.iter().any(|label| label == "route-audit"))
-        })
-        .cloned()
-        .collect();
     let card = build(
         table,
         &readings,
         &state,
         &stores.city,
-        &audits,
         pipeline,
         machine,
         now,

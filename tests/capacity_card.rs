@@ -611,7 +611,7 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
 }
 
 #[test]
-fn a_newer_audit_leaves_the_standing_alternate_unproven() {
+fn a_newer_audit_leaves_the_standing_alternate_proven() {
     let city = CardCity::new();
     city.city_rows(json!([
         {"id":"old-proof", "status":"closed", "labels":["route-proof"], "created_at":"2026-11-10T00:00:00Z", "metadata":{
@@ -620,7 +620,7 @@ fn a_newer_audit_leaves_the_standing_alternate_unproven() {
         {"id":"new-audit", "labels":["route-audit"], "created_at":"2026-11-11T00:00:00Z"}
     ]));
     let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
-    assert_eq!(data["routes"][0]["proven"], false);
+    assert_eq!(data["routes"][0]["proven"], true);
 }
 
 #[test]

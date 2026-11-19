@@ -125,21 +125,19 @@ exec "$ROUTE_DOUBLE" "$@"
             json!([{"stdout": version}]),
         );
     }
-    for label in ["route-proof", "route-audit"] {
-        let args = json!([
-            "--city",
-            city.display().to_string(),
-            "bd",
-            "list",
-            "--label",
-            label,
-            "--all",
-            "--json",
-            "-n",
-            "0"
-        ]);
-        fixture.insert(json!(["gc", args]).to_string(), json!([{"stdout":"[]"}]));
-    }
+    let args = json!([
+        "--city",
+        city.display().to_string(),
+        "bd",
+        "list",
+        "--label",
+        "route-proof",
+        "--all",
+        "--json",
+        "-n",
+        "0"
+    ]);
+    fixture.insert(json!(["gc", args]).to_string(), json!([{"stdout":"[]"}]));
     let answers = h.root.path().join("answers.json");
     fs::write(&answers, Value::Object(fixture).to_string()).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
@@ -167,7 +165,7 @@ exec "$ROUTE_DOUBLE" "$@"
         .into_iter()
         .filter(|call| call["tool"] == "gc")
         .collect();
-    assert_eq!(calls.len(), 2, "proof and audit reads only");
+    assert_eq!(calls.len(), 1, "proof read only");
     for call in &calls {
         assert_eq!(call["tool"], "gc");
         assert_eq!(call["argv"][0], "--city");
@@ -275,7 +273,7 @@ impl Routes {
             .insert(json!(["gc", full]).to_string(), json!([answer]));
     }
 
-    fn reads(&mut self, proofs: Value, audits: Value) {
+    fn reads(&mut self, proofs: Value) {
         self.answer(
             &[
                 "bd",
@@ -288,19 +286,6 @@ impl Routes {
                 "0",
             ],
             json!({"stdout":proofs.to_string()}),
-        );
-        self.answer(
-            &[
-                "bd",
-                "list",
-                "--label",
-                "route-audit",
-                "--all",
-                "--json",
-                "-n",
-                "0",
-            ],
-            json!({"stdout":audits.to_string()}),
         );
     }
 
@@ -391,7 +376,7 @@ impl Routes {
         reload: Value,
         capacity_exists: bool,
     ) {
-        self.reads(json!([proof("implement", model)]), json!([]));
+        self.reads(json!([proof("implement", model)]));
         self.answer(&["reload", "--soft"], reload);
         self.answer(
             &[
@@ -445,7 +430,7 @@ fn active(rig: &str, group: &str, model: &str) -> Value {
 #[test]
 fn the_rendering_holds_every_role() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     r.run(&["show"], 0);
     let rendered: toml::Value = toml::from_str(&r.fragment()).unwrap();
     assert_eq!(rendered["patches"]["agent"].as_array().unwrap().len(), 16);
@@ -454,7 +439,7 @@ fn the_rendering_holds_every_role() {
 #[test]
 fn show_lists_each_model_in_range_with_its_proof() {
     let mut r = Routes::new();
-    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]));
     let text = r.run(&["show"], 0);
     assert!(
         text.contains("implement  gpt-6.1-sol@high (Sol)  range middleweight..heavyweight"),
@@ -469,21 +454,189 @@ fn show_lists_each_model_in_range_with_its_proof() {
 }
 
 #[test]
-fn a_proof_after_the_newest_audit_proves_and_one_before_does_not() {
-    for (at, expected) in [
-        ("2026-11-12T11:00:00Z", true),
-        ("2026-11-12T12:00:00Z", false),
-        ("2026-11-12T13:00:00Z", false),
-    ] {
-        let mut r = Routes::new();
-        r.reads(json!([proof("implement","claude-sonnet-5-5")]), json!([{"created_at":"2026-11-11T00:00:00Z"},{"created_at":at,"status":"closed","labels":["route-audit"]}]));
-        let text = r.run(&["show"], 0);
-        assert_eq!(
-            text.contains("claude-sonnet-5-5@high  proven by"),
-            expected,
+fn a_newer_audit_leaves_a_proven_pair_proven() {
+    let mut r = Routes::new();
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains("claude-sonnet-5-5@high  proven by cccccccccccc (harness not recorded)"),
+        "{text}"
+    );
+    assert!(
+        r.gc_calls().iter().all(|call| {
+            !call["argv"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|arg| arg == "route-audit")
+        }),
+        "route show must not read audits: {:?}",
+        r.gc_calls()
+    );
+}
+
+#[test]
+fn the_proof_of_2026_11_17_still_proves_sol() {
+    let mut r = Routes::new();
+    r.set_answers("implement", "gpt-6.1-sol", None, json!({}), true);
+    let mut p = proof("implement", "gpt-6.1-sol");
+    p["created_at"] = "2026-11-17T06:49:00Z".into();
+    p["metadata"]["weforge.capacity.proof.pairs"] =
+        "implement=gpt-6.1-sol@high review=gpt-6.1-sol@medium".into();
+    r.reads(json!([p]));
+    let text = r.run(&["show"], 0);
+    for effort in ["high", "medium"] {
+        assert!(
+            text.contains(&format!(
+                "gpt-6.1-sol@{effort}  proven by cccccccccccc (harness not recorded)"
+            )),
             "{text}"
         );
     }
+    r.run(
+        &[
+            "set",
+            "implement",
+            "gpt-6.1-sol",
+            "--reason",
+            "city-capacity swap",
+        ],
+        0,
+    );
+    assert_eq!(r.saved()["city"]["implement"], "gpt-6.1-sol");
+}
+
+#[test]
+fn a_recorded_harness_that_matches_proves() {
+    let mut r = Routes::new();
+    let mut p = proof("implement", "gpt-6.1-sol");
+    p["metadata"]["weforge.capacity.proof.harness"] = "codex=codex@0.167.0".into();
+    r.reads(json!([p]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.lines()
+            .any(|line| line == "  gpt-6.1-sol@high  proven by cccccccccccc"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_new_version_makes_the_pair_due() {
+    let mut r = Routes::new();
+    r.set_answers("implement", "gpt-6.1-sol", None, json!({}), true);
+    let mut p = proof("implement", "gpt-6.1-sol");
+    p["metadata"]["weforge.capacity.proof.harness"] = "codex=codex@0.166.0".into();
+    r.reads(json!([p]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains(
+            "gpt-6.1-sol@high  smoke test due: codex version 0.166.0 to 0.167.0, since cccccccccccc"
+        ),
+        "{text}"
+    );
+    let text = r.run(
+        &[
+            "set",
+            "implement",
+            "gpt-6.1-sol",
+            "--reason",
+            "city-capacity swap",
+        ],
+        2,
+    );
+    assert!(
+        text.contains("implement=gpt-6.1-sol is due a smoke test (codex version 0.166.0 to 0.167.0); run route prove --rig <rig> implement=gpt-6.1-sol"),
+        "{text}"
+    );
+    assert!(!r.city.join("state/routes.json").exists());
+    assert!(!r.gc_calls().iter().any(|call| call["argv"][2] == "reload"));
+}
+
+#[test]
+fn a_new_effort_makes_the_pair_due() {
+    let mut r = Routes::new();
+    let mut p = proof("implement", "gpt-6.1-sol");
+    p["metadata"]["weforge.capacity.proof.pairs"] = "implement=gpt-6.1-sol@medium".into();
+    r.reads(json!([p]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains(
+            "gpt-6.1-sol@high  smoke test due: effort medium to high, since cccccccccccc"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_new_command_makes_the_pair_due() {
+    let mut r = Routes::new();
+    let mut p = proof("implement", "gpt-6.1-sol");
+    p["metadata"]["weforge.capacity.proof.harness"] = "codex=codex-old@0.167.0".into();
+    r.reads(json!([p]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains("smoke test due: codex harness codex-old to codex, since cccccccccccc"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_newest_passing_proof_governs() {
+    let mut older = proof("implement", "gpt-6.1-sol");
+    older["metadata"]["weforge.capacity.proof.harness"] = "codex=codex@0.167.0".into();
+    let mut newer = older.clone();
+    newer["created_at"] = "2026-11-13T12:00:00Z".into();
+    newer["metadata"]["weforge.capacity.proof.harness"] = "codex=codex@0.166.0".into();
+    let mut failed = older.clone();
+    failed["created_at"] = "2026-11-14T12:00:00Z".into();
+    failed["metadata"]["weforge.capacity.proof.result"] = "failed".into();
+    for proofs in [json!([older, newer, failed]), json!([failed, newer, older])] {
+        let mut r = Routes::new();
+        r.reads(proofs);
+        let text = r.run(&["show"], 0);
+        assert!(
+            text.contains("smoke test due: codex version 0.166.0 to 0.167.0, since cccccccccccc"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_unreadable_harness_warns_and_holds_nothing() {
+    let mut r = Routes::new();
+    let mut p = proof("implement", "gpt-6.1-sol");
+    p["metadata"]["weforge.capacity.proof.harness"] = "codex=codex@0.166.0".into();
+    r.reads(json!([p]));
+    r.fixture.insert(
+        json!(["codex", ["--version"]]).to_string(),
+        json!([{"code":1,"stderr":"version unavailable"}]),
+    );
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains("gpt-6.1-sol@high  proven by cccccccccccc"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "warning: cannot read codex's harness version; its pairs are read by effort alone"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("smoke test due"), "{text}");
+}
+
+#[test]
+fn differences_are_named_in_effort_command_version_order() {
+    let mut r = Routes::new();
+    let mut p = proof("implement", "gpt-6.1-sol");
+    p["metadata"]["weforge.capacity.proof.pairs"] = "implement=gpt-6.1-sol@medium".into();
+    p["metadata"]["weforge.capacity.proof.harness"] = "codex=codex-old@0.166.0".into();
+    r.reads(json!([p]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.contains("smoke test due: effort medium to high, codex harness codex-old to codex, codex version 0.166.0 to 0.167.0, since cccccccccccc"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -510,7 +663,7 @@ fn set_refuses_outside_the_range() {
 #[test]
 fn set_refuses_an_unproven_model_naming_the_prove() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     let text = r.run(
         &[
             "set",
@@ -572,7 +725,7 @@ fn set_writes_reloads_soft_and_records_on_the_capacity_bead() {
     assert!(r.fragment().contains("claude-sonnet-5-5"));
     let calls = r.gc_calls();
     assert_eq!(calls[0]["argv"][2], "agent");
-    assert_eq!(calls[3]["argv"][2], "reload");
+    assert_eq!(calls[2]["argv"][2], "reload");
     assert_eq!(calls.last().unwrap()["argv"][3], "comments");
 }
 
@@ -728,7 +881,7 @@ fn invalid_rig_targets_are_refused_before_state_proof_or_reload_changes() {
 #[test]
 fn prove_is_refused_when_a_harness_cannot_be_read() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     proof_create(&mut r, "workshop", "implement", "gpt-6.1-sol");
     // Complete the normal successful proof fixture: failure must come from
     // ignoring the unreadable version, rather than an unanswered gc command.
@@ -755,7 +908,7 @@ fn prove_is_refused_when_a_harness_cannot_be_read() {
 #[test]
 fn prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     proof_create(&mut r, "workshop", "implement", "claude-sonnet-5-5");
     let text = r.run(
         &["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"],
@@ -785,7 +938,7 @@ fn prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries() {
 #[test]
 fn a_proof_of_two_providers_records_both_harnesses() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     let pairs = "implement=claude-sonnet-5-5@high review=gpt-6.1-sol@medium";
     let recorded = "claude=claude@2.1.322 codex=codex@0.167.0";
     proof_create_recorded(
@@ -812,7 +965,7 @@ fn a_proof_of_two_providers_records_both_harnesses() {
 #[test]
 fn a_proof_records_a_shared_provider_only_once() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     proof_create_recorded(
         &mut r,
         "workshop",
@@ -835,7 +988,7 @@ fn a_proof_records_a_shared_provider_only_once() {
 #[test]
 fn a_proof_does_not_require_an_unused_provider_s_harness() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     proof_create(&mut r, "workshop", "implement", "claude-sonnet-5-5");
     r.fixture.insert(
         json!(["codex", ["--version"]]).to_string(),
@@ -852,7 +1005,7 @@ fn prove_refuses_while_the_rig_has_a_proof_open() {
     let mut r = Routes::new();
     let mut p = proof("implement", "claude-sonnet-5-5");
     p["status"] = "open".into();
-    r.reads(json!([p]), json!([]));
+    r.reads(json!([p]));
     let text = r.run(&["prove", "--rig", "workshop", "review=claude-opus-5-5"], 2);
     assert!(
         text.contains("refused:") && text.contains("proof open"),
@@ -865,7 +1018,7 @@ fn prove_refuses_while_the_rig_has_a_proof_open() {
 fn proved_closes_removes_and_reloads() {
     let mut r = Routes::new();
     r.state(active("workshop", "implement", "claude-sonnet-5-5"));
-    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]));
     r.answer(
         &[
             "bd",
@@ -897,15 +1050,15 @@ fn proved_closes_removes_and_reloads() {
             && text.contains("removed: proof entries in workshop"),
         "{text}"
     );
-    assert_eq!(r.gc_calls()[2]["argv"][3], "update");
-    assert_eq!(r.gc_calls()[3]["argv"][3], "close");
+    assert_eq!(r.gc_calls()[1]["argv"][3], "update");
+    assert_eq!(r.gc_calls()[2]["argv"][3], "close");
 }
 
 #[test]
 fn failed_closes_with_its_reason() {
     let mut r = Routes::new();
     r.state(active("workshop", "implement", "claude-sonnet-5-5"));
-    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]));
     r.answer(
         &[
             "bd",
@@ -943,7 +1096,7 @@ fn failed_closes_with_its_reason() {
 fn a_closed_proof_s_entries_are_warned_of() {
     let mut r = Routes::new();
     r.state(active("workshop", "implement", "claude-sonnet-5-5"));
-    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]));
     let text = r.run(&["show"], 0);
     assert!(
         text.contains("warning: proof proof-example is closed and its entries remain in workshop"),
@@ -984,7 +1137,7 @@ fn a_failed_reload_leaves_the_file_written_and_exits_1() {
 fn an_empty_or_short_routes_file_is_rewritten_whole() {
     for content in ["", "[[patches.agent]]\nname = 'gc.publisher'\n"] {
         let mut r = Routes::new();
-        r.reads(json!([]), json!([]));
+        r.reads(json!([]));
         fs::create_dir_all(r.city.join("state")).unwrap();
         fs::write(r.city.join("state/routes.toml"), content).unwrap();
         r.run(&["show"], 0);
@@ -1068,7 +1221,7 @@ fn two_sets_at_once_are_serialized() {
 fn the_janitor_s_proof_ends_on_a_run() {
     let mut r = Routes::new();
     r.state(active("city", "janitor", "claude-sonnet-5-5"));
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     r.answer(
         &[
             "bd",
@@ -1105,8 +1258,9 @@ fn the_janitor_s_proof_ends_on_a_run() {
 }
 
 #[test]
-fn proven_contains_only_proven_pairs_and_a_city_run_has_no_merge() {
-    use weforge_method::capacity::routes::proven;
+fn standing_contains_only_passing_pairs_and_a_city_run_has_no_merge() {
+    use std::collections::BTreeMap;
+    use weforge_method::capacity::routes::standing;
     let r = Routes::new();
     let table = table::load(&r.city).unwrap();
     let mut janitor = proof("janitor", "claude-sonnet-5-5");
@@ -1116,25 +1270,26 @@ fn proven_contains_only_proven_pairs_and_a_city_run_has_no_merge() {
         .remove("weforge.capacity.proof.merge");
     janitor["metadata"]["weforge.capacity.proof.rig"] = "city".into();
     janitor["metadata"]["weforge.capacity.proof.run"] = "city-capacity completed order".into();
-    let map = proven(
+    let map = standing(
         &table,
         &[proof("implement", "claude-sonnet-5-5"), janitor],
-        &[],
+        &BTreeMap::new(),
     );
     assert_eq!(map.len(), 2, "unproven pairs must not appear as proofs");
     assert_eq!(
-        map.get(&("implement".into(), "claude-sonnet-5-5".into())),
-        Some(&Some(MERGE.into()))
+        map[&("implement".into(), "claude-sonnet-5-5".into())].merge,
+        Some(MERGE.into())
     );
     assert_eq!(
-        map.get(&("janitor".into(), "claude-sonnet-5-5".into())),
-        Some(&None)
+        map[&("janitor".into(), "claude-sonnet-5-5".into())].merge,
+        None
     );
 }
 
 #[test]
-fn a_proof_requires_its_current_effort_closed_status_and_evidence() {
-    use weforge_method::capacity::routes::proven;
+fn a_proof_requires_closed_status_and_evidence_and_a_different_effort_is_due() {
+    use std::collections::BTreeMap;
+    use weforge_method::capacity::routes::standing;
     let r = Routes::new();
     let table = table::load(&r.city).unwrap();
     for (key, value) in [
@@ -1150,7 +1305,14 @@ fn a_proof_requires_its_current_effort_closed_status_and_evidence() {
         } else {
             p["metadata"][format!("weforge.capacity.proof.{key}")] = value;
         }
-        assert!(proven(&table, &[p], &[]).is_empty(), "{key}");
+        let map = standing(&table, &[p], &BTreeMap::new());
+        if key == "pairs" {
+            let pair = &map[&("implement".into(), "claude-sonnet-5-5".into())];
+            assert_eq!(pair.due, ["effort medium to high"]);
+            assert!(!pair.recorded);
+        } else {
+            assert!(map.is_empty(), "{key}");
+        }
     }
 }
 
@@ -1158,7 +1320,7 @@ fn a_proof_requires_its_current_effort_closed_status_and_evidence() {
 fn proof_entries_name_the_task_and_city_janitor_s_matches_its_group_entry() {
     let mut r = Routes::new();
     r.state(active("city", "janitor", "claude-sonnet-5-5"));
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     r.run(&["show"], 0);
     let fragment = r.fragment();
     assert!(fragment.contains("# proof \"proof-example\""), "{fragment}");
@@ -1195,7 +1357,7 @@ fn run_is_refused_for_an_implementation_proof_before_any_command() {
 fn a_failed_metadata_write_keeps_the_proof_open_and_its_entries() {
     let mut r = Routes::new();
     r.state(active("workshop", "implement", "claude-sonnet-5-5"));
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     r.answer(
         &[
             "bd",
@@ -1234,7 +1396,7 @@ fn reload_drift_names_the_sessions_that_may_drain() {
 #[test]
 fn codex_proof_names_the_override_and_the_current_pins() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     proof_create(&mut r, "workshop", "implement", "gpt-6.1-sol");
     r.note_codex_override();
     r.run(&["prove", "--rig", "workshop", "implement=gpt-6.1-sol"], 0);
@@ -1243,7 +1405,7 @@ fn codex_proof_names_the_override_and_the_current_pins() {
 #[test]
 fn janitor_proof_opens_city_entries_with_its_group_s_rig() {
     let mut r = Routes::new();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     proof_create(&mut r, "city", "janitor", "claude-sonnet-5-5");
     r.run(&["prove", "--rig", "city", "janitor=claude-sonnet-5-5"], 0);
     let parsed: toml::Value = toml::from_str(&r.fragment()).unwrap();
@@ -1256,7 +1418,7 @@ fn janitor_proof_opens_city_entries_with_its_group_s_rig() {
 fn a_failed_proof_is_not_printed_as_proven() {
     let mut r = Routes::new();
     r.state(active("workshop", "implement", "claude-sonnet-5-5"));
-    r.reads(json!([proof("implement", "claude-sonnet-5-5")]), json!([]));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]));
     r.answer(
         &[
             "bd",
@@ -1296,7 +1458,7 @@ fn an_unrelated_provider_override_is_not_named_on_a_codex_proof() {
         "[providers.claude]\nresume_command = 'claude --model claude-sonnet-5-5'\n",
     )
     .unwrap();
-    r.reads(json!([]), json!([]));
+    r.reads(json!([]));
     proof_create(&mut r, "workshop", "implement", "gpt-6.1-sol");
     r.run(&["prove", "--rig", "workshop", "implement=gpt-6.1-sol"], 0);
 }

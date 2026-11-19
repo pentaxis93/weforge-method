@@ -768,6 +768,197 @@ fn the_fragment_hands_off_at_a_seam_and_records_the_context_trial() {
 }
 
 #[test]
+fn the_strategy_section_is_rendered_only_when_a_pack_defines_the_tool() {
+    let text = read_fragment();
+    let opening = "{{- $tool := templateFirst . \"strategy-tool\" }}\n{{- if $tool }}";
+    let (before, conditional) = text
+        .split_once(opening)
+        .expect("missing the strategy-tool conditional");
+    assert!(before.contains("### The handoff\n"));
+    assert!(before.ends_with("briefing, as a comment on the arc's epic.\n"));
+    let (strategy, _) = conditional
+        .split_once("\n{{- end }}\n\n### The briefing\n")
+        .expect("the strategy conditional must end before The briefing");
+    assert!(strategy.starts_with("\n\n### The operator's strategy tool\n"));
+    assert!(strategy.lines().any(|line| line == "{{ $tool }}"));
+    assert_eq!(strategy.matches("\n### ").count(), 1);
+    assert_eq!(text.matches(opening).count(), 1);
+}
+
+fn read_strategy_section() -> String {
+    let text = read_fragment();
+    text.split_once("### The operator's strategy tool\n")
+        .expect("missing the strategy section")
+        .1
+        .split_once("\n{{- end }}\n\n### The briefing\n")
+        .expect("missing the end of the strategy section")
+        .0
+        .to_owned()
+}
+
+#[test]
+fn the_section_names_every_strategy_hook() {
+    let text = read_strategy_section();
+    let hooks: Vec<_> = text
+        .lines()
+        .filter(|line| line.starts_with("| `"))
+        .map(|line| {
+            let cells: Vec<_> = line.split('|').map(str::trim).collect();
+            assert_eq!(cells.len(), 4, "a hook needs its name and city event");
+            (cells[1], cells[2])
+        })
+        .collect();
+    assert_eq!(
+        hooks,
+        [
+            (
+                "`change-opened`",
+                "The Mayor made a change's epic and its phase beads"
+            ),
+            ("`spec-approved`", "A brainstorm ended at its approved spec"),
+            (
+                "`plan-approved`",
+                "A plan was approved and its parts' beads made"
+            ),
+            ("`decision`", "A call was made that binds later work"),
+            (
+                "`course-changed`",
+                "Something the plans did not foresee stopped, reordered, deferred or dropped a change"
+            ),
+            (
+                "`change-closed`",
+                "A change was closed against its completion condition"
+            ),
+            (
+                "`position`",
+                "A line moved from one stage of the pipeline to another"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn the_section_runs_the_command_at_every_seam() {
+    let text = squash(&read_strategy_section());
+    for rule in [
+        "The stores stay the record of what happened",
+        "The tool holds what the operator makes of it",
+        "each by the tool's own instructions for it",
+        "which the words above say how to find",
+        "You interpret nothing of the tool for yourself",
+        "Where its instructions say nothing of a strategy hook, there is nothing to do",
+        "At every seam, run `gc weforge-method strategy owed`",
+        "record is not begun, begin it with `gc weforge-method strategy start`",
+        "Serve each strategy hook it lists and read the result back",
+        "gc weforge-method strategy served --through <the listing's through time>",
+        "<key>...`, naming the keys you served",
+        "Which decisions and course changes are consequential is yours to judge",
+        "the same call passes over the rest",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_section_serves_change_opened_in_both_states() {
+    let text = squash(&read_strategy_section());
+    for rule in [
+        "A change that began in the tool is served `change-opened` as you open it",
+        "read its source in the tool and carry it into the epic's brief",
+        "have the tool note that the change was taken",
+        "A change that began here from the operator's words",
+        "one you opened while the tool was out of reach",
+        "has its epic already",
+        "give the tool the change as the epic has it",
+        "carry into the brief whatever the tool held of it",
+        "Either way the brief must stand on its own",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_section_lets_a_hand_read_it_with_gc_prime_mayor() {
+    let text = squash(&read_strategy_section());
+    for rule in [
+        "How you serve is yours to choose",
+        "A subagent of your own spares your context",
+        "reaches only what your session reaches",
+        "A hand is a session of its own, for when yours cannot reach the tool",
+        "record its charge on the standing bead",
+        "have it read this section with `gc prime mayor`",
+        "a hand's prompt does not hold it",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn a_hand_s_serving_is_recorded_and_its_charge_unset() {
+    let text = squash(&read_strategy_section());
+    for rule in [
+        "The charge, the hand's notes and its closing mail name changes by slug and strategy hooks by name",
+        "hold nothing of the tool: no word of its content and no identifier of its own",
+        "On the hand's closing mail, record what it served with `gc weforge-method strategy served <key>...`, with no `--through`",
+        "close the hand with `gc weforge-method close hand`, which returns the standing bead open and removes the charge's keys",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn the_tool_is_given_slugs_and_hook_names_never_a_store_id() {
+    let text = squash(&read_strategy_section());
+    assert!(text.contains(
+        "Give the tool changes by slug and strategy hooks by name, never a key or a store ID"
+    ));
+}
+
+#[test]
+fn the_city_never_waits_for_the_tool() {
+    let text = squash(&read_strategy_section());
+    for rule in [
+        "The city never waits for the tool",
+        "If it cannot be reached, open the change from what the operator said",
+        "record nothing as served",
+        "say once in the briefing that the tool is out of reach and what is owed, and go on",
+        "The command lists the same strategy hooks at the next seam",
+    ] {
+        assert!(text.contains(rule), "missing {rule:?}");
+    }
+}
+
+#[test]
+fn nothing_the_tool_holds_is_copied_into_the_city_s_scope() {
+    let text = squash(&read_strategy_section());
+    assert!(
+        text.contains("Nothing the tool holds is copied into the city's scope, which is public")
+    );
+}
+
+#[test]
+fn the_section_names_no_tool() {
+    let text = read_strategy_section();
+    assert!(text.contains("The operator"));
+    let entry_detail = Regex::new(r"(?i)://|\bmcp\b|(?:^|\s)/").unwrap();
+    assert!(
+        !entry_detail.is_match(&text),
+        "the entry owns tool access details"
+    );
+    let names = Regex::new(r"(?i)\b(?:Claude|Codex|Fable|Sonnet|Opus|Sol|95)\b").unwrap();
+    assert!(
+        !names.is_match(&text),
+        "names a provider, model or target figure"
+    );
+    let text = text.to_lowercase();
+    for name in ["pentaxis93", "babbie", "tmux", "pane", "claude", "codex"] {
+        assert!(!text.contains(name), "names {name:?}");
+    }
+    let private_path = Regex::new(r"/(?:var/home|home|users)/").unwrap();
+    assert!(!private_path.is_match(&text));
+}
+
+#[test]
 fn the_fragment_records_before_briefing_or_acting() {
     let text = squash(&read_fragment()).to_lowercase();
     for rule in [
@@ -930,6 +1121,10 @@ fn the_handoff_and_the_briefing_begin_with_the_claim() {
     ];
     for (heading, paragraphs) in [("The handoff", handoff), ("The briefing", briefing)] {
         let section = section(&text, heading);
+        // The conditional starts after the handoff's prose and before the next heading.
+        let section = section
+            .strip_suffix(r#" {{- $tool := templateFirst . "strategy-tool" }} {{- if $tool }}"#)
+            .unwrap_or(&section);
         for paragraph in paragraphs {
             assert!(
                 section.contains(paragraph),

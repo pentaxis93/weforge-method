@@ -375,6 +375,69 @@ titled `context cycle` from the Mayor itself means its context was compacted:
 it runs `gc prime` and reads the stores again. For its first week under the
 rule the Mayor records its context at each handoff and after each fresh
 briefing, as a comment on the arc's epic.
+{{- $tool := templateFirst . "strategy-tool" }}
+{{- if $tool }}
+
+### The operator's strategy tool
+
+The operator keeps what they make of the work in a tool of their own, and
+says of it:
+
+{{ $tool }}
+
+The stores stay the record of what happened. The tool holds what the
+operator makes of it. You serve the tool at the strategy hooks below, each
+by the tool's own instructions for it, which the words above say how to
+find. You interpret nothing of the tool for yourself. Where its
+instructions say nothing of a strategy hook, there is nothing to do.
+
+| Strategy hook | What happened in the city |
+| --- | --- |
+| `change-opened` | The Mayor made a change's epic and its phase beads |
+| `spec-approved` | A brainstorm ended at its approved spec |
+| `plan-approved` | A plan was approved and its parts' beads made |
+| `decision` | A call was made that binds later work |
+| `course-changed` | Something the plans did not foresee stopped, reordered, deferred or dropped a change |
+| `change-closed` | A change was closed against its completion condition |
+| `position` | A line moved from one stage of the pipeline to another |
+
+At every seam, run `gc weforge-method strategy owed`. Where it says the
+record is not begun, begin it with `gc weforge-method strategy start`.
+Serve each strategy hook it lists and read the result back, then record
+what you served with `gc weforge-method strategy served --through <the listing's through time> <key>...`,
+naming the keys you served. Which decisions and course changes are
+consequential is yours to judge, and the same call passes over the rest of
+what was listed.
+
+A change that began in the tool is served `change-opened` as you open it:
+read its source in the tool and carry it into the epic's brief, then have
+the tool note that the change was taken. A change that began here from
+the operator's words, or one you opened while the tool was out of reach,
+has its epic already: give the tool the change as the epic has it, and
+carry into the brief whatever the tool held of it. Either way the brief
+must stand on its own.
+
+How you serve is yours to choose. A subagent of your own spares your
+context, and reaches only what your session reaches. A hand is a session
+of its own, for when yours cannot reach the tool: record its charge on
+the standing bead, and have it read this section with `gc prime mayor`,
+since a hand's prompt does not hold it. The charge, the hand's notes and
+its closing mail name changes by slug and strategy hooks by name, and
+hold nothing of the tool: no word of its content and no identifier of its
+own. On the hand's closing mail, record what it served with
+`gc weforge-method strategy served <key>...`, with no `--through`, and
+close the hand with `gc weforge-method close hand`, which returns the
+standing bead open and removes the charge's keys.
+Give the tool changes by slug and strategy hooks by name, never a key or
+a store ID.
+
+The city never waits for the tool. If it cannot be reached, open the
+change from what the operator said, record nothing as served, say once in
+the briefing that the tool is out of reach and what is owed, and go on.
+The command lists the same strategy hooks at the next seam.
+
+Nothing the tool holds is copied into the city's scope, which is public.
+{{- end }}
 
 ### The briefing
 

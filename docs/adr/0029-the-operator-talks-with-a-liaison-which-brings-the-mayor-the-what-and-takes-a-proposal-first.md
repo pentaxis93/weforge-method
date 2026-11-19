@@ -43,6 +43,16 @@ reasons on the beads they concern. The spec is
 here, beside the decision it refines, because the liaison is the session where
 it matters most.
 
+The operator decided on 2026-11-17, for the change `sovereignty-boundary`, that
+the rule of the what and the how is stated once, in one short passage that the
+liaison's prompt and the Mayor's both render, and that it holds at every
+crossing between sessions, a mail and a bead as much as a handover. Their
+reason: a solid discipline at that boundary multiplies the force of a system
+with many handoffs, since an error at one crossing stays there instead of
+compounding down the chain. The rule had been written in six places, each in
+its own words, and its one test ran only on a handover, so a how could cross in
+an ordinary mail unchecked.
+
 weforge-commons' ADR 0018 has WeForge serve an active pole that brings the
 what and agents that hold the how. The operator names the two sides of any
 one exchange the positive and the negative pole, and holds that a pole is a
@@ -73,6 +83,12 @@ For each decision the other course was weighed and declined:
 - *The rule of the what and the how kept in one owner's charter.* The rule
   is what keeps a session with no tool to dispatch from dispatching by mail,
   for any owner.
+- *The test of the what and the how kept in the handover skill alone.* It
+  runs only when a handover is written, and every other crossing goes
+  unchecked.
+- *The rule carried with the apparatus of the operator's older governance
+  system,* its catalogue of failure modes and its corpus of principles. The
+  rule's essence is light, and the apparatus made that system cumbersome.
 
 ## Decision
 
@@ -106,6 +122,21 @@ comply in silence. The liaison's own instructions are written the same way:
 they declare what it is for and what is not its own, each rule with its
 reason and none absolute but where its reason makes it so, and leave it the
 manner.
+
+**The rule of the what and the how is stated once,** in one passage of the
+pack, `The Sovereignty Boundary`, that the liaison's prompt and the Mayor's
+both render, since those are the two sessions that write charges for others.
+Its words are the operator's, approved by them on 2026-11-19, and change only
+with their approval. It holds the division and its reason, that the receiver
+plans the path when it does the work, with the live system in front of it,
+and that the what includes the facts the sender sees and the receiver cannot;
+that it recurs at every crossing and every scale, the operator's with an
+agent as much as one session's with another; how each side works across it,
+the sender testing each line by cutting it, the receiver planning from the
+live system, and either bringing a collision with the what back to its owner;
+and that it breaks by intrusion or by abdication, on either side. Each prompt
+keeps only what is particular to its session and puts the sender's test to
+every line it sends.
 
 **Operational power is the Mayor's.** The liaison dispatches nothing, files no
 work, starts no session, serves no strategy hook and has no `escalate` tool.
@@ -182,7 +213,9 @@ no context advisory.
 
 **A handover is written by a skill of the pack,** which the liaison uses,
 and the Mayor for a change that begins in its own session. The skill holds
-the test of the what and the how for one session writing another's charge.
+what is particular to one session writing another's charge, the ways a
+handover goes wrong, and points at the rule of the what and the how, which
+its users' prompts render.
 The liaison's mail to the Mayor carries the change's brief as the epic will
 hold it, and the Mayor opens the change from that mail alone.
 

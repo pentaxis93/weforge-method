@@ -861,7 +861,7 @@ fn the_fragment_has_the_liaison_s_section() {
     for phrase in [
         "standing session, `liaison`",
         "positive pole",
-        "The how stays yours",
+        "The *how* stays yours",
         "do not comply in silence",
         "Mail it no progress",
         "Make the epic from that brief",

@@ -242,11 +242,9 @@ fn fresh_start_reads_the_note_by_its_id() {
 }
 
 #[test]
-fn handover_holds_the_test_and_the_five_ways() {
+fn handover_holds_the_five_ways() {
     let text = squashed(&skill(HANDOVER)).to_lowercase();
     for phrase in [
-        "a condition on the outcome",
-        "a choice of path",
         "a path written as the charge",
         "the conversation's journey",
         "a condition the operator never stated",

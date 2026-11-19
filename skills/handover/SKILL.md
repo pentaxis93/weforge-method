@@ -7,9 +7,11 @@ description: Use when writing a change's handover, the charge one session gives 
 
 A handover is one session writing another's charge. It is where the rule of the
 what and the how is most easily broken, because the writer has been thinking
-about the change and wants to pass the thinking on. The session that receives it
-decides the path. The handover gives that session what it needs to begin, and
-what must be true when it is done.
+about the change and wants to pass the thinking on. The rule, and its test for
+every line, are stated once, under `The Sovereignty Boundary` in your prompt,
+the liaison's and the Mayor's alike; a handover is held to them line by line.
+The handover gives the receiving session what it needs to begin, and what must
+be true when it is done.
 
 The liaison writes a handover for a change that begins in the operator's
 conversation. The Mayor writes one for a change that begins in its own session.
@@ -26,13 +28,6 @@ conversation. The Mayor writes one for a change that begins in its own session.
 - What to read, whole, before asking anything.
 - The outputs, in their order.
 - What is not that session's.
-
-## One test for every line
-
-Ask of each line: is this a condition on the outcome, or a choice of path? A
-condition on the outcome is the receiving session's to meet, and it belongs in
-the handover. A choice of path is the receiving session's to make, and it does
-not.
 
 ## Five ways a handover goes wrong
 

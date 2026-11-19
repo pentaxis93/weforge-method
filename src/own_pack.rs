@@ -4,6 +4,7 @@ use crate::{capacity, clock::Utc, process};
 use std::path::Path;
 use std::time::Duration;
 
+mod check;
 pub mod hooks;
 pub mod state;
 
@@ -11,6 +12,7 @@ pub type Env = capacity::Env;
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
+    Check,
     Strategy {
         #[command(subcommand)]
         command: Strategy,
@@ -123,29 +125,28 @@ impl Context<'_> {
 }
 
 pub fn run(city: Option<&Path>, command: Command, env: &Env) -> i32 {
+    match command {
+        Command::Check => check::run(city, env),
+        Command::Strategy { command } => strategy(city, command, env),
+    }
+}
+
+fn strategy(city: Option<&Path>, command: Strategy, env: &Env) -> i32 {
     let result = capacity::city(city, env)
         .map_err(Error::refuse)
         .and_then(|city| {
             let ctx = Context { city: &city, env };
             match command {
-                Command::Strategy {
-                    command: Strategy::Owed { change, json },
-                } => owed(&ctx, change.as_deref(), json),
-                Command::Strategy {
-                    command:
-                        Strategy::Served {
-                            through,
-                            keys,
-                            pass,
-                        },
+                Strategy::Owed { change, json } => owed(&ctx, change.as_deref(), json),
+                Strategy::Served {
+                    through,
+                    keys,
+                    pass,
                 } => served(&ctx, through.as_deref(), &keys, &pass),
-                Command::Strategy {
-                    command:
-                        Strategy::Start {
-                            since,
-                            again,
-                            reason,
-                        },
+                Strategy::Start {
+                    since,
+                    again,
+                    reason,
                 } => start(&ctx, since.as_deref(), again, reason.as_deref()),
             }
         });

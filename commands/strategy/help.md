@@ -77,15 +77,18 @@ never includes task transitions, one part's merge, a rig's beads, workflow or
 order beads, routine metadata such as a park or a capacity hold, comments on
 arcs or standing beads, or mail from an order, wake, build or controller. A
 hand's mail is matched to its charged change across scopes, else its longest
-matching slug; mail from a hand charged on the strategy bead is excluded.
-No comment or mail body is printed.
+matching slug; mail from a hand charged on the strategy bead is excluded,
+and stays excluded after the hand's close removes the charge's metadata,
+since the charge's record, a comment that opens `Charge for <alias>`, stays
+on the bead. No comment or mail body is printed.
 
 The listing uses one snapshot of the city's and every rig's planning scope,
-then reads mail and the change epics' comments. Comment and dependency times
+then reads mail, the change epics' comments and the standing bead's. Comment and dependency times
 come from their own records, since either may be newer than the epic's last
-update. If any required scope or record cannot be read, the command exits 1,
-prints only the error naming its scope, and lists and writes nothing. A partial
-listing cannot be used to pass over candidates that were never shown.
+update. If the city scope or a required city record cannot be read, the command exits
+1, prints only the error naming its scope, and lists and writes nothing. An
+unreadable rig does not change a line's stage and does not fail this command.
+The hooks and pipeline use the same snapshot in each invocation.
 
 The first line names `begun` and `before`; the last is `through: <read time>`.
 Each line begins `owed:` or `candidate:`, with its key, time and a few words

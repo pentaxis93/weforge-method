@@ -25,6 +25,14 @@ pub enum Strategy {
         #[arg(long)]
         json: bool,
     },
+    Served {
+        #[arg(long, value_name = "TIME")]
+        through: Option<String>,
+        #[arg(value_name = "KEY")]
+        keys: Vec<String>,
+        #[arg(long = "pass", value_name = "KEY", num_args = 1..)]
+        pass: Vec<String>,
+    },
     Start {
         #[arg(long, value_name = "TIME")]
         since: Option<String>,
@@ -123,6 +131,14 @@ pub fn run(city: Option<&Path>, command: Command, env: &Env) -> i32 {
                 Command::Strategy {
                     command: Strategy::Owed { change, json },
                 } => owed(&ctx, change.as_deref(), json),
+                Command::Strategy {
+                    command:
+                        Strategy::Served {
+                            through,
+                            keys,
+                            pass,
+                        },
+                } => served(&ctx, through.as_deref(), &keys, &pass),
                 Command::Strategy {
                     command:
                         Strategy::Start {
@@ -272,101 +288,8 @@ fn owed(ctx: &Context<'_>, change: Option<&str>, json: bool) -> Result<(), Error
     let through = Utc::now(ctx.env)
         .map_err(|error| Error::refuse(error.to_string()))?
         .to_string();
-    let (stores, unreadable) = capacity::pipeline::read(ctx.city, ctx.env);
-    if let Some(scope) = unreadable.first() {
-        return Err(Error::read(format!("could not read {scope} scope")));
-    }
-    let mail = ctx.list(&[
-        "bd",
-        "list",
-        "--all",
-        "--include-ephemeral",
-        "--type",
-        "message",
-        "--json",
-        "-n",
-        "0",
-    ])?;
-    let mut comments = std::collections::BTreeMap::new();
-    for epic in &stores.city {
-        let Some(slug) = capacity::pipeline::change_epic_slug(epic, &stores.city) else {
-            continue;
-        };
-        if change.is_some_and(|wanted| wanted != slug) {
-            continue;
-        }
-        if epic["comment_count"].as_u64().unwrap_or(0) == 0 {
-            continue;
-        }
-        let current = epic["status"] != "closed"
-            || change.is_some()
-            || record.as_ref().is_some_and(|record| {
-                hooks::text(epic, "closed_at")
-                    .and_then(|at| Utc::parse(at).ok())
-                    .is_some_and(|at| {
-                        Utc::parse(&record.state.before).is_ok_and(|before| at >= before)
-                    })
-            });
-        if current {
-            let id = hooks::text(epic, "id")
-                .ok_or_else(|| Error::read("could not read the city's scope: change id"))?;
-            comments.insert(id.to_owned(), ctx.list(&["bd", "comments", id, "--json"])?);
-        }
-    }
-    let pipeline = capacity::pipeline::pipeline(&stores, &|_| Ok(None));
-    if !pipeline.unreadable.is_empty() {
-        return Err(Error::read("could not read the city's pipeline"));
-    }
-    use capacity::pipeline::Stage;
-    let pipeline: std::collections::BTreeMap<_, _> = pipeline
-        .lines
-        .into_iter()
-        .map(|line| {
-            let stage = match line.stage {
-                Stage::Briefed => "briefed",
-                Stage::Brainstorm => "brainstorm",
-                Stage::Queued => "queued",
-                Stage::Plan => "plan",
-                Stage::Build => "build",
-                Stage::Deploy => "deploy",
-            };
-            (line.slug, stage.to_owned())
-        })
-        .collect();
-    let facts = hooks::Facts {
-        stores: &stores,
-        mail: &mail,
-        comments: &comments,
-        pipeline: &pipeline,
-        state: record.as_ref().map(|record| &record.state),
-        standing_id: record.as_ref().map(|record| record.id.as_str()),
-        change,
-        through: &through,
-    };
-    let digest = |value: &str| {
-        let output = process::run_bounded(
-            "sha256sum".as_ref(),
-            &[],
-            ctx.city,
-            ctx.env,
-            &[],
-            Some(value.as_bytes()),
-            Duration::from_secs(20),
-        )
-        .map_err(|_| "could not read the city's scope: digest failed".to_owned())?;
-        let digest = output.stdout.split_whitespace().next().unwrap_or("");
-        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err("could not read the city's scope: invalid digest".into());
-        }
-        Ok(digest[..12].to_ascii_lowercase())
-    };
-    let owed = hooks::derive(&facts, &digest).map_err(|message| {
-        if message == "unknown change slug" {
-            Error::refuse(message)
-        } else {
-            Error::read(message)
-        }
-    })?;
+    let snapshot = Snapshot::read(ctx, record.as_ref(), change, &[])?;
+    let owed = snapshot.hooks(ctx, record.as_ref(), change, &through)?;
     if json {
         println!(
             "{}",
@@ -405,5 +328,292 @@ fn owed(ctx: &Context<'_>, change: Option<&str>, json: bool) -> Result<(), Error
         }
         println!("through: {through}");
     }
+    Ok(())
+}
+
+/// One planning snapshot supplies both the hooks and the pipeline being recorded.
+struct Snapshot {
+    stores: capacity::pipeline::Stores,
+    mail: Vec<serde_json::Value>,
+    comments: std::collections::BTreeMap<String, Vec<serde_json::Value>>,
+    pipeline: std::collections::BTreeMap<String, String>,
+}
+
+impl Snapshot {
+    fn read(
+        ctx: &Context<'_>,
+        record: Option<&state::Standing>,
+        change: Option<&str>,
+        named_changes: &[&str],
+    ) -> Result<Self, Error> {
+        let (stores, unreadable) = capacity::pipeline::read(ctx.city, ctx.env);
+        if let Some(scope) = unreadable
+            .iter()
+            .find(|scope| matches!(scope.as_str(), "the city" | "rigs"))
+        {
+            return Err(Error::read(format!("could not read {scope} scope")));
+        }
+        let mail = ctx.list(&[
+            "bd",
+            "list",
+            "--all",
+            "--include-ephemeral",
+            "--type",
+            "message",
+            "--json",
+            "-n",
+            "0",
+        ])?;
+        let mut comments = std::collections::BTreeMap::new();
+        for epic in &stores.city {
+            let Some(slug) = capacity::pipeline::change_epic_slug(epic, &stores.city) else {
+                continue;
+            };
+            if change.is_some_and(|wanted| wanted != slug)
+                || epic["comment_count"].as_u64().unwrap_or(0) == 0
+            {
+                continue;
+            }
+            let current = named_changes.contains(&slug)
+                || epic["status"] != "closed"
+                || change.is_some()
+                || record.is_some_and(|record| {
+                    hooks::text(epic, "closed_at")
+                        .and_then(|at| Utc::parse(at).ok())
+                        .is_some_and(|at| {
+                            Utc::parse(&record.state.before).is_ok_and(|before| at >= before)
+                        })
+                });
+            if current {
+                let id = hooks::text(epic, "id")
+                    .ok_or_else(|| Error::read("could not read the city's scope: change id"))?;
+                comments.insert(id.to_owned(), ctx.list(&["bd", "comments", id, "--json"])?);
+            }
+        }
+        // The standing bead's comments hold the charge records of the hands
+        // that served the tool, which outlive the charge's metadata.
+        if let Some(record) = record {
+            let commented = stores.city.iter().any(|row| {
+                hooks::text(row, "id") == Some(record.id.as_str())
+                    && row["comment_count"].as_u64().unwrap_or(0) > 0
+            });
+            if commented {
+                comments.insert(
+                    record.id.clone(),
+                    ctx.list(&["bd", "comments", &record.id, "--json"])?,
+                );
+            }
+        }
+        let pipeline = capacity::pipeline::pipeline(&stores, &|_| Ok(None));
+        if !pipeline.unreadable.is_empty() {
+            return Err(Error::read("could not read the city's pipeline"));
+        }
+        let pipeline = pipeline
+            .lines
+            .into_iter()
+            .map(|line| (line.slug, line.stage.name().to_owned()))
+            .collect();
+        Ok(Self {
+            stores,
+            mail,
+            comments,
+            pipeline,
+        })
+    }
+
+    fn hooks(
+        &self,
+        ctx: &Context<'_>,
+        record: Option<&state::Standing>,
+        change: Option<&str>,
+        through: &str,
+    ) -> Result<Vec<hooks::Hook>, Error> {
+        hooks::derive(
+            &hooks::Facts {
+                stores: &self.stores,
+                mail: &self.mail,
+                comments: &self.comments,
+                pipeline: &self.pipeline,
+                state: record.map(|r| &r.state),
+                standing_id: record.map(|r| r.id.as_str()),
+                change,
+                through,
+            },
+            &|value| digest(ctx, value),
+        )
+        .map_err(|message| {
+            if message == "unknown change slug" {
+                Error::refuse(message)
+            } else {
+                Error::read(message)
+            }
+        })
+    }
+}
+
+fn digest(ctx: &Context<'_>, value: &str) -> Result<String, String> {
+    let output = process::run_bounded(
+        "sha256sum".as_ref(),
+        &[],
+        ctx.city,
+        ctx.env,
+        &[],
+        Some(value.as_bytes()),
+        Duration::from_secs(20),
+    )
+    .map_err(|_| "could not read the city's scope: digest failed".to_owned())?;
+    let digest = output.stdout.split_whitespace().next().unwrap_or("");
+    if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("could not read the city's scope: invalid digest".into());
+    }
+    Ok(digest[..12].to_ascii_lowercase())
+}
+
+fn served(
+    ctx: &Context<'_>,
+    through: Option<&str>,
+    keys: &[String],
+    pass: &[String],
+) -> Result<(), Error> {
+    use state::{Disposition, Done};
+    use std::collections::{BTreeMap, BTreeSet};
+    let now = Utc::now(ctx.env).map_err(|error| Error::refuse(error.to_string()))?;
+    let through = through
+        .map(Utc::parse)
+        .transpose()
+        .map_err(|error| Error::refuse(error.to_string()))?;
+    if through.is_some_and(|at| at > now) {
+        return Err(Error::refuse("--through must not be later than now"));
+    }
+    let mut record = state::find(ctx)?.ok_or_else(|| Error::refuse("record: not begun"))?;
+    if let Some(closed) = &record.closed_at {
+        return Err(Error::refuse(format!("record closed at {closed}")));
+    }
+    let targets: BTreeSet<_> = keys
+        .iter()
+        .chain(pass)
+        .filter_map(|key| key.split_once(':').map(|(target, _)| target))
+        .filter(|target| *target != "city")
+        .collect();
+    let named_changes: Vec<_> = targets.iter().copied().collect();
+    let snapshot = Snapshot::read(ctx, Some(&record), None, &named_changes)?;
+    let current = snapshot.hooks(ctx, Some(&record), None, &now.to_string())?;
+    let mut available: BTreeMap<String, hooks::Hook> =
+        current.iter().map(|h| (h.key.clone(), h.clone())).collect();
+    // Whole-change keys can name records before the cursor, including epic fields.
+    for target in targets {
+        if !snapshot.stores.city.iter().any(|row| {
+            capacity::pipeline::change_epic_slug(row, &snapshot.stores.city) == Some(target)
+        }) {
+            continue;
+        }
+        for hook in snapshot.hooks(ctx, Some(&record), Some(target), &now.to_string())? {
+            available.entry(hook.key.clone()).or_insert(hook);
+        }
+    }
+    let requested: BTreeSet<_> = keys.iter().chain(pass).map(String::as_str).collect();
+    let mut selected = BTreeMap::new();
+    let mut output = Vec::new();
+    for (list, passed) in [(keys, false), (pass, true)] {
+        for key in list {
+            if selected.contains_key(key) {
+                continue;
+            }
+            let Some(hook) = available.get(key) else {
+                output.push(format!("stale: {key}"));
+                continue;
+            };
+            if passed && !hook.candidate {
+                return Err(Error::refuse(format!("--pass requires a candidate: {key}")));
+            }
+            let before = Utc::parse(&record.state.before)
+                .map_err(|error| Error::refuse(error.to_string()))?;
+            if hook
+                .at
+                .as_deref()
+                .and_then(|at| Utc::parse(at).ok())
+                .is_some_and(|at| at < before)
+                || record.state.done.iter().any(|done| done.key == *key)
+            {
+                output.push(format!("done: {key}"));
+                continue;
+            }
+            selected.insert(key.clone(), (hook.clone(), passed));
+        }
+    }
+    if let Some(through) = through {
+        for hook in &current {
+            if hook.candidate
+                && !requested.contains(hook.key.as_str())
+                && hook
+                    .at
+                    .as_deref()
+                    .and_then(|at| Utc::parse(at).ok())
+                    .is_some_and(|at| at < through)
+            {
+                selected.insert(hook.key.clone(), (hook.clone(), true));
+            }
+        }
+    }
+    let fields = state::changes(&snapshot.stores.city, &now.to_string())?;
+    let mut changed = BTreeSet::new();
+    let mut passed_count = 0;
+    // Keep done entries in record order, independent of argument order.
+    let mut selected: Vec<_> = selected.into_values().collect();
+    selected.sort_by(|(a, _), (b, _)| {
+        a.at.is_none()
+            .cmp(&b.at.is_none())
+            .then(a.at.cmp(&b.at))
+            .then(a.key.cmp(&b.key))
+    });
+    for (hook, passed) in selected {
+        if passed {
+            passed_count += 1;
+        } else {
+            output.push(format!("served: {}", hook.key));
+        }
+        if hook.hook == "position" {
+            record.state.pipeline = Some(snapshot.pipeline.clone());
+        } else if let Some(at) = hook.at {
+            record.state.done.push(Done {
+                key: hook.key,
+                at,
+                disposition: if passed {
+                    Disposition::Passed
+                } else {
+                    Disposition::Served
+                },
+            });
+        }
+        if hook.hook == "course-changed" && hook.epic_record {
+            changed.insert(hook.target);
+        }
+    }
+    for (slug, fields) in fields {
+        if !record.state.changes.contains_key(&slug) || changed.contains(&slug) {
+            record.state.changes.insert(slug, fields);
+        }
+    }
+    let remaining = snapshot.hooks(ctx, Some(&record), None, &now.to_string())?;
+    let oldest = remaining
+        .iter()
+        .filter_map(|hook| hook.at.as_deref())
+        .filter_map(|at| Utc::parse(at).ok())
+        .min()
+        .or(through);
+    if let Some(at) = oldest {
+        let before =
+            Utc::parse(&record.state.before).map_err(|error| Error::refuse(error.to_string()))?;
+        record.state.before = at.max(before).to_string();
+    }
+    record
+        .state
+        .done
+        .retain(|done| done.at >= record.state.before);
+    record.state.write(ctx, &record.id, false, false)?;
+    for line in output {
+        println!("{line}");
+    }
+    println!("passed: {passed_count}");
     Ok(())
 }

@@ -86,6 +86,20 @@ pub enum Stage {
     Deploy,
 }
 
+impl Stage {
+    /// The stage name printed by the capacity card and strategy position.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Briefed => "briefed",
+            Self::Brainstorm => "brainstorm",
+            Self::Queued => "queued",
+            Self::Plan => "plan",
+            Self::Build => "build",
+            Self::Deploy => "deploy",
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Reason {
     Parked,

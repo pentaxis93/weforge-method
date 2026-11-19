@@ -964,8 +964,7 @@ fn a_comment_on_an_arc_s_epic_or_a_standing_bead_is_not_a_candidate() {
             .h
             .calls()
             .iter()
-            .all(|call| !(call["argv"][3] == "comments"
-                && (call["argv"][4] == "test-arc" || call["argv"][4] == "test-strategy")))
+            .all(|call| !(call["argv"][3] == "comments" && call["argv"][4] == "test-arc"))
     );
 }
 
@@ -1016,6 +1015,32 @@ fn a_hand_s_mail_charged_on_the_standing_bead_is_not_listed() {
             .iter()
             .all(|row| row["record"] != "test-mail-standing")
     );
+}
+
+#[test]
+fn a_hand_s_mail_is_not_listed_once_its_close_removes_the_charge() {
+    let standing_mail = |listing: &Value| {
+        hook_rows(listing, "decision")
+            .iter()
+            .any(|row| row["record"] == "test-mail-standing")
+    };
+    let mut released = OwedTest::new();
+    let metadata = released.record["metadata"].as_object_mut().unwrap();
+    metadata.remove("weforge.charge.hand");
+    let unrecorded = released.listing(&[]);
+    assert!(standing_mail(&unrecorded), "the test needs the mail listed");
+
+    let mut released = OwedTest::new();
+    let metadata = released.record["metadata"].as_object_mut().unwrap();
+    metadata.remove("weforge.charge.hand");
+    released.record["comment_count"] = json!(1);
+    released.comments["test-strategy"] = json!([{
+        "id": "test-charge",
+        "author": "mayor",
+        "created_at": "2026-11-18T01:00:00Z",
+        "text": "Charge for weforge-method.serving\nWorks: alone\nCharge: below\nServe the owed hooks."
+    }]);
+    assert!(!standing_mail(&released.listing(&[])));
 }
 
 #[test]
@@ -1121,9 +1146,6 @@ fn a_closed_standing_bead_is_named_and_not_begun_again() {
 fn an_unreadable_city_scope_lists_nothing() {
     for args in [
         vec!["bd", "list", "--all", "--json", "-n", "0"],
-        vec![
-            "bd", "--rig", "example", "list", "--all", "--json", "-n", "0",
-        ],
         vec![
             "bd",
             "list",
@@ -1381,4 +1403,779 @@ fn whole_change_names_a_closed_record_and_still_lists_the_whole_change() {
     let output = t.test.run_strategy("owed", &["--change", "alpha"]);
     assert_exit(&output, 0, "record: closed at 2026-11-18T06:00:00Z");
     assert!(String::from_utf8_lossy(&output.stdout).contains("alpha:change-opened:test-alpha"));
+}
+
+#[test]
+fn served_records_the_named_hooks() {
+    use std::collections::BTreeMap;
+    use weforge_method::own_pack::state::{Change, Disposition, Done};
+
+    let mut t = OwedTest::new();
+    t.prepare();
+    let key = "alpha:spec-approved:test-alpha-brainstorm";
+    let done = serde_json::to_string(&vec![Done {
+        key: key.into(),
+        at: "2026-11-18T03:00:00Z".into(),
+        disposition: Disposition::Served,
+    }])
+    .unwrap();
+    let changes: BTreeMap<String, Change> = serde_json::from_str(
+        t.record["metadata"]["weforge.strategy.changes"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let expected = [
+        "weforge.strategy.begun=2026-11-18T00:00:00Z".to_owned(),
+        "weforge.strategy.before=2026-11-18T01:00:00Z".to_owned(),
+        format!("weforge.strategy.done={done}"),
+        format!(
+            "weforge.strategy.changes={}",
+            serde_json::to_string(&changes).unwrap()
+        ),
+        "weforge.strategy.pipeline={}".to_owned(),
+    ];
+    let mut args = vec!["bd", "update", "test-strategy"];
+    for value in &expected {
+        args.extend(["--set-metadata", value]);
+    }
+    t.test.answer(&args, json!({"stdout":""}));
+
+    let output = t.test.run_strategy("served", &[key]);
+    assert_exit(&output, 0, &format!("served: {key}"));
+    assert!(output.stderr.is_empty());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("passed: 0"));
+    let calls = t.test.h.calls();
+    let writes: Vec<_> = calls
+        .iter()
+        .filter(|call| call["argv"][3] == "update" || call["argv"][3] == "create")
+        .collect();
+    assert_eq!(writes.len(), 1, "serving must write exactly once");
+    let written = writes[0]["argv"].as_array().unwrap();
+    assert_eq!(written[4], "test-strategy");
+    let (assignments, remainder) = written[5..].as_chunks::<2>();
+    assert!(
+        remainder.is_empty(),
+        "metadata arguments must come in pairs"
+    );
+    for pair in assignments {
+        assert_eq!(pair[0], "--set-metadata");
+        let (name, value) = pair[1].as_str().unwrap().split_once('=').unwrap();
+        t.record["metadata"][name] = value.into();
+    }
+    let listing = t.listing(&[]);
+    assert!(
+        !listing["owed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["key"] == key)
+    );
+    assert!(
+        listing["owed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| { row["key"] == "alpha:change-opened:test-alpha" })
+    );
+    assert!(!hook_rows(&listing, "decision").is_empty());
+    assert!(!hook_rows(&listing, "course-changed").is_empty());
+}
+
+impl OwedTest {
+    fn expected_serving(&self, before: &str, done: Value) -> Value {
+        let mut record = self.record.clone();
+        record["metadata"]["weforge.strategy.before"] = before.into();
+        // Preserve the public struct's field order, independent of map ordering.
+        let entries: Vec<weforge_method::own_pack::state::Done> =
+            serde_json::from_value(done).unwrap();
+        record["metadata"]["weforge.strategy.done"] =
+            serde_json::to_string(&entries).unwrap().into();
+        record
+    }
+
+    fn serve_expect(&mut self, args: &[&str], expected: Value) -> std::process::Output {
+        self.prepare();
+        self.serve_prepared(args, expected)
+    }
+
+    fn serve_prepared(&mut self, args: &[&str], expected: Value) -> std::process::Output {
+        use std::collections::BTreeMap;
+        use weforge_method::own_pack::state::Change;
+        let call_start = self.test.h.calls().len();
+        let metadata = &expected["metadata"];
+        let changes: BTreeMap<String, Change> =
+            serde_json::from_str(metadata["weforge.strategy.changes"].as_str().unwrap()).unwrap();
+        let mut values = vec![
+            format!(
+                "weforge.strategy.begun={}",
+                metadata["weforge.strategy.begun"].as_str().unwrap()
+            ),
+            format!(
+                "weforge.strategy.before={}",
+                metadata["weforge.strategy.before"].as_str().unwrap()
+            ),
+            format!(
+                "weforge.strategy.done={}",
+                metadata["weforge.strategy.done"].as_str().unwrap()
+            ),
+            format!(
+                "weforge.strategy.changes={}",
+                serde_json::to_string(&changes).unwrap()
+            ),
+        ];
+        if let Some(pipeline) = metadata.get("weforge.strategy.pipeline") {
+            values.push(format!(
+                "weforge.strategy.pipeline={}",
+                pipeline.as_str().unwrap()
+            ));
+        }
+        let mut update = vec!["bd", "update", "test-strategy"];
+        for value in &values {
+            update.extend(["--set-metadata", value]);
+        }
+        self.test.answer(&update, json!({"stdout":""}));
+        let output = self.test.run_strategy("served", args);
+        assert!(
+            output.status.success(),
+            "{}; calls: {:#?}",
+            String::from_utf8_lossy(&output.stderr),
+            self.test.h.calls()
+        );
+        assert_exit(&output, 0, "passed:");
+        assert!(
+            output.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let calls = self.test.h.calls();
+        assert_eq!(
+            calls[call_start..]
+                .iter()
+                .filter(|call| call["argv"][3] == "update")
+                .count(),
+            1
+        );
+        self.record = expected;
+        output
+    }
+}
+
+const FIRST_OWED: &str = "2026-11-18T01:00:00Z";
+
+#[test]
+fn one_call_passes_over_the_rest_of_a_listing_s_candidates() {
+    let mut t = OwedTest::new();
+    let listing = t.listing(&[]);
+    let done: Vec<_> = listing["owed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|hook| hook["candidate"] == true)
+        .map(|hook| json!({"key":hook["key"],"at":hook["at"],"as":"passed"}))
+        .collect();
+    assert!(!done.is_empty());
+    let expected = t.expected_serving(FIRST_OWED, json!(done));
+    t.serve_expect(&["--through", NOW], expected);
+    let listing = t.listing(&[]);
+    assert!(
+        listing["owed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|hook| hook["candidate"] == false)
+    );
+    assert!(!hook_rows(&listing, "change-opened").is_empty());
+}
+
+#[test]
+fn a_candidate_at_or_after_the_through_time_stays_listed() {
+    let mut t = OwedTest::new();
+    let expected = t.expected_serving(FIRST_OWED, json!([]));
+    t.serve_expect(&["--through", "2026-11-18T05:00:00Z"], expected);
+    let listing = t.listing(&[]);
+    assert!(!hook_rows(&listing, "decision").is_empty());
+    assert!(
+        hook_rows(&listing, "course-changed")
+            .iter()
+            .any(|hook| hook["at"] == "2026-11-18T05:00:00Z")
+    );
+}
+
+#[test]
+fn served_without_through_passes_nothing() {
+    let mut t = OwedTest::new();
+    let expected = t.expected_serving(FIRST_OWED, json!([]));
+    t.serve_expect(&[], expected);
+    let listing = t.listing(&[]);
+    assert!(!hook_rows(&listing, "decision").is_empty());
+    assert!(!hook_rows(&listing, "course-changed").is_empty());
+}
+
+#[test]
+fn pass_records_a_named_candidate_passed() {
+    let mut t = OwedTest::new();
+    let key = "alpha:decision:test-comment";
+    let expected = t.expected_serving(
+        FIRST_OWED,
+        json!([
+            {"key":key,"at":"2026-11-18T07:00:00Z","as":"passed"}
+        ]),
+    );
+    let output = t.serve_expect(&["--pass", key], expected);
+    assert!(String::from_utf8_lossy(&output.stdout).contains("passed: 1"));
+    assert!(
+        hook_rows(&t.listing(&[]), "decision")
+            .iter()
+            .all(|hook| hook["key"] != key)
+    );
+}
+
+#[test]
+fn an_untimed_candidate_is_passed_only_by_naming_it() {
+    let mut t = OwedTest::new();
+    let mut fields: Value = serde_json::from_str(
+        t.record["metadata"]["weforge.strategy.changes"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    fields["alpha"]["blocks"] = json!(["beta"]);
+    t.record["metadata"]["weforge.strategy.changes"] = fields.to_string().into();
+    let listing = t.listing(&[]);
+    let hook = hook_rows(&listing, "course-changed")
+        .into_iter()
+        .find(|hook| hook["at"].is_null())
+        .unwrap();
+    let key = hook["key"].as_str().unwrap();
+    let mut expected = t.expected_serving(FIRST_OWED, json!([]));
+    fields["alpha"]["blocks"] = json!([]);
+    fields["alpha"]["at"] = NOW.into();
+    expected["metadata"]["weforge.strategy.changes"] = fields.to_string().into();
+    t.serve_expect(&["--pass", key], expected);
+    assert!(
+        hook_rows(&t.listing(&[]), "course-changed")
+            .iter()
+            .all(|hook| !hook["at"].is_null())
+    );
+}
+
+#[test]
+fn a_stale_key_is_named_and_the_rest_recorded() {
+    let mut t = OwedTest::new();
+    let key = "alpha:decision:test-comment";
+    let expected = t.expected_serving(
+        FIRST_OWED,
+        json!([
+            {"key":key,"at":"2026-11-18T07:00:00Z","as":"served"}
+        ]),
+    );
+    let output = t.serve_expect(&["alpha:decision:gone", key], expected);
+    assert!(String::from_utf8_lossy(&output.stdout).contains("stale: alpha:decision:gone"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains(&format!("served: {key}")));
+}
+
+#[test]
+fn keys_from_a_change_listing_before_the_record_are_done() {
+    let mut t = OwedTest::new();
+    t.record["metadata"]["weforge.strategy.before"] = NOW.into();
+    let expected = t.expected_serving(NOW, json!([]));
+    let output = t.serve_expect(&["alpha:change-opened:test-alpha"], expected);
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("done: alpha:change-opened:test-alpha")
+    );
+}
+
+#[test]
+fn served_with_no_standing_bead_is_refused() {
+    let t = StrategyTest::new(json!([]), json!([]), json!([]));
+    let output = t.run_strategy("served", &[]);
+    assert_exit(&output, 2, "not begun");
+    t.no_writes();
+}
+
+#[test]
+fn an_unreadable_city_scope_writes_nothing() {
+    let mut t = OwedTest::new();
+    t.prepare();
+    t.test.answer(
+        &["bd", "list", "--all", "--json", "-n", "0"],
+        json!({"code":1}),
+    );
+    let output = t
+        .test
+        .run_strategy("served", &["alpha:change-opened:test-alpha"]);
+    assert_exit(&output, 1, "city");
+    assert!(output.stdout.is_empty());
+    assert!(
+        t.test
+            .h
+            .calls()
+            .iter()
+            .all(|call| call["argv"][3] != "update")
+    );
+}
+
+#[test]
+fn a_hook_left_owed_while_later_ones_are_served_stays_listed() {
+    let mut t = OwedTest::new();
+    let key = "alpha:spec-approved:test-alpha-brainstorm";
+    let expected = t.expected_serving(
+        FIRST_OWED,
+        json!([
+            {"key":key,"at":"2026-11-18T03:00:00Z","as":"served"}
+        ]),
+    );
+    t.serve_expect(&[key], expected);
+    let listing = t.listing(&[]);
+    assert_eq!(listing["before"], FIRST_OWED);
+    assert!(
+        hook_rows(&listing, "change-opened")
+            .iter()
+            .any(|hook| hook["target"] == "alpha")
+    );
+}
+
+#[test]
+fn an_epic_with_no_entry_takes_its_fields_and_gives_no_course_change() {
+    let mut t = OwedTest::new();
+    t.record["metadata"]["weforge.strategy.changes"] = "{}".into();
+    assert!(
+        hook_rows(&t.listing(&[]), "course-changed")
+            .iter()
+            .all(|hook| hook["what"] != "epic fields changed")
+    );
+    let mut expected = t.expected_serving(FIRST_OWED, json!([]));
+    expected["metadata"]["weforge.strategy.changes"] = json!({
+        "alpha":{"status":"open","priority":2,"blocks":[],"at":NOW},
+        "beta":{"status":"closed","priority":2,"blocks":[],"at":NOW}
+    })
+    .to_string()
+    .into();
+    t.serve_expect(&[], expected);
+}
+
+#[test]
+fn a_passed_course_change_takes_the_epic_s_fields() {
+    let mut t = OwedTest::new();
+    t.city_rows[0]["priority"] = 1.into();
+    let listing = t.listing(&[]);
+    let hook = hook_rows(&listing, "course-changed")
+        .into_iter()
+        .find(|hook| hook["what"] == "epic fields changed")
+        .unwrap();
+    let key = hook["key"].as_str().unwrap();
+    let mut expected = t.expected_serving(
+        FIRST_OWED,
+        json!([{ "key":key,"at":"2026-11-18T02:00:00Z","as":"passed"}]),
+    );
+    let mut fields: Value = serde_json::from_str(
+        expected["metadata"]["weforge.strategy.changes"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    fields["alpha"]["priority"] = 1.into();
+    fields["alpha"]["at"] = NOW.into();
+    expected["metadata"]["weforge.strategy.changes"] = fields.to_string().into();
+    t.serve_expect(&["--pass", key], expected);
+    assert!(
+        hook_rows(&t.listing(&[]), "course-changed")
+            .iter()
+            .all(|hook| hook["what"] != "epic fields changed")
+    );
+}
+
+#[test]
+fn a_served_position_records_the_pipeline() {
+    let mut t = OwedTest::new();
+    let listing = t.listing(&[]);
+    let key = hook_rows(&listing, "position")[0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut expected = t.expected_serving(FIRST_OWED, json!([]));
+    expected["metadata"]["weforge.strategy.pipeline"] = "{\"alpha\":\"queued\"}".into();
+    t.serve_expect(&[&key], expected);
+    assert!(hook_rows(&t.listing(&[]), "position").is_empty());
+    let done: Value = serde_json::from_str(
+        t.record["metadata"]["weforge.strategy.done"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(done, json!([]));
+}
+
+#[test]
+fn a_position_whose_pipeline_moved_is_stale() {
+    let mut t = OwedTest::new();
+    let listing = t.listing(&[]);
+    let key = hook_rows(&listing, "position")[0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let phase = t
+        .city_rows
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "test-alpha-build")
+        .unwrap();
+    phase["status"] = "closed".into();
+    let expected = t.expected_serving(FIRST_OWED, json!([]));
+    let output = t.serve_expect(&[&key], expected);
+    assert!(String::from_utf8_lossy(&output.stdout).contains(&format!("stale: {key}")));
+}
+
+#[test]
+fn position_is_owed_once_when_none_is_recorded() {
+    let mut t = OwedTest::new();
+    t.record["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("weforge.strategy.pipeline");
+    assert_eq!(hook_rows(&t.listing(&[]), "position").len(), 1);
+}
+
+#[test]
+fn position_is_owed_when_a_stage_differs_from_the_pipeline_last_served() {
+    let mut t = OwedTest::new();
+    t.record["metadata"]["weforge.strategy.pipeline"] = "{\"alpha\":\"plan\"}".into();
+    assert_eq!(hook_rows(&t.listing(&[]), "position").len(), 1);
+}
+
+#[test]
+fn a_line_added_or_removed_is_a_position() {
+    for previous in ["{}", "{\"alpha\":\"queued\",\"removed\":\"queued\"}"] {
+        let mut t = OwedTest::new();
+        t.record["metadata"]["weforge.strategy.pipeline"] = previous.into();
+        assert_eq!(hook_rows(&t.listing(&[]), "position").len(), 1);
+    }
+}
+
+#[test]
+fn a_pipeline_that_returns_to_an_earlier_one_is_owed_again() {
+    let mut t = OwedTest::new();
+    t.record["metadata"]["weforge.strategy.pipeline"] = "{\"alpha\":\"plan\"}".into();
+    let listing = t.listing(&[]);
+    let key = hook_rows(&listing, "position")[0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut expected = t.expected_serving(FIRST_OWED, json!([]));
+    expected["metadata"]["weforge.strategy.pipeline"] = "{\"alpha\":\"queued\"}".into();
+    t.serve_expect(&[&key], expected);
+    let phase = t
+        .city_rows
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "test-alpha-plan")
+        .unwrap();
+    phase["status"] = "in_progress".into();
+    assert_eq!(hook_rows(&t.listing(&[]), "position").len(), 1);
+}
+
+#[test]
+fn before_moves_to_the_oldest_record_still_listed_and_never_back() {
+    let mut t = OwedTest::new();
+    let expected = t.expected_serving(FIRST_OWED, json!([]));
+    t.serve_expect(&[], expected);
+    let expected = t.expected_serving(FIRST_OWED, json!([]));
+    t.serve_expect(&["--through", "2026-11-18T00:00:00Z"], expected);
+    assert_eq!(t.record["metadata"]["weforge.strategy.before"], FIRST_OWED);
+}
+
+#[test]
+fn an_unreadable_rig_does_not_change_the_pipeline_or_refuse_serving() {
+    let mut t = OwedTest::new();
+    let baseline = t.listing(&[]);
+    let key = hook_rows(&baseline, "position")[0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    t.prepare();
+    t.test.answer(
+        &[
+            "bd", "--rig", "example", "list", "--all", "--json", "-n", "0",
+        ],
+        json!({"code":1}),
+    );
+    let output = t.test.run_strategy("owed", &["--json"]);
+    assert_exit(&output, 0, "owed");
+    let listing: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(hook_rows(&listing, "position")[0]["key"], key);
+    t.prepare();
+    t.test.answer(
+        &[
+            "bd", "--rig", "example", "list", "--all", "--json", "-n", "0",
+        ],
+        json!({"code":1}),
+    );
+    let mut expected = t.expected_serving(FIRST_OWED, json!([]));
+    expected["metadata"]["weforge.strategy.pipeline"] = "{\"alpha\":\"queued\"}".into();
+    t.serve_prepared(&[&key], expected);
+}
+
+#[test]
+fn a_state_past_its_bound_is_refused_naming_the_count() {
+    let mut t = OwedTest::new();
+    let done: Vec<_> = (0..800)
+        .map(|i| {
+            json!({
+                "key":format!("alpha:decision:{i}{}", "x".repeat(130)),
+                "at":"2026-11-18T03:00:00Z", "as":"served"
+            })
+        })
+        .collect();
+    t.record["metadata"]["weforge.strategy.done"] = json!(done).to_string().into();
+    t.prepare();
+    let output = t.test.run_strategy("served", &[]);
+    assert_exit(&output, 2, "800 entries in done");
+    assert!(output.stdout.is_empty());
+    assert!(
+        t.test
+            .h
+            .calls()
+            .iter()
+            .all(|call| call["argv"][3] != "update")
+    );
+}
+
+#[test]
+fn the_pipeline_is_the_card_s() {
+    use std::collections::BTreeMap;
+    use weforge_method::capacity::pipeline::{Stage, Stores, pipeline};
+    let mut t = OwedTest::new();
+    let stores = Stores {
+        city: t.city_rows.as_array().unwrap().clone(),
+        rigs: vec![("example".into(), t.rig_rows.as_array().unwrap().clone())],
+    };
+    let stages: BTreeMap<_, _> = pipeline(&stores, &|_| Ok(None))
+        .lines
+        .into_iter()
+        .map(|line| (line.slug, line.stage.name()))
+        .collect();
+    assert_eq!(stages, BTreeMap::from([("alpha".to_owned(), "queued")]));
+    assert_eq!(
+        [
+            Stage::Briefed,
+            Stage::Brainstorm,
+            Stage::Queued,
+            Stage::Plan,
+            Stage::Build,
+            Stage::Deploy
+        ]
+        .map(|stage| stage.name()),
+        ["briefed", "brainstorm", "queued", "plan", "build", "deploy"]
+    );
+    let listing = t.listing(&[]);
+    let key = hook_rows(&listing, "position")[0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut expected = t.expected_serving(FIRST_OWED, json!([]));
+    expected["metadata"]["weforge.strategy.pipeline"] =
+        serde_json::to_string(&stages).unwrap().into();
+    t.serve_expect(&[&key], expected);
+}
+
+#[test]
+fn serving_compacts_done_and_uses_through_when_no_timed_record_remains() {
+    let mut t = OwedTest::new();
+    t.city_rows = json!([]);
+    t.rig_rows = json!([]);
+    t.comments = json!({});
+    t.mail = json!([]);
+    t.record["metadata"]["weforge.strategy.changes"] = "{}".into();
+    t.record["metadata"]["weforge.strategy.done"] = json!([
+        {"key":"alpha:decision:old","at":"2026-11-18T03:00:00Z","as":"served"}
+    ])
+    .to_string()
+    .into();
+    let expected = t.expected_serving("2026-11-18T04:00:00Z", json!([]));
+    t.serve_expect(&["--through", "2026-11-18T04:00:00Z"], expected);
+    let expected = t.expected_serving("2026-11-18T04:00:00Z", json!([]));
+    t.serve_expect(&["--through", "2026-11-18T02:00:00Z"], expected);
+}
+
+#[test]
+fn serving_reads_old_closed_comments_only_for_named_changes() {
+    let mut t = OwedTest::new();
+    t.record["metadata"]["weforge.strategy.before"] = NOW.into();
+    t.city_rows
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "test-beta")
+        .unwrap()["comment_count"] = 1.into();
+    let expected = t.expected_serving(NOW, json!([]));
+    // No response exists for beta's archived comments; they are outside the cursor.
+    t.serve_expect(&[], expected);
+    assert!(t.test.h.calls().iter().all(|call| call["argv"]
+        != json!([
+            "--city",
+            t.test.city.to_str().unwrap(),
+            "bd",
+            "comments",
+            "test-beta",
+            "--json"
+        ])));
+}
+
+#[test]
+fn serving_a_named_old_closed_comment_reports_done() {
+    let mut t = OwedTest::new();
+    t.record["metadata"]["weforge.strategy.before"] = NOW.into();
+    t.city_rows
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["id"] == "test-beta")
+        .unwrap()["comment_count"] = 1.into();
+    t.comments["test-beta"] = json!([{
+        "id": "test-beta-comment",
+        "author": "reviewer",
+        "created_at": "2026-11-18T03:00:00Z",
+        "text": "private body must not be printed"
+    }]);
+    let key = "beta:decision:test-beta-comment";
+    let expected = t.expected_serving(NOW, json!([]));
+
+    let output = t.serve_expect(&[key], expected);
+
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("done: {key}\npassed: 0\n")
+    );
+    assert_eq!(
+        t.test
+            .h
+            .calls()
+            .iter()
+            .filter(|call| call["argv"]
+                == json!([
+                    "--city",
+                    t.test.city.to_str().unwrap(),
+                    "bd",
+                    "comments",
+                    "test-beta",
+                    "--json"
+                ]))
+            .count(),
+        1
+    );
+    assert_eq!(t.record["metadata"]["weforge.strategy.done"], "[]");
+}
+
+#[test]
+fn an_untimed_candidate_survives_an_implicit_pass() {
+    let mut t = OwedTest::new();
+    let mut fields: Value = serde_json::from_str(
+        t.record["metadata"]["weforge.strategy.changes"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    fields["alpha"]["blocks"] = json!(["beta"]);
+    t.record["metadata"]["weforge.strategy.changes"] = fields.to_string().into();
+    // Remove unrelated timed candidates so this call cannot refresh alpha's fields.
+    t.city_rows
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["id"] != "test-proposal");
+    t.comments = json!({});
+    t.city_rows[0]["comment_count"] = 0.into();
+    t.mail = json!([]);
+    let expected = t.expected_serving(FIRST_OWED, json!([]));
+    t.serve_expect(&["--through", NOW], expected);
+    assert!(
+        hook_rows(&t.listing(&[]), "course-changed")
+            .iter()
+            .any(|hook| hook["at"].is_null())
+    );
+}
+
+#[test]
+fn serving_refuses_invalid_times_closed_records_and_non_candidate_passes() {
+    for (args, expected_error) in [
+        (vec!["--through", "tomorrow"], "UTC time"),
+        (vec!["--through", "2026-11-20T00:00:00Z"], "later than now"),
+        (
+            vec!["--pass", "alpha:change-opened:test-alpha"],
+            "candidate",
+        ),
+    ] {
+        let mut t = OwedTest::new();
+        t.prepare();
+        let output = t.test.run_strategy("served", &args);
+        assert_exit(&output, 2, expected_error);
+        assert!(output.stdout.is_empty());
+        assert!(
+            t.test
+                .h
+                .calls()
+                .iter()
+                .all(|call| call["argv"][3] != "update")
+        );
+    }
+    let mut record = standing();
+    record["status"] = "closed".into();
+    record["closed_at"] = NOW.into();
+    let t = StrategyTest::new(json!([]), json!([record]), json!([]));
+    let output = t.run_strategy("served", &[]);
+    assert_exit(&output, 2, "record closed");
+    t.no_writes();
+}
+
+#[test]
+fn passing_a_proposal_does_not_pass_an_unnamed_untimed_epic_change() {
+    let mut t = OwedTest::new();
+    let mut fields: Value = serde_json::from_str(
+        t.record["metadata"]["weforge.strategy.changes"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    fields["alpha"]["blocks"] = json!(["beta"]);
+    t.record["metadata"]["weforge.strategy.changes"] = fields.to_string().into();
+    let listing = t.listing(&[]);
+    let done: Vec<_> = listing["owed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|hook| hook["candidate"] == true && !hook["at"].is_null())
+        .map(|hook| json!({"key":hook["key"],"at":hook["at"],"as":"passed"}))
+        .collect();
+    let expected = t.expected_serving(FIRST_OWED, json!(done));
+    t.serve_expect(&["--through", NOW], expected);
+    assert!(
+        hook_rows(&t.listing(&[]), "course-changed")
+            .iter()
+            .any(|hook| hook["at"].is_null())
+    );
+}
+
+#[test]
+fn one_call_serves_a_named_candidate_and_passes_only_the_other_candidates() {
+    let mut t = OwedTest::new();
+    let listing = t.listing(&[]);
+    let named = "alpha:decision:test-comment";
+    let done:Vec<_>=listing["owed"].as_array().unwrap().iter()
+        .filter(|hook|hook["candidate"]==true)
+        .map(|hook|json!({"key":hook["key"],"at":hook["at"],"as":if hook["key"]==named {"served"} else {"passed"}})).collect();
+    let passed = done.len() - 1;
+    let expected = t.expected_serving(FIRST_OWED, json!(done));
+    let output = t.serve_expect(&[named, "--through", NOW], expected);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains(&format!("served: {named}")));
+    assert!(stdout.contains(&format!("passed: {passed}")));
+    assert!(
+        t.listing(&[])["owed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|hook| hook["candidate"] == false)
+    );
 }

@@ -250,7 +250,7 @@ pub(super) fn find(ctx: &Context<'_>) -> Result<Option<Standing>, Error> {
     .transpose()
 }
 
-fn changes(rows: &[Value], now: &str) -> Result<BTreeMap<String, Change>, Error> {
+pub(super) fn changes(rows: &[Value], now: &str) -> Result<BTreeMap<String, Change>, Error> {
     let epics: BTreeMap<_, _> = rows
         .iter()
         .filter_map(|row| {

@@ -18,9 +18,17 @@ pub struct Hook {
     pub at: Option<String>,
     pub what: String,
     pub candidate: bool,
+    /// Only an epic-owned course change refreshes the epic snapshot.
+    #[serde(skip)]
+    pub(super) epic_record: bool,
 }
 
 impl Hook {
+    fn with_epic_record(mut self) -> Self {
+        self.epic_record = true;
+        self
+    }
+
     fn new(
         target: &str,
         hook: &str,
@@ -43,6 +51,7 @@ impl Hook {
             at,
             what: what.split_whitespace().collect::<Vec<_>>().join(" "),
             candidate: matches!(hook, "decision" | "course-changed"),
+            epic_record: false,
         })
     }
 }
@@ -160,21 +169,24 @@ pub fn derive(
         }
         if epic["status"] == "closed" {
             let finished = phases.iter().all(|phase| phase["status"] == "closed");
-            hooks.push(Hook::new(
-                slug,
-                if finished {
-                    "change-closed"
-                } else {
-                    "course-changed"
-                },
-                id,
-                Some(required(epic, "closed_at")?),
-                if finished {
-                    "epic closed"
-                } else {
-                    "epic closed unfinished"
-                },
-            )?);
+            hooks.push(
+                Hook::new(
+                    slug,
+                    if finished {
+                        "change-closed"
+                    } else {
+                        "course-changed"
+                    },
+                    id,
+                    Some(required(epic, "closed_at")?),
+                    if finished {
+                        "epic closed"
+                    } else {
+                        "epic closed unfinished"
+                    },
+                )?
+                .with_epic_record(),
+            );
         }
         if let Some(comments) = facts.comments.get(id) {
             for comment in comments {
@@ -206,13 +218,16 @@ pub fn derive(
         let fields =
             serde_json::json!({"status":status,"priority":priority,"blocks":current}).to_string();
         if facts.change.is_some() {
-            hooks.push(Hook::new(
-                slug,
-                "course-changed",
-                &digest(&fields)?,
-                Some(required(epic, "updated_at")?),
-                "epic fields",
-            )?);
+            hooks.push(
+                Hook::new(
+                    slug,
+                    "course-changed",
+                    &digest(&fields)?,
+                    Some(required(epic, "updated_at")?),
+                    "epic fields",
+                )?
+                .with_epic_record(),
+            );
         } else if let Some(previous) = facts.state.and_then(|state| state.changes.get(*slug)) {
             let removed = previous.blocks.iter().any(|slug| !current.contains(slug));
             let added: Vec<_> = dependencies
@@ -238,13 +253,16 @@ pub fn derive(
                 } else {
                     times.into_iter().max()
                 };
-                hooks.push(Hook::new(
-                    slug,
-                    "course-changed",
-                    &digest(&fields)?,
-                    at,
-                    "epic fields changed",
-                )?);
+                hooks.push(
+                    Hook::new(
+                        slug,
+                        "course-changed",
+                        &digest(&fields)?,
+                        at,
+                        "epic fields changed",
+                    )?
+                    .with_epic_record(),
+                );
             }
         }
     }
@@ -275,6 +293,18 @@ pub fn derive(
             )?);
         }
     }
+    // A hand charged on the standing bead served the tool, and the Mayor
+    // records its serving. Its charge's record stays on the bead after the
+    // close of the hand removes the charge's metadata.
+    let served_tool: BTreeSet<&str> = facts
+        .standing_id
+        .and_then(|id| facts.comments.get(id))
+        .into_iter()
+        .flatten()
+        .filter_map(|comment| text(comment, "text"))
+        .filter_map(|body| body.lines().next()?.strip_prefix("Charge for "))
+        .map(str::trim)
+        .collect();
     for mail in facts.mail {
         if mail["assignee"] != "mayor" {
             continue;
@@ -294,9 +324,11 @@ pub fn derive(
             .chain(facts.stores.rigs.iter().flat_map(|(_, rows)| rows))
             .filter(|row| row["metadata"]["weforge.charge.hand"] == alias)
             .collect();
-        if charges.iter().any(|row| {
-            text(row, "id") == facts.standing_id || labels(row).any(|label| label == "strategy")
-        }) {
+        if served_tool.contains(alias)
+            || charges.iter().any(|row| {
+                text(row, "id") == facts.standing_id || labels(row).any(|label| label == "strategy")
+            })
+        {
             continue;
         }
         let charged = charges

@@ -19,13 +19,13 @@ use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{self, StoreRead};
 
-const STAGES: [(Stage, &str); 6] = [
-    (Stage::Briefed, "briefed"),
-    (Stage::Brainstorm, "brainstorm"),
-    (Stage::Queued, "queued"),
-    (Stage::Plan, "plan"),
-    (Stage::Build, "build"),
-    (Stage::Deploy, "deploy"),
+const STAGES: [Stage; 6] = [
+    Stage::Briefed,
+    Stage::Brainstorm,
+    Stage::Queued,
+    Stage::Plan,
+    Stage::Build,
+    Stage::Deploy,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,7 +162,8 @@ fn reason(reason: &Reason) -> (&str, Option<&str>) {
 pub fn json(card: &Card) -> Value {
     let pipeline: Vec<_> = STAGES
         .iter()
-        .map(|(stage, name)| {
+        .map(|stage| {
+            let name = stage.name();
             let lines: Vec<_> = card
                 .pipeline
                 .lines
@@ -436,7 +437,8 @@ pub fn text(card: &Card) -> String {
         .map(|line| line.slug.chars().count())
         .max()
         .unwrap_or(0);
-    for (stage, name) in STAGES {
+    for stage in STAGES {
+        let name = stage.name();
         let lines: Vec<_> = card
             .pipeline
             .lines

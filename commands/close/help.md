@@ -48,28 +48,45 @@ printed while the later steps still run:
    steps, writing to
    `<city>/.gc/runtime/packs/weforge-method/close-hand-<slug>.log`.
 3. Release the hand's beads, once the session is closed or gone. When the
-   session did not close, it prints `left: beads of <alias>, its session did
-   not close` and releases nothing, since a live hand may still be working its
-   bead. Otherwise, in the rig's scope and then the city's (a hand at `city`
-   has the city's alone), it lists the beads assigned to the alias, open or in
-   progress, and releases each while the alias still holds it: a bead in
-   progress by `gc bd release-if-current <id> <alias>`, which prints `skipped`
-   when another holds it now, and an open one by `gc bd update <id> --assignee
-   '' --if-assignee <alias>`, which exits 13 then. A bead that carries
-   `weforge.charge.hand` or `weforge.charge.at` has them removed. It prints
-   `released: bead <id>` for each bead released, and `left: bead <id> held by
-   another` for one whose lease no longer held, which it changes no further.
-   It runs under `--discard` too, since a discarded hand holds nothing either.
-   Upstream's close leaves a bead assigned to a closed session's alias, and its
-   orphan sweep keeps a bead in progress that a hand claimed, so after a
-   deliberate close a bead would name a hand that no longer exists, and the
-   charge's metadata would have the wake's sweep report a hand closed on
-   purpose as gone.
-4. Remove the worktree, then look again every 5 seconds for
-   `WEFORGE_CLOSE_LOOK_AGAIN` seconds (default 150), because Gas City writes
-   into a session's directory after the session closes. A directory that comes
-   back holding nothing but litter is removed again; one holding anything else
-   is left.
+   session did not close, it prints `left: beads of <alias>, its session
+   did not close` and releases nothing, since a live hand may still be
+   working its bead. Otherwise, in the rig's scope and then the city's (a
+   hand at `city` has the city's alone), it lists the beads assigned to the
+   alias, open or in progress, and releases each in one write while the
+   alias still holds it: `gc bd update <id> --status open --assignee ''
+   --if-assignee <alias> --if-status <its status>`, which also removes the
+   bead's routes (`gc.routed_to`, `gc.run_target`), the claim's work
+   metadata (`gc.work_branch`, `gc.work_dir`, `gc.session_id`,
+   `gc.session_name`, `gc.claimed_at`, `gc.continuation_group`,
+   `gc.session_affinity`) and the charge's (`weforge.charge.hand`,
+   `weforge.charge.at`), and exits 13, writing nothing, when the alias no
+   longer holds it. It prints `released: bead <id>` for each bead released,
+   and `left: bead <id> held by another` for one whose lease no longer
+   held, which it changes no further. It runs under `--discard` too, since
+   a discarded hand holds nothing either. Upstream's close leaves a bead
+   assigned to a closed session's alias, and its orphan sweep keeps a bead
+   in progress that a hand claimed, so after a deliberate close a bead
+   would name a hand that no longer exists. Gas City routes an open,
+   unassigned bead that keeps a work branch and the claiming session's id
+   or name back to that session's agent, which for a hand's bead is the
+   hand agent, to which nothing is ever routed; removing them in the
+   release's own write leaves no moment at which the bead could be routed.
+   The charge's metadata would have the wake's sweep report a hand closed
+   on purpose as gone.
+4. Remove the worktree. Then, when the close closed a session, released a
+   bead or removed the worktree, look again every 5 seconds for
+   `WEFORGE_CLOSE_LOOK_AGAIN` seconds (default 150), because Gas City
+   writes into a session's directory after the session closes and may
+   start a session under the alias again. A directory that comes back
+   holding nothing but litter is removed again; one holding anything else
+   is left. A session open again under the alias is closed, printing
+   `returned: session <alias> at <UTC>` and `closed: session <alias>`, and
+   the alias's beads are released again as in step 3. Last, whatever the
+   seconds, each bead the close released is read again: one that is open
+   and unassigned and carries any key step 3 removes is cleared by `gc bd
+   update <id> --if-assignee '' --if-status open` with the same removals
+   and printed `unrouted: bead <id>`, and one that someone holds now is
+   `left: bead <id> held by another`.
 5. Delete the local branch when its tip is the commit proved merged (any tip
    under `--discard`), and its remote-tracking refs. Any other tip is left.
 6. Delete the forge's branch of the slug with `weforge-forge delete-ref`,
@@ -214,6 +231,8 @@ On standard output, one line each:
 ```text
 removed: <kind> <path or ref>
 closed: <kind> <alias or id>
+released: bead <id>
+unrouted: bead <id>
 recorded: part <id> weforge.close.merged_commit
 recorded: exclude <path>
 moved: <checkout> <old 12 hex>..<new 12 hex>
@@ -221,6 +240,7 @@ gone: <kind> <path or ref>
 left: <kind> <path, ref or id>: <reason>
 waiting: <path> for Gas City's last write
 returned: <path> at <UTC>, its newest file written at <UTC>: <entries>
+returned: session <alias> at <UTC>
 detached: <pid>
 would-remove: <kind> <path or ref>
 would-close: <kind> <id>
@@ -230,8 +250,9 @@ untracked: <checkout> <path>
 ```
 
 `gone:` is for a thing already absent, `left:` for a thing kept with its
-reason, and `returned:` for a directory that came back, printed before it is
-removed again. The kinds are `worktree`, `branch`, `forge-branch`, `parked-ref`,
+reason, and `returned:` for a directory or a session that came back, printed
+before it is removed or closed again. The kinds are `worktree`, `branch`,
+`forge-branch`, `parked-ref`,
 `directory`, `working-directory`, `report`, `session`, `convoy`, `part`,
 `proposal`, `checkout`, `store-process`, `pack-clone` and `exclude`. An item worktree's path and a convoy's or part's ID
 are store text, so the output stays out of mail, patches and commit messages.

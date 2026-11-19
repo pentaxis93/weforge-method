@@ -243,6 +243,13 @@ Mayor's own session is written with `weforge-method.handover`.
 Nothing is ever routed to the hand agent. No hand's claim takes routed work,
 and a route to it starts sessions of the hand agent with no alias and no
 person; work reaches a hand by assignment to its alias alone.
+A hand's bead goes back to open only without what Gas City routes by:
+`gc weforge-method close hand` returns it open and unassigned and, in the
+same write, removes its routes, the claim's work metadata and the charge's,
+and it closes a session started again under the alias while it looks
+again. A hand's bead you must return to open yourself gets that same single
+update, with the keys the command's help lists, never a bare `--assignee
+""`.
 
 - **The charge's metadata.** For a hand that works alone, it is written with
   the record in the first step:

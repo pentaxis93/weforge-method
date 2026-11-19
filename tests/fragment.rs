@@ -390,6 +390,8 @@ fn nothing_is_routed_to_the_hand_agent() {
         "nothing is ever routed to the hand agent",
         "no alias",
         "assignment to its alias",
+        "in the same write",
+        "started again under the alias",
     ] {
         assert!(section.contains(rule), "missing {rule:?}");
     }

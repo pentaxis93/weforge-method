@@ -425,7 +425,10 @@ pub fn route_audit_title(head: &str) -> String {
 pub fn route_audit_description(changed: &[String], old: &str, new: &str, gascity: &str) -> String {
     format!(
         "The pin's move changes the route. Changed paths:\n{}\n\n\
-         Old pin: {old}\nNew pin: {new}\nThe gascity packs' pin: {gascity}",
+         Old pin: {old}\nNew pin: {new}\nThe gascity packs' pin: {gascity}\n\n\
+         This audit is information for the Mayor: it holds no pair back and nothing slung. \
+         A pair stays proven across a pin move; its smoke test is due only when its harness, \
+         its model's version or its effort changes.",
         changed.join("\n")
     )
 }

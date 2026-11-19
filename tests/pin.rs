@@ -1049,6 +1049,27 @@ fn the_route_is_a_formula_a_prompt_a_check_or_the_worker_role() {
 }
 
 #[test]
+fn the_route_audit_says_it_holds_nothing_back() {
+    let description = route_audit_description(
+        &["formulas/f.toml".to_string()],
+        "old-pin",
+        "new-pin",
+        GASCITY,
+    )
+    .split_whitespace()
+    .collect::<Vec<_>>()
+    .join(" ")
+    .to_lowercase();
+
+    assert!(
+        description.contains("information for the mayor"),
+        "{description}"
+    );
+    assert!(description.contains("holds no pair back"), "{description}");
+    assert!(!description.contains("unproven"), "{description}");
+}
+
+#[test]
 fn a_route_change_opens_one_audit_before_the_commit() {
     let mut f = Fixture::with(DOCS, ROUTE, ROUTE);
     f.site();

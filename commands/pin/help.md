@@ -42,6 +42,7 @@ rewrites the `version` of the WeForge packs' imports in the copy, runs
 `gc import install`, `gc lint` and `gc doctor` with the two `formulas-win`
 checks there, stops the processes the checks started, opens a `route-audit`
 task when the move changes a formula, a prompt, a check or the worker role,
+which is information for the Mayor and holds no route back,
 commits, proposes and merges the commit through `weforge-forge`, brings the
 running checkout to it, runs `gc import install` in the running city and
 removes the copy. A failed check records a task and mails once; the next runs

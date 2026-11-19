@@ -35,9 +35,9 @@ through merge and delivery.
 - The pack's programs in Rust: `weforge-forge`, `weforge-bridge`,
   `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
   `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
-  `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`
-  and `weforge-launch`, installed by the flake's package `weforge-method` and
-  tested by `nix flake check`. The pack calls them by name on `PATH`.
+  `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
+  `weforge-launch` and `weforge-own-pack`, installed by the flake's package
+  `weforge-method` and tested by `nix flake check`. The pack calls them by name on `PATH`.
 - Derived builds: `gc weforge-method derive <plan> --part <n>` re-arranges the
   approved spec and plan's part into upstream's three files outside the checkout,
   runs upstream's bead creation script unmodified, puts the tasks beneath the

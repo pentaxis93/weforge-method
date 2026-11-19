@@ -8,7 +8,9 @@
 //! still there must hold no change to a tracked file and no untracked file but
 //! a session's litter. A refusal changes nothing. After that each step skips
 //! what is already gone, and a step that fails is printed while the later
-//! steps still run.
+//! steps still run. The close releases a hand's beads routed nowhere, closes
+//! a session that comes back under the alias while it looks again, and reads
+//! the beads it released once more at the end.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -50,6 +52,13 @@ const RELEASE_KEYS: [&str; 11] = [
     "weforge.charge.hand",
     "weforge.charge.at",
 ];
+
+/// A bead this close released, and the rig whose scope holds it (`None` for
+/// the city's).
+struct Released {
+    rig: Option<String>,
+    id: String,
+}
 
 /// What `close hand` was asked for.
 pub struct Args {
@@ -288,6 +297,9 @@ impl Plan<'_> {
         };
         self.withdraw()?;
 
+        let mut released = Vec::new();
+        let mut closed_here = false;
+
         // The session, detaching first when this is the session.
         let alias = &self.target.alias;
         let mut session_closed = true;
@@ -315,7 +327,10 @@ impl Plan<'_> {
                     &[],
                 );
                 match closed {
-                    Ok(_) => say(&format!("closed: session {alias}")),
+                    Ok(_) => {
+                        say(&format!("closed: session {alias}"));
+                        closed_here = true;
+                    }
                     Err(error) => {
                         session_closed = false;
                         fail("session", error);
@@ -327,7 +342,7 @@ impl Plan<'_> {
         // The alias's beads, once the session is closed or gone: a live hand
         // may still be working its bead.
         if session_closed {
-            if let Err(error) = self.release_beads() {
+            if let Err(error) = self.release_beads(&mut released) {
                 fail("beads", error);
             }
         } else {
@@ -342,8 +357,10 @@ impl Plan<'_> {
             Ok(did) => removed = did,
             Err(error) => fail("worktree", error),
         }
-        if removed && let Err(error) = self.look_again() {
-            fail("directory", error);
+        let watch_failed =
+            (removed || closed_here || !released.is_empty()) && self.watch(removed, &mut released);
+        if let Err(error) = self.check_released(&released) {
+            fail("beads", error);
         }
 
         // The local branch and its remote-tracking refs.
@@ -356,17 +373,19 @@ impl Plan<'_> {
         }
         // The main checkout.
         self.bring_level();
-        Ok(Outcome::Done { failed })
+        Ok(Outcome::Done {
+            failed: failed || watch_failed,
+        })
     }
 
     /// Release every unclosed bead assigned to the hand's alias, in the
     /// rig's scope and the city's (the city's alone for a hand at the city):
     /// each bead is released by one write while the alias still holds it,
     /// returning it to open and unassigned and removing `RELEASE_KEYS`.
-    fn release_beads(&self) -> Result<(), Stop> {
+    fn release_beads(&self, released: &mut Vec<Released>) -> Result<(), Stop> {
         let rig = (self.args.target != "city").then_some(self.args.target.as_str());
         for scope in rig.into_iter().map(Some).chain([None]) {
-            self.release_scope(scope)?;
+            self.release_scope(scope, released)?;
         }
         Ok(())
     }
@@ -383,7 +402,7 @@ impl Plan<'_> {
     }
 
     /// The beads of one scope: a rig's, or the city's when `rig` is `None`.
-    fn release_scope(&self, rig: Option<&str>) -> Result<(), Stop> {
+    fn release_scope(&self, rig: Option<&str>, released: &mut Vec<Released>) -> Result<(), Stop> {
         let alias = self.target.alias.as_str();
         let scope = rig.map_or_else(|| "the city's scope".to_string(), |r| format!("rig {r}"));
         let listing = call_json(
@@ -439,6 +458,10 @@ impl Plan<'_> {
                 continue;
             }
             say(&format!("released: bead {id}"));
+            released.push(Released {
+                rig: rig.map(String::from),
+                id: id.to_string(),
+            });
         }
         Ok(())
     }
@@ -583,10 +606,15 @@ impl Plan<'_> {
         Ok(false)
     }
 
-    /// Look again every five seconds for the seconds the variable gives:
-    /// Gas City writes into a session's directory after it is closed, and a
-    /// directory that comes back holding nothing but litter is removed again.
-    fn look_again(&self) -> Result<(), Stop> {
+    /// Look again every five seconds for the seconds the variable gives, for
+    /// what Gas City does after a session closes: it writes into the
+    /// session's directory, and it may start a session under the alias
+    /// again. A directory that comes back holding nothing but litter is
+    /// removed again, and one holding anything else is left and no longer
+    /// watched. A session open under the alias is closed, and the alias's
+    /// beads are released again, since it may have claimed one. Returns
+    /// whether a step failed, each failure printed.
+    fn watch(&self, removed: bool, released: &mut Vec<Released>) -> bool {
         let seconds = self
             .env
             .get(OsStr::new(LOOK_AGAIN))
@@ -594,34 +622,127 @@ impl Plan<'_> {
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(LOOK_AGAIN_DEFAULT);
         if seconds == 0 {
-            return Ok(());
+            return false;
         }
         let path = &self.worktree;
-        say(&format!(
-            "waiting: {} for Gas City's last write",
-            path.display()
-        ));
+        let alias = &self.target.alias;
+        let mut directory = removed;
+        let mut failed = false;
+        if directory {
+            say(&format!(
+                "waiting: {} for Gas City's last write",
+                path.display()
+            ));
+        }
         let deadline = Instant::now() + Duration::from_secs(seconds);
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                return Ok(());
+                return failed;
             }
             std::thread::sleep(POLL.min(remaining));
-            if fs::symlink_metadata(path).is_err() {
-                continue;
+            if directory && fs::symlink_metadata(path).is_ok() {
+                say(&format!(
+                    "returned: {} at {}, its newest file written at {}: {}",
+                    path.display(),
+                    utc(SystemTime::now()),
+                    utc(newest(path)),
+                    entries(path).join(", ")
+                ));
+                match self.settle_directory() {
+                    Ok(true) => {}
+                    Ok(false) => directory = false,
+                    Err(error) => {
+                        eprintln!("close hand: directory: {error}");
+                        failed = true;
+                        directory = false;
+                    }
+                }
             }
-            say(&format!(
-                "returned: {} at {}, its newest file written at {}: {}",
-                path.display(),
-                utc(SystemTime::now()),
-                utc(newest(path)),
-                entries(path).join(", ")
-            ));
-            if !self.settle_directory()? {
-                return Ok(());
+            match hand::find_session(&self.city, alias, &self.here, self.env) {
+                Ok(None) => {}
+                Err(error) => {
+                    eprintln!("close hand: session: {error}");
+                    failed = true;
+                }
+                Ok(Some(_)) => {
+                    say(&format!(
+                        "returned: session {alias} at {}",
+                        utc(SystemTime::now())
+                    ));
+                    let closed = call(
+                        self.env,
+                        &self.here,
+                        "gc",
+                        &argv!["--city", &self.city, "session", "close", alias],
+                        &[],
+                    );
+                    match closed {
+                        Ok(_) => {
+                            say(&format!("closed: session {alias}"));
+                            if let Err(error) = self.release_beads(released) {
+                                eprintln!("close hand: beads: {error}");
+                                failed = true;
+                            }
+                        }
+                        Err(error) => {
+                            eprintln!("close hand: session: {error}");
+                            failed = true;
+                        }
+                    }
+                }
             }
         }
+    }
+
+    /// Read each bead this close released, and clear one that, open and
+    /// unassigned, has come to carry a route or a claim's key since, so that
+    /// no bead the close released is left routed. One that someone holds now
+    /// is theirs, and is left.
+    fn check_released(&self, released: &[Released]) -> Result<(), Stop> {
+        for bead in released {
+            let (rig, id) = (bead.rig.as_deref(), bead.id.as_str());
+            let shown = call_json(
+                self.env,
+                &self.here,
+                "gc",
+                &self.bd(rig, &["show", id, "--json"]),
+            )
+            .map_err(|error| Stop::Failed(format!("bead {id}: show: {error}")))?;
+            // `bd show --json` gives a list of the one bead.
+            let row = shown
+                .as_array()
+                .and_then(|rows| rows.first())
+                .unwrap_or(&shown);
+            // A key counts only with a value: upstream writes some as "".
+            let carries = RELEASE_KEYS.iter().any(|key| {
+                row["metadata"][*key]
+                    .as_str()
+                    .is_some_and(|value| !value.is_empty())
+            });
+            if !carries {
+                continue;
+            }
+            let open = row["status"].as_str() == Some("open");
+            let unassigned = row["assignee"].as_str().unwrap_or("").is_empty();
+            if !(open && unassigned) {
+                say(&format!("left: bead {id} held by another"));
+                continue;
+            }
+            let mut rest = vec!["update", id, "--if-assignee", "", "--if-status", "open"];
+            for key in RELEASE_KEYS {
+                rest.extend(["--unset-metadata", key]);
+            }
+            // Exits 13, having written nothing, when someone claimed it since.
+            let output = call(self.env, &self.here, "gc", &self.bd(rig, &rest), &[13])
+                .map_err(|error| Stop::Failed(format!("bead {id}: clear: {error}")))?;
+            if output.status == 0 {
+                say(&format!("unrouted: bead {id}"));
+            } else {
+                say(&format!("left: bead {id} held by another"));
+            }
+        }
+        Ok(())
     }
 
     /// The local branch, and the remote-tracking refs that follow it. A

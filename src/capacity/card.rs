@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::Env;
 use super::burn::{self, Row};
+use super::harness::{self, Harness};
 use super::machine::{self, Machine};
 use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
 use super::readings::{self, Reading};
@@ -27,11 +28,18 @@ const STAGES: [(Stage, &str); 6] = [
     (Stage::Deploy, "deploy"),
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proof {
+    Proven,
+    Due,
+    Unproven,
+}
+
 pub struct Route {
     pub group: String,
     pub model: String,
     pub alternate: Option<String>,
-    pub proven: bool,
+    pub proof: Proof,
     pub set_apart: usize,
 }
 
@@ -51,11 +59,12 @@ pub fn build(
     readings: &[Reading],
     state: &State,
     proofs: &[Value],
+    harness: &BTreeMap<String, Harness>,
     pipeline: Pipeline,
     machine: Machine,
     now: Utc,
 ) -> Card {
-    let standing = routes::standing(table, proofs, &BTreeMap::new());
+    let standing = routes::standing(table, proofs, harness);
     let mut routes = Vec::new();
     let mut warnings = Vec::new();
     if table.providers.len() > 1 {
@@ -97,11 +106,14 @@ pub fn build(
                     Class::Premium => "premium",
                 }
                 .to_owned(),
-                proven: alternate.as_ref().is_some_and(|other| {
-                    standing
-                        .get(&(name.clone(), other.id.clone()))
-                        .is_some_and(|proof| proof.due.is_empty())
-                }),
+                proof: match alternate
+                    .as_ref()
+                    .and_then(|other| standing.get(&(name.clone(), other.id.clone())))
+                {
+                    Some(proof) if proof.due.is_empty() => Proof::Proven,
+                    Some(_) => Proof::Due,
+                    None => Proof::Unproven,
+                },
                 alternate: alternate.map(|other| other.name),
                 set_apart: apart,
             });
@@ -214,7 +226,12 @@ pub fn json(card: &Card) -> Value {
                 "group": route.group,
                 "model": route.model,
                 "alternate": route.alternate,
-                "proven": route.proven,
+                "proven": route.proof == Proof::Proven,
+                "proof": match route.proof {
+                    Proof::Proven => "proven",
+                    Proof::Due => "smoke test due",
+                    Proof::Unproven => "unproven",
+                },
                 "set_apart": route.set_apart
             })
         })
@@ -486,7 +503,11 @@ pub fn text(card: &Card) -> String {
                 if let Some(other) = &route.alternate {
                     text.push_str(&format!(
                         " ({other} {})",
-                        if route.proven { "proven" } else { "unproven" }
+                        match route.proof {
+                            Proof::Proven => "proven",
+                            Proof::Due => "smoke test due",
+                            Proof::Unproven => "unproven",
+                        }
                     ));
                 }
                 if route.set_apart > 0 {
@@ -628,15 +649,22 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
     pipeline.unreadable.extend(unreadable);
     pipeline.unreadable.sort();
     pipeline.unreadable.dedup();
-    let card = build(
+    let (harness, harness_warnings) = if table.providers.len() > 1 {
+        harness::current(table, city, env)
+    } else {
+        (BTreeMap::new(), Vec::new())
+    };
+    let mut card = build(
         table,
         &readings,
         &state,
         &stores.city,
+        &harness,
         pipeline,
         machine,
         now,
     );
+    card.warnings.extend(harness_warnings);
     if as_json {
         println!("{}", json(&card));
     } else {

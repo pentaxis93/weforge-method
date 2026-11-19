@@ -59,6 +59,8 @@ impl CardCity {
     fn new() -> Self {
         let h = Harness::new();
         h.link("gc");
+        h.link("claude");
+        h.link("codex");
         let city = h.root.path().join("city");
         fs::create_dir(&city).unwrap();
         fs::write(city.join("capacity.toml"), TABLE).unwrap();
@@ -84,6 +86,15 @@ impl CardCity {
         .unwrap();
 
         let mut fixture = Map::new();
+        for (provider, version) in [
+            ("claude", "2.1.322 (Claude Code)\n"),
+            ("codex", "codex-cli 0.167.0\n"),
+        ] {
+            fixture.insert(
+                json!([provider, ["--version"]]).to_string(),
+                json!([{"stdout":version}]),
+            );
+        }
         for (args, stdout) in [
             (
                 vec!["bd", "list", "--all", "--json", "-n", "0"],
@@ -172,6 +183,14 @@ impl CardCity {
             json!({"stdout":rows.to_string()}),
         );
     }
+
+    fn gc_calls(&self) -> Vec<Value> {
+        self.h
+            .calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "gc")
+            .collect()
+    }
 }
 
 #[test]
@@ -237,7 +256,7 @@ fn the_card_has_the_spec_s_blocks_in_order() {
         "    of it, Fable  70% of its cap · design only · resets Sat 12:00Z"
     );
     assert_eq!(
-        city.h.calls().len(),
+        city.gc_calls().len(),
         3,
         "one read per scope and the rig listing"
     );
@@ -318,6 +337,7 @@ fn the_json_holds_the_same_facts() {
     assert_eq!(data["routes"][0]["model"], "heavyweight");
     assert_eq!(data["routes"][0]["alternate"], "Sonnet");
     assert_eq!(data["routes"][0]["proven"], false);
+    assert_eq!(data["routes"][0]["proof"], "unproven");
     assert_eq!(
         data["running"],
         json!({"builds":0,"rigs":[],"hands":0,"brainstorms":0})
@@ -484,13 +504,13 @@ fn one_provider_has_no_routes_line() {
         )
         .unwrap();
         let text = successful(city.card(&args));
+        assert!(city.h.calls().iter().all(|call| call["tool"] == "gc"));
         if args.is_empty() {
             assert!(!text.contains("Routes"));
         } else {
-            assert_eq!(
-                serde_json::from_str::<Value>(&text).unwrap()["routes"],
-                json!([])
-            );
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["routes"], json!([]));
+            assert_eq!(data["warnings"], json!([]));
         }
     }
 }
@@ -513,7 +533,7 @@ fn an_unreadable_rig_is_named_and_exits_1() {
         if !args.is_empty() {
             serde_json::from_str::<Value>(&text).unwrap();
         }
-        assert_eq!(city.h.calls().len(), 3);
+        assert_eq!(city.gc_calls().len(), 3);
     }
 }
 
@@ -550,6 +570,7 @@ fn routes_show_proof_validity_and_count_different_role_and_rig_entries() {
         } else {
             let data: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(data["routes"][0]["proven"], true);
+            assert_eq!(data["routes"][0]["proof"], "proven");
             assert_eq!(data["routes"][0]["set_apart"], 2);
             assert_eq!(data["routes"][1]["set_apart"], 0);
         }
@@ -602,12 +623,70 @@ fn a_running_build_is_resolved_without_relisting_a_scope() {
         "{text}"
     );
     assert!(!text.contains("idle") && !text.contains("rig-root"));
-    let calls = city.h.calls();
+    let calls = city.gc_calls();
     assert_eq!(calls.len(), 4, "listings once and the convoy's tracks");
     assert!(
         calls.iter().all(|call| call["argv"][0] == "--city"
             && call["argv"][1] == city.city.display().to_string())
     );
+}
+
+#[test]
+fn a_changed_version_shows_the_alternate_due() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        city.city_rows(json!([{
+            "id":"proved-pair", "status":"closed", "labels":["route-proof"],
+            "created_at":"2026-11-11T00:00:00Z", "metadata":{
+                "weforge.capacity.proof.result":"proved",
+                "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
+                "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "weforge.capacity.proof.harness":"claude=claude@2.1.300"
+            }
+        }]));
+        let text = successful(city.card(&args));
+        if args.is_empty() {
+            assert!(text.contains("(Sonnet smoke test due)"), "{text}");
+        } else {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["routes"][0]["proof"], "smoke test due");
+            assert_eq!(data["routes"][0]["proven"], false);
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_harness_is_a_routes_warning() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        city.city_rows(json!([{
+            "id":"proved-pair", "status":"closed", "labels":["route-proof"],
+            "created_at":"2026-11-11T00:00:00Z", "metadata":{
+                "weforge.capacity.proof.result":"proved",
+                "weforge.capacity.proof.pairs":"implement=claude-sonnet-5-5@high",
+                "weforge.capacity.proof.merge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "weforge.capacity.proof.harness":"claude=claude@2.1.300"
+            }
+        }]));
+        let mut fixture: Value = serde_json::from_slice(&fs::read(&city.answers).unwrap()).unwrap();
+        fixture[json!(["claude", ["--version"]]).to_string()] =
+            json!([{"code":1,"stderr":"version unavailable"}]);
+        fs::write(&city.answers, fixture.to_string()).unwrap();
+        let text = successful(city.card(&args));
+        let warning = "cannot read claude's harness version; its pairs are read by effort alone";
+        if args.is_empty() {
+            assert!(
+                text.contains(&format!("Routes    warning: {warning}\n")),
+                "{text}"
+            );
+            assert!(text.contains("(Sonnet proven)"), "{text}");
+        } else {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["warnings"], json!([warning]));
+            assert_eq!(data["routes"][0]["proof"], "proven");
+            assert_eq!(data["routes"][0]["proven"], true);
+        }
+    }
 }
 
 #[test]
@@ -621,6 +700,7 @@ fn a_newer_audit_leaves_the_standing_alternate_proven() {
     ]));
     let data: Value = serde_json::from_str(&successful(city.card(&["--json"]))).unwrap();
     assert_eq!(data["routes"][0]["proven"], true);
+    assert_eq!(data["routes"][0]["proof"], "proven");
 }
 
 #[test]
@@ -635,7 +715,7 @@ fn unreadable_readings_do_not_hide_the_store_facts() {
         text.contains("city-capacity") && text.contains("unreadable: readings"),
         "{text}"
     );
-    assert_eq!(city.h.calls().len(), 3);
+    assert_eq!(city.gc_calls().len(), 3);
 }
 
 #[test]

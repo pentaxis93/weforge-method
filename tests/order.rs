@@ -54,7 +54,10 @@ fn the_order_runs_the_bridge_on_a_cooldown() {
     assert_eq!(order["no_work_gate"].as_bool(), Some(true));
     assert_eq!(order["trigger"].as_str(), Some("cooldown"));
     assert_eq!(order["interval"].as_str(), Some("15m"));
-    assert!(order.get("timeout").is_none(), "upstream's exec default applies");
+    assert!(
+        order.get("timeout").is_none(),
+        "upstream's exec default applies"
+    );
     assert_eq!(order["exec"].as_str(), Some("weforge-bridge"));
 
     let harness = Harness::new();

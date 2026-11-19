@@ -45,7 +45,11 @@ fn append_line(path: &str, line: &Value) {
         .create(true)
         .open(path)
         .unwrap_or_else(|error| die(&format!("cannot open {path}: {error}")));
-    writeln!(log, "{line}").unwrap_or_else(|error| die(&format!("cannot write {path}: {error}")));
+    // Format before appending so concurrent doubles cannot interleave the
+    // individual writes made by JSON's Display implementation.
+    let record = format!("{line}\n");
+    log.write_all(record.as_bytes())
+        .unwrap_or_else(|error| die(&format!("cannot write {path}: {error}")));
 }
 
 /// A failed assertion of the double: message on stderr, status 1.

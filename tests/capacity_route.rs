@@ -74,6 +74,8 @@ effort = { claude = "high", codex = "high" }
 #[test]
 fn an_absent_routes_file_is_written_from_the_defaults_before_any_gc_call() {
     let h = Harness::new();
+    h.link("claude");
+    h.link("codex");
     let city = h.root.path().join("city");
     fs::create_dir(&city).unwrap();
     fs::write(city.join("capacity.toml"), TABLE).unwrap();
@@ -114,6 +116,15 @@ exec "$ROUTE_DOUBLE" "$@"
     );
 
     let mut fixture = Map::new();
+    for (provider, version) in [
+        ("claude", "2.1.322 (Claude Code)\n"),
+        ("codex", "codex-cli 0.167.0\n"),
+    ] {
+        fixture.insert(
+            json!([provider, ["--version"]]).to_string(),
+            json!([{"stdout": version}]),
+        );
+    }
     for label in ["route-proof", "route-audit"] {
         let args = json!([
             "--city",
@@ -151,7 +162,11 @@ exec "$ROUTE_DOUBLE" "$@"
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let calls = h.calls();
+    let calls: Vec<_> = h
+        .calls()
+        .into_iter()
+        .filter(|call| call["tool"] == "gc")
+        .collect();
     assert_eq!(calls.len(), 2, "proof and audit reads only");
     for call in &calls {
         assert_eq!(call["tool"], "gc");
@@ -212,6 +227,8 @@ impl Routes {
     fn new() -> Self {
         let h = Harness::new();
         h.link("gc");
+        h.link("claude");
+        h.link("codex");
         let city = h.root.path().join("city");
         fs::create_dir(&city).unwrap();
         fs::write(city.join("capacity.toml"), TABLE).unwrap();
@@ -291,7 +308,16 @@ impl Routes {
         let n = self.sequence.get();
         self.sequence.set(n + 1);
         let fixture = self.h.root.path().join(format!("answers-{n}.json"));
-        fs::write(&fixture, Value::Object(self.fixture.clone()).to_string()).unwrap();
+        let mut answers = self.fixture.clone();
+        for (provider, version) in [
+            ("claude", "2.1.322 (Claude Code)\n"),
+            ("codex", "codex-cli 0.167.0\n"),
+        ] {
+            answers
+                .entry(json!([provider, ["--version"]]).to_string())
+                .or_insert_with(|| json!([{"stdout": version}]));
+        }
+        fs::write(&fixture, Value::Object(answers).to_string()).unwrap();
         let mut command = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"));
         command
             .args(["--city", self.city.to_str().unwrap(), "route"])
@@ -327,6 +353,34 @@ impl Routes {
 
     fn fragment(&self) -> String {
         fs::read_to_string(self.city.join("state/routes.toml")).unwrap()
+    }
+
+    fn gc_calls(&self) -> Vec<Value> {
+        self.h
+            .calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "gc")
+            .collect()
+    }
+
+    fn note_codex_override(&mut self) {
+        let mut found = false;
+        let mut fixture = Map::new();
+        for (key, value) in &self.fixture {
+            let mut key: Value = serde_json::from_str(key).unwrap();
+            if let Some(args) = key[1].as_array_mut()
+                && args.get(3) == Some(&json!("create"))
+            {
+                let at = args.iter().position(|v| v == "--description").unwrap() + 1;
+                let description = args[at].as_str().unwrap().to_owned()
+                    + " While Codex's command override stands, a resumed session runs Sol at high.";
+                args[at] = description.into();
+                found = true;
+            }
+            fixture.insert(key.to_string(), value.clone());
+        }
+        assert!(found);
+        self.fixture = fixture;
     }
 
     fn set_answers(
@@ -449,7 +503,7 @@ fn set_refuses_outside_the_range() {
         text.contains("refused:") && text.contains("range"),
         "{text}"
     );
-    assert!(r.h.calls().is_empty());
+    assert!(r.gc_calls().is_empty());
     assert!(!r.city.join("state/routes.json").exists());
 }
 
@@ -493,7 +547,7 @@ fn set_refuses_another_codex_model_while_the_override_stands() {
         text.contains("refused:") && text.contains("override") && text.contains("gpt-6.1-sol"),
         "{text}"
     );
-    assert!(r.h.calls().is_empty());
+    assert!(r.gc_calls().is_empty());
 }
 
 #[test]
@@ -516,7 +570,7 @@ fn set_writes_reloads_soft_and_records_on_the_capacity_bead() {
         "{text}"
     );
     assert!(r.fragment().contains("claude-sonnet-5-5"));
-    let calls = r.h.calls();
+    let calls = r.gc_calls();
     assert_eq!(calls[0]["argv"][2], "agent");
     assert_eq!(calls[3]["argv"][2], "reload");
     assert_eq!(calls.last().unwrap()["argv"][3], "comments");
@@ -536,7 +590,7 @@ fn set_makes_the_capacity_bead_when_absent() {
         ],
         0,
     );
-    assert!(r.h.calls().iter().any(|c| c["argv"][3] == "create"));
+    assert!(r.gc_calls().iter().any(|c| c["argv"][3] == "create"));
 }
 
 #[test]
@@ -583,10 +637,19 @@ fn proof_create(r: &mut Routes, rig: &str, group: &str, model: &str) {
         "superpowers-build-from-convoy"
     };
     let pairs = format!("{group}={model}@high");
+    let recorded = if model.starts_with("claude-") {
+        "claude=claude@2.1.322"
+    } else {
+        "codex=codex@0.167.0"
+    };
+    proof_create_recorded(r, rig, formula, &pairs, recorded);
+}
+
+fn proof_create_recorded(r: &mut Routes, rig: &str, formula: &str, pairs: &str, recorded: &str) {
     let pins = "weforge-method:aaaaaaaaaaaa gascity-packs:bbbbbbbbbbbb";
-    let metadata=json!({"weforge.capacity.proof.rig":rig,"weforge.capacity.proof.pairs":pairs,"weforge.capacity.proof.formula":formula,"weforge.capacity.proof.pins":pins}).to_string();
+    let metadata=json!({"weforge.capacity.proof.rig":rig,"weforge.capacity.proof.pairs":pairs,"weforge.capacity.proof.formula":formula,"weforge.capacity.proof.pins":pins,"weforge.capacity.proof.harness":recorded}).to_string();
     let description = format!(
-        "Route proof in {rig}. Formula: {formula}. Pairs: {pairs}. Pins: {pins}. Nothing else is slung in {rig} while this proof is open."
+        "Route proof in {rig}. Formula: {formula}. Pairs: {pairs}. Pins: {pins}. Harness: {recorded}. Nothing else is slung in {rig} while this proof is open."
     );
     r.answer(
         &[
@@ -654,12 +717,39 @@ fn invalid_rig_targets_are_refused_before_state_proof_or_reload_changes() {
             );
             assert_eq!(r.fragment(), before_fragment);
             assert!(
-                !r.h.calls()
+                !r.gc_calls()
                     .iter()
                     .any(|call| call["argv"][2] == "reload" || call["argv"][3] == "create")
             );
         }
     }
+}
+
+#[test]
+fn prove_is_refused_when_a_harness_cannot_be_read() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    proof_create(&mut r, "workshop", "implement", "gpt-6.1-sol");
+    // Complete the normal successful proof fixture: failure must come from
+    // ignoring the unreadable version, rather than an unanswered gc command.
+    r.note_codex_override();
+    r.fixture.insert(
+        json!(["codex", ["--version"]]).to_string(),
+        json!([{"code": 1, "stderr": "version unavailable"}]),
+    );
+    let output = r
+        .command(&["prove", "--rig", "workshop", "implement=gpt-6.1-sol"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains("refused: cannot read codex's harness version"),
+        "stdout: {text}; stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(r.gc_calls().is_empty());
+    assert!(!r.city.join("state").exists(), "no lock, fragment or state");
 }
 
 #[test]
@@ -689,6 +779,71 @@ fn prove_opens_its_task_with_its_keys_and_writes_the_rig_s_entries() {
         entries[16..]
             .iter()
             .all(|e| e["rig"].as_str() == Some("workshop"))
+    );
+}
+
+#[test]
+fn a_proof_of_two_providers_records_both_harnesses() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    let pairs = "implement=claude-sonnet-5-5@high review=gpt-6.1-sol@medium";
+    let recorded = "claude=claude@2.1.322 codex=codex@0.167.0";
+    proof_create_recorded(
+        &mut r,
+        "workshop",
+        "superpowers-build-from-convoy",
+        pairs,
+        recorded,
+    );
+    r.note_codex_override();
+    // Reverse the input order to require a stable record independent of it.
+    r.run(
+        &[
+            "prove",
+            "--rig",
+            "workshop",
+            "review=gpt-6.1-sol",
+            "implement=claude-sonnet-5-5",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn a_proof_records_a_shared_provider_only_once() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    proof_create_recorded(
+        &mut r,
+        "workshop",
+        "superpowers-build-from-convoy",
+        "implement=claude-sonnet-5-5@high review=claude-opus-5-5@high",
+        "claude=claude@2.1.322",
+    );
+    r.run(
+        &[
+            "prove",
+            "--rig",
+            "workshop",
+            "implement=claude-sonnet-5-5",
+            "review=claude-opus-5-5",
+        ],
+        0,
+    );
+}
+
+#[test]
+fn a_proof_does_not_require_an_unused_provider_s_harness() {
+    let mut r = Routes::new();
+    r.reads(json!([]), json!([]));
+    proof_create(&mut r, "workshop", "implement", "claude-sonnet-5-5");
+    r.fixture.insert(
+        json!(["codex", ["--version"]]).to_string(),
+        json!([{"code": 1}]),
+    );
+    r.run(
+        &["prove", "--rig", "workshop", "implement=claude-sonnet-5-5"],
+        0,
     );
 }
 
@@ -742,8 +897,8 @@ fn proved_closes_removes_and_reloads() {
             && text.contains("removed: proof entries in workshop"),
         "{text}"
     );
-    assert_eq!(r.h.calls()[2]["argv"][3], "update");
-    assert_eq!(r.h.calls()[3]["argv"][3], "close");
+    assert_eq!(r.gc_calls()[2]["argv"][3], "update");
+    assert_eq!(r.gc_calls()[3]["argv"][3], "close");
 }
 
 #[test]
@@ -895,7 +1050,7 @@ fn two_sets_at_once_are_serialized() {
     );
     let rendered: toml::Value = toml::from_str(&r.fragment()).unwrap();
     assert_eq!(rendered["patches"]["agent"].as_array().unwrap().len(), 17);
-    let calls = r.h.calls();
+    let calls = r.gc_calls();
     let reloads: Vec<_> = calls
         .iter()
         .enumerate()
@@ -1032,7 +1187,7 @@ fn run_is_refused_for_an_implementation_proof_before_any_command() {
         text.contains("refused:") && text.contains("janitor"),
         "{text}"
     );
-    assert!(r.h.calls().is_empty());
+    assert!(r.gc_calls().is_empty());
     assert!(r.saved()["proofs"].get("proof-example").is_some());
 }
 
@@ -1056,7 +1211,7 @@ fn a_failed_metadata_write_keeps_the_proof_open_and_its_entries() {
         1,
     );
     assert!(r.saved()["proofs"].get("proof-example").is_some());
-    assert!(!r.h.calls().iter().any(|c| c["argv"][3] == "close"));
+    assert!(!r.gc_calls().iter().any(|c| c["argv"][3] == "close"));
 }
 
 #[test]
@@ -1081,23 +1236,7 @@ fn codex_proof_names_the_override_and_the_current_pins() {
     let mut r = Routes::new();
     r.reads(json!([]), json!([]));
     proof_create(&mut r, "workshop", "implement", "gpt-6.1-sol");
-    let mut found = false;
-    let mut fixture = Map::new();
-    for (key, value) in &r.fixture {
-        let mut key: Value = serde_json::from_str(key).unwrap();
-        if let Some(args) = key[1].as_array_mut()
-            && args.get(3) == Some(&json!("create"))
-        {
-            let at = args.iter().position(|v| v == "--description").unwrap() + 1;
-            let description = args[at].as_str().unwrap().to_owned()
-                + " While Codex's command override stands, a resumed session runs Sol at high.";
-            args[at] = description.into();
-            found = true;
-        }
-        fixture.insert(key.to_string(), value.clone());
-    }
-    assert!(found);
-    r.fixture = fixture;
+    r.note_codex_override();
     r.run(&["prove", "--rig", "workshop", "implement=gpt-6.1-sol"], 0);
 }
 
@@ -1178,7 +1317,7 @@ fn missing_effort_in_the_table_is_refused_instead_of_panicking() {
         text.contains("refused:") && text.contains("effort"),
         "{text}"
     );
-    assert!(r.h.calls().is_empty());
+    assert!(r.gc_calls().is_empty());
 }
 
 #[test]

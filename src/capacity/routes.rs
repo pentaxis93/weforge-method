@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Env;
+use super::harness;
 use super::table::{Class, Model, Table};
 use crate::clock::Utc;
 use crate::process;
@@ -765,6 +766,15 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
         }
         Command::Show => {}
     }
+    let (harness, _harness_warnings) = harness::current(table, city, env);
+    if let Command::Prove { rig, pairs } = &command {
+        for id in proof_pairs(table, city, rig, pairs)?.values() {
+            let provider = &table.model(id).expect("validated model").provider;
+            if !harness.contains_key(provider) {
+                return Err(format!("cannot read {provider}'s harness version"));
+            }
+        }
+    }
     let dir = table.dir(city);
     let _lock = lock(&dir)?;
     let mut state = load(&dir)?;
@@ -874,6 +884,15 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
                 return Err(format!("{rig} has a proof open or proof entries remaining"));
             }
             let pins = pins(city)?;
+            let providers: std::collections::BTreeSet<_> = pairs
+                .values()
+                .map(|id| table.model(id).expect("validated model").provider)
+                .collect();
+            let recorded = providers
+                .iter()
+                .map(|provider| harness::token(provider, &harness[provider]))
+                .collect::<Vec<_>>()
+                .join(" ");
             let formulas: std::collections::BTreeSet<_> = pairs
                 .keys()
                 .map(|g| table.groups[g].formula.as_str())
@@ -893,7 +912,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
                 .collect::<Vec<_>>()
                 .join(" ");
             let mut description = format!(
-                "Route proof in {rig}. Formula: {formula}. Pairs: {listed}. Pins: {pins}. Nothing else is slung in {rig} while this proof is open."
+                "Route proof in {rig}. Formula: {formula}. Pairs: {listed}. Pins: {pins}. Harness: {recorded}. Nothing else is slung in {rig} while this proof is open."
             );
             if pairs
                 .values()
@@ -911,7 +930,7 @@ fn execute(table: &Table, city: &Path, env: &Env, command: Command) -> Result<bo
                     description.push_str(&format!(" While Codex's command override stands, a resumed session runs {} at high.",model.name));
                 }
             }
-            let metadata=json!({"weforge.capacity.proof.rig":rig,"weforge.capacity.proof.pairs":listed,"weforge.capacity.proof.formula":formula,"weforge.capacity.proof.pins":pins}).to_string();
+            let metadata=json!({"weforge.capacity.proof.rig":rig,"weforge.capacity.proof.pairs":listed,"weforge.capacity.proof.formula":formula,"weforge.capacity.proof.pins":pins,"weforge.capacity.proof.harness":recorded}).to_string();
             let title = format!("weforge: route proof of {listed} in {rig}");
             let id = gc
                 .json(&[

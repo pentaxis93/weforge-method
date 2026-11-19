@@ -63,6 +63,40 @@ fn answers_mode_pops_one_answer_per_call_and_logs_the_call() {
 }
 
 #[test]
+fn concurrent_calls_keep_each_log_record_whole() {
+    let h = Harness::new();
+    h.link("rad");
+    let argument = "x".repeat(16_384);
+    let key = json!(["rad", ["inspect", argument]]).to_string();
+    let mut children = Vec::new();
+    for n in 0..8 {
+        // Each process consumes its own answers; only the call log is shared.
+        let fixture = h.root.path().join(format!("fixture-{n}.json"));
+        fs::write(&fixture, json!({ &key: [{}] }).to_string()).unwrap();
+        children.push(
+            std::process::Command::new(h.bin.join("rad"))
+                .args(["inspect", &argument])
+                .current_dir(h.root.path())
+                .env_clear()
+                .envs(h.env())
+                .env("STUB_FIXTURE", &fixture)
+                .env("STUB_LOG", &h.log)
+                .spawn()
+                .unwrap(),
+        );
+    }
+    for mut child in children {
+        assert!(child.wait().unwrap().success());
+    }
+    let calls = h.calls();
+    assert_eq!(calls.len(), 8);
+    for call in calls {
+        assert_eq!(call["tool"], "rad");
+        assert_eq!(call["argv"], json!(["inspect", argument]));
+    }
+}
+
+#[test]
 fn answers_mode_prints_stderr_and_returns_the_recorded_code() {
     let h = Harness::new();
     h.link("git");

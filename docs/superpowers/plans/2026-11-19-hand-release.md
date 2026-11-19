@@ -16,7 +16,9 @@ and nothing more.
 > dispatched path (`superpowers-build-from-convoy` over one convoy, slung by
 > the Mayor) from the build inputs `gc weforge-method derive` makes from this
 > plan. A task's brief is what its bead carries, with this plan's Global
-> Constraints and Decisions. Steps use checkbox (`- [ ]`) syntax.
+> Constraints and Decisions. Steps use checkbox (`- [ ]`) syntax; derive
+> leaves a checkbox line out of a brief, so each carries only its step's
+> title, and the step's instruction follows it.
 
 **Goal:** `gc weforge-method close hand` returns each bead the hand's alias
 holds to open and unassigned in one write that also removes its routes, the
@@ -74,6 +76,9 @@ Every dispatched task carries these in its brief.
   fixture keyed `["<program>", [<args>]]`; an unanswered call exits 99. A new or
   changed test is seen failing before its code changes. Fragment tests squash
   text and assert phrases, as `tests/fragment.rs` does.
+- The plan's code shows what to write, not its layout: run `cargo fmt` before
+  the checks. A text quoted in a task is found by its words, whatever its line
+  breaks in the file.
 - Each task ends with `cargo test` for its named tests, `cargo clippy
   --all-targets -- -D warnings` and `cargo fmt --check` passing; the last task
   runs `nix flake check`.
@@ -149,14 +154,18 @@ Every dispatched task carries these in its brief.
 
 4. **The check at the end.** After the watch, each bead this close released is
    read once (`gc bd [--rig <rig>] show <id> --json`). One that is open and
-   unassigned and carries any of `RELEASE_KEYS` is cleared by `update <id>
+   unassigned and carries any of `RELEASE_KEYS` with a value that is not empty
+   (upstream writes some of them as empty strings rather than removing them)
+   is cleared by `update <id>
    --if-assignee "" --if-status open` with the same `--unset-metadata` list and
    printed `unrouted: bead <id>`; one that carries any of them and is held by
    someone is `left: bead <id> held by another`. It runs whatever the
    look-again's seconds, so that the close's last word on a bead is read, not
    assumed. Reason: Gas City has several lanes that write routes, and the spec
    asks that no released bead be left routed when the close ends; this is what
-   the test can hold.
+   the test can hold. It would also remove a route set on purpose on a
+   released hand's bead within the close's window; nothing routes a hand's
+   bead on purpose, which is the rule, so that is accepted.
 
 5. **What stays.** The listing, the scopes and their order, the refusal and
    proof, the detach, the steps after the watch, the `left: beads of <alias>,
@@ -164,7 +173,19 @@ Every dispatched task carries these in its brief.
    ADR: ADR 0033 keeps a departure from upstream with its reason in the ledger,
    and the close's release is already its entry; that row is rewritten.
 
-6. **Not covered.** Sessions of the hand agent with no alias that start with
+6. **What the listing reaches.** A hand claims under its alias: the hook's
+   claim assigns the bead to `<alias>`, and a session that comes back under
+   the alias claims the same way. So the listing by the alias finds every
+   bead a hand holds. Upstream's `gc session close` releases work assigned to
+   the session's id or name (`unclaimWorkAssignedToRetiredSessionBead`), and
+   leaves its work branch and session keys; it meets no hand's bead, since none
+   is assigned that way, and the plan does not list by them. A bead whose
+   status moved between the listing and the write misses the status guard and
+   is reported `left: bead <id> held by another` while still the alias's; it
+   is left unreleased, which is safe, and a second run of the close releases
+   it.
+
+7. **Not covered.** Sessions of the hand agent with no alias that start with
    nothing routed to it and no bead released (the finding's comment of
    2026-11-18 23:55Z, second form) are not the release's, and the spec leaves
    them out; the change's deploy notes whether they recur.
@@ -230,7 +251,8 @@ update. Both leave the claim's `gc.work_branch`, `gc.session_id` and
 `gc.session_name`, by which Gas City routes the open bead to the hand agent
 (Decision 1). This task makes it one write (Decision 2).
 
-- [ ] **Step 1: Write the failing tests.** In `tests/close_hand.rs`, add beside
+- [ ] **Step 1: Write the failing tests.**
+  In `tests/close_hand.rs`, add beside
   `const ALIAS` the keys and a helper for the write:
 
 ```rust
@@ -313,7 +335,8 @@ fn strs(args: &[String]) -> Vec<&str> {
   Expected: the five tests FAIL with `Unexpected command:` (exit 99 from the
   double) naming the old `release-if-current` or the old update.
 
-- [ ] **Step 3: Write the release.** In `src/close/hand.rs`, replace
+- [ ] **Step 3: Write the release.**
+  In `src/close/hand.rs`, replace
   `CHARGE_KEYS` and its comment with:
 
 ```rust
@@ -407,7 +430,8 @@ Decisions 3 and 4. The watch replaces `look_again` and keeps its directory
 behaviour and its lines; it adds a look for a session under the alias on each
 poll. The check runs after the watch.
 
-- [ ] **Step 1: Teach the fixture the new calls.** In `tests/close_hand.rs`,
+- [ ] **Step 1: Teach the fixture the new calls.**
+  In `tests/close_hand.rs`,
   add to `impl Fixture`:
 
 ```rust
@@ -437,8 +461,19 @@ poll. The check runs after the watch.
   `whole_calls` has the watch's `session list` call between
   `self.list_call(false)` and the `branches` call. With
   `WEFORGE_CLOSE_LOOK_AGAIN` at 1 (the fixture's) or 2 (the late-write tests'),
-  the watch polls once. Every other test that answers `session close` also
-  calls `f.quiet_watch()` after its bead answers, and every test whose close
+  the watch polls once. Every other test whose close closes a session or
+  removes the worktree also calls `f.quiet_watch()` after its bead answers:
+  `the_close_releases_the_alias_s_beads_in_both_scopes`,
+  `the_release_waits_for_the_session` (its worktree is still removed),
+  `a_lost_lease_is_left`, `a_bead_another_holds_is_left`,
+  `a_failed_release_is_printed_and_the_close_goes_on`,
+  `a_failed_release_write_names_the_bead_and_the_close_goes_on`,
+  `discard_releases_too`, `a_forge_branch_at_another_tip_is_left`, the first
+  run of `a_second_run_finishes_what_the_first_left`,
+  `a_proposal_that_reads_merged_at_the_tip_proves_it` and
+  `discard_withdraws_an_open_proposal_before_removing_anything_and_removes_any_tip`,
+  and any other the run names by an `Unexpected command:` on the watch's
+  `session list`; and every test whose close
   releases a bead answers the check with `f.shown_clean(...)` for that bead, in
   the order released (`the_close_releases_the_alias_s_beads_in_both_scopes`:
   `wm-r1` in the rig, then `wm-c1` in the city; `discard_releases_too`:
@@ -590,7 +625,8 @@ fn a_released_bead_someone_claimed_since_is_left_to_them() {
   Expected: FAIL. The new tests and those Step 1 changed fail on an answer the
   program never asks for, or on lines it does not print.
 
-- [ ] **Step 4: Write the watch and the check.** In `src/close/hand.rs`, add
+- [ ] **Step 4: Write the watch and the check.**
+  In `src/close/hand.rs`, add
   beside `RELEASE_KEYS`:
 
 ```rust
@@ -730,7 +766,13 @@ struct Released {
                 .map_err(|error| Stop::Failed(format!("bead {id}: show: {error}")))?;
             // `bd show --json` gives a list of the one bead.
             let row = shown.as_array().and_then(|rows| rows.first()).unwrap_or(&shown);
-            if !RELEASE_KEYS.iter().any(|key| row["metadata"].get(key).is_some()) {
+            // A key counts only with a value: upstream writes some as "".
+            let carries = RELEASE_KEYS.iter().any(|key| {
+                row["metadata"][*key]
+                    .as_str()
+                    .is_some_and(|value| !value.is_empty())
+            });
+            if !carries {
                 continue;
             }
             let open = row["status"].as_str() == Some("open");
@@ -788,7 +830,8 @@ fmt.
 
 Each edit is found by its content, as Global Constraints say.
 
-- [ ] **Step 1: Write the failing test.** In `tests/fragment.rs`, add
+- [ ] **Step 1: Write the failing test.**
+  In `tests/fragment.rs`, add
   `"in the same write"` and `"started again under the alias"` to the phrases
   `nothing_is_routed_to_the_hand_agent` asserts.
 
@@ -796,7 +839,8 @@ Each edit is found by its content, as Global Constraints say.
   Run: `cargo test --test fragment nothing_is_routed_to_the_hand_agent`
   Expected: FAIL with `missing "in the same write"`.
 
-- [ ] **Step 3: The Mayor's fragment.** In the paragraph that begins "Nothing
+- [ ] **Step 3: The Mayor's fragment.**
+  In the paragraph that begins "Nothing
   is ever routed to the hand agent." and ends "work reaches a hand by
   assignment to its alias alone.", add after that sentence:
 
@@ -808,7 +852,8 @@ Each edit is found by its content, as Global Constraints say.
   > update, with the keys the command's help lists, never a bare `--assignee
   > ""`.
 
-- [ ] **Step 4: The command's help.** In `commands/close/help.md`, under
+- [ ] **Step 4: The command's help.**
+  In `commands/close/help.md`, under
   `## close hand`, replace the whole of item 3 (it begins "3. Release the
   hand's beads, once the session is closed or gone.") with:
 
@@ -862,13 +907,15 @@ Each edit is found by its content, as Global Constraints say.
   prose after it that `returned:` is for a directory or a session that came
   back.
 
-- [ ] **Step 5: The README.** In the paragraph on the hand that contains
+- [ ] **Step 5: The README.**
+  In the paragraph on the hand that contains
   "`close hand` ends the hand's work and releases every unclosed bead assigned
   to its alias.", make that sentence "`close hand` ends the hand's work and
   releases every unclosed bead assigned to its alias, open, unassigned and
   routed nowhere."
 
-- [ ] **Step 6: The ledger.** In `docs/upstream/departures.md`, replace the row
+- [ ] **Step 6: The ledger.**
+  In `docs/upstream/departures.md`, replace the row
   that begins "| The hand command's close releases every unclosed bead" with
   this one row, keeping the table's five entries:
 

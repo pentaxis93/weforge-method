@@ -111,14 +111,12 @@ also its accountability: where a mail of the liaison's misstates what the
 operator meant, the liaison answers for it and corrects it. Each prompt states
 its session's ownership in that session's own terms.
 
-**At each crossing one side brings the what and the other holds the how.**
-The operator is the liaison's positive pole, and the liaison is the Mayor's.
-The liaison's mail to the Mayor states the operator's intent in the liaison's
-own words: what must be true, what must not break, what surrounds it and the
-reason; the path is the Mayor's, with its full judgment. The Mayor acts on
-that mail as on the operator's intent, and where a mail names a path or asks
-for what the city's state does not allow, it answers by mail and does not
-comply in silence. The liaison's own instructions are written the same way:
+**The liaison brings the Mayor the what,** by the rule of the what and the
+how stated once below. The operator is the liaison's positive pole, and the
+liaison is the Mayor's. The liaison's mail states the operator's intent in the
+liaison's own words, and the Mayor acts on it as on the operator's intent;
+where a mail names a path or asks for what the city's state does not allow, it
+answers by mail and does not comply in silence. The liaison's own instructions are written the same way:
 they declare what it is for and what is not its own, each rule with its
 reason and none absolute but where its reason makes it so, and leave it the
 manner.

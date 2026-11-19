@@ -4,6 +4,7 @@
 //! tests check that machinery and the pointers at the rule, and never the
 //! rule's words, so that a revision of the words breaks none of them.
 
+use regex::Regex;
 use std::fs;
 use std::path::Path;
 
@@ -12,6 +13,7 @@ const HAND: &str = "agents/hand/prompt.template.md";
 const LIAISON: &str = "agents/liaison/prompt.template.md";
 const MAYOR: &str = "template-fragments/weforge-method-mayor.template.md";
 const HANDOVER: &str = "skills/handover/SKILL.md";
+/// The call as the two prompts spell it, which their layout tests read.
 const CALL: &str = "{{ template \"weforge-method-what-and-how\" . }}";
 /// The pack's text that sessions read, where the rule could be repeated.
 const PACK_TEXT: &[&str] = &[
@@ -79,6 +81,37 @@ fn plain(text: &str) -> String {
     squash(&text.replace(['*', '`', '#'], ""))
 }
 
+/// A call of the rule however it is spelled: with or without the trimming
+/// marks, and with any spacing.
+fn calls(text: &str) -> usize {
+    Regex::new(r#"\{\{-?\s*template\s+"weforge-method-what-and-how""#)
+        .unwrap()
+        .find_iter(text)
+        .count()
+}
+
+/// A definition of the rule however it is spelled.
+fn defines(text: &str) -> bool {
+    Regex::new(r#"\{\{-?\s*(define|block)\s+"weforge-method-what-and-how""#)
+        .unwrap()
+        .is_match(text)
+}
+
+/// The places in the rule a pointer can name: its headings and the labels of
+/// its list items, read from the fragment.
+fn places() -> Vec<String> {
+    let label = Regex::new(r"^\* \*\*([^(:*]+)").unwrap();
+    let mut places = Vec::new();
+    for line in passage().lines() {
+        if let Some(heading) = line.strip_prefix("## ").or(line.strip_prefix("### ")) {
+            places.push(heading.trim().to_string());
+        } else if let Some(found) = label.captures(line) {
+            places.push(found[1].trim().to_string());
+        }
+    }
+    places
+}
+
 /// Every file of the pack's text, with its path.
 fn pack_files() -> Vec<(String, String)> {
     fn walk(root: &Path, path: &Path, out: &mut Vec<(String, String)>) {
@@ -120,30 +153,28 @@ fn the_rule_is_one_named_template() {
         "the second line is not the template comment: {second:?}"
     );
     assert!(text.trim_end().ends_with("{{- end }}"));
-    assert_eq!(text.matches("{{ define").count(), 1, "more than one define");
-    assert!(!text.contains("{{ template"), "the rule calls a template");
+    let define = Regex::new(r"\{\{-?\s*(define|block)\s").unwrap();
+    assert_eq!(define.find_iter(&text).count(), 1, "more than one define");
+    let call = Regex::new(r"\{\{-?\s*template\s").unwrap();
+    assert!(!call.is_match(&text), "the rule calls a template");
     heading();
 }
 
 #[test]
 fn only_the_liaison_and_the_mayor_render_the_rule() {
-    let define = "{{ define \"weforge-method-what-and-how\"";
     let mut renderers = Vec::new();
     for (path, text) in pack_files() {
         if path != SOURCE {
-            assert!(!text.contains(define), "{path} defines the rule again");
+            assert!(!defines(&text), "{path} defines the rule again");
         }
-        let calls = text.matches(CALL).count();
-        if calls > 0 {
-            assert_eq!(calls, 1, "{path} renders the rule more than once");
+        let count = calls(&text);
+        if count > 0 {
+            assert_eq!(count, 1, "{path} renders the rule more than once");
             renderers.push(path);
         }
     }
     assert_eq!(renderers, [LIAISON, MAYOR], "the rule's renderers");
-    assert!(
-        !read(HAND).contains(CALL),
-        "the hand's prompt renders the rule"
-    );
+    assert_eq!(calls(&read(HAND)), 0, "the hand's prompt renders the rule");
 }
 
 #[test]
@@ -219,7 +250,6 @@ fn the_mayor_s_fragment_opens_with_the_rule() {
 #[test]
 fn the_pointers_name_the_rule() {
     let heading = heading();
-    let rule = plain(&passage());
     let liaison = read(LIAISON);
     let mayor = read(MAYOR);
     for (place, text, pointer) in [
@@ -240,23 +270,45 @@ fn the_pointers_name_the_rule() {
             "{place} does not point at {pointer}"
         );
     }
-    // A part that names a place in the rule names one the rule holds.
-    for (place, text) in [
-        ("the liaison's mail", section(&liaison, "## Your mail")),
+    // A part that puts the rule's test to its lines names a place in the rule,
+    // and every heading it names is one the rule or its own file holds. The
+    // places are read from the fragment, so the check rests on no wording.
+    let places = places();
+    let span = Regex::new(r"`([^`]+)`").unwrap();
+    for (place, file, text) in [
+        (
+            "the liaison's mail",
+            &liaison,
+            section(&liaison, "## Your mail"),
+        ),
         (
             "the Mayor's own part",
-            section(&mayor, "### At the Mayor's crossings"),
+            &mayor,
+            section(&mayor, "### At the Mayor's crossings")
+                .split("\n## ")
+                .next()
+                .unwrap()
+                .to_string(),
         ),
     ] {
-        let flat = squash(&text);
-        let (_, rest) = flat
-            .split_once("Put the test under `")
-            .unwrap_or_else(|| panic!("{place} does not put the rule's test to every line"));
-        let target = rest.split('`').next().unwrap();
+        let named: Vec<String> = span
+            .captures_iter(&squash(&text))
+            .map(|found| found[1].to_string())
+            .collect();
+        let in_rule = |name: &str| {
+            let bare = name.trim_start_matches('#').trim();
+            places.iter().any(|place| place == bare)
+        };
         assert!(
-            rule.contains(target),
-            "{place} points at {target:?}, which the rule lacks"
+            named.iter().any(|name| in_rule(name)),
+            "{place} names no place in the rule"
         );
+        for name in named.iter().filter(|name| name.starts_with('#')) {
+            assert!(
+                in_rule(name) || file.contains(&format!("\n{name}\n")),
+                "{place} names the heading {name:?}, which neither the rule nor its file holds"
+            );
+        }
     }
 }
 

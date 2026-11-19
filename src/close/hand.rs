@@ -31,8 +31,25 @@ const LOOK_AGAIN: &str = "WEFORGE_CLOSE_LOOK_AGAIN";
 const LOOK_AGAIN_DEFAULT: u64 = 150;
 /// How often the look-again reads the path.
 const POLL: Duration = Duration::from_secs(5);
-/// The metadata of a charge, which a released bead no longer carries.
-const CHARGE_KEYS: [&str; 2] = ["weforge.charge.hand", "weforge.charge.at"];
+/// What a release removes from a bead in the same write that returns it to
+/// open and unassigned: the routes, the claim's work metadata and the
+/// charge's. Gas City routes an open, unassigned bead that keeps a work
+/// branch and the claiming session's id or name back to that session's
+/// agent, and restores a route from `gc.run_target`; nothing is ever routed
+/// to the agent a hand's session belongs to.
+const RELEASE_KEYS: [&str; 11] = [
+    "gc.routed_to",
+    "gc.run_target",
+    "gc.work_branch",
+    "gc.work_dir",
+    "gc.session_id",
+    "gc.session_name",
+    "gc.claimed_at",
+    "gc.continuation_group",
+    "gc.session_affinity",
+    "weforge.charge.hand",
+    "weforge.charge.at",
+];
 
 /// What `close hand` was asked for.
 pub struct Args {
@@ -344,9 +361,8 @@ impl Plan<'_> {
 
     /// Release every unclosed bead assigned to the hand's alias, in the
     /// rig's scope and the city's (the city's alone for a hand at the city):
-    /// a bead in progress returns to open, an open one is unassigned, each
-    /// only while the alias still holds it, and the charge's metadata goes
-    /// from each that carries it.
+    /// each bead is released by one write while the alias still holds it,
+    /// returning it to open and unassigned and removing `RELEASE_KEYS`.
     fn release_beads(&self) -> Result<(), Stop> {
         let rig = (self.args.target != "city").then_some(self.args.target.as_str());
         for scope in rig.into_iter().map(Some).chain([None]) {
@@ -355,32 +371,38 @@ impl Plan<'_> {
         Ok(())
     }
 
+    /// The arguments of a `gc bd` call in a rig's scope, or the city's when
+    /// `rig` is `None`.
+    fn bd(&self, rig: Option<&str>, rest: &[&str]) -> Vec<OsString> {
+        let mut args = argv!["--city", &self.city, "bd"].to_vec();
+        if let Some(rig) = rig {
+            args.extend(argv!["--rig", rig]);
+        }
+        args.extend(rest.iter().map(OsString::from));
+        args
+    }
+
     /// The beads of one scope: a rig's, or the city's when `rig` is `None`.
     fn release_scope(&self, rig: Option<&str>) -> Result<(), Stop> {
         let alias = self.target.alias.as_str();
         let scope = rig.map_or_else(|| "the city's scope".to_string(), |r| format!("rig {r}"));
-        let bd = |rest: &[&str]| {
-            let mut args = argv!["--city", &self.city, "bd"].to_vec();
-            if let Some(rig) = rig {
-                args.extend(argv!["--rig", rig]);
-            }
-            args.extend(rest.iter().map(OsString::from));
-            args
-        };
         let listing = call_json(
             self.env,
             &self.here,
             "gc",
-            &bd(&[
-                "list",
-                "--assignee",
-                alias,
-                "--status",
-                "open,in_progress",
-                "--json",
-                "-n",
-                "0",
-            ]),
+            &self.bd(
+                rig,
+                &[
+                    "list",
+                    "--assignee",
+                    alias,
+                    "--status",
+                    "open,in_progress",
+                    "--json",
+                    "-n",
+                    "0",
+                ],
+            ),
         )
         .map_err(|error| Stop::Failed(format!("{scope}: list: {error}")))?;
         let beads = listing
@@ -390,46 +412,31 @@ impl Plan<'_> {
             let id = bead["id"]
                 .as_str()
                 .ok_or_else(|| Stop::Failed("gc bd list gave a bead with no id".into()))?;
-            let held = if bead["status"].as_str() == Some("in_progress") {
-                // Exits 0 either way; `skipped` says another holds the bead.
-                let output = call(
-                    self.env,
-                    &self.here,
-                    "gc",
-                    &bd(&["release-if-current", id, alias]),
-                    &[],
-                )
+            let status = bead["status"].as_str().ok_or_else(|| {
+                Stop::Failed(format!("{scope}: gc bd list gave bead {id} with no status"))
+            })?;
+            let mut rest = vec![
+                "update",
+                id,
+                "--status",
+                "open",
+                "--assignee",
+                "",
+                "--if-assignee",
+                alias,
+                "--if-status",
+                status,
+            ];
+            for key in RELEASE_KEYS {
+                rest.extend(["--unset-metadata", key]);
+            }
+            // Exits 13, having written nothing, when the alias no longer holds
+            // the bead or its status has moved.
+            let output = call(self.env, &self.here, "gc", &self.bd(rig, &rest), &[13])
                 .map_err(|error| Stop::Failed(format!("bead {id}: release: {error}")))?;
-                output.stdout.trim() != "skipped"
-            } else {
-                // Exits 13 when the assignee is no longer the alias.
-                let output = call(
-                    self.env,
-                    &self.here,
-                    "gc",
-                    &bd(&["update", id, "--assignee", "", "--if-assignee", alias]),
-                    &[13],
-                )
-                .map_err(|error| Stop::Failed(format!("bead {id}: unassign: {error}")))?;
-                output.status == 0
-            };
-            if !held {
+            if output.status != 0 {
                 say(&format!("left: bead {id} held by another"));
                 continue;
-            }
-            if CHARGE_KEYS
-                .iter()
-                .any(|key| bead["metadata"].get(key).is_some())
-            {
-                let mut rest = vec!["update", id];
-                for key in CHARGE_KEYS {
-                    rest.extend(["--unset-metadata", key]);
-                }
-                call(self.env, &self.here, "gc", &bd(&rest), &[]).map_err(|error| {
-                    Stop::Failed(format!(
-                        "bead {id}: released, but its charge metadata is still on it: {error}"
-                    ))
-                })?;
             }
             say(&format!("released: bead {id}"));
         }

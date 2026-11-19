@@ -20,6 +20,48 @@ use support::Harness;
 const SLUG: &str = "x";
 const ALIAS: &str = "rig/weforge-method.x";
 
+/// What the release removes, in the program's order.
+const RELEASE_KEYS: [&str; 11] = [
+    "gc.routed_to",
+    "gc.run_target",
+    "gc.work_branch",
+    "gc.work_dir",
+    "gc.session_id",
+    "gc.session_name",
+    "gc.claimed_at",
+    "gc.continuation_group",
+    "gc.session_affinity",
+    "weforge.charge.hand",
+    "weforge.charge.at",
+];
+
+/// The release's one write of a bead the alias holds in `status`: back to
+/// open and unassigned, every route and claim key removed, or nothing.
+fn release(id: &str, status: &str) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "update",
+        id,
+        "--status",
+        "open",
+        "--assignee",
+        "",
+        "--if-assignee",
+        ALIAS,
+        "--if-status",
+        status,
+    ]
+    .map(String::from)
+    .to_vec();
+    for key in RELEASE_KEYS {
+        args.extend(["--unset-metadata".to_string(), key.to_string()]);
+    }
+    args
+}
+
+fn strs(args: &[String]) -> Vec<&str> {
+    args.iter().map(String::as_str).collect()
+}
+
 /// Real git in `dir`, with an identity so that commits work anywhere.
 fn git(dir: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
@@ -445,7 +487,7 @@ fn the_close_releases_the_alias_s_beads_in_both_scopes() {
     f.open_session();
     f.gc(&["session", "close", ALIAS], "", 0);
     // One open bead in the rig's scope, with the hand's mark of the charge,
-    // and one in progress in the city's, with both keys of it.
+    // and one in progress in the city's, with what a claim leaves.
     f.assigned(
         true,
         json!([{
@@ -464,25 +506,16 @@ fn the_close_releases_the_alias_s_beads_in_both_scopes() {
             "metadata": {
                 "weforge.charge.hand": ALIAS,
                 "weforge.charge.at": "2026-11-18T09:00:00Z",
+                "gc.work_branch": SLUG,
+                "gc.work_dir": "/w",
+                "gc.session_id": "s-1",
+                "gc.session_name": "s-hand",
+                "gc.claimed_at": "2026-11-18T09:00:00Z",
             },
         }]),
     );
-    let unset = [
-        "--unset-metadata",
-        "weforge.charge.hand",
-        "--unset-metadata",
-        "weforge.charge.at",
-    ];
-    let leased = ["update", "wm-r1", "--assignee", "", "--if-assignee", ALIAS];
-    f.bd(true, &leased, "", 0);
-    f.bd(true, &[&["update", "wm-r1"][..], &unset].concat(), "", 0);
-    f.bd(
-        false,
-        &["release-if-current", "wm-c1", ALIAS],
-        "released\n",
-        0,
-    );
-    f.bd(false, &[&["update", "wm-c1"][..], &unset].concat(), "", 0);
+    f.bd(true, &strs(&release("wm-r1", "open")), "", 0);
+    f.bd(false, &strs(&release("wm-c1", "in_progress")), "", 0);
     f.forge_tail();
 
     let output = f.run(&["hand", "rig", SLUG]);
@@ -501,9 +534,10 @@ fn the_close_releases_the_alias_s_beads_in_both_scopes() {
         "the release ran out of order: {lines:#?}"
     );
 
-    // The rig's scope is read and released before the city's; a bead in progress goes
-    // through `release-if-current` and an open one through the leased update;
-    // each one's metadata is removed after its release.
+    // Each bead is released by one write that returns it to open and unassigned
+    // and removes its routes and claim keys in the same write, so no moment
+    // exists in which it is open, unassigned and still carries a work branch
+    // and a session's name.
     let calls = f.calls();
     let from = calls
         .iter()
@@ -518,12 +552,17 @@ fn the_close_releases_the_alias_s_beads_in_both_scopes() {
         calls[from..to],
         [
             f.list_call(true),
-            f.bd_call(true, &leased),
-            f.bd_call(true, &[&["update", "wm-r1"][..], &unset].concat()),
+            f.bd_call(true, &strs(&release("wm-r1", "open"))),
             f.list_call(false),
-            f.bd_call(false, &["release-if-current", "wm-c1", ALIAS]),
-            f.bd_call(false, &[&["update", "wm-c1"][..], &unset].concat()),
+            f.bd_call(false, &strs(&release("wm-c1", "in_progress"))),
         ]
+    );
+    assert!(
+        !f.calls()
+            .iter()
+            .any(|call| call.1.contains(&"release-if-current".to_string())),
+        "{:#?}",
+        f.calls()
     );
 }
 
@@ -582,12 +621,7 @@ fn a_lost_lease_is_left() {
             "metadata": {"weforge.charge.hand": ALIAS},
         }]),
     );
-    f.bd(
-        false,
-        &["release-if-current", "wm-c1", ALIAS],
-        "skipped\n",
-        0,
-    );
+    f.bd(false, &strs(&release("wm-c1", "in_progress")), "", 13);
     f.forge_tail();
 
     let output = f.run(&["hand", "rig", SLUG]);
@@ -599,7 +633,7 @@ fn a_lost_lease_is_left() {
         !lines.iter().any(|line| line.starts_with("released:")),
         "{lines:#?}"
     );
-    assert!(bd_calls(&f, false, "update").is_empty(), "{:#?}", f.calls());
+    assert_eq!(bd_calls(&f, false, "update").len(), 1, "{:#?}", f.calls());
 }
 
 #[test]
@@ -619,12 +653,7 @@ fn a_bead_another_holds_is_left() {
         }]),
     );
     f.assigned(false, json!([]));
-    f.bd(
-        true,
-        &["update", "wm-r1", "--assignee", "", "--if-assignee", ALIAS],
-        "",
-        13,
-    );
+    f.bd(true, &strs(&release("wm-r1", "open")), "", 13);
     f.forge_tail();
 
     let output = f.run(&["hand", "rig", SLUG]);
@@ -636,7 +665,7 @@ fn a_bead_another_holds_is_left() {
         !lines.iter().any(|line| line.starts_with("released:")),
         "{lines:#?}"
     );
-    // Only the leased update was made: no call removes the metadata.
+    // Only the one write was tried.
     assert_eq!(bd_calls(&f, true, "update").len(), 1, "{:#?}", f.calls());
 }
 
@@ -669,7 +698,7 @@ fn a_failed_release_is_printed_and_the_close_goes_on() {
 }
 
 #[test]
-fn a_failed_unset_names_the_bead_it_leaves() {
+fn a_failed_release_write_names_the_bead_and_the_close_goes_on() {
     let mut f = Fixture::merged();
     f.rigs();
     f.default_branch();
@@ -686,20 +715,7 @@ fn a_failed_unset_names_the_bead_it_leaves() {
     );
     f.bd(
         true,
-        &["update", "wm-r1", "--assignee", "", "--if-assignee", ALIAS],
-        "",
-        0,
-    );
-    f.bd(
-        true,
-        &[
-            "update",
-            "wm-r1",
-            "--unset-metadata",
-            "weforge.charge.hand",
-            "--unset-metadata",
-            "weforge.charge.at",
-        ],
+        &strs(&release("wm-r1", "open")),
         "the store is down",
         1,
     );
@@ -710,7 +726,7 @@ fn a_failed_unset_names_the_bead_it_leaves() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let error = stderr(&output);
     assert!(
-        error.contains("close hand: beads: bead wm-r1: released, but its charge metadata"),
+        error.contains("close hand: beads: bead wm-r1: release:"),
         "{error}"
     );
     line_at(
@@ -732,12 +748,7 @@ fn discard_releases_too() {
         false,
         json!([{"id": "wm-c2", "status": "open", "assignee": ALIAS, "metadata": {}}]),
     );
-    f.bd(
-        false,
-        &["update", "wm-c2", "--assignee", "", "--if-assignee", ALIAS],
-        "",
-        0,
-    );
+    f.bd(false, &strs(&release("wm-c2", "open")), "", 0);
     f.forge_tail();
 
     let output = f.run(&["hand", "rig", SLUG, "--discard"]);
@@ -751,7 +762,7 @@ fn discard_releases_too() {
         &format!("removed: worktree {}", f.worktree.display()),
     );
     assert!(closed < released && released < worktree, "{lines:#?}");
-    // A bead that carries no charge key has its assignment cleared and nothing else.
+    // The one write, whatever the bead carries.
     assert_eq!(bd_calls(&f, false, "update").len(), 1, "{:#?}", f.calls());
 }
 

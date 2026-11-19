@@ -94,7 +94,12 @@ are open at this plan's writing.
   patches, as written. Where it has not, the Mayor amends factory-definition's
   Task for the template before its sling so that it writes the new shape and
   names no model in a patch, from this plan's Decisions 2 to 6 and 12, and
-  drops the template's step from Task 7.3.
+  drops the template's step from Task 7.3. factory-definition's part 4 also
+  moves where the route tool writes `routes.toml` and changes
+  `src/capacity/routes.rs` and `tests/capacity_route.rs`: this plan's parts 2
+  and 4 write the fragment through the route tool's one function for its path
+  (Decision 11), so whichever of the two lands second rebases onto that
+  function and changes nothing else of the other's.
 - Where factory-definition's part 8 lands before this plan's Task 6.3, Task
   6.3 edits the city's files as that part left them; where after, the Mayor
   amends part 8's brief so that it keeps the city's table in the new shape and
@@ -109,7 +114,10 @@ so the gap is one build of three tasks, not days. During it the Mayor works
 from the spec's "The convoy", "An agent's start" and "The record", and from the
 help of `gc weforge-method route` and `gc weforge-method policy`, which parts 2
 to 5 carry; its handoff note names those, since a handoff in the gap starts a
-Mayor whose prompt still describes the swap. Part 7 cannot come first: the
+Mayor whose prompt still describes the swap. The prompt also still says that a
+hand given its next bead is restarted, which would start it on its old kind:
+in the gap the Mayor gives a hand its change's next phase by `gc session close
+<alias>` and the hand command again (Decision 12). Part 7 cannot come first: the
 Mayor's instructions are the one text that cannot hold both shapes, and the pin
 follows the pack within ten minutes of a merge whose programs are installed
 (ADR 0031).
@@ -193,7 +201,9 @@ reviewer's of the task that owns it.
 1. **One resolver.** Nothing outside `src/policy/` maps a kind, a class or a
    short name to a model or an effort (every task).
 2. **Today's shape is untouched.** In a table with groups and no `[policy]`,
-   every program's output and every write is what it was before the change;
+   every program's standard output and every write is what it was before the
+   change, the commands a person runs adding one line on standard error that
+   the city has no policy yet;
    the capacity tests that ran before the change pass unchanged except where a
    task names them (Tasks 1.1, 2.1, 4.1).
 3. **The hook fails open and fast.** `policy admit` reads no store, has a
@@ -293,11 +303,16 @@ can carry them. Each has its reason.
    `critique`, `orchestrate`, `implement`, `review`, `research`, `upkeep`,
    `deploy`. The Mayor and the liaison are listed as `orchestrate`'s roles,
    `roles = ["mayor", "weforge-method.liaison"]`, so that every agent of the
-   configuration is placed by one rule. A role is matched as the route tool
-   matches it today: the agent's qualified name with its rig removed.
-   `weforge-method.hand` may be no kind's role, since a hand's kind is its
-   charge's (Decision 12). Reason: the spec's table shape, with the standing
-   sessions placed by the same lists as every role, which the template carries.
+   configuration is placed by one rule. A role matches an agent whose
+   qualified name, with its rig removed, is the role, or is the role once its
+   binding is removed too: `dog` matches `bd.dog`, as Gas City matches a
+   patch's bare name (fact 4). A role that matches two agents of one scope is
+   refused by `policy show` and `policy apply`, and one that matches no listed
+   agent is a warning of the `policy` check. `weforge-method.hand` may be no
+   kind's role, since a hand's kind is its charge's (Decision 12). Reason: the
+   spec's table shape, with the standing sessions placed by the same lists as
+   every role, which the template carries; the janitor's agent is listed as
+   `bd.dog` and today's fragment names it `dog`.
 5. **`[policy]` holds `speed` and `second`.** `speed` is `"standard"` or
    `"fast"`; `second` is `"none"` or a tier. Both are required. Reason: the
    spec's two settings, named in the file where a reader of the table sees
@@ -343,8 +358,9 @@ can carry them. Each has its reason.
      agents.default_subagent_model=<research tier's Codex model>`, `-c
      agents.default_subagent_reasoning_effort=<its effort>`, and `-c
      features.fast_mode=false` where `speed = "standard"`; part 3 adds the hook
-     trust flag and the agent types (Decision 15). `review_model` is never set,
-     so that Codex's review runs on the session's own model.
+     trust flag, the pack's hooks and the agent types (Decisions 15 and 16).
+     `review_model` is never set, so that Codex's review runs on the session's
+     own model.
    A provider section is written only for a provider the resolved
    configuration has, since a patch of an absent provider is an error (fact 2).
    Reason: facts 2, 5, 8, 10 and 15. The fragment is the one file the city
@@ -359,13 +375,17 @@ can carry them. Each has its reason.
     no `rig`, a rig-scoped agent once with `rig = "*"` and its name with the
     rig removed. Each entry carries `option_defaults = { model, effort }` of its
     kind's tier: a kind's role by its kind, an agent no kind lists at the
-    research tier, the hand's agent at the research tier. An entry names a
-    `provider` only where its kind is tied to a provider other than the
-    agent's own, or an assignment moves it (part 4); the model is always of the
-    provider the agent then runs on, read through a provider's `base` to
-    `claude` or `codex` (the hand's provider is Claude's). Reason: the spec's
-    "Every agent of the city's configuration", and fact 3: an entry for an
-    absent agent stops the city, so every write starts from the live listing.
+    research tier, the hand's agent at the research tier. Every entry names its
+    `provider`, worked out from the table and never from the listing: the
+    kind's tie, else the rig's assignment (part 4), else the city's own
+    provider; the model is that provider's. The one exception is the hand's
+    agent, whose entry names no provider, so that it keeps the pack's `hand`
+    provider and its launcher, and whose model is Claude's, the `hand`
+    provider's base. The listing says only which agents exist: its `provider`
+    field is what earlier fragments set (the review's finding 3). Reason: the
+    spec's "Every agent of the city's configuration", and fact 3: an entry for
+    an absent agent stops the city, so every write starts from the live
+    listing.
 11. **`policy apply` writes the fragment and reloads, and mends a fragment
     that names a gone agent.** `gc weforge-method policy apply` renders the
     fragment from the table, the route state and the live listing, writes it
@@ -373,23 +393,39 @@ can carry them. Each has its reason.
     agent list` fails because a patch names an agent the configuration lacks,
     it first writes the fragment with the provider sections alone, lists again
     and then writes it whole. A city's owner runs it after editing the table;
-    every route form that writes (part 4) renders the same fragment. Reason: the
-    completion asks that one line of the table, and nothing else of the pack,
-    change what the next start of a kind runs on; a pack update that removes a
-    role would otherwise leave the city unable to load, the case fact 3 shows.
+    every route form that writes (part 4) renders the same fragment; and the
+    `pin` order runs it after every move of the pin in a city whose table has
+    the new shape, since a move can bring or remove a role. The fragment's path
+    is the one function the route tool already writes it by, so that a change
+    of where the fragment lives (factory-definition's part 4) changes one
+    place. Each run appends an `applied` line to the resolver's file with the
+    time and, for each agent, the provider, model and effort it wrote, which the
+    audit reads (Decision 27). Reason: the completion asks that one line of the
+    table, and nothing else of the pack, change what the next start of a kind
+    runs on; a pack update that removes a role would otherwise leave the city
+    unable to load, the case fact 3 shows.
 12. **A hand's kind is read from the phase of the bead its alias holds.** The
     hand command lists the open and in-progress beads assigned to the alias, in
-    the city's scope and, for a rig's hand, the rig's (`gc bd --city <city>
-    list --assignee <alias> --status open,in_progress --json -n 0`, and the
-    same with `--rig <rig>`). One bead: its `phase:<name>` label gives the kind,
-    `brainstorm` design, `plan` plan, `build` implement, `deploy` deploy; any
-    other phase, or none, needs `--kind`. Two or more beads: refused, naming
-    how many, since a hand works one charge. None: `--kind` is needed. `--kind`
-    takes any kind but `orchestrate` and `upkeep`, which are the standing
-    sessions' and the janitor's, and is refused against a bead with a phase.
-    With neither, the command refuses and starts nothing. Reason: the spec's
-    "A hand", and the charge's record, which assigns the bead to the alias
-    before the hand starts.
+    the city's scope and, for a rig's hand, the rig's, as the rest of the pack
+    reads the store (`gc --city <city> bd list --assignee <alias> --status
+    open,in_progress --json -n 0`, and the same with `bd --rig <rig>`). One
+    bead: its `phase:<name>` label gives the kind, `brainstorm` design, `plan`
+    plan, `build` implement, `deploy` deploy; any other phase, or none, needs
+    `--kind`. Two or more beads: refused, naming how many, since a hand works
+    one charge. None: `--kind` is needed. `--kind` takes any kind but
+    `orchestrate` and `upkeep`, which are the standing sessions' and the
+    janitor's, and is refused against a bead with a phase; a kind beyond
+    research, implement, review and critique is taken only from the Mayor or a
+    person (Decision 18), so that no other session starts a premium hand by
+    naming design. With neither, the command refuses and starts nothing. An
+    open session for the alias whose recorded kind differs from its bead's
+    phase is refused, naming `gc session close <alias>`, after which the
+    command starts the hand on the new kind in the same worktree: a hand that
+    takes its change's next phase is started again by this command, never
+    restarted on its old record. Reason: the spec's "A hand", and the charge's
+    record, which assigns the bead to the alias before the hand starts; one
+    alias carries a change's successive phases, and the Mayor's fragment today
+    restarts a hand on its next bead.
 13. **The record of a hand's kind is `hands.json` in the table's directory.**
     A map from the alias to `{ "kind", "provider", "move", "at" }`, written
     under its own lock by rename, before the session is started; `close hand`
@@ -408,9 +444,10 @@ can carry them. Each has its reason.
     `-c model_reasoning_effort=`. With no record for the alias it starts the
     program as Gas City passed it, at the research tier that the hand's
     fragment entry gives (Decision 10), and writes a line naming the alias to
-    `launch.log`. A table it cannot read or a kind it cannot resolve starts the
-    program as passed, with a line to `launch.log`. It writes nothing to the
-    terminal. Reason: the spec's "A hand"; the launcher already stands in front
+    `launch.log`. A table that exists and cannot be read, or a kind it cannot
+    resolve, starts the program as passed, with a line to `launch.log`; a city
+    with no `capacity.toml` has no policy, and the launcher says nothing. It
+    writes nothing to the terminal. Reason: the spec's "A hand"; the launcher already stands in front
     of every hand and must never keep one from starting.
 
 ### An agent's start
@@ -421,8 +458,8 @@ can carry them. Each has its reason.
     no `effort`. For Codex, a declaration on the provider's arguments, `-c
     agents.weforge-method-<kind>.description="<text>"`, which the fragment
     writes, since a project's agent files load only for a trusted project (fact
-    12). The fragment also adds `--dangerously-bypass-hook-trust` to Codex's
-    arguments (fact 13). Reason: Gas City gives a pack's agent files no prefix
+    12). The fragment also adds `--dangerously-bypass-hook-trust` and the
+    pack's Codex hooks to Codex's arguments (Decision 16, fact 13). Reason: Gas City gives a pack's agent files no prefix
     (fact 1), so the pack names them; the hyphen is the separator the harnesses
     take in a type's name. The trust flag lets every project hook of the
     session's directory run untrusted; the city's sessions already run with
@@ -430,21 +467,29 @@ can carry them. Each has its reason.
     hook runs in a Codex session at all.
 16. **One hook command, `weforge-policy admit`, wherever a hook is written.**
     Claude's `overlay/per-provider/claude/.claude/settings.json` registers it
-    for `PreToolUse` with the matchers `Agent`, `Bash` and `Workflow`, for
-    `PostToolUse` with `Agent`, and for `PreModelSwitch`. Codex's
-    `overlay/per-provider/codex/.codex/hooks.json` registers it for
-    `PreToolUse` with `.*spawn_agent` and `Bash`, and for `SubagentStart`. Each
-    carries a timeout of ten seconds. The program reads the event from its
-    standard input and answers in the harness's form. Reason: Claude Code runs a
-    command named in two settings files once only if its text is the same
-    (facts 1, 11); a Codex hook runs with the login `PATH`, on which the pack's
-    programs are installed (fact 12).
+    for `SessionStart`, for `PreToolUse` with the matchers `Agent`, `Bash` and
+    `Workflow`, for `PostToolUse` with `Agent`, and for `PreModelSwitch`.
+    Codex's hooks are not an overlay file: the fragment gives them on the
+    provider's arguments, `-c 'hooks.SessionStart=[...]'`, `-c
+    'hooks.PreToolUse=[...]'` with the matchers `.*spawn_agent` and `Bash`, and
+    `-c 'hooks.SubagentStart=[...]'`, beside `--dangerously-bypass-hook-trust`,
+    which is the one way such a hook runs (fact 13). Each carries a timeout of
+    ten seconds. The program reads the event from its standard input and
+    answers in the harness's form. Reason: Claude Code runs a command named in
+    two settings files once only if its text is the same (facts 1, 11); a Codex
+    hook runs with the login `PATH`, on which the pack's programs are installed
+    (fact 12). Giving Codex its hooks by the fragment means that nothing of the
+    policy reaches a Codex session, its existing hooks' trust and its pane
+    among them, until a city's table takes the new shape, and that the hooks
+    and the flag that lets them run always arrive together (the review's
+    finding 18).
 17. **`policy admit` fails open.** Where the table cannot be read, the
     program fails, or its own bound of five seconds passes, the call goes
     through as the session made it: the program answers with no decision and
     exits 0, says on standard error that the policy did not answer and why,
     and writes a `failure` line to the resolver's file where the file can be
-    written. In a table of today's shape it prints nothing and exits 0. Reason:
+    written. In a table of today's shape, or a city with no `capacity.toml`,
+    it prints nothing, writes nothing and exits 0. Reason:
     the spec's "When the hook itself fails": a hook that stopped every agent of
     the city, the Mayor's among them, would be the worse failure, and the floor
     still holds a call that named no model.
@@ -453,22 +498,34 @@ can carry them. Each has its reason.
     whose `GC_ALIAS` is `mayor`; a person at a terminal is a process with no
     `GC_ALIAS`. The Mayor and a person may give an agent any kind and make a
     move; any other session may give research, implement, review and critique,
-    and is refused a move. Reason: the spec's "Which kinds a session may give
-    its own agents" and "The move".
+    and is refused a move. Claude Code's `fork` type runs on the session's own
+    model whatever the call names (readings, fact 8): a fork is research, and
+    is refused where the session's own model, read from the newest assistant
+    line of the hook's `transcript_path`, is above the research tier, the
+    refusal naming the pack's types. Reason: the spec's "Which kinds a session
+    may give its own agents" and "The move"; a fork from a design hand would
+    otherwise run research on the premium model.
 19. **The hook reads a workflow's script as written.** A `Workflow` call's
     `tool_input.script` is read for a `model:` or `effort:` given as a quoted
     literal; a model above the research tier, or an effort above its effort,
-    is refused, from any session, and the refusal says that work of another
-    kind is started by the Agent tool with that kind's type. A script that
-    names neither is let through and its agents run at the floor. Reason: a
+    is refused from any session but the Mayor's or a person's, and the refusal
+    says that work of another kind is started by the Agent tool with that
+    kind's type. From the Mayor or a person it is let through, since they may
+    give any kind, and recorded as a `workflow` line naming the models the
+    script names. A script that names neither is let through and its agents run
+    at the floor. Reason: a
     workflow's agents are not seen at their start (fact 10), but the script is a
     door the harness shows, and a workflow's agents have no kind to name. Like
     the shell's, the reading goes no further than the text.
 20. **The resolver's files are in the table's directory.** `policy.jsonl`, the
-    file of what the resolver let through, one JSON object a line with `at`,
-    `door` (`agent`, `run`, `workflow`, `switch`, `ran`, `failure`),
-    `session`, `call`, `alias`, `kind`, `provider`, `model`, `effort` and
-    `moved` where they apply; appended under a lock and pruned by the rule
+    file of what the resolver let through and refused, one JSON object a line
+    with `at`, `door` (`session`, `agent`, `run`, `workflow`, `switch`, `ran`,
+    `refused`, `failure`, `applied`), `session`, `call`, `alias`, `template`,
+    `work_dir`, `kind`, `tier`, `provider`, `model`, `effort` and `moved` where
+    they apply. A `session` line is written at each session's start by the
+    `SessionStart` hook, from the hook's input and `GC_ALIAS` and `GC_TEMPLATE`,
+    so that the audit can read a session after Gas City no longer lists it; a
+    `refused` line names the kind, its tier and the alias; appended under a lock and pruned by the rule
     `src/capacity/readings.rs` prunes the readings by. `moves.jsonl`, the
     Mayor's moves for its own agents, with `made`, `used` and `lapsed` lines,
     never pruned. `hands.json` (Decision 13). Reason: the spec's "The file" and
@@ -480,7 +537,12 @@ can carry them. Each has its reason.
     In the new shape a proof's pair `<name>=<model>@<effort>` is read as the
     kind of that name, `janitor` as `upkeep`; its effort is compared with the
     effort of the model's class in the table, and harness and version as
-    route-rule left them. `routes::usable(table, standing, kind, model)`
+    route-rule left them. The routes state of a city that held groups, such as
+    WeForge's (`city` and `rigs` entries naming `implement` and `review`, and
+    `roles`), is not refused in the new shape: those entries are not read, a
+    `route` form says once that it dropped them, and the first write leaves
+    them out; open proofs keyed by a group name are read as its kind's, the
+    janitor's as upkeep's. `routes::usable(table, standing, kind, model)`
     returns proven, due (with what differs) or unproven, and is the only place
     the route tool, the assignment and the card ask. Reason: the spec's
     "Proofs", and the seam with declared-wiring (The order).
@@ -492,19 +554,31 @@ can carry them. Each has its reason.
     `route show` lists each convoy kind, its tier, each provider's model at it
     with its standing, each rig's standing assignment and open proofs. Reason:
     the spec's "What retires" and "Proofs".
-23. **A build runs in a rig while the rig's scope holds a slung, open
-    convoy.** That is a convoy with `gc.plan.kind = convoy` and
-    `gc.execution_routed_to` set (fact 7). `route assign` for a part in a rig
-    with one changes nothing, prints the standing assignment, and says the
-    new build runs on it; the part's own convoy, derived and not yet slung,
-    carries no route and does not count. Reason: a rig carries several builds
-    (fact 7), and the spec's rule is that a build's later sessions run where its
-    first did.
-24. **The meter's room is the card's.** `route assign` ranks providers by the
-    points to spare that the card computes for each provider and by the card's
-    freshness rule (`stale_hours`), calling the card's own functions, and
-    prints each provider's word, never its figures. Reason: the spec's "the
-    most points to spare, by the card's reading", and one reading of the meter.
+23. **A build runs in a rig while the rig's scope holds a slung, open convoy
+    that was not stopped.** That is a convoy with `gc.plan.kind = convoy` and
+    `gc.execution_routed_to` set (fact 7), and an open drain unit naming it in
+    `gc.parent_convoy_id`; a build `weforge-stop` stopped leaves its convoy
+    open (`commands/stop/help.md`), and the builder confirms from
+    `src/stop.rs` what of its drain the stop closes, so that a stopped build is
+    not counted. `route assign` for a part in a rig where an assigned build
+    runs changes nothing, prints the standing assignment, and says the new
+    build runs on it; a rig with no assignment yet is assignable whatever runs
+    there, and builds slung before the policy took effect take the fragment's
+    entries at their next session's start. The part's own convoy, derived and
+    not yet slung, carries no route and does not count. Reason: a rig carries
+    several builds (fact 7), and the spec's rule is that a build's later
+    sessions run where its first did; a convoy open for days after its build
+    ended must not hold a rig.
+24. **A provider's room is the least spare of its own meters.** The meter's
+    rows, with their `spare` and freshness, are computed in
+    `src/capacity/burn.rs`; a provider's room is the smallest `spare` among
+    its meters, leaving out a meter declared within another (`claude:Fable`).
+    A provider whose rows are fresh and early, with no `spare` yet, ranks after
+    every provider with a known room and before any with no fresh reading; a
+    provider has no room when its room is zero or less. `route assign` calls
+    those functions, ranks by room, and prints each provider's word, never its
+    figures. Reason: the spec's "the most points to spare, by the card's
+    reading"; the scarcest window is the one a build can exhaust.
 25. **The assignment lives in the routes state and on the part.** `routes.json`
     gains `assignments`, by rig or `city`, each `{ implement, review, upkeep,
     part, at }` with providers; the fragment writes each assigned rig's
@@ -523,27 +597,38 @@ can carry them. Each has its reason.
 26. **The pack's check `policy` reports what the table and the configuration
     disagree on.** A doctor check of the pack (`doctor/policy/`) that warns,
     one line each: the city has no policy yet; an agent no kind lists, which
-    runs at the research tier; a fragment older than the table, or different
-    from what `policy apply` would write; and, as failures, a second model in
+    runs at the research tier; a role that matches no listed agent; a fragment
+    older than the table, or different from what `policy apply` would write;
+    and, as failures, a fragment entry naming an agent the listing lacks (fact
+    3), a second model in
     the city's configuration above `second`'s tier, and
     `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` set anywhere in the configuration
     (fact 9). Reason: the spec's "the pack's check warns of it" and its holding
     of second models; the force variable would make the floor outrank the
     hook's choice.
-27. **The audit finds each session's record by the key Gas City lists.**
-    `gc session list --json --state all` gives each session's `session_key`,
-    `work_dir`, `provider`, `alias` and `template`. Claude's record is the
-    `<session_key>.jsonl` under `~/.claude/projects/`, with its `subagents/`;
-    Codex's is the rollout whose name ends in the key under
-    `$CODEX_HOME/sessions/` (default `~/.codex`), with the rollouts whose
-    `parent_thread_id` is it. A session whose record is not found is reported
-    as unread, not as a finding. Reason: the spec's "It reads no session on the
-    machine that is not the city's" (facts 10, 14); the key is the one id both
-    Gas City and the harness hold.
+27. **The audit reads the sessions the city started, by the key each one's
+    harness holds.** Gas City lists only sessions that are open: `gc session
+    list --json --state all` returned four, all active, in WeForge's city on
+    2026-11-19, though the harnesses' records hold many more that have closed
+    (the review's finding 1). So the audit's sessions are the union of that
+    listing and the resolver's `session` lines (Decision 20), each with its
+    key, `work_dir`, provider, alias and template. Claude's record is the
+    `<key>.jsonl` under `~/.claude/projects/`, with its `subagents/`; Codex's is
+    the rollout whose name ends in the key under `$CODEX_HOME/sessions/`
+    (default `~/.codex`), with the rollouts whose `parent_thread_id` is it. A
+    session is compared with what stood at its start: the newest `applied`
+    line before it, and the assignment or proof whose `at` is before it. A
+    session that started before the policy's first `applied` line is not
+    audited. A session whose record is not found is reported as unread, not as
+    a finding. Reason: the spec's "It reads no session on the machine that is
+    not the city's" (facts 10, 14); the key is the one id both Gas City and the
+    harness hold, and a session is held to the policy it was started under.
 28. **The audit's order mails each finding once.** A city-scoped order of the
     pack, `policy-audit`, every hour, runs `weforge-policy audit --mail`, which
     mails the Mayor one mail for each finding not mailed before, remembered in
-    `audit-mailed.jsonl` in the table's directory, and names the session, the
+    `audit-mailed.jsonl` in the table's directory by its key, the session's key,
+    what was found (above its model, above its effort, nothing let it through,
+    a second model, a faster tier) and the model, and names the session, the
     kind it was let through as and the model that ran. The doctor check
     `policy-audit` shows the same findings, from the last day. Reason: the
     spec's "as the pack's other sweeps do", and a mail per finding that the
@@ -583,19 +668,35 @@ providers, Terra is unproven, and upkeep has no proof: the proving runs below.
 
 The new table calls for three, which the spec names, and the store shows a
 fourth. Each is slung by the Mayor with `route prove` under the route rule in
-force, on work the city was going to do.
+force, on work the city was going to do, alone in its rig while its proof is
+open (ADR 0027), and never in a rig where another proof is open.
 
-| Run | The pairs | Where | Carried by |
-| --- | --- | --- | --- |
-| Terra implementing, and a review on Sonnet | `implement=gpt-6.1-terra review=claude-sonnet-5-5` | weforge-method | this plan's part 7, slung at once after the city's table takes effect (Task 6.5) |
-| A review on Terra | `implement=claude-sonnet-5-5 review=gpt-6.1-terra` | the rig of the next part slung after part 7's sling | the next convoy part the Mayor slings in any rig once the table is in force: by the road today, a factory-definition part in weforge-method or a weforge-commons part, whichever comes first, alone in its rig while its proof is open |
-| Upkeep on Sonnet | `upkeep=claude-sonnet-5-5` in `--rig city` | the city | a completed janitor's order run, which costs no part (Task 6.5) |
+| Run | The pairs | Carried by |
+| --- | --- | --- |
+| Terra implementing, and a review on Sonnet | `implement=gpt-6.1-terra review=claude-sonnet-5-5` | the first convoy part the Mayor slings after Task 6.4 in a rig where no other build runs |
+| A review on Terra | `implement=claude-sonnet-5-5 review=gpt-6.1-terra` | the next such part, in such a rig |
+| Upkeep on Sonnet | `upkeep=claude-sonnet-5-5` in `--rig city` | a completed janitor's order run, which costs no part |
 
-The first run is a pair of two providers, so the build that carries it is also
-the completion's build on two providers. Until Terra's implementing passes,
-implementing fills Claude's meter alone, as the spec says; until a review on a
-middleweight model passes on a provider, the assignment names that run for the
-pair it would choose.
+By the road today the first two fall to factory-definition's weforge-method
+parts or a weforge-commons part, whichever the Mayor slings first; weforge-
+method often carries two builds at once (fact 7), so a weforge-commons part is
+the likelier first carrier. The first run is a pair of two providers, so the
+build that carries it is also the completion's build on two providers.
+
+**Part 7 is not a proving run.** It is the Mayor's instructions, and the days
+between parts 6 and 7 should not wait on an untried model. It is slung on a
+proven pair: implementing on Sonnet at high (five passing proofs) and the
+review moved one tier up to Opus at high (`--move review=up`, with that
+reason), two models of one provider.
+
+**Until a review at the middleweight tier passes,** every assignment names a
+proving run for its review. At each sling the Mayor slings the part as that
+run where its rig has no other build or proof open; elsewhere it moves the
+review one tier up with `route assign --move review=up`, giving the reason that
+no middleweight review is proven yet. Each such move is recorded and counted by
+`policy moves`, so the transition is visible and ends with the first passing
+run. Until Terra's implementing passes, implementing fills Claude's meter
+alone, as the spec says.
 
 ---
 
@@ -713,7 +814,7 @@ yet and exit 0. A refused table exits 2 with its error.
   test double as `gc` answering `["gc", ["--city", <city>, "agent", "list",
   "--json"]]` with a listing that has `mayor`, `weforge-method.liaison`,
   `weforge-method.hand`, `bd.dog`, `alpha/gc.implementation-worker` and
-  `alpha/gc.design-author`: each kind's resolution (design to Fable at high on
+  `alpha/gc.design-author`, upkeep's role `dog` matching `bd.dog`: each kind's resolution (design to Fable at high on
   Claude, research to Sonnet, plan to Opus by the pack's default), a tie
   (design asked for Codex is answered on Codex for an agent, and on Claude for
   a session), a kind with no model at its tier on a provider, a move up and a
@@ -734,8 +835,8 @@ Verify: `cargo test --test policy` passes, with clippy and fmt.
 
 **Files:**
 - Create: `commands/policy/run.sh`, `commands/policy/help.md`
-- Modify: `src/capacity/routes.rs` (the refusal in the new shape), `src/capacity/card.rs` (no Routes line in the new shape), `README.md`, `docs/roadmap.md`'s list of programs, the flake's and the tests' lists of programs (`tests/pack.rs`, `tests/version.rs` where they list each program)
-- Test: `tests/capacity_route.rs`, `tests/capacity_card.rs`, `tests/pack.rs`
+- Modify: `src/capacity/routes.rs` (the refusal in the new shape, and one line on standard error in today's shape saying the city has no policy yet), `src/capacity/card.rs` (no Routes line in the new shape), `README.md`, `docs/roadmap.md`'s list of programs, and the flake's and the documents' lists of programs that `tests/version.rs` compares
+- Test: `tests/capacity_route.rs`, `tests/capacity_card.rs`, `tests/version.rs`
 
 `commands/policy/run.sh` is `exec weforge-policy "$@"`, as
 `commands/route/run.sh` is. The help states the two forms, `--city`, and the
@@ -751,9 +852,9 @@ forms, and that a city's policy takes effect when its table holds `[policy]`.
 - [ ] **Step 1: Write the failing tests.**
   `tests/capacity_route.rs`: `route show` and `route set` in a new-shape table
   exit 2 and change no file. `tests/capacity_card.rs`: the card of a new-shape
-  table has no Routes line and its JSON no routes. `tests/pack.rs`: the
-  program lists hold `weforge-policy` (by the test's existing mechanism of
-  comparing the crate's `[[bin]]`s with the lists).
+  table has no Routes line and its JSON no routes. `tests/version.rs`: the
+  program lists hold `weforge-policy`, by its existing comparison of the
+  crate's `[[bin]]`s with the lists.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the command, the refusal, the card's omission, the help and the passages.**
 - [ ] **Step 4: Run them and see them pass,** then `nix flake check`, detached.
@@ -814,9 +915,11 @@ configuration lacks`.
   In `tests/policy_fragment.rs`, parse the rendered fragment as TOML and
   assert its values, not its text: an entry for each listed agent and none
   for an agent not listed; `mayor` at Opus and high, `rig = "*"`
-  `gc.implementation-worker` at Sonnet, `gc.design-author` and `weforge-method.hand`
-  at the research tier with no `provider`; a tied kind's role on another
-  provider carries `provider`; the Claude provider's `env` holds the four
+  `gc.implementation-worker` at Sonnet, `gc.design-author` at the research
+  tier, each with its `provider` from the table, and `weforge-method.hand` at
+  the research tier with no `provider`; a listing whose rows carry mixed
+  providers for one role (as earlier fragments leave them) changes no entry's
+  provider; `bd.dog` matched by upkeep's role `dog`; the Claude provider's `env` holds the four
   short names' models, the floor's model and effort, and the two switches as
   `speed` and `second` set them, and no switch where `speed = "fast"`; the
   Codex patch's `args_append` holds the floor's keys and `features.fast_mode`;
@@ -864,8 +967,10 @@ the session closes and prints `released: kind record` where it did.
   phase, and its refusal against a bead with one; the refusal where neither
   tells, with no worktree made and no session started; two beads refused; the
   move's comment and mark written before `session new`, and its refusal from a
-  session whose `GC_ALIAS` is not `mayor`; a second run for an open slug with
-  `--kind` refused; the record holding the kind and provider; and a city of
+  session whose `GC_ALIAS` is not `mayor`; `--kind design` refused from a
+  session whose `GC_ALIAS` is not `mayor` and taken from one that is; a second
+  run for an open slug with `--kind` refused; an open session whose record is
+  design while its bead's phase is plan refused, naming `gc session close`; the record holding the kind and provider; and a city of
   today's shape starting as today. In `tests/close_hand.rs`: the record
   removed.
 - [ ] **Step 2: Run them and see them fail.**
@@ -913,8 +1018,8 @@ clippy and fmt.
 
 **Files:**
 - Create: `doctor/policy/doctor.toml`, `doctor/policy/help.md`, `doctor/policy/run.sh`, and a `policy check` form in `src/bin/policy.rs`
-- Modify: `commands/policy/help.md`, `commands/hand/help.md`, `README.md`
-- Test: `tests/policy.rs`, `tests/doctor.rs`
+- Modify: `src/pin.rs` (`policy apply` after a move in a city of the new shape), `commands/pin/help.md`, `commands/policy/help.md`, `commands/hand/help.md`, `README.md`
+- Test: `tests/policy.rs`, `tests/doctor.rs`, `tests/pin.rs`
 
 By Decision 26, in the form of the pack's other checks
 (`doctor/models-current/`): `run.sh` execs `weforge-policy check --city
@@ -926,7 +1031,9 @@ refuses, and what the launcher does.
 - [ ] **Step 1: Write the failing tests.**
   `policy check` with each warning and each failure alone, and level; the
   doctor's directory has the three files the pack's other checks have
-  (`tests/doctor.rs`'s existing mechanism).
+  (`tests/doctor.rs`'s existing mechanism); the pin's move in a city of the new
+  shape runs `weforge-policy apply` after it and in one of today's shape does
+  not (`tests/pin.rs`, with the double).
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the check, the help and the passages.**
 - [ ] **Step 4: Run them and see them pass,** then `nix flake check`, detached.
@@ -938,10 +1045,10 @@ Verify: the named tests pass; `nix flake check` passes from its log's end.
 Repository and path as part 1's. One convoy over Tasks 3.1 to 3.4, slung
 after part 2 merges. It changes `weforge-policy` and adds the pack's overlay,
 so its delivery is the program's on Babbie before the pin moves (Task 6.1),
-and from the move every session the city starts is staged the hooks and agent
-types at its next start. In a city of today's shape the hooks print nothing
-and let every call through, and the fragment that adds Codex's trust flag is
-not written. The part is done when the resolver's files, `policy move`,
+and from the move every Claude session the city starts is staged the hooks and
+agent types at its next start. In a city of today's shape those hooks print
+nothing and let every call through, and nothing reaches a Codex session, whose
+hooks, agent types and trust flag the fragment writes only in the new shape. The part is done when the resolver's files, `policy move`,
 `policy admit` for each harness's agent tool, the shell, the workflow and the
 model switch, `policy run`, the overlay, the fragment's additions, their help
 and the README's passages are on `main`.
@@ -1026,9 +1133,12 @@ one JSON event on standard input and dispatches on it:
 - Claude `PostToolUse` on `Agent` and Codex `SubagentStart`: a `ran` line with
   the session, the call or the child, and the model that ran
   (`tool_response.resolvedModel`; the event's `model`). No output.
+- `SessionStart` in either harness: a `session` line (Decision 20). No output.
+- Claude's `fork` type: Decision 18's reading of the session's own model.
 
 Each admitted call writes an `agent` line with `session_id`, `tool_use_id`,
-`GC_ALIAS`, the kind, provider, model, effort and the move; a Codex line adds
+`GC_ALIAS`, the kind, provider, model, effort and the move, and each refused
+call a `refused` line with the kind, its tier and the alias; a Codex line adds
 `task_name`. In today's shape: no output, exit 0. On any failure: Decision 17.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -1042,8 +1152,11 @@ Each admitted call writes an `agent` line with `session_id`, `tool_use_id`,
   a model above its kind refused; the refusal's JSON carrying the kind, the
   tier and the path as values the test finds; a table that cannot be read (no
   output, exit 0, a `failure` line); a table of today's shape (no output, no
-  line); a `PostToolUse` writing a `ran` line under the call's id. Each
-  admitted call's `agent` line read back.
+  line); no `capacity.toml` at all (no output, no line); a `PostToolUse`
+  writing a `ran` line under the call's id; a `SessionStart` writing a
+  `session` line; a `fork` from a session whose transcript's newest line ran
+  Fable refused, and one from a session on Sonnet admitted. Each admitted
+  call's `agent` line and each refused call's `refused` line read back.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write `admit`.**
 - [ ] **Step 4: Run them and see them pass.**
@@ -1081,11 +1194,15 @@ By the spec's "A second harness started from the shell" and Decision 19.
   provider with no model at the kind's tier, and refuses arguments that name a
   model or an effort (`--model`, `-m`, `--effort`, a `-c` setting
   `model`, `model_reasoning_effort` or `review_model`). It writes a `run` line,
-  then replaces itself with `claude --model <id> --effort <e> <arguments>`
-  with `CLAUDE_CODE_DISABLE_FAST_MODE=1` and `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
-  as the table's settings ask, or `codex --model <id> -c
-  model_reasoning_effort=<e> -c features.fast_mode=false
-  --dangerously-bypass-hook-trust <arguments>` likewise. In today's shape it
+  It also refuses the arguments by which a harness would take another model
+  or settings: Claude's `--fallback-model`, `--settings` and `--agents`,
+  Codex's `--profile` and `-p`. Then it replaces itself with `claude --model
+  <id> --effort <e> <arguments>`, with the environment the fragment gives a
+  Claude session (the floor, the short names and the two switches, Decision
+  9), or `codex <the fragment's Codex arguments, Decisions 9, 15 and 16>
+  --model <id> -c model_reasoning_effort=<e> <arguments>`, its own options
+  before the arguments, since Codex takes its global flags before a subcommand
+  such as `exec` (fact 13). In today's shape it
   says the city has no policy and starts nothing (exit 2).
 
 - [ ] **Step 1: Write the failing tests.**
@@ -1096,8 +1213,9 @@ By the spec's "A second harness started from the shell" and Decision 19.
   with none let through. Switch: a line written. `policy run`, with the double
   as `claude` and `codex` recording arguments and environment: each provider's
   command line and environment; a kind beyond the four from a session that is
-  not the Mayor's refused; a provider with no model refused; `-- --model x`
-  refused; a `run` line written.
+  not the Mayor's refused; a provider with no model refused; `-- --model x`,
+  `-- --fallback-model x` and `-- --profile x` refused; a Codex command line
+  whose global options precede `exec`; a `run` line written.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the doors and the form.**
 - [ ] **Step 4: Run them and see them pass.**
@@ -1110,8 +1228,8 @@ and fmt.
 **Covers:** 4
 
 **Files:**
-- Create: `overlay/per-provider/claude/.claude/settings.json`, `overlay/per-provider/claude/.claude/agents/weforge-method-<kind>.md` for each of the nine kinds, `overlay/per-provider/codex/.codex/hooks.json`
-- Modify: `src/policy/fragment.rs` (Codex's trust flag and agent types), `commands/policy/help.md`, `README.md`
+- Create: `overlay/per-provider/claude/.claude/settings.json`, `overlay/per-provider/claude/.claude/agents/weforge-method-<kind>.md` for each of the nine kinds
+- Modify: `src/policy/fragment.rs` (Codex's trust flag, hooks and agent types), `commands/policy/help.md`, `README.md`
 - Test: `tests/pack.rs`, `tests/policy_fragment.rs`
 
 By Decisions 15 and 16 and fact 1. The settings file holds `hooks` only. Each
@@ -1125,13 +1243,15 @@ a session and the doors' refusals, and that a Codex session takes the trust
 flag, with its reason.
 
 - [ ] **Step 1: Write the failing tests.**
-  `tests/pack.rs`: the overlay's JSON files parse; every hook command in them
-  is byte-identical (fact 11); the Claude settings register the events and
-  matchers of Decision 16 and the Codex hooks theirs; one agent file for each
-  kind, each `name` `weforge-method-<kind>`, none with a `model` or `effort`.
-  `tests/policy_fragment.rs`: Codex's `args_append` holds
-  `--dangerously-bypass-hook-trust` and one `agents.weforge-method-<kind>.description`
-  for each kind.
+  `tests/pack.rs`: the overlay's settings file parses; every hook command in
+  it is byte-identical (fact 11); it registers the events and matchers of
+  Decision 16; one agent file for each kind, each `name`
+  `weforge-method-<kind>`, none with a `model` or `effort`; no
+  `overlay/per-provider/codex/` file. `tests/policy_fragment.rs`: Codex's
+  `args_append` holds `--dangerously-bypass-hook-trust`, the three hooks' `-c`
+  settings, each parsing as TOML and naming the same command as Claude's, and
+  one `agents.weforge-method-<kind>.description` for each kind; none of it in a
+  table of today's shape.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the overlay, the fragment's additions and the passages.**
 - [ ] **Step 4: Run them and see them pass,** then `nix flake check`, detached.
@@ -1187,7 +1307,10 @@ as `policy apply` does.
   review=claude-sonnet-5-5` opening its task with the pairs at the classes'
   efforts and writing its entries; `route prove --rig city upkeep=...` alone
   allowed in the city; `route show` listing each convoy kind and an
-  assignment. Every existing test of today's shape passes unchanged.
+  assignment; a routes state of WeForge's shape on 2026-11-19 (`city` with
+  `implement` and `review`, `rigs` with one rig's `implement`, no proofs)
+  loaded in the new shape, its entries dropped with one line said and left out
+  at the first write. Every existing test of today's shape passes unchanged.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the kinds' paths.**
 - [ ] **Step 4: Run them and see them pass.**
@@ -1210,14 +1333,17 @@ spec's "The assignment", "How long it stands" and "What it leaves on the part",
 and Decisions 23 to 25. The part's rig is the rig whose prefix its id carries
 (`gc rig list --json`); `city` assigns upkeep. `--reason` is required with a
 named provider or a move. The rule, in this order: the providers that can take
-each kind (a model at the kind's tier, moved where `--move` says, and `usable`
-not unproven); among pairs of two different providers, implementing on the one
+each kind (a model at the kind's tier, moved where `--move` says); among pairs
+of two different providers, implementing on the one
 with most room, a provider with no fresh reading after every fresh one, a
 provider with no room not chosen while another can take the kind; with three
 or more, the two with most room; with one, both kinds on it; with no fresh
 reading at all, nothing chosen and the Mayor asked to name the providers. A
-rig with a build running keeps its assignment. Where the chosen pair holds an
-unproven model it prints the `route prove` to run and changes nothing. Output,
+rig with an assigned build running keeps its assignment. Only then are the
+chosen pair's models read through `usable`: where one is unproven or due, the
+form prints the `route prove` to run for that pair and changes nothing, so
+that the meters choose the pair and the proof decides only whether it runs as
+a proving run. Output,
 one line each: `assigned: <rig|city> implement <model>@<effort> on <provider>,
 review <model>@<effort> on <provider>`, `meter: <provider> <word>` for each
 provider, `stands: <rig> runs <part's build>; the new build runs on it`,
@@ -1320,7 +1446,10 @@ a last line counting each.
   City does not list (never read: the double's listing leaves it out and the
   test checks the file was not opened, by giving it no read permission); a
   person's switch and the agent started after it (still its kind's); a
-  record not found (`unread`).
+  record not found (`unread`); a session Gas City no longer lists, read from
+  its `session` line; a session started before the first `applied` line, not
+  audited; a session compared with the `applied` line before its start and not
+  a later one.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the readers and the comparison.**
 - [ ] **Step 4: Run them and see them pass.**
@@ -1449,7 +1578,12 @@ this plan's efforts. It shows, recording each with its evidence:
 4. In a Codex session started as Gas City starts one, with the fragment's
    arguments: the hook runs, a spawn above its kind is refused, and a
    `weforge-method-research` spawn runs at the research tier.
-5. `policy audit` over those sessions reports what the runs make it report.
+5. `policy audit` over those sessions reports what the runs make it report,
+   a session that has closed and that Gas City no longer lists among them.
+6. A soft reload after `policy apply` changes a running named session's, a
+   running hand's and a running pool worker's model: which of them Gas City
+   keeps running and which it drains or restarts, so that Task 6.4 can choose
+   its moment.
 
 Every harness run uses the lightweight or middleweight tier for its parent and
 asks for the word `ok`. The hand records the readings in
@@ -1460,7 +1594,7 @@ removes the scratch city, records that it is gone, and mails the Mayor once
 with `--notify`. A behaviour that differs stops the part: the mail names it
 with its evidence, and it is filed as a finding of this change before Task 6.3.
 
-Verify: the readings hold each of the five with its evidence and the scratch
+Verify: the readings hold each of the six with its evidence and the scratch
 city's removal; the Mayor merges the branch by the form for a hand's branch.
 
 #### Task 6.3: the city's files (a hand)
@@ -1489,7 +1623,10 @@ hand starts (The order, for factory-definition's part 8):
 
 Before committing, the hand runs `gc weforge-method policy show --city
 <the branch's worktree>` and records that it reads the table whole. It commits
-with the subject `Give the city its model policy`, pushes with `git push -o
+in two commits, the table first with the subject `Give the city its model
+policy`, then `city.toml` and `AGENTS.md` with the subject `Name no model in
+the city's configuration, which its table now sets` (Task 6.4 takes them one
+at a time), and pushes with `git push -o
 no-sync rad refs/heads/model-policy:refs/heads/model-policy`, and mails the
 Mayor once with `--notify`.
 
@@ -1502,9 +1639,16 @@ show` against the worktree prints every kind with its tier.
 
 Labelled `deploy`. With part 7 derived and ready to sling, and after asking the
 liaison with `--notify` that the city's table will change every session's
-model at its next start, and going ahead when it answers: merge the city's
-branch by the form for a hand's branch, pull it into `~/cities/weforge`, and
-run `gc weforge-method policy apply`. Sling part 7 at once (The order). Record
+model at its next start, and going ahead when it answers, at a moment when no
+build runs that the change would drain (Task 6.2, item 6): merge the city's
+branch by the form for a hand's branch in its two commits' order. First the
+table: pull the commit that changes `capacity.toml` alone into
+`~/cities/weforge` and run `gc weforge-method policy apply`, so that the
+fragment names every agent's model while `city.toml` still names its own; then
+the commit that removes `city.toml`'s models, pulled with a second `policy
+apply`, so that no session starts in a window with neither. Record the routes
+state before and after the first apply (Decision 21). Run `route assign` for
+part 7 and sling it at once (The order). Record
 on the epic the merge, the fragment written, `policy show`'s line for each
 kind, that `gc weforge-method policy check` is level or what it names, and the
 time the policy took effect. The Mayor and the liaison take the policy at
@@ -1522,12 +1666,14 @@ lists.
 **Covers:** 4
 
 The Mayor opens each run of "The proving runs" with `route prove` as the route
-rule in force says: upkeep's in `--rig city`, ended on the janitor's next
-completed order run; part 7's sling as the run of Terra implementing and a
-review on Sonnet in weforge-method; and a review on Terra on the next convoy
-part slung after it, in its rig. Each run's close (`route proved` or `route
-failed`) is recorded on the epic with its merge or run, and, for part 7, that
-its bead carries what was assigned.
+rule in force says, each alone in its rig: upkeep's in `--rig city`, ended on
+the janitor's next completed order run; Terra implementing with a review on
+Sonnet on the first convoy part slung after Task 6.4 in a rig where no other
+build runs; and a review on Terra on the next. Until a middleweight review
+passes, other slings move the review up, as The proving runs says. Each run's
+close (`route proved` or `route failed`) is recorded on the epic with its merge
+or run, and, for the first, that its part's bead carries what was assigned and
+that the audit found each ran so.
 
 Verify: `gc weforge-method route show` lists each pair proven or names its
 failed task, and each is recorded on the epic.
@@ -1545,8 +1691,8 @@ Verify: the epic holds the record.
 ### Part 7: weforge-method, the words that assume it
 
 Repository and path as part 1's. One convoy over Tasks 7.1 to 7.3, derived
-before Task 6.4 and slung by it, as the proving run of Terra implementing and a
-review on Sonnet (Task 6.5). It changes no program and the Mayor's fragment, so
+before Task 6.4 and slung by it on a proven pair, Sonnet implementing and the
+review moved up to Opus (The proving runs). It changes no program and the Mayor's fragment, so
 its merge moves the pin at a time publish sets and restarts no session but by
 the fragment's re-pour, which each session takes at its next start. The part
 is done when the Mayor's fragment, the decision record, the amendments of ADRs
@@ -1568,7 +1714,7 @@ merged, the template's table are on `main`.
 **Covers:** 1
 
 **Files:**
-- Modify: `template-fragments/weforge-method-mayor.template.md` (its Capacity, From the approved plan to a build, and Standing proofs sections)
+- Modify: `template-fragments/weforge-method-mayor.template.md` (its Capacity, From the approved plan to a build, Hands and work that stops, and Standing proofs sections)
 - Test: `tests/fragment.rs`
 
 By the spec's "Records and documents" and "How the Mayor learns from its
@@ -1582,17 +1728,19 @@ moves` for that kind, and where moves of one kind in one direction recur, it
 proposes to the operator, through the liaison, that the kind's default or its
 reason change, since the operator changes the table and the Mayor does not.
 The paragraph on premium models gives way to the table. From the approved plan
-to a build: `route assign` at each sling, in place of the swap. Standing proofs:
+to a build: `route assign` at each sling, in place of the swap. Hands and work
+that stops: a hand takes its change's next phase by `gc session close` and the
+hand command again, never a restart on its old record. Standing proofs:
 a proof belongs to a kind on a model at its tier's effort, read through `route
 show`, and a proving run is named by the assignment. The audit's mail is what
 the Mayor acts on when a session ran otherwise. Every rule with its reason.
 
 - [ ] **Step 1: Change the tests that pin these sections' words.**
-  In `tests/fragment.rs`, a test that asserts a phrase of the three sections
+  In `tests/fragment.rs`, a test that asserts a phrase of the four sections
   is turned into a check that the fragment renders with the pack's other
   fragments without error, or removed where such a check exists; no test
   asserts the new words.
-- [ ] **Step 2: Rewrite the three sections.**
+- [ ] **Step 2: Rewrite the four sections.**
 - [ ] **Step 3: Run the fragment tests.**
 
 Verify: `cargo test --test fragment` passes, and `gc`'s rendering of the
@@ -1634,8 +1782,10 @@ The roadmap's entries say the policy as a current capability. The template's
 table, where it exists, takes the new shape with the pack's default tiers and
 reasons (design heavyweight), the efforts of this plan, `[policy]` as Task 6.3
 writes it, and the roles of the methodology the template imports; its
-`routes.toml` is what `policy apply` writes for a city of one provider; no
-patch in `factory/defaults/` names a model. Where factory-definition's part 4
+`routes.toml` holds the provider sections alone, the mended form of Decision
+11, since an agent entry for an agent a new city lacks would stop it (fact 3),
+and the city's owner runs `policy apply` after `gc init`, which the template's
+instructions say; no patch in `factory/defaults/` names a model. Where factory-definition's part 4
 has not merged, the Mayor has amended its task instead (The order), and this
 task changes the roadmap alone.
 
@@ -1654,7 +1804,7 @@ exists; `nix flake check` passes from its log's end.
 | 3 | part 2 merged | what derive prints for part 3 |
 | 4 | part 3 merged | what derive prints for part 4 |
 | 5 | part 4 merged | what derive prints for part 5 |
-| 7 | the city's table in force (Task 6.4), and its proof opened (Task 6.5) | what derive prints for part 7 |
+| 7 | the city's table in force (Task 6.4), and its assignment made with `route assign` | what derive prints for part 7 |
 
 ## The beads
 
@@ -1677,6 +1827,10 @@ none of them, by its charge.
 | 6 | Task 6.1 on each part's merge; Task 6.2 on part 5's delivery; Task 6.3 on Task 6.2's readings, and on factory-definition's part 8 only as The order says which of the two carries the other; Tasks 6.4 and 6.5 on Task 6.3's merge-ready branch and part 7's derivation |
 | 7 | Task 6.4 |
 
+Task 6.6's last condition, the scratch city from the template, waits on
+factory-definition's part 4 and this plan's Task 7.3, or on the amended
+template task (The order).
+
 declared-wiring waits on nothing of this change; whichever of its design and
 part 4's merge comes second builds on the other, and the seam is `usable`.
 
@@ -1688,7 +1842,7 @@ part 4's merge comes second builds on the other, and the seam is `usable`.
 | A hand charged with a plan started on the heavyweight tier and one charged with a brainstorm on the premium tier, nobody moving either | the next plan's and brainstorm's hands after Task 6.4, their `kind:` lines and the audit (Task 6.6) |
 | A hand's or the liaison's agent asking for a premium model was refused in words naming its kind, tier and table; an agent naming no model ran at the research tier; an agent the Mayor gave the kind design ran at design's tier | Task 6.2, item 3, and the resolver's file in the city after Task 6.4 (Task 6.6) |
 | A session of each harness started with its faster tier off and no second model | Task 6.2, items 3 and 4; the audit after Task 6.4 |
-| A part built with implementing and reviewing on two providers by `route assign`, its bead naming each, the audit finding each ran so | part 7's build (Task 6.5), its bead and the audit |
+| A part built with implementing and reviewing on two providers by `route assign`, its bead naming each, the audit finding each ran so | the first proving run's part (Task 6.5), its bead and the audit |
 | The Mayor moved one piece of work a tier, and `policy moves` lists it | the Mayor's first move after Task 6.4 (Task 6.6) |
 | One kind's tier changed by one line of the table and changed back, `policy show` and the next start of that kind following each time | Task 6.6, with `policy apply` after each line |
 | The audit's order ran 24 hours in a row and what it found reached the Mayor | the order's runs after Task 6.4 (Task 6.6) |
@@ -1721,7 +1875,8 @@ part 4's merge comes second builds on the other, and the seam is `usable`.
 - The efforts in the city's classes: this plan proposes `high` for every class
   (The efforts proposed), and the Mayor puts that, with what it keeps and drops,
   to the operator with Task 6.3's patch.
-- The proving runs (Task 6.5), and the vehicle for the review on Terra.
+- The proving runs (Task 6.5) and their carriers, each alone in its rig, and
+  the moves of the review one tier up until a middleweight review passes.
 - **Overlapping builds keep a rig's assignment.** weforge-method often carries
   two builds at once (fact 7), so its assignment changes only when no build
   runs there; the Mayor reads the card's assignments to see how far the
@@ -1738,6 +1893,39 @@ part 4's merge comes second builds on the other, and the seam is `usable`.
 
 ## The review's round
 
-One review on Opus, by a fresh reader given the spec, this plan, the plan's
-readings, the plan's charge, a plan of the same form and the code, read only.
-Its findings and their triage are recorded on the plan's bead.
+One review on Opus, the critique tier the spec's table gives a plan's outside
+review, by a fresh reader given the spec, this plan, the plan's readings, the
+plan's charge, a plan of the same form and the code, read only, with read-only
+access to the live city. It found twenty points. Each was checked against the
+code, the readings or the live city before it was taken; seventeen were taken
+as given, one was met another way, and two were already established and only
+missing from the readings, which now carry them. The weightiest:
+
+- Gas City lists only open sessions, so the audit reads the sessions the
+  hooks recorded at their start as well (Decisions 20 and 27).
+- WeForge's routes state names groups, which the new shape now drops instead
+  of refusing (Decision 21).
+- The fragment works out every entry's provider from the table, not from a
+  listing that earlier fragments set (Decision 10).
+- A hand takes its next phase by a new start of the hand command, not a
+  restart on its old record (Decision 12).
+- Claude Code's `fork` type is read as research on the session's own model
+  (Decision 18).
+- `--kind` beyond the four is the Mayor's or a person's (Decision 12).
+- The city's table takes effect in two commits, the table first, at a moment
+  the proof's soft-reload reading chooses (Tasks 6.2 and 6.4).
+- The audit holds a session to the policy it started under, and a finding is
+  mailed once by its key (Decisions 27 and 28).
+- The meters choose the pair before the proofs are read. Part 7 runs on a
+  proven pair, and the proving runs each run alone in their rigs on other parts
+  (The proving runs).
+- The pin's move rewrites the fragment, and a fragment naming a gone agent
+  fails the check (Decisions 11 and 26).
+
+Met another way: the review asked that Codex's hooks file be tried in a scratch
+session before part 3's delivery, lest it disturb the core pack's trusted
+hooks or hold an interactive pane. Codex's hooks now come by the fragment,
+beside the trust flag, and reach no Codex session until a city's table takes
+the new shape (Decision 16). Already established: Codex's shell tool and its
+command field, and `CLAUDE_CODE_SUBAGENT_EFFORT`, both run by the researchers
+and now in the readings.

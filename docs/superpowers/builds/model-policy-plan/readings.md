@@ -174,6 +174,13 @@ the four classes, and a session is started with each set to its class's model.
 The call carries `effort`, one of `low`, `medium`, `high`, `xhigh` and `max`;
 `ultracode` fails the schema, and `--effort` takes the same five. With no
 effort on the call a subagent runs at its parent's effort, whatever its model.
+`CLAUDE_CODE_SUBAGENT_EFFORT`, found in the program and run, sets the effort
+of a subagent whose call names none (`max` ran at `max`) and does not override
+an effort the call names (`low` ran at `low`).
+
+Not established: the `fork` agent type, which this session's own tool
+describes as always running on the parent's model and ignoring a model on the
+call, was not run.
 
 ### 9. A hook on Claude Code's agent tool can set the call's model and effort, or refuse it
 
@@ -263,6 +270,13 @@ the call's model, or the hook's `updatedInput`, applied. `PostToolUse`
 on the spawn does not carry the model that ran; `SubagentStart` does, with the
 child's thread id. No hook shows the effort that ran.
 
+The shell reaches a `PreToolUse` hook as `tool_name` `Bash`, with the whole
+command line as written in `tool_input.command`, a string, compound lines
+included (`cd /tmp && codex --version`, `bash -c 'codex exec hi'`); a hook can
+refuse it with the same forms and the model reads `Command blocked by
+PreToolUse hook: <reason>`. It fires too for a command run from the code-mode
+`exec` tool, from which the spawn tool cannot be called.
+
 `agents.default_subagent_model` and `agents.default_subagent_reasoning_effort`
 set the model and effort of a sub-agent that names none, and took effect;
 without them a sub-agent inherits its parent's model, effort and service tier.
@@ -276,9 +290,11 @@ repositories do, or when the session is started with
 sandbox` alone an untrusted hook did not run and the spawn went through; `-c
 bypass_hook_trust=true` is ignored; trusting the project does not trust its
 hooks; a hook given inline by `-c` is untrusted too. With the flag, a project's
-hook ran and refused. A hand's worktree is a new path at every change, so no
-recorded hash can cover it: every Codex session the city starts takes the
-flag, which the fragment adds to the provider's arguments.
+hook ran and refused, and so did a hook given inline by `-c
+'hooks.PreToolUse=[{matcher=".*spawn_agent",hooks=[{type="command",command="<path>"}]}]'`.
+A hand's worktree is a new path at every change, so no recorded hash can
+cover it: every Codex session the city starts takes the flag, and the pack's
+hooks with it, which the fragment adds to the provider's arguments.
 
 ### 14. What Codex records of what ran
 

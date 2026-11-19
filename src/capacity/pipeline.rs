@@ -362,11 +362,10 @@ impl<'a> Scope<'a> {
                 Some("open" | "in_progress" | "blocked")
             )
             || epic["priority"].as_u64().unwrap_or(4) >= 4
-            || !self.children(epic).iter().any(|phase| is_phase(phase))
         {
             return None;
         }
-        change_slug(epic)
+        change_epic_slug(epic, self.rows)
     }
 }
 
@@ -386,6 +385,21 @@ fn labels(bead: &Value) -> impl Iterator<Item = &str> {
         .filter(|s| !s.is_empty())
 }
 
+/// A city's change epic, independently of its status or priority. Parts have
+/// a parent; arcs have no phase child. Both are excluded from this identity.
+pub fn change_epic_slug<'a>(bead: &'a Value, rows: &[Value]) -> Option<&'a str> {
+    if bead["issue_type"] != "epic" || parent(bead).is_some() {
+        return None;
+    }
+    let id = text(bead, "id")?;
+    if !rows.iter().any(|child| {
+        parent(child) == Some(id) && labels(child).any(|label| label.starts_with("phase:"))
+    }) {
+        return None;
+    }
+    change_slug(bead)
+}
+
 fn change_slug(bead: &Value) -> Option<&str> {
     let mut slugs = labels(bead).filter(|label| !label.contains(':'));
     let slug = slugs.next()?;
@@ -402,17 +416,6 @@ fn has_label(bead: &Value, label: &str) -> bool {
 
 fn member(bead: &Value) -> bool {
     labels(bead).any(|label| label.starts_with("member:"))
-}
-
-fn is_phase(bead: &Value) -> bool {
-    [
-        "phase:brainstorm",
-        "phase:plan",
-        "phase:build",
-        "phase:deploy",
-    ]
-    .iter()
-    .any(|p| has_label(bead, p))
 }
 
 fn parent(bead: &Value) -> Option<&str> {

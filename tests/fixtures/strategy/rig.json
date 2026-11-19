@@ -1,0 +1,35 @@
+[
+  {
+    "id": "test-rig-part",
+    "issue_type": "epic",
+    "status": "open",
+    "priority": 2,
+    "labels": [
+      "member:example",
+      "alpha"
+    ]
+  },
+  {
+    "id": "test-rig-task",
+    "issue_type": "task",
+    "status": "closed",
+    "parent": "test-rig-part",
+    "labels": [
+      "alpha"
+    ],
+    "metadata": {
+      "weforge.charge.hand": "example/weforge-method.elsewhere"
+    }
+  },
+  {
+    "id": "test-park",
+    "issue_type": "task",
+    "status": "blocked",
+    "metadata": {
+      "gc.root_bead_id": "test-root"
+    },
+    "labels": [
+      "alpha"
+    ]
+  }
+]

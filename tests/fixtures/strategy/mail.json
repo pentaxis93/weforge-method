@@ -1,0 +1,72 @@
+[
+  {
+    "id": "test-mail-city-charge",
+    "issue_type": "message",
+    "assignee": "mayor",
+    "created_at": "2026-11-18T07:30:00Z",
+    "metadata": {
+      "from": "weforge-method.different"
+    },
+    "description": "mail body must not be printed"
+  },
+  {
+    "id": "test-mail-rig-charge",
+    "issue_type": "message",
+    "assignee": "mayor",
+    "created_at": "2026-11-18T07:30:00Z",
+    "metadata": {
+      "from": "example/weforge-method.elsewhere"
+    },
+    "description": "mail body must not be printed"
+  },
+  {
+    "id": "test-mail-prefix",
+    "issue_type": "message",
+    "assignee": "mayor",
+    "created_at": "2026-11-18T07:30:00Z",
+    "metadata": {
+      "from": "weforge-method.alpha-followup"
+    },
+    "description": "mail body must not be printed"
+  },
+  {
+    "id": "test-mail-standing",
+    "issue_type": "message",
+    "assignee": "mayor",
+    "created_at": "2026-11-18T07:30:00Z",
+    "metadata": {
+      "from": "weforge-method.serving"
+    },
+    "description": "mail body must not be printed"
+  },
+  {
+    "id": "test-mail-controller",
+    "issue_type": "message",
+    "assignee": "mayor",
+    "created_at": "2026-11-18T07:30:00Z",
+    "metadata": {
+      "from": "core.control-dispatcher"
+    },
+    "description": "mail body must not be printed"
+  },
+  {
+    "id": "test-mail-order",
+    "issue_type": "message",
+    "assignee": "mayor",
+    "created_at": "2026-11-18T07:30:00Z",
+    "metadata": {
+      "from": "order.wake"
+    },
+    "description": "mail body must not be printed"
+  },
+  {
+    "id": "test-mail-build",
+    "issue_type": "message",
+    "assignee": "mayor",
+    "created_at": "2026-11-18T07:30:00Z",
+    "metadata": {
+      "from": "gc.run-operator"
+    },
+    "description": "mail body must not be printed"
+  }
+]

@@ -1,0 +1,152 @@
+[
+  {
+    "id": "test-alpha",
+    "issue_type": "epic",
+    "status": "open",
+    "priority": 2,
+    "labels": [
+      "alpha"
+    ],
+    "created_at": "2026-11-18T01:00:00Z",
+    "updated_at": "2026-11-18T02:00:00Z",
+    "comment_count": 1,
+    "metadata": {
+      "weforge.capacity.hold": "pace"
+    }
+  },
+  {
+    "id": "test-alpha-brainstorm",
+    "parent": "test-alpha",
+    "issue_type": "task",
+    "labels": [
+      "phase:brainstorm"
+    ],
+    "status": "closed",
+    "closed_at": "2026-11-18T03:00:00Z"
+  },
+  {
+    "id": "test-alpha-plan",
+    "parent": "test-alpha",
+    "issue_type": "task",
+    "labels": [
+      "phase:plan"
+    ],
+    "status": "closed",
+    "closed_at": "2026-11-18T03:00:00Z"
+  },
+  {
+    "id": "test-alpha-build",
+    "parent": "test-alpha",
+    "issue_type": "task",
+    "labels": [
+      "phase:build"
+    ],
+    "status": "open",
+    "closed_at": null
+  },
+  {
+    "id": "test-beta",
+    "issue_type": "epic",
+    "status": "closed",
+    "priority": 2,
+    "labels": [
+      "beta"
+    ],
+    "created_at": "2026-11-18T01:00:00Z",
+    "updated_at": "2026-11-18T02:00:00Z",
+    "comment_count": 0,
+    "closed_at": "2026-11-18T04:00:00Z"
+  },
+  {
+    "id": "test-beta-brainstorm",
+    "parent": "test-beta",
+    "issue_type": "task",
+    "labels": [
+      "phase:brainstorm"
+    ],
+    "status": "closed",
+    "closed_at": "2026-11-18T03:00:00Z"
+  },
+  {
+    "id": "test-beta-build",
+    "parent": "test-beta",
+    "issue_type": "task",
+    "labels": [
+      "phase:build"
+    ],
+    "status": "closed",
+    "closed_at": "2026-11-18T03:00:00Z"
+  },
+  {
+    "id": "test-arc",
+    "issue_type": "epic",
+    "status": "open",
+    "priority": 2,
+    "labels": [
+      "arc"
+    ],
+    "created_at": "2026-11-18T01:00:00Z",
+    "updated_at": "2026-11-18T02:00:00Z",
+    "comment_count": 0,
+    "dependencies": [
+      {
+        "type": "blocks",
+        "depends_on_id": "test-alpha",
+        "created_at": "2026-11-18T06:00:00Z"
+      },
+      {
+        "type": "blocks",
+        "depends_on_id": "test-beta",
+        "created_at": "2026-11-18T06:00:00Z"
+      }
+    ]
+  },
+  {
+    "id": "test-part",
+    "issue_type": "epic",
+    "status": "open",
+    "priority": 2,
+    "labels": [
+      "alpha"
+    ],
+    "created_at": "2026-11-18T01:00:00Z",
+    "updated_at": "2026-11-18T02:00:00Z",
+    "comment_count": 0,
+    "parent": "test-alpha"
+  },
+  {
+    "id": "test-proposal",
+    "issue_type": "task",
+    "status": "open",
+    "labels": [
+      "alpha"
+    ],
+    "metadata": {
+      "weforge.escalation.proposal": "yes"
+    },
+    "created_at": "2026-11-18T05:00:00Z"
+  },
+  {
+    "id": "test-workflow",
+    "issue_type": "task",
+    "status": "blocked",
+    "metadata": {
+      "gc.kind": "workflow",
+      "gc.root_bead_id": "test-root"
+    },
+    "labels": [
+      "alpha"
+    ]
+  },
+  {
+    "id": "test-city-charge",
+    "issue_type": "task",
+    "status": "open",
+    "labels": [
+      "alpha"
+    ],
+    "metadata": {
+      "weforge.charge.hand": "weforge-method.different"
+    }
+  }
+]

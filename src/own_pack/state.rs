@@ -250,56 +250,12 @@ pub(super) fn find(ctx: &Context<'_>) -> Result<Option<Standing>, Error> {
     .transpose()
 }
 
-fn parent(row: &Value) -> Option<&str> {
-    row["parent"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            row["dependencies"].as_array()?.iter().find_map(|dep| {
-                if dep["type"] == "parent-child"
-                    && (dep.get("issue_id").is_none() || dep["issue_id"] == row["id"])
-                {
-                    dep["depends_on_id"].as_str()
-                } else {
-                    None
-                }
-            })
-        })
-}
-
-fn slug(row: &Value) -> Option<&str> {
-    let mut labels = row["labels"]
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_str)
-        .filter(|label| !label.is_empty() && !label.contains(':'));
-    let slug = labels.next()?;
-    if labels.next().is_none() {
-        Some(slug)
-    } else {
-        None
-    }
-}
-
 fn changes(rows: &[Value], now: &str) -> Result<BTreeMap<String, Change>, Error> {
-    // Task 1.3 exposes the card's shared predicate. This task reads only city rows.
     let epics: BTreeMap<_, _> = rows
         .iter()
-        .filter(|row| {
-            row["issue_type"] == "epic"
-                && parent(row).is_none()
-                && rows.iter().any(|child| {
-                    parent(child) == row["id"].as_str()
-                        && child["labels"].as_array().is_some_and(|labels| {
-                            labels.iter().any(|label| {
-                                label
-                                    .as_str()
-                                    .is_some_and(|label| label.starts_with("phase:"))
-                            })
-                        })
-                })
+        .filter_map(|row| {
+            crate::capacity::pipeline::change_epic_slug(row, rows).map(|slug| (slug, row))
         })
-        .filter_map(|row| slug(row).map(|slug| (slug, row)))
         .collect();
     epics
         .iter()

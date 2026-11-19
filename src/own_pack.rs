@@ -4,6 +4,7 @@ use crate::{capacity, clock::Utc, process};
 use std::path::Path;
 use std::time::Duration;
 
+pub mod hooks;
 pub mod state;
 
 pub type Env = capacity::Env;
@@ -18,6 +19,12 @@ pub enum Command {
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Strategy {
+    Owed {
+        #[arg(long, value_name = "SLUG")]
+        change: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     Start {
         #[arg(long, value_name = "TIME")]
         since: Option<String>,
@@ -113,6 +120,9 @@ pub fn run(city: Option<&Path>, command: Command, env: &Env) -> i32 {
         .and_then(|city| {
             let ctx = Context { city: &city, env };
             match command {
+                Command::Strategy {
+                    command: Strategy::Owed { change, json },
+                } => owed(&ctx, change.as_deref(), json),
                 Command::Strategy {
                     command:
                         Strategy::Start {
@@ -226,5 +236,174 @@ fn start(
         ])?;
     }
     println!("record: begun {at}");
+    Ok(())
+}
+
+fn owed(ctx: &Context<'_>, change: Option<&str>, json: bool) -> Result<(), Error> {
+    // Whole-change inspection reports the standing record too, while the
+    // derivation ignores its cursor and done entries for that form.
+    let record = state::find(ctx)?;
+    if change.is_none()
+        && record
+            .as_ref()
+            .is_none_or(|record| record.closed_at.is_some())
+    {
+        if json {
+            let through = Utc::now(ctx.env).map_err(|error| Error::refuse(error.to_string()))?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "begun":record.as_ref().map(|r| &r.state.begun),
+                    "before":record.as_ref().map(|r| &r.state.before),
+                    "through":through.to_string(), "owed":[]
+                })
+            );
+        } else if let Some(closed) = record.as_ref().and_then(|r| r.closed_at.as_deref()) {
+            println!(
+                "record: closed at {closed}; begin it again with gc weforge-method strategy start --again --reason <why>"
+            );
+        } else {
+            println!(
+                "record: not begun; the Mayor begins it with gc weforge-method strategy start"
+            );
+        }
+        return Ok(());
+    }
+    let through = Utc::now(ctx.env)
+        .map_err(|error| Error::refuse(error.to_string()))?
+        .to_string();
+    let (stores, unreadable) = capacity::pipeline::read(ctx.city, ctx.env);
+    if let Some(scope) = unreadable.first() {
+        return Err(Error::read(format!("could not read {scope} scope")));
+    }
+    let mail = ctx.list(&[
+        "bd",
+        "list",
+        "--all",
+        "--include-ephemeral",
+        "--type",
+        "message",
+        "--json",
+        "-n",
+        "0",
+    ])?;
+    let mut comments = std::collections::BTreeMap::new();
+    for epic in &stores.city {
+        let Some(slug) = capacity::pipeline::change_epic_slug(epic, &stores.city) else {
+            continue;
+        };
+        if change.is_some_and(|wanted| wanted != slug) {
+            continue;
+        }
+        if epic["comment_count"].as_u64().unwrap_or(0) == 0 {
+            continue;
+        }
+        let current = epic["status"] != "closed"
+            || change.is_some()
+            || record.as_ref().is_some_and(|record| {
+                hooks::text(epic, "closed_at")
+                    .and_then(|at| Utc::parse(at).ok())
+                    .is_some_and(|at| {
+                        Utc::parse(&record.state.before).is_ok_and(|before| at >= before)
+                    })
+            });
+        if current {
+            let id = hooks::text(epic, "id")
+                .ok_or_else(|| Error::read("could not read the city's scope: change id"))?;
+            comments.insert(id.to_owned(), ctx.list(&["bd", "comments", id, "--json"])?);
+        }
+    }
+    let pipeline = capacity::pipeline::pipeline(&stores, &|_| Ok(None));
+    if !pipeline.unreadable.is_empty() {
+        return Err(Error::read("could not read the city's pipeline"));
+    }
+    use capacity::pipeline::Stage;
+    let pipeline: std::collections::BTreeMap<_, _> = pipeline
+        .lines
+        .into_iter()
+        .map(|line| {
+            let stage = match line.stage {
+                Stage::Briefed => "briefed",
+                Stage::Brainstorm => "brainstorm",
+                Stage::Queued => "queued",
+                Stage::Plan => "plan",
+                Stage::Build => "build",
+                Stage::Deploy => "deploy",
+            };
+            (line.slug, stage.to_owned())
+        })
+        .collect();
+    let facts = hooks::Facts {
+        stores: &stores,
+        mail: &mail,
+        comments: &comments,
+        pipeline: &pipeline,
+        state: record.as_ref().map(|record| &record.state),
+        standing_id: record.as_ref().map(|record| record.id.as_str()),
+        change,
+        through: &through,
+    };
+    let digest = |value: &str| {
+        let output = process::run_bounded(
+            "sha256sum".as_ref(),
+            &[],
+            ctx.city,
+            ctx.env,
+            &[],
+            Some(value.as_bytes()),
+            Duration::from_secs(20),
+        )
+        .map_err(|_| "could not read the city's scope: digest failed".to_owned())?;
+        let digest = output.stdout.split_whitespace().next().unwrap_or("");
+        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("could not read the city's scope: invalid digest".into());
+        }
+        Ok(digest[..12].to_ascii_lowercase())
+    };
+    let owed = hooks::derive(&facts, &digest).map_err(|message| {
+        if message == "unknown change slug" {
+            Error::refuse(message)
+        } else {
+            Error::read(message)
+        }
+    })?;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "begun":record.as_ref().map(|r| &r.state.begun),
+                "before":record.as_ref().map(|r| &r.state.before),
+                "through":through,"owed":owed
+            })
+        );
+    } else {
+        if let Some(closed) = record
+            .as_ref()
+            .and_then(|record| record.closed_at.as_deref())
+        {
+            println!(
+                "record: closed at {closed}; begin it again with gc weforge-method strategy start --again --reason <why>"
+            );
+        } else if let Some(record) = &record {
+            println!(
+                "record: begun {}, done before {}",
+                record.state.begun, record.state.before
+            );
+        } else {
+            println!(
+                "record: not begun; the Mayor begins it with gc weforge-method strategy start"
+            );
+        }
+        for hook in owed {
+            println!(
+                "{}: {} {} {}",
+                if hook.candidate { "candidate" } else { "owed" },
+                hook.key,
+                hook.at.as_deref().unwrap_or("-"),
+                hook.what
+            );
+        }
+        println!("through: {through}");
+    }
     Ok(())
 }

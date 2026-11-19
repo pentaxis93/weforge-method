@@ -5,8 +5,8 @@ with a city's own setting in that city. A change of the factory release.
 Designed by an envoy brainstorm on 2026-11-19: the liaison sat in the
 operator's chair, answered where the operator's decisions answered, carried the
 rest to the operator, and approved the design section by section. Status: the
-design is approved by section; an outside review and the operator's approval of
-this spec follow.
+design is approved by section and an outside review is taken in; the operator's
+approval of this spec follows.
 
 ## Intent
 
@@ -31,9 +31,9 @@ and 2026-11-19:
   by hand, afterwards.
 - A hand starts on the city's default model, whatever its work, and is moved to
   another by hand.
-- A group of roles resolves to one model, which the Mayor swaps whole between
-  providers. One subscription fills while the other idles: Codex stood unused
-  for most of a week.
+- A group of roles resolves to one model, for the city or for a rig, which the
+  Mayor moves between providers. One subscription fills while the other idles:
+  Codex stood unused for most of a week.
 
 This change makes the choice of model one policy that each city sets for
 itself. A city's table says which tier each kind of work takes and why. One
@@ -44,8 +44,8 @@ than its kind takes is refused, and everything that ran is reported.
 
 When the change is done:
 
-- No model is written by hand anywhere in a city's configuration, and no
-  session names one to get it. Work names its kind.
+- No agent of a city's configuration runs on a model written by hand, and no
+  session names a model to get it. Work names its kind.
 - A session the city starts runs on its kind's tier from its first moment: a
   brainstorm, a plan, a build and a deploy each on their own.
 - An agent that a session starts runs on its kind's tier, and one that says
@@ -156,7 +156,9 @@ person, and each section of the design.
   its tier and where the table is.
 - Each subscription fills together: a build's kinds go to the providers with
   room.
-- Everything that ran is reported against what was let through.
+- A session starts with no faster tier and no second model unless the city's
+  table says otherwise.
+- Everything that ran is reported against what the table gives it.
 - The Mayor's judgment has a bounded place, one tier either way, and leaves a
   record it can learn from.
 - A new model, a changed price or a changed mind is one line of a city's own
@@ -314,7 +316,8 @@ An effort is one the program lists for that provider's sessions. Claude Code's
 **Kinds.** Each kind of work names its tier and, in words, why it sits there,
 so that whoever reads the table sees the reasoning beside the rule. A kind may
 be tied to one provider, with the reason for the tie in the same words. A kind
-the convoy runs also lists its roles and its formula:
+lists the roles of the city's configuration that do its work, and a kind the
+convoy runs names its formula:
 
 ```toml
 [kinds.research]
@@ -353,9 +356,14 @@ The kinds are a fixed vocabulary that the pack defines:
 | upkeep | The janitor's orders | The janitor's role |
 | deploy | Carrying a merged change to where it runs | A session charged with a deploy |
 
-A city sets each kind's tier, reason and tie, and adds no kind of its own. A
-kind is real only where a door recognises it, and work that does not fit its
-kind is what the Mayor's move is for.
+A city sets each kind's tier, reason, tie and roles, and adds no kind of its
+own. A kind is real only where a door recognises it, and work that does not fit
+its kind is what the Mayor's move is for.
+
+Every agent of a city's configuration has a kind. Gas City's packs bring roles
+that WeForge's loop does not use, and a city's own pool workers. An agent that
+no kind lists runs at the research tier, as an agent that says nothing about
+itself does, and `policy show` names each one, so that its owner can place it.
 
 **City-wide settings**, two:
 
@@ -376,7 +384,8 @@ pack's template has them from the template.
 **A table the program cannot read whole** is refused with the line at fault,
 and nothing is substituted: a kind outside the vocabulary, a tier with no model
 for any provider the city has, an effort off the list, a tie to a provider the
-table does not name.
+table does not name or to one with no model at the kind's tier, a role listed
+by two kinds.
 
 ### The kinds' tiers
 
@@ -406,10 +415,14 @@ finds that a model grades its own earlier work more leniently, its remedy is a
 fresh context or a different model. A review runs in a session of its own, so a
 city with one provider has the first remedy, and a city with two has both.
 
-For this city the change moves implementing from the heavyweight class to the
-middleweight one. The middleweight tier is then shared between Sonnet and
-Terra, and Terra has no passing proof, so until its first proving run
-implementing fills Claude's meter alone (Left to the Mayor).
+What this changes in WeForge's own city, as its routes stood on 2026-11-19.
+Implementing already runs on Sonnet for the city, with one rig on Sol; under
+the table it is middleweight everywhere, shared between Sonnet and Terra. The
+larger change is to reviewing, which runs on Opus and on Sol today and becomes
+middleweight. No passing proof has a review on a middleweight model, and none
+has Terra implementing, so the first builds under the table are proving runs,
+and until Terra's passes implementing fills Claude's meter alone (The convoy;
+Left to the Mayor).
 
 ### The resolver
 
@@ -419,8 +432,9 @@ this kind of work, which provider, model and effort. Nothing else in the pack
 or a city turns a kind into a model. Its forms:
 
 - `policy show` prints the table as resolved: each kind with its tier, its
-  reason, its tie, and each provider's model and effort. This is what the Mayor
-  reads as guidance.
+  reason, its tie, the roles it lists, and each provider's model and effort. It
+  names every agent of the city's configuration that no kind lists. This is
+  what the Mayor reads as guidance.
 - `policy resolve <kind>` prints one kind's answer.
 - `policy admit` is what a hook asks when an agent starts (An agent's start).
 - `policy run <kind> --provider <provider> -- <arguments>` starts a second
@@ -433,37 +447,61 @@ or a city turns a kind into a model. Its forms:
 The program reads files and never the store on the path a hook waits on, so an
 agent's start does not wait for a slow store.
 
-**Which provider.** A kind tied to a provider runs there. A kind that is not
-tied is shared between the providers that have a model at its tier. For the
-convoy the sharing is the assignment (The convoy). For a hand it waits on the
-change that lets a hand start on Codex; until then a hand starts on the city's
-own provider. An agent runs in its session's own harness, so on its session's
-provider. A session keeps its provider for its life.
+**Which provider.** A tie says where a session of the kind runs. A kind that is
+not tied is shared between the providers that have a model at its tier: for the
+convoy the sharing is the assignment (The convoy); for a hand it waits on the
+change that lets a hand start on Codex, and until then a hand starts on the
+city's own provider. A session keeps its provider for its life. An agent runs
+in its session's own harness, so on its session's provider, whatever its kind's
+tie. A second harness is named by the session that starts it, and runs the
+kind's tier on the provider named. A kind cannot run on a provider that has no
+model at its tier, and the door that was asked says so.
 
-**The move.** A move takes a kind one tier from its default, up or down, and no
-further. A move from the top tier up, or from the bottom tier down, is refused.
+**The move.** A move takes a kind to the next class up or down from its default
+for which the table holds a model on that provider, and no further. Where there
+is none, the move is refused. A move is accepted from the Mayor's session, and
+from a person at a terminal, who is the city's owner or works for them. Any
+other session is refused it, at every door.
 
 ### A session's start
 
-**The standing sessions.** The Mayor and the liaison are of the kind
-orchestrate. The tool writes their model and effort into the fragment the city
-already includes, from the table, as it writes the convoy's roles today.
-`city.toml`'s own patches for them keep their arguments and environment and
-stop naming a model.
+**Every agent of the city's configuration.** The tool writes the model and
+effort of every agent in the city's resolved configuration into the fragment
+the city already includes, from the table, as it writes the convoy's roles
+today. The Mayor and the liaison are of the kind orchestrate; a role is of the
+kind that lists it; an agent that no kind lists is written at the research
+tier. `city.toml`'s own patches keep their arguments and environment and stop
+naming a model, so no agent resolves to a model written by hand.
 
 **A hand.** Its kind is read from the phase of the work it is charged with: a
 brainstorm is design, a plan is plan, a build is implement, a deploy is deploy.
-Where the work carries no phase, whoever starts the hand names the kind:
+The command finds the work as the charge leaves it: the open bead assigned to
+the hand's alias in the scope's store, and that bead's phase. Where the work
+carries no phase, or no bead is assigned yet, whoever starts the hand names the
+kind:
 
 ```sh
-gc weforge-method hand <rig|city> <slug> [--kind <kind>] [--move <up|down> --reason <text>]
+gc weforge-method hand <rig|city> <slug> [--repo <path>] [--no-attach] [--kind <kind>] [--move <up|down> --reason <text>]
 ```
 
-The command refuses to start a hand whose kind it cannot tell, and does not
-guess. It accepts no model by name. It records the kind for the hand, and the
-launcher starts the harness on that kind's model and effort in place of the
-ones Gas City passed. A restart reads the same record, so a hand comes back on
-the same tier. This ends starting a hand on the default and moving it by hand.
+- `--kind` is accepted only where the work carries no phase. Against a phase it
+  is refused, so that naming a kind is never a way round the phase.
+- With neither a phase nor `--kind`, the command refuses to start the hand. It
+  does not guess.
+- It accepts no model by name.
+- Run again for a slug whose session is open, it attaches as now. A different
+  `--kind` or a `--move` is refused then: a session keeps the tier it started
+  with.
+
+The command records the kind for the hand, and the launcher starts the harness
+on that kind's model and effort in place of the ones Gas City passed. A restart
+reads the same record, so a hand comes back on the same tier. This ends
+starting a hand on the default and moving it by hand.
+
+A hand that starts with no record, as one started with `gc session new` alone
+does, runs on what Gas City passed, which is the hand agent's entry in the
+fragment: the research tier. The launcher writes a line naming the alias to its
+log.
 
 The Mayor's move at this door is `--move` with its reason, which the command
 writes as a comment on the work's bead before it starts the hand.
@@ -471,13 +509,17 @@ writes as a comment on the work's bead before it starts the hand.
 A person's own session is started the same way and on its kind's tier. What a
 person then changes inside it is theirs (A person's change).
 
-**What is held at every start.** Three things no hook sees are set where the
+**What is held at every start.** Four things no hook sees are set where the
 tool writes a session's configuration, from the table:
 
 - *The floor under the hook.* The harness's own default for an agent that names
   no model is the research tier's model, in each harness. An agent the hook
   does not see, such as one a workflow starts, runs there unless something
   names another model for it.
+- *What a short name means.* Claude Code's agent tool takes a model's short
+  name and never its identifier. The resolver answers the hook with the short
+  name of the tier's model, and the tool sets what each short name resolves to
+  for the session, so that a tier's model is the one the table names.
 - *The speed tier.* With `speed = "standard"`, a session starts with the
   harness's faster tier switched off.
 - *Second models.* With `second = "none"`, a session starts with no advisor and
@@ -493,19 +535,22 @@ Agent tool in Claude Code and `spawn_agent` in Codex, and Gas City's overlay
 gives it to every session the city starts. When a session starts an agent, the
 hook hands the call to `policy admit` and returns its answer.
 
-**Which kinds a session may give its own agents.** Any session may give its
-agents research, implement, review or critique. The pack ships an agent type
-named for each, and a call names its kind by naming that type. Any other type,
-the harness's built-in ones and a session's own included, is research.
+**Which kinds a session may give its own agents.** The pack ships an agent type
+named for each kind, and a call names its kind by naming that type. Any other
+type, the harness's built-in ones and a session's own included, is research.
+
+Any session may give its agents research, implement, review or critique. None
+of the four reaches the premium tier, which closes the gap the intent names.
 
 The Mayor, being the one that routes the city's work, may give its agents any
-kind in the table. A design-grade composition is therefore what it is, work of
-the kind design, and takes design's tier with no move spent: the operator's
-allowance of 2026-11-08, that the Mayor may send such a composition to a
-premium model's subagent, holds as the table's own answer.
-
-The liaison and a hand keep the four kinds, and none of the four reaches the
-premium tier. That closes the gap the intent names.
+kind in the table; the other types are admitted from the Mayor's session alone.
+A design-grade composition is therefore what it is, work of the kind design,
+and takes design's tier with no move spent. The operator's allowance of
+2026-11-08, that the Mayor may send such a composition to a premium model's
+subagent, choosing among the providers', holds whole: design's tie says where a
+design session runs, and the Mayor's agent runs on the Mayor's provider or, by
+`policy run`, on the one it names. Each agent the resolver lets through is in
+its file with its kind, so the kinds the Mayor gives are on record.
 
 **The answer.** The resolver sets the kind's model and effort on the call, so
 that neither a model written in the call nor one written in an agent's
@@ -519,26 +564,44 @@ definition decides. Three cases follow.
   names the kind, the tier it takes and where the table is, and says that the
   Mayor has the one-tier move.
 
-Where a harness lets a hook refuse a call and not change it, the refusal
-carries the exact model and effort to ask again with.
+Where a harness lets a hook refuse a call and not change it, the first case
+changes: a call that named no model and would not run on the kind's by the
+harness's own default is refused, and the refusal carries the exact model and
+effort to ask again with. Whether Codex is such a harness is the plan's to
+establish.
+
+One seam is known and left to the audit. In Codex an agent file's own model
+outranks the call's, and the hook reads the call. An agent file that names a
+model above its kind's tier gets through the hook, and the audit reports what
+ran.
+
+**When the hook itself fails.** If `policy admit` cannot answer, because the
+table cannot be read, the program fails or it runs out of time, the call goes
+through as the session made it, the session is told that the policy did not
+answer, and the failure is written to the resolver's file where the file can be
+written. The floor still holds for a call that named no model. A hook that
+stopped every agent in the city, the Mayor's among them, would be the worse
+failure, and the audit reports what ran while the hook was down.
 
 **The Mayor's move at this door.** The Mayor runs `policy move` with a kind, a
-direction and a reason before it starts the agent. The resolver writes one line
-to its file and admits the Mayor's next agent of that kind one tier from its
-default. It admits this for the Mayor's session alone.
+direction and a reason before it starts the agent. The resolver records the
+move and admits the Mayor's next agent of that kind one tier from its default.
 
 **A second harness started from the shell.** A session can start the other
 harness with a command line, which is how the Mayor sends work to a Codex
 model. `policy run` is the way to do it: the session names the kind and the
 provider, and the resolver starts that harness on the kind's model and effort
-and passes the rest of the command through. It offers the session the same
-kinds as the agent tool does, and the Mayor's move applies as it does there.
+there and passes the rest of the command through. It offers the session the
+same kinds as the agent tool does, and the Mayor's move applies as it does
+there. It refuses a provider that has no model at the kind's tier.
 
 The hook also reads the shell commands a session runs. It refuses a command
-line that starts a harness directly, whether or not it names a model, and names
-`policy run` as the form to use: a harness started with no model runs on
-whatever its own configuration defaults to, which on the city's host today is a
-premium model. The hook reads the command line as written and no further.
+line that would start a harness's session directly, whether or not it names a
+model, and names `policy run` as the form to use: a harness started with no
+model runs on whatever its own configuration defaults to, which on the city's
+host today is a premium model. A command line that starts no session, such as
+one that asks a harness for its version, its help or its login's state, is not
+refused. The hook reads the command line as written and no further.
 
 ### The convoy
 
@@ -563,8 +626,11 @@ rule:
   implements follows the meters, every subscription fills.
 - With three or more providers, the two with the most room take the two kinds.
 - With one provider, it takes both.
-- A provider whose meter has no fresh reading is not chosen by the rule, and
-  the tool says so.
+- A provider whose meter has no fresh reading is ranked last, after every
+  provider with one, and the tool says so. It is not left out: with two
+  providers and one fresh reading, the fresh one implements and the other
+  reviews, so that two models still handle the piece. With no fresh reading at
+  all the rule chooses nothing, and the Mayor names the providers.
 
 The meter chooses a provider and never a tier. The Mayor runs the form at each
 sling, and may name the providers itself, since the program reports and the
@@ -579,36 +645,57 @@ tier on the city's own provider, so the fragment always holds an entry for
 every role.
 
 **How long it stands.** Gas City sets a model for a role in a rig, so an
-assignment is the rig's. It stands while a build runs in that rig, and the tool
-refuses to change it then, so that a build's later sessions run where its first
-ones did.
+assignment is the rig's. It stands while a build runs in that rig. Asked to
+assign a part in a rig where a build is running, the tool changes nothing,
+prints the assignment that stands, and says that the new build runs on it, so
+that a build's later sessions run where its first ones did.
+
+**Proofs.** The route rule's proofs stay as they are until `declared-wiring`
+replaces them. A pair is now a kind on a model at its tier's effort, and a
+proof recorded for a group is read as the proof of the kind that took the
+group's roles, the janitor's as upkeep's. The assignment chooses among proven
+models. Where the provider the rule would choose has no proven model for a
+kind, the tool says so and names the proving run: the Mayor opens the part as
+that pair's proving run with `route prove`, as now, and the proof's entries are
+the rig's assignment while it is open. In WeForge's own city no passing proof
+has a review on a middleweight model, and none has Terra implementing, so the
+first builds under the new table are proving runs (Left to the Mayor).
 
 **What it leaves on the part.** The form writes on the part's bead which model
 implemented and which reviewed, and a move as a comment with its reason.
 
-**What retires and what stays.** Swapping a group whole between providers
-retires as the Mayor's lever, and `route set` retires with it; assignment at
-each sling stands in its place. The route rule's proofs
-stay as they are until `declared-wiring` replaces them: a pair is now a kind on
-a model at its tier's effort, the assignment chooses among proven models, and
-an unproven one is still proven by the next ready part. The card's Routes line
-shows each convoy kind's tier, the providers that can take it and each rig's
-standing assignment.
+**What retires.** In a city whose table names kinds, moving a group between
+providers for the city retires as the Mayor's lever, and `route set` with it;
+assignment at each sling stands in its place. The table's ranges and standing
+set retire with the groups: a kind's tier on each provider is what stands
+ready. The card's Routes line shows each convoy kind's tier, the providers that
+can take it with each one's proof, and each rig's standing assignment.
 
 ### The audit, and a person's change
 
 **The file.** The resolver keeps a small file of what it let through, beside
-the capacity readings, outside git and the store: for each session's start,
-each agent it admitted and each second harness it started, the time, the
+the capacity readings, outside git and the store: each agent it admitted, each
+second harness it started and each failure of the hook, with the time, the
 session, the kind, the model and the effort. Appends are locked and old lines
-are pruned, as the readings are.
+are pruned, as the readings are. The kind recorded for each hand is kept beside
+it.
 
-**The audit.** `policy audit` reads each harness's own record of what ran on
-the machine, Claude Code's session files and Codex's, and sets it beside the
-file. Whatever ran that matches what was let through is in order. Whatever ran
-with nothing let through for it, or on a model above the one let through, is a
-finding. This is the half of the claim that reports everything that ran, and it
-does not depend on which door the work came through.
+**The audit.** `policy audit` reads the city's sessions as Gas City lists them,
+each with its agent and its alias, and for each one the harness's own record of
+what ran in it and in the agents it started. It reads no session on the machine
+that is not the city's. It compares what ran with what the table gives:
+
+- a session of an agent in the city's configuration, with its kind's model and
+  effort as the fragment has them, and for a convoy role with the rig's
+  assignment;
+- a hand, with the kind recorded for it;
+- an agent inside a session, or a second harness, with the line that let it
+  through.
+
+Whatever matches is in order. Whatever ran with nothing that lets it through,
+or on a model above what does, is a finding. This is the half of the claim that
+reports everything that ran, and it does not depend on which door the work came
+through.
 
 A city-scoped order of the pack runs the audit on a clock and mails the Mayor
 once for each finding, as the pack's other sweeps do. The mail names the
@@ -628,7 +715,7 @@ and reports it as a change made inside the session.
 17:04: a request outside its tier is refused at every door the harness shows,
 and everything that ran is reported. It claims nothing more. The doors are the
 command that starts a session, the hook on each harness's agent tool with the
-shell commands it reads, and the route tool's assignment.
+shell commands it reads, `policy run`, and the route tool's assignment.
 
 ### The record, and how the table stays current
 
@@ -639,19 +726,20 @@ of the act and never kept by hand:
   session's start and the part's for a build, saying the kind, the direction
   and the reason. The bead also carries a mark that it was moved, so that the
   moves can be listed without reading every comment. A move for an agent of the
-  Mayor's own is one line in the resolver's file.
+  Mayor's own has no bead, and is one line in a file of moves that the resolver
+  keeps beside its other file and does not prune.
 - An assignment leaves on the part's bead which model implemented and which
   reviewed.
 - The resolver's file of what it let through.
 
 **How the Mayor learns from its moves.** `policy moves` lists them: each with
-its kind, its direction, its reason and how the work it was made for ended,
-which the store already holds as the part's merge, its review rounds and its
-parks. The Mayor's instructions gain two things. Before it moves a piece of
-work, it reads the moves already made for that kind. When moves of one kind in
-one direction keep recurring, it proposes to the operator that the kind's
-default or its reason change. The operator changes the table; the Mayor does
-not.
+its kind, its direction and its reason, and, for a move made on a bead, how
+that work ended, which the store already holds as the part's merge, its review
+rounds and its parks. The Mayor's instructions gain two things. Before it moves
+a piece of work, it reads the moves already made for that kind. When moves of
+one kind in one direction keep recurring, it proposes to the operator that the
+kind's default or its reason change. The operator changes the table; the Mayor
+does not.
 
 The assignment's two facts on each part, beside what the gates already record
 there, are also the city's own evidence on roles: which model implemented,
@@ -675,11 +763,16 @@ experiment.
 The city's pin follows the pack by itself, so the pack's parts reach a city
 before that city's own table changes. A table still in today's shape, with
 groups and no kinds, is therefore read as it is today: the route tool works as
-now, the doors let every request through, and each command says once on
-standard error that the city has no policy yet. The policy takes effect in a
-city when its table takes the new shape. For WeForge's own city that is the
-last part here. A city made from the pack's template has the new shape from its
-first day.
+now, `route set` included, the doors let every request through, and each
+command says once on standard error that the city has no policy yet. The policy
+takes effect in a city when its table takes the new shape. A city made from the
+pack's template has the new shape from its first day.
+
+The Mayor's instructions are the one thing in the pack that cannot hold both
+shapes, since they tell the Mayor which lever to use. They change in the last
+part, after WeForge's own city has its table, so that they never describe a
+table the city does not have. Between the two the Mayor works from this spec
+(Left to the Mayor).
 
 A session takes the policy at its next start, when Gas City writes its
 settings. The standing sessions take theirs at their next fresh start.
@@ -691,94 +784,113 @@ wording.
 
 - The table: each refusal of a table that cannot be read whole names the line
   at fault; the pack's default fills a kind the table does not set; a table in
-  today's shape is read as today.
-- The resolver: each kind's answer, a tie, a move in each direction and its two
-  refusals at the ends.
+  today's shape is read as today, with `route set` working.
+- The resolver: each kind's answer, a tie, a kind on a provider with no model
+  at its tier, a move in each direction, its refusal where no class lies
+  beyond, and its refusal from a session that is not the Mayor's.
 - `policy admit`, for each harness's call as that harness writes it: a call
   with no model, with the kind's model, with a lower one, with a higher one; an
-  unknown agent type read as research; the Mayor's wider kinds and every other
-  session's four; the Mayor's move let through once and for the Mayor's session
-  alone. A refusal is checked for carrying the kind, the tier and the table's
-  path as facts.
-- `policy run` and the shell command the hook refuses.
-- The hand command: a kind read from each phase, `--kind`, the refusal where
-  neither tells, the move's comment; the launcher's replacement of the model
-  and effort, and a restart's reading of the same record.
-- `route assign`: one, two and three providers, a meter with no fresh reading,
-  a rig with a build running, a named provider, a move, and what it writes on
-  the part.
-- The audit: work that matches, work with nothing let through, work above what
-  was let through, and a person's change.
+  unknown agent type read as research; a type beyond the four from the Mayor's
+  session and from another; the Mayor's move let through once. A refusal is
+  checked for carrying the kind, the tier and the table's path as facts. The
+  hook's own failure: the call goes through and the failure is written.
+- `policy run`, and the shell commands the hook reads: one that starts a
+  session, refused, and one that starts none, let through.
+- The hand command: a kind read from each phase; `--kind` with no phase and
+  against one; the refusal where neither tells; the move's comment; a second
+  run for an open slug with a different kind. The launcher: its replacement of
+  the model and effort, a restart's reading of the same record, and a start
+  with no record.
+- The fragment: an entry for every agent of the configuration, one that no kind
+  lists among them.
+- `route assign`: one, two and three providers; one meter with no fresh reading
+  and all of them; a rig with a build running; a provider with no proven model;
+  a named provider; a move; and what it writes on the part.
+- The audit: work that matches, work with nothing that lets it through, work
+  above what does, a session that is not the city's, and a person's change.
 - What a session is given: the hook and the agent types are present in the
-  settings of a session of each harness, and the floor, the speed tier and
-  second models are set as the table says.
-- The instructions: the Mayor's fragment renders the section that carries the
-  policy. No test reads its words.
+  settings of a session of each harness, and the floor, the short names, the
+  speed tier and second models are set as the table says.
+- The instructions: the Mayor's fragment renders, with the pack's other
+  fragments, without error. No test looks for its words or its headings.
 
 ### Records and documents
 
 One architecture record in weforge-method states the decision: which model
 does a kind of work is a city's table, resolved by one program, refused at the
-doors the harness shows and reported. It amends
-[ADR 0007](../../adr/0007-capability-tiers-separate-work-from-models.md), in
-that the capacity classes are the tiers and a tier includes its effort;
-ADR 0026, in that kinds stand in place of groups and assignment in place of the
-swap; and ADR 0027, in that a pair is a kind on a model at its tier's effort.
+doors the harness shows and reported. It amends:
+
+- [ADR 0007](../../adr/0007-capability-tiers-separate-work-from-models.md): the
+  capacity classes are the tiers, and a tier includes its effort.
+- ADR 0026: kinds stand in place of groups, and assignment in place of the
+  swap.
+- ADR 0027: a pair is a kind on a model at its tier's effort; a group's range
+  and the table's standing set retire, a kind's tier on each provider being
+  what stands ready; `route set` no longer reads the proof test; and a proof
+  recorded for a group is read as its kind's.
 
 No record is proposed in weforge-commons: the decision binds a city's sessions
 through the pack. The plan confirms that no sentence of its `CONTRIBUTING.md`
 says otherwise, and proposes a record there if one does.
 
-The Mayor's fragment gains the policy: the table as its guidance, the move and
-when it is for, the assignment in place of the swap, the reading of its moves
-and the proposal to the operator. Its paragraph on premium models is replaced
-by the table. The README, the commands' help, the roadmap and the pack's
-template for a city carry the change. In WeForge's own city, `AGENTS.md`'s
-paragraph on a hand's model is rewritten.
+Each part carries the help of the commands it changes and the README's passage
+on them. The Mayor's fragment gains the policy: the table as its guidance, the
+move and when it is for, the assignment in place of the swap, the reading of
+its moves and the proposal to the operator. Its paragraph on premium models is
+replaced by the table, and its section on standing proofs is rewritten to
+kinds. The roadmap and the pack's template for a city carry the change. In
+WeForge's own city, `AGENTS.md`'s paragraph on a hand's model is rewritten.
 
 ## Parts, in order
 
 Each part is separable, so that the plan can cut the release where the operator
-says. The release holds every part unless the operator decides otherwise.
+says. The release holds every part unless the operator decides otherwise. Parts
+1 to 5 are inert in a city whose table has today's shape.
 
 1. *weforge-method, the table and the resolver.* The classes with their effort,
-   the kinds with their reasons and ties, the two city-wide settings, the
-   pack's defaults, today's shape read as today, and `policy show` and
+   the kinds with their reasons, ties and roles, the two city-wide settings,
+   the pack's defaults, today's shape read as today, and `policy show` and
    `policy resolve`.
-2. *weforge-method, a session's start.* The hand command's kind and move, the
-   launcher, the standing sessions' entries in the fragment, and what is held
-   at a start.
+2. *weforge-method, a session's start.* The fragment's entry for every agent of
+   the configuration, the hand command's kind and move, the launcher, and what
+   is held at a start.
 3. *weforge-method, an agent's start.* The hook for each harness, the agent
-   types, `policy admit`, `policy run`, `policy move`, and the refusal of a
-   harness started directly.
+   types, the resolver's file, `policy admit`, `policy run`, `policy move` with
+   its file of moves, and the refusal of a harness's session started directly.
 4. *weforge-method, the convoy.* `route assign`, what it leaves on the part,
-   the card's Routes line, and the retirement of the whole-group swap.
-5. *weforge-method, the audit.* The resolver's file, `policy audit`, its order
-   and its check, `policy moves`, and a person's change.
-6. *weforge-method, the words.* The Mayor's fragment, the README and the
-   commands' help, the architecture record, the roadmap, and the template's
-   table in the new shape.
-7. *The city.* `capacity.toml` in the new shape with this city's tiers and
+   the card's Routes line, and the retirement of the swap in a city whose table
+   names kinds.
+5. *weforge-method, the audit.* `policy audit`, its order and its check,
+   `policy moves`, and a person's change.
+6. *The city.* `capacity.toml` in the new shape with this city's tiers and
    reasons; `city.toml` no longer naming a model for the Mayor, the liaison or
-   a subagent; `AGENTS.md`'s paragraph on a hand's model.
+   a subagent; `AGENTS.md`'s paragraph on a hand's model. The policy takes
+   effect here.
+7. *weforge-method, the words that assume it.* The Mayor's fragment, the
+   architecture record, the roadmap, and the template's table in the new shape.
 
 ## Completion
 
 The change is complete when, in WeForge's own city:
 
 - `policy show` prints every kind with its tier, its reason and each provider's
-  model and effort, and the city's resolved configuration names no model that
-  the tool did not write;
+  model and effort, and every agent of the city's resolved configuration
+  resolves to the model of its kind, none to a provider's own default;
 - a hand charged with a plan started on the heavyweight tier and one charged
   with a brainstorm on the premium tier, with nobody moving either;
 - a hand's or the liaison's agent that asked for a premium model was refused,
   in words that named its kind, its tier and the table; an agent that named no
   model ran at the research tier; and an agent the Mayor gave the kind design
   ran at design's tier;
+- a session of each harness started with its faster tier off and no second
+  model;
 - a part was built with implementing and reviewing on two providers by
   `route assign`, and the part's bead says which model did which;
 - the Mayor moved one piece of work a tier, and `policy moves` lists it with
   its reason;
+- one kind's tier was changed by one line of the city's table and changed back,
+  and `policy show` and the next start of that kind followed each time, with no
+  change to the pack;
 - the audit's order ran for 24 hours in a row, and what it found reached the
   Mayor;
 - a person changed the model of a session they worked in, and the audit
@@ -790,8 +902,10 @@ starts with a policy in which no kind takes the premium tier.
 
 ## Left to the Mayor
 
-- **Terra's first proving run**, on a part the city was going to build, under
-  the route rule. Until it passes, implementing fills Claude's meter alone.
+- **The proving runs the new table calls for**, each on a part the city was
+  going to build, under the route rule: a review on Sonnet, a review on Terra,
+  and Terra implementing. Until Terra's pass, implementing fills Claude's meter
+  alone.
 - **The order of this change's fourth part with `declared-wiring`**, since both
   change the route tool.
 - **The change that lets a hand start on Codex**, filed in weforge-method's own
@@ -799,9 +913,14 @@ starts with a policy in which no kind takes the premium tier.
 - **The cut of the release**, if its size calls for one: brought to the
   operator at plan time with its cost. The design decides no cut.
 - **The efforts in the city's classes.** A tier carries one effort for each
-  provider, where today's groups name their own; the heavyweight class's effort
-  on Codex is the reviewing group's or the implementing group's, and the Mayor
-  proposes which with the table's patch.
+  provider, where today's groups name their own. The middleweight class's
+  efforts decide which of the city's passing proofs still stand, since a pair's
+  effort is part of its proof; the Mayor proposes each class's efforts with the
+  table's patch.
+- **The days between the city's table and the Mayor's instructions.** From part
+  6 until part 7 merges, the Mayor's fragment still describes the swap. The
+  Mayor works from this spec's account of the assignment and the move, and
+  carries that across a handoff.
 
 ## Left to the plan
 
@@ -812,7 +931,12 @@ depends on it is planned.
 - How Gas City's overlay gives a hook and an agent type to each provider's
   sessions, and whether it merges two patches of one agent, one in `city.toml`
   and one in the fragment.
-- Whether Codex's hook can change a sub-agent's arguments or only refuse them.
+- Whether a provider's own default model can be left out of `city.toml` once
+  the fragment names every agent, or must stay as a line no agent takes.
+- Whether Codex's hook can change a sub-agent's arguments or only refuse them,
+  and the key by which Codex's default for a sub-agent's model is set.
+- Which short names Claude Code's agent tool accepts, and how each is set to
+  resolve to the table's model, the premium one among them.
 - Where Claude Code's session files record the model that ran, and whether a
   hook sees the agents a workflow starts.
 - Whether a rig carries more than one build at a time. If it does, the

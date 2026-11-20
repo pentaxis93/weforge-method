@@ -1,0 +1,753 @@
+//! model-policy: the fragment for every agent, and `policy apply`.
+//!
+//! The fragment is parsed as TOML and its values asserted, not its text. It is
+//! written by `weforge-policy apply` against the test double standing in for
+//! `gc`. A table of today's shape renders what `routes::render` rendered before
+//! the change, held by a golden file (`tests/fixtures/capacity/routes-today.toml`).
+
+mod support;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::PathBuf;
+use std::process::Output;
+
+use serde_json::{Map, Value, json};
+use support::Harness;
+use weforge_method::capacity::routes::{self, Proof, Rig, State};
+use weforge_method::capacity::table::{self, Table};
+use weforge_method::policy::fragment::{self, Providers};
+
+/// Task 1.1's table of the new shape, as `tests/policy.rs` holds it.
+const POLICY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+codex = { id = "gpt-6-astra", name = "Astra", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+codex = { id = "gpt-6-luna", name = "Luna", effort = "high" }
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.design]
+tier = "premium"
+provider = "claude"
+why = "The premium model needs a strong reason, and design is it."
+
+[kinds.orchestrate]
+tier = "heavyweight"
+provider = "claude"
+why = "Coordination and logistics need a long context window."
+roles = ["mayor", "weforge-method.liaison"]
+
+[kinds.implement]
+tier = "middleweight"
+why = "After a detailed plan, a middleweight model is plenty."
+roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
+         "superpowers.implementer", "superpowers.finisher",
+         "superpowers.review-fixer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.review]
+tier = "middleweight"
+why = "The reviewer should be no heavier than the implementer."
+roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
+         "gc.design-test-risk-reviewer", "gc.quality-judge",
+         "gc.review-synthesizer", "superpowers.code-reviewer",
+         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
+         "superpowers.spec-reviewer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.upkeep]
+tier = "middleweight"
+why = "As the janitor runs today."
+roles = ["dog"]
+formula = "the dog's orders"
+"#;
+
+/// A table of today's shape: groups of roles, no `[policy]`.
+const TODAY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97          # a projection above it is ahead
+behind = 90         # a projection below it is behind
+stale_hours = 2
+mayor_provider = "claude"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable" }
+codex = { id = "gpt-6-astra", name = "Astra" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+codex = { id = "gpt-6.1-sol", name = "Sol" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+codex = { id = "gpt-6.1-terra", name = "Terra" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku" }
+codex = { id = "gpt-6-luna", name = "Luna" }
+
+[groups.implement]
+roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
+         "superpowers.implementer", "superpowers.finisher",
+         "superpowers.review-fixer"]
+min = "middleweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "gpt-6.1-sol"
+standing = ["gpt-6.1-sol", "claude-sonnet-5-5"]
+effort = { claude = "high", codex = "high" }
+
+[groups.review]
+roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
+         "gc.design-test-risk-reviewer", "gc.quality-judge",
+         "gc.review-synthesizer", "superpowers.code-reviewer",
+         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
+         "superpowers.spec-reviewer"]
+min = "heavyweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "gpt-6.1-sol"
+standing = ["gpt-6.1-sol", "claude-opus-5-5"]
+effort = { claude = "high", codex = "medium" }
+
+[groups.janitor]
+roles = ["dog"]
+min = "lightweight"
+max = "middleweight"
+formula = "the dog's orders"
+default = "claude-sonnet-5-5"
+standing = ["claude-sonnet-5-5"]
+effort = { claude = "high", codex = "high" }
+"#;
+
+/// The golden: what `routes::render` rendered for `TODAY_TABLE` and
+/// `today_state()` before the change.
+const TODAY_GOLDEN: &str = include_str!("fixtures/capacity/routes-today.toml");
+
+/// What `gc agent list --json` shows: the agents of the city's configuration.
+const AGENTS: [&str; 6] = [
+    "mayor",
+    "weforge-method.liaison",
+    "weforge-method.hand",
+    "bd.dog",
+    "alpha/gc.implementation-worker",
+    "alpha/gc.design-author",
+];
+
+fn load(capacity: &str) -> (tempfile::TempDir, Table) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("capacity.toml"), capacity).unwrap();
+    let table = table::load(dir.path()).expect("the table loads");
+    (dir, table)
+}
+
+/// The providers the resolved configuration has: both of the table's.
+const BOTH: [&str; 2] = ["claude", "codex"];
+
+/// The fragment `policy apply` writes for a city whose own provider is
+/// `workspace`, whose configuration has `providers` and whose listing shows
+/// `agents`, parsed.
+fn render_in(workspace: &str, capacity: &str, agents: &[&str], providers: &[&str]) -> Value {
+    let mut city = Apply::new();
+    fs::write(
+        city.city.join("city.toml"),
+        format!("[workspace]\nname = \"test\"\nprovider = \"{workspace}\"\n"),
+    )
+    .unwrap();
+    fs::write(city.city.join("capacity.toml"), capacity).unwrap();
+    city.config(providers);
+    city.listing(
+        &agents
+            .iter()
+            .map(|agent| (*agent, "claude"))
+            .collect::<Vec<_>>(),
+    );
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let written: toml::Table =
+        toml::from_str(&fs::read_to_string(city.routes()).unwrap()).expect("the fragment is TOML");
+    serde_json::to_value(written).unwrap()
+}
+
+fn render(capacity: &str, agents: &[&str], providers: &[&str]) -> Value {
+    render_in("claude", capacity, agents, providers)
+}
+
+/// The entry for an agent: a city-scoped one has no `rig`, a rig-scoped one
+/// has `rig = "*"` and its name with the rig removed.
+fn entry<'a>(fragment: &'a Value, name: &str, rig: Option<&str>) -> &'a Value {
+    let found: Vec<&Value> = fragment["patches"]["agent"]
+        .as_array()
+        .expect("agent entries")
+        .iter()
+        .filter(|entry| entry["name"] == name && entry.get("rig").and_then(Value::as_str) == rig)
+        .collect();
+    assert_eq!(found.len(), 1, "one entry for {name} (rig {rig:?})");
+    found[0]
+}
+
+fn model_and_effort(entry: &Value) -> (&str, &str) {
+    (
+        entry["option_defaults"]["model"].as_str().unwrap(),
+        entry["option_defaults"]["effort"].as_str().unwrap(),
+    )
+}
+
+#[test]
+fn each_listed_agent_has_an_entry_and_an_unlisted_agent_has_none() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    let written: BTreeSet<(Option<String>, String)> = fragment["patches"]["agent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry.get("rig").and_then(Value::as_str).map(str::to_owned),
+                entry["name"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expected: BTreeSet<(Option<String>, String)> = [
+        (None, "mayor"),
+        (None, "weforge-method.liaison"),
+        (None, "weforge-method.hand"),
+        (None, "bd.dog"),
+        (Some("*"), "gc.implementation-worker"),
+        (Some("*"), "gc.design-author"),
+    ]
+    .into_iter()
+    .map(|(rig, name)| (rig.map(str::to_owned), name.to_owned()))
+    .collect();
+    assert_eq!(written, expected);
+    // The table's roles that no listed agent matches get none: the reviewers
+    // are in the table and not in the listing.
+    assert!(
+        !written
+            .iter()
+            .any(|(_, name)| name == "gc.implementation-reviewer")
+    );
+}
+
+#[test]
+fn an_entry_holds_its_kinds_model_and_effort_and_the_provider_the_table_gives() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    // The Mayor is of the kind orchestrate: heavyweight, tied to Claude.
+    let mayor = entry(&fragment, "mayor", None);
+    assert_eq!(model_and_effort(mayor), ("claude-opus-5-5", "high"));
+    assert_eq!(mayor["provider"], "claude");
+    // A role of implement takes middleweight, on the city's own provider.
+    let worker = entry(&fragment, "gc.implementation-worker", Some("*"));
+    assert_eq!(model_and_effort(worker), ("claude-sonnet-5-5", "high"));
+    assert_eq!(worker["provider"], "claude");
+    // An agent no kind lists runs at the research tier, middleweight by the
+    // pack's default.
+    let author = entry(&fragment, "gc.design-author", Some("*"));
+    assert_eq!(model_and_effort(author), ("claude-sonnet-5-5", "high"));
+    assert_eq!(author["provider"], "claude");
+    // The janitor's agent is `bd.dog`, matched by upkeep's role `dog`.
+    let dog = entry(&fragment, "bd.dog", None);
+    assert_eq!(model_and_effort(dog), ("claude-sonnet-5-5", "high"));
+}
+
+#[test]
+fn the_hands_agent_is_at_the_research_tier_and_names_no_provider() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    let hand = entry(&fragment, "weforge-method.hand", None);
+    // Claude's model, the `hand` provider's base, at the research tier.
+    assert_eq!(model_and_effort(hand), ("claude-sonnet-5-5", "high"));
+    assert!(hand.get("provider").is_none(), "{hand}");
+}
+
+#[test]
+fn the_city_providers_a_kind_does_not_tie_follow_the_workspace() {
+    let fragment = render_in("codex", POLICY_TABLE, &AGENTS, &BOTH);
+    let worker = entry(&fragment, "gc.implementation-worker", Some("*"));
+    assert_eq!(model_and_effort(worker), ("gpt-6.1-terra", "high"));
+    assert_eq!(worker["provider"], "codex");
+    // The orchestrate kind is tied to Claude whatever the workspace.
+    assert_eq!(entry(&fragment, "mayor", None)["provider"], "claude");
+}
+
+fn claude_env(fragment: &Value) -> &Map<String, Value> {
+    fragment["providers"]["claude"]["env"]
+        .as_object()
+        .expect("the Claude provider's env")
+}
+
+#[test]
+fn the_claude_provider_holds_the_floor_the_short_names_and_the_switches() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    let claude = &fragment["providers"]["claude"];
+    assert_eq!(
+        claude["option_defaults"],
+        json!({"model": "claude-sonnet-5-5", "effort": "high"})
+    );
+    let env = claude_env(&fragment);
+    let expected: BTreeMap<&str, &str> = BTreeMap::from([
+        ("CLAUDE_CODE_SUBAGENT_MODEL", "claude-sonnet-5-5"),
+        ("CLAUDE_CODE_SUBAGENT_EFFORT", "high"),
+        ("ANTHROPIC_DEFAULT_FABLE_MODEL", "claude-fable-5-2"),
+        ("ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-5-5"),
+        ("ANTHROPIC_DEFAULT_SONNET_MODEL", "claude-sonnet-5-5"),
+        ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-5-5"),
+        // speed = "standard" and second = "none" in the table.
+        ("CLAUDE_CODE_DISABLE_FAST_MODE", "1"),
+        ("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "1"),
+    ]);
+    let written: BTreeMap<&str, &str> = env
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str().unwrap()))
+        .collect();
+    assert_eq!(written, expected);
+}
+
+#[test]
+fn a_switch_is_written_only_where_the_policy_asks_for_it() {
+    let fast = POLICY_TABLE.replace("speed = \"standard\"", "speed = \"fast\"");
+    let fragment = render(&fast, &AGENTS, &BOTH);
+    let env = claude_env(&fragment);
+    assert!(
+        !env.contains_key("CLAUDE_CODE_DISABLE_FAST_MODE"),
+        "{env:?}"
+    );
+    assert_eq!(env["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"], "1");
+
+    // A tier named for the second model writes no switch: the check holds a
+    // configuration's second models to it.
+    let tier = POLICY_TABLE.replace("second = \"none\"", "second = \"heavyweight\"");
+    let fragment = render(&tier, &AGENTS, &BOTH);
+    let env = claude_env(&fragment);
+    assert!(
+        !env.contains_key("CLAUDE_CODE_DISABLE_ADVISOR_TOOL"),
+        "{env:?}"
+    );
+    assert_eq!(env["CLAUDE_CODE_DISABLE_FAST_MODE"], "1");
+}
+
+#[test]
+fn the_codex_patch_holds_the_floors_keys_and_the_fast_mode_switch() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    assert_eq!(
+        fragment["providers"]["codex"]["option_defaults"],
+        json!({"model": "gpt-6.1-terra", "effort": "high"})
+    );
+    let patches = fragment["patches"]["providers"].as_array().unwrap();
+    let codex: Vec<&Value> = patches
+        .iter()
+        .filter(|patch| patch["name"] == "codex")
+        .collect();
+    assert_eq!(codex.len(), 1, "{patches:?}");
+    let args: Vec<&str> = codex[0]["args_append"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect();
+    for pair in [
+        "agents.default_subagent_model=gpt-6.1-terra",
+        "agents.default_subagent_reasoning_effort=high",
+        "features.fast_mode=false",
+    ] {
+        assert!(
+            args.windows(2).any(|w| w[0] == "-c" && w[1] == pair),
+            "{pair} in {args:?}"
+        );
+    }
+    // The review model is never set.
+    assert!(!args.iter().any(|arg| arg.contains("review_model")));
+
+    let fast = POLICY_TABLE.replace("speed = \"standard\"", "speed = \"fast\"");
+    let fragment = render(&fast, &AGENTS, &BOTH);
+    let args = fragment["patches"]["providers"][0]["args_append"].to_string();
+    assert!(!args.contains("fast_mode"), "{args}");
+}
+
+#[test]
+fn no_provider_section_is_written_for_a_provider_the_configuration_lacks() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &["claude"]);
+    assert!(fragment["providers"].get("codex").is_none(), "{fragment}");
+    assert!(fragment["providers"].get("claude").is_some());
+    let patches = fragment["patches"]
+        .get("providers")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    assert!(patches.iter().all(|patch| patch["name"] != "codex"));
+}
+
+fn today_state() -> State {
+    State {
+        city: BTreeMap::from([("implement".into(), "claude-sonnet-5-5".into())]),
+        roles: BTreeMap::from([("dog".into(), "claude-haiku-5-5".into())]),
+        rigs: BTreeMap::from([(
+            "alpha".into(),
+            Rig {
+                groups: BTreeMap::from([("review".into(), "claude-opus-5-5".into())]),
+                roles: BTreeMap::from([("gc.publisher".into(), "gpt-6.1-terra".into())]),
+            },
+        )]),
+        proofs: BTreeMap::from([(
+            "t1".into(),
+            Proof {
+                rig: "alpha".into(),
+                pairs: BTreeMap::from([("implement".into(), "claude-sonnet-5-5".into())]),
+            },
+        )]),
+    }
+}
+
+#[test]
+fn a_table_of_todays_shape_renders_what_the_route_tool_rendered_before() {
+    let (_dir, table) = load(TODAY_TABLE);
+    let state = today_state();
+    assert_eq!(routes::render(&table, &state), TODAY_GOLDEN);
+    // The new render keeps that shape for a table of today's shape, listing
+    // and providers set aside.
+    let providers = Providers::new("claude", BOTH);
+    assert_eq!(
+        fragment::render(&table, &state, &[], &providers).unwrap(),
+        TODAY_GOLDEN
+    );
+}
+
+/// A city for `weforge-policy apply`, with the test double as `gc`.
+struct Apply {
+    h: Harness,
+    city: PathBuf,
+    fixture: Map<String, Value>,
+}
+
+impl Apply {
+    fn new() -> Self {
+        let h = Harness::new();
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        fs::write(
+            city.join("city.toml"),
+            "[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
+        )
+        .unwrap();
+        fs::write(city.join("capacity.toml"), POLICY_TABLE).unwrap();
+        Self {
+            h,
+            city,
+            fixture: Map::new(),
+        }
+    }
+
+    fn routes(&self) -> PathBuf {
+        self.city.join("state").join("routes.toml")
+    }
+
+    /// Answer `gc --city <city> <args>` once more with `answer`.
+    fn answer(&mut self, args: &[&str], answer: Value) {
+        let mut full = vec!["--city".to_owned(), self.city.display().to_string()];
+        full.extend(args.iter().map(|arg| (*arg).to_owned()));
+        let key = json!(["gc", full]).to_string();
+        self.fixture
+            .entry(key)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .push(answer);
+    }
+
+    fn config(&mut self, providers: &[&str]) {
+        let providers: Map<String, Value> = providers
+            .iter()
+            .map(|name| ((*name).to_owned(), json!({})))
+            .collect();
+        let config = json!({"config": {"Providers": providers}});
+        self.answer(
+            &["config", "show", "--json"],
+            json!({"stdout": config.to_string()}),
+        );
+    }
+
+    /// The answer of `agent list`: each agent with the provider an earlier
+    /// fragment set on it, which the program must not read.
+    fn listing(&mut self, rows: &[(&str, &str)]) {
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|(qualified, provider)| {
+                let own = qualified
+                    .rsplit_once('/')
+                    .map_or(*qualified, |(_, own)| own);
+                let name = own.split_once('.').map_or(own, |(_, name)| name);
+                json!({"name": name, "qualified_name": qualified, "provider": provider})
+            })
+            .collect();
+        self.answer(
+            &["agent", "list", "--json"],
+            json!({"stdout": json!({"agents": rows}).to_string()}),
+        );
+    }
+
+    fn reload(&mut self) {
+        self.answer(&["reload", "--soft"], json!({"stdout": ""}));
+    }
+
+    /// Run `weforge-policy apply`, with the fragment copied before each gc
+    /// call into `snapshots/<n>.toml` (absent when the file was).
+    fn run(&self) -> Output {
+        let answers = self.h.root.path().join("answers.json");
+        fs::write(&answers, Value::Object(self.fixture.clone()).to_string()).unwrap();
+        let snapshots = self.h.root.path().join("snapshots");
+        fs::create_dir_all(&snapshots).unwrap();
+        let double_dir = self.h.root.path().join("double");
+        fs::create_dir_all(&double_dir).unwrap();
+        let double = double_dir.join("gc");
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_weforge-test-double"), &double).unwrap();
+        support::stand_in(
+            &self.h.bin.join("gc"),
+            r#"#!/bin/sh
+n=$(ls "$SNAPSHOTS" | wc -l)
+if [ -f "$ROUTES" ]; then cp "$ROUTES" "$SNAPSHOTS/$n.toml"; else : > "$SNAPSHOTS/$n.toml"; fi
+exec "$DOUBLE" "$@"
+"#,
+        );
+        std::process::Command::new(env!("CARGO_BIN_EXE_weforge-policy"))
+            .arg("--city")
+            .arg(&self.city)
+            .arg("apply")
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(self.h.env())
+            .env("STUB_FIXTURE", &answers)
+            .env("STUB_LOG", &self.h.log)
+            .env("SNAPSHOTS", &snapshots)
+            .env("ROUTES", self.routes())
+            .env("DOUBLE", &double)
+            .output()
+            .unwrap()
+    }
+
+    /// The `gc` calls made, each as the arguments after `--city <city>`.
+    fn calls(&self) -> Vec<Vec<String>> {
+        self.h
+            .calls()
+            .into_iter()
+            .filter(|call| call["tool"] == "gc")
+            .map(|call| {
+                call["argv"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .skip(2)
+                    .map(|arg| arg.as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn snapshot(&self, n: usize) -> toml::Table {
+        let path = self
+            .h
+            .root
+            .path()
+            .join("snapshots")
+            .join(format!("{n}.toml"));
+        toml::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+}
+
+fn text(output: &Output) -> String {
+    format!(
+        "status {:?}\nstdout: {}\nstderr: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+fn call(args: &[&str]) -> Vec<String> {
+    args.iter().map(|arg| (*arg).to_owned()).collect()
+}
+
+#[test]
+fn apply_lists_writes_the_fragment_by_rename_and_reloads_softly() {
+    let mut city = Apply::new();
+    city.config(&BOTH);
+    // Earlier fragments leave the providers of one role mixed: the mayor on
+    // Codex and the implementation worker on Claude. No entry follows them.
+    city.listing(&[
+        ("mayor", "codex"),
+        ("weforge-method.liaison", "claude"),
+        ("weforge-method.hand", "claude"),
+        ("bd.dog", "claude"),
+        ("alpha/gc.implementation-worker", "codex"),
+        ("alpha/gc.design-author", "claude"),
+    ]);
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let lines: Vec<&str> = stdout.lines().collect();
+    let wrote = format!("wrote: {}", city.routes().display());
+    assert!(lines.contains(&wrote.as_str()), "{stdout}");
+    assert!(lines.contains(&"reloaded: soft"), "{stdout}");
+    assert!(lines.contains(&"unlisted: gc.design-author"), "{stdout}");
+    assert!(!stdout.contains("mended"), "{stdout}");
+    assert!(
+        !stdout.contains("unlisted: weforge-method.hand"),
+        "{stdout}"
+    );
+    assert!(
+        lines.iter().position(|line| *line == wrote)
+            < lines.iter().position(|line| *line == "reloaded: soft"),
+        "{stdout}"
+    );
+
+    let fragment: toml::Table =
+        toml::from_str(&fs::read_to_string(city.routes()).unwrap()).unwrap();
+    let fragment = serde_json::to_value(fragment).unwrap();
+    assert_eq!(entry(&fragment, "mayor", None)["provider"], "claude");
+    assert_eq!(
+        entry(&fragment, "gc.implementation-worker", Some("*"))["provider"],
+        "claude"
+    );
+    assert!(fragment["providers"].get("claude").is_some());
+    assert!(!city.routes().with_extension("tmp").exists());
+
+    assert_eq!(
+        city.calls(),
+        vec![
+            call(&["config", "show", "--json"]),
+            call(&["agent", "list", "--json"]),
+            call(&["reload", "--soft"]),
+        ]
+    );
+}
+
+#[test]
+fn apply_mends_a_fragment_that_names_an_agent_the_configuration_lacks() {
+    let mut city = Apply::new();
+    // An earlier fragment names an agent a pack update has since removed.
+    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
+    fs::write(
+        city.routes(),
+        "[[patches.agent]]\nrig = \"*\"\nname = \"gc.gone\"\nprovider = \"claude\"\n",
+    )
+    .unwrap();
+    // Gas City loads the whole city for every command, so `config show` fails
+    // on the stale entry as `agent list` does, while the stale fragment stands.
+    city.answer(
+        &["config", "show", "--json"],
+        json!({
+            "code": 1,
+            "stderr": "applying patches: patches.agent[0]: agent \"gc.gone\" not found in merged config\n"
+        }),
+    );
+    city.config(&BOTH);
+    city.listing(&AGENTS.map(|agent| (agent, "claude")));
+    city.reload();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        stdout.contains("mended: the fragment named an agent the configuration lacks"),
+        "{stdout}"
+    );
+
+    // The header alone is written, then the configuration read again and the
+    // agents listed, then the whole written, in that order of calls.
+    assert_eq!(
+        city.calls(),
+        vec![
+            call(&["config", "show", "--json"]),
+            call(&["config", "show", "--json"]),
+            call(&["agent", "list", "--json"]),
+            call(&["reload", "--soft"]),
+        ]
+    );
+    // Before the first call the stale fragment stands; before the second and
+    // the listing it holds the header alone, no provider section and no agent
+    // entry; before the reload it is whole.
+    assert!(city.snapshot(0).contains_key("patches"));
+    for n in [1, 2] {
+        let bare = city.snapshot(n);
+        assert!(bare.is_empty(), "{bare:?}");
+    }
+    let whole = city.snapshot(3);
+    let agents = whole["patches"]["agent"].as_array().unwrap();
+    assert_eq!(agents.len(), AGENTS.len());
+    assert!(
+        agents
+            .iter()
+            .all(|agent| agent["name"].as_str() != Some("gc.gone"))
+    );
+}
+
+#[test]
+fn apply_refuses_a_role_that_matches_two_agents_of_one_scope_and_writes_nothing() {
+    let mut city = Apply::new();
+    city.config(&BOTH);
+    // `dog` matches both `gc.dog` and `bd.dog` of one rig.
+    city.listing(&[("alpha/gc.dog", "claude"), ("alpha/bd.dog", "claude")]);
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(stderr.contains("matches more than one agent"), "{stderr}");
+    assert!(!city.routes().exists(), "{}", text(&output));
+    assert_eq!(
+        city.calls(),
+        vec![
+            call(&["config", "show", "--json"]),
+            call(&["agent", "list", "--json"]),
+        ]
+    );
+}
+
+#[test]
+fn apply_leaves_a_seeded_fragment_unchanged_when_it_refuses() {
+    let mut city = Apply::new();
+    fs::create_dir_all(city.routes().parent().unwrap()).unwrap();
+    let seeded = "# an earlier fragment\n";
+    fs::write(city.routes(), seeded).unwrap();
+    city.config(&BOTH);
+    city.listing(&[("alpha/gc.dog", "claude"), ("alpha/bd.dog", "claude")]);
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(1), "{}", text(&output));
+    assert_eq!(fs::read_to_string(city.routes()).unwrap(), seeded);
+}
+
+#[test]
+fn apply_in_a_table_of_todays_shape_says_so_and_changes_nothing() {
+    let city = Apply::new();
+    fs::write(city.city.join("capacity.toml"), TODAY_TABLE).unwrap();
+    let output = city.run();
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(stdout.contains("the city has no policy yet"), "{stdout}");
+    assert!(!city.routes().exists(), "{}", text(&output));
+    assert!(city.calls().is_empty(), "{:?}", city.calls());
+}

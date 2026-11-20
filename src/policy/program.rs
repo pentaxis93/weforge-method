@@ -1,15 +1,18 @@
-//! The `weforge-policy` program's forms: `show` and `resolve`.
+//! The `weforge-policy` program's forms: `show`, `apply` and `resolve`.
 
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::capacity::routes;
 use crate::capacity::table::{self, Shape, Table};
 use crate::capacity::{self, Env};
-use crate::process::run_bounded;
+use crate::process::{Output, run_bounded};
 
+use super::fragment::{self, Providers};
 use super::resolve::{self, resolve};
 use super::{HAND, KINDS, ambiguous_roles, matches_role, tier_name};
 
@@ -17,6 +20,9 @@ use super::{HAND, KINDS, ambiguous_roles, matches_role, tier_name};
 pub enum Command {
     /// Print the table as resolved, and name each agent no kind lists.
     Show,
+    /// Write the routes fragment from the table and the live listing of
+    /// agents, then reload.
+    Apply,
     /// Print one kind's provider, model and effort.
     Resolve {
         /// A kind of work.
@@ -54,6 +60,7 @@ pub fn run(args: Args, env: &Env) -> i32 {
     }
     match args.command {
         Command::Show => show(&table, &city, env),
+        Command::Apply => apply(&table, &city, env),
         Command::Resolve { kind, provider } => {
             match resolve(&table, &city, &kind, provider.as_deref(), None) {
                 Ok(resolved) => {
@@ -170,31 +177,115 @@ fn rig_removed(qualified: &str) -> &str {
         .map_or(qualified, |(_, name)| name)
 }
 
-/// The agents of the city's configuration by qualified name, from
-/// `gc agent list --json`.
-fn agents(city: &Path, env: &Env) -> Result<Vec<String>, String> {
-    let args: Vec<OsString> = vec![
-        "--city".into(),
-        city.as_os_str().into(),
-        "agent".into(),
-        "list".into(),
-        "--json".into(),
-    ];
-    let output = run_bounded(
+/// Run `gc --city <city> <args>` and return what it printed.
+fn gc(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
+    let mut full: Vec<OsString> = vec!["--city".into(), city.as_os_str().into()];
+    full.extend(args.iter().map(OsString::from));
+    run_bounded(
         OsStr::new("gc"),
-        &args,
+        &full,
         city,
         env,
         &[],
         None,
         Duration::from_secs(35),
     )
-    .map_err(|error| error.to_string())?;
-    let listing: Listing = serde_json::from_str(&output.stdout)
+    .map_err(|error| error.to_string())
+}
+
+fn parse_listing(stdout: &str) -> Result<Vec<String>, String> {
+    let listing: Listing = serde_json::from_str(stdout)
         .map_err(|error| format!("its answer is not the agents' listing: {error}"))?;
     Ok(listing
         .agents
         .into_iter()
         .map(|agent| agent.qualified_name)
         .collect())
+}
+
+/// The agents of the city's configuration by qualified name, from
+/// `gc agent list --json`.
+fn agents(city: &Path, env: &Env) -> Result<Vec<String>, String> {
+    parse_listing(&gc(city, env, &["agent", "list", "--json"])?.stdout)
+}
+
+/// What `gc` says of an agent a patch names and the configuration lacks.
+const LACKS: &str = "not found in merged config";
+
+/// What `apply` reads of the city: `gc config show --json` and
+/// `gc agent list --json`, as their output.
+fn read_city(city: &Path, env: &Env) -> Result<(String, String), String> {
+    let config = gc(city, env, &["config", "show", "--json"])
+        .map_err(|error| format!("gc cannot show the configuration: {error}"))?;
+    let listed = gc(city, env, &["agent", "list", "--json"])
+        .map_err(|error| format!("gc cannot list the agents: {error}"))?;
+    Ok((config.stdout, listed.stdout))
+}
+
+/// Write the fragment and reload. A fragment that names an agent the
+/// configuration has since lost stops every command that loads the city, so
+/// then the header alone is written first, the configuration and the agents
+/// read again, and the whole written.
+fn apply(table: &Table, city: &Path, env: &Env) -> i32 {
+    match apply_fragment(table, city, env) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("policy: {error}");
+            1
+        }
+    }
+}
+
+fn apply_fragment(table: &Table, city: &Path, env: &Env) -> Result<(), String> {
+    let dir = table.dir(city);
+    let _lock = routes::lock(&dir)?;
+    let state = routes::load(&dir)?;
+    let path = routes::fragment_path(&dir);
+    let workspace = resolve::city_provider(city)?;
+    let mut mended = false;
+    let (config, listed) = match read_city(city, env) {
+        Ok(read) => read,
+        Err(error) if error.contains(LACKS) => {
+            // Every command that loads the city fails on the stale entry,
+            // `gc config show` as `gc agent list` does, so the fragment is
+            // first written with the header alone, which always loads.
+            let bare = fragment::render(table, &state, &[], &Providers::new(&workspace, []))?;
+            routes::atomic(&path, bare.as_bytes())?;
+            mended = true;
+            read_city(city, env).map_err(|error| {
+                format!("{error} (the fragment stands as its header alone, which loads)")
+            })?
+        }
+        Err(error) => return Err(error),
+    };
+    let providers = Providers::from_config(&workspace, &config)?;
+    let listing = parse_listing(&listed)?;
+    let ambiguous = ambiguous_roles(table, &listing);
+    if !ambiguous.is_empty() {
+        for ambiguity in &ambiguous {
+            eprintln!("policy: {ambiguity}");
+        }
+        return Err("the fragment is not written".into());
+    }
+    let whole = fragment::render(table, &state, &listing, &providers)?;
+    routes::atomic(&path, whole.as_bytes())?;
+    println!("wrote: {}", path.display());
+    if mended {
+        println!("mended: the fragment named an agent the configuration lacks");
+    }
+    let reload = gc(city, env, &["reload", "--soft"])
+        .map_err(|error| format!("the fragment is written and gc cannot reload: {error}"))?;
+    println!("reloaded: soft");
+    for warning in routes::drift_warnings(&reload.stderr) {
+        println!("{warning}");
+    }
+    let unlisted_names: BTreeSet<&str> = listing
+        .iter()
+        .map(|name| rig_removed(name))
+        .filter(|name| unlisted(table, name))
+        .collect();
+    for name in unlisted_names {
+        println!("unlisted: {name}");
+    }
+    Ok(())
 }

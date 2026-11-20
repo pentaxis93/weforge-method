@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::capacity::table::{Class, Table};
 
+pub mod fragment;
 pub mod program;
 pub mod resolve;
 

@@ -87,6 +87,20 @@ pub fn resolve(
     provider: Option<&str>,
     moved: Option<Move>,
 ) -> Result<Resolved, String> {
+    resolve_with(table, || city_provider(city), kind, provider, moved)
+}
+
+/// [`resolve`] where the city's own provider comes from `own` and is asked
+/// for only when the kind has no tie and the caller names no provider. The
+/// fragment resolves from the configuration `gc config show` gave, which
+/// already holds the workspace's provider.
+pub fn resolve_with(
+    table: &Table,
+    own: impl FnOnce() -> Result<String, String>,
+    kind: &str,
+    provider: Option<&str>,
+    moved: Option<Move>,
+) -> Result<Resolved, String> {
     if table.shape() != Shape::Policy {
         return Err("the city has no policy yet: capacity.toml is in today's shape".into());
     }
@@ -98,7 +112,7 @@ pub fn resolve(
     let provider = match (provider, &tie) {
         (Some(provider), _) => provider.to_owned(),
         (None, Some(tie)) => tie.clone(),
-        (None, None) => city_provider(city)?,
+        (None, None) => own()?,
     };
     let class = match moved {
         None => tier,

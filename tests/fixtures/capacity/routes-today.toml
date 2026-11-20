@@ -1,0 +1,232 @@
+# weforge-capacity route writes this file; city.toml includes it.
+
+# "implement"
+[[patches.agent]]
+rig = "*"
+name = "gc.run-operator"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# "implement"
+[[patches.agent]]
+rig = "*"
+name = "gc.implementation-worker"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# "implement"
+[[patches.agent]]
+rig = "*"
+name = "gc.publisher"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# "implement"
+[[patches.agent]]
+rig = "*"
+name = "superpowers.implementer"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# "implement"
+[[patches.agent]]
+rig = "*"
+name = "superpowers.finisher"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# "implement"
+[[patches.agent]]
+rig = "*"
+name = "superpowers.review-fixer"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# "janitor"
+[[patches.agent]]
+rig = "*"
+name = "dog"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "gc.implementation-reviewer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "gc.design-implementation-reviewer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "gc.design-test-risk-reviewer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "gc.quality-judge"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "gc.review-synthesizer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "superpowers.code-reviewer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "superpowers.code-quality-reviewer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "superpowers.plan-reviewer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "review"
+[[patches.agent]]
+rig = "*"
+name = "superpowers.spec-reviewer"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-sol", effort = "medium" }
+
+# "janitor"
+[[patches.agent]]
+rig = "*"
+name = "dog"
+provider = "claude"
+option_defaults = { model = "claude-haiku-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.implementation-reviewer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.design-implementation-reviewer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.design-test-risk-reviewer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.quality-judge"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.review-synthesizer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "superpowers.code-reviewer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "superpowers.code-quality-reviewer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "superpowers.plan-reviewer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "review"
+[[patches.agent]]
+rig = "alpha"
+name = "superpowers.spec-reviewer"
+provider = "claude"
+option_defaults = { model = "claude-opus-5-5", effort = "high" }
+
+# "implement"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.publisher"
+provider = "codex"
+option_defaults = { model = "gpt-6.1-terra", effort = "high" }
+
+# proof "t1" "implement"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.run-operator"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# proof "t1" "implement"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.implementation-worker"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# proof "t1" "implement"
+[[patches.agent]]
+rig = "alpha"
+name = "gc.publisher"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# proof "t1" "implement"
+[[patches.agent]]
+rig = "alpha"
+name = "superpowers.implementer"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# proof "t1" "implement"
+[[patches.agent]]
+rig = "alpha"
+name = "superpowers.finisher"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }
+
+# proof "t1" "implement"
+[[patches.agent]]
+rig = "alpha"
+name = "superpowers.review-fixer"
+provider = "claude"
+option_defaults = { model = "claude-sonnet-5-5", effort = "high" }

@@ -6,7 +6,7 @@ use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::DirBuilderExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -560,7 +560,7 @@ fn validate_state(table: &Table, state: &State) -> Result<(), String> {
     Ok(())
 }
 
-fn lock(dir: &Path) -> Result<File, String> {
+pub(crate) fn lock(dir: &Path) -> Result<File, String> {
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -594,7 +594,7 @@ fn lock(dir: &Path) -> Result<File, String> {
     }
 }
 
-fn atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let staged = path.with_extension("tmp");
     let result = (|| {
         let mut file = File::create(&staged)?;
@@ -608,9 +608,14 @@ fn atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     result.map_err(|_: io::Error| "cannot write routes file".into())
 }
 
+/// The fragment `city.toml` includes: the one place its path is written.
+pub(crate) fn fragment_path(dir: &Path) -> PathBuf {
+    dir.join("routes.toml")
+}
+
 fn fragment(table: &Table, state: &State, dir: &Path) -> Result<(), String> {
     let rendered = render(table, state);
-    let path = dir.join("routes.toml");
+    let path = fragment_path(dir);
     if fs::read_to_string(&path).ok().as_deref() != Some(rendered.as_str()) {
         atomic(&path, rendered.as_bytes())?;
     }
@@ -621,6 +626,24 @@ fn save(table: &Table, state: &State, dir: &Path) -> Result<(), String> {
     let bytes = serde_json::to_vec(state).map_err(|_| "cannot serialize routes state")?;
     atomic(&dir.join("routes.json"), &bytes)?;
     fragment(table, state, dir)
+}
+
+/// The warnings a soft reload's standard error earns: the sessions it could
+/// not keep.
+pub(crate) fn drift_warnings(stderr: &str) -> Vec<String> {
+    stderr
+        .lines()
+        .filter_map(|line| {
+            let (_, rest) = line.split_once("soft reload: failed to accept config drift")?;
+            let sessions = rest
+                .split_once("session(s) (")
+                .and_then(|(_, r)| r.split_once(')').map(|(s, _)| s))
+                .unwrap_or_else(|| rest.trim());
+            Some(format!(
+                "warning: the reload could not keep {sessions}; they may drain"
+            ))
+        })
+        .collect()
 }
 
 struct Gc<'a> {
@@ -679,17 +702,8 @@ impl Gc<'_> {
     fn reload(&mut self) {
         if let Some(output) = self.call(&["reload", "--soft"]) {
             println!("reloaded: soft");
-            for line in output.stderr.lines() {
-                if let Some(rest) = line
-                    .split_once("soft reload: failed to accept config drift")
-                    .map(|(_, r)| r)
-                {
-                    let sessions = rest
-                        .split_once("session(s) (")
-                        .and_then(|(_, r)| r.split_once(')').map(|(s, _)| s))
-                        .unwrap_or_else(|| rest.trim());
-                    println!("warning: the reload could not keep {sessions}; they may drain");
-                }
+            for warning in drift_warnings(&output.stderr) {
+                println!("{warning}");
             }
         }
     }

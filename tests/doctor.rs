@@ -229,6 +229,49 @@ fn the_models_current_check_warns_and_passes() {
 }
 
 #[test]
+fn the_policy_check_runs_the_program_and_is_declared() {
+    for (code, stdout) in [
+        (0, "warnings: 0, failures: 0\nlevel\n"),
+        (
+            1,
+            "warnings: 1, failures: 0\nunlisted: extra runs at the research tier\n",
+        ),
+        (
+            2,
+            "warnings: 0, failures: 1\nforce: CLAUDE_CODE_SUBAGENT_MODEL_FORCE is set at Providers.claude.env\n",
+        ),
+    ] {
+        let h = Harness::new();
+        h.link("weforge-policy");
+        let fixture = h.root.path().join("answers.json");
+        let answers = json!({serde_json::to_string(&("weforge-policy", ["check", "--city", CITY])).unwrap(): [{"code": code, "stdout": stdout}]});
+        fs::write(&fixture, answers.to_string()).unwrap();
+        let output = Command::new(PathBuf::from(ROOT).join("doctor/policy/run.sh"))
+            .env_clear()
+            .envs(h.env())
+            .env("GC_CITY_PATH", CITY)
+            .env("STUB_FIXTURE", &fixture)
+            .env("STUB_LOG", &h.log)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code));
+        assert_eq!(String::from_utf8_lossy(&output.stdout), stdout);
+        assert!(output.stderr.is_empty());
+    }
+    let directory = PathBuf::from(ROOT).join("doctor/policy");
+    for file in ["doctor.toml", "help.md", "run.sh"] {
+        assert!(directory.join(file).is_file(), "doctor/policy/{file}");
+    }
+    let description: toml::Value =
+        toml::from_str(&fs::read_to_string(directory.join("doctor.toml")).unwrap()).unwrap();
+    assert!(
+        description["description"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty())
+    );
+}
+
+#[test]
 fn the_left_behind_check_errors_warns_and_passes() {
     let counts = |remove, close, record, moved, untracked, left| {
         format!(

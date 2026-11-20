@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::close::{Gc, argv, forge, git, meta, say, short, text};
+use crate::close::{Gc, argv, call, forge, git, meta, say, short, text};
 use crate::hand::Stop;
 use crate::{ORDER_MAIL_SENDER, process};
 
@@ -181,6 +181,7 @@ fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
     }
     if let Some(progress) = unfinished {
         resume(&ctx, progress)?;
+        apply_policy(&ctx);
     }
 
     let commits = read_commits(&ctx)?;
@@ -204,11 +205,39 @@ fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
     match move_pin(&ctx, &commits, &tasks, &overrides)? {
         Move::Moved => {
             say(&format!("moved: pin {}..{head12}", short(&commits.pin)));
+            apply_policy(&ctx);
             close_waiting(&ctx, &tasks, &head12, "moved", &overrides)?;
             Ok(0)
         }
         Move::CheckFailed => Ok(0),
         Move::Blocked => Ok(1),
+    }
+}
+
+/// Whether the city's table is in the policy's shape, marked by `[policy]`.
+/// A table that is absent or cannot be read is not: `policy apply` reads it
+/// whole and refuses what it cannot.
+fn has_policy(city: &Path) -> bool {
+    fs::read_to_string(city.join("capacity.toml"))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .is_some_and(|table| table.contains_key("policy"))
+}
+
+/// After a move, write the routes fragment again in a city of the policy's
+/// shape: a move can bring agents the fragment lacks and take away ones it
+/// names. A failure does not undo the move; it is said, and the `policy`
+/// check warns of the fragment until `weforge-policy apply` is run.
+fn apply_policy(ctx: &Ctx) {
+    if !has_policy(&ctx.city) {
+        return;
+    }
+    let args = argv!["apply", "--city", &ctx.city];
+    match call(ctx.env, &ctx.city, "weforge-policy", &args, &[0]) {
+        Ok(_) => say("policy: applied"),
+        Err(Stop::Refused(message) | Stop::Failed(message)) => {
+            say(&format!("policy: apply failed: {message}"));
+        }
     }
 }
 

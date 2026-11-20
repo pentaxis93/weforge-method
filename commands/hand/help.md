@@ -77,6 +77,20 @@ removes the record. In a city of today's shape the command starts as it always
 did, says once on standard error that the city has no policy yet, and refuses
 `--kind` and `--move`.
 
+## What the launcher does
+
+The pack's provider `hand` starts every hand through `weforge-launch`. In a
+city of the new shape the launcher reads the hand's record in `hands.json` by
+the session's alias, resolves its kind on the recorded provider with the
+recorded move, and starts Claude Code on that model and effort in place of the
+ones Gas City passed. A hand that starts again, whether from a restart or a
+resumed session, starts on the same. Where there is no record for the alias, or
+the kind cannot be resolved, or the table cannot be read, the launcher starts
+the hand on what Gas City passed and adds a line to `launch.log` in the pack's
+directory for the city; a city of today's shape gets no line. The launcher
+never keeps a hand from starting and writes nothing to standard output or
+error.
+
 ## Output
 
 On standard output, one line each:

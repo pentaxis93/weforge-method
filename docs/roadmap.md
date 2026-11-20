@@ -104,7 +104,9 @@ through merge and delivery.
 - The route tool: `gc weforge-method route` shows, sets and proves group or
   role routes within the table's ranges, writes the included routes fragment
   and reloads softly. The `models-current` check warns about newer models,
-  unknown configured models and stale model lists.
+  unknown configured models and stale model lists. The `policy` check warns of
+  a city with no policy, an agent no kind lists and a fragment out of date, and
+  fails a second model above its tier and the subagent model's force variable.
 - Standing route proofs: a proof belongs to a group on a model at its effort,
   on its provider's harness and version. A pair stays proven across pin moves
   and is due a smoke test when its effort or harness command or version

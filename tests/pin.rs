@@ -1023,6 +1023,104 @@ fn a_documents_only_move_opens_none() {
     assert!(!f.names().iter().any(|name| name.contains("create")));
 }
 
+/// A documents-only move in a city whose `capacity.toml` is `table`, with the
+/// double standing in for `weforge-policy` and answering `apply`.
+fn moved_with_table(table: &str) -> (Fixture, Output) {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.h.link("weforge-policy");
+    fs::write(f.city.join("capacity.toml"), table).unwrap();
+    let city = f.city.display().to_string();
+    f.expect(
+        "weforge-policy",
+        &["apply".into(), "--city".into(), city],
+        "wrote: routes.toml\nreloaded: soft\n",
+        0,
+    );
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+    let output = f.run(&[]);
+    (f, output)
+}
+
+/// The tools the run called, in order.
+fn tools(f: &Fixture) -> Vec<String> {
+    f.log()
+        .iter()
+        .map(|call| call["tool"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_move_in_a_city_of_the_new_shape_runs_policy_apply_after_it() {
+    let (f, output) = moved_with_table("[policy]\nspeed = \"standard\"\nsecond = \"none\"\n");
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with("moved:"), "{}", stdout(&output));
+    assert!(stdout(&output).contains("policy: applied"));
+    let tools = tools(&f);
+    assert_eq!(
+        tools
+            .iter()
+            .filter(|tool| *tool == "weforge-policy")
+            .count(),
+        1,
+        "{tools:?}"
+    );
+    // After the move's last call: the move lands in the running city first.
+    let at = tools
+        .iter()
+        .position(|tool| tool == "weforge-policy")
+        .unwrap();
+    assert!(
+        tools[..at].iter().filter(|tool| *tool == "gc").count() >= 2,
+        "{tools:?}"
+    );
+    let call = &f.log()[at];
+    let city = f.city.display().to_string();
+    assert_eq!(call["argv"], json!(["apply", "--city", city]));
+}
+
+#[test]
+fn a_move_in_a_city_of_todays_shape_does_not_run_policy_apply() {
+    for table in ["groups = {}\n", ""] {
+        let (f, output) = moved_with_table(table);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(stdout(&output).starts_with("moved:"), "{}", stdout(&output));
+        assert!(!stdout(&output).contains("policy:"));
+        assert!(!tools(&f).iter().any(|tool| tool == "weforge-policy"));
+    }
+}
+
+#[test]
+fn a_policy_apply_that_fails_is_said_and_does_not_undo_the_move() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.h.link("weforge-policy");
+    fs::write(
+        f.city.join("capacity.toml"),
+        "[policy]\nspeed = \"standard\"\nsecond = \"none\"\n",
+    )
+    .unwrap();
+    let city = f.city.display().to_string();
+    f.expect(
+        "weforge-policy",
+        &["apply".into(), "--city".into(), city],
+        "",
+        1,
+    );
+    f.site();
+    f.tasks(json!([]));
+    let commit = f.move_commit();
+    f.move_calls(&commit, "p1");
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).contains("policy: apply failed"));
+    assert_eq!(git(&f.city, &["rev-parse", "HEAD"]), commit);
+}
+
 #[test]
 fn the_route_is_a_formula_a_prompt_a_check_or_the_worker_role() {
     for path in [
@@ -1285,6 +1383,58 @@ fn an_unfinished_move_is_resumed_and_never_proposed_twice() {
         stdout(&output).contains(&format!("level: pin {} is the head", short(&f.head))),
         "{}",
         stdout(&output)
+    );
+}
+
+#[test]
+fn a_move_finished_by_resuming_runs_policy_apply_after_the_install() {
+    let mut f = Fixture::with(BASE, DOCS, DOCS);
+    f.h.link("weforge-policy");
+    fs::write(
+        f.city.join("capacity.toml"),
+        "[policy]\nspeed = \"standard\"\nsecond = \"none\"\n",
+    )
+    .unwrap();
+    let city_arg = f.city.display().to_string();
+    f.expect(
+        "weforge-policy",
+        &["apply".into(), "--city".into(), city_arg],
+        "wrote: routes.toml\nreloaded: soft\n",
+        0,
+    );
+    let commit = merged_move(&f);
+    write_progress(&f, "proposed", "", &commit);
+    let city = f.city.clone();
+    f.forge_at(
+        &city,
+        &["merge", "p1"],
+        &json!({"merged_commit": commit}).to_string(),
+        0,
+    );
+    f.gc(&["import", "install"], "", 0);
+    f.tasks(json!([]));
+
+    let output = f.run(&[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).contains("moved: resumed the move"));
+    assert!(stdout(&output).contains("policy: applied"));
+    let tools = tools(&f);
+    let at = tools
+        .iter()
+        .position(|tool| tool == "weforge-policy")
+        .unwrap_or_else(|| panic!("apply was not run: {tools:?}"));
+    // The install is the call before it, so the new pack's agents are the
+    // ones the fragment is written from.
+    assert_eq!(f.log()[at - 1]["tool"], "gc", "{tools:?}");
+    let install = f.log()[at - 1]["argv"].clone();
+    assert_eq!(
+        install.as_array().unwrap()[2..],
+        [json!("import"), json!("install")]
+    );
+    assert_eq!(
+        f.log()[at]["argv"],
+        json!(["apply", "--city", f.city.display().to_string()])
     );
 }
 

@@ -12,6 +12,7 @@ use crate::capacity::table::{self, Shape, Table};
 use crate::capacity::{self, Env};
 use crate::process::{Output, run_bounded};
 
+use super::check;
 use super::fragment::{self, Providers};
 use super::resolve::{self, resolve};
 use super::{HAND, KINDS, ambiguous_roles, matches_role, tier_name};
@@ -23,6 +24,9 @@ pub enum Command {
     /// Write the routes fragment from the table and the live listing of
     /// agents, then reload.
     Apply,
+    /// Report what the table, the configuration and the fragment disagree
+    /// on: exit 0 at level, 1 for a warning, 2 for a failure.
+    Check,
     /// Print one kind's provider, model and effort.
     Resolve {
         /// A kind of work.
@@ -54,6 +58,11 @@ pub fn run(args: Args, env: &Env) -> i32 {
     for warning in &table.warnings {
         eprintln!("policy: warning: {warning}");
     }
+    if let Command::Check = args.command {
+        let found = check::check(&table, &city, env);
+        print!("{}", found.report());
+        return found.code();
+    }
     if table.shape() == Shape::Groups {
         println!("the city has no policy yet: capacity.toml is in today's shape");
         return 0;
@@ -61,6 +70,7 @@ pub fn run(args: Args, env: &Env) -> i32 {
     match args.command {
         Command::Show => show(&table, &city, env),
         Command::Apply => apply(&table, &city, env),
+        Command::Check => unreachable!("check is answered before the shape is read"),
         Command::Resolve { kind, provider } => {
             match resolve(&table, &city, &kind, provider.as_deref(), None) {
                 Ok(resolved) => {
@@ -151,7 +161,7 @@ fn show(table: &Table, city: &Path, env: &Env) -> i32 {
 }
 
 /// Whether no kind lists the agent, and it is not the hand's.
-fn unlisted(table: &Table, name: &str) -> bool {
+pub(super) fn unlisted(table: &Table, name: &str) -> bool {
     name != HAND
         && !table
             .kinds
@@ -171,7 +181,7 @@ struct Agent {
 }
 
 /// An agent's name with its rig removed.
-fn rig_removed(qualified: &str) -> &str {
+pub(super) fn rig_removed(qualified: &str) -> &str {
     qualified
         .split_once('/')
         .map_or(qualified, |(_, name)| name)
@@ -193,7 +203,7 @@ fn gc(city: &Path, env: &Env, args: &[&str]) -> Result<Output, String> {
     .map_err(|error| error.to_string())
 }
 
-fn parse_listing(stdout: &str) -> Result<Vec<String>, String> {
+pub(super) fn parse_listing(stdout: &str) -> Result<Vec<String>, String> {
     let listing: Listing = serde_json::from_str(stdout)
         .map_err(|error| format!("its answer is not the agents' listing: {error}"))?;
     Ok(listing
@@ -210,11 +220,11 @@ fn agents(city: &Path, env: &Env) -> Result<Vec<String>, String> {
 }
 
 /// What `gc` says of an agent a patch names and the configuration lacks.
-const LACKS: &str = "not found in merged config";
+pub(super) const LACKS: &str = "not found in merged config";
 
 /// What `apply` reads of the city: `gc config show --json` and
 /// `gc agent list --json`, as their output.
-fn read_city(city: &Path, env: &Env) -> Result<(String, String), String> {
+pub(super) fn read_city(city: &Path, env: &Env) -> Result<(String, String), String> {
     let config = gc(city, env, &["config", "show", "--json"])
         .map_err(|error| format!("gc cannot show the configuration: {error}"))?;
     let listed = gc(city, env, &["agent", "list", "--json"])

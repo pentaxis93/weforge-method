@@ -9,6 +9,7 @@ the program says so and changes nothing.
 gc weforge-method policy show [--city <path>]
 gc weforge-method policy resolve <kind> [--provider <provider>] [--city <path>]
 gc weforge-method policy apply [--city <path>]
+gc weforge-method policy check [--city <path>]
 ```
 
 `--city <path>` names the city when `GC_CITY`, which gc sets for a pack
@@ -38,7 +39,10 @@ on the provider it needs is refused.
 ## Apply
 
 `apply` writes the routes fragment that `city.toml` includes, so that no agent
-of the city runs on a model written by hand. Run it after editing the table.
+of the city runs on a model written by hand. The owner of the city runs it
+after editing the table, after a pack update adds or removes an agent, and when
+`check` says the fragment is out of date. The pin runs it after each move of
+the pack in a city of the new shape (see `gc weforge-method pin --help`).
 It lists the city's agents, writes one entry for each at its kind's model and
 effort, and reloads softly. The fragment also holds what every session of a
 provider is given at its start: the research tier as the floor for an agent
@@ -61,6 +65,28 @@ configuration lacks`. A role that matches two agents of one scope is refused
 and the fragment is not written; where the fragment had to be mended first,
 the header alone stands, which loads.
 
+## Check
+
+`check` reports where the table, the city's configuration and the fragment
+disagree, and changes nothing. It is also the pack's `policy` check of
+`gc doctor`. The first line counts warnings and failures,
+`warnings: <n>, failures: <n>`; each finding follows on a line that begins with
+its kind, failures first, and `level` follows the first line where there are
+none.
+
+Warnings: `no-policy` (the table is in today's shape, which is then the only
+finding), `unlisted` (an agent no kind lists), `role` (a kind lists a role that
+matches no listed agent), `ambiguous` (a role matches two agents of one scope),
+`fragment` (the fragment is absent, or is not what `apply` would write now),
+`fragment-old` (the fragment is older than `capacity.toml`) and `unchecked`
+(gc could not be read). Failures: `fragment-agent` (the fragment has an entry
+for an agent the listing lacks, which stops every command that loads the city;
+`apply` mends it), `second-model` (the configuration names a second model, an
+`advisorModel`, `fallbackModel` or `review_model`, above the tier `[policy]
+second` allows, or one the table does not name) and `force`
+(`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set anywhere in the configuration).
+Exit `0` is level, `1` a warning, `2` a failure.
+
 ## Exit status
 
 `0` done, and also for a city whose table is in today's shape, where the
@@ -69,5 +95,9 @@ that matches two agents of one scope, or an `apply` that could not list,
 write or reload; `2` a table that cannot be read whole,
 whose message names `capacity.toml` and the line, or invalid arguments.
 
-`show` and `resolve` only read the city's configuration; `apply` writes the
-fragment and asks gc to reload.
+`check` has its own exit status, given above, except that a table that cannot
+be read whole is `2` as for the others, and a table of today's shape is the
+warning `no-policy`, `1`.
+
+`show`, `resolve` and `check` only read the city's configuration; `apply`
+writes the fragment and asks gc to reload.

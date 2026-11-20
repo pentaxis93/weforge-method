@@ -9,8 +9,11 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
 use std::process::Output;
+use std::time::{Duration, SystemTime};
 use support::Harness;
+use weforge_method::capacity::routes::State;
 use weforge_method::capacity::table::{self, Class};
+use weforge_method::policy::fragment::{self, Providers};
 use weforge_method::policy::resolve::{Move, resolve};
 
 /// Task 1.1's table of the new shape (`tests/capacity_table.rs`).
@@ -517,6 +520,285 @@ fn a_table_of_todays_shape_has_no_policy_yet() {
         let stdout = String::from_utf8(output.stdout).unwrap();
         assert_eq!(stdout.lines().count(), 1, "{args:?}: {stdout}");
     }
+}
+
+#[test]
+fn check_warns_of_a_city_with_no_policy_and_exits_one() {
+    let city = PolicyCity::new(TODAY_TABLE);
+    let output = city.run(&["check"]);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{stdout}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines[0], "warnings: 1, failures: 0", "{stdout}");
+    assert_eq!(lines.len(), 2, "{stdout}");
+    assert!(lines[1].starts_with("no-policy: "), "{stdout}");
+}
+
+/// A table of the new shape that lists only the Mayor, with Claude alone.
+fn check_table(second: &str, roles: &str) -> String {
+    format!(
+        r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.premium]
+claude = {{ id = "claude-fable-5-2", name = "Fable", effort = "high" }}
+[classes.heavyweight]
+claude = {{ id = "claude-opus-5-5", name = "Opus", effort = "high" }}
+[classes.middleweight]
+claude = {{ id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }}
+[classes.lightweight]
+claude = {{ id = "claude-haiku-5-5", name = "Haiku", effort = "high" }}
+
+[policy]
+speed = "standard"
+second = "{second}"
+
+[kinds.orchestrate]
+tier = "heavyweight"
+provider = "claude"
+why = "Coordination and logistics need a long context window."
+roles = {roles}
+"#
+    )
+}
+
+/// A city for `weforge-policy check`: its table, its fragment as `policy
+/// apply` writes it for `agents`, and the double answering `config show` and
+/// `agent list`.
+struct CheckCity {
+    city: PolicyCity,
+    /// The agents `agent list` answers.
+    agents: Vec<&'static str>,
+    /// The configuration `config show --json` answers.
+    config: Value,
+}
+
+impl CheckCity {
+    fn new() -> Self {
+        Self::with(&check_table("none", r#"["mayor"]"#), &["mayor"])
+    }
+
+    /// A city whose fragment is what `apply` writes for `agents`.
+    fn with(table: &str, agents: &[&'static str]) -> Self {
+        let city = PolicyCity::new(table);
+        let this = Self {
+            city,
+            agents: agents.to_vec(),
+            config: json!({"config": {"Providers": {"claude": {}}}}),
+        };
+        this.write_fragment(agents);
+        this
+    }
+
+    fn routes(&self) -> PathBuf {
+        self.city.city.join("state").join("routes.toml")
+    }
+
+    fn write_fragment(&self, agents: &[&str]) {
+        let table = self.city.load();
+        let agents: Vec<String> = agents.iter().map(|agent| (*agent).to_owned()).collect();
+        let text = fragment::render(
+            &table,
+            &State::default(),
+            &agents,
+            &Providers::new("claude", ["claude"]),
+        )
+        .unwrap();
+        fs::create_dir_all(self.routes().parent().unwrap()).unwrap();
+        fs::write(self.routes(), text).unwrap();
+    }
+
+    /// Run `weforge-policy check`, answering `config show` with the
+    /// configuration and `agent list` with the agents, or with `listing` where
+    /// given.
+    fn run(&self) -> (Option<i32>, Vec<String>) {
+        self.run_with(None)
+    }
+
+    fn run_with(&self, listing: Option<Value>) -> (Option<i32>, Vec<String>) {
+        let call = |args: &[&str]| {
+            let mut full = vec!["--city", self.city.city.to_str().unwrap()];
+            full.extend(args);
+            json!(["gc", full]).to_string()
+        };
+        let agents = listing.unwrap_or_else(|| listing_of(&self.agents));
+        let answers = self.city.h.root.path().join("answers.json");
+        fs::write(
+            &answers,
+            json!({
+                call(&["config", "show", "--json"]): [{"stdout": self.config.to_string()}],
+                call(&["agent", "list", "--json"]): agents,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_weforge-policy"))
+            .arg("--city")
+            .arg(&self.city.city)
+            .arg("check")
+            .current_dir(&self.city.city)
+            .env_clear()
+            .envs(self.city.h.env())
+            .env("STUB_FIXTURE", &answers)
+            .env("STUB_LOG", &self.city.h.log)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        (
+            output.status.code(),
+            stdout.lines().map(str::to_owned).collect(),
+        )
+    }
+
+    /// The findings of a run that found exactly `warnings` and `failures`: the
+    /// lines after the first.
+    fn found(&self, code: i32, warnings: usize, failures: usize) -> Vec<String> {
+        let (status, lines) = self.run();
+        assert_eq!(status, Some(code), "{lines:?}");
+        assert_eq!(
+            lines[0],
+            format!("warnings: {warnings}, failures: {failures}"),
+            "{lines:?}"
+        );
+        lines[1..].to_vec()
+    }
+}
+
+fn listing_of(qualified: &[&str]) -> Value {
+    listing(qualified)
+}
+
+#[test]
+fn check_is_level_for_a_city_that_is_as_its_table_says() {
+    let city = CheckCity::new();
+    assert_eq!(city.found(0, 0, 0), ["level"]);
+}
+
+#[test]
+fn check_warns_of_an_agent_no_kind_lists() {
+    let mut city = CheckCity::with(&check_table("none", r#"["mayor"]"#), &["mayor", "extra"]);
+    city.agents = vec!["mayor", "extra"];
+    let lines = city.found(1, 1, 0);
+    assert_eq!(lines, ["unlisted: extra runs at the research tier"]);
+}
+
+#[test]
+fn check_warns_of_a_role_that_matches_no_listed_agent() {
+    let city = CheckCity::with(&check_table("none", r#"["mayor", "ghost"]"#), &["mayor"]);
+    let lines = city.found(1, 1, 0);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].starts_with("role: kind orchestrate lists role ghost"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn check_warns_of_a_fragment_that_does_not_exist() {
+    let city = CheckCity::new();
+    fs::remove_file(city.routes()).unwrap();
+    let lines = city.found(1, 1, 0);
+    assert!(lines[0].starts_with("fragment: "), "{lines:?}");
+    assert!(lines[0].contains("does not exist"), "{lines:?}");
+}
+
+#[test]
+fn check_warns_of_a_fragment_older_than_the_table() {
+    let city = CheckCity::new();
+    let fragment = fs::File::options().write(true).open(city.routes()).unwrap();
+    fragment
+        .set_modified(SystemTime::now() - Duration::from_secs(7 * 24 * 3600))
+        .unwrap();
+    let lines = city.found(1, 1, 0);
+    assert!(lines[0].starts_with("fragment-old: "), "{lines:?}");
+}
+
+#[test]
+fn check_warns_of_a_fragment_that_differs_from_what_apply_would_write() {
+    let city = CheckCity::new();
+    let mut text = fs::read_to_string(city.routes()).unwrap();
+    text.push_str("# a hand's edit\n");
+    fs::write(city.routes(), text).unwrap();
+    let lines = city.found(1, 1, 0);
+    assert!(lines[0].starts_with("fragment: "), "{lines:?}");
+    assert!(lines[0].contains("is not what"), "{lines:?}");
+}
+
+#[test]
+fn check_fails_a_fragment_entry_for_an_agent_the_listing_lacks() {
+    let city = CheckCity::new();
+    city.write_fragment(&["mayor", "gc.gone"]);
+    // The entry also makes the fragment differ from what apply would write.
+    let lines = city.found(2, 1, 1);
+    assert!(
+        lines[0].starts_with("fragment-agent: ") && lines[0].contains("gc.gone"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn check_fails_where_gc_cannot_load_the_city_for_a_stale_entry() {
+    let city = CheckCity::new();
+    let (status, lines) = city.run_with(Some(json!([{
+        "code": 1,
+        "stderr": "applying patches: patches.agent[0]: agent \"gc.gone\" not found in merged config\n"
+    }])));
+    assert_eq!(status, Some(2), "{lines:?}");
+    assert_eq!(lines[0], "warnings: 0, failures: 1", "{lines:?}");
+    assert!(lines[1].starts_with("fragment-agent: "), "{lines:?}");
+}
+
+#[test]
+fn check_fails_a_second_model_above_the_tier_second_names() {
+    // Within the tier: Sonnet under a middleweight ceiling is level.
+    let table = check_table("middleweight", r#"["mayor"]"#);
+    let mut city = CheckCity::with(&table, &["mayor"]);
+    city.config = json!({"config": {"Providers": {"claude": {
+        "args_append": ["review_model=claude-sonnet-5-5"]
+    }}}});
+    assert_eq!(city.found(0, 0, 0), ["level"]);
+    // Above it: Opus is heavyweight.
+    city.config = json!({"config": {"Providers": {"claude": {
+        "args_append": ["review_model=claude-opus-5-5"]
+    }}}});
+    let lines = city.found(2, 0, 1);
+    assert!(
+        lines[0].starts_with("second-model: ") && lines[0].contains("claude-opus-5-5"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn check_fails_any_second_model_where_second_is_none() {
+    let mut city = CheckCity::new();
+    city.config = json!({"config": {"Agents": [{"name": "mayor", "advisorModel": "claude-haiku-5-5"}],
+        "Providers": {"claude": {}}}});
+    let lines = city.found(2, 0, 1);
+    assert!(
+        lines[0].starts_with("second-model: ") && lines[0].contains("claude-haiku-5-5"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn check_fails_the_subagent_model_force_variable_set_anywhere() {
+    let mut city = CheckCity::new();
+    city.config = json!({"config": {"Providers": {"claude": {
+        "env": {"CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "claude-opus-5-5"}
+    }}}});
+    let lines = city.found(2, 0, 1);
+    assert!(
+        lines[0].starts_with("force: ") && lines[0].contains("Providers.claude.env"),
+        "{lines:?}"
+    );
 }
 
 #[test]

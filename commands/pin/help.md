@@ -45,8 +45,13 @@ task when the move changes a formula, a prompt, a check or the worker role,
 which is information for the Mayor and holds no route back,
 commits, proposes and merges the commit through `weforge-forge`, brings the
 running checkout to it, runs `gc import install` in the running city and
-removes the copy. A failed check records a task and mails once; the next runs
-leave that head alone while the task is open.
+removes the copy. In a city whose `capacity.toml` holds `[policy]` it then
+runs `weforge-policy apply`, so that the routes fragment names the agents the
+new pack has, and does the same after it finishes a move an earlier run left;
+in a city of today's shape it does not. A failed `apply` does not undo the
+move: the run says so and the `policy` check warns of the fragment until
+`gc weforge-method policy apply` is run. A failed check records a task and
+mails once; the next runs leave that head alone while the task is open.
 
 ## Output
 
@@ -57,6 +62,8 @@ level: pin <12 hex> is the head
 waiting: programs <12 hex> differ from the head <12 hex> in <paths>
 moved: pin <12 hex>..<12 hex>
 moved: resumed the move to <12 hex>
+policy: applied
+policy: apply failed: <reason>
 failed: <check> at <12 hex>
 held: the check failed at <12 hex>
 opened: route-audit for <12 hex>

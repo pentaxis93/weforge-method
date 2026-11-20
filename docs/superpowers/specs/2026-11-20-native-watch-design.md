@@ -1,6 +1,8 @@
 # Native watch: the city notices a stop, announces a restart and recovers what a stop cut off, the way Gas City designs it
 
-Date: 2026-11-20. Status: approved on 2026-11-20. It was written in an envoy
+Date: 2026-11-20. Status: approved on 2026-11-20, and revised the same day
+from the plan's spike ([What the plan's spike changed](#what-the-plans-spike-changed)),
+the revision put to the liaison for its approval as envoy. It was written in an envoy
 brainstorm, with the liaison in the operator's chair, each section taken by
 the liaison before the next, and revised from its outside review
 ([What the outside review changed](#what-the-outside-review-changed)). The
@@ -363,23 +365,41 @@ Who is told and who answers follows the operator's decisions of 2026-11-20
 **How a prompt is read and answered.** Upstream serves the waiting sessions
 and takes an answer only at the supervisor's API; it has no command for
 either. The pack gains one, `gc weforge-method prompt`, with two forms: one
-lists the sessions that wait, with the command each prompt shows, and one
-answers a session's prompt by approving or declining. Both call upstream's
-API and do nothing else. The answer goes through upstream's own call, which
-chooses the option by its label and checks that the prompt was consumed, so a
-prompt answered twice is refused the second time. The sweep, the Mayor and the
-liaison all use the command; it is in the ledger as an addition that
-upstream's own command would retire.
+lists the sessions that wait, with the dialog each prompt shows, and one
+answers a session's prompt by approving or declining. The list asks upstream's
+API which sessions wait and takes each dialog from the session's pane, by
+`gc session peek`, since the API's own field for the command carries the
+dialog's description line and not the command (the plan's
+[reading 4](../builds/native-watch-plan/readings.md)). The answer goes through
+upstream's own call, which chooses the option by its label and is given the
+prompt's request ID, so a prompt answered twice, or a later prompt in the same
+session, is refused. The sweep, the Mayor and the liaison all use the command;
+it is in the ledger as an addition that upstream's own command would retire.
 
 The Mayor's role gains the rule in the operator's terms: it answers a prompt
 only in a session that works alone, and never one in a session a person works
 in, whatever the command.
 
-The controller reads only the dialog forms its parser knows, and the plan's
-spike tests it against the destructive-command prompt that stopped the hand
-on 2026-11-19. Where it misses one, the quiet report below still reaches a
-hand that works alone at 15 minutes, without a cause, and the miss is
-reported to upstream.
+The controller reads only the dialog forms its parser knows. The plan's spike
+showed that it reads the destructive-command dialog of the city's Claude Code,
+2.1.322. Where it misses another, the quiet report below still reaches a hand
+that works alone at 15 minutes, without a cause, and the miss is reported to
+upstream.
+
+**A prompt Claude Code withdraws itself.** The spike also showed that Claude
+Code withdraws its dialog for a destructive removal after about two minutes
+unanswered, "to avoid holding up an unattended session", and tells the session
+that the command was not run, that only a person may approve such a removal,
+and that it should leave the removal to its person. The sweep sees such a
+prompt only where a run falls inside those two minutes. A removal of that kind
+is never one the Mayor judges harmless, since Claude Code itself reserves it to
+a person: the Mayor declines one it sees, or brings it to the operator. What
+the watch owes the operator is that the refused removal is not lost, so a hand
+that works alone writes in its note on its bead what it was refused and why,
+where the Mayor reads it; a hand a person works in tells its person, as Claude
+Code says. Whether every kind of prompt carries such a countdown was not
+established, and the prompt that held a hand on 2026-11-19 waited 17 minutes,
+so the case for a prompt that waits stands.
 
 ### A session that is alive and quiet
 
@@ -477,11 +497,16 @@ suppressed while an earlier mail with that key is still open in the mailbox
 The watcher looks at each run, and sends at each run where the condition
 holds. An unread mail is therefore never doubled; it is already shown at each
 of the recipient's prompts. A mail that has been read is closed by upstream's
-mail sweep once it is an hour old, and the next run then mails again if the
-condition still stands. **A standing condition comes back about an hour after
-its mail was read, for as long as it stands, and stops by itself when it
-ends.** Today the wake makes a new key for each episode, which is why a
-standing condition is mailed once and never again.
+mail sweep, which runs in the controller every 5 minutes, once it was sent more
+than an hour before; the age counts from the send, not from the reading (the
+plan's [reading 1](../builds/native-watch-plan/readings.md)). The next run then
+mails again if the condition still stands. **A standing condition comes back
+an hour after its last mail was sent where that mail was read within the hour,
+and within minutes of its reading where it was read later; never while it is
+unread; for as long as it stands, and it stops by itself when it ends.** So the
+repeat is tied to the mail having been read, and comes no oftener than hourly.
+Today the wake makes a new key for each episode, which is why a standing
+condition is mailed once and never again.
 
 The hour is not a cadence upstream names. It follows from two of upstream's
 mechanisms, the key and the mail sweep, and relying on it is this design's
@@ -762,9 +787,16 @@ that can still answer does stop that way.
 
 The unit upstream's own install writes is a simple unit with no watchdog,
 which restarts on any exit (`cmd/gc/cmd_supervisor_lifecycle.go:1688-1714`).
-The host's unit is the operator's own, and already differs from it. The
-watchdog is one more difference, and it is in [the ledger](#6-the-ledger)
-with a request to upstream that would retire it.
+The host's unit is the operator's own, and already differs from it. It
+restarts only on a failure, so a supervisor that exits cleanly by mistake
+stays down; it returns to upstream's restart on any exit, keeping upstream's
+refusal to restart a duplicate that lost the API's port. The watchdog is the
+one difference that remains of the watch's, and it is in
+[the ledger](#6-the-ledger) with a request to upstream that would retire it.
+The plan's spike ran the unit so in a scratch city: the supervisor, stopped
+dead, was restarted by the watchdog within its interval, by the preserve path,
+and the sessions' panes kept their processes
+([reading 7](../builds/native-watch-plan/readings.md)).
 
 **The city's** is the controller's tick. The supervisor's signal does not
 cover it: each city's controller runs beside the supervisor's reconcile, so a
@@ -791,7 +823,7 @@ upstream or adds to it.
 | What departs | Where it lives | Reason | What retires it |
 | --- | --- | --- | --- |
 | The wait for an owner's merge is a record on the work and a patrol through the pack's forge program, where upstream has a `gh:pr` gate and Gas Town a reconcile for GitHub alone. | the pack | The gate reads GitHub alone, under the controller's own login, and reads nothing an owner writes; the factory reads every forge as itself and by one path. | A gate upstream that reads a forge through a city's own program and reports what is written on a proposal. |
-| The supervisor's unit, which is the operator's own and not the one upstream's install writes, is a notify unit with a watchdog interval. Upstream's is a simple unit with none. It uses the signal upstream's supervisor already sends. | the host's configuration | A supervisor that hangs is otherwise never restarted. | Upstream's install writing a notify unit with a watchdog interval. |
+| The supervisor's unit, which is the operator's own and not the one upstream's install writes, is a notify unit with a watchdog interval. Upstream's is a simple unit with none. It uses the signal upstream's supervisor already sends, and restarts on any exit as upstream's does. | the host's configuration | A supervisor that hangs is otherwise never restarted. | Upstream's install writing a notify unit with a watchdog interval. |
 | The wake for a finished build is a condition order with its own cursor in the event log, where upstream has an event trigger. | the pack | Upstream's event trigger writes its cursor before the order's program runs and passes the program no event, so a failed run loses its events and the program needs a cursor all the same; and event orders share the tick's budget. | Upstream passing an event order's program the events it fired on and moving the cursor only when the run succeeds. |
 | A capacity hold is metadata on a change's epic, where the store has a deferral. | WeForge's city | In this city a deferred change means its course has changed: the strategy hook reports it and the card leaves it out. A change held for room is still on course. | Nothing foreseen; it is a difference of meaning. |
 
@@ -936,6 +968,33 @@ command by which a prompt is answered is designed; the texts that name what
 retires are listed; and three small facts are put right in the requests and
 the inventory.
 
+## What the plan's spike changed
+
+The plan's spike ran the eight readings of
+[The parts, in order](#the-parts-in-order) on 2026-11-20, in a scratch city on
+the city's own build of Gas City, with Claude Code 2.1.322; its record is
+[the plan's readings](../builds/native-watch-plan/readings.md). Five readings
+held as written. Three revise this spec, and the planner's charge added a
+fourth change:
+
+1. **The repeat counts from the send.** Upstream's mail sweep closes a read
+   mail an hour after it was sent, not after it was read
+   ([How a watcher tells](#how-a-watcher-tells)).
+2. **A prompt Claude Code withdraws itself.** The destructive-removal dialog
+   withdraws itself after about two minutes. The Mayor never approves such a
+   removal, and a hand that works alone writes in its note what was refused
+   ([A session waiting on a prompt](#a-session-waiting-on-a-prompt)).
+3. **The command is read from the pane.** The API's field for a prompt's
+   command carries the dialog's description line; request 4 gains it
+   ([How a prompt is read](#a-session-waiting-on-a-prompt)).
+4. **The unit restarts on any exit,** as upstream's does, where the host's
+   restarted only on a failure
+   ([The city's heartbeat](#the-citys-heartbeat-and-who-answers-when-it-stops)).
+
+The supervisor's record of its previous exit says `clean` after a host's
+restart and after the watchdog's, so the boot's report does not carry it, as
+[After any start of the city](#after-any-start-of-the-city) allowed.
+
 ## Requests to upstream
 
 For the Mayor to file as the alignment reaches each, under the standing
@@ -946,7 +1005,7 @@ decision on upstream filings.
 | 1 | A readiness gate for orders at a boot. Named by native-continuity. | The orders' own skip when the city is not ready. |
 | 2 | A drain of a city. Named by native-continuity. | Nothing of the city's; it would save the turn a restart costs. |
 | 3 | Emit `session.quarantined`, which is registered and has no emitter, and an event for a session whose start keeps failing. Today a quarantine shows in an event only when an explicit wake is refused, and one kind of failed start has its own event. | The sweep's reading of session records for them. |
-| 4 | An event and a command for a session waiting on a prompt, beside the API; and, if the spike shows it, the destructive-command prompt the parser misses. | The sweep's reading of the API. |
+| 4 | An event and a command for a session waiting on a prompt, beside the API; and the command itself in the API's record of a prompt, where Claude Code 2.1.322's dialog puts a description line first and the API reports that line as the command. | The sweep's reading of the API, and the command's reading of the pane. |
 | 5 | A stall timeout that can be set for one agent, or that exempts a named session. | The program that restarts a stuck Mayor. |
 | 6 | Say why a session was started: `session.woke` carries no reason, and a session whose pane vanished is restarted with no crash event. | Nothing; it would let a watcher tell a restart from a first start. |
 | 7 | Remove the nudge pollers' and the session names' lock files at a city's stop. | The one-time removal at a deploy. |
@@ -1009,7 +1068,8 @@ Each part is one delivery, and each leaves the city watched.
    and the charge metadata retired from the sweep, the card, the strategy
    hook, the close and the Mayor's role; the prompt's command and the sweep's
    prompt case, delivered together with the words that say who answers one:
-   the Mayor's rule, and the liaison's two passages on prompts; the Mayor's ladder
+   the Mayor's rule, the liaison's two passages on prompts, and the hand's
+   note of a removal Claude Code refused; the Mayor's ladder
    and the watchdog's rules; the doctor's order with the check of the wake's
    cursor, and the bridge probe retired.
 3. **Capacity.** Room told to its owner in each case, the design meter's pace
@@ -1019,8 +1079,8 @@ Each part is one delivery, and each leaves the city watched.
    report and on what handled means for a watcher's mail; the hand's prompt
    and the liaison's on a restart's announcement; the ledger's three parts;
    the decision record; and the texts that name what this change retires.
-5. **The host.** The unit's watchdog, deployed, with the one-time removal of
-   the old lock files at that stop.
+5. **The host.** The unit's watchdog and its restart on any exit, deployed,
+   with the one-time removal of the old lock files at that stop.
 
 The Mayor files the requests to upstream as the alignment reaches each.
 

@@ -1,13 +1,13 @@
 # Native watch: the city notices a stop, announces a restart and recovers what a stop cut off, the way Gas City designs it
 
-Date: 2026-11-20. Status: written in an envoy brainstorm, with the liaison in
-the operator's chair, each section taken by the liaison before the next, and
-revised from its outside review of 2026-11-20
-([What the outside review changed](#what-the-outside-review-changed)). It
-awaits the liaison's approval as envoy under the operator's standing decision
-of 2026-11-19. That approval does not cover
-[three passages that change the liaison's own prompt](#the-passages-that-change-the-liaisons-prompt),
-which are the operator's to approve.
+Date: 2026-11-20. Status: approved on 2026-11-20. It was written in an envoy
+brainstorm, with the liaison in the operator's chair, each section taken by
+the liaison before the next, and revised from its outside review
+([What the outside review changed](#what-the-outside-review-changed)). The
+liaison approved it as envoy under the operator's standing decision of
+2026-11-19, and then, on the operator's decision of the same day to hand that
+approval to their envoy too, the
+[three passages that change the liaison's own prompt](#the-passages-that-change-the-liaisons-prompt).
 Home: weforge-method, with one part in the host's configuration and the pin in
 the city's repository.
 Slug: `native-watch`. The second change of the arc upstream-alignment, and a
@@ -1009,8 +1009,7 @@ Each part is one delivery, and each leaves the city watched.
    and the charge metadata retired from the sweep, the card, the strategy
    hook, the close and the Mayor's role; the prompt's command and the sweep's
    prompt case, delivered together with the words that say who answers one:
-   the Mayor's rule, and the liaison's two passages on prompts, which are the
-   operator's to approve before this part is delivered; the Mayor's ladder
+   the Mayor's rule, and the liaison's two passages on prompts; the Mayor's ladder
    and the watchdog's rules; the doctor's order with the check of the wake's
    cursor, and the bridge probe retired.
 3. **Capacity.** Room told to its owner in each case, the design meter's pace
@@ -1039,10 +1038,17 @@ metadata and the wake's mail for a crash.
 
 ### The passages that change the liaison's prompt
 
-The liaison approves this spec as envoy, and never approves a change to its
-own prompt, since a session that settles its own rules without review can
-drift by steps that each look reasonable. These three passages are therefore
-the operator's to approve, with the finished spec:
+The liaison approves this spec as envoy, and does not by itself approve a
+change to its own prompt, since a session that settles its own rules without
+review can drift by steps that each look reasonable. These three passages
+were therefore put to the operator. The operator decided on 2026-11-20 that
+approving them is the envoy's work: they put a clear intention into words and
+involve no value, taste or cost of the operator's, and a person who must take
+in every such detail slows the work. The liaison then approved them, having
+checked that each renders a decision of the operator's already on record and
+adds no rule they have not decided. Where a later rendering of these passages
+adds anything to the liaison's rules that the operator has not decided, it
+goes to the operator.
 
 1. **A restart's announcement** (part 4). The liaison's prompt says what the
    Mayor's mail before a restart means for it: it makes its note current and
@@ -1054,8 +1060,7 @@ the operator's to approve, with the finished spec:
    itself, except in an envoy brainstorm, where it is the person.
 3. **A prompt in the Mayor's session** (part 2). The prompt says that the
    liaison answers it as the operator's envoy, by the Mayor's rule, as the
-   operator decided on 2026-11-20. The decision is made; the passage's words
-   are still theirs to approve.
+   operator decided on 2026-11-20.
 
 ## What fails, and how each failure is seen
 
@@ -1116,8 +1121,6 @@ is made for the proof alone.
 - Filing the requests to upstream, in the order the alignment reaches them.
 - Gating each part's delivery by asking the liaison first and handing off
   before the pin moves, as native-continuity's practice has it.
-- Carrying the three passages that change the liaison's prompt to the
-  operator's approval, through the liaison.
 - The one-time removal of the old lock files at the deploy's stop.
 - Opening each present capacity hold's reason with its owner when part 3
   lands.

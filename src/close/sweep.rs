@@ -42,7 +42,7 @@ use serde_json::Value;
 
 use super::build::{self, Confirmed};
 use super::{
-    Change, Env, Gc, HAND_PREFIX, Handled, Level, ListedWorktree, bring_level_mode,
+    Busy, Change, Env, Gc, HAND_PREFIX, Handled, Level, ListedWorktree, bring_level_mode,
     change_beyond_litter, delete_branch, find_city, forge, git, is_ancestor, level_check,
     list_worktrees, listed_worktrees, meta, real, remove_linked_worktree, remove_parked_refs, say,
     short, text,
@@ -108,9 +108,8 @@ struct Sweep<'a> {
     /// The city's path and the paths `rig list` gives, by real path: the scopes
     /// whose store processes are rightly running.
     scopes: Vec<PathBuf>,
-    /// Where open sessions and open beads work, by real path.
-    sessions: HashSet<PathBuf>,
-    open_dirs: HashSet<PathBuf>,
+    /// Where open sessions and open beads work.
+    busy: Busy,
     open_parts: Vec<OpenPart>,
     /// The working directories the builds' helper roots record, by real path.
     artifact_roots: RefCell<Vec<PathBuf>>,
@@ -129,8 +128,7 @@ fn sweep(dry: bool, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         repos: Vec::new(),
         roots: Vec::new(),
         scopes: Vec::new(),
-        sessions: HashSet::new(),
-        open_dirs: HashSet::new(),
+        busy: Busy::default(),
         open_parts: Vec::new(),
         artifact_roots: RefCell::new(Vec::new()),
     };
@@ -198,33 +196,24 @@ impl Sweep<'_> {
         self.find_foreign_repositories();
 
         let sessions = self.store(None).json(&["session", "list", "--json"])?;
-        for session in sessions["sessions"].as_array().into_iter().flatten() {
-            if session["closed"].as_bool() == Some(true) {
-                continue;
-            }
-            // `work_dir` is stamped at creation and is often the agent's home;
-            // `worker_dir` is where its process works, in the nested worktree.
-            for key in ["work_dir", "worker_dir"] {
-                if let Some(dir) = text(session, key) {
-                    self.sessions.insert(real(Path::new(dir)));
-                }
-            }
-        }
+        self.busy.add_sessions(&sessions, |_| false);
 
-        let status = "open,in_progress,blocked";
         let scopes: Vec<Option<String>> = self.repos.iter().map(|repo| repo.rig.clone()).collect();
         let mut seen = HashSet::new();
         for rig in scopes {
             if !seen.insert(rig.clone()) {
                 continue;
             }
-            let beads = self
-                .store(rig.as_deref())
-                .bd_json(&["list", "--json", "-n", "0", "--status", status])?;
+            let beads = self.store(rig.as_deref()).bd_json(&[
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--status",
+                Busy::OPEN_TASKS,
+            ])?;
+            self.busy.add_tasks(&beads, |_| false);
             for bead in beads.as_array().into_iter().flatten() {
-                if let Some(dir) = meta(bead, "work_dir") {
-                    self.open_dirs.insert(real(Path::new(dir)));
-                }
                 if let (Some(rig), Some(id), Some(commit)) = (
                     rig.as_deref(),
                     text(bead, "id"),
@@ -347,15 +336,7 @@ impl Sweep<'_> {
     /// Why a worktree or directory must not be removed whatever else holds, if
     /// it must not: an open session or an open task works in it or below it.
     fn guard(&self, path: &Path) -> Option<&'static str> {
-        let path = real(path);
-        let inside = |dirs: &HashSet<PathBuf>| dirs.iter().any(|dir| dir.starts_with(&path));
-        if inside(&self.sessions) {
-            Some("an open session names it")
-        } else if inside(&self.open_dirs) {
-            Some("an open task names it")
-        } else {
-            None
-        }
+        self.busy.why(path)
     }
 
     /// Whether a build's records tie the untracked `file` of a checkout to it:

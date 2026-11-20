@@ -8,8 +8,8 @@
 //! leaves and why, and removes work that will never merge only when `--discard`
 //! says someone decided it. Its lines, one each on standard output: `removed:`,
 //! `closed:`, `recorded:`, `moved:`, `gone:` for a thing already absent,
-//! `left:` with a reason, `waiting:`, `waits:` for a build whose proposal waits
-//! for its owner, `returned:` and `detached:`; in a dry run
+//! `left:` with a reason, `kept:` for history a ref keeps, `waiting:`, `waits:`
+//! for a build whose proposal waits for its owner, `returned:` and `detached:`; in a dry run
 //! of the sweep `would-remove:`, `would-close:`, `would-record:` and
 //! `would-move:` in place of the first four, and `untracked:` for litter that
 //! shows in a checkout.
@@ -149,6 +149,67 @@ impl Handled {
 
     pub fn has_moved(&self, checkout: &Path) -> bool {
         self.moved.borrow().contains(&real(checkout))
+    }
+}
+
+/// Why a path must not be removed whatever else holds, if it must not: an open
+/// session or an open task names it.
+pub type Guard<'a> = dyn Fn(&Path) -> Option<&'static str> + 'a;
+
+/// Where open sessions and open tasks work, by real path.
+#[derive(Default)]
+pub struct Busy {
+    pub sessions: HashSet<PathBuf>,
+    pub tasks: HashSet<PathBuf>,
+}
+
+impl Busy {
+    /// The statuses of a bead that is an open task, as `bd list --status` takes
+    /// them.
+    pub const OPEN_TASKS: &'static str = "open,in_progress,blocked";
+
+    /// Add where the open sessions of `list` (`gc session list --json`) work,
+    /// except a closed session and one `skip` names. `work_dir` is stamped at
+    /// creation and is often the agent's home; `worker_dir` is where its
+    /// process works, in the nested worktree.
+    pub fn add_sessions(&mut self, list: &Value, skip: impl Fn(&Value) -> bool) {
+        for session in list["sessions"].as_array().into_iter().flatten() {
+            if session["closed"].as_bool() == Some(true) || skip(session) {
+                continue;
+            }
+            for key in ["work_dir", "worker_dir"] {
+                if let Some(dir) = text(session, key) {
+                    self.sessions.insert(real(Path::new(dir)));
+                }
+            }
+        }
+    }
+
+    /// Add where the open tasks of `beads` (`bd list --json`, listed with
+    /// [`Busy::OPEN_TASKS`]) work, except a bead `skip` names.
+    pub fn add_tasks(&mut self, beads: &Value, skip: impl Fn(&Value) -> bool) {
+        for bead in beads.as_array().into_iter().flatten() {
+            if skip(bead) {
+                continue;
+            }
+            if let Some(dir) = meta(bead, "work_dir") {
+                self.tasks.insert(real(Path::new(dir)));
+            }
+        }
+    }
+
+    /// The sweep's rule: an open session or an open task works in `path` or
+    /// below it.
+    pub fn why(&self, path: &Path) -> Option<&'static str> {
+        let path = real(path);
+        let inside = |dirs: &HashSet<PathBuf>| dirs.iter().any(|dir| dir.starts_with(&path));
+        if inside(&self.sessions) {
+            Some("an open session names it")
+        } else if inside(&self.tasks) {
+            Some("an open task names it")
+        } else {
+            None
+        }
     }
 }
 

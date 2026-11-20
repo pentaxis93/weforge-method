@@ -3,12 +3,14 @@
 //! `--discard` do so for a build given up.
 //!
 //! The close proves before it removes. Without `--discard` the build's
-//! proposal must read merged at its tested commit; a refusal changes nothing.
-//! A build whose publish ended at `proposed` is the exception: it first leaves
-//! the wait's record on its part, and while its proposal is open it stops there
-//! with `waits:` and removes nothing.
-//! After that each step skips what is already gone, and a step that fails is
-//! printed while the later steps still run.
+//! proposal must read merged on its forge, whatever head it merged at and
+//! whatever its checks did; a refusal changes nothing. A build whose publish
+//! ended at `proposed` first leaves the wait's record on its part, and while
+//! its proposal is open it stops there with `waits:` and removes nothing.
+//! At a merge the close keeps by a ref the history the merge does not hold,
+//! records how the merge differs from what was tested, and leaves what an open
+//! session or an open task names. After that each step skips what is already
+//! gone, and a step that fails is printed while the later steps still run.
 
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -24,8 +26,9 @@ use crate::stop::rig_for_root;
 use crate::wait::{self, Record};
 
 use super::{
-    Env, Gc, Handled, Level, argv, bring_level_mode, call_json, delete_branch, find_city, forge,
-    git, list_worktrees, meta, remove_linked_worktree, remove_parked_refs, say, short,
+    Busy, Env, Gc, Guard, Handled, Level, argv, bring_level_mode, call_json, delete_branch,
+    find_city, forge, git, list_worktrees, meta, remove_linked_worktree, remove_parked_refs, say,
+    short, text,
 };
 
 /// Run the command; the status is its exit code.
@@ -61,10 +64,6 @@ struct Args {
     discard: bool,
 }
 
-/// Why a path must not be removed whatever else holds, if it must not: the
-/// sweep's rule that an open session or an open task names it.
-pub type Guard<'a> = dyn Fn(&Path) -> Option<&'static str> + 'a;
-
 /// What the steps need to know.
 struct Plan<'a> {
     /// `--discard`: the work is given up, so no proof stands and the part stays.
@@ -96,7 +95,33 @@ struct Plan<'a> {
     checkout: Result<(String, String), String>,
     /// The commit the proposal merged as, when it was proved.
     merged: Option<String>,
+    /// What `close build` read of the merge, when it proved one itself.
+    proof: Option<Proof>,
+    /// The part as `bd show` printed it, when `close build` has read it.
+    part_bead: Option<Value>,
+    /// The convoy's status and members, when `close build` has read them.
+    convoy_read: Option<Result<(bool, Vec<String>), String>>,
     env: &'a Env,
+}
+
+/// What `close build` read of a merge the forge recorded.
+struct Proof {
+    merged: merged::Merged,
+    /// The default branch's head, when the forge gave one.
+    default_head: Option<String>,
+    /// Whether the default branch holds the merged commit.
+    held: bool,
+    /// The factory's heads, the newest last.
+    heads: Vec<String>,
+    tested: String,
+}
+
+/// What the close made of the merge before it removed anything.
+struct Settled {
+    /// The part may close: the merged head holds the newest head, or none.
+    closes: bool,
+    /// The merge was recorded on the part by this run.
+    recorded: bool,
 }
 
 fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
@@ -195,7 +220,9 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
             == Some("proposed");
 
     // The proof, and the withdrawal of an open proposal under --discard.
-    let mut merged = None;
+    let mut merge = None;
+    let mut part_bead = None;
+    let mut held_heads = None;
     if proposal.is_none() {
         say("gone: proposal (none recorded)");
     }
@@ -203,7 +230,10 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         if waits {
             let part = part.as_deref().unwrap_or_default();
             let tested = tested.as_deref().unwrap_or_default();
-            leave_record(&gc, env, &repo, &args.build_root, proposal, part, tested)?;
+            let (bead, heads) =
+                leave_record(&gc, env, &repo, &args.build_root, proposal, part, tested)?;
+            part_bead = Some(bead);
+            held_heads = Some(heads);
         }
         let state = forge(env, &repo, &[OsStr::new("state"), OsStr::new(proposal)])?;
         if waits && state["status"].as_str() == Some("open") {
@@ -220,34 +250,76 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
                 say(&format!("removed: proposal {proposal}"));
             }
         } else {
+            // The forge says whether the proposal merged: whatever head it
+            // merged at, and whatever its checks did.
             let tested = tested.as_deref().unwrap_or_default();
-            // Until the close at an owner's merge, a build closes only on its
-            // own tested head with its checks passed or absent.
-            let at_tested = merged::merged(&state).filter(|merge| {
-                merge.head == tested && matches!(state["ci"].as_str(), Some("pass" | "none"))
-            });
-            merged = Some(
-                at_tested
-                    .ok_or_else(|| {
-                        Stop::Refused(format!(
-                            "proposal {proposal} is not merged at the tested commit {tested}"
-                        ))
-                    })?
-                    .commit,
-            );
+            merge = Some(merged::merged(&state).ok_or_else(|| {
+                Stop::Refused(format!(
+                    "proposal {proposal} is not merged (the tested commit is {tested})"
+                ))
+            })?);
         }
     }
 
     // The checkout's target is step 1's own read: a failure of it is that
     // step's failure, and the later steps still run.
-    let checkout =
-        checkout_target(env, &repo, merged.as_deref()).map_err(|error| error.to_string());
+    let merged_commit = merge.as_ref().map(|merge| merge.commit.clone());
+    let target = checkout_target(env, &repo, merged_commit.as_deref());
+    let default_head = target.as_ref().ok().and_then(|target| target.2.clone());
+    let checkout = target
+        .map(|(branch, level, _)| (branch, level))
+        .map_err(|error| error.to_string());
+
+    // What a merge needs read before any step changes anything: the part, for
+    // the factory's heads; the convoy, for the build's own members; and who
+    // works where, for the worktrees a session or a task still names.
+    let mut proof = None;
+    let mut convoy_read = None;
+    let mut busy = Busy::default();
+    if let Some(merge) = merge {
+        let tested = tested.clone().unwrap_or_default();
+        let part_id = part.as_deref().unwrap_or_default();
+        let bead = match part_bead.take() {
+            Some(bead) => bead,
+            None => gc.show(part_id)?,
+        };
+        let heads = held_heads.unwrap_or_else(|| Record::read(&bead).heads);
+        let heads = if heads.is_empty() {
+            vec![tested.clone()]
+        } else {
+            heads
+        };
+        part_bead = Some(bead);
+        convoy_read = convoy.as_deref().map(|convoy| read_members(&gc, convoy));
+        let members = match &convoy_read {
+            Some(Ok((_, members))) => members.clone(),
+            _ => Vec::new(),
+        };
+        let helper_id = meta(&root, "weforge.publish.helper_root").unwrap_or_default();
+        let own = Own {
+            root: &args.build_root,
+            helper: helper_id,
+            members: &members,
+        };
+        busy = read_busy(env, &city, &here, &rig, &own)?;
+        let held = default_head
+            .as_deref()
+            .is_some_and(|head| merged::holds(env, &repo, head, &merge.commit));
+        proof = Some(Proof {
+            merged: merge,
+            default_head,
+            held,
+            heads,
+            tested,
+        });
+    }
+    let guard = |path: &Path| busy.why(path);
 
     let plan = Plan {
         discard: args.discard,
         dry: false,
         handled: None,
-        guard: None,
+        guard: proof.as_ref().map(|_| &guard as &Guard),
         copies_of: None,
         city: city.clone(),
         here: here.clone(),
@@ -260,16 +332,97 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         convoy,
         part,
         checkout,
-        merged,
+        merged: merged_commit,
+        proof,
+        part_bead,
+        convoy_read,
         env,
     };
     Ok(plan.steps())
 }
 
+/// The convoy's status and its members' IDs, or why they could not be read.
+fn read_members(gc: &Gc, convoy: &str) -> Result<(bool, Vec<String>), String> {
+    let status = gc
+        .json(&[
+            "convoy",
+            "--rig",
+            gc.rig.unwrap_or_default(),
+            "status",
+            convoy,
+            "--json",
+        ])
+        .map_err(|error| error.to_string())?;
+    let open = status["convoy"]["status"].as_str() != Some("closed");
+    let members = status["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|child| child["id"].as_str())
+        .map(String::from)
+        .collect();
+    Ok((open, members))
+}
+
+/// The build's own beads, which guard nothing.
+struct Own<'a> {
+    root: &'a str,
+    helper: &'a str,
+    members: &'a [String],
+}
+
+impl Own<'_> {
+    fn owns(&self, bead: &Value) -> bool {
+        let id = bead["id"].as_str().unwrap_or_default();
+        let under = meta(bead, "gc.root_bead_id").unwrap_or_default();
+        id == self.root
+            || (!self.helper.is_empty() && id == self.helper)
+            || self.members.iter().any(|member| member == id)
+            || under == self.root
+            || (!self.helper.is_empty() && under == self.helper)
+    }
+}
+
+/// Where open sessions and open tasks work, except the session this close runs
+/// in and the build's own beads: the pointer's own close removes what it
+/// removes today.
+fn read_busy(env: &Env, city: &Path, here: &Path, rig: &str, own: &Own) -> Result<Busy, Stop> {
+    let mut busy = Busy::default();
+    let named = |name: &str, value: &str| {
+        env.get(OsStr::new(name))
+            .is_some_and(|have| !have.is_empty() && have == OsStr::new(value))
+    };
+    let city_store = Gc {
+        env,
+        city,
+        here,
+        rig: None,
+    };
+    let sessions = city_store.json(&["session", "list", "--json"])?;
+    busy.add_sessions(&sessions, |session| {
+        let alias = text(session, "alias").unwrap_or_default();
+        let id = text(session, "id").unwrap_or_default();
+        (!alias.is_empty() && named("GC_ALIAS", alias))
+            || (!id.is_empty() && named("GC_SESSION_ID", id))
+    });
+    for scope in [Some(rig), None] {
+        let store = Gc {
+            env,
+            city,
+            here,
+            rig: scope,
+        };
+        let beads = store.bd_json(&["list", "--json", "-n", "0", "--status", Busy::OPEN_TASKS])?;
+        busy.add_tasks(&beads, |bead| own.owns(bead));
+    }
+    Ok(busy)
+}
+
 /// Write the wait's record on the build's part from the helper's values: the
 /// proposal, the repository, the time, the build and the tested commit among
 /// the heads, each only where the part holds none. A record already there, a
-/// hand's among them, is kept as it is.
+/// hand's among them, is kept as it is. Returns the part as it was read and the
+/// heads the record now holds.
 fn leave_record(
     gc: &Gc,
     env: &Env,
@@ -278,13 +431,14 @@ fn leave_record(
     proposal: &str,
     part: &str,
     tested: &str,
-) -> Result<(), Stop> {
+) -> Result<(Value, Vec<String>), Stop> {
     if !wait::is_commit(tested) {
         return Err(Stop::Refused(format!(
             "the tested commit {tested:?} is not a full commit"
         )));
     }
-    let record = Record::read(&gc.show(part)?);
+    let bead = gc.show(part)?;
+    let record = Record::read(&bead);
     let since = clock::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
     let mut writes = record.writes(proposal, repo, &since, tested)?;
     if record.build.is_none() {
@@ -294,14 +448,23 @@ fn leave_record(
             .unwrap_or(writes.len());
         writes.insert(at, (wait::BUILD, build.to_string()));
     }
-    if writes.is_empty() {
-        return Ok(());
+    let mut heads = record.heads;
+    if !heads.iter().any(|head| head == tested) {
+        heads.push(tested.to_string());
     }
-    let mut args: Vec<String> = wait::update_args(part, &writes, &[])
+    if !writes.is_empty() {
+        update_part(gc, part, &writes)?;
+    }
+    Ok((bead, heads))
+}
+
+/// `bd update <part> --set-metadata ...` in the rig's store, as every other call
+/// of the close does.
+fn update_part(gc: &Gc, part: &str, writes: &[(&str, String)]) -> Result<(), Stop> {
+    let mut args: Vec<String> = wait::update_args(part, writes, &[])
         .into_iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    // `bd` runs in the rig's store, as every other call of the close does.
     args.splice(
         1..1,
         ["--rig".to_string(), gc.rig.unwrap_or_default().to_string()],
@@ -353,16 +516,24 @@ pub fn close_confirmed(build: &Confirmed) -> bool {
         convoy: helper("weforge.publish.convoy"),
         part: helper("weforge.publish.part"),
         checkout: checkout_target(build.env, build.repo, Some(build.merged))
+            .map(|(branch, level, _)| (branch, level))
             .map_err(|error| error.to_string()),
         merged: Some(build.merged.to_string()),
+        proof: None,
+        part_bead: None,
+        convoy_read: None,
         env: build.env,
     };
     plan.steps()
 }
 
-/// The default branch to bring level and the commit to bring it to: the merged
-/// commit, else the forge's head.
-fn checkout_target(env: &Env, repo: &Path, merged: Option<&str>) -> Result<(String, String), Stop> {
+/// The default branch to bring level, the commit to bring it to (the merged
+/// commit, else the forge's head), and the forge's head when it gave a full one.
+fn checkout_target(
+    env: &Env,
+    repo: &Path,
+    merged: Option<&str>,
+) -> Result<(String, String, Option<String>), Stop> {
     let answer = forge(env, repo, &[OsStr::new("default-branch")])?;
     let branch = answer["branch"]
         .as_str()
@@ -374,8 +545,8 @@ fn checkout_target(env: &Env, repo: &Path, merged: Option<&str>) -> Result<(Stri
         .filter(|head| head.len() == 40 && head.bytes().all(|b| b.is_ascii_hexdigit()))
         .map(String::from);
     match (merged, head) {
-        (Some(merged), _) => Ok((branch, merged.to_string())),
-        (None, Some(head)) => Ok((branch, head)),
+        (Some(merged), head) => Ok((branch, merged.to_string(), head)),
+        (None, Some(head)) => Ok((branch, head.clone(), Some(head))),
         (None, None) => Err(Stop::Failed(
             "weforge-forge default-branch gave no full head commit".into(),
         )),
@@ -408,7 +579,12 @@ impl Plan<'_> {
         } else {
             Level::Head
         };
+        let unread = self.proof.as_ref().is_some_and(|proof| !proof.held);
         match &self.checkout {
+            Ok(_) if unread => say(&format!(
+                "left: checkout {}: the default branch does not hold the merge",
+                self.repo.display()
+            )),
             Ok((branch, level)) => bring_level_mode(
                 self.env,
                 &self.repo,
@@ -420,6 +596,17 @@ impl Plan<'_> {
             ),
             Err(reason) => fail("checkout", Stop::Failed(reason.clone())),
         }
+
+        // What the merge does not hold is kept by a ref, and the merge is
+        // recorded on the part, before anything is removed: a failure here
+        // removes nothing.
+        let settled = match self.settle() {
+            Ok(settled) => settled,
+            Err(error) => {
+                fail("merge", error);
+                return true;
+            }
+        };
 
         // 2. The delivery worktree and branch.
         let mut delivery_kept = false;
@@ -497,7 +684,7 @@ impl Plan<'_> {
         }
         match self.part_id(first_member.as_deref()) {
             Ok(Some(part)) => {
-                if let Err(error) = self.finish_part(&part) {
+                if let Err(error) = self.finish_part(&part, settled.as_ref()) {
                     fail("part", error);
                 }
             }
@@ -634,18 +821,10 @@ impl Plan<'_> {
 
     /// Whether the convoy is open, and the IDs of its members.
     fn members(&self, convoy: &str) -> Result<(bool, Vec<String>), Stop> {
-        let status = self
-            .gc()
-            .json(&["convoy", "--rig", &self.rig, "status", convoy, "--json"])?;
-        let open = status["convoy"]["status"].as_str() != Some("closed");
-        let members = status["children"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|child| child["id"].as_str())
-            .map(String::from)
-            .collect();
-        Ok((open, members))
+        if let Some(read) = &self.convoy_read {
+            return read.clone().map_err(Stop::Failed);
+        }
+        read_members(&self.gc(), convoy).map_err(Stop::Failed)
     }
 
     /// A member's worktree, from the `work_dir` its record gives, and its
@@ -761,9 +940,122 @@ impl Plan<'_> {
         reason("it is neither a build directory of the rig's worktrees nor inside its checkout")
     }
 
+    /// Keep by a ref the history the merge does not hold, then record the merge
+    /// on the part. `None` where the close did not prove the merge itself.
+    fn settle(&self) -> Result<Option<Settled>, Stop> {
+        let (Some(proof), Some(part), Some(bead)) = (&self.proof, &self.part, &self.part_bead)
+        else {
+            return Ok(None);
+        };
+        let env = self.env;
+        let merged = &proof.merged;
+        let newest = proof.heads.last().map(String::as_str).unwrap_or_default();
+        let head_holds = |commit: &str| merged::holds(env, &self.repo, &merged.head, commit);
+        let default_holds = |commit: &str| {
+            proof
+                .default_head
+                .as_deref()
+                .is_some_and(|head| merged::holds(env, &self.repo, head, commit))
+        };
+        let proven = |commit: &str| head_holds(commit) || default_holds(commit);
+
+        // The ref for history the merge replaced, written before anything is
+        // removed.
+        let mut writes: Vec<(&str, String)> = Vec::new();
+        if !proven(&proof.tested) && !proven(newest) {
+            let name = format!("refs/weforge/replaced/{part}");
+            let present = self.git_output(&["rev-parse", "--verify", "--quiet", &name], &[1])?;
+            if present.stdout.trim().is_empty() {
+                self.git_output(&["update-ref", &name, newest], &[])?;
+            }
+            say(&format!("kept: ref {name}"));
+            if meta(bead, "weforge.close.replaced") != Some(name.as_str()) {
+                writes.push(("weforge.close.replaced", name));
+            }
+        }
+
+        // The record of the merge.
+        let held = proof.held;
+        let as_tested = if merged.head.is_empty() {
+            "unread"
+        } else if !proof.heads.contains(&merged.head) {
+            "pushed"
+        } else if !held {
+            "unread"
+        } else if self.merge_tree(proof)? == self.tree_of(&merged.head)? {
+            "yes"
+        } else {
+            "moved"
+        };
+        let same = meta(bead, "weforge.close.merged_commit") == Some(merged.commit.as_str());
+        let merged_at = match meta(bead, "weforge.close.merged_at") {
+            Some(at) if same => at.to_string(),
+            _ => clock::now(env)
+                .map_err(|error| Stop::Failed(error.to_string()))?
+                .to_string(),
+        };
+        let facts = [
+            ("weforge.close.merged_commit", merged.commit.clone()),
+            ("weforge.close.merged_at", merged_at),
+            ("weforge.close.merged_head", merged.head.clone()),
+            ("weforge.close.as_tested", as_tested.to_string()),
+        ];
+        let mut recorded = false;
+        for (key, value) in facts {
+            if meta(bead, key) != Some(value.as_str()) {
+                if key == "weforge.close.merged_commit" {
+                    recorded = true;
+                }
+                writes.push((key, value));
+            }
+        }
+        if !writes.is_empty() {
+            update_part(&self.gc(), part, &writes)?;
+        }
+        // The part closes where the merged head holds the newest head, or none
+        // of them (the ref keeps that work); a head held that is not the newest
+        // is a round's work the merge does not hold.
+        let closes = head_holds(newest) || !proof.heads.iter().any(|head| head_holds(head));
+        Ok(Some(Settled { closes, recorded }))
+    }
+
+    /// The tree of `commit`.
+    fn tree_of(&self, commit: &str) -> Result<String, Stop> {
+        let spec = format!("{commit}^{{tree}}");
+        Ok(self
+            .git_output(&["rev-parse", "--verify", &spec], &[])?
+            .stdout
+            .trim()
+            .to_string())
+    }
+
+    /// The tree of the merge's commit: the oldest commit on the default
+    /// branch's first-parent line that holds the merged commit, which on GitHub
+    /// is the merged commit itself and on Radicle the commit that brought the
+    /// revision in.
+    fn merge_tree(&self, proof: &Proof) -> Result<String, Stop> {
+        let head = proof.default_head.as_deref().unwrap_or_default();
+        let merged = &proof.merged.commit;
+        let line = self.git_output(&["rev-list", "--first-parent", head], &[])?;
+        let line: Vec<&str> = line.stdout.lines().collect();
+        // The commits that hold the merged commit are a prefix of the line,
+        // newest first: find where it ends.
+        let (mut low, mut high) = (0, line.len());
+        while low < high {
+            let middle = (low + high) / 2;
+            if merged::holds(self.env, &self.repo, line[middle], merged) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        let oldest = low.checked_sub(1).map_or(head, |at| line[at]);
+        self.tree_of(oldest)
+    }
+
     /// Close the part when none of its tasks is open and the build is merged,
     /// else record the merge on it (or, under `--discard`, leave it).
-    fn finish_part(&self, part: &str) -> Result<(), Stop> {
+    fn finish_part(&self, part: &str, settled: Option<&Settled>) -> Result<(), Stop> {
         if let Some(handled) = self.handled {
             handled.part(part);
         }
@@ -775,13 +1067,16 @@ impl Plan<'_> {
         };
         // A build that is not discarded was proved merged before any step ran.
         let gc = self.gc();
-        let bead = gc.show(part)?;
+        let bead = match &self.part_bead {
+            Some(bead) => bead.clone(),
+            None => gc.show(part)?,
+        };
         if bead["status"].as_str() == Some("closed") {
             say(&format!("gone: part {part}"));
             return Ok(());
         }
         let open = gc.has_open_child(part)?;
-        if !open {
+        if !open && settled.is_none_or(|settled| settled.closes) {
             if self.dry {
                 say(&format!("would-close: part {part}"));
                 return Ok(());
@@ -789,6 +1084,12 @@ impl Plan<'_> {
             let reason = format!("Merged as {commit}");
             gc.call(&["bd", "--rig", &self.rig, "close", part, "--reason", &reason])?;
             say(&format!("closed: part {part}"));
+            return Ok(());
+        }
+        if let Some(settled) = settled {
+            // The merge is on the part already, written before the removals.
+            let line = if settled.recorded { "recorded" } else { "gone" };
+            say(&format!("{line}: part {part} weforge.close.merged_commit"));
             return Ok(());
         }
         if meta(&bead, "weforge.close.merged_commit") == Some(commit.as_str()) {

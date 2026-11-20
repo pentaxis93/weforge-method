@@ -118,11 +118,12 @@ helper root records the proposal, the tested commit, the repository, the
 delivery worktree, the part, the convoy and the working directory
 (`weforge.publish.*`, and `weforge.forge.propose.id`); `weforge.publish.branch`
 is recorded only by the old publish. The work is merged when
-`weforge-forge state <proposal>` reads merged at the tested commit with a merge
-commit and passing or absent CI. That is stricter than the merged check, which
-passes on a merge alone; it changes with the close at an owner's merge. The command
-refuses, with exit 2 and nothing changed, when a record is missing or the
-proposal is not merged.
+`weforge-forge state <proposal>` reads `merged` with a full `merged_commit`, as
+the merged check reads it: whatever head the proposal merged at, whatever its
+checks did. An owner who pushed a commit to the proposal, or merged over a
+check, closes the build as the factory's merge does. The command refuses, with
+exit 2 and nothing changed, when a record is missing or the proposal is not
+merged.
 
 A build whose publish ended at `proposed` (the helper root records
 `gc.build.publish_reason=proposed`) is not refused while its proposal is open;
@@ -144,23 +145,54 @@ printed while the later steps still run:
 1. Bring the repository's checkout level with the merged commit by a
    fast-forward, when it is on the default branch with no change to a tracked
    file. A checkout already past the merged commit holds it and is level, and
-   nothing is said. Any other case is left with its reason. Under `--discard`
-   or with no proposal recorded the target is the forge's head instead, and a
-   checkout past it is left with `it has commits past <12 hex>`.
-2. Remove the delivery worktree, and the delivery branch while its tip is the
+   nothing is said. Any other case is left with its reason. Where the forge's
+   default branch does not hold the merged commit the checkout is left with
+   `the default branch does not hold the merge`, so that it never moves past
+   the default branch. Under `--discard` or with no proposal recorded the
+   target is the forge's head instead, and a checkout past it is left with `it
+   has commits past <12 hex>`.
+2. At a merge, prove the work and record the merge, before anything is
+   removed; a failure here removes nothing. The factory's heads are the part's
+   `weforge.wait.heads`, else the tested commit alone, and the newest is the
+   last. A commit is proven when the merged head holds it (is that commit or descends
+   from it) or the default branch's head does. Where neither the tested commit
+   nor the newest head is proven, the owner replaced the history: the close
+   writes the ref `refs/weforge/replaced/<part>` at the newest head, records it
+   as `weforge.close.replaced` on the part, and prints `kept: ref
+   refs/weforge/replaced/<part>`. The ref is the Mayor's to delete once the
+   work in it is settled; no close or sweep deletes it. The close then records
+   the merge on the part: `weforge.close.merged_commit`, `weforge.close.merged_at`,
+   `weforge.close.merged_head` and `weforge.close.as_tested`, which is `pushed`
+   where the merged head is none of the heads, otherwise `moved` where the
+   merge's tree is not the merged head's, `yes` where it is, and `unread` where
+   the default branch does not hold the merged commit. The merge's tree is read
+   from the oldest commit on the default branch's first-parent line that holds
+   the merged commit. A key already there is not written again.
+3. Remove the delivery worktree, and the delivery branch while its tip is the
    tested commit (any tip under `--discard`). Any other tip is left.
-3. For each member of the convoy, remove the worktree its record's `work_dir`
+4. For each member of the convoy, remove the worktree its record's `work_dir`
    names, whatever its tree holds, and delete the refs under
    `refs/weforge/parked/<member>/`. A path that git does not list as a worktree
    of the repository is left.
-4. Remove the working directory whole when it is `weforge-build.<slug>.<n>`
+5. Remove the working directory whole when it is `weforge-build.<slug>.<n>`
    directly under the real path of the repository's `worktrees` directory; when
    it is inside the checkout, remove the untracked files under it and nothing
    tracked, printing each as a `report`.
-5. Close the convoy when it is open. Then close the part with the reason
-   `Merged as <commit>` when none of its tasks is open; when one is, record
-   `weforge.close.merged_commit` and `weforge.close.merged_at` on the part and
-   leave it open.
+6. Close the convoy when it is open. Then close the part with the reason
+   `Merged as <commit>` when none of its tasks is open and the merged head
+   holds the newest head or none of the heads (the ref keeps that work). Where
+   a task is open, or the merged head holds an earlier head and not the newest
+   (a round's work the merge does not hold), the part is left open with the
+   merge recorded, and the close prints `recorded: part <part>
+   weforge.close.merged_commit`.
+
+A worktree or working directory that an open session works in, or that an open
+task names (`work_dir` of an open bead in the rig's store or the city's), is not
+removed: it is left with `left: <path>: an open session names it` or `an open
+task names it`, and so is its delivery branch. The session the close runs in
+(`GC_SESSION_ID`, or `GC_ALIAS`) and the build's own beads, its root, its helper
+root, their steps and the convoy's members, guard nothing, so that the build's
+own pointer closes what it always closed.
 
 `--discard` is for a build given up, and needs a decision recorded on the
 build's bead first. It needs only the build root: with no helper the convoy is
@@ -259,6 +291,7 @@ recorded: exclude <path>
 moved: <checkout> <old 12 hex>..<new 12 hex>
 gone: <kind> <path or ref>
 left: <kind> <path, ref or id>: <reason>
+kept: ref <ref>
 waiting: <path> for Gas City's last write
 waits: part <id>: proposal <id>
 returned: <path> at <UTC>, its newest file written at <UTC>: <entries>
@@ -272,7 +305,7 @@ untracked: <checkout> <path>
 ```
 
 `gone:` is for a thing already absent, `left:` for a thing kept with its
-reason, and `returned:` for a directory or a session that came back, printed
+reason, `kept:` for history a ref keeps, and `returned:` for a directory or a session that came back, printed
 before it is removed or closed again. The kinds are `worktree`, `branch`,
 `forge-branch`, `parked-ref`,
 `directory`, `working-directory`, `report`, `session`, `convoy`, `part`,

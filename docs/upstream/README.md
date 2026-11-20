@@ -19,6 +19,10 @@ The pin bump that takes upstream's fix retires the copy.
 The departures from upstream that the city keeps, each with its reason and what
 would retire it, are listed in [the ledger of departures](departures.md).
 
+What upstream ships, mechanism by mechanism and pack by pack, is in
+[the inventory](inventory.md). Read it before building or keeping a mechanism
+of WeForge's own.
+
 ## Filing
 
 The Mayor posts each contribution once its review has passed, without the

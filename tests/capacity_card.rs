@@ -516,6 +516,43 @@ fn one_provider_has_no_routes_line() {
 }
 
 #[test]
+fn a_table_of_the_new_shape_has_no_routes_line() {
+    for args in [vec![], vec!["--json"]] {
+        let city = CardCity::new();
+        // The table's new shape: classes with an effort, kinds, no groups.
+        let mut table: toml::Value = toml::from_str(TABLE).unwrap();
+        table.as_table_mut().unwrap().remove("groups");
+        for (_, class) in table["classes"].as_table_mut().unwrap().iter_mut() {
+            for (_, model) in class.as_table_mut().unwrap().iter_mut() {
+                model
+                    .as_table_mut()
+                    .unwrap()
+                    .insert("effort".into(), toml::Value::String("high".into()));
+            }
+        }
+        table.as_table_mut().unwrap().insert(
+            "policy".into(),
+            toml::from_str("speed = \"standard\"\nsecond = \"none\"").unwrap(),
+        );
+        fs::write(
+            city.city.join("capacity.toml"),
+            toml::to_string(&table).unwrap(),
+        )
+        .unwrap();
+        // A routes state the card would warn of in today's shape is not read.
+        fs::write(city.city.join("state/routes.json"), "not json").unwrap();
+        let text = successful(city.card(&args));
+        if args.is_empty() {
+            assert!(!text.contains("Routes"), "{text}");
+        } else {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["routes"], json!([]));
+            assert_eq!(data["warnings"], json!([]));
+        }
+    }
+}
+
+#[test]
 fn an_unreadable_rig_is_named_and_exits_1() {
     for args in [vec![], vec!["--json"]] {
         let city = CardCity::new();

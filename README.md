@@ -358,7 +358,16 @@ meter` hourly, recording provider gauges outside git and the store. The city's
 ranges. `gc weforge-method route` moves a group or role to a proven model and
 runs proofs. A proven model stays proven across pin moves until its harness,
 the harness's version or its effort changes. The command writes `routes.toml`,
-the complete routes fragment the city includes, and reloads softly. The
+the complete routes fragment the city includes, and reloads softly. The table
+has a second shape, marked by `[policy]`, in which the classes carry each
+provider's effort and the kinds of work, from a fixed vocabulary, carry their
+tier, reason, tie, roles and formula. The `weforge-policy` program runs as
+`gc weforge-method policy`: `policy show` prints
+what each kind runs on and `policy resolve <kind>` turns one into a provider,
+model and effort. A city's policy takes effect when its table holds `[policy]`;
+in a table of today's shape `policy` says the city has no policy yet, and in
+the new shape `route` refuses every form and the card shows no routes, until
+the route tool reads kinds. The
 `models-current` check warns of newer models, unknown configured models and a
 stale model list. The program reports facts;
 the Mayor decides what to lift, hold or swap

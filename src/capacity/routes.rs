@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::Env;
 use super::harness::{self, Harness};
-use super::table::{Class, Model, Table};
+use super::table::{Class, Model, Shape, Table};
 use crate::clock::Utc;
 use crate::process;
 
@@ -774,6 +774,13 @@ fn pins(city: &Path) -> Result<String, String> {
 
 /// Keep the lock from the state read through publication, reload and recording.
 pub fn run(table: &Table, city: &Path, env: &Env, command: Command) -> i32 {
+    // A table of the new shape names kinds, which routes by group cannot
+    // follow: every form is refused before anything is read or written.
+    if table.shape() == Shape::Policy {
+        println!("refused: the city's table names kinds, which this route tool does not read yet");
+        return 2;
+    }
+    eprintln!("route: the city has no policy yet: capacity.toml is in today's shape");
     match execute(table, city, env, command) {
         Ok(failed) => i32::from(failed),
         Err(error) => {

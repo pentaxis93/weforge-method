@@ -14,7 +14,7 @@ use super::machine::{self, Machine};
 use super::pipeline::{self, Pipeline, Reason, Stage, Stores};
 use super::readings::{self, Reading};
 use super::routes::{self, State};
-use super::table::{Class, Table};
+use super::table::{Class, Shape, Table};
 use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{self, StoreRead};
@@ -67,7 +67,9 @@ pub fn build(
     let standing = routes::standing(table, proofs, harness);
     let mut routes = Vec::new();
     let mut warnings = Vec::new();
-    if table.providers.len() > 1 {
+    // A table of the new shape names kinds, not groups, and has no routes
+    // for the card to show.
+    if table.providers.len() > 1 && table.shape() == Shape::Groups {
         for (name, group) in &table.groups {
             let id = state.city.get(name).unwrap_or(&group.default);
             let Some(model) = table.model(id) else {
@@ -633,10 +635,14 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
         unreadable.push("readings".to_owned());
         Vec::new()
     });
-    let state = routes::load(&dir).unwrap_or_else(|_| {
-        unreadable.push("routes".to_owned());
+    let state = if table.shape() == Shape::Groups {
+        routes::load(&dir).unwrap_or_else(|_| {
+            unreadable.push("routes".to_owned());
+            State::default()
+        })
+    } else {
         State::default()
-    });
+    };
     let (stores, failed) = pipeline::read(city, env);
     unreadable.extend(failed);
     let reader = Store {
@@ -656,7 +662,8 @@ pub fn run(table: &Table, city: &Path, env: &Env, as_json: bool) -> i32 {
     pipeline.unreadable.extend(unreadable);
     pipeline.unreadable.sort();
     pipeline.unreadable.dedup();
-    let (harness, harness_warnings) = if table.providers.len() > 1 {
+    let (harness, harness_warnings) = if table.providers.len() > 1 && table.shape() == Shape::Groups
+    {
         harness::current(table, city, env)
     } else {
         (BTreeMap::new(), Vec::new())

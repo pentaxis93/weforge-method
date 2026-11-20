@@ -159,6 +159,9 @@ exec "$ROUTE_DOUBLE" "$@"
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("the city has no policy yet"), "{stderr}");
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
 
     let calls: Vec<_> = h
         .calls()
@@ -1498,5 +1501,96 @@ fn a_pin_that_names_no_commit_is_refused() {
             text.contains("refused: invalid pin for weforge-method"),
             "{version}: {text}"
         );
+    }
+}
+
+/// A table of the new shape, marked by `[policy]`: classes with an effort, and
+/// kinds the pack's defaults fill in.
+const POLICY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+codex = { id = "gpt-6-astra", name = "Astra", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+codex = { id = "gpt-6-luna", name = "Luna", effort = "high" }
+
+[policy]
+speed = "standard"
+second = "none"
+"#;
+
+#[test]
+fn a_table_of_the_new_shape_refuses_every_route_form_and_changes_no_file() {
+    let forms: [&[&str]; 6] = [
+        &["show"],
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "a test",
+        ],
+        &["prove", "--rig", "alpha", "implement=claude-sonnet-5-5"],
+        &[
+            "proved",
+            "proof-task",
+            "--merge",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ],
+        &["proved", "proof-task", "--run", "passing run"],
+        &["failed", "proof-task", "--reason", "a test"],
+    ];
+    for form in forms {
+        let h = Harness::new();
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        fs::write(city.join("capacity.toml"), POLICY_TABLE).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_weforge-capacity"))
+            .args(["--city", city.to_str().unwrap(), "route"])
+            .args(form)
+            .current_dir(&city)
+            .env_clear()
+            .envs(h.env())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{form:?}: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            stdout.starts_with("refused: the city's table names kinds"),
+            "{form:?}: {stdout}"
+        );
+        assert_eq!(
+            fs::read_to_string(city.join("capacity.toml")).unwrap(),
+            POLICY_TABLE
+        );
+        let mut files: Vec<_> = fs::read_dir(&city)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        files.sort();
+        assert_eq!(files, ["capacity.toml"], "{form:?} wrote a file");
     }
 }

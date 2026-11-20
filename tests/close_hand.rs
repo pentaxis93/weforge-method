@@ -1427,6 +1427,126 @@ fn a_proposal_that_reads_merged_at_the_tip_proves_it() {
     assert_eq!(f.branches(), ["main"]);
 }
 
+/// A commit on the hand's tip, made in the repository without a checkout: what
+/// an owner's merge of the hand's work, with a commit of their own, leaves.
+fn on_the_tip(f: &Fixture) -> String {
+    let tree = format!("{}^{{tree}}", f.tip);
+    git(
+        &f.repo,
+        &["commit-tree", &tree, "-p", &f.tip, "-m", "The owner's own"],
+    )
+}
+
+#[test]
+fn a_tip_the_merged_head_descends_from_is_proven() {
+    // The owner merged the hand's work with a commit of their own: the merged
+    // head is not the tip, and the default branch does not hold it.
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    let state = json!({
+        "status": "merged",
+        "head": on_the_tip(&f),
+        "merged_commit": "2".repeat(40),
+        "ci": "fail",
+    });
+    f.forge(&["state", "p1"], &state.to_string(), 0);
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
+    f.quiet_watch();
+    let listing = json!({"branches": [{"name": SLUG, "head": f.tip}]}).to_string();
+    f.forge(&["branches"], &listing, 0);
+    let tip = f.tip.clone();
+    f.forge(
+        &["delete-ref", &format!("refs/heads/{SLUG}"), "--lease", &tip],
+        &json!({"deleted": true}).to_string(),
+        0,
+    );
+
+    let output = f.run(&["hand", "rig", SLUG, "--proposal", "p1"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    assert_eq!(f.branches(), ["main"]);
+}
+
+#[test]
+fn a_tip_the_merged_head_does_not_hold_is_refused() {
+    // The owner replaced the hand's commits: the merged head is the first
+    // commit, which the tip descends from and not the other way round.
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    let state = json!({
+        "status": "merged",
+        "head": f.first,
+        "merged_commit": "2".repeat(40),
+        "ci": "none",
+    });
+    f.forge(&["state", "p1"], &state.to_string(), 0);
+
+    let output = f.run(&["hand", "rig", SLUG, "--proposal", "p1"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(stdout(&output), Vec::<String>::new());
+    assert!(stderr(&output).contains(&f.tip), "{}", stderr(&output));
+    assert!(f.worktree.is_dir());
+    assert_eq!(f.branches(), ["main", "x"]);
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), f.first);
+}
+
+#[test]
+fn discard_without_proposal_leaves_an_open_proposal_and_its_branch() {
+    // A round not made: the hand's work goes, and the proposal the owner has
+    // open is neither read, withdrawn nor changed, nor is its branch.
+    let mut f = Fixture::merged();
+    f.unmerge();
+    f.rigs();
+    f.default_branch();
+    f.open_session();
+    f.gc(&["session", "close", ALIAS], "", 0);
+    f.no_beads();
+    f.quiet_watch();
+    let listing = json!({"branches": [
+        {"name": SLUG, "head": f.tip},
+        {"name": "proposal-branch", "head": f.first},
+    ]})
+    .to_string();
+    f.forge(&["branches"], &listing, 0);
+    let tip = f.tip.clone();
+    f.forge(
+        &["delete-ref", &format!("refs/heads/{SLUG}"), "--lease", &tip],
+        &json!({"deleted": true}).to_string(),
+        0,
+    );
+
+    let output = f.run(&["hand", "rig", SLUG, "--discard"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    line_at(&lines, &format!("removed: branch {SLUG}"));
+    line_at(&lines, &format!("removed: forge-branch {SLUG}"));
+    assert!(
+        !lines.iter().any(|line| line.contains("proposal")),
+        "{lines:#?}"
+    );
+    let calls = f.calls();
+    for verb in ["state", "delete"] {
+        assert!(
+            !calls
+                .iter()
+                .any(|(tool, args)| tool == "weforge-forge" && args.contains(&verb.to_string())),
+            "{verb}: {calls:#?}"
+        );
+    }
+    assert_eq!(f.branches(), ["main"]);
+}
+
 #[test]
 fn discard_withdraws_an_open_proposal_before_removing_anything_and_removes_any_tip() {
     let mut f = Fixture::merged();

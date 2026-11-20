@@ -1,5 +1,6 @@
-//! Read-only publish gate: the proposal the workflow root records is merged at
-//! the tested head, with a merge commit and passing or absent CI.
+//! Read-only publish gate: the proposal the workflow root records is merged,
+//! as the forge says, whatever head it merged at and whatever its checks did.
+//! The module also says whether a commit is proven merged.
 //!
 //! The dispatcher supplies the iteration (`GC_BEAD_ID`), not the root. The forge
 //! is `WEFORGE_FORGE_CMD`, one executable path and never a shell command string,
@@ -66,22 +67,67 @@ fn nonempty<'a>(root: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
         .filter(|value| !value.trim().is_empty())
 }
 
-/// The commit a proposal merged as, when `state` (the forge's answer) reads
-/// merged at the `tested` head with a nonempty merge commit and CI that passed
-/// or is absent. `check` and `weforge-close` both judge a merge by this rule.
-pub fn merged_commit(state: &Value, tested: &str) -> Option<String> {
+/// What the forge says a merged proposal merged as: the commit that landed on
+/// the default branch and the head the proposal had when it merged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Merged {
+    pub commit: String,
+    pub head: String,
+}
+
+/// The merge `state` (the forge's answer) reads, when its `status` is `merged`
+/// and its `merged_commit` is a full commit. It asks nothing else: not the head
+/// the proposal merged at, not its checks. Where the answer names no head,
+/// `head` is empty, which holds nothing.
+pub fn merged(state: &Value) -> Option<Merged> {
     let state = state.as_object()?;
+    if state.get("status").and_then(Value::as_str) != Some("merged") {
+        return None;
+    }
     let commit = state
         .get("merged_commit")
         .and_then(Value::as_str)
-        .filter(|commit| !commit.trim().is_empty())?;
-    let merged = state.get("status").and_then(Value::as_str) == Some("merged")
-        && state.get("head").and_then(Value::as_str) == Some(tested)
-        && matches!(
-            state.get("ci").and_then(Value::as_str),
-            Some("pass" | "none")
-        );
-    merged.then(|| commit.to_string())
+        .filter(|commit| crate::wait::is_commit(commit))?;
+    let head = state
+        .get("head")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    Some(Merged {
+        commit: commit.to_string(),
+        head: head.to_string(),
+    })
+}
+
+/// Whether `holder` is `commit` or descends from it in `repo`. A commit the
+/// repository lacks is not held.
+pub fn holds(env: &Env, repo: &Path, holder: &str, commit: &str) -> bool {
+    // Neither is ever an option to git, nor empty.
+    if holder.is_empty() || commit.is_empty() || holder.starts_with('-') || commit.starts_with('-')
+    {
+        return false;
+    }
+    if holder == commit {
+        return true;
+    }
+    let args: Vec<OsString> = ["merge-base", "--is-ancestor", commit, holder]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    // Status 1 is "not an ancestor"; any other status, an absent object.
+    process::run(
+        OsStr::new("git"),
+        &args,
+        repo,
+        env,
+        &(1..=255).collect::<Vec<_>>(),
+    )
+    .is_ok_and(|output| output.status == 0)
+}
+
+/// Whether `commit` is proven merged: the merged head holds it, or the default
+/// branch's head does.
+pub fn proven(env: &Env, repo: &Path, merged: &Merged, default_head: &str, commit: &str) -> bool {
+    holds(env, repo, &merged.head, commit) || holds(env, repo, default_head, commit)
 }
 
 /// Check the gate for the bead `GC_BEAD_ID` names; `Err` carries the message.
@@ -111,9 +157,8 @@ pub fn check(env: &Env) -> Result<(), String> {
     let proposal = nonempty(&root, "weforge.forge.propose.id")
         .ok_or("workflow root has no recorded proposal")?
         .to_string();
-    let tested = nonempty(&root, "weforge.publish.tested_commit")
-        .ok_or("workflow root has no tested commit")?
-        .to_string();
+    // The publish records the tested commit; a root without one is no publish's.
+    nonempty(&root, "weforge.publish.tested_commit").ok_or("workflow root has no tested commit")?;
     // Read the forge from the repository the merge step uses; gc runs this
     // check in the rig's checkout, which is the default.
     let repository = match root.get("weforge.publish.repository") {
@@ -130,11 +175,117 @@ pub fn check(env: &Env) -> Result<(), String> {
     if !state.is_object() {
         return Err("forge state must be an object".into());
     }
-    if merged_commit(&state, &tested).is_none() {
-        return Err(
-            "proposal is not merged at the tested head with a commit and passing or absent CI"
-                .into(),
-        );
+    if merged(&state).is_none() {
+        return Err("proposal is not merged, or the forge names no merge commit".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use serde_json::json;
+
+    use super::*;
+
+    const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    /// A repository with two commits, the second on the first.
+    fn repository() -> (tempfile::TempDir, String, String) {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let git = |args: &[&str]| {
+            let output = Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=Merged Test",
+                    "-c",
+                    "user.email=merged@test",
+                ])
+                .args(args)
+                .current_dir(dir.path())
+                .env_remove("GIT_DIR")
+                .output()
+                .expect("git");
+            assert!(output.status.success(), "git {args:?}");
+            String::from_utf8_lossy(&output.stdout).trim().to_string()
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "First"]);
+        let first = git(&["rev-parse", "HEAD"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "Second"]);
+        let second = git(&["rev-parse", "HEAD"]);
+        (dir, first, second)
+    }
+
+    fn env() -> Env {
+        HashMap::from([(
+            OsString::from("PATH"),
+            std::env::var_os("PATH").expect("PATH"),
+        )])
+    }
+
+    #[test]
+    fn the_same_commit_is_held() {
+        let (dir, first, _) = repository();
+        assert!(holds(&env(), dir.path(), &first, &first));
+    }
+
+    #[test]
+    fn a_descendant_holds_its_ancestor() {
+        let (dir, first, second) = repository();
+        assert!(holds(&env(), dir.path(), &second, &first));
+        assert!(!holds(&env(), dir.path(), &first, &second));
+    }
+
+    #[test]
+    fn an_absent_object_is_not_held() {
+        let (dir, first, _) = repository();
+        assert!(!holds(&env(), dir.path(), &first, A));
+        assert!(!holds(&env(), dir.path(), A, &first));
+    }
+
+    #[test]
+    fn an_empty_or_option_like_commit_is_not_held() {
+        let (dir, first, _) = repository();
+        for odd in ["", "-h", "--all"] {
+            assert!(!holds(&env(), dir.path(), &first, odd), "{odd:?}");
+            assert!(!holds(&env(), dir.path(), odd, &first), "{odd:?}");
+        }
+    }
+
+    #[test]
+    fn a_commit_is_proven_by_the_merged_head_or_the_default_head() {
+        let (dir, first, second) = repository();
+        let at = |head: &str| Merged {
+            commit: A.to_string(),
+            head: head.to_string(),
+        };
+        assert!(proven(&env(), dir.path(), &at(&second), A, &first));
+        assert!(proven(&env(), dir.path(), &at(A), &second, &first));
+        assert!(!proven(&env(), dir.path(), &at(A), A, &first));
+    }
+
+    #[test]
+    fn merged_reads_status_and_a_full_commit_and_nothing_else() {
+        let state = json!({"status": "merged", "head": "h", "merged_commit": A, "ci": "fail"});
+        assert_eq!(
+            merged(&state),
+            Some(Merged {
+                commit: A.into(),
+                head: "h".into()
+            })
+        );
+        for state in [
+            json!({"status": "open", "merged_commit": A}),
+            json!({"status": "archived", "merged_commit": A}),
+            json!({"status": "merged"}),
+            json!({"status": "merged", "merged_commit": "abc"}),
+            json!({"status": "merged", "merged_commit": "A".repeat(40)}),
+            json!({"status": "merged", "merged_commit": 7}),
+            json!("merged"),
+        ] {
+            assert_eq!(merged(&state), None, "{state}");
+        }
+    }
 }

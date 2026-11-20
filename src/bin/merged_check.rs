@@ -1,4 +1,4 @@
-//! Read-only publish gate: the recorded proposal is merged at the tested head.
+//! Read-only publish gate: the recorded proposal is merged, as the forge says.
 
 use std::process::ExitCode;
 

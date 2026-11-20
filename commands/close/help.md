@@ -22,8 +22,10 @@ command, does not. Without either the command is refused.
 `<rig>`, `city`, `<slug>` and `--repo` are `gc weforge-method hand`'s, and
 resolve to the same repository, worktree and session alias. The work is merged
 when the branch's tip is an ancestor of the forge's default branch's head
-(`weforge-forge default-branch`), or when `--proposal <id>` reads merged at the
-tip; a branch with no commit past the head counts as merged. When the local
+(`weforge-forge default-branch`), or when `--proposal <id>` reads merged
+(`weforge-forge state`: `status` merged and a full `merged_commit`) and the
+head it merged at is the tip or descends from it, whatever that head's checks
+did; a branch with no commit past the head counts as merged. When the local
 branch is gone, as after a run that failed part-way, the proof is of the forge
 branch's tip, by the same rule. With neither branch there is nothing to prove.
 
@@ -117,7 +119,8 @@ delivery worktree, the part, the convoy and the working directory
 (`weforge.publish.*`, and `weforge.forge.propose.id`); `weforge.publish.branch`
 is recorded only by the old publish. The work is merged when
 `weforge-forge state <proposal>` reads merged at the tested commit with a merge
-commit and passing or absent CI, the rule of the merged check. The command
+commit and passing or absent CI. That is stricter than the merged check, which
+passes on a merge alone; it changes with the close at an owner's merge. The command
 refuses, with exit 2 and nothing changed, when a record is missing or the
 proposal is not merged.
 

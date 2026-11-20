@@ -149,18 +149,23 @@ fn merged_reads_the_forge_from_the_recorded_rig_repository() {
 }
 
 #[test]
-fn merged_fails_while_the_proposal_is_open() {
+fn an_open_or_archived_proposal_fails() {
     let mut case = Case::new();
     case.data["state"]["status"] = json!("open");
     case.data["state"]["merged_commit"] = Value::Null;
     case.fails("open");
+    case.data["state"] = json!({"status": "archived", "head": COMMIT,
+                                "merged_commit": COMMIT, "ci": "none"});
+    case.fails("archived");
 }
 
 #[test]
-fn merged_fails_when_the_proposal_head_is_not_the_tested_commit() {
+fn a_proposal_merged_at_another_head_passes() {
+    // The forge decides a merge: an owner may merge a head the factory did not
+    // test, and the check passes on `merged` alone.
     let mut case = Case::new();
     case.data["state"]["head"] = json!("b".repeat(40));
-    case.fails("head");
+    case.passes();
 }
 
 #[test]
@@ -180,7 +185,7 @@ fn merged_allows_a_merge_commit_distinct_from_the_tested_head() {
 }
 
 #[test]
-fn merged_fails_when_ci_failed_or_is_pending() {
+fn a_proposal_merged_with_failing_checks_passes() {
     let mut case = Case::new();
     for ci in [
         json!("fail"),
@@ -190,7 +195,12 @@ fn merged_fails_when_ci_failed_or_is_pending() {
         json!(""),
     ] {
         case.data["state"]["ci"] = ci.clone();
-        case.fails(&ci.to_string());
+        let result = case.run_check();
+        assert!(
+            result.status.success(),
+            "{ci}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
     }
 }
 
@@ -205,13 +215,13 @@ fn merged_fails_without_a_recorded_proposal() {
 }
 
 #[test]
-fn merged_fails_without_a_merged_commit_or_with_archived_state() {
+fn a_merged_answer_without_a_merged_commit_fails() {
     let mut case = Case::new();
     let states = [
         json!({"status": "merged", "ci": "none"}),
         json!({"status": "merged", "merged_commit": "", "ci": "pass"}),
         json!({"status": "merged", "merged_commit": 123, "ci": "pass"}),
-        json!({"status": "archived", "merged_commit": COMMIT, "ci": "none"}),
+        json!({"status": "merged", "merged_commit": "abc123", "ci": "pass"}),
     ];
     for state in states {
         let mut full = json!({"head": COMMIT});

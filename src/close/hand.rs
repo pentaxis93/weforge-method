@@ -3,8 +3,8 @@
 //! decision with `--discard`.
 //!
 //! The close proves before it removes. Without `--discard` the branch's tip
-//! must be merged (an ancestor of the forge's default branch's head, or a
-//! proposal reading merged at the tip); with or without it, a worktree that is
+//! must be merged (an ancestor of the forge's default branch's head, or of the
+//! head a proposal read merged at); with or without it, a worktree that is
 //! still there must hold no change to a tracked file and no untracked file but
 //! a session's litter. A refusal changes nothing. After that each step skips
 //! what is already gone, and a step that fails is printed while the later
@@ -68,7 +68,7 @@ pub struct Args {
     pub slug: String,
     /// The repository, for `city` only.
     pub repo: Option<PathBuf>,
-    /// A proposal that reads merged at the tip, or is withdrawn by `--discard`.
+    /// A proposal that reads merged at a head holding the tip, or is withdrawn by `--discard`.
     pub proposal: Option<String>,
     /// Skip the proof and remove the branches at any tip.
     pub discard: bool,
@@ -202,8 +202,8 @@ impl Plan<'_> {
             .map(String::from))
     }
 
-    /// Whether `tip` is merged: in the default branch's head, or read merged
-    /// at the tip from the proposal.
+    /// Whether `tip` is merged: in the default branch's head, or in the head a
+    /// proposal read merged at.
     fn merged(&self, tip: &str) -> Result<bool, Stop> {
         if is_ancestor(self.env, self.repo(), tip, &self.head) {
             return Ok(true);
@@ -216,7 +216,8 @@ impl Plan<'_> {
             self.repo(),
             &[OsStr::new("state"), OsStr::new(id)],
         )?;
-        Ok(merged::merged_commit(&state, tip).is_some())
+        Ok(merged::merged(&state)
+            .is_some_and(|merge| merged::proven(self.env, self.repo(), &merge, &self.head, tip)))
     }
 
     /// The commit proved merged. A refusal names the tip and the head.

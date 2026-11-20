@@ -194,11 +194,20 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
             }
         } else {
             let tested = tested.as_deref().unwrap_or_default();
-            merged = Some(merged::merged_commit(&state, tested).ok_or_else(|| {
-                Stop::Refused(format!(
-                    "proposal {proposal} is not merged at the tested commit {tested}"
-                ))
-            })?);
+            // Until the close at an owner's merge, a build closes only on its
+            // own tested head with its checks passed or absent.
+            let at_tested = merged::merged(&state).filter(|merge| {
+                merge.head == tested && matches!(state["ci"].as_str(), Some("pass" | "none"))
+            });
+            merged = Some(
+                at_tested
+                    .ok_or_else(|| {
+                        Stop::Refused(format!(
+                            "proposal {proposal} is not merged at the tested commit {tested}"
+                        ))
+                    })?
+                    .commit,
+            );
         }
     }
 

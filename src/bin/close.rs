@@ -43,7 +43,7 @@ enum Command {
         /// The repository, for `city`.
         #[arg(long, value_name = "PATH")]
         repo: Option<PathBuf>,
-        /// A proposal that reads merged at the branch's tip, or is withdrawn by --discard.
+        /// A proposal that reads merged at a head holding the branch's tip, or is withdrawn by --discard.
         #[arg(long, value_name = "ID")]
         proposal: Option<String>,
         /// Remove the branches at any tip, on a recorded decision.

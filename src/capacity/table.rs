@@ -396,7 +396,7 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
     listed.sort();
     let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
     for (start, kind, role) in listed {
-        if role == policy::HAND {
+        if policy::matches_role(role, policy::HAND) {
             return at(
                 start,
                 format!("kind {kind} lists the hand's agent {role}: a hand's kind is its charge's"),

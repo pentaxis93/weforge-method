@@ -23,19 +23,22 @@ lists, except the hand's, which takes its kind from its charge. An unlisted
 agent runs at the research tier. Where gc cannot list the agents it says so
 and prints the rest.
 
+A role that matches two or more agents of one scope, a rig or the city, is
+refused: `show` names the kind, the role and the agents, and prints no table.
+The same name in two scopes is two agents.
+
 ## Resolve
 
 `resolve` prints one line, `<kind> <tier> <provider> <model> <effort>`, for a
 kind of work. `--provider` names the provider of the session the work runs in,
 which an agent keeps whatever its kind's tie. A kind with no model at its tier
-on the provider it needs is refused, with the table's line where one is to
-blame.
+on the provider it needs is refused.
 
 ## Exit status
 
 `0` done, and also for a city whose table is in today's shape, where the
-program says the city has no policy yet; `1` a resolution refused; `2` a table
-that cannot be read whole, whose message names `capacity.toml` and the line, or
-invalid arguments.
+program says the city has no policy yet; `1` a resolution refused, or a role
+that matches two agents of one scope; `2` a table that cannot be read whole,
+whose message names `capacity.toml` and the line, or invalid arguments.
 
 Both forms only read the city's configuration.

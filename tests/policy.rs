@@ -139,20 +139,10 @@ impl PolicyCity {
         // `gc agent list --json` answers `{"agents": [{"name", "qualified_name",
         // ...}]}`: the name is the agent's own and the qualified name carries
         // its rig and binding.
-        let listing: Vec<Value> = AGENTS
-            .iter()
-            .map(|qualified| {
-                let own = qualified
-                    .rsplit_once('/')
-                    .map_or(*qualified, |(_, own)| own);
-                let name = own.split_once('.').map_or(own, |(_, name)| name);
-                json!({"name": name, "qualified_name": qualified})
-            })
-            .collect();
         Self {
             h,
             city,
-            agents: json!([{"stdout": json!({"agents": listing}).to_string()}]),
+            agents: listing(&AGENTS),
         }
     }
 
@@ -219,6 +209,21 @@ impl PolicyCity {
         assert_eq!(lines.len(), 1, "one line: {lines:?}");
         lines.remove(0)
     }
+}
+
+/// The answer to `agent list` for the agents named by their qualified names.
+fn listing(qualified_names: &[&str]) -> Value {
+    let listing: Vec<Value> = qualified_names
+        .iter()
+        .map(|qualified| {
+            let own = qualified
+                .rsplit_once('/')
+                .map_or(*qualified, |(_, own)| own);
+            let name = own.split_once('.').map_or(own, |(_, name)| name);
+            json!({"name": name, "qualified_name": qualified})
+        })
+        .collect();
+    json!([{"stdout": json!({"agents": listing}).to_string()}])
 }
 
 fn fields(line: &str) -> Vec<String> {
@@ -448,6 +453,39 @@ fn show_prints_each_kind_with_its_tier_then_names_what_no_kind_lists() {
             .iter()
             .flatten()
             .all(|word| !word.contains("weforge-method.hand")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn show_refuses_a_role_that_matches_two_agents_of_one_scope() {
+    // The role `dog` matches `bd.dog` and `gc.dog` of the rig `alpha`.
+    let mut city = PolicyCity::new(POLICY_TABLE);
+    city.agents = listing(&["alpha/bd.dog", "alpha/gc.dog"]);
+    let output = city.run(&["show"]);
+    assert_eq!(output.status.code(), Some(1));
+    // The refusal names the kind, the role and both agents, and no table is
+    // printed.
+    let stderr = fields(&String::from_utf8(output.stderr).unwrap());
+    for word in ["dog", "alpha/bd.dog", "alpha/gc.dog"] {
+        assert!(
+            stderr.iter().any(|field| field == word),
+            "{word}: {stderr:?}"
+        );
+    }
+    assert!(output.stdout.is_empty(), "{:?}", output.stdout);
+}
+
+#[test]
+fn show_does_not_refuse_the_same_names_in_two_scopes() {
+    // `bd.dog` of one rig and of another, and of the city, are three scopes.
+    let mut city = PolicyCity::new(POLICY_TABLE);
+    city.agents = listing(&["alpha/bd.dog", "beta/bd.dog", "bd.dog"]);
+    let lines = city.lines(&["show"]);
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.first().is_none_or(|word| word != "unlisted:")),
         "{lines:?}"
     );
 }

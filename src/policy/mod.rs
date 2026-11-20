@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-use crate::capacity::table::Class;
+use crate::capacity::table::{Class, Table};
 
 pub mod program;
 pub mod resolve;
@@ -41,6 +41,73 @@ pub const SHORT_NAMES: [(Class, &str); 4] = [
 
 /// The hand's agent, which no kind lists: a hand's kind is its charge's.
 pub const HAND: &str = "weforge-method.hand";
+
+/// Whether a role matches an agent. The agent is named with its rig removed,
+/// and a role matches it when it is the name or the name once its binding is
+/// removed too: `dog` matches `bd.dog`, and `hand` matches
+/// `weforge-method.hand`.
+pub fn matches_role(role: &str, agent: &str) -> bool {
+    role == agent || agent.split_once('.').is_some_and(|(_, rest)| rest == role)
+}
+
+/// A role that matches more than one agent of one scope, the rig or the city.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Ambiguity {
+    pub kind: String,
+    pub role: String,
+    /// The scope: a rig's name, or `None` for the city.
+    pub scope: Option<String>,
+    /// The matching agents, by their qualified names.
+    pub agents: Vec<String>,
+}
+
+impl std::fmt::Display for Ambiguity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let scope = self
+            .scope
+            .as_deref()
+            .map_or_else(|| "the city".to_owned(), |rig| format!("the rig {rig}"));
+        write!(
+            f,
+            "kind {} lists role {} which matches more than one agent of {scope}: {}",
+            self.kind,
+            self.role,
+            self.agents.join(" ")
+        )
+    }
+}
+
+/// Each role of each kind that matches two or more of the agents, named by
+/// their qualified names, within one scope. A rig's agent is `rig/name`, and
+/// the city's has no rig. The same name in two scopes is two agents.
+pub fn ambiguous_roles(table: &Table, agents: &[String]) -> Vec<Ambiguity> {
+    let mut found = Vec::new();
+    for (kind, entry) in &table.kinds {
+        for role in &entry.roles {
+            let mut by_scope: BTreeMap<Option<&str>, Vec<&String>> = BTreeMap::new();
+            for qualified in agents {
+                let (scope, name) = match qualified.split_once('/') {
+                    Some((rig, name)) => (Some(rig), name),
+                    None => (None, qualified.as_str()),
+                };
+                if matches_role(role, name) {
+                    by_scope.entry(scope).or_default().push(qualified);
+                }
+            }
+            for (scope, matching) in by_scope {
+                if matching.len() > 1 {
+                    found.push(Ambiguity {
+                        kind: kind.clone(),
+                        role: role.clone(),
+                        scope: scope.map(str::to_owned),
+                        agents: matching.into_iter().cloned().collect(),
+                    });
+                }
+            }
+        }
+    }
+    found
+}
 
 /// The classes, lowest first, each with the name `capacity.toml` writes it by.
 pub const TIERS: [(Class, &str); 4] = [

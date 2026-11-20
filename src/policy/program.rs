@@ -11,7 +11,7 @@ use crate::capacity::{self, Env};
 use crate::process::run_bounded;
 
 use super::resolve::{self, resolve};
-use super::{HAND, KINDS, tier_name};
+use super::{HAND, KINDS, ambiguous_roles, matches_role, tier_name};
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
@@ -77,6 +77,18 @@ pub fn run(args: Args, env: &Env) -> i32 {
 }
 
 fn show(table: &Table, city: &Path, env: &Env) -> i32 {
+    // A role that matches two agents of one scope is refused before anything
+    // is printed.
+    let listing = agents(city, env);
+    if let Ok(qualified) = &listing {
+        let ambiguous = ambiguous_roles(table, qualified);
+        if !ambiguous.is_empty() {
+            for ambiguity in &ambiguous {
+                eprintln!("policy: {ambiguity}");
+            }
+            return 1;
+        }
+    }
     for kind in KINDS {
         let (tier, is_default, why) = match resolve::tier_of(table, kind) {
             Ok(read) => read,
@@ -116,9 +128,13 @@ fn show(table: &Table, city: &Path, env: &Env) -> i32 {
         println!("speed {}", policy.speed);
         println!("second {}", policy.second);
     }
-    match agents(city, env) {
+    match listing {
         Ok(names) => {
-            for name in names.iter().filter(|name| unlisted(table, name)) {
+            for name in names
+                .iter()
+                .map(|name| rig_removed(name))
+                .filter(|name| unlisted(table, name))
+            {
                 println!("unlisted: {name} runs at the research tier");
             }
         }
@@ -137,12 +153,6 @@ fn unlisted(table: &Table, name: &str) -> bool {
             .any(|role| matches_role(role, name))
 }
 
-/// A role matches an agent whose name, rig removed, is the role, or is the role
-/// once its binding is removed too: `dog` matches `bd.dog`.
-fn matches_role(role: &str, name: &str) -> bool {
-    role == name || name.split_once('.').is_some_and(|(_, rest)| rest == role)
-}
-
 #[derive(Deserialize)]
 struct Listing {
     agents: Vec<Agent>,
@@ -153,7 +163,14 @@ struct Agent {
     qualified_name: String,
 }
 
-/// The agents of the city's configuration by name with the rig removed, from
+/// An agent's name with its rig removed.
+fn rig_removed(qualified: &str) -> &str {
+    qualified
+        .split_once('/')
+        .map_or(qualified, |(_, name)| name)
+}
+
+/// The agents of the city's configuration by qualified name, from
 /// `gc agent list --json`.
 fn agents(city: &Path, env: &Env) -> Result<Vec<String>, String> {
     let args: Vec<OsString> = vec![
@@ -178,9 +195,6 @@ fn agents(city: &Path, env: &Env) -> Result<Vec<String>, String> {
     Ok(listing
         .agents
         .into_iter()
-        .map(|agent| match agent.qualified_name.split_once('/') {
-            Some((_, name)) => name.to_owned(),
-            None => agent.qualified_name,
-        })
+        .map(|agent| agent.qualified_name)
         .collect())
 }

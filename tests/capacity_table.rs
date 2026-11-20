@@ -690,6 +690,14 @@ fn the_hand_s_agent_listed_by_a_kind_is_refused() {
 }
 
 #[test]
+fn the_hand_s_agent_listed_by_its_bare_role_name_is_refused() {
+    // `hand` matches `weforge-method.hand` once its binding is removed, as
+    // `dog` matches `bd.dog`, so it is the hand's agent listed all the same.
+    let text = format!("{POLICY_TABLE}\n[kinds.deploy]\nroles = [\"hand\"]\n");
+    refused_at(&text, line_of(&text, "roles = [\"hand\"]"));
+}
+
+#[test]
 fn a_speed_or_a_second_off_their_values_is_refused() {
     let text = POLICY_TABLE.replace("speed = \"standard\"", "speed = \"turbo\"");
     refused_at(&text, line_of(&text, "speed = \"turbo\""));

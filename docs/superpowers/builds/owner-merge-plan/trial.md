@@ -1,8 +1,9 @@
 # owner-merge's trial, in the plan phase
 
 Run on 2026-11-20 by the plan's hand, working alone, for what the spec leaves
-to the planner ("Left to the planner and the builder"). The plan cites each
-item as "fact <n>". The forges' answers that the doubles read are reduced
+to the planner ("Left to the planner and the builder"), with facts 20 to 22
+added that day for the plan's revision for the Radicle-only release. The
+plan cites each item as "fact <n>". The forges' answers that the doubles read are reduced
 under `captures/` beside this file. Nothing of the live city was read or
 changed, beyond the plan's own bead.
 
@@ -168,4 +169,44 @@ delegate) and a seed. The repository was public on that isolated network.
     beside the App's comments; and how GitHub marks the App's own bot. Each
     needs the App and its owner as two accounts, so each is measured by
     github-adapter's App trial (its part 3b) or, failing that, by a hand
-    with the App before the plan's part 4 is slung (its Task 7.2).
+    with the App before the plan's part 8 is slung (its Task 9.1). Until
+    the plan's revision for the Radicle-only release, that was part 4 and
+    Task 7.2.
+
+## Added for the Radicle-only release
+
+Run on 2026-11-20 at about 05:40Z by the hand that revised the plan for the
+Radicle-only release, working alone, because github-adapter's fixtures for
+Radicle's reviews and delegates no longer come before this change. One
+Radicle home of the revision's own, under
+`/var/mnt/scratch/owner-merge/revision/`, with Radicle 1.10.3 and no node
+running, so that nothing left the host: it made a repository, added a second
+identity of its own as a delegate with a threshold of 1, and opened a patch.
+The home was removed once its captures were taken. Nothing of the live city
+or the operator's node was read or changed.
+
+20. **A review that carries the review's record.** `rad patch review
+    <patch> --revision <revision> --accept -m <message>`, with the review's
+    record of github-adapter's plan (its Decision "The review's record") as
+    one message of three paragraphs, keeps the message whole as the body of
+    the review's `summary`, and prints `✓ Patch <short id> accepted`. A second
+    review by the same author prints the same and changes nothing, as fact 10
+    found (`captures/radicle/patch-review-record-and-comments.json`,
+    `patch-review-again.txt`).
+21. **A comment's identifier.** `rad patch comment <revision> -m <first> -m
+    <second>` joins the two with a blank line and prints a box that holds a
+    short identifier only. With `-q` it prints the comment's full identifier
+    alone, on the first line (`patch-comment-quiet.txt`). With no node
+    running each write also prints `✗ Hint: Node is stopped. ...` on
+    standard output and exits 0.
+22. **The delegates, the identity, the seeding and the follows.** `rad
+    inspect --delegates` prints one DID a line, followed by ` (<alias>)`
+    where the node knows an alias for it (`inspect-delegates.txt`). `rad
+    inspect --identity` gives the delegates and the threshold as JSON
+    (`inspect-identity.json`). `rad inspect --policy` names the repository's
+    seeding scope in one line, `all` or `followed`, or says that the
+    repository is not seeded (`inspect-policy-all.txt`,
+    `inspect-policy-followed.txt`, `inspect-policy-none.txt`). `rad follow`
+    and `rad seed` print boxed tables and have no JSON form, so a follow is
+    read from a row's `did:key:` value (`follow-list.txt`, `seed-list.txt`).
+    `rad self --did` prints the running DID (`self-did.txt`).

@@ -8,13 +8,17 @@ the feature's scope and an outside review of the revision; what the
 revision changed is listed under The revision of 2026-11-18, and it awaits
 the operator's approval. Revised on 2026-11-20 from the plan's trial, in the
 places the spec left to it; what that changed is listed under The revision
-of 2026-11-20. Derived from first
+of 2026-11-20. Revised again that day for the operator's decision that the
+factory release is Radicle-only, to say which half of the feature each
+release carries; what that changed is listed under The revision for the
+Radicle-only release, and it awaits the liaison's approval. Derived from first
 principles by a design session working alone, which is the method the
 operator chose for this design.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
-Slug: `owner-merge`. A gate of the factory release. It follows
-`factory-definition`, whose refusal of the merge it designs the waiting for,
-and `github-adapter`, whose adapter and review verbs it builds on.
+Slug: `owner-merge`. A gate of the factory release in its Radicle half. It
+follows `factory-definition`, whose refusal of the merge it designs the
+waiting for; its GitHub half, in the next release, follows `github-adapter`,
+whose adapter and review verbs it builds on there.
 
 ## Intent
 
@@ -1396,9 +1400,11 @@ identity, and no comment carries a mark.
 
 ## Parts, in order
 
-The build follows `factory-definition`'s part that holds the autonomy
-settings and `github-adapter`'s part that builds the adapter and the review
-verbs, both on `main`.
+The feature is built in two halves (The revision for the Radicle-only
+release). The factory release carries its Radicle half and follows
+`factory-definition`'s part that holds the autonomy settings, on `main`. The
+next release carries its GitHub half and follows `github-adapter`'s part that
+builds the adapter and the review verbs.
 
 1. *The trial, in the plan phase.* On a scratch GitHub repository and a
    scratch Radicle repository, and in a scratch city, the planning hand
@@ -1407,31 +1413,89 @@ verbs, both on `main`.
    trial contradicts the design, the spec is revised from it before the
    build.
 2. *weforge-commons, the record.* A hand.
-3. *weforge-method, the build.* One part, its tasks in one chain,
-   dispatched: the merged rule's two halves, the merged check and `close
-   hand`'s proof; `comments` and `comment` on both adapters, with the two
-   identities read from the factory's settings and their check, and
-   `state`'s head for a merged patch; `close build` on an
+3. *weforge-method, the build, on Radicle.* Its tasks dispatched: the merged
+   rule's two halves, the merged check and `close hand`'s proof; on the
+   Radicle adapter, `comments` and `comment`, the owner's DIDs read from the
+   factory's settings and their check, `state`'s head for a merged patch,
+   `propose --id`'s refusal, `default-branch`'s owner reading, and `review`
+   and `reviews`, which `github-adapter`'s part would have built and which
+   this half builds as that part's plan decides them; `close build` on an
    open proposal and at an owner's merge, with its guard, its ref for
    replaced history and the part it leaves open for a round's work; `close
-   sweep`'s leaving of a waiting part; `gc weforge-method wait`; the wake's fourth order and
-   the record of what an owner wrote, `wake-closed`'s case and the sweep's
-   rule for a hand whose proposal waits; the card's stage and notes; `route
-   proved` at `proposed`; publish's steps and the pointer; the Mayor's
-   fragment, `ship`, the forge skill, the hand's prompt and the loop's
-   skill; the commands' help and the README; the records in this
-   repository's series; the upgrade's exception removed.
-4. *The drill.* The Mayor, with a hand, in a scratch city made from the
-   template with no merge line, on a scratch GitHub repository the
-   factory's App is installed on and a scratch Radicle one whose delegates
-   include an owner's DID.
+   sweep`'s leaving of a waiting part; `gc weforge-method wait`; the wake's
+   fourth order and the record of what an owner wrote, `wake-closed`'s case
+   and the sweep's rule for a hand whose proposal waits; the card's stage and
+   notes; `route proved` at `proposed`; publish's steps and the pointer; the
+   Mayor's fragment, `ship`, the `radicle` skill in the forge skill's place,
+   the hand's prompt and the loop's skill; the commands' help and the README;
+   the records in this repository's series; the upgrade's exception removed.
+4. *The drill on Radicle.* The Mayor, with a hand, in a scratch city made
+   from the template with no merge line, on a scratch Radicle repository
+   whose delegates include an owner's DID.
+5. *weforge-method, the build, on GitHub, in the next release.* The GitHub
+   adapter's half of each verb part 3 builds on Radicle, with `branches` and
+   `delete-ref` there and the close's deletion of the proposal's branch; the
+   owner's identity from the factory's settings for GitHub; the forge skill
+   and the README's passages for GitHub.
+6. *The drill on GitHub, in the next release.* The Mayor, with a hand, in a
+   scratch city with no merge line, on a scratch GitHub repository the
+   factory's App is installed on, after what needs the App is measured.
 
 WeForge's own city needs no part. It holds the merge line, and what changes
 there is named under Goals.
 
 ## Completion
 
-The feature is complete when, on the delivered factory:
+The feature is complete when both halves are. Its Radicle half, the factory
+release's gate, is complete when, on the delivered factory:
+
+- in a scratch city with no merge line, a part of at least two chained
+  tasks was slung against a Radicle repository, its build ended at a
+  reviewed patch with no park and no failure mailed, the rig was free, the
+  card showed the line under `merge` as a part, and the patrol's runs while
+  the patch carried only the build's review mailed no one;
+- its owner wrote a request on the patch from one of their listed devices,
+  the Mayor was mailed within two runs of the patrol and answered there by
+  the factory's node, no second mail came for the entry it answered, and a
+  round, worked by a hand, updated the same patch and waited again;
+- its owner wrote two requests at once, one of which met a dissent, and
+  nothing was slung until they had answered;
+- the owner edited a request they had written, and the Mayor was mailed of
+  it;
+- a request that breaks the project's checks was not made: the patch's head
+  did not move, the factory's comment named the failing command with its
+  output, and the discard of that round's hand left the patch, the build's
+  worktrees and the wait in place;
+- the owner pushed a revision of their own to the patch and merged it, and
+  within two runs of the patrol the part was closed, the build's worktrees
+  were gone, the merge was recorded as not of the tested commit, the Mayor
+  was mailed, and no hand acted between the merge and the mail; and a squash
+  pushed to the default branch without a revision left the part waiting
+  until the owner pushed it to the patch as one;
+- the owner's merge commit closed a part the same way;
+- the owner merged a patch while a round's hand was working on it, the part
+  stayed open with the merge recorded, the hand pushed nothing, the Mayor
+  asked on the patch whether the round's work was still wanted, and the
+  owner's answer was mailed and settled it;
+- a second patch was archived unmerged, the Mayor was mailed that it was
+  declined, and nothing was removed;
+- a plan's branch, proposed by the Mayor's form, waited, showed on the card
+  as a plan, and was noticed at its merge;
+- a comment from a node that is neither a delegate nor one of the owner's
+  listed devices woke no one;
+- a request written from a second delegate that is not the owner's was
+  answered on the patch and started no round until the owner wrote that they
+  wanted it;
+- a copy of the default branch on the factory's node that diverged from the
+  owner's was mailed once as one where the owner cannot merge, and the owner's
+  device that is not a delegate had its entries reach the factory's node;
+- in WeForge's city, with its merge line, a dispatched part merged through
+  the loop as before, with no hand between the sling and the part's close,
+  and its proposal carried the build's review;
+- the checks pass, and the record is on weforge-commons' `main`.
+
+Its GitHub half, in the next release, is complete when, on the delivered
+factory:
 
 - in a scratch city with no merge line, a part of at least two chained
   tasks was slung against a GitHub repository, its build ended at a
@@ -1464,17 +1528,11 @@ The feature is complete when, on the delivered factory:
   was declined, and nothing was removed;
 - a plan's branch, proposed by the Mayor's form, waited, showed on the card
   as a plan, and was noticed at its merge;
-- on the Radicle repository the owner wrote a request from one of their
-  listed devices, the factory answered on the patch, a hand's round updated
-  it, and the owner's merge commit closed the part the same way;
 - a comment by an account without write access woke no one;
 - a request written from a second account with write access was answered on
   the pull request and started no round until the owner wrote that they
   wanted it;
-- in WeForge's city, with its merge line, a dispatched part merged through
-  the loop as before, with no hand between the sling and the part's close,
-  and its proposal carried the build's review;
-- the checks pass, and the record is on weforge-commons' `main`.
+- the checks pass.
 
 ## Left to the Mayor
 
@@ -1489,9 +1547,10 @@ The feature is complete when, on the delivered factory:
   drill, and their removal; the GitHub repository's deletion is the
   operator's, as the factory's App cannot delete one.
 - The record's number in weforge-commons, the next free at its merge.
-- The order against `factory-definition` and `github-adapter`: this
-  feature's build is slung once both parts named above are on `main`, and
-  its plan is written against their merged text.
+- The order against `factory-definition` and `github-adapter`: the Radicle
+  half's build is slung once `factory-definition`'s part named above is on
+  `main`, and the GitHub half's once `github-adapter`'s is, in the next
+  release; the plan is written against their merged text or their plans.
 - The finding on publish's review, closed on this feature's merge.
 
 ## Left to the planner and the builder
@@ -1661,8 +1720,64 @@ what was measured; nothing the operator decided changes.
 
 What the trial could not measure needs the factory's App (fact 19); it is
 measured by github-adapter's App trial, or by a hand with the App before the
-plan's part 4 is slung, and where it contradicts the spec the spec is revised
-from it then.
+plan's part 8 is slung (its part 4 before the revision for the Radicle-only
+release), and where it contradicts the spec the spec is revised from it
+then.
+
+## The revision for the Radicle-only release
+
+The operator decided on 2026-11-20, at about 03:32Z, that the factory release
+is Radicle-only, and that GitHub support moves to the next release, first in
+it, owner-merge's GitHub half among it; the approved GitHub specs stand as
+that release's first work. Their reasons: WeForge loses none of its identity
+by shipping on Radicle alone; the Radicle path works end to end, and the city
+proves it by shipping on Radicle every day; the GitHub side is new machinery,
+an App never built among it; and before the factory ships GitHub with
+confidence, it has to ship on GitHub every day itself. This revision says
+which half of the feature each release carries. No design changes, and
+nothing designed for GitHub is removed.
+
+- **The factory release carries the Radicle half:** every part of the design
+  that names no forge, and the Radicle reading of each of the forge's verbs.
+  Its build follows `factory-definition`'s part alone, and needs nothing of
+  `github-adapter`, the factory's App or what the trial left to the App.
+- **`review` and `reviews` on Radicle,** which publish's review and the
+  merged check's proposed case need, were `github-adapter`'s to build. That
+  part is the next release's, so the Radicle half builds them, as
+  `github-adapter`'s plan decides them, and `github-adapter` builds GitHub's
+  beside them.
+- **The forge skill** is `github-adapter`'s and does not exist in the
+  factory release, so what this spec gives it is taught in the `radicle`
+  skill until then. `ship`'s update of a patch goes through `propose --id`,
+  so that a round's push meets the refusal of "A round" on Radicle as it
+  would on GitHub.
+- **The next release carries the GitHub half:** the GitHub reading of each
+  verb; `branches` and `delete-ref` on GitHub, with the close's deletion of
+  the proposal's branch; the owner's identity from the factory's settings
+  for GitHub; what needs the factory's App (the plan's trial, fact 19); the
+  words for GitHub; and the drill on GitHub.
+- **Where the Design, What the instructions say or The checks give GitHub's
+  reading,** that reading is the GitHub half's. On Radicle, `answer`'s
+  refusal is `gone`, and its failure is the forge's write failing, where on
+  GitHub they are `not-installed` and a revoked token. `state --wait` is
+  `github-adapter`'s; on Radicle a plain `state` reads `ci`, which is `none`
+  there, wherever this spec reads `ci` after `state --wait`. The check that
+  the test of one path to the forge still passes is the GitHub half's, since
+  `github-adapter` adds that test; in the factory release the rule holds and
+  each part's review reads it.
+- **The verbs the Radicle half gives the skills.** The Mayor's form for a
+  hand's branch and for a branch it proposes, and a round's review, go
+  through `weforge-forge`, as "A round" and "A hand's proposal, and a branch
+  the Mayor proposes" have them; `github-adapter`'s part would have written
+  that form and moved that review, so the Radicle half does it there.
+- **Parts, in order and Completion are split by half.** The Radicle half's
+  drill runs on nodes of the drill's own: an owner's device, a second device
+  of theirs that is not a delegate, a second delegate that is not the
+  owner's, and a stranger's node. It asks the operator for no account and no
+  leave. The GitHub half's drill needs what the drill on GitHub always
+  needed.
+- **The feature is complete when both halves are;** the factory release's
+  gate is the Radicle half's completion.
 
 ## Inputs
 
@@ -1695,3 +1810,8 @@ from it then.
 - Two outside reviews of 2026-11-17, each by a fresh session, and one of
   2026-11-18, of the revision; the operator's decision on scope of
   2026-11-18 and their hold of 2026-11-17 on this feature's plan.
+- For the revision for the Radicle-only release: the operator's decision of
+  2026-11-20 on the factory release, as recorded on the release's epic;
+  `github-adapter`'s plan, its Decision "The review's record" and its Tasks
+  4.1, 4.6 and 4.7; `factory-definition`'s plan, its Task 3.5; and the
+  trial's facts 20 to 22.

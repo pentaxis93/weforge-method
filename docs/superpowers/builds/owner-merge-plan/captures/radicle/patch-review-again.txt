@@ -1,0 +1,2 @@
+✓ Patch 5ae817a accepted
+✗ Hint: Node is stopped. To announce changes to the network, start it with `rad node start`.

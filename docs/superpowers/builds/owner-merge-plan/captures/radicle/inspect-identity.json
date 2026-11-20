@@ -1,0 +1,14 @@
+{
+  "payload": {
+    "xyz.radicle.project": {
+      "defaultBranch": "main",
+      "description": "isolated",
+      "name": "om-revision"
+    }
+  },
+  "delegates": [
+    "did:key:z6MkjEYKfazzCwDLsYZ3S4Qmz2AA1hF5wP4U6KQynMBtxPRU",
+    "did:key:z6MkiQn6kcdN7LnppZxMMVrgpAKmVBc8WD8dqqrbu4B2yEXN"
+  ],
+  "threshold": 1
+}

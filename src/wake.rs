@@ -50,6 +50,8 @@ const CHECK_LOCK_WAIT: Duration = Duration::from_secs(5);
 /// How long a standing session must have been idle, and a mail unread, before
 /// the sweep opens the turn the mail is owed.
 const GRACE: u64 = 120;
+/// The least seconds between two mails of a case repeated every six hours.
+const SIX_HOURS: u64 = 6 * 60 * 60;
 
 /// Which order is running.
 pub enum Command {
@@ -97,18 +99,18 @@ struct State {
     /// `closed_at`, or `open` for a failure beneath a root still open.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     failed: HashMap<String, String>,
+    /// What the sweep knows of each charged hand, by alias. A state of the
+    /// shape before a condition had one key is read for `owed` and the cursors
+    /// alone: its episodes and the rest are dropped.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     hands: HashMap<String, Hand>,
+    /// Meters reading behind while the queue holds ready work, by meter: when
+    /// the reading began, for the quiet limit.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    blocked: HashMap<String, Blocked>,
+    room: HashMap<String, Behind>,
+    /// When a mail of a 6-hour case was last sent, by dedup key.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    checks: HashMap<String, Episode>,
-    /// Meters reading behind while the queue holds ready work, by meter.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    room: HashMap<String, Episode>,
-    /// Charged beads whose charge time the sweep cannot read, by bead ID.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    unreadable: HashMap<String, Episode>,
+    last_sent: HashMap<String, String>,
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
@@ -152,40 +154,27 @@ fn instant(text: &str) -> Option<(u64, u32)> {
     Some((seconds, digits.get(..9)?.parse().ok()?))
 }
 
-#[derive(Deserialize, Serialize)]
-struct Blocked {
-    fingerprint: String,
-    episode: Episode,
-}
-
+/// A hand's charge, and whether a session of it has been seen since: a hand
+/// seen and no longer listed is gone, where one never seen has not started.
 #[derive(Default, Deserialize, Serialize)]
 struct Hand {
     charge: String,
     seen: bool,
-    episode: Option<Episode>,
 }
 
 #[derive(Deserialize, Serialize)]
-struct Episode {
+struct Behind {
     start: String,
-    mailed: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    hand_case: Option<HandCase>,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy)]
 enum HandCase {
-    #[serde(rename = "hand-not-started")]
     NotStarted,
-    #[serde(rename = "hand-quiet")]
     Quiet,
-    #[serde(rename = "hand-gone")]
     Gone,
 }
 
 impl HandCase {
-    const ALL: [Self; 3] = [Self::NotStarted, Self::Quiet, Self::Gone];
-
     fn key(self) -> &'static str {
         match self {
             Self::NotStarted => "hand-not-started",
@@ -201,6 +190,28 @@ impl HandCase {
             Self::Gone => "is gone",
         }
     }
+}
+
+/// What one run of the sweep reads once, for every case.
+struct Run {
+    now: Utc,
+    /// The dedup keys of the mail open to the Mayor.
+    open: HashSet<String>,
+}
+
+/// A condition's mail.
+struct Mail<'a> {
+    /// The case, as the key and the output name it.
+    case: &'a str,
+    /// What the condition concerns: a session's alias, a check's name, a
+    /// meter's ID. Never a time.
+    identity: &'a str,
+    /// The least seconds between two sends, for a case repeated no oftener
+    /// than that; every run where the condition holds, for none.
+    every: Option<u64>,
+    subject: &'a str,
+    body: &'a str,
+    label: &'a str,
 }
 
 struct Wake<'a> {
@@ -275,8 +286,34 @@ impl Wake<'_> {
                 None => stores.city = rows,
             }
         }
+        // The mail open to the Mayor is read once, and a condition whose key
+        // is among it is not sent: gc suppresses the send then too, but
+        // a send costs the run most of a minute where a read costs little.
+        let messages = self.json(&[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "message",
+            "--status",
+            "open",
+            "--assignee",
+            "mayor",
+        ])?;
+        let open = messages
+            .as_array()
+            .ok_or("gc bd list did not return mail beads")?
+            .iter()
+            .filter_map(|message| text(&message["metadata"], "mail.dedup_key"))
+            .map(str::to_owned)
+            .collect();
+        let run = Run { now, open };
+        state.last_sent.retain(|_, at| {
+            Utc::parse(at).is_ok_and(|at| (now.since(at).max(0) as u64) < SIX_HOURS)
+        });
         let mut charged = HashSet::new();
-        let mut unreadable = HashSet::new();
         let mut mailed = false;
         for bead in &beads {
             let metadata = &bead["metadata"];
@@ -290,49 +327,39 @@ impl Wake<'_> {
                 .and_then(|charge| Some((charge, Utc::parse(charge).ok()?)))
             else {
                 // One charge the sweep cannot read stops no other report. Its
-                // hand's state stands, and the Mayor hears of it once, without
-                // the value, which may be any text.
+                // hand's state stands, and the Mayor hears of it without the
+                // value, which may be any text.
                 let id = text(bead, "id").ok_or("charged bead has no ID")?;
-                unreadable.insert(id.to_owned());
-                let episode = state
-                    .unreadable
-                    .entry(id.to_owned())
-                    .or_insert_with(|| Episode {
-                        start: now.to_string(),
-                        mailed: false,
-                        hand_case: None,
-                    });
-                if !episode.mailed {
-                    let start = episode.start.clone();
-                    let slug = self.charge_slug(bead, &rigs)?;
-                    let (store, rig) = rig_of(id, &rigs)?;
-                    let subject = format!(
-                        "{}: a charge time is malformed",
-                        slug.as_deref().unwrap_or("wake")
-                    );
-                    let body = format!(
-                        "The charge of hand {alias} has no weforge.charge.at the wake reads, so the sweep skips it. Record it as date -u +%Y-%m-%dT%H:%M:%SZ writes it.\nRead gc --city {} bd --rig {store} list --metadata-field weforge.charge.hand={alias}.",
-                        self.city.display()
-                    );
-                    save_state(path, state)?;
-                    self.sweep_mail(
-                        "charge-malformed",
-                        id,
-                        &start,
-                        &subject,
-                        &body,
-                        &format!("charge-malformed {rig}"),
-                    )?;
-                    state.unreadable.get_mut(id).unwrap().mailed = true;
-                    mailed = true;
-                }
+                let slug = self.charge_slug(bead, &rigs)?;
+                let (store, rig) = rig_of(id, &rigs)?;
+                let subject = format!(
+                    "{}: a charge time is malformed",
+                    slug.as_deref().unwrap_or("wake")
+                );
+                let body = format!(
+                    "The charge of hand {alias} has no weforge.charge.at the wake reads, so the sweep skips it. Record it as date -u +%Y-%m-%dT%H:%M:%SZ writes it.\nRead gc --city {} bd --rig {store} list --metadata-field weforge.charge.hand={alias}.",
+                    self.city.display()
+                );
+                mailed |= self.sweep_mail(
+                    &run,
+                    state,
+                    path,
+                    &Mail {
+                        case: "charge-malformed",
+                        identity: id,
+                        every: None,
+                        subject: &subject,
+                        body: &body,
+                        label: &format!("charge-malformed {rig}"),
+                    },
+                )?;
                 continue;
             };
             let hand = state.hands.entry(alias.to_owned()).or_default();
             if hand.charge != charge {
                 *hand = Hand {
                     charge: charge.to_owned(),
-                    ..Hand::default()
+                    seen: false,
                 };
             }
             let session = hand_session(sessions, alias);
@@ -351,12 +378,7 @@ impl Wake<'_> {
                     // time: it means no recorded activity, older than the limit.
                     let active = last_active(session)
                         .ok_or("a hand session has no valid last_active time")?;
-                    if (now.since(active).max(0) as u64) > quiet {
-                        Some(HandCase::Quiet)
-                    } else {
-                        hand.episode = None;
-                        None
-                    }
+                    ((now.since(active).max(0) as u64) > quiet).then_some(HandCase::Quiet)
                 }
             } else if phase == Some(Phase::Starting) && hand.seen {
                 // A hand once seen whose session is starting again, as when
@@ -370,88 +392,38 @@ impl Wake<'_> {
                 None
             };
             if let Some(case) = case {
-                let episode = hand.episode.get_or_insert_with(|| Episode {
-                    start: if matches!(case, HandCase::NotStarted) {
-                        charge.to_owned()
-                    } else {
-                        now.to_string()
+                let words = case.words();
+                let slug = self.charge_slug(bead, &rigs)?;
+                let subject = format!("{}: a hand {words}", slug.as_deref().unwrap_or("wake"));
+                let body = format!(
+                    "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
+                    self.city.display()
+                );
+                let label = format!(
+                    "{} {}",
+                    case.key(),
+                    rig_of(text(bead, "id").ok_or("charged bead has no ID")?, &rigs)?.1
+                );
+                mailed |= self.sweep_mail(
+                    &run,
+                    state,
+                    path,
+                    &Mail {
+                        case: case.key(),
+                        identity: alias,
+                        every: None,
+                        subject: &subject,
+                        body: &body,
+                        label: &label,
                     },
-                    mailed: false,
-                    hand_case: Some(case),
-                });
-                if !episode.mailed {
-                    if episode.hand_case.is_none() {
-                        // Older pending state has no case. The mail store is
-                        // the only record of a delivery before its flag saved.
-                        if self.hand_mail_exists(alias, &episode.start)? {
-                            episode.mailed = true;
-                            continue;
-                        }
-                        episode.hand_case = Some(case);
-                    }
-                    let case = episode.hand_case.unwrap();
-                    let words = case.words();
-                    let case = case.key();
-                    let slug = self.charge_slug(bead, &rigs)?;
-                    let subject = format!("{}: a hand {words}", slug.as_deref().unwrap_or("wake"));
-                    let body = format!(
-                        "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
-                        self.city.display()
-                    );
-                    let start = episode.start.clone();
-                    let label = format!(
-                        "{case} {}",
-                        rig_of(text(bead, "id").ok_or("charged bead has no ID")?, &rigs)?.1
-                    );
-                    // Persist the pending identity while holding the state lock.
-                    // A delivered mail can then be retried with the same key if
-                    // the process stops before saving its mailed flag.
-                    save_state(path, state)?;
-                    self.sweep_mail(case, alias, &start, &subject, &body, &label)?;
-                    state
-                        .hands
-                        .get_mut(alias)
-                        .unwrap()
-                        .episode
-                        .as_mut()
-                        .unwrap()
-                        .mailed = true;
-                    mailed = true;
-                }
+                )?;
             }
         }
         state.hands.retain(|alias, _| charged.contains(alias));
-        state.unreadable.retain(|id, _| unreadable.contains(id));
-        let blocked = beads
-            .iter()
-            .filter(|b| {
-                b["status"] == "blocked" && text(&b["metadata"], "gc.root_bead_id").is_some()
-            })
-            .collect::<Vec<_>>();
-        let messages = if blocked.is_empty() {
-            Value::Array(vec![])
-        } else {
-            self.json(&[
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--type",
-                "message",
-                "--status",
-                "open",
-                "--assignee",
-                "mayor",
-            ])?
-        };
-        let messages = messages
-            .as_array()
-            .ok_or("gc bd list did not return mail beads")?;
-        let mut parked = HashSet::new();
-        for bead in blocked {
+        for bead in beads.iter().filter(|b| {
+            b["status"] == "blocked" && text(&b["metadata"], "gc.root_bead_id").is_some()
+        }) {
             let id = text(bead, "id").ok_or("blocked step has no ID")?;
-            parked.insert(id.to_owned());
             let metadata = &bead["metadata"];
             let root = workflow::build_root(self, bead, &rigs)?;
             let root_id = text(&root, "id").ok_or("blocked step's build has no ID")?;
@@ -465,140 +437,103 @@ impl Wake<'_> {
             let count = text(metadata, "weforge.park.count").unwrap_or("0");
             let resumed =
                 text(&workflow["metadata"], "weforge.publish.resumed_at").unwrap_or("none");
-            let fingerprint = format!("{workflow_id}:{count}:{resumed}");
-            let entry = state
-                .blocked
-                .entry(id.to_owned())
-                .or_insert_with(|| Blocked {
-                    fingerprint: fingerprint.clone(),
-                    episode: Episode {
-                        start: now.to_string(),
-                        mailed: false,
-                        hand_case: None,
-                    },
-                });
-            if entry.fingerprint != fingerprint {
-                *entry = Blocked {
-                    fingerprint,
-                    episode: Episode {
-                        start: now.to_string(),
-                        mailed: false,
-                        hand_case: None,
-                    },
-                };
-            }
             let keys = [
                 format!("weforge.parked:{id}:{count}"),
                 format!("weforge.publish.parked:{workflow_id}:{resumed}"),
                 format!("weforge.build.drain_failed:{root_id}"),
             ];
-            // SendDeduped stores mail.dedup_key on an open message bead.
-            // Marking read adds a label; it does not close the message.
-            let lane_mailed = messages.iter().any(|m| {
-                text(&m["metadata"], "mail.dedup_key")
-                    .is_some_and(|key| keys.iter().any(|candidate| candidate == key))
-            });
-            if !entry.episode.mailed && !lane_mailed {
-                let (store, rig) = rig_of(id, &rigs)?;
-                let slug = workflow::slug(self, &root, &rigs)?;
-                let subject = format!(
-                    "{}: a step is blocked in {rig}",
-                    slug.as_deref().unwrap_or("wake")
-                );
-                let mut body = format!(
-                    "A step is blocked in {rig}.\nRead gc --city {} bd --rig {store} list",
-                    self.city.display()
-                );
-                if let Some(slug) = slug {
-                    body.push_str(&format!(" --label {slug}"));
-                }
-                body.push('.');
-                let start = entry.episode.start.clone();
-                save_state(path, state)?;
-                self.sweep_mail(
-                    "step-blocked",
-                    id,
-                    &start,
-                    &subject,
-                    &body,
-                    &format!("step-blocked {rig}"),
-                )?;
-                state.blocked.get_mut(id).unwrap().episode.mailed = true;
-                mailed = true;
+            // The publish lane's own mail of the park is open: SendDeduped
+            // stores mail.dedup_key on an open message bead, and marking it
+            // read adds a label without closing it.
+            if keys.iter().any(|key| run.open.contains(key)) {
+                continue;
             }
+            let (store, rig) = rig_of(id, &rigs)?;
+            let slug = workflow::slug(self, &root, &rigs)?;
+            let subject = format!(
+                "{}: a step is blocked in {rig}",
+                slug.as_deref().unwrap_or("wake")
+            );
+            let mut body = format!(
+                "A step is blocked in {rig}.\nRead gc --city {} bd --rig {store} list",
+                self.city.display()
+            );
+            if let Some(slug) = slug {
+                body.push_str(&format!(" --label {slug}"));
+            }
+            body.push('.');
+            mailed |= self.sweep_mail(
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: "step-blocked",
+                    identity: id,
+                    every: None,
+                    subject: &subject,
+                    body: &body,
+                    label: &format!("step-blocked {rig}"),
+                },
+            )?;
         }
-        state.blocked.retain(|id, _| parked.contains(id));
         if let Some(key_file) = self.env.get(OsStr::new("WEFORGE_WAKE_CHECKS_KEY")) {
             match carrier::read_checks(Path::new(key_file), self.env, self.deadline) {
                 Ok(checks) => {
-                    let mut down = HashSet::new();
                     for check in checks {
                         if check.status != "down"
                             || matches!(check.name.as_str(), "city-healthy" | "mayor-escalation")
                         {
                             continue;
                         }
-                        down.insert(check.name.clone());
-                        let episode =
-                            state
-                                .checks
-                                .entry(check.name.clone())
-                                .or_insert_with(|| Episode {
-                                    start: now.to_string(),
-                                    mailed: false,
-                                    hand_case: None,
-                                });
-                        if !episode.mailed {
-                            let body = format!("A check is down.\nCheck: {}.", check.name);
-                            let start = episode.start.clone();
-                            save_state(path, state)?;
-                            self.sweep_mail(
-                                "check-down",
-                                &check.name,
-                                &start,
-                                "wake: a check is down",
-                                &body,
-                                "check-down the city",
-                            )?;
-                            state.checks.get_mut(&check.name).unwrap().mailed = true;
-                            mailed = true;
-                        }
+                        let body = format!("A check is down.\nCheck: {}.", check.name);
+                        mailed |= self.sweep_mail(
+                            &run,
+                            state,
+                            path,
+                            &Mail {
+                                case: "check-down",
+                                identity: &check.name,
+                                every: Some(SIX_HOURS),
+                                subject: "wake: a check is down",
+                                body: &body,
+                                label: "check-down the city",
+                            },
+                        )?;
                     }
-                    state.checks.retain(|name, _| down.contains(name));
                 }
                 Err(reason) => eprintln!("wake: {reason}"),
             }
         }
         self.owed_turns(state, path, now, sessions);
-        mailed |= self.room(state, path, now, quiet, &stores, &rigs)?;
+        mailed |= self.room(&run, state, path, quiet, &stores, &rigs)?;
         if !mailed {
             println!("quiet: nothing stopped");
         }
         Ok(())
     }
 
-    /// Wake the Mayor once per episode in which a meter reads behind while the
-    /// queue holds ready work. Nothing else opens its turn then: with nothing
-    /// running, no close or crash is due. The word is the card's, worked from
-    /// the meter's recorded readings; ready work is a line the card shows
-    /// queued or idle, neither held nor parked. An episode mails once it has
-    /// held past the quiet limit, so that the gap between a part's merge and
-    /// the next part's sling, which the merge's own mail covers, and a word
-    /// flickering at its band's edge mail nothing. It ends when the meter
-    /// reads otherwise or nothing is ready. A city with no capacity table has
-    /// no case; one the sweep cannot read is one line of output and changes no
-    /// episode. It runs last, so that its reads never spend the time an owed
+    /// Wake the Mayor at each run in which a meter has read behind, while the
+    /// queue holds ready work, for longer than the quiet limit. Nothing else
+    /// opens its turn then: with nothing running, no close or crash is due. The
+    /// word is the card's, worked from the meter's recorded readings; ready work
+    /// is a line the card shows queued or idle, neither held nor parked. The
+    /// reading's start is kept, so that the gap between a part's merge and the
+    /// next part's sling, which the merge's own mail covers, and a word
+    /// flickering at its band's edge mail nothing. It ends when the meter reads
+    /// otherwise or nothing is ready. A city with no capacity table has no
+    /// case; one the sweep cannot read is one line of output and changes
+    /// nothing. It runs last, so that its reads never spend the time an owed
     /// turn needs.
     fn room(
         &self,
+        run: &Run,
         state: &mut State,
         path: &Path,
-        now: Utc,
         quiet: u64,
         stores: &Stores,
         rigs: &Value,
     ) -> Result<bool, String> {
-        let behind = match self.room_meters(now, stores, rigs) {
+        let behind = match self.room_meters(run.now, stores, rigs) {
             Ok(behind) => behind,
             Err(reason) => {
                 eprintln!("wake: room: {reason}");
@@ -610,33 +545,32 @@ impl Wake<'_> {
             .retain(|meter, _| behind.iter().any(|(id, _)| id == meter));
         let mut mailed = false;
         for (meter, label) in behind {
-            let episode = state.room.entry(meter.clone()).or_insert_with(|| Episode {
-                start: now.to_string(),
-                mailed: false,
-                hand_case: None,
+            let reading = state.room.entry(meter.clone()).or_insert_with(|| Behind {
+                start: run.now.to_string(),
             });
-            let held = Utc::parse(&episode.start)
-                .map(|start| now.since(start).max(0) as u64 > quiet)
+            let held = Utc::parse(&reading.start)
+                .map(|start| run.now.since(start).max(0) as u64 > quiet)
                 .unwrap_or(true);
-            if episode.mailed || !held {
+            if !held {
                 continue;
             }
-            let start = episode.start.clone();
             let body = format!(
                 "{label} reads behind, and the queue holds ready work.\nRead gc --city {} weforge-method capacity.",
                 self.city.display()
             );
-            save_state(path, state)?;
-            self.sweep_mail(
-                "meter-behind",
-                &meter,
-                &start,
-                &format!("wake: {label} reads behind"),
-                &body,
-                &format!("meter-behind {label}"),
+            mailed |= self.sweep_mail(
+                run,
+                state,
+                path,
+                &Mail {
+                    case: "meter-behind",
+                    identity: &meter,
+                    every: None,
+                    subject: &format!("wake: {label} reads behind"),
+                    body: &body,
+                    label: &format!("meter-behind {label}"),
+                },
             )?;
-            state.room.get_mut(&meter).unwrap().mailed = true;
-            mailed = true;
         }
         Ok(mailed)
     }
@@ -792,34 +726,8 @@ impl Wake<'_> {
         }))
     }
 
-    fn hand_mail_exists(&self, alias: &str, start: &str) -> Result<bool, String> {
-        let digest = self.sweep_digest(alias, start)?;
-        let keys = HandCase::ALL.map(|case| format!("weforge.wake.{}.{digest}", case.key()));
-        let messages = self.json(&[
-            "bd",
-            "list",
-            "--json",
-            "-n",
-            "0",
-            "--type",
-            "message",
-            "--status",
-            "open",
-            "--assignee",
-            "mayor",
-        ])?;
-        let messages = messages
-            .as_array()
-            .ok_or("gc bd list did not return mail beads")?;
-        Ok(messages.iter().any(|message| {
-            text(&message["metadata"], "mail.dedup_key")
-                .is_some_and(|key| keys.iter().any(|candidate| candidate == key))
-        }))
-    }
-
-    fn sweep_digest(&self, identity: &str, start: &str) -> Result<String, String> {
-        let incident = format!("{identity}:{start}");
-        let digest = self.call("sha256sum", &[], Some(incident.as_bytes()), CALL_BOUND)?;
+    fn sweep_digest(&self, identity: &str) -> Result<String, String> {
+        let digest = self.call("sha256sum", &[], Some(identity.as_bytes()), CALL_BOUND)?;
         let digest = digest.split_whitespace().next().unwrap_or("");
         if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err("sha256sum did not return a SHA-256 digest".into());
@@ -827,19 +735,44 @@ impl Wake<'_> {
         Ok(digest[..12].to_owned())
     }
 
+    /// Mail a condition that holds at this run, and say whether a mail was
+    /// sent. The key is the case and the identity of what it concerns, with no
+    /// time in it, so that a mail still open holds it: the condition is not
+    /// sent while one is, and gc suppresses a send that races it. A 6-hour case
+    /// is also not sent within six hours of its last send. A send gc suppressed
+    /// or nudged for is followed by no nudge of ours.
     fn sweep_mail(
         &self,
-        case: &str,
-        identity: &str,
-        start: &str,
-        subject: &str,
-        body: &str,
-        label: &str,
-    ) -> Result<(), String> {
-        let digest = self.sweep_digest(identity, start)?;
-        let sent = self.send(&format!("weforge.wake.{case}.{digest}"), subject, body)?;
-        println!("mailed: {label}");
-        self.follow(&sent, label)
+        run: &Run,
+        state: &mut State,
+        path: &Path,
+        mail: &Mail,
+    ) -> Result<bool, String> {
+        let digest = self.sweep_digest(mail.identity)?;
+        let key = format!("weforge.wake.{}.{digest}", mail.case);
+        if run.open.contains(&key) {
+            return Ok(false);
+        }
+        if let Some(every) = mail.every
+            && state.last_sent.get(&key).is_some_and(|at| {
+                Utc::parse(at).is_ok_and(|at| (run.now.since(at).max(0) as u64) < every)
+            })
+        {
+            return Ok(false);
+        }
+        let sent = self.send(&key, mail.subject, mail.body)?;
+        if sent["already_done"] == true {
+            return Ok(false);
+        }
+        if mail.every.is_some() {
+            state.last_sent.insert(key, run.now.to_string());
+            save_state(path, state)?;
+        }
+        println!("mailed: {}", mail.label);
+        if sent["notified"] != true {
+            self.nudge(mail.label)?;
+        }
+        Ok(true)
     }
 
     /// Mail the Mayor, notifying it, and return gc's reply.

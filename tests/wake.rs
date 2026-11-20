@@ -799,6 +799,27 @@ fn answer_json(t: &mut WakeTest, args: &[&str], value: Value) {
     t.answer(args, json!({"stdout":value.to_string()}));
 }
 
+/// What the run's one read of the mail open to the Mayor answers.
+fn open_mail(t: &mut WakeTest, messages: Value) {
+    answer_json(
+        t,
+        &[
+            "bd",
+            "list",
+            "--json",
+            "-n",
+            "0",
+            "--type",
+            "message",
+            "--status",
+            "open",
+            "--assignee",
+            "mayor",
+        ],
+        messages,
+    );
+}
+
 fn rigs(t: &mut WakeTest) {
     answer_json(
         t,
@@ -827,6 +848,7 @@ fn the_sweep_lists_each_scope_once() {
         &["session", "list", "--json"],
         json!({"sessions":[]}),
     );
+    open_mail(&mut t, json!([]));
     let mut expected = Vec::new();
     for rig in [None, Some("weforge-method"), Some("other")] {
         let mut scope = vec!["bd"];
@@ -849,6 +871,8 @@ fn the_sweep_lists_each_scope_once() {
         .calls()
         .into_iter()
         .filter(|args| args[0] == "bd" && args.iter().any(|arg| arg == "list"))
+        // The mail open to the Mayor is read once, apart from the scopes.
+        .filter(|args| !args.iter().any(|arg| arg == "message"))
         .collect::<Vec<_>>();
     assert_eq!(calls.len(), 3, "one list call per scope: {calls:?}");
     assert_eq!(calls, expected);
@@ -899,6 +923,7 @@ fn a_charge_with_no_session_has_not_started() {
         ],
         json!([]),
     );
+    open_mail(&mut t, json!([]));
     let body = format!(
         "Hand loop-in-city-hand has not started.\nRead gc --city {} session peek loop-in-city-hand.",
         t.city.display()
@@ -912,7 +937,7 @@ fn a_charge_with_no_session_has_not_started() {
             "--from",
             "controller",
             "--dedup",
-            "weforge.wake.hand-not-started.0084c9b2b2d4",
+            "weforge.wake.hand-not-started.d8560d678225",
             "-s",
             "loop-in-city: a hand has not started",
             "-m",
@@ -1862,8 +1887,8 @@ struct SweepTest {
     // The mail exists, so gc suppresses the send and nudges nothing.
     mail_duplicate: bool,
     mail_delay: u64,
-    // More mails the run may send, each as a case and its episode's start.
-    also: Vec<(String, String)>,
+    // More mails the run may send, each by its case.
+    also: Vec<String>,
 }
 
 impl SweepTest {
@@ -1908,11 +1933,11 @@ impl SweepTest {
             "state":state, "last_active":at, "created_at":"2026-11-11T05:00:00Z"})];
     }
 
-    fn run(&mut self, mail: Option<(&str, &str)>) -> Output {
+    fn run(&mut self, mail: Option<&str>) -> Output {
         self.command(mail).output().unwrap()
     }
 
-    fn command(&mut self, mail: Option<(&str, &str)>) -> Command {
+    fn command(&mut self, mail: Option<&str>) -> Command {
         self.t.answers.clear();
         rigs(&mut self.t);
         answer_json(
@@ -1991,11 +2016,11 @@ impl SweepTest {
             json!(self.messages),
         );
         let mut mails = self.also.clone();
-        if let Some((case, start)) = mail {
-            mails.push((case.to_owned(), start.to_owned()));
+        if let Some(case) = mail {
+            mails.push(case.to_owned());
         }
-        for (case, start) in &mails {
-            let (case, start) = (case.as_str(), start.as_str());
+        for case in &mails {
+            let case = case.as_str();
             let words = match case {
                 "hand-not-started" => "has not started",
                 "hand-quiet" => "is quiet",
@@ -2013,20 +2038,7 @@ impl SweepTest {
                 "check-down" => "machine",
                 _ => "loop-in-city-hand",
             };
-            let incident = format!("{identity}:{start}");
-            let mut hash = Command::new("sha256sum")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap();
-            use std::io::Write;
-            hash.stdin
-                .take()
-                .unwrap()
-                .write_all(incident.as_bytes())
-                .unwrap();
-            let digest = String::from_utf8(hash.wait_with_output().unwrap().stdout).unwrap();
-            let key = format!("weforge.wake.{case}.{}", &digest[..12]);
+            let key = wake_key(case, identity);
             let subject = if case == "check-down" {
                 "wake: a check is down".into()
             } else if case == "meter-behind" {
@@ -2086,10 +2098,6 @@ impl SweepTest {
                     json!({"sleep_after_secs":self.mail_delay})
                 },
             );
-            if self.mail_duplicate {
-                inbox(&mut self.t, true);
-                self.t.answer(&NUDGE, json!({}));
-            }
         }
         if let Some(answer) = &self.checks {
             let key = json!([
@@ -2122,6 +2130,23 @@ impl SweepTest {
         command
     }
 
+    /// The `mail send` calls the runs made, in order, as their arguments.
+    fn sends(&self) -> Vec<Vec<String>> {
+        self.t
+            .h
+            .calls()
+            .iter()
+            .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
+            .filter(|call| call["argv"][3] == "send")
+            .map(|call| {
+                call["argv"].as_array().unwrap()[2..]
+                    .iter()
+                    .map(|arg| arg.as_str().unwrap().to_string())
+                    .collect()
+            })
+            .collect()
+    }
+
     fn mails(&self) -> usize {
         self.t
             .h
@@ -2133,17 +2158,73 @@ impl SweepTest {
 }
 
 #[test]
-fn a_hand_quiet_past_the_limit_mails_once_per_episode() {
+fn a_hand_quiet_past_the_limit_is_mailed_at_each_run() {
     let mut t = SweepTest::new();
     t.charge("open");
     t.session("active", "2026-11-11T05:30:00Z");
-    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
-    success(&t.run(None));
-    t.session("active", "2026-11-11T06:00:00Z");
+    success(&t.run(Some("hand-quiet")));
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some("hand-quiet")));
+    // Activity ends the condition, and a later quiet is the condition again.
+    t.session("active", "2026-11-11T06:05:00Z");
     success(&t.run(None));
     t.now = "2026-11-11T07:00:00Z".into();
-    success(&t.run(Some(("hand-quiet", "2026-11-11T07:00:00Z"))));
-    assert_eq!(t.mails(), 2);
+    success(&t.run(Some("hand-quiet")));
+    assert_eq!(t.mails(), 3);
+}
+
+/// The dedup key of a sweep mail: its case, and the first 12 hex digits of the
+/// SHA-256 of what it concerns, with no time in it.
+fn wake_key(case: &str, identity: &str) -> String {
+    use std::io::Write;
+    let mut hash = Command::new("sha256sum")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    hash.stdin
+        .take()
+        .unwrap()
+        .write_all(identity.as_bytes())
+        .unwrap();
+    let digest = String::from_utf8(hash.wait_with_output().unwrap().stdout).unwrap();
+    format!("weforge.wake.{case}.{}", &digest[..12])
+}
+
+/// The dedup key a `mail send` call carries.
+fn dedup_of(send: &[String]) -> &str {
+    let at = send.iter().position(|arg| arg == "--dedup").unwrap();
+    &send[at + 1]
+}
+
+#[test]
+fn a_standing_hand_case_is_sent_with_one_key_at_each_run() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:30:00Z");
+    // The hand stays quiet, and no mail with the key is open: the first run
+    // and each later run send, and the key holds no episode's time.
+    success(&t.run(Some("hand-quiet")));
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some("hand-quiet")));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 2);
+    assert_eq!(dedup_of(&sends[0]), dedup_of(&sends[1]));
+}
+
+#[test]
+fn a_key_holds_no_time() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:30:00Z");
+    success(&t.run(Some("hand-quiet")));
+    t.now = "2026-11-12T06:00:00Z".into();
+    success(&t.run(Some("hand-quiet")));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 2);
+    for send in &sends {
+        assert_eq!(dedup_of(send), wake_key("hand-quiet", "loop-in-city-hand"));
+    }
 }
 
 #[test]
@@ -2158,9 +2239,9 @@ fn a_closed_or_missing_session_is_gone() {
         } else {
             t.sessions.clear();
         }
-        success(&t.run(Some(("hand-gone", "2026-11-11T06:00:00Z"))));
-        success(&t.run(None));
-        assert_eq!(t.mails(), 1);
+        success(&t.run(Some("hand-gone")));
+        success(&t.run(Some("hand-gone")));
+        assert_eq!(t.mails(), 2);
     }
 }
 
@@ -2173,7 +2254,7 @@ fn the_quiet_limit_is_the_orders_setting() {
         success(&t.run(None));
         assert_eq!(t.mails(), 0);
         t.now = "2026-11-11T06:02:00Z".into();
-        success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+        success(&t.run(Some("hand-not-started")));
     }
 }
 
@@ -2190,7 +2271,7 @@ fn a_charge_on_a_bead_in_progress_or_blocked_is_swept() {
     for status in ["in_progress", "blocked"] {
         let mut t = SweepTest::new();
         t.charge(status);
-        success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+        success(&t.run(Some("hand-not-started")));
         assert_eq!(t.mails(), 1);
     }
 }
@@ -2200,7 +2281,7 @@ fn an_asleep_hand_past_the_limit_is_quiet() {
     let mut t = SweepTest::new();
     t.charge("open");
     t.session("asleep", "2026-11-11T05:00:00Z");
-    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("hand-quiet")));
 }
 
 #[test]
@@ -2225,7 +2306,7 @@ fn a_hand_in_a_stopped_state_is_gone() {
         let mut t = SweepTest::new();
         t.charge("open");
         t.session(state, "2026-11-11T06:00:00Z");
-        success(&t.run(Some(("hand-gone", "2026-11-11T06:00:00Z"))));
+        success(&t.run(Some("hand-gone")));
     }
 }
 
@@ -2241,7 +2322,7 @@ fn a_hand_still_starting_is_not_gone_and_has_not_started_only_past_the_limit() {
         success(&t.run(None));
         assert_eq!(t.mails(), 0, "{state}");
         t.now = "2026-11-11T06:00:00Z".into();
-        success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+        success(&t.run(Some("hand-not-started")));
     }
 }
 
@@ -2280,7 +2361,7 @@ fn a_charge_without_its_rig_s_prefix_finds_the_rig_s_hand() {
     assert_eq!(t.mails(), 0);
     // Gone once it closes, as any hand once seen.
     t.sessions[0]["closed"] = json!(true);
-    success(&t.run(Some(("hand-gone", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("hand-gone")));
 }
 
 #[test]
@@ -2302,17 +2383,17 @@ fn a_charge_s_exact_alias_is_its_hand_before_a_rig_s_of_the_same_name() {
 fn a_closed_charge_ends_its_episode() {
     let mut t = SweepTest::new();
     t.charge("open");
-    success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+    success(&t.run(Some("hand-not-started")));
     t.beads.clear();
     success(&t.run(None));
     t.charge("open");
     t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:01:00Z");
-    success(&t.run(Some(("hand-not-started", "2026-11-11T05:01:00Z"))));
+    success(&t.run(Some("hand-not-started")));
     assert_eq!(t.mails(), 2);
 }
 
 #[test]
-fn a_charge_time_the_wake_cannot_read_is_skipped_and_mailed_once() {
+fn a_charge_time_the_wake_cannot_read_is_skipped_and_mailed_at_each_run() {
     // A time without seconds stopped the whole sweep for six hours.
     for at in [
         Some("2026-11-11T05:00Z"),
@@ -2321,14 +2402,14 @@ fn a_charge_time_the_wake_cannot_read_is_skipped_and_mailed_once() {
     ] {
         let mut t = SweepTest::new();
         t.late_charge(at);
-        let output = t.run(Some(("charge-malformed", "2026-11-11T06:00:00Z")));
+        let output = t.run(Some("charge-malformed"));
         success(&output);
         if let Some(at) = at {
             assert!(!String::from_utf8_lossy(&output.stdout).contains(at));
         }
         t.now = "2026-11-11T06:05:00Z".into();
-        success(&t.run(None));
-        assert_eq!(t.mails(), 1);
+        success(&t.run(Some("charge-malformed")));
+        assert_eq!(t.mails(), 2);
         let recorded: Value =
             serde_json::from_slice(&fs::read(t.t.state.join("wake-sweep.json")).unwrap()).unwrap();
         if let Some(at) = at {
@@ -2342,8 +2423,8 @@ fn a_charge_time_the_wake_cannot_read_stops_no_other_report() {
     let mut t = SweepTest::new();
     t.late_charge(Some("2026-11-11T05:00Z"));
     t.charge("open");
-    t.also = vec![("charge-malformed".into(), "2026-11-11T06:00:00Z".into())];
-    success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+    t.also = vec!["charge-malformed".into()];
+    success(&t.run(Some("hand-not-started")));
     assert_eq!(t.mails(), 2);
 }
 
@@ -2351,12 +2432,12 @@ fn a_charge_time_the_wake_cannot_read_stops_no_other_report() {
 fn a_charge_time_made_readable_ends_its_episode() {
     let mut t = SweepTest::new();
     t.late_charge(Some("2026-11-11T05:00Z"));
-    success(&t.run(Some(("charge-malformed", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("charge-malformed")));
     t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:59:00Z");
     success(&t.run(None));
     t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T05:59Z");
     t.now = "2026-11-11T06:10:00Z".into();
-    success(&t.run(Some(("charge-malformed", "2026-11-11T06:10:00Z"))));
+    success(&t.run(Some("charge-malformed")));
     assert_eq!(t.mails(), 2);
 }
 
@@ -2371,7 +2452,7 @@ impl SweepTest {
 }
 
 #[test]
-fn a_parked_step_whose_lane_mailed_is_left() {
+fn a_park_is_not_mailed_while_its_lane_s_mail_is_open() {
     for key in [
         "weforge.parked:wm-step:1",
         "weforge.publish.parked:wm-root:none",
@@ -2391,23 +2472,21 @@ fn a_parked_step_whose_lane_mailed_is_left() {
 }
 
 #[test]
-fn a_blocked_step_no_lane_mailed_mails_once() {
+fn a_blocked_step_no_lane_mailed_is_mailed_at_each_run() {
     let mut t = SweepTest::new();
     t.blocked();
-    success(&t.run(Some(("step-blocked", "2026-11-11T06:00:00Z"))));
-    success(&t.run(None));
-    assert_eq!(t.mails(), 1);
-    // Leaving blocked ends the episode, even if there is no park-count change.
+    success(&t.run(Some("step-blocked")));
+    t.now = "2026-11-11T06:05:00Z".into();
+    success(&t.run(Some("step-blocked")));
+    assert_eq!(t.mails(), 2);
+    // Leaving blocked ends the condition.
     t.beads[0]["status"] = json!("in_progress");
     success(&t.run(None));
-    t.beads[0]["status"] = json!("blocked");
-    t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(Some(("step-blocked", "2026-11-11T06:05:00Z"))));
     assert_eq!(t.mails(), 2);
 }
 
 #[test]
-fn a_step_parked_again_without_its_mail_mails_once() {
+fn a_step_parked_again_is_mailed_once_its_lane_s_mail_is_not_open() {
     let mut t = SweepTest::new();
     t.blocked();
     t.messages
@@ -2415,9 +2494,32 @@ fn a_step_parked_again_without_its_mail_mails_once() {
     success(&t.run(None));
     t.beads[0]["metadata"]["weforge.park.count"] = json!("2");
     t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(Some(("step-blocked", "2026-11-11T06:05:00Z"))));
-    success(&t.run(None));
+    success(&t.run(Some("step-blocked")));
     assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_state_of_the_old_shape_is_read_for_owed_and_the_rest_dropped() {
+    let mut t = SweepTest::new();
+    let old = json!({
+        "owed": {"mayor": ["wf-mail"]},
+        "hands": {"gone-hand": {"charge": "c", "seen": true,
+            "episode": {"start": "2026-11-11T05:00:00Z", "mailed": true, "hand_case": "hand-quiet"}}},
+        "blocked": {"wm-step": {"fingerprint": "f",
+            "episode": {"start": "2026-11-11T05:00:00Z", "mailed": true}}},
+        "checks": {"machine": {"start": "2026-11-11T05:00:00Z", "mailed": true}},
+        "unreadable": {"wm-late": {"start": "2026-11-11T05:00:00Z", "mailed": true}},
+        "room": {"claude": {"start": "2026-11-11T05:00:00Z", "mailed": true}}
+    });
+    fs::write(t.t.state.join("wake-sweep.json"), old.to_string()).unwrap();
+    success(&t.run(None));
+    let recorded: Value =
+        serde_json::from_slice(&fs::read(t.t.state.join("wake-sweep.json")).unwrap()).unwrap();
+    assert_eq!(recorded["owed"], old["owed"]);
+    for dropped in ["blocked", "checks", "unreadable"] {
+        assert!(recorded.get(dropped).is_none(), "{dropped}");
+    }
+    assert!(recorded.get("hands").is_none());
 }
 
 #[test]
@@ -2426,7 +2528,7 @@ fn the_sweep_and_the_closed_order_keep_separate_state() {
     t.blocked();
     let before = json!({"last_seq":42,"last_mail":{"wm-old":"wf-mail"}}).to_string();
     fs::write(t.t.state.join("wake-closed.json"), &before).unwrap();
-    success(&t.run(Some(("step-blocked", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("step-blocked")));
     assert_eq!(
         fs::read_to_string(t.t.state.join("wake-closed.json")).unwrap(),
         before
@@ -2452,19 +2554,47 @@ impl SweepTest {
 }
 
 #[test]
-fn a_check_that_goes_down_mails_once_and_the_channels_two_are_skipped() {
+fn a_check_that_goes_down_is_mailed_and_the_channels_two_are_skipped() {
     let mut t = SweepTest::new();
     t.checks("up");
     success(&t.run(None));
     t.checks("down");
-    success(&t.run(Some(("check-down", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("check-down")));
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_check_down_is_repeated_no_oftener_than_six_hours() {
+    let mut t = SweepTest::new();
+    t.checks("down");
+    success(&t.run(Some("check-down")));
+    t.now = "2026-11-11T07:00:00Z".into();
     success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    // Up and down again within the six hours is still the same condition.
     t.checks("up");
     success(&t.run(None));
     t.checks("down");
-    t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(Some(("check-down", "2026-11-11T06:05:00Z"))));
+    t.now = "2026-11-11T11:59:00Z".into();
+    success(&t.run(None));
+    assert_eq!(t.mails(), 1);
+    t.now = "2026-11-11T12:00:00Z".into();
+    success(&t.run(Some("check-down")));
     assert_eq!(t.mails(), 2);
+    let sends = t.sends();
+    assert_eq!(dedup_of(&sends[0]), dedup_of(&sends[1]));
+}
+
+#[test]
+fn an_open_key_makes_no_send() {
+    let mut t = SweepTest::new();
+    t.checks("down");
+    t.messages
+        .push(json!({"metadata":{"mail.dedup_key":wake_key("check-down", "machine")}}));
+    let output = t.run(None);
+    success(&output);
+    assert_eq!(output.stdout, b"quiet: nothing stopped\n");
+    assert!(t.sends().is_empty());
 }
 
 #[test]
@@ -2504,7 +2634,7 @@ fn no_key_no_check_row() {
 fn a_failed_checks_read_exposes_no_key_and_keeps_the_episode() {
     let mut t = SweepTest::new();
     t.checks("down");
-    success(&t.run(Some(("check-down", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("check-down")));
     t.checks =
         Some(json!({"code":22,"stderr":"synthetic-loop-in-city-key private server response"}));
     let output = t.run(None);
@@ -2542,7 +2672,7 @@ fn a_charged_tasks_label_names_its_wake() {
         .as_object_mut()
         .unwrap()
         .remove("weforge.publish.slug");
-    success(&t.run(Some(("hand-not-started", "2026-11-11T05:00:00Z"))));
+    success(&t.run(Some("hand-not-started")));
 }
 
 #[test]
@@ -2578,367 +2708,41 @@ fn an_asleep_hand_with_gas_citys_zero_activity_time_is_quiet() {
     // Gas City's live activity overlay runs only for active sessions. An
     // asleep row can therefore expose Go's zero time rather than a timestamp.
     t.session("asleep", "0001-01-01T00:00:00Z");
-    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("hand-quiet")));
 }
 
 #[test]
-fn a_failed_sweep_mail_retries_the_same_episode_key() {
+fn a_failed_sweep_mail_is_sent_again_with_the_same_key() {
     let mut t = SweepTest::new();
     t.charge("open");
     t.session("active", "2026-11-11T05:00:00Z");
     t.mail_failure = true;
-    let output = t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z")));
+    let output = t.run(Some("hand-quiet"));
     assert_eq!(output.status.code(), Some(1));
     t.mail_failure = false;
     t.now = "2026-11-11T06:05:00Z".into();
-    success(&t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z"))));
-    success(&t.run(None));
-    let calls = t.t.h.calls();
-    let keys = calls
-        .iter()
-        .filter(|c| c["tool"] == "gc" && c["argv"][2] == "mail")
-        .map(|c| {
-            let args = c["argv"].as_array().unwrap();
-            let index = args.iter().position(|v| v == "--dedup").unwrap();
-            args[index + 1].clone()
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(keys.len(), 2);
-    assert_eq!(keys[0], keys[1]);
+    success(&t.run(Some("hand-quiet")));
+    success(&t.run(Some("hand-quiet")));
+    let sends = t.sends();
+    assert_eq!(sends.len(), 3);
+    assert!(
+        sends
+            .iter()
+            .all(|send| dedup_of(send) == dedup_of(&sends[0]))
+    );
 }
 
 #[test]
-fn a_sweep_mail_cut_off_before_its_nudge_is_nudged_on_the_next_run() {
-    let start = "2026-11-11T06:00:00Z";
+fn a_suppressed_send_is_not_nudged() {
+    // gc suppresses a send whose key is open, as it does at a race with the
+    // run's read, and a mail it suppressed is shown at its recipient's prompts.
     let mut t = SweepTest::new();
     t.checks("down");
-    t.mail_failure = true;
-    assert_eq!(t.run(Some(("check-down", start))).status.code(), Some(1));
-    assert!(t.t.nudges().is_empty());
-    t.mail_failure = false;
     t.mail_duplicate = true;
-    let output = t.run(Some(("check-down", start)));
+    let output = t.run(Some("check-down"));
     success(&output);
-    assert_eq!(
-        output.stdout,
-        b"mailed: check-down the city\nnudged: check-down the city\n"
-    );
-    assert_eq!(t.t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
-    t.mail_duplicate = false;
-    success(&t.run(None));
-    assert_eq!(t.t.nudges().len(), 1, "the episode is mailed and nudged");
-}
-
-// Exercise the send/save boundary for every sweep episode, including replacement
-// of an existing episode after a new charge or park fingerprint.
-fn pending_sweep(case: &str) -> (SweepTest, &str, &str) {
-    let mut t = SweepTest::new();
-    let mut start = "2026-11-11T06:00:00Z";
-    let mail_case = match case {
-        "step-blocked" | "reparked" => {
-            t.blocked();
-            if case == "reparked" {
-                success(&t.run(Some(("step-blocked", start))));
-                t.beads[0]["metadata"]["weforge.park.count"] = json!("2");
-                start = "2026-11-11T06:05:00Z";
-            }
-            "step-blocked"
-        }
-        "check-down" => {
-            t.checks("down");
-            "check-down"
-        }
-        _ => {
-            t.charge("open");
-            if case == "hand-not-started" {
-                start = "2026-11-11T05:00:00Z";
-            } else {
-                t.session("active", "2026-11-11T05:00:00Z");
-                if case == "hand-gone" {
-                    t.session("suspended", "2026-11-11T05:00:00Z");
-                } else if case == "recharged" {
-                    success(&t.run(Some(("hand-quiet", start))));
-                    t.beads[0]["metadata"]["weforge.charge.at"] = json!("2026-11-11T06:01:00Z");
-                    start = "2026-11-11T06:05:00Z";
-                }
-            }
-            if case == "recharged" {
-                "hand-quiet"
-            } else {
-                case
-            }
-        }
-    };
-    if matches!(case, "reparked" | "recharged") {
-        t.now = "2026-11-11T06:05:00Z".into();
-    }
-    (t, mail_case, start)
-}
-
-const PENDING_SWEEP_CASES: [&str; 7] = [
-    "hand-not-started",
-    "hand-quiet",
-    "hand-gone",
-    "step-blocked",
-    "check-down",
-    "reparked",
-    "recharged",
-];
-
-#[test]
-fn a_sweep_sends_nothing_when_its_pending_episode_cannot_be_saved() {
-    for case in PENDING_SWEEP_CASES {
-        for failure in ["write", "rename"] {
-            let (mut t, mail_case, start) = pending_sweep(case);
-            let before = t.mails();
-            let obstruction = t.t.state.join(if failure == "write" {
-                "wake-sweep.json.tmp"
-            } else {
-                "wake-sweep.json"
-            });
-            if obstruction.is_file() {
-                fs::rename(&obstruction, t.t.state.join("prior-state.json")).unwrap();
-            }
-            fs::create_dir(&obstruction).unwrap();
-            let output = t.run(Some((mail_case, start)));
-            assert_eq!(output.status.code(), Some(1), "{case}: {failure}");
-            assert!(String::from_utf8_lossy(&output.stderr).contains("cannot save wake state"));
-            assert_eq!(
-                t.mails(),
-                before,
-                "{case}: {failure}: no mail before durable identity"
-            );
-            fs::remove_dir(obstruction).unwrap();
-        }
-    }
-}
-
-#[test]
-fn a_sweep_reuses_its_pending_key_after_delivery_and_failed_mailed_state_save() {
-    for case in PENDING_SWEEP_CASES {
-        let (mut t, mail_case, start) = pending_sweep(case);
-        let before = t.mails();
-        deliver_without_saving_mailed(&mut t, mail_case, start);
-        t.now = "2026-11-11T06:10:00Z".into();
-        success(&t.run(Some((mail_case, start))));
-        let mails =
-            t.t.h
-                .calls()
-                .into_iter()
-                .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
-                .map(|call| call["argv"].clone())
-                .collect::<Vec<_>>();
-        assert_eq!(mails.len(), before + 2, "{case}");
-        assert_eq!(
-            mails[before],
-            mails[before + 1],
-            "{case}: retry keeps dedup key"
-        );
-        success(&t.run(None));
-        assert_eq!(
-            t.mails(),
-            before + 2,
-            "{case}: persisted delivery suppresses retry"
-        );
-    }
-}
-
-fn deliver_without_saving_mailed(t: &mut SweepTest, case: &str, start: &str) {
-    let before = t.mails();
-    t.mail_delay = 2;
-    let mut child = t
-        .command(Some((case, start)))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    // A writer may be partway through its final JSONL line while polled.
-    let delivered = || {
-        fs::read_to_string(&t.t.h.log)
-            .unwrap_or_default()
-            .split_inclusive('\n')
-            .filter(|line| line.ends_with('\n'))
-            .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
-            .count()
-    };
-    while delivered() == before {
-        assert!(
-            child.try_wait().unwrap().is_none(),
-            "{case}: exited before mail"
-        );
-        assert!(Instant::now() < deadline, "{case}: did not reach mail");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    // The mail double flushes its successful answer before pausing. Prevent
-    // the following save, leaving only the pre-send state on disk.
-    let staged = t.t.state.join("wake-sweep.json.tmp");
-    fs::create_dir(&staged).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert_eq!(output.status.code(), Some(1), "{case}");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot save wake state"));
-    fs::remove_dir(staged).unwrap();
-    t.mail_delay = 0;
-}
-
-#[test]
-fn a_pending_hand_keeps_its_full_key_across_status_changes() {
-    for (initial, next) in [
-        ("hand-quiet", "hand-gone"),
-        ("hand-gone", "hand-quiet"),
-        ("hand-not-started", "hand-quiet"),
-        ("hand-not-started", "hand-gone"),
-        ("hand-quiet", "missing"),
-    ] {
-        let (mut t, _, start) = pending_sweep(initial);
-        deliver_without_saving_mailed(&mut t, initial, start);
-        match next {
-            "hand-quiet" => t.session("active", "2026-11-11T05:00:00Z"),
-            "hand-gone" => t.session("suspended", "2026-11-11T05:00:00Z"),
-            "missing" => t.sessions.clear(),
-            _ => unreachable!(),
-        }
-        t.now = "2026-11-11T06:10:00Z".into();
-        success(&t.run(Some((initial, start))));
-        let mails =
-            t.t.h
-                .calls()
-                .into_iter()
-                .filter(|call| call["tool"] == "gc" && call["argv"][2] == "mail")
-                .map(|call| call["argv"].clone())
-                .collect::<Vec<_>>();
-        assert_eq!(mails.len(), 2, "{initial} -> {next}");
-        assert_eq!(mails[0], mails[1], "{initial} -> {next}: identical retry");
-        success(&t.run(None));
-        assert_eq!(t.mails(), 2, "{initial} -> {next}: suppress after save");
-    }
-}
-
-#[test]
-fn a_legacy_pending_hand_uses_mail_records_after_its_status_changes() {
-    for (initial, next) in [
-        ("hand-quiet", "hand-gone"),
-        ("hand-gone", "hand-quiet"),
-        ("hand-not-started", "hand-quiet"),
-        ("hand-not-started", "hand-gone"),
-    ] {
-        let (mut t, _, start) = pending_sweep(initial);
-        success(&t.run(Some((initial, start))));
-        let mail =
-            t.t.h
-                .calls()
-                .into_iter()
-                .find(|c| c["argv"][2] == "mail")
-                .unwrap();
-        let argv = mail["argv"].as_array().unwrap();
-        let key = argv[argv.iter().position(|a| a == "--dedup").unwrap() + 1].clone();
-        t.messages = vec![json!({"metadata":{"mail.dedup_key":key},"labels":["read"]})];
-        let path = t.t.state.join("wake-sweep.json");
-        let mut state: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        let episode = &mut state["hands"]["loop-in-city-hand"]["episode"];
-        episode["mailed"] = json!(false);
-        episode.as_object_mut().unwrap().remove("hand_case");
-        fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
-        t.session(
-            if next == "hand-quiet" {
-                "active"
-            } else {
-                "suspended"
-            },
-            "2026-11-11T05:00:00Z",
-        );
-        t.now = "2026-11-11T06:10:00Z".into();
-        success(&t.run(None));
-        success(&t.run(None));
-        assert_eq!(
-            t.mails(),
-            1,
-            "{initial} -> {next}: legacy delivery already exists"
-        );
-    }
-}
-
-#[test]
-fn an_unsent_legacy_pending_hand_is_upgraded_before_delivery() {
-    let (mut t, _, start) = pending_sweep("hand-quiet");
-    t.mail_failure = true;
-    assert_eq!(t.run(Some(("hand-quiet", start))).status.code(), Some(1));
-    let path = t.t.state.join("wake-sweep.json");
-    let mut state: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    state["hands"]["loop-in-city-hand"]["episode"]
-        .as_object_mut()
-        .unwrap()
-        .remove("hand_case");
-    fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
-    t.mail_failure = false;
-    t.messages = vec![json!({"metadata":{"mail.dedup_key":"weforge.wake.hand-quiet.unrelated"}})];
-    deliver_without_saving_mailed(&mut t, "hand-quiet", start);
-    let pending: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(
-        pending["hands"]["loop-in-city-hand"]["episode"]["hand_case"],
-        "hand-quiet"
-    );
-    t.session("suspended", "2026-11-11T05:00:00Z");
-    success(&t.run(Some(("hand-quiet", start))));
-}
-
-#[test]
-fn a_legacy_hand_mails_nothing_when_its_delivery_record_cannot_be_read() {
-    for response in [
-        json!({"code":1,"stderr":"store unavailable"}),
-        json!({"stdout":"{}"}),
-    ] {
-        let (mut t, _, start) = pending_sweep("hand-quiet");
-        t.mail_failure = true;
-        assert_eq!(t.run(Some(("hand-quiet", start))).status.code(), Some(1));
-        let path = t.t.state.join("wake-sweep.json");
-        let mut state: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        state["hands"]["loop-in-city-hand"]["episode"]
-            .as_object_mut()
-            .unwrap()
-            .remove("hand_case");
-        fs::write(&path, serde_json::to_vec(&state).unwrap()).unwrap();
-        let before = t.mails();
-        t.mail_failure = false;
-        let mut command = t.command(None);
-        // Replace only the migration lookup's answer; other commands stay strict.
-        let fixture = t.t.h.root.path().join("answers.json");
-        let key = json!([
-            "gc",
-            [
-                "--city",
-                t.t.city.to_str().unwrap(),
-                "bd",
-                "list",
-                "--json",
-                "-n",
-                "0",
-                "--type",
-                "message",
-                "--status",
-                "open",
-                "--assignee",
-                "mayor"
-            ]
-        ])
-        .to_string();
-        t.t.answers.insert(key, json!([response]));
-        fs::write(fixture, Value::Object(t.t.answers.clone()).to_string()).unwrap();
-        let output = command.output().unwrap();
-        assert_eq!(output.status.code(), Some(1));
-        assert_eq!(t.mails(), before);
-        let pending: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        assert_eq!(
-            pending["hands"]["loop-in-city-hand"]["episode"]["mailed"],
-            false
-        );
-        assert!(
-            pending["hands"]["loop-in-city-hand"]["episode"]
-                .get("hand_case")
-                .is_none()
-        );
-    }
+    assert_eq!(output.stdout, b"quiet: nothing stopped\n");
+    assert!(t.t.nudges().is_empty());
 }
 
 // liaison-agent: the owed turn. A sweep run answers only the calls the scenario
@@ -3007,6 +2811,7 @@ impl OwedTest {
             ]);
             answer_json(&mut self.t, &args, json!([]));
         }
+        open_mail(&mut self.t, json!([]));
         for (name, mails) in inboxes {
             let args = ["mail", "inbox", name, "--json"];
             match mails {
@@ -3587,28 +3392,32 @@ impl SweepTest {
 }
 
 #[test]
-fn a_meter_behind_while_the_queue_holds_ready_work_mails_once_per_episode() {
+fn a_meter_behind_waits_the_quiet_limit() {
     let mut t = SweepTest::new();
     t.line("queued-change", "plan", "open", None);
     t.meter("on pace", "2026-11-11T06:00:00Z");
     success(&t.run(None));
-    // The episode opens, and mails once it has held past the quiet limit.
+    // The reading begins, and is mailed at each run once it has held past the
+    // quiet limit.
     t.meter("behind", "2026-11-11T06:00:00Z");
     success(&t.run(None));
+    t.now = "2026-11-11T06:10:00Z".into();
+    success(&t.run(None));
     t.now = "2026-11-11T06:16:00Z".into();
-    let output = t.run(Some(("meter-behind", "2026-11-11T06:00:00Z")));
+    let output = t.run(Some("meter-behind"));
     success(&output);
     assert!(String::from_utf8_lossy(&output.stdout).contains("mailed: meter-behind Claude"));
     t.now = "2026-11-11T06:20:00Z".into();
-    success(&t.run(None));
+    success(&t.run(Some("meter-behind")));
+    // Reading otherwise ends it, and a later reading waits the limit again.
     t.meter("on pace", "2026-11-11T06:20:00Z");
     success(&t.run(None));
     t.now = "2026-11-11T06:30:00Z".into();
     t.meter("behind", "2026-11-11T06:30:00Z");
     success(&t.run(None));
     t.now = "2026-11-11T06:46:00Z".into();
-    success(&t.run(Some(("meter-behind", "2026-11-11T06:30:00Z"))));
-    assert_eq!(t.mails(), 2);
+    success(&t.run(Some("meter-behind")));
+    assert_eq!(t.mails(), 3);
 }
 
 #[test]
@@ -3618,7 +3427,7 @@ fn an_idle_line_is_ready_work_and_an_emptied_queue_ends_the_episode() {
     t.line("between-parts", "build", "in_progress", None);
     success(&t.run(None));
     t.now = "2026-11-11T06:16:00Z".into();
-    success(&t.run(Some(("meter-behind", "2026-11-11T06:00:00Z"))));
+    success(&t.run(Some("meter-behind")));
     t.city_beads.clear();
     t.now = "2026-11-11T06:20:00Z".into();
     success(&t.run(None));
@@ -3626,7 +3435,7 @@ fn an_idle_line_is_ready_work_and_an_emptied_queue_ends_the_episode() {
     t.now = "2026-11-11T06:25:00Z".into();
     success(&t.run(None));
     t.now = "2026-11-11T06:41:00Z".into();
-    success(&t.run(Some(("meter-behind", "2026-11-11T06:25:00Z"))));
+    success(&t.run(Some("meter-behind")));
     assert_eq!(t.mails(), 2);
 }
 
@@ -3675,7 +3484,7 @@ fn an_unreadable_table_is_one_line_and_stops_no_other_case() {
     fs::write(t.t.city.join("capacity.toml"), "dir = 1\n").unwrap();
     t.charge("open");
     t.session("active", "2026-11-11T05:30:00Z");
-    let output = t.run(Some(("hand-quiet", "2026-11-11T06:00:00Z")));
+    let output = t.run(Some("hand-quiet"));
     assert_eq!(output.status.code(), Some(0));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stderr.lines().count(), 1, "{stderr}");

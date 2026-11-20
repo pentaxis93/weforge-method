@@ -182,7 +182,7 @@ reviewer's of the task that owns it.
 2. **A standing condition is never mailed twice while its mail is open, and
    comes back once it has closed.** Every watcher's send carries a key with no
    time in it, and no state of the wake stops a send that the key would let
-   through, except the four 6-hour cases and the park's read of its lane's own
+   through, except the five 6-hour cases and the park's read of its lane's own
    mail (Decision 5; Task 1.2).
 3. **No pane text and no command in a mail.** The prompt's mail names the
    session and that a prompt waits (Task 2.3).
@@ -279,7 +279,8 @@ that every brief can carry them. Each has its reason.
    publish lane's own park mail is open, as today (`src/wake.rs:494-508`). Four
    cases repeat no oftener than every six hours, by `last_sent`: a check down,
    room where every line is held or parked, room with nothing queued, and room
-   on the design meter told to the liaison, as the spec's table gives them.
+   on the design meter told to the liaison, as the spec's table gives them; and
+   a prompt in a session a person works in, told to the liaison (Decision 18).
    The wake's `Episode`, `Hand`, `Blocked`, `checks` and `unreadable` state
    retire; `room` keeps each meter's start of reading behind, for the quiet
    limit (Decision 22). Reason: the spec's "How a watcher tells", revised by
@@ -442,11 +443,13 @@ that every brief can carry them. Each has its reason.
     weforge-method prompt list` to read it; key `prompt` with the alias and
     the prompt's request ID, so that a later prompt in the same session is
     mailed while the first one's mail stands read. The mail goes with
-    `--notify` as every watcher's. A prompt in a hand a person works in is told
-    to the liaison under the general rule, again an hour after its mail was
-    sent once it has been read; whether that is too often for a prompt that
-    waits overnight is put to the liaison (The review's round). Reason: the
-    spec's table, with the uncharged hand treated as a person's.
+    `--notify` as every watcher's. A prompt in a hand a person works in, or in
+    an uncharged hand, is told to the liaison and repeated no oftener than
+    every six hours, by `last_sent`: the liaison reads its mail at once, its
+    first mail has already brought the prompt to the operator, who alone can
+    answer it, and six hours still catches a forgotten prompt (the liaison's
+    answer of 2026-11-20). Reason: the spec's table, with the uncharged hand
+    treated as a person's.
 19. **The command.** `gc weforge-method prompt list [--json]` prints, for
     each waiting session, its alias, its kind of session (Decision 18's), the
     request ID, the options, and the last 40 lines of its pane as `gc session
@@ -857,6 +860,7 @@ which Task 2.5's ladder reads.
   pane's or the prompt's text (the double's pending prompt carries a marker
   string the test looks for in every send's arguments); and
   `a_prompt_answered_between_runs_is_not_mailed_again`;
+  `a_person_s_prompt_returns_to_the_liaison_after_six_hours`;
   `a_second_prompt_in_one_session_is_mailed` (the first prompt's mail read and
   open, a new request ID); and `an_api_that_does_not_answer_skips_only_this_case`.
 - [ ] **Step 2: Run them and see them fail.**
@@ -1487,8 +1491,9 @@ it with this plan (below). The weightiest:
 12. **The test rule** allows a section found by its heading, as the spec
     does, and asserts no words within (Global Constraints).
 13. **The orders' tests** are in `tests/order.rs` (Tasks 1.3, 1.5, 2.6).
-14. **The 6-hour cases** are four, as the spec's table gives them; a stopped
-    meter follows the general rule (Decision 5; Task 3.2).
+14. **The 6-hour cases** are the spec's table's four and, by the liaison's
+    answer, a prompt told to the liaison; a stopped meter follows the general
+    rule (Decisions 5, 18; Task 3.2).
 15. **The outcome's scopes are objects,** and the bridge's writer joins the
     module (Decision 4; Task 1.1).
 16. **Whether the sweep's nudge counts as the Mayor's activity** was not read
@@ -1505,9 +1510,7 @@ Taking these, the plan also gained what the spec's "What the tests hold"
 asks of a scratch city, which the draft had left out (Task 6.2).
 
 **For the liaison, by its condition on the spike's revision.** Two points
-reach its own words or its meter, and go to it through the Mayor before this
-plan merges: that it reads the rendered passages of its prompt before parts 2
-and 4 move the pin (Task 6.1); and whether a prompt that waits overnight in a
-hand a person works in should come back to it hourly once its mail is read, as
-the general rule gives, or no oftener than every six hours, as the spec gives
-room that only the operator can use (Decision 18).
+reached its own words or its meter and went to it through the Mayor before
+this plan merged. It answered on 2026-11-20, as envoy: Task 6.1's reading of
+its rendered passages stands as written; and a prompt in a hand a person works
+in comes back to it no oftener than every six hours (Decision 18).

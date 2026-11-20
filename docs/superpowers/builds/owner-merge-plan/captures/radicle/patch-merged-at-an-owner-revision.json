@@ -1,0 +1,149 @@
+{
+  "title": "Trial patch one",
+  "author": {
+    "id": "did:key:z6Mkh9B3DML7Kc592RkXg1ZhWftXVbvKMkZZL7Jo1JiLvVUV"
+  },
+  "state": {
+    "status": "merged",
+    "revision": "b7c6c582c0fc020d78ef42042098526c49d48f41",
+    "commit": "f924f2bdc6788ded412fb9e440097f5ae92d2ac6"
+  },
+  "target": "delegates",
+  "labels": [],
+  "merges": {
+    "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r": {
+      "revision": "b7c6c582c0fc020d78ef42042098526c49d48f41",
+      "commit": "f924f2bdc6788ded412fb9e440097f5ae92d2ac6",
+      "timestamp": 1795136085000
+    }
+  },
+  "revisions": {
+    "5ff25503cd023545c4919ce55f2c6ffd552e4de3": {
+      "id": "5ff25503cd023545c4919ce55f2c6ffd552e4de3",
+      "author": {
+        "id": "did:key:z6Mkh9B3DML7Kc592RkXg1ZhWftXVbvKMkZZL7Jo1JiLvVUV"
+      },
+      "description": [
+        {
+          "author": "z6Mkh9B3DML7Kc592RkXg1ZhWftXVbvKMkZZL7Jo1JiLvVUV",
+          "timestamp": 1795135959000,
+          "body": "body of P1",
+          "embeds": []
+        }
+      ],
+      "base": "ee00142681a1a52e664aebb14b0ecca5061d939e",
+      "oid": "60da4128ac6063b890d1ed04053f04cffc38eeb6",
+      "discussion": {
+        "comments": {
+          "991a1afe4843a45b06875a6f123dc435c06ab320": {
+            "author": "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r",
+            "reactions": [],
+            "resolved": false,
+            "body": "own1: a plain comment asking for a change, edited",
+            "edits": [
+              {
+                "author": "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r",
+                "timestamp": 1795135985000,
+                "body": "own1: a plain comment asking for a change",
+                "embeds": []
+              },
+              {
+                "author": "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r",
+                "timestamp": 1795136004000,
+                "body": "own1: a plain comment asking for a change, edited",
+                "embeds": []
+              }
+            ]
+          },
+          "9ab1a5245d5318b5863a050c2f24b51475de96f7": {
+            "author": "z6MksfaLQV6dhoqjBfc5Ug3XDHu3LwB2EkvmRvw2XQW6zRgk",
+            "reactions": [],
+            "resolved": false,
+            "body": "own2: a comment from a device that is not a delegate",
+            "edits": [
+              {
+                "author": "z6MksfaLQV6dhoqjBfc5Ug3XDHu3LwB2EkvmRvw2XQW6zRgk",
+                "timestamp": 1795135987000,
+                "body": "own2: a comment from a device that is not a delegate",
+                "embeds": []
+              }
+            ]
+          }
+        },
+        "timeline": [
+          "991a1afe4843a45b06875a6f123dc435c06ab320",
+          "9ab1a5245d5318b5863a050c2f24b51475de96f7",
+          "ca139851a63593e3bd95299643bc2f17d5bbf4cb"
+        ]
+      },
+      "reviews": {
+        "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r": {
+          "id": "182db2bcf9edd0c56a64f505cd03f688c129a389",
+          "author": {
+            "id": "did:key:z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r"
+          },
+          "verdict": "reject",
+          "summary": [
+            {
+              "author": "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r",
+              "timestamp": 1795135986000,
+              "body": "own1: a rejecting review",
+              "embeds": []
+            }
+          ],
+          "comments": {
+            "comments": {},
+            "timeline": []
+          },
+          "labels": [],
+          "timestamp": 1795135986000
+        }
+      },
+      "timestamp": 1795135959000,
+      "resolves": [],
+      "reactions": []
+    },
+    "b7c6c582c0fc020d78ef42042098526c49d48f41": {
+      "id": "b7c6c582c0fc020d78ef42042098526c49d48f41",
+      "author": {
+        "id": "did:key:z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r"
+      },
+      "description": [
+        {
+          "author": "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r",
+          "timestamp": 1795136077000,
+          "body": "the owner's revision",
+          "embeds": []
+        }
+      ],
+      "base": "ee00142681a1a52e664aebb14b0ecca5061d939e",
+      "oid": "f924f2bdc6788ded412fb9e440097f5ae92d2ac6",
+      "discussion": {
+        "comments": {},
+        "timeline": []
+      },
+      "reviews": {},
+      "timestamp": 1795136077000,
+      "resolves": [],
+      "reactions": []
+    }
+  },
+  "assignees": [],
+  "timeline": [
+    "5ff25503cd023545c4919ce55f2c6ffd552e4de3",
+    "991a1afe4843a45b06875a6f123dc435c06ab320",
+    "182db2bcf9edd0c56a64f505cd03f688c129a389",
+    "9ab1a5245d5318b5863a050c2f24b51475de96f7",
+    "ca139851a63593e3bd95299643bc2f17d5bbf4cb",
+    "ff38cf26ef73239fac4eca6bc245bfdf8fba92d6",
+    "dfc9e7f5162733eb3afccd3c5062c478e41aa19a",
+    "b7c6c582c0fc020d78ef42042098526c49d48f41",
+    "d11905c1ca21da853f78a038d14a450b7fbbf746"
+  ],
+  "reviews": {
+    "182db2bcf9edd0c56a64f505cd03f688c129a389": [
+      "5ff25503cd023545c4919ce55f2c6ffd552e4de3",
+      "z6MkebQLW31btoWvg9YJgwy1NX5Xj1QkuxaH6skgy1s5tG3r"
+    ]
+  }
+}

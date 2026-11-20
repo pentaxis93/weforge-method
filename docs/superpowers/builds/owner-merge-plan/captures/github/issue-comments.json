@@ -1,0 +1,31 @@
+[
+  {
+    "id": 7026770870,
+    "user": {
+      "login": "pentaxis93",
+      "id": 13393192,
+      "type": "User"
+    },
+    "author_association": "OWNER",
+    "created_at": "2026-11-20T00:48:26Z",
+    "updated_at": "2026-11-20T00:48:41Z",
+    "body": "owner: a plain comment asking for a change, edited",
+    "performed_via_github_app": null
+  },
+  {
+    "id": 7026771090,
+    "user": {
+      "login": "github-actions[bot]",
+      "id": 41898282,
+      "type": "Bot"
+    },
+    "author_association": "NONE",
+    "created_at": "2026-11-20T00:48:27Z",
+    "updated_at": "2026-11-20T00:48:27Z",
+    "body": "a check's summary, written by the workflow's token",
+    "performed_via_github_app": {
+      "id": 15368,
+      "slug": "github-actions"
+    }
+  }
+]

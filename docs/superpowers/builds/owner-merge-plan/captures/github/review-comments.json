@@ -1,0 +1,20 @@
+[
+  {
+    "id": 4637111878,
+    "pull_request_review_id": 5985835080,
+    "user": {
+      "login": "pentaxis93",
+      "id": 13393192,
+      "type": "User"
+    },
+    "author_association": "OWNER",
+    "path": "om-trial-1.txt",
+    "line": 1,
+    "side": "RIGHT",
+    "commit_id": "6ab6eabdb95e7659d09752c3b5f9a1bbff61bde0",
+    "created_at": "2026-11-20T00:48:27Z",
+    "updated_at": "2026-11-20T00:48:42Z",
+    "in_reply_to_id": null,
+    "body": "owner: a comment on code, edited"
+  }
+]

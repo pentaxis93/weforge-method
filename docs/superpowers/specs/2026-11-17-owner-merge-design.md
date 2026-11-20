@@ -6,7 +6,9 @@ the factory's own identity (the revision `factory-identity`), from the
 operator's decision of that day, and again that day for their decision on
 the feature's scope and an outside review of the revision; what the
 revision changed is listed under The revision of 2026-11-18, and it awaits
-the operator's approval. Derived from first
+the operator's approval. Revised on 2026-11-20 from the plan's trial, in the
+places the spec left to it; what that changed is listed under The revision
+of 2026-11-20. Derived from first
 principles by a design session working alone, which is the method the
 operator chose for this design.
 Home: weforge-method, the factory's repository (weforge-commons ADR 0024).
@@ -552,13 +554,20 @@ pushed to the default branch alone is not recorded: the patch stays open
 and the work goes on waiting, which the card shows. An owner on Radicle who
 wants to merge otherwise than by the patch's own head pushes their version
 to the patch as a revision first, which is Radicle's own convention, and
-the README says so. An owner who has already merged the other way says so
-on the patch or to their city. The Mayor records their word on the part as
+the README says so. An owner who has already merged the other way can still
+have it recorded: pushing the commit their merge put on the default branch
+to the patch as a revision makes the patch read merged at once (the plan's
+trial, fact 14), and the README says so too. An owner who would rather not
+says so on the patch or to their city. The Mayor records their word on the part as
 the owner's decision, closes the part by hand naming their merge, and
 removes the work with `close build --discard` on that record, which is how
 `factory-definition` has the Mayor finish such a merge today. For a merged
 proposal `state` reports the head that was merged: on Radicle the head of
-the merged revision, where today it reports the author's latest.
+the merged revision, where today it reports the author's latest. Radicle
+records no merge commit: a merged patch names the merged revision and its
+commit, which is what `merged_commit` reports (the plan's trial, fact 13), so
+the close reads the commit that brought it onto the default branch from that
+branch where it compares trees.
 
 **Who can merge.** An owner's merge needs an owner who can merge. On GitHub
 the owner's account owns the repository and can. On Radicle a merge is a
@@ -571,13 +580,25 @@ makes canonical only what delegates sign; with the owner's DIDs and the
 factory's node as delegates, a threshold of one lets the owner merge alone.
 The factory's node never moves the default branch where its owner merges,
 since the merge line refuses it, so its copy of the branch stays behind the
-owner's. What Radicle makes canonical, with a threshold of one, when two
-delegates' copies of the branch differ, one behind the other or diverged,
-is measured in the trial, and this section is revised from it.
+owner's. The plan's trial measured what Radicle makes canonical with a
+threshold of one when the two copies differ (the plan's trial, facts 15 and
+17). Where the factory's copy is behind the owner's, the canonical branch is
+the owner's, which is the case this design keeps. Where the copies diverge,
+Radicle cannot choose: the canonical branch stays at the last commit both
+agreed on, the owner's later pushes do not move it, a patch the owner merges
+on their own line can still read merged though the canonical branch does not
+hold it, and the repository's identity can no longer be changed. A diverged
+copy therefore stops the owner's merges from reaching the default branch, so
+it is reported as an owner who cannot merge, below. The remedy is the owner's
+and takes no act of the factory's: they merge the factory's copy into their
+own and push, and the canonical branch moves to that merge. The factory's
+node does not move its own copy to agree, since a delegate's push to the
+default branch is itself a merge.
 That a delegate's push could also merge is no wall the factory relies on:
 the merge line, held by `weforge-forge merge`, is what keeps the factory
-from merging (weforge-commons' ADR 0031). Where a repository does not meet the requirement it is
-never a silent wait: `gc doctor` names the repository and what it lacks, the
+from merging (weforge-commons' ADR 0031). Where a repository does not meet the requirement, or
+the factory's copy of its default branch has diverged from the canonical
+one, it is never a silent wait: `gc doctor` names the repository and what it lacks, the
 patrol mails the Mayor once that a proposal there waits on an owner who
 cannot merge it, and the card says so on the line. WeForge's own
 repositories do not meet it today (weforge-method's only delegate is Babbie,
@@ -759,7 +780,10 @@ is merged, and finishes the part.
 owner's entries the factory has taken notice of, each by its kind, its
 identifier and its version. The patrol looks only at entries that are not
 the factory's and that count or are the owner's, so that an owner writing
-from a listed device that is not a delegate is read. When one of them is not among those read, the patrol
+from a listed device that is not a delegate is read. The factory's node
+holds such a device's entries only where it seeds the repository with the
+scope `all` or follows that device (the plan's trial, fact 11), so `gc
+doctor` reports a listed device the node would not hold. When one of them is not among those read, the patrol
 mails the Mayor that something was written on the feature's proposal, and
 then adds every such entry to the record. An owner who edits what they
 wrote changes its version, so an edit is noticed as a new entry is, and the
@@ -1107,7 +1131,10 @@ show to be broken; the factory answers anyone with write access and starts
 work only at the owner's own word, written from an account or key named as
 theirs in the factory's settings or given in their city; on Radicle a merge
 is what the patch records, and needs one of the owner's devices among the
-repository's delegates; setting the merge line while a proposal waits
+repository's delegates; a rebase or a squash already on the default branch
+is recorded by pushing it to the patch as a revision; a copy of the default
+branch on the factory's node that has diverged from theirs stops their
+merges from reaching it, until they merge that copy into their own; setting the merge line while a proposal waits
 leaves it waiting, and the factory merges it at the end of the next round;
 and on a light install on Radicle the factory reads a proposal's state but
 not its owner's word until it has a key of its own.
@@ -1197,8 +1224,9 @@ proof, its guard, its ref and the part it leaves open for a round's work.
   usual once the record is gone.
 - The close records why a merge is not as tested: a head that was not the
   tested commit, or a default branch that had moved.
-- On Radicle, a repository whose owner's DIDs cannot meet its threshold is
-  reported by `gc doctor` and mailed once by the patrol.
+- On Radicle, a repository whose owner's DIDs cannot meet its threshold, or
+  whose factory's copy of the default branch has diverged from the canonical
+  one, is reported by `gc doctor` and mailed once by the patrol.
 - The patrol reads state for a wait whose forge names no owner, and for one
   whose list holds the factory's identity, and the card and one mail say
   that the owner's word is not read there.
@@ -1601,6 +1629,36 @@ review's findings, each with what the revision did:
 The revision's order is `github-adapter`'s: an outside review of the
 finished revision, then the operator's approval through the liaison, then
 the Mayor's merge of both branches together.
+
+## The revision of 2026-11-20
+
+The plan's trial measured what the spec leaves to the planner. Its record is
+`docs/superpowers/builds/owner-merge-plan/trial.md`, cited here by its facts.
+Where the spec said a section would be revised from the trial, it now says
+what was measured; nothing the operator decided changes.
+
+- What counts as the owner's merge, on Radicle: a merged patch names its
+  merged revision and that revision's commit, and no merge commit (fact
+  13); a squash or a rebase already on the default branch is recorded by
+  pushing it to the patch as a revision afterwards (fact 14), which the
+  README tells the owner.
+- Who can merge: with a threshold of one, the canonical branch follows the
+  owner's copy where the factory's is behind it, and freezes where the two
+  diverge, so that the owner's merges stop reaching it (facts 15 and 17). A
+  diverged copy is reported as an owner who cannot merge, by `gc doctor`, by
+  the patrol's mail and on the card; the remedy is the owner's merge of the
+  factory's copy into their own, and the factory's node never moves its copy
+  to agree.
+- The owner's word: the factory's node holds a listed device's entries,
+  where that device is not a delegate, only by seeding the repository with
+  the scope `all` or following the device (fact 11), and `gc doctor` reports
+  a listed device it would not hold.
+- The checks gain the diverged copy.
+
+What the trial could not measure needs the factory's App (fact 19); it is
+measured by github-adapter's App trial, or by this change's drill before its
+first proposal, and where it contradicts the spec the spec is revised from
+it then.
 
 ## Inputs
 

@@ -1,0 +1,10 @@
+{
+  "number": 7,
+  "state": "closed",
+  "merged": false,
+  "merge_commit_sha": "b4e40d941eeec0e108b751a1d203f4a921e24a73",
+  "closed_at": "2026-11-20T00:49:43Z",
+  "head": {
+    "sha": "d83152b4d704c8f976d98b92d2f363cfdc42782d"
+  }
+}

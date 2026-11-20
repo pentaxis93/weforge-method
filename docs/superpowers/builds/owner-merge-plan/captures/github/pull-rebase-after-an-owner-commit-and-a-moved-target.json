@@ -1,0 +1,15 @@
+{
+  "number": 7,
+  "state": "closed",
+  "merged": true,
+  "merged_at": "2026-11-20T00:50:34Z",
+  "merge_commit_sha": "a1a196223c86a4b88ecd773201ea68f70d1fa0e5",
+  "head": {
+    "sha": "d83152b4d704c8f976d98b92d2f363cfdc42782d",
+    "ref": "om-trial-2"
+  },
+  "base": {
+    "ref": "main"
+  },
+  "merged_by": "pentaxis93"
+}

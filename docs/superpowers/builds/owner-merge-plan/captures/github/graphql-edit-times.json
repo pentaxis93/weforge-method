@@ -1,0 +1,54 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviews": {
+          "nodes": [
+            {
+              "databaseId": 5985835080,
+              "state": "COMMENTED",
+              "body": "",
+              "lastEditedAt": null,
+              "updatedAt": "2026-11-20T00:48:27Z",
+              "publishedAt": "2026-11-20T00:48:27Z",
+              "submittedAt": "2026-11-20T00:48:27Z"
+            },
+            {
+              "databaseId": 5985835260,
+              "state": "COMMENTED",
+              "body": "owner: a review that only comments, edited",
+              "lastEditedAt": "2026-11-20T00:48:43Z",
+              "updatedAt": "2026-11-20T00:48:43Z",
+              "publishedAt": "2026-11-20T00:48:28Z",
+              "submittedAt": "2026-11-20T00:48:28Z"
+            }
+          ]
+        },
+        "comments": {
+          "nodes": [
+            {
+              "databaseId": 7026770870,
+              "body": "owner: a plain comment asking for a change, edited",
+              "lastEditedAt": "2026-11-20T00:48:41Z",
+              "updatedAt": "2026-11-20T00:48:41Z",
+              "author": {
+                "login": "pentaxis93",
+                "__typename": "User"
+              }
+            },
+            {
+              "databaseId": 7026771090,
+              "body": "a check's summary, written by the workflow's token",
+              "lastEditedAt": null,
+              "updatedAt": "2026-11-20T00:48:27Z",
+              "author": {
+                "login": "github-actions",
+                "__typename": "Bot"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

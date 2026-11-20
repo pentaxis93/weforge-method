@@ -1,0 +1,1760 @@
+# Owner merge: implementation plan
+
+Date: 2026-11-20. Status: planned by a hand the Mayor charged on 2026-11-20,
+working alone, from the approved spec as revised on 2026-11-18, after a trial
+of the forges in the plan phase that revised the spec's Radicle passages on
+2026-11-20 where the spec left them to it. Slug: `owner-merge`. Home:
+weforge-method, with one part in weforge-commons.
+
+**Spec:** `docs/superpowers/specs/2026-11-17-owner-merge-design.md`
+(weforge-method).
+
+> **For agentic workers:** parts 2 to 6 are weforge-method rig parts, built by
+> the dispatched path (`superpowers-build-from-convoy` over one convoy each,
+> slung by the Mayor) from the build inputs `gc weforge-method derive` makes
+> from this plan. A task's brief is what its bead carries, with this plan's
+> Global Constraints and Decisions. Part 1 is a hand's, in weforge-commons.
+> Part 7 is the Mayor's, with a hand for the drill. Steps use checkbox (`- [ ]`)
+> syntax.
+
+**Goal:** in a city whose owner merges, a build ends in success at its
+reviewed proposal, and the work waits under a record on its part that holds no
+session and no rig. A patrol of the wake reads each waiting proposal from its
+forge: a merge the forge records, of any shape, closes the part and removes
+what the build left with no hand; a close unmerged is reported as declined;
+what the owner writes on the proposal reaches the Mayor, who answers there
+under the factory's own identity and starts a round only at the owner's word.
+The card shows the wait as a stage of its own, `merge`. A hand's proposal and a
+branch the Mayor proposes wait and are noticed the same way.
+
+**Architecture:** a new module, `src/wait.rs`, alone reads and writes the
+wait's record, and a new program, `weforge-wait`, gives it its commands: `gc
+weforge-method wait` (part 2), `gc weforge-method answer` and the doctor's
+check (part 5). Part 2 splits the merged rule in two (whether a proposal
+merged, whether a commit is proven merged) and teaches `close build` the wait
+and the close at an owner's merge, and `close sweep` to leave a waiting part.
+Part 3 gives the card its `merge` stage, `route proved` its proof at a
+proposal, and the wake's sweep its rule for a hand whose proposal waits. Part
+4 gives `weforge-forge` what the wait reads and writes: `state`'s head of a
+merged or owner-touched proposal and a fetch of it, `comments` and `comment`,
+the owner's identities, the owner's reading on `default-branch`, and a
+`propose --id` that replaces no commit the factory did not make. Part 5 ends a
+build at `proposed` when the merge is refused for the owner, records publish's
+review on the proposal, reports the end through `wake-closed`, adds the
+patrol, `wake-waits`, and the `answer` command and the doctor's check. Part 6
+writes the words that teach it and the records. Part 7 delivers each part,
+measures what needs the factory's App, and drills the whole in a scratch city.
+
+**Tech Stack:** Rust 1.98.1 in the pack's crate with its existing dependencies
+and no new one (weforge-commons ADR 0014); the pack's test double
+(`src/bin/test_double.rs`) and its fixtures; Gas City 1.5.1+7497 and its
+orders and doctor checks; bd 1.3.2; Radicle 1.10.3; GitHub's REST API through
+`gh api` and git over HTTPS, as github-adapter's adapter drives them; Nix
+flakes.
+
+## The order
+
+The spec's build is one part with one chain. This plan cuts it into five
+weforge-method parts, so that what needs neither of the build's two
+dependencies builds now, and each part needs only what is merged before it.
+The charge asked it, the parts are each a coherent piece of the pack, and the
+spec's whole is unchanged. The two dependencies, by the epic, are
+factory-definition's part 3, the settings file and the factory's autonomy,
+which holds `operator-merge`; and github-adapter's part 4, the adapter and
+the review verbs. Neither is merged on 2026-11-20.
+
+| Part | Needs factory-definition's part 3 | Needs github-adapter's part 4 | Needs of this plan |
+| --- | --- | --- | --- |
+| 1, weforge-commons: the record | no | no | this plan merged |
+| 2, the wait's record and the close at an owner's merge | no | no | this plan merged |
+| 3, the card, the route's proof and the sweep's hand | no | no | part 2 |
+| 4, the forge's reads and writes | no | yes | part 2 |
+| 5, the build's end at its proposal, the patrol and the answer | yes | yes | parts 3 and 4 |
+| 6, the words and the records | yes | yes | parts 1 and 5 |
+| 7, the delivery and the drill | yes, delivered | yes, delivered, with the App and its minter | parts 2 to 6 |
+
+**Parts 1 and 2 go first,** side by side, the day this plan merges. **Part 3**
+follows part 2. **Part 4** follows part 2 and github-adapter's part 4, in
+either order with part 3. **Part 5** follows parts 3 and 4 and
+factory-definition's part 3. **Part 6** follows part 5 and part 1. Each
+weforge-method part is delivered to Babbie after its merge (Task 7.1).
+
+**Parts 2 to 4 change nothing in WeForge's city.** Its city sets the merge
+line, so no build there ends at `proposed` and no wait's record is written.
+What parts 2 and 4 change on that path is held to what today does: a factory's
+merge is of the tested commit, so the merged head is the tested commit, the
+close proves it as before and closes the part, and `propose --id` on a
+reshaped head leases on the head the caller last proposed, which is the head
+the forge holds (Review Focus 2). Part 5 brings the two changes the spec's
+Goals name: publish records its review on the proposal, and a merge the owner
+makes by hand is accepted as any owner's.
+
+**Overlaps with work in flight.** factory-definition's part 3 writes the
+`operator-merge` park into `assets/workflows/publish/merge.md` and the
+fragment; part 5 replaces that park with the end at `proposed`, on the text as
+it finds it. github-adapter's part 4 moves `src/forge.rs` to `src/forge/` and
+rewrites the callers; part 4 of this plan is written against its plan and
+applies to the code as it finds it. model-policy's part 4 changes
+`src/capacity/routes.rs` and the card's routes line; Task 3.2 changes `route
+proved` and Task 3.1 the card's stages, and whichever lands second rebases on
+the other. factory-definition's part 5 (the upgrade) reads
+`weforge.forge.merge.refused=operator-merge` on an open helper root to know a
+build stopped at its proposal; with this change no such root exists, and the
+Mayor has that exception left out of part 5's brief, or removed after it
+(Left to the Mayor).
+
+## Global Constraints
+
+Every dispatched task carries these in its brief.
+
+- The spec is on weforge-method's `main` at its path once this plan merges. A
+  brief that names a passage of it, as "the spec's "The patrol"", means that
+  passage, read there whole; the brief and the Decisions win where they are
+  more exact. The trial's record is
+  `docs/superpowers/builds/owner-merge-plan/trial.md`, cited as "fact <n>", and
+  the forges' answers that the doubles read are under
+  `docs/superpowers/builds/owner-merge-plan/captures/`.
+- **No test freezes approved text** (the operator's decision of 2026-11-19).
+  No new or changed test compares prose with a stored copy or asserts a
+  sentence, a phrase or a heading of a help file, the README, a record, a
+  fragment, a skill, a prompt or a mail. A test of the machinery that carries
+  text is wanted: that a program's output carries a fact as a field or a
+  line's prefix, that a mail is sent once with its key, that a mail carries no
+  store ID and none of a fixture's entry text, that a help file exists for
+  each command form a program parses, that each `gc weforge-method <command>`
+  a text names is a command of the pack. A test that today pins the words of
+  a passage a task rewrites (in `tests/publish.rs`, `tests/fragment.rs`,
+  `tests/skills.rs`, `tests/hand.rs` and `tests/pack.rs`) is turned into a
+  machinery test or removed in the task that rewrites the passage, never
+  given the new words.
+- **One path to the forge.** Every read and write of a forge goes through
+  `weforge-forge` (the spec's Anti-goals). The pack's other programs run
+  `git` only on local repositories: a descent test, a tree read, a ref under
+  `refs/weforge/`. The test that there is one path, which github-adapter's
+  part 4 adds, passes after every task.
+- **One record.** No code outside `src/wait.rs` names a `weforge.wait.*` key
+  or parses its value; the close, the card, the sweep, the patrol and the
+  commands call it.
+- **The live city is untouched by parts 2 to 6.** No test, step or
+  verification runs `gc`, `bd`, `rad` or `gh` against the city on Babbie, its
+  stores, the operator's Radicle node or a GitHub repository. Tests use the
+  test double, temporary directories and the trial's captures.
+- **Nothing private, no store IDs.** Every commit message, text, fixture,
+  bead comment and mail is public: it names the change by its slug,
+  `owner-merge`, never by a store ID, names no host path of the operator's
+  home, and holds nothing of the operator's own record. No mail carries the
+  text of an owner's entry.
+- **Every rule is given with its reason,** in the style of the text it joins,
+  written with the pack's documentation skill (`weforge-method.documentation`)
+  from the spec's declarations and this plan's, and nothing beyond them.
+- Tests follow the style of the file they join: `tests/close_build.rs` and
+  `tests/close_sweep.rs` (real `git` in temporary repositories, `gc` and
+  `weforge-forge` from the double), `tests/wake.rs` (`WakeTest`, `SweepTest`,
+  `WEFORGE_NOW`), `tests/forge.rs` and `tests/forge_github.rs` (answers mode,
+  fixtures built from captured shapes). A new or changed test is seen failing
+  before its code changes.
+- A decision about the pack is a record in weforge-method's series in
+  `docs/adr/`. This change writes one, Task 6.4's.
+- Commit subjects are one imperative sentence with no prefix, as the
+  repository's history shows. No em-dashes in any text.
+- On Babbie `cargo` is the compute pool's client; set
+  `CARGO_TARGET_DIR=/var/mnt/scratch/owner-merge/target`. A tool call ends
+  after ten minutes, so `nix flake check` is started detached (`setsid -f
+  nohup nix flake check < /dev/null >
+  /var/mnt/scratch/owner-merge/<task>-check.log 2>&1`) and read from the log's
+  end. One Nix command at a time; `free -m` first, and stop below 1 GiB
+  available.
+- Each task ends with `cargo test` for its named tests, `cargo clippy
+  --all-targets -- -D warnings` and `cargo fmt --check` passing; a part's last
+  task runs `nix flake check`, weforge-method's `Checks:` line.
+- Historical records under `docs/superpowers/` and `docs/evidence/` keep their
+  words; only the texts a task names are written.
+- A part's blockers form one chain: each task is blocked by the one before it
+  alone.
+
+## Review Focus
+
+What the spec implies that no test catches by itself; each line is the
+reviewer's of the task that owns it.
+
+1. **The forge decides a merge, and nothing else does.** Whether a proposal
+   merged reads `state`'s `status` and `merged_commit` alone: no head, no
+   checks, no shape. Nothing refuses, re-opens or leaves unclosed a merge the
+   forge records because of how it was made (Tasks 2.2, 2.4).
+2. **The factory's own merge is unchanged.** In a city with the merge line,
+   the close's output for a merged build, the part's close reason, the
+   levelling and the removals are what they were, and `propose --id` on a
+   reshaped head still publishes it (Tasks 2.4, 4.2).
+3. **Nothing is removed that is not proven, or that a session works in.** The
+   close keeps by a ref what the merge does not hold, removes nothing an open
+   session or task names, and leaves a part open where a round's work is not
+   in the merge (Task 2.4).
+4. **No entry of the owner's goes unmailed.** The patrol mails before it
+   writes what would stop it mailing, looks at nothing of the factory's, and
+   each way a write can be lost errs toward a second mail (Tasks 5.4, 5.5,
+   5.6).
+5. **No commit the factory did not make is replaced.** `propose --id` refuses
+   a head that does not descend from the proposal's present head unless the
+   caller's lease names that head (Task 4.2).
+6. **The factory's words are told from its owner's by their authors.** No
+   mark is written or read for it; `factory`, `counts` and `owner` come from
+   the identities alone (Task 4.4).
+7. **A wait is never a failure.** Nothing of a wait is `blocked`, parked,
+   counted as running or mailed as a failure (Tasks 3.1, 5.1, 5.3).
+
+---
+
+## What the trial established
+
+The trial ran on 2026-11-20, on the scratch GitHub repository github-adapter's
+trial made and on four isolated Radicle nodes of its own (the trial's record,
+facts 1 to 19). Where it settles a point the spec left open, the Decisions
+below carry it. In short:
+
+- **GitHub.** A comment and a comment on code each carry `updated_at`, which an
+  edit moves; a review carries no time of change in the REST calls, so its
+  version is a digest (facts 2 to 4). A comment on code written alone makes an
+  empty `COMMENTED` review of its own (fact 3). A bot reads `user.type` `Bot`
+  and its permission `none` (fact 5). After every shape of merge `head.sha`
+  is the pull request's last head, and a squash or a rebase leaves the tested
+  commit off the default branch, so the proof reads descent from the merged
+  head (fact 6). A closed pull request still shows a `merge_commit_sha`, so a
+  merge is read from `merged` (fact 7). `refs/pull/<n>/head` outlives the
+  branch (fact 8).
+- **Radicle.** A merged patch names its merged revision and that revision's
+  commit, and no merge commit; today's `state` reports the factory's revision
+  as `head` even where the owner's revision merged (fact 13). A squash already
+  on the default branch is recorded by pushing it as a revision (fact 14).
+  Diverged delegates' copies freeze the canonical branch, so the owner's
+  merges stop reaching it, and the owner restores agreement alone by merging
+  the factory's copy (fact 15). A non-delegate device's entries reach a node
+  that seeds with the scope `all` and not one that seeds `followed` (fact 11).
+  A review cannot be changed once published, from the command line at 1.10.3
+  (fact 10).
+- **The code.** A running build reads nothing of the rig's checkout after its
+  start (fact 18), so the close may bring the checkout level while another
+  build runs.
+- **Not measured.** What needs the factory's App (fact 19): Task 7.2.
+
+The spec was revised from facts 11, 13, 14, 15 and 17 (its The revision of
+2026-11-20). No fact contradicts a decision of the operator's.
+
+## Decisions this plan makes
+
+Within the spec and its "Left to the planner and the builder", settled here so
+that every brief can carry them.
+
+### The wait's record
+
+1. **The keys and their layout** (the spec's "The wait's record"). `src/wait.rs`
+   names them and alone reads and writes them, each one key of the bead's
+   metadata:
+
+   | Key | Value |
+   | --- | --- |
+   | `weforge.wait.proposal` | the forge contract's identifier |
+   | `weforge.wait.repository` | an absolute path |
+   | `weforge.wait.since` | UTC, `YYYY-MM-DDTHH:MM:SSZ` |
+   | `weforge.wait.build` | the build root's identifier |
+   | `weforge.wait.heads` | full commits separated by single spaces, oldest first, none repeated |
+   | `weforge.wait.declined` | UTC, as `since` |
+   | `weforge.wait.read` | entries separated by single spaces, each `<kind>:<id>@<version>`, a set |
+   | `weforge.wait.merged` | a full commit |
+   | `weforge.wait.reported` | cases separated by single spaces, each `<case>@<UTC>`, one per case |
+   | `weforge.wait.unanswered` | one line, `<reason>: <message>` |
+
+   `<kind>` is `comment`, `review` or `code`, and `<version>` is the
+   `version` `comments` gives (Decision 15), neither holding a space or an
+   `@`. A writer of a set adds what is missing and keeps the rest; a reader
+   asks membership alone. A malformed value is read as absent and reported
+   once on standard error, so that a hand-edited key costs a mail and never
+   hides an entry.
+
+2. **`gc weforge-method wait <bead> --proposal <id> --head <commit> [--repo
+   <path>] [--city <path>]`** runs `weforge-wait record` with the same
+   arguments. It reads the bead with `gc bd show`, from whichever scope the
+   working directory's `gc bd` reaches, or the city's with `--city`. Where the
+   bead holds no `weforge.wait.proposal`, it writes the proposal, the
+   repository and `since` (now); it adds the head to `heads` where it is
+   absent; it changes nothing else. `--repo` defaults to the main checkout of
+   the repository the working directory is in (the parent of `git rev-parse
+   --path-format=absolute --git-common-dir`), since a hand's worktree does not
+   stay. A bead whose record names another proposal is refused (exit 2) and
+   nothing is written. It prints one line per key it wrote, `recorded: <key>`,
+   and `level: <bead>` where it wrote nothing. A head that is not a full
+   commit, or a proposal that is blank, is refused before any write.
+
+### The merged rule
+
+3. **Two halves** (the spec's "What counts as the owner's merge").
+   `merged::merged(&state) -> Option<Merged>` is `Some` when `status` is
+   `merged` and `merged_commit` is a full commit, with `Merged { commit, head
+   }` taking `merged_commit` and `head` from the answer; it asks nothing else.
+   `merged::holds(env, repo, holder, commit) -> bool` is `holder == commit` or
+   `git merge-base --is-ancestor <commit> <holder>` exits 0 in `repo`; an
+   object absent from `repo` is not held. `merged::proven(env, repo, merged,
+   default_head, commit)` is `holds(merged.head, commit) || holds(default_head,
+   commit)`. Today's `merged_commit(state, tested)` goes, and its callers take
+   these.
+
+4. **The merged check** (`weforge-merged-check`) passes where `merged` is
+   `Some` (part 2), or in the proposed case (part 5, Decision 21), and in no
+   other.
+
+### The close
+
+5. **`close build` on an open proposal.** Where the forge reads the proposal
+   `open` and the helper root records `gc.build.publish_reason=proposed`, the
+   close writes the wait's record on the part (`weforge.publish.part`):
+   `proposal`, `repository` (the helper's `weforge.publish.repository`, or the
+   rig's path), `since`, `build` (the build root) and the tested commit as the
+   first of `heads`, each only where absent; prints `waits: part <part>:
+   proposal <id>`; removes nothing; and exits 0. Run again, it writes nothing
+   and prints the same line. Open without `proposed`, it refuses as today.
+
+6. **`close build` at a merge.** Its steps, each skipping what is done:
+   1. `weforge-forge state <id>` reads `merged` (Decision 3), and
+      `weforge-forge default-branch` fetches the default branch.
+   2. The factory's heads are `weforge.wait.heads` where the part holds them,
+      otherwise the tested commit alone; the newest is the last. The merged
+      head is `merged.head`.
+   3. **Proof.** Where neither the tested commit nor the newest head is
+      proven, the close writes the ref `refs/weforge/replaced/<part>` at the
+      newest head in the repository (`git update-ref`, where absent), records
+      `weforge.close.replaced=refs/weforge/replaced/<part>` on the part, and
+      prints `kept: ref refs/weforge/replaced/<part>`, before it removes
+      anything.
+   4. **The record of the merge** on the part: `weforge.close.merged_commit`
+      and `weforge.close.merged_at` as today; `weforge.close.merged_head`, the
+      merged head; and `weforge.close.as_tested`, which is `yes`, `pushed`,
+      `moved` or `unread`. The merge's commit is the oldest commit on the
+      default branch's first-parent line that holds `merged_commit`, which on
+      GitHub is `merged_commit` itself and on Radicle the commit that brought
+      the revision in (fact 13). `pushed` where the merged head is none of the
+      factory's heads; otherwise `moved` where the merge's commit's tree is
+      not the merged head's, and `yes` where it is; `unread` where the default
+      branch does not hold `merged_commit`.
+   5. **The guard.** Open sessions' `work_dir` and `worker_dir` (`gc session
+      list --json`) and open beads' `work_dir` in the rig's scope and the
+      city's guard their paths, by `close sweep`'s rule; a guarded worktree or
+      working directory is left with `left: <path>: an open session names it`
+      or `an open task names it`. The sweep's `Guard` moves to `src/close.rs`
+      and both use it.
+   6. **Removals** as today: the delivery worktree and branch, the members'
+      worktrees and parked refs, the working directory, the convoy.
+   7. **The part.** It closes, with `Merged as <merged_commit>`, where no task
+      beneath it is open and the merged head holds the newest of the
+      factory's heads, or holds none of them (the ref keeps the work). Where a
+      task is open beneath it, or the merged head holds an earlier head of the
+      factory's and not the newest, the close records the merge and leaves
+      the part open, printing `recorded: part <part> weforge.close.merged_commit`
+      as today.
+   8. **The checkout** is brought level with the default branch's head where
+      that head holds `merged_commit`, and with `merged_commit` otherwise
+      (`Level::Merged`, as today).
+   9. **The proposal's branch on GitHub** (part 4, Task 4.6): where `state`
+      names a `branch` and `branches` lists it, `weforge-forge delete-ref
+      refs/heads/<branch> --lease <merged head>`; on Radicle nothing, since a
+      patch's branch is the patch's.
+
+   In a city whose factory merges, the merged head is the tested commit, so
+   step 3 keeps nothing, step 4 records `yes`, step 7 closes the part as
+   today, and the output is today's with the two new keys on the part.
+
+7. **`close hand`'s proof** is today's (the tip held by the default branch's
+   head), or `--proposal` reads `merged` and `holds(merged.head, tip)`. A tip
+   the merged head does not hold is refused as today, so a hand whose commits
+   an owner replaced keeps its worktree and closes with `--discard` on a
+   recorded decision.
+
+8. **`close sweep` and a waiting part.** It closes no part that carries
+   `weforge.wait.proposal`, and leaves every ref under
+   `refs/weforge/replaced/`. Every other step is as today: a waiting part's
+   tasks' worktrees are not removed, since the part records no merge.
+
+### The card, the proof and the sweep
+
+9. **The card's stage `merge`,** after `build` (the spec's "The card"). A line
+   is in it when its current phase's bead carries `weforge.wait.proposal`, or
+   a part of it does and has no open task beneath it, and no build of the line
+   runs; a line whose waiting part records `weforge.wait.declined` is in it
+   whatever its tasks. Its note says what waits, `plan` or `part <repository>`
+   (the part's `member:` label), and `waits for the operator's merge since
+   <since>`, or `declined`. Notes beside it, each from the record:
+   `merged; a round's work is unsettled` (`weforge.wait.merged`), `cannot be
+   watched` (`reported` holds `unreadable` or `cannot-merge`), `the operator's
+   word is not read here` (`owner-unnamed` or `owner-is-factory`) and `an
+   answer could not be written` (`unanswered`). A line in `build` with a
+   waiting part carries `a proposal waits for the operator's merge`. A line
+   in `merge` is not `parked`, `held` or `idle`, and is not counted under
+   Running. `--json` gives each line's `wait`: `{"what", "since",
+   "declined", "notes"}`. An empty `merge` stage prints as an empty `build`
+   stage does.
+
+10. **`route proved <task> --proposal <id>`,** beside `--merge <commit>` and
+    `--run`, exactly one of them. It records
+    `weforge.capacity.proof.proposal=<id>` and closes the task with `Proved by
+    the proposal <id>`. A standing proof is one with a valid `proof.merge`,
+    `proof.run` (the janitor city) or a non-blank `proof.proposal`; `route
+    show` prints `proven by proposal <id>` for the last, and `route set` and
+    the card accept it as proven.
+
+11. **The sweep's hand.** A charged bead carrying `weforge.wait.proposal` is
+    neither quiet, gone nor not started; the sweep passes over it and keeps no
+    episode for it. A charged bead with no record is read as today.
+
+### The forge
+
+12. **`state`** (both adapters). On Radicle, an open patch's `head` is the
+    newest revision, in the timeline's order, whose author is the running
+    node or one of the owner's listed DIDs (Decision 16); a merged patch's
+    `head` is the merged revision's commit (the object's `state.revision`),
+    which is also its `merged_commit` (fact 13). On GitHub `head` is
+    `head.sha` as github-adapter's adapter reads it, and the answer gains
+    `branch`, `head.ref`. `state <id> --fetch` also brings the head into the
+    repository as `refs/weforge/proposals/<id>/head`: on GitHub from
+    `refs/pull/<n>/head` (fact 8), on Radicle from the revision's author's
+    patch branch in the node's storage; the answer gains `"fetched":
+    "refs/weforge/proposals/<id>/head"`, and a fetch that fails is an error.
+
+13. **`propose --id <id> [--lease <commit>]`.** It reads `state` first. A head
+    that descends from the present head (`merge-base --is-ancestor`) is pushed
+    as today, with no lease. Any other head is pushed only with `--lease`
+    naming the present head, and then under a lease on it; without `--lease`,
+    or with one that names another commit, it is refused `{"refused":
+    "proposal-moved", "head": "<present head>"}`, exit 3, before any push.
+    publish's `push` passes `--lease <weforge.forge.propose.revision>` where it
+    proposes again with `--id`; `ship` passes the head it last proposed; a
+    round's hand passes none, since it only adds commits.
+
+14. **`default-branch`'s owner reading** (both adapters). The answer gains
+    `"owner": {"merge": "ok" | <case>, "word": "ok" | <case>}`. `merge`: on
+    GitHub `ok` where the owner's account (Decision 16) has `admin`,
+    `maintain` or `write` on the repository, otherwise `cannot-merge`; on
+    Radicle `owner-not-delegate` where no listed DID is a delegate,
+    `threshold` where the listed DIDs among the delegates are fewer than the
+    threshold, `diverged` where the node's own copy of the default branch
+    (`refs/namespaces/<node>/refs/heads/<branch>` in its storage) is not held
+    by the canonical one (fact 15), otherwise `ok`. `word`: `owner-unnamed`
+    where the forge's list is empty, `owner-is-factory` where it holds the
+    factory's identity, on Radicle `device-not-held` where a listed DID that
+    is not a delegate is neither followed by the node nor read by a seeding
+    scope of `all` (fact 11), otherwise `ok`.
+
+15. **`comments <id>`** answers `{"entries": [...]}`, oldest first by `at`,
+    each `{"kind", "id", "author", "at", "version", "text", "verdict",
+    "path", "line", "factory", "counts", "owner"}`; `verdict`, `path` and
+    `line` are null where they do not apply.
+    - GitHub: the pull request's comments (`kind` `comment`), its comments on
+      code (`code`) and its reviews (`review`), every page. A review `PENDING`
+      is left out, and so is a `COMMENTED` review with an empty body, which
+      only carries comments on code (fact 3). `author` is `user.login`;
+      `version` is `updated_at` for a comment and a comment on code, and
+      `sha256:` with the first 16 hex digits of the digest of `<state>\n<body>`
+      for a review (fact 4); `verdict` is `approve`, `request-changes`,
+      `comment` or `dismissed`.
+    - Radicle: each revision's comments (`code` where `location` is set,
+      otherwise `comment`), its reviews (`review`) and their comments on code
+      (`code`). `author` is the DID; `version` is the last edit's timestamp,
+      UTC with milliseconds; `text` the last edit's body; `verdict` `accept`
+      or `reject` (fact 10).
+    - `factory`: GitHub `user.id` is the settings' `bot_id`; Radicle the
+      author is the running node. `counts`: the factory's identity, or on
+      GitHub an account that is not `Bot` whose permission is `admin`,
+      `maintain` or `write` (one read per author per call), on Radicle a
+      delegate. `owner`: the author is one of the owner's identities for that
+      forge (Decision 16). `factory` is settled before `counts` reads `Bot`.
+    - It reads a closed proposal as it reads an open one.
+
+16. **The owner's identities.** On GitHub the account that registered the
+    App: `owner_id`, with `owner_login` for the mails, from the factory's
+    settings for GitHub as github-adapter's registration writes them; that
+    list has one entry. On Radicle `owner_dids`, a list of `did:key:` values,
+    in `radicle.toml`, found as `github.toml` is (`/etc/weforge/radicle.toml`
+    where it exists, otherwise `.config/weforge/radicle.toml` under the
+    passwd home); an absent file is an empty list, and an unknown key is an
+    error. `src/radicle_settings.rs` reads it.
+
+17. **`comment <id> --body-file <file>`.** GitHub: one comment on the pull
+    request, as written; Radicle: `rad patch comment <the newest revision> -m
+    <body>`, each paragraph a `-m`. The answer is `{"id", "announced"}`; a
+    refusal is github-adapter's `not-installed`, or `gone` where the forge no
+    longer holds the proposal.
+
+### The build's end and the patrol
+
+18. **`open-pr` at the refusal `operator-merge`** records on the helper root
+    `gc.build.publish_status=published`, `gc.build.publish_action=push_pr`,
+    `gc.build.publish_reason=proposed`, `gc.build.publish_recorded_at` and
+    `gc.build.publish_artifact_path`, and finishes, so that the merged check
+    passes it (Decision 21). It parks on any other refusal, and on a `ci` of
+    `fail` or still `pending` after `state --wait`, as today.
+
+19. **`push` records the build's review** after each `propose`, new or with
+    `--id`: `weforge-forge review <id> --head <tested commit> --verdict accept
+    --fingerprint <fingerprint> --body-file <the review's summary>`, the
+    fingerprint by `ship`'s command over the proposal's `base..head`, the
+    summary the build's evidence file's review section. A refused review
+    parks, as a refused propose does.
+
+20. **The pointer's two outcomes.** On a helper that records `merged`, as
+    today. On one that records `proposed`, it copies `propose.id` and
+    `propose.revision`, records published, push_pr and `proposed` on the build
+    root, runs `gc weforge-method close build <build root>`, which prints
+    `waits:`, and closes the build root passing.
+
+21. **The merged check's proposed case.** The helper root records
+    `gc.build.publish_reason=proposed`; the city's settings, loaded by
+    factory-definition's `settings` module, which `weforge-forge merge`
+    reads, hold no `merge = "factory"`; `state` reads `open`, `head` the
+    tested commit, `ci` `pass` or `none`; and `reviews` holds a review that
+    counts, `accept`, at the tested commit. Anything else fails it.
+
+22. **`wake-closed`'s case `proposed`.** A helper root or a build root that
+    closes with `gc.outcome=pass` and `gc.build.publish_reason=proposed`:
+    the wake runs `gc weforge-method close build <build root>` (the helper's
+    `weforge.publish.caller_root`, or the root itself), then mails the Mayor
+    once under `weforge.wake.closed.proposed.<first 12 hex of the digest of
+    the proposal>`, so that whichever root it reads first mails and the other
+    folds. A helper root that records `proposed` is no longer left to its
+    build.
+
+23. **The patrol, `weforge-wake waits`,** run by `orders/wake-waits.toml`
+    every five minutes (cooldown), city scope, `no_work_gate = true`, with a
+    timeout of four minutes; it starts no new wait after 150 seconds of its
+    run, which leaves one close its time. It lists, in the city's scope and
+    each rig's, every bead carrying `weforge.wait.proposal`, closed beads
+    among them, and reads them least recently read first by
+    `<city>/.gc/runtime/packs/weforge-method/wake-waits.json`, `{"read": {<bead>:
+    <UTC>}}`, written by a rename and kept under a lock as the wake's other
+    files are; a lost file loses only the order. For each wait, by the
+    spec's table of states:
+    - `default-branch` once per repository per run (its owner reading),
+      `state <id>`, and `comments <id>` where the owner's word is read.
+    - **Merged**, not yet marked `weforge.wait.merged`: where the record has
+      `build`, the patrol runs `gc weforge-method close build <build>` and
+      reads the part again. It mails `merged` (the part closed),
+      `merged-unsettled` (the part is open), or for a wait with no build
+      `merged` naming a hand's or the Mayor's proposal; then removes the
+      record where the part closed, and otherwise writes `merged`. A record
+      marked `merged` gets no more merge mails; its entries are still read.
+    - **Archived**: where `declined` is absent, mails `declined`, then writes
+      it. **Open** where `declined` is present: removes it, and mails
+      nothing.
+    - **An entry** of `comments` that is not the factory's, that counts or is
+      the owner's, and whose key is not in `read`: mails `written`, then adds
+      every such entry's key to `read`.
+    - **A case that stops it reading:** `unreadable` (`state` failed, or the
+      repository is gone), `cannot-merge` (the owner reading's `merge` is not
+      `ok`), `owner-unnamed` and `owner-is-factory` (its `word`; under the
+      second, `comments` is not read). Each is mailed only where `reported`
+      lacks it, then added; a case that no longer holds is removed, so that
+      its return mails again. `device-not-held` is the doctor's, not mailed.
+    Every mail is the wake's (`send` and `follow`): to the Mayor with
+    `--notify`, a dedup key `weforge.wake.waits.<case>.<first 12 hex of the
+    digest of the proposal, the case and the verdict or the sorted entry
+    keys>`, and a nudge; its subject names the slug, the rig and the case,
+    and its body names how to read the line (`gc --city <city> bd ... list
+    --label <slug>`), and no store ID and no entry's text. It prints one line
+    per act: `read:`, `closed:`, `mailed:`, `recorded:`, `removed:`,
+    `stopped: limit`.
+
+24. **`gc weforge-method answer <bead> --body-file <file> --entries
+    <key>[,<key>...]`** runs `weforge-wait answer`. It reads the record's
+    proposal and repository; runs `weforge-forge --repo <repository> comment
+    <id> --body-file <file>`; where the forge took it, adds the entries to
+    `read` and removes `unanswered`, and prints `answered: <comment id>`;
+    where it refused or failed, adds nothing, writes `unanswered` as
+    `<reason>: <first line of the message>`, mails the Mayor where the bead
+    held no `unanswered` before (key `weforge.wait.unanswered.<digest of the
+    bead and the reason>`), and exits 2 for a refusal and 1 for a failure. A
+    key in `--entries` that is malformed refuses the command before the
+    comment.
+
+25. **The doctor's check `waits-watchable`** runs `weforge-wait check --city
+    "$GC_CITY_PATH"` in `doctor/formulas-win/run.sh`'s manner: exit 2, an
+    error, where an owner's list holds the factory's identity; exit 1, a
+    warning, naming each repository where a proposal waits and the owner
+    reading is not `ok`, with its case, or the forge's list is empty; exit 0
+    otherwise.
+
+## Parts, in order
+
+### Part 1: weforge-commons, the record
+
+Repository weforge-commons, `rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`, public,
+default branch `main`. A hand's, charged by the Mayor, any time after this
+plan merges. The part is done when the record and its three amendments are on
+weforge-commons' `main`, its number the next free at its merge.
+
+**Requirements**
+
+1. One record decides what the spec's "The records" gives: a build ends at its
+   reviewed proposal where the owner merges, and the work waits under a record;
+   the forge is the record of the owner's verdict, and a merge is what the
+   forge says, with its difference from what was tested recorded and never a
+   gate; the step that confirms an owner's merge is the patrol; the factory
+   answers its owner on the proposal, under its own identity, by dissent first
+   and by refusing only what it can show to be broken. It cites ADR 0033 for
+   the two identities and amends no mark.
+2. It amends ADR 0020 (the contract has thirteen verbs, `comments` and
+   `comment` among them), ADR 0031 (its consequence on the time before this
+   feature has ended) and ADR 0032 (the proof at an owner's merge is the
+   merged head's descent, and what it does not hold is kept by a ref).
+
+#### Task 1.1: the record and its amendments
+
+**Covers:** 1, 2
+
+The hand writes the record in weforge-commons' form, from the spec's "The
+records", "Principles this feature applies" and "For the operator", with the
+operator's decisions as the spec states them and the reasons it gives; it adds
+the amendments' lines to ADRs 0020, 0031 and 0032 as those records' own
+"Amended by" convention has them, and the index. It carries the change through
+`ship` in weforge-commons, whose city sets the merge line.
+
+Verify: weforge-commons' checks pass, and the record and the three amended
+records are on its `main`.
+
+### Part 2: weforge-method, the wait's record and the close at an owner's merge
+
+Repository weforge-method, `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, public,
+default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
+dispatched path: one convoy over Tasks 2.1 to 2.5 in order,
+`superpowers-build-from-convoy`, `nix flake check` at publish's preflight,
+publish merging through the forge. It adds a program, `weforge-wait`, so its
+delivery is the programs' on Babbie (Task 7.1). It needs neither
+factory-definition's part 3 nor github-adapter's part 4. The part is done
+when the wait's record and `gc weforge-method wait`, the merged rule's two
+halves, `close build` on an open proposal and at an owner's merge, `close
+hand`'s proof and `close sweep`'s leaving of a waiting part, with their help,
+are on `main`.
+
+**Requirements**
+
+1. One module holds the wait's record, and `gc weforge-method wait` writes it
+   for a hand's or the Mayor's proposal, idempotently.
+2. Whether a proposal merged is what its forge says; whether a commit is
+   proven merged is the merged head's descent or the default branch's; the
+   merged check and `close hand` judge by them.
+3. `close build` on an open proposal whose build ended at `proposed` writes
+   the wait's record and removes nothing.
+4. `close build` at a merge proves what it removes, keeps by a ref what the
+   merge does not hold, records how the merge differs from what was tested,
+   removes nothing a session works in, and leaves the part open where a
+   round's work is not in the merge.
+5. `close sweep` closes no waiting part and leaves the refs of replaced
+   history.
+
+#### Task 2.1: the wait's record and `gc weforge-method wait`
+
+**Covers:** 1
+
+**Files:**
+- Create: `src/wait.rs`, `src/bin/wait.rs` (the binary `weforge-wait`), `commands/wait/{help.md,run.sh}`, `tests/wait.rs`
+- Modify: `src/lib.rs`, `Cargo.toml` (the binary), `tests/version.rs` (its program list), `flake.nix` where it lists the programs, `docs/delivery.md` and `README.md` (the program list and the command list)
+
+**Brief:**
+
+The record and its first writer (the spec's "The wait's record"; Decisions 1
+and 2). `src/wait.rs`: the key constants; `Record` read from a bead's
+metadata JSON, each key's value parsed by Decision 1's layout, a malformed one
+read as absent with one line on standard error; and the writes as `gc bd
+update <bead> --set-metadata <key>=<value>` and `--unset-metadata <key>`
+arguments, each set written whole from the set read and the members added.
+`src/bin/wait.rs` is `weforge-wait` with the verb `record` (the verbs `answer`
+and `check` are Tasks 5.6 and 5.7's). `commands/wait/run.sh` runs `exec
+weforge-wait record "$@"`; its help gives the form, what it writes, that a
+second run writes nothing, and who runs it (`ship` and the Mayor's form for a
+hand's branch at the refusal, a round's hand before each `propose`).
+
+Tests in `tests/wait.rs`, the double as `gc`: `a_bead_with_no_record_takes_the_proposal_the_repository_the_time_and_the_head`;
+`a_second_head_is_added_and_nothing_else_changes`;
+`a_second_run_writes_nothing`; `the_repository_defaults_to_the_main_checkout_from_a_worktree`;
+`a_record_of_another_proposal_is_refused_and_nothing_is_written`;
+`a_short_head_or_a_blank_proposal_is_refused_before_any_write`; and unit
+tests of the layout: `a_set_is_written_whole_with_its_new_members`,
+`a_malformed_value_reads_as_absent`, `an_entry_key_round_trips`.
+
+Verify: `cargo test --test wait --test version --test pack`, clippy and fmt.
+
+Commit: subject `Add the wait's record and gc weforge-method wait, which records a proposal that waits for its owner`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the module, the program and the command.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 2.2: the merged rule's two halves, the merged check and `close hand`'s proof
+
+**Covers:** 2
+
+**Files:**
+- Modify: `src/merged.rs`, `src/close/build.rs` (its call of the old rule, kept behaving as today until Task 2.4), `src/close/hand.rs`, `commands/close/help.md` (`close hand`'s proof), `tests/merged.rs`, `tests/close_hand.rs`
+
+**Brief:**
+
+Whether a proposal merged, and whether a commit is proven merged (the spec's
+"What counts as the owner's merge"; Decisions 3, 4 and 7). `merged::merged`,
+`merged::holds` and `merged::proven` replace `merged_commit`. The merged check
+passes on `merged` alone: a proposal merged at another head than the tested
+commit, or with a `ci` other than `pass` or `none`, passes. `close build`
+calls `merged` and then requires, until Task 2.4, that the merged head is the
+tested commit, so that its behaviour does not change in this task. `close
+hand` proves the tip by the default branch's head as today, or by `--proposal`
+reading `merged` and the merged head holding the tip.
+
+Tests in `tests/merged.rs`: `a_proposal_merged_at_another_head_passes`;
+`a_proposal_merged_with_failing_checks_passes`; `an_open_or_archived_proposal_fails`;
+`a_merged_answer_without_a_merged_commit_fails`; unit tests of `holds`
+(`the_same_commit_is_held`, `a_descendant_holds_its_ancestor`,
+`an_absent_object_is_not_held`). In `tests/close_hand.rs`:
+`a_tip_the_merged_head_descends_from_is_proven`;
+`a_tip_the_merged_head_does_not_hold_is_refused`.
+
+Verify: `cargo test --test merged --test close_hand --test close_build`, clippy and fmt.
+
+Commit: subject `Judge a merge by what the forge says, and prove a commit by the merged head's descent`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the rule and change its callers.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 2.3: `close build` on an open proposal
+
+**Covers:** 3
+
+**Files:**
+- Modify: `src/close/build.rs`, `src/close.rs` (the `waits:` prefix), `commands/close/help.md`, `tests/close_build.rs`
+
+**Brief:**
+
+The close's end for a build that proposed (the spec's "The build ends at its
+proposal", its fourth paragraph; Decision 5). Before the proof, where the
+forge reads the proposal `open` and the helper root records
+`gc.build.publish_reason=proposed`, the close writes the wait's record
+through `src/wait.rs` and stops with exit 0. The help says that a build whose
+proposal waits for its owner leaves a record and nothing else.
+
+Tests: `an_open_proposed_build_writes_the_record_and_removes_nothing` (every
+worktree, branch and directory still there; the part and convoy open; `heads`
+the tested commit); `run_again_it_writes_nothing_and_says_the_same`;
+`an_open_proposal_not_proposed_is_refused_as_today`;
+`a_part_with_a_record_keeps_its_other_keys` (a record a hand wrote first keeps
+its `since`).
+
+Verify: `cargo test --test close_build`, clippy and fmt.
+
+Commit: subject `Leave a waiting proposal's record on its part when close build finds it open at proposed`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the case.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 2.4: `close build` at an owner's merge
+
+**Covers:** 4
+
+**Files:**
+- Modify: `src/close/build.rs`, `src/close/sweep.rs` (its `Guard` moved), `src/close.rs` (the `Guard`, the `kept:` prefix), `commands/close/help.md`, `tests/close_build.rs`
+
+**Brief:**
+
+The close the patrol runs at an owner's merge, which is the close the factory's
+merge runs (the spec's "The close at an owner's merge"; Decision 6, steps 1 to
+8; step 9 is Task 4.6's). The heads, the proof and the ref, the record of the
+merge, the guard, the part left open, and the levelling. The help states the
+proof, the ref and its deletion by the Mayor, the guard, and the part left
+open where a round's work is not in the merge.
+
+Tests, each in a temporary repository whose bare `forge.git` stands for the
+forge: `a_merge_of_the_tested_commit_closes_as_today` (the output's lines as
+before, `as_tested` `yes`); `a_squash_of_the_tested_commit_is_proven_by_the_head`
+(the tested commit off the default branch, fact 6);
+`a_merge_at_an_owner_commit_records_pushed` (the merged head descends from
+the tested commit and is none of the heads);
+`a_merge_after_the_target_moved_records_moved`;
+`a_radicle_merge_commit_is_found_on_the_default_branch` (`merged_commit` the
+revision's commit, the tree read from the first-parent commit that holds it,
+fact 13); `a_default_branch_that_lacks_the_merge_records_unread`;
+`replaced_history_is_kept_by_a_ref_before_anything_is_removed` (the merged
+head holds none of the heads; the ref at the newest; the part closes);
+`a_merge_of_an_earlier_head_leaves_the_part_open` (heads of two; the merged
+head holds the first only); `a_round_s_open_task_leaves_the_part_open`;
+`a_merge_of_the_newest_head_closes_the_part` (heads of two);
+`a_worktree_an_open_session_names_is_left`; `a_worktree_an_open_task_names_is_left`;
+`the_checkout_is_brought_to_the_default_branch_head_that_holds_the_merge`;
+`another_build_s_worktrees_and_its_base_are_untouched` (a second build's
+convoy in the same rig, its worktrees and the commit it started from as they
+were, fact 18).
+
+Verify: `cargo test --test close_build --test close_sweep`, clippy and fmt.
+
+Commit: subject `Close a build at any merge its forge records, keeping by a ref what the merge does not hold and leaving a round's work to be settled`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: move the guard; write the heads, the proof, the ref, the record, the part's rule and the levelling.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 2.5: `close sweep` and a waiting part
+
+**Covers:** 5
+
+**Files:**
+- Modify: `src/close/sweep.rs`, `commands/close/help.md`, `tests/close_sweep.rs`
+
+**Brief:**
+
+The sweep leaves a wait to its patrol (the spec's "The close at an owner's
+merge", its second rule; Decision 8). In its convoys-and-parts step a part
+that carries `weforge.wait.proposal` is not closed, whatever it records; no
+step deletes a ref under `refs/weforge/replaced/`. The help says both.
+
+Tests: `a_waiting_part_is_not_closed`;
+`a_waiting_part_s_tasks_worktrees_and_record_are_left`;
+`a_part_whose_record_is_gone_is_taken_up_as_usual`;
+`a_replaced_ref_is_left`.
+
+Verify: `cargo test --test close_sweep --test close_build`, clippy and fmt;
+then `nix flake check`, detached, read from its log.
+
+Commit: subject `Leave a waiting part and the refs of replaced history to their owners in close sweep`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the rules.**
+- [ ] **Step 3: test, clippy, fmt and the flake's check**; expected: pass.
+- [ ] **Step 4: commit.**
+
+### Part 3: weforge-method, the card, the route's proof and the sweep's hand
+
+Repository weforge-method, rig `weforge-method`, as part 2. Built by the
+dispatched path: one convoy over Tasks 3.1 to 3.3 in order, slung after part
+2's merge. It needs neither factory-definition's part 3 nor github-adapter's
+part 4. The part is done when the card's `merge` stage and notes, `route
+proved --proposal` and the sweep's rule for a hand whose proposal waits, with
+their help, are on `main`.
+
+**Requirements**
+
+1. The card shows every proposal that waits for its owner: in the `merge`
+   stage, with what waits and since when, or as a note on a line in `build`;
+   a waiting line is neither parked, idle nor running.
+2. A route's proof passes at `proposed`, naming the proposal, and is standing.
+3. The wake's sweep reports a hand whose proposal waits neither quiet nor gone.
+
+#### Task 3.1: the card's `merge` stage and its notes
+
+**Covers:** 1
+
+**Files:**
+- Modify: `src/capacity/pipeline.rs`, `src/capacity/card.rs`, `commands/capacity/help.md` (the stages and the JSON), `tests/capacity_pipeline.rs`, `tests/capacity_card.rs`
+
+**Brief:**
+
+The wait as a stage (the spec's "The card"; Decision 9). `Stage` gains
+`Merge` after `Build`. The pipeline reads the record through `src/wait.rs` on
+the line's current phase bead and on its parts, the part's repository from its
+`member:` label. The notes, the JSON's `wait` and the exclusions are Decision
+9's.
+
+Tests: `a_waiting_plan_is_in_merge_named_plan`;
+`a_waiting_part_is_in_merge_named_by_its_repository`;
+`a_declined_line_with_a_round_s_task_open_is_in_merge`;
+`a_line_building_one_part_while_another_waits_is_in_build_with_the_note`;
+`a_merged_line_with_its_round_open_is_in_build_with_the_unsettled_note`;
+`a_waiting_line_is_not_parked_idle_or_running`;
+`the_record_s_cases_each_give_their_note`; in `tests/capacity_card.rs`,
+`the_json_carries_the_stage_what_waits_and_the_time`. Each asserts the stage,
+the `what` and the note as fields of the JSON, not the words of the printed
+card.
+
+Verify: `cargo test --test capacity_pipeline --test capacity_card`, clippy and fmt.
+
+Commit: subject `Show every proposal that waits for its owner on the card, in a merge stage of its own`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the stage, the notes and the JSON.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 3.2: `route proved` at `proposed`
+
+**Covers:** 2
+
+**Files:**
+- Modify: `src/capacity/routes.rs`, `commands/route/help.md`, `tests/capacity_route.rs`
+
+**Brief:**
+
+A proof that does not wait for an owner (the spec's "The card", its last
+paragraph; Decision 10). `Proved` takes `--proposal <id>` in a group with
+`--merge` and `--run`, exactly one required; a janitor city's proof still
+requires `--run`. `finish` records the proposal and closes the task;
+`standing` accepts it; `show` prints it.
+
+Tests: `a_proof_passes_at_a_proposal`;
+`a_proof_at_a_proposal_is_standing_and_shown_as_proven`;
+`route_set_accepts_a_pair_proven_at_a_proposal`;
+`exactly_one_of_merge_run_and_proposal_is_taken`;
+`a_blank_proposal_is_refused_before_anything_is_written`.
+
+Verify: `cargo test --test capacity_route`, clippy and fmt.
+
+Commit: subject `Pass a route's proof at the build's reviewed proposal, so that a proof never waits for an owner's merge`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the flag, the record and the reads.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 3.3: the sweep's rule for a hand whose proposal waits
+
+**Covers:** 3
+
+**Files:**
+- Modify: `src/wake.rs`, `tests/wake.rs`
+
+**Brief:**
+
+A waiting hand holds nothing and is not reported (the spec's "A hand's
+proposal, and a branch the Mayor proposes"; Decision 11). In the sweep's
+hands, a charged bead whose metadata carries `weforge.wait.proposal`, read
+through `src/wait.rs`, is passed over before its session is read.
+
+Tests: `a_charged_bead_with_a_record_is_neither_quiet_nor_gone` (its session
+closed, its charge old); `a_charged_bead_with_no_record_whose_hand_is_quiet_is_reported_quiet`;
+`a_record_removed_returns_the_bead_to_the_sweep`.
+
+Verify: `cargo test --test wake`, clippy and fmt; then `nix flake check`,
+detached, read from its log.
+
+Commit: subject `Report no hand whose charged bead records a proposal waiting for its owner`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the rule.**
+- [ ] **Step 3: test, clippy, fmt and the flake's check**; expected: pass.
+- [ ] **Step 4: commit.**
+
+### Part 4: weforge-method, the forge's reads and writes
+
+Repository weforge-method, rig `weforge-method`, as part 2. Built by the
+dispatched path: one convoy over Tasks 4.1 to 4.6 in order, slung after
+github-adapter's part 4 and this plan's part 2 have merged. It needs
+github-adapter's adapters behind their seam (`src/forge/mod.rs`,
+`src/forge/radicle.rs`, `src/forge/github.rs`), its factory's settings for
+GitHub (`src/github_settings.rs`), its `review` and `reviews`, and its test
+that there is one path. The part is done when `state`'s merged head and
+fetch, `propose --id`'s refusal, the owner's identities, `comments` and
+`comment` on both adapters, `default-branch`'s owner reading, and the close's
+use of the fetch and the branch's deletion are on `main`.
+
+**Requirements**
+
+1. `state` reports the head the owner merged or last pushed to, on both
+   forges, and brings it into the repository on request.
+2. `propose --id` replaces no commit the factory did not make.
+3. The owner's identities are read from the factory's settings for each
+   forge.
+4. The contract gains `comments` and `comment`, which tell the factory's
+   entries, those that count and the owner's apart by their authors alone.
+5. `default-branch` says whether the owner can merge and whether the owner's
+   word can be read there.
+6. The close fetches the merged head before its proof, and on GitHub deletes
+   the proposal's branch an owner's merge left.
+
+#### Task 4.1: `state`'s head of a merged or owner-touched proposal, and `--fetch`
+
+**Covers:** 1
+
+**Files:**
+- Modify: `src/forge/mod.rs`, `src/forge/radicle.rs`, `src/forge/github.rs`, `src/bin/forge.rs`, `tests/forge.rs`, `tests/forge_github.rs`
+- Create: `tests/fixtures/radicle/` entries from `docs/superpowers/builds/owner-merge-plan/captures/radicle/`
+
+**Brief:**
+
+The head the owner merged, and the head a round starts from (the spec's "What
+counts as the owner's merge", On Radicle; "A round", its first paragraph;
+Decision 12). Radicle: the revision rule and the merged revision; GitHub:
+`branch`. `--fetch` on both. The Radicle fixtures take the trial's captured
+patch objects (facts 10, 13, 14), and the GitHub fixtures' merged pull
+requests (fact 6).
+
+Tests in `tests/forge.rs`: `a_merged_patch_s_head_is_the_merged_revision_s`
+(the owner's revision merged, fact 13); `an_open_patch_s_head_is_the_newest_revision_of_the_factory_or_its_owner`;
+`a_stranger_s_revision_is_not_the_head`; `fetch_brings_the_head_into_the_repository`.
+In `tests/forge_github.rs`: `state_names_the_branch`;
+`fetch_reads_the_pull_request_s_head_ref` (the call is `refs/pull/<n>/head`);
+`a_closed_pull_request_with_a_test_merge_commit_reads_archived` (fact 7).
+
+Verify: `cargo test --test forge --test forge_github`, clippy and fmt.
+
+Commit: subject `Report the head an owner merged or pushed in state, and fetch it on request`.
+
+- [ ] **Step 1: write the tests and fixtures**; expected: fail.
+- [ ] **Step 2: write the reads and the fetch.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 4.2: `propose --id` replaces no commit it did not make
+
+**Covers:** 2
+
+**Files:**
+- Modify: `src/forge/mod.rs`, `src/forge/radicle.rs`, `src/forge/github.rs`, `src/bin/forge.rs`, `assets/workflows/publish/propose.md` (the `--lease` it passes), `skills/ship/SKILL.md` (the `--lease` it passes), `tests/forge.rs`, `tests/forge_github.rs`
+
+**Brief:**
+
+The factory's push to a proposal its owner may have touched (the spec's "A
+round", "The factory replaces no commit it did not make"; Decision 13). The
+rule on both adapters, the refusal `proposal-moved`, and the two callers'
+leases. The descent is read locally, after `state --fetch` brings the present
+head in.
+
+Tests: `a_head_that_descends_is_pushed_with_no_lease`;
+`a_rewrite_is_pushed_under_the_lease_it_names`;
+`a_rewrite_without_a_lease_is_refused_proposal_moved`;
+`a_lease_on_another_commit_is_refused_before_any_push` (the owner's newer
+commit on the proposal; no push in the double's log; the owner's commit
+stays); on GitHub the same four in `tests/forge_github.rs`.
+
+Verify: `cargo test --test forge --test forge_github --test publish --test skills`, clippy and fmt.
+
+Commit: subject `Refuse a push to a proposal that would replace a commit the factory did not make`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the rule and the callers' leases.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 4.3: the owner's identities
+
+**Covers:** 3
+
+**Files:**
+- Create: `src/radicle_settings.rs`, `tests/radicle_settings.rs`
+- Modify: `src/lib.rs`, `src/github_settings.rs` (the owner's list it gives), `src/forge/mod.rs` (a function that gives the list for a forge and the factory's identity)
+
+**Brief:**
+
+The two identities, from the factory's settings (the spec's "The owner's
+word", the two identities; Decision 16). `src/radicle_settings.rs` reads
+`radicle.toml` as Decision 16 places it; `github_settings` gives `[owner_id]`
+with `owner_login`. A function in `src/forge/` gives, for a forge, the
+owner's list and the factory's identity (GitHub `bot_id`, Radicle `rad self
+--did` through the adapter), and whether the list holds the factory's.
+
+Tests: `an_absent_radicle_toml_is_an_empty_list`;
+`owner_dids_are_read_from_the_file_where_it_is_found` (the passwd home, not
+`HOME`); `an_unknown_key_is_an_error`; `a_list_that_holds_the_factory_s_identity_is_named`;
+`the_github_owner_is_the_registering_account_s_id`.
+
+Verify: `cargo test --test radicle_settings --test forge --test forge_github`, clippy and fmt.
+
+Commit: subject `Read the owner's identities on each forge from the factory's settings`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the settings and the function.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 4.4: `comments` and `comment` on both adapters
+
+**Covers:** 4
+
+**Files:**
+- Modify: `src/forge/mod.rs`, `src/forge/radicle.rs`, `src/forge/github.rs`, `src/bin/forge.rs`, `tests/forge.rs`, `tests/forge_github.rs`
+- Create: `tests/fixtures/github/` and `tests/fixtures/radicle/` entries from the trial's captures
+
+**Brief:**
+
+What is written on a proposal, and the factory's answer there (the spec's "The
+owner's word", the two verbs, the authors, who counts; Decisions 15 and 17).
+The trait gains `comments(&self, id)` and `comment(&self, id, body_file)`; the
+parser the two verbs. The GitHub fixtures are the trial's reduced captures
+(facts 2 to 5) with the factory's App's comment as github-adapter's App trial
+captured it, or, until then, a comment whose author is the settings'
+`bot_login`; a second page; an owner whose login changed and whose `id` did
+not. The Radicle fixtures are the captured patch object (fact 10) with a
+second owner device that is not a delegate.
+
+Tests in `tests/forge_github.rs`: `comments_reads_comments_code_and_reviews_oldest_first`;
+`an_empty_commented_review_is_left_out`; `a_pending_review_is_left_out`;
+`an_edit_changes_a_comment_s_version`; `a_review_s_version_is_a_digest_that_an_edit_changes`;
+`the_factory_s_entries_are_marked_factory_and_nothing_else_is`;
+`a_bot_does_not_count`; `an_account_without_write_access_does_not_count`;
+`the_owner_is_marked_by_account_id_after_a_rename`;
+`a_reply_that_quotes_a_review_record_is_not_the_factory_s`;
+`comments_reads_every_page`; `comments_reads_a_closed_pull_request`;
+`comment_writes_one_comment_as_written`; `comment_outside_the_installation_is_refused_not_installed`.
+In `tests/forge.rs`: `radicle_comments_reads_revisions_reviews_and_code`;
+`a_radicle_edit_changes_the_version`; `the_running_node_s_entries_are_the_factory_s`;
+`both_owner_devices_are_marked_owner_and_only_the_delegate_counts`;
+`radicle_comment_writes_on_the_newest_revision`.
+
+Verify: `cargo test --test forge --test forge_github`, and the test that
+there is one path, clippy and fmt.
+
+Commit: subject `Read what is written on a proposal and write the factory's answer there, through the forge contract`.
+
+- [ ] **Step 1: write the tests and fixtures**; expected: fail.
+- [ ] **Step 2: write the verbs on both adapters.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 4.5: `default-branch`'s owner reading
+
+**Covers:** 5
+
+**Files:**
+- Modify: `src/forge/mod.rs`, `src/forge/radicle.rs`, `src/forge/github.rs`, `tests/forge.rs`, `tests/forge_github.rs`
+
+**Brief:**
+
+Whether the owner can merge there, and whether their word is read there (the
+spec's "Who can merge" and "The owner's word", as revised from the trial;
+Decision 14). On Radicle the identity's delegates and threshold (`rad inspect
+--identity`, as github-adapter's `reviews` reads the delegates), the node's
+own copy against the canonical branch in its storage, and the node's follow
+list and the repository's seeding scope (`rad follow` and `rad seed` listings,
+read only); on GitHub the owner's permission.
+
+Tests: `an_owner_delegate_meeting_the_threshold_can_merge`;
+`no_owner_among_the_delegates_cannot_merge`; `a_threshold_the_owners_cannot_meet_cannot_merge`;
+`a_diverged_factory_copy_cannot_merge` (fact 15); `a_factory_copy_behind_the_owner_s_can_merge`;
+`an_empty_list_is_owner_unnamed`; `a_list_with_the_factory_is_owner_is_factory`;
+`a_non_delegate_device_under_followed_scope_is_not_held` (fact 11);
+`a_github_owner_with_write_can_merge` and `without_it_cannot`.
+
+Verify: `cargo test --test forge --test forge_github`, clippy and fmt.
+
+Commit: subject `Say in default-branch whether the owner can merge and whether their word can be read there`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the reading on both adapters.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 4.6: the close fetches the merged head, and deletes the GitHub branch
+
+**Covers:** 6
+
+**Files:**
+- Modify: `src/close/build.rs`, `src/close/hand.rs`, `commands/close/help.md`, `tests/close_build.rs`, `tests/close_hand.rs`
+
+**Brief:**
+
+The proof with the merged head present, and the branch an owner's merge
+leaves (the spec's "The close at an owner's merge", its first paragraph;
+Decision 6, step 9). `close build` and `close hand` read `state --fetch`
+where they read `state` today, so that an owner's head is in the repository
+before `holds`. At a merge on GitHub, `close build` deletes the proposal's
+branch under a lease on the merged head where `branches` lists it.
+
+Tests: `an_owner_s_pushed_head_is_fetched_and_proves_the_tested_commit`;
+`a_hand_whose_owner_pushed_on_top_is_proven`; `the_github_branch_is_deleted_under_a_lease_on_the_merged_head`;
+`a_branch_already_gone_is_not_deleted`; `on_radicle_no_branch_is_deleted`.
+
+Verify: `cargo test --test close_build --test close_hand --test close_sweep`,
+the test that there is one path, clippy and fmt; then `nix flake check`,
+detached, read from its log.
+
+Commit: subject `Fetch the merged head before the close's proof, and delete the branch an owner's merge on GitHub leaves`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the fetch and the deletion.**
+- [ ] **Step 3: test, clippy, fmt and the flake's check**; expected: pass.
+- [ ] **Step 4: commit.**
+
+### Part 5: weforge-method, the build's end at its proposal, the patrol and the answer
+
+Repository weforge-method, rig `weforge-method`, as part 2. Built by the
+dispatched path: one convoy over Tasks 5.1 to 5.7 in order, slung after this
+plan's parts 3 and 4 and factory-definition's part 3 have merged. It needs
+factory-definition's `src/settings.rs` and the refusal `operator-merge`, and
+github-adapter's `review` and `reviews`. Its own build is the first in
+WeForge's city whose proposal carries publish's review (Task 7.4). The part
+is done when the end at `proposed`, publish's review on the proposal, the
+pointer's two outcomes, `wake-closed`'s case, the patrol and its order, `gc
+weforge-method answer` and the doctor's check are on `main`.
+
+**Requirements**
+
+1. A build whose merge is refused for its owner ends in success at its
+   reviewed proposal, and the merged check passes it only in a city without
+   the merge line and at a review that counts.
+2. Publish records its review on the proposal after each propose, and the
+   pointer closes the build passing at either end.
+3. `wake-closed` writes a wait's record its pointer did not, and mails once
+   that a proposal waits.
+4. The patrol reads every wait's state, closes at a merge with no hand,
+   reports a decline, and mails once each case that stops it reading.
+5. The patrol mails every entry of the owner's, and of others who count,
+   that the record has not taken notice of.
+6. `gc weforge-method answer` writes the factory's answer and only then the
+   entries it covers, and records a failure.
+7. `gc doctor` reports what keeps a wait from being watched.
+
+#### Task 5.1: the end at `proposed` and the merged check's case
+
+**Covers:** 1
+
+**Files:**
+- Modify: `assets/workflows/publish/merge.md`, `src/merged.rs`, `tests/merged.rs`, `tests/publish.rs` (its pins of the park on `operator-merge`, removed)
+
+**Brief:**
+
+A wait begins only on a proposal the factory would itself have merged (the
+spec's "The build ends at its proposal", its first three paragraphs;
+Decisions 18 and 21). `merge.md`'s handling of exit 3 with
+`operator-merge`, and its recovery path reading a helper root that recorded
+`proposed`, which it leaves as it is. The merged check's proposed case.
+
+Tests in `tests/merged.rs`: `a_proposed_build_passes_in_a_city_without_the_line`;
+`a_proposed_build_fails_in_a_city_with_the_line`;
+`a_proposed_build_fails_with_no_review_that_counts`;
+`a_proposed_build_fails_at_another_head_or_failing_checks`;
+`an_invalid_settings_file_fails_the_proposed_case`.
+
+Verify: `cargo test --test merged --test publish`, clippy and fmt.
+
+Commit: subject `End a build at its reviewed proposal when the merge is its owner's, and pass the merged check there alone`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the step's case and the check's.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 5.2: publish's review on the proposal, and the pointer's two outcomes
+
+**Covers:** 2
+
+**Files:**
+- Modify: `assets/workflows/publish/propose.md`, `assets/workflows/build-base/publish.md`, `assets/workflows/build-from-review-base/publish.md`, `tests/publish.rs`
+
+**Brief:**
+
+The proposal carries the factory's review, and the pointer ends at either
+outcome (the spec's "The build ends at its proposal", its fourth and fifth
+paragraphs; Decisions 19 and 20). The step prompts are text; their tests are
+the formula's machinery: that `push` and `open-pr` are the steps they were,
+with `open-pr`'s check the merged check, and that each prompt over Gas City's
+inline limit is read from its file (the second spike's point 4 in
+factory-definition's plan).
+
+Tests: `the_publish_formula_keeps_its_steps_and_checks`;
+`the_pointer_prompts_are_the_pack_s` (asset layering, as `doctor
+formulas-win` reads it). No test asserts a prompt's sentence.
+
+Verify: `cargo test --test publish`, clippy and fmt.
+
+Commit: subject `Record the build's review on every proposal publish makes, and close a build passing at its proposal or its merge`.
+
+- [ ] **Step 1: write the tests**; expected: fail where they test something new.
+- [ ] **Step 2: write the three prompts.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 5.3: `wake-closed`'s case `proposed`
+
+**Covers:** 3
+
+**Files:**
+- Modify: `src/wake.rs`, `tests/wake.rs`, `tests/fixtures/wake/` (a helper root and a build root closing at `proposed`)
+
+**Brief:**
+
+No proposal waits unwatched (the spec's "The build ends at its proposal", its
+fifth paragraph; Decision 22). `closed_case` gains `Proposed`; the incident
+runs the close and mails once.
+
+Tests: `a_proposed_build_runs_the_close_and_mails_once` (the helper root and
+then the build root closing: one mail, the second folds);
+`a_pointer_that_died_still_leaves_a_record` (the helper root alone closes;
+the close's call is in the double's log); `a_proposed_end_is_not_mailed_as_a_failure`;
+`the_mail_carries_no_store_id`.
+
+Verify: `cargo test --test wake`, clippy and fmt.
+
+Commit: subject `Report a build that ended at its proposal, and write its record where its pointer did not`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the case.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 5.4: the patrol's verdicts
+
+**Covers:** 4
+
+**Files:**
+- Create: `src/waits.rs` (the patrol), `orders/wake-waits.toml`, `tests/wake_waits.rs`
+- Modify: `src/bin/wake.rs` (the verb `waits`), `src/wake.rs` (`send` and `follow` shared), `src/lib.rs`, `tests/order.rs`
+
+**Brief:**
+
+The forge read on a patrol (the spec's "The patrol" and "A proposal's states";
+Decision 23, all but the entries, which are Task 5.5's). The listing, the
+order of reading and its state file, the time limit, the verdicts, the cases
+that stop it reading, and the mails' rules.
+
+Tests in `tests/wake_waits.rs`, one per row of the states' table and of the
+round's: `an_open_quiet_proposal_mails_no_one`; `a_merge_runs_the_close_then_mails_then_removes_the_record`;
+`a_merge_that_leaves_the_part_open_mails_unsettled_and_marks_merged`;
+`a_merged_record_gets_no_second_merge_mail`; `a_hand_s_merge_mails_and_runs_no_close`;
+`a_decline_mails_once_and_removes_nothing`; `a_reopened_proposal_waits_again`;
+`an_unreadable_proposal_mails_once_however_often_the_mail_is_closed`;
+`a_case_mails_again_when_it_returns`; `a_repository_whose_owner_cannot_merge_mails_once`
+(a Radicle repository whose delegates hold no owner's DID);
+`a_diverged_copy_mails_cannot_merge`; `a_run_cut_short_after_the_close_still_mails`
+(the part closed, the record still there); `the_least_recently_read_goes_first_and_the_limit_stops_the_run`;
+`a_lost_state_file_loses_only_the_order`; `with_the_line_set_while_a_proposal_waits_nothing_is_merged_and_the_part_closes_at_its_merge`;
+`no_mail_carries_a_store_id`. In `tests/order.rs`, the order's file.
+
+Verify: `cargo test --test wake_waits --test wake --test order`, clippy and fmt.
+
+Commit: subject `Patrol every waiting proposal on its forge, closing the part at its owner's merge with no hand`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the patrol and its order.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 5.5: the patrol and the owner's word
+
+**Covers:** 5
+
+**Files:**
+- Modify: `src/waits.rs`, `tests/wake_waits.rs`, `tests/fixtures/` (comments' answers the double gives)
+
+**Brief:**
+
+The patrol notices, and the Mayor reads (the spec's "The owner's word", the
+patrol's part, and "The checks"; Decision 23, its entries and its cases
+`owner-unnamed` and `owner-is-factory`).
+
+Tests: `an_owner_s_entry_mails_then_is_recorded`;
+`a_collaborator_s_entry_is_mailed`; `a_stranger_s_entry_mails_no_one`;
+`a_bot_s_entry_mails_no_one`; `a_proposal_with_only_publish_s_review_wakes_no_one`;
+`a_reply_quoting_a_review_record_is_mailed`; `an_entry_written_during_a_round_is_mailed_though_the_round_s_review_came_after`;
+`an_entry_the_mayor_answered_is_not_mailed`; `an_edited_entry_is_mailed_again`
+(a review's text among them); `two_entries_in_one_second_are_both_mailed`;
+`a_burst_between_two_runs_mails_once`; `a_run_cut_short_between_the_mail_and_the_record_mails_once_while_the_first_is_open`;
+`a_lost_write_costs_no_entry` (the Mayor's write dropped, or the patrol's
+after its mail: the next run mails the entry again, and the test fails where
+any entry of the owner's is in no mail); `an_owner_unnamed_reads_and_mails_and_says_so_once`;
+`a_list_with_the_factory_reads_no_comments_and_says_so_once`;
+`a_second_owner_device_not_a_delegate_is_mailed`;
+`no_mail_carries_an_entry_s_text`.
+
+Verify: `cargo test --test wake_waits`, clippy and fmt.
+
+Commit: subject `Mail the Mayor every entry on a waiting proposal that its record has not taken notice of`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the reading of the entries.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 5.6: `gc weforge-method answer`
+
+**Covers:** 6
+
+**Files:**
+- Create: `commands/answer/{help.md,run.sh}`, `tests/answer.rs`
+- Modify: `src/bin/wait.rs` (the verb `answer`), `src/wait.rs`, `README.md` (the command list)
+
+**Brief:**
+
+The Mayor's answer, written before the entries it covers (the spec's "The
+owner's word", its paragraphs on `answer`; Decision 24). `commands/answer/run.sh`
+runs `exec weforge-wait answer "$@"`; its help gives the form, the order of
+the two writes and the failure's record.
+
+Tests: `the_entries_are_added_only_once_the_comment_is_written`;
+`a_refusal_not_installed_adds_nothing_records_unanswered_and_mails`;
+`a_revoked_token_s_failure_does_the_same`; `a_second_failure_of_the_same_kind_mails_nothing_more`;
+`a_success_removes_unanswered`; `a_malformed_entry_key_refuses_before_the_comment`;
+`the_mail_carries_no_store_id`.
+
+Verify: `cargo test --test answer --test wait --test pack`, clippy and fmt.
+
+Commit: subject `Add gc weforge-method answer, which writes the factory's answer on a proposal before the entries it covers`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the verb and the command.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 5.7: the doctor's check `waits-watchable`
+
+**Covers:** 7
+
+**Files:**
+- Create: `doctor/waits-watchable/{doctor.toml,run.sh,help.md}`
+- Modify: `src/bin/wait.rs` (the verb `check`), `src/wait.rs`, `tests/doctor.rs`
+
+**Brief:**
+
+No wait is silent for want of a setting (the spec's "Who can merge" and "The
+owner's word", the settings' check; Decision 25). The verb lists the waits as
+the patrol does, reads each repository's owner reading once, and the
+settings' lists.
+
+Tests in `tests/doctor.rs`: `waits_watchable_refuses_a_list_holding_the_factory`;
+`waits_watchable_warns_of_an_empty_list_where_a_proposal_waits`;
+`waits_watchable_names_a_repository_whose_owner_cannot_merge`;
+`waits_watchable_names_a_listed_device_the_node_would_not_hold`;
+`waits_watchable_passes_a_city_with_no_wait`.
+
+Verify: `cargo test --test doctor --test wait`, clippy and fmt; then `nix
+flake check`, detached, read from its log.
+
+Commit: subject `Add the doctor's check that every waiting proposal can be watched and its owner's word read`.
+
+- [ ] **Step 1: write the tests**; expected: fail.
+- [ ] **Step 2: write the verb and the check.**
+- [ ] **Step 3: test, clippy, fmt and the flake's check**; expected: pass.
+- [ ] **Step 4: commit.**
+
+### Part 6: weforge-method, the words and the records
+
+Repository weforge-method, rig `weforge-method`, as part 2. Built by the
+dispatched path: one convoy over Tasks 6.1 to 6.4 in order, slung after part
+5 and part 1 have merged. The part is done when the Mayor's fragment, `ship`,
+the forge skill, the `radicle` skill, the hand's prompt, the README, the
+roadmap and the records say what the wait is and who does what in it, on
+`main`.
+
+**Requirements**
+
+1. The Mayor's fragment holds the wait and the Mayor's part in it, as the
+   spec's "What the instructions say" lists them.
+2. `ship`, the forge skill, the `radicle` skill and the hand's prompt say what
+   a hand does at the refusal and how a round is carried; the loop's skill
+   says that a part's proposal waits where the owner merges.
+3. The README tells an owner what to expect.
+4. The pack's record of the build's end at `proposed` and the wait, with its
+   amendments, and the roadmap.
+
+#### Task 6.1: the Mayor's fragment
+
+**Covers:** 1
+
+**Files:**
+- Modify: `template-fragments/weforge-method-mayor.template.md`, `tests/fragment.rs`
+
+**Brief:**
+
+Everything the spec's "What the instructions say", **The Mayor's fragment**,
+lists, in the sections it joins: "The change and its phase beads" (a part
+that waits, the record and who writes it; the plan's form for a branch the
+Mayor proposes, which runs `gc weforge-method wait`), "From the approved plan
+to a build" (later parts wait for a merge), "Hands and work that stops" (each
+mail of the patrol's and of `wake-closed`, and the response; a park's passage
+true of both kinds of city; the round: its task beneath the part, its hand at
+the proposal's present head by the city's capacity, its settling at a merge,
+the table of what an owner may do while it runs, a round held whole; the
+ref of replaced history named in the briefing and deleted on a recorded
+decision), "Standing proofs" (`route proved --proposal`), "The briefing" (a
+waiting proposal among what waits on whom), and a section of its own for the
+owner's word: reading with `comments`, answering with `answer`, an entry
+that does not count is not the owner's word, only the owner's word starts a
+round, the two decisions on a request with the three kinds of objective
+problem and their evidence, the dissent's comment, the record on the epic,
+and the mail to the liaison for a dissent, an objective problem or a decline
+that says nothing of what its owner wants. The fragment names no forge's
+command. Its tests are the machinery's: it renders (`doctor mayor-prompt`'s
+reading), and every `gc weforge-method <command>` it names is a command of
+the pack (`commands/<command>/` exists); the pins of the park's words that
+factory-definition's part 3 wrote are removed.
+
+Verify: `cargo test --test fragment --test pack`, clippy and fmt.
+
+Commit: subject `Teach the Mayor the wait for an owner's merge, the owner's word and the round`.
+
+- [ ] **Step 1: write the tests**; expected: fail where they test something new.
+- [ ] **Step 2: write the fragment's passages, with the documentation skill.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 6.2: `ship`, the forge skill, the `radicle` skill, the hand's prompt and the loop's skill
+
+**Covers:** 2
+
+**Files:**
+- Modify: `skills/ship/SKILL.md`, `skills/forge/SKILL.md`, `skills/radicle/SKILL.md`, `agents/hand/prompt.template.md`, `skills/loop/SKILL.md` where it is on `main`, `tests/skills.rs`, `tests/hand.rs`
+
+**Brief:**
+
+The spec's "What the instructions say", **`ship`, the forge skill and the
+hand's prompt** and **The loop's skill**. `ship`: at the refusal
+`operator-merge`, `gc weforge-method wait <bead> --proposal <id> --head
+<head>`, the note on the bead, the mail to the Mayor that the proposal waits,
+and the end of the turn without `close hand`; a round's carrying: its gates
+before its push, each head recorded with `wait` before its `propose --id`,
+the proposal's `state` read before every push, and the stop on `ci` that
+fails. The forge skill teaches `comments`, `comment`, `state --fetch`,
+`propose --id`'s refusal `proposal-moved` and `default-branch`'s owner
+reading. The `radicle` skill: an owner's merge on Radicle is what the patch
+records, and how a squash or a rebase already on the default branch is
+recorded. The hand's prompt: a hand whose proposal waits holds nothing, may
+be closed, and is started again in its worktree for an answer or a round. The
+loop's skill, `weforge-method.loop`: where the owner merges, a part's proposal
+waits and the part closes at their merge; where the skill is not yet on
+`main`, the sentence goes to factory-definition's part 6 (Left to the Mayor).
+Tests are the machinery's: every `gc weforge-method <command>` and every
+`weforge-forge` verb a skill names exists; pins of words this task rewrites
+are removed.
+
+Verify: `cargo test --test skills --test hand --test pack`, clippy and fmt.
+
+Commit: subject `Teach ship, the forge skills and the hand what a proposal that waits for its owner asks of them`.
+
+- [ ] **Step 1: write the tests**; expected: fail where they test something new.
+- [ ] **Step 2: write the passages, with the documentation skill.**
+- [ ] **Step 3: test, clippy and fmt**; expected: pass.
+- [ ] **Step 4: commit.**
+
+#### Task 6.3: the README
+
+**Covers:** 3
+
+**Files:**
+- Modify: `README.md`, `tests/pack.rs` where it pins a passage this task rewrites
+
+**Brief:**
+
+The spec's "What the instructions say", **The README**, every item, with the
+trial's two additions as the spec's revision of 2026-11-20 has them: a squash
+or a rebase already on the default branch is recorded on Radicle by pushing
+it as a revision, and a diverged copy on the factory's node stops the owner's
+merges until they merge it in. The close's passage and the wake's passage
+name the wait, and the doctor's list names `waits-watchable`.
+
+Verify: `cargo test --test pack`, clippy and fmt.
+
+Commit: subject `Tell an owner what to expect of a factory that waits for their merge`.
+
+- [ ] **Step 1: write the passages, with the documentation skill.**
+- [ ] **Step 2: test, clippy and fmt**; expected: pass.
+- [ ] **Step 3: commit.**
+
+#### Task 6.4: the record, its amendments and the roadmap
+
+**Covers:** 4
+
+**Files:**
+- Create: `docs/adr/<next>-a-build-ends-at-its-proposal-where-its-owner-merges.md`
+- Modify: `docs/adr/0023-*.md`, `docs/adr/0024-*.md`, `docs/adr/0027-*.md`, `docs/adr/0030-*.md`, `docs/adr/README.md` where an index is kept, `docs/roadmap.md`
+
+**Brief:**
+
+The spec's "The records", its second paragraph. The new record decides the
+build's end at `proposed` and the wait's record, citing part 1's record in
+weforge-commons by its number. It amends ADR 0023 (a refusal `operator-merge`
+is not a park), ADR 0024 (the wake's fourth order, the patrol, and
+`wake-closed`'s case), ADR 0027 (a proof that ends at `proposed`) and ADR 0030
+(the close's proof by the merged head, its guard, its ref and the part it
+leaves open for a round's work). The roadmap's capabilities gain the wait.
+The ledger of departures is native-watch's to write, and this task does not
+touch it.
+
+Verify: `cargo test --test pack`, clippy and fmt; then `nix flake check`,
+detached, read from its log.
+
+Commit: subject `Record that a build ends at its reviewed proposal where its owner merges, and that the work waits on the forge`.
+
+- [ ] **Step 1: write the record and the amendments, with the documentation skill.**
+- [ ] **Step 2: test, clippy, fmt and the flake's check**; expected: pass.
+- [ ] **Step 3: commit.**
+
+### Part 7: weforge, the city: the delivery and the drill
+
+The Mayor's, with a hand for the drill. Not derived: the Mayor makes its beads
+in the city's scope (The beads). The part is done when each part is delivered,
+what needs the App is measured, the drill has met every condition of the
+spec's Completion, and the scratch city and repositories are removed.
+
+**Requirements**
+
+1. Each weforge-method part is delivered to Babbie after its merge.
+2. What the trial could not measure is measured with the factory's App before
+   the drill's first proposal.
+3. The drill meets the spec's Completion in a scratch city with no merge line,
+   on GitHub and on Radicle.
+4. WeForge's city merges a dispatched part as before, its proposal carrying
+   the build's review.
+
+#### Task 7.1: each part's delivery (the Mayor)
+
+**Covers:** 1
+
+On each of parts 2 to 6's merge, the Mayor delivers it by
+`docs/delivery.md`'s procedure. Part 2 adds the program `weforge-wait`, so its
+delivery installs it on Babbie before the city's pin moves. Part 5 adds the
+order `wake-waits`, which runs in WeForge's city from the pin's move; with the
+merge line set there it finds no wait and mails nothing, which the Mayor reads
+in its first runs' output.
+
+Verify: after each delivery, `weforge-forge --version` and `weforge-wait
+--version` (from part 2) name the merged commit, and the city's pin is level
+(`gc doctor`, `pin-level`).
+
+#### Task 7.2: what needs the App (a hand, with the operator)
+
+**Covers:** 2
+
+Where github-adapter's App trial (its part 3b) has not measured them, a hand
+measures fact 19's three points on the drill's scratch GitHub repository,
+which the factory's App created and is installed on: whether the operator is
+notified of the App's pull request there, unwatched and watched; an approving
+review and a review that requests changes by the operator on the App's pull
+request, read through `comments`; and the App's comment, read through
+`comments`, marked `factory` and not `Bot`-excluded. Where an answer
+contradicts the spec or Decision 15, the spec or the plan is revised before
+Task 7.3, through the liaison where it changes what the operator approved.
+
+Verify: the three answers recorded on this part's bead.
+
+#### Task 7.3: the drill (the Mayor, with a hand)
+
+**Covers:** 3
+
+In a scratch city made from the template with no merge line, beside the live
+one, on the scratch GitHub repository the factory's App is installed on and a
+scratch Radicle repository whose delegates are the factory's node and an
+owner's device with a threshold of one, `owner_dids` naming that device and a
+second one that is not a delegate. The Mayor of the scratch city runs it, a
+hand acting for the owner where the owner's acts are needed, by the
+operator's leave (Left to the Mayor). Each condition of the spec's Completion
+in turn, and on Radicle also: a squash pushed to the default branch without a
+revision leaves the part waiting until the owner pushes it as a revision, and
+a diverged copy on the factory's node is mailed once as `cannot-merge`.
+
+Verify: each condition's evidence recorded on this part's bead, as the
+spec's completion, mapped, below names it.
+
+#### Task 7.4: WeForge's own city (the Mayor)
+
+**Covers:** 4
+
+Part 5's own build, or the first dispatched part after it, merges through the
+loop in WeForge's city with no hand between its sling and its part's close,
+and its proposal carries the build's review.
+
+Verify: the part's close and the review on its patch, recorded on this part's
+bead.
+
+#### Task 7.5: the completion and the teardown (the Mayor)
+
+**Covers:** 3, 4
+
+The scratch city stopped and removed with its homes; the scratch Radicle
+repository and its homes removed; the scratch GitHub repository left for the
+operator to delete, since the App cannot delete one; the trial's own Radicle
+homes under `/var/mnt/scratch/owner-merge/plan/rad/` removed. The change's
+build bead closed on the merged parts.
+
+Verify: nothing of the drill runs, and the completion's table below is
+filled.
+
+## What each part needs before the sling
+
+| Part | On the repository's `main` before the sling | `artifact_root` the Mayor passes |
+| --- | --- | --- |
+| 1 | this plan's branch merged | none: a hand's |
+| 2 | this plan's branch merged: the spec's revision, this plan and the trial's record | what `gc weforge-method derive` prints for part 2 |
+| 3 | part 2 merged | what derive prints for part 3 |
+| 4 | part 2 and github-adapter's part 4 merged | what derive prints for part 4 |
+| 5 | parts 3 and 4, and factory-definition's part 3, merged | what derive prints for part 5 |
+| 6 | parts 5 and 1 merged | what derive prints for part 6 |
+| 7 | each part delivered; github-adapter's App and minter delivered | none: the Mayor's |
+
+## The beads
+
+The Mayor makes the parts' beads at each sling: parts 2 to 6 with `gc
+weforge-method derive docs/superpowers/plans/2026-11-20-owner-merge.md --part
+<n> --city ~/cities/weforge` in weforge-method's scope, each an epic labelled
+`owner-merge` and `member:weforge-method` at the change's priority, its tasks
+chained in plan order. Part 1 is a hand's in weforge-commons, charged through
+CONTRIBUTING's planning moment. Part 7 is the Mayor's in the city's scope, a
+child of the change's epic labelled `owner-merge`, its tasks as children
+chained in plan order, Task 7.1 also labelled `deploy`. This planning session
+makes none of them, by its charge.
+
+## What each part waits on
+
+| Part | Waits on |
+| --- | --- |
+| 1 | this plan merged |
+| 2 | this plan merged |
+| 3 | part 2 merged |
+| 4 | part 2 and github-adapter's part 4 merged |
+| 5 | parts 3 and 4 and factory-definition's part 3 merged |
+| 6 | parts 1 and 5 merged |
+| 7 | Task 7.1 on each part's merge; Task 7.2 on github-adapter's App delivered; Task 7.3 on Tasks 7.1 and 7.2; Task 7.4 on part 5; Task 7.5 on Tasks 7.3 and 7.4 |
+
+## The spec's completion, mapped
+
+| The spec's condition | Evidence |
+| --- | --- |
+| A part of two chained tasks against GitHub ended at a reviewed pull request with no park and no failure mailed, the rig free, the card showing the line under `merge` as a part, and the patrol's runs mailing no one while only the build's review was there | Task 7.3: the build's root closed passing, the card's JSON, the scratch Mayor's mail |
+| An owner's request mailed within two runs and answered there by the App; no second mail for it; a round by a hand updated the same pull request and waited again | Task 7.3: the mail's time against the patrol's runs, the App's comment, the pull request's heads, the record's `heads` |
+| Two requests at once, one meeting a dissent: nothing slung until the owner answered | Task 7.3: the comment and the epic's record, no round task until the reply |
+| An edited request mailed | Task 7.3 |
+| A request that breaks the checks not made: the head did not move, the comment named the failing command with its output, and the discard left the pull request, its branch, the build's worktrees and the wait | Task 7.3: the pull request's head, the comment, `close hand --discard`'s output |
+| An owner's commit and a squash: the part closed with the merge commit within two runs, worktrees and branch gone, recorded `pushed`, the Mayor mailed, no hand between | Task 7.3: the part's close reason and `weforge.close.as_tested`, the patrol's output |
+| A merge during a round: the part open with the merge recorded, the hand pushed nothing, the Mayor asked on the pull request, the owner's answer mailed and settled | Task 7.3: the record's `merged`, the hand's note, the comments |
+| A second pull request closed unmerged: mailed as declined, nothing removed | Task 7.3 |
+| A plan's branch, proposed by the Mayor's form, waited, showed as a plan, was noticed at its merge | Task 7.3 |
+| On Radicle, an owner's request from a listed device answered on the patch, a round updated it, and the owner's merge commit closed the part | Task 7.3 |
+| A comment by an account without write access woke no one | Task 7.3, with an account the operator gives (Left to the Mayor) |
+| A request from a second account with write access answered, starting no round until the owner wrote | Task 7.3, as above |
+| In WeForge's city, a dispatched part merged through the loop as before, its proposal carrying the build's review | Task 7.4 |
+| The checks pass, and the record is on weforge-commons' `main` | each part's `nix flake check`; part 1 |
+
+## Left to the builder
+
+- **The wording of every text,** from the spec's declarations and this plan's,
+  by the documentation skill, and of each mail and output line beyond the
+  fields and prefixes the Decisions name.
+- **How the store is listed** for beads that carry a key, closed ones among
+  them: the store's metadata filter where it has one, or a listing filtered in
+  code.
+- **The code,** within the Decisions: what each program reads, writes and
+  prints is fixed, and how it is written is the builder's.
+
+## Left to the Mayor
+
+- The sling of each part by The order, and the charge of part 1's hand.
+- **factory-definition's part 5:** its upgrade's exception for an open helper
+  root that records `operator-merge` is left out of its brief where it is not
+  yet slung, or removed by a task of the Mayor's after it, since this change
+  leaves no such root (the spec's Findings).
+- **The loop's sentence:** where Task 6.2 finds no `weforge-method.loop` on
+  `main`, the Mayor adds its sentence to factory-definition's part 6's brief.
+- **What needs the App:** asking github-adapter's App trial to take fact 19's
+  three points, which saves Task 7.2.
+- **The drill's owner:** the operator's leave for a hand to act for the owner
+  on the scratch GitHub repository through the operator's own login, and a
+  second GitHub account with write access and one without, which only the
+  operator can give; or the operator acting themselves at those steps.
+- The scratch city and repositories of the drill, and their removal; the
+  GitHub repository's deletion is the operator's.
+- The finding on publish's review, closed on part 5's merge.
+- **The follow-up beneath the change's epic** (`propose --id` refuses a head
+  with no review that passed at that head) touches the verb Task 4.2 changes;
+  it is slung after part 4.
+- **Two findings of the trial,** filed in weforge-method's scope:
+  - In a city with the merge line on Radicle, a merge by the factory's node
+    and one by an owner on their own line at the same time diverge the
+    delegates' copies and freeze the canonical branch (fact 15), after which
+    `weforge-forge merge` cannot confirm a merge. This change's path does not
+    run there; the finding is the merge line's.
+  - Removing the factory's node from a repository's delegates took the
+    node's own acceptance with one owner device among two delegates (fact
+    16). The release's uninstall, which may remove the node, is that change's
+    to design.

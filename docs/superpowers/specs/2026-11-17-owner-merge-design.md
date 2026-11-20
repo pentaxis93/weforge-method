@@ -584,10 +584,14 @@ owner's. The plan's trial measured what Radicle makes canonical with a
 threshold of one when the two copies differ (the plan's trial, facts 15 and
 17). Where the factory's copy is behind the owner's, the canonical branch is
 the owner's, which is the case this design keeps. Where the copies diverge,
-Radicle cannot choose: the canonical branch stays at the last commit both
-agreed on, the owner's later pushes do not move it, a patch the owner merges
-on their own line can still read merged though the canonical branch does not
-hold it, and the repository's identity can no longer be changed. A diverged
+Radicle cannot choose: the canonical branch stays where it was, at the last
+commit both agreed on or on the factory's copy where that copy moved it
+before the owner's diverged, and the owner's later pushes do not move it; a
+patch the owner merges on their own line can still read merged though the
+canonical branch does not hold it; and the repository's identity can no
+longer be changed. So the copies count as diverged whenever the factory's and
+an owner delegate's are not on one line, whichever of them the canonical
+branch follows. A diverged
 copy therefore stops the owner's merges from reaching the default branch, so
 it is reported as an owner who cannot merge, below. The remedy is the owner's
 and takes no act of the factory's: they merge the factory's copy into their
@@ -1656,9 +1660,9 @@ what was measured; nothing the operator decided changes.
 - The checks gain the diverged copy.
 
 What the trial could not measure needs the factory's App (fact 19); it is
-measured by github-adapter's App trial, or by this change's drill before its
-first proposal, and where it contradicts the spec the spec is revised from
-it then.
+measured by github-adapter's App trial, or by a hand with the App before the
+plan's part 4 is slung, and where it contradicts the spec the spec is revised
+from it then.
 
 ## Inputs
 

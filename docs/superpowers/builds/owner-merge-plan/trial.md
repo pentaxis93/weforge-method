@@ -96,7 +96,11 @@ delegate) and a seed. The repository was public on that isolated network.
     delegate, reached the factory's node and the seed, each seeding the
     repository with scope `all`; with the seed's scope `followed`, a later
     one did not reach it. The factory's node's comment written after it left
-    the delegates reached the owner's node and the seed (scope `all`).
+    the delegates reached the owner's node and the seed (scope `all`). The
+    trial measured a seed's scope and not the factory's node's, and did not
+    measure a follow of the device; that a node seeding `followed` holds a
+    followed device's entries is inferred from Radicle's scope, and the
+    drill measures it.
 12. **An owner's revision.** A push from the owner's node of
     `HEAD:refs/heads/patches/<id>` adds a revision authored by the owner; a
     push to `refs/patches/<id>` adds none.
@@ -151,8 +155,10 @@ delegate) and a seed. The repository was public on that isolated network.
     reads the same default-branch answer and its own detached delivery
     worktree (`assets/workflows/publish/propose.md`). No step reads the
     checkout's branch or working tree after the build starts. A close that
-    brings the checkout level while another build runs moves nothing that
-    build reads.
+    brings the checkout level while another build runs moves nothing those
+    steps read. Only the pack's own prompts were read: the steps the formulas
+    inherit from upstream, and where Gas City starts a step's session, were
+    not, so the drill observes a close during another build.
 
 ## Not measured here
 
@@ -161,5 +167,5 @@ delegate) and a seed. The repository was public on that isolated network.
     owner's approving review and their review that requests changes read
     beside the App's comments; and how GitHub marks the App's own bot. Each
     needs the App and its owner as two accounts, so each is measured by
-    github-adapter's App trial (its part 3b) or, failing that, by this
-    change's drill before its first proposal (the plan's part 7).
+    github-adapter's App trial (its part 3b) or, failing that, by a hand
+    with the App before the plan's part 4 is slung (its Task 7.2).

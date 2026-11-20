@@ -43,10 +43,11 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::ORDER_MAIL_SENDER;
 use crate::clock::{self, Utc};
+use crate::outcome::{self, Outcome};
 use crate::process::{self, CommandError, Output};
 use crate::rigs;
 use crate::tidy;
@@ -59,7 +60,6 @@ const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
 const ANSWERS: &str = "SELECT 1";
 const OK: i32 = 0;
 const DEFAULT_FORGE: &str = "weforge-forge";
-const OUTCOME_VARIABLE: &str = "GC_ORDER_OUTCOME_FILE";
 /// Runs in a row that fail with one fingerprint before the Mayor is mailed.
 const MAIL_AFTER_RUNS: u64 = 3;
 
@@ -1325,17 +1325,6 @@ fn push_allowlist(args: &Args, env: &Env) -> HashSet<String> {
     }
 }
 
-/// What a run declares to gc, as core's order outcome has it.
-fn declare(file: &Path, outcome: &str, reason: &str, failed: &[(String, String)]) -> Result<()> {
-    let scopes: Vec<Value> = failed
-        .iter()
-        .map(|(scope, reason)| json!({"scope": scope, "reason": reason}))
-        .collect();
-    let declaration = json!({"outcome": outcome, "reason": reason, "scopes": scopes});
-    fs::write(file, declaration.to_string() + "\n")?;
-    Ok(())
-}
-
 /// The stable inode stays in place; the kernel releases its lock on exit.
 fn run_lock(hubs: &Path) -> Result<Option<File>> {
     let directory = hubs
@@ -1390,16 +1379,13 @@ fn tidy_after(env: &Env, name: &str, root: &Path) -> bool {
 
 /// Publish the city, then each rig; returns 0 once every scope has run.
 pub fn run(args: Args, env: &Env) -> i32 {
-    let outcome_file = env
-        .get(OsStr::new(OUTCOME_VARIABLE))
-        .filter(|file| !file.is_empty())
-        .map(PathBuf::from);
+    let outcome_file = outcome::file(env);
     // The bridge cannot run: say so, declare it skipped, and fail.
     let cannot_run = |why: &str, reason: &str| {
         eprintln!("{why}");
         flush();
         if let Some(file) = &outcome_file
-            && let Err(error) = declare(file, "skipped", reason, &[])
+            && let Err(error) = outcome::declare(env, Outcome::Skipped, reason, &[])
         {
             eprintln!("bridge: cannot write {}: {error}", file.display());
         }
@@ -1488,14 +1474,14 @@ pub fn run(args: Args, env: &Env) -> i32 {
     };
     // Written last, so that a run that is interrupted declares nothing.
     let (outcome, reason) = if failed.len() == discovered.len() {
-        ("skipped", "every scope failed".to_string())
+        (Outcome::Skipped, "every scope failed".to_string())
     } else {
         (
-            "partial",
+            Outcome::Partial,
             format!("{} of {} scopes failed", failed.len(), discovered.len()),
         )
     };
-    match declare(&file, outcome, &reason, &failed) {
+    match outcome::declare(env, outcome, &reason, &failed) {
         Ok(()) => OK,
         Err(error) => {
             eprintln!("bridge: cannot write {}: {error}", file.display());

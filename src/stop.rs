@@ -235,7 +235,10 @@ impl Gc<'_> {
 
     /// The rig whose prefix is the root ID's, from the city's rig list.
     fn rig_of(&self, root: &str) -> Result<String, Stop> {
-        rig_for_root(&self.json(&["rig", "list", "--json"])?, root)
+        rig_for_root(
+            &crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))?,
+            root,
+        )
     }
 
     /// `bd show <id> --json`, the bead itself.

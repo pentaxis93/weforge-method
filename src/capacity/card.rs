@@ -553,6 +553,11 @@ impl StoreRead for Store<'_> {
     fn json(&self, args: &[&str]) -> Result<Value, String> {
         // The city is a scope without a --rig selector. The synthetic name is
         // used only by the shared resolver's prefix map, never sent to gc.
+        if let Some(answer) =
+            crate::rigs::bd_direct(self.city, self.env, args, Duration::from_secs(20))
+        {
+            return answer.map_err(|_| "cannot read workflow relationship".to_owned());
+        }
         let args = if args.starts_with(&["bd", "--rig", "@city"]) {
             std::iter::once("bd")
                 .chain(args[3..].iter().copied())

@@ -231,7 +231,7 @@ impl Wake<'_> {
             .filter(|_| digits.bytes().all(|b| b.is_ascii_digit()))
             .and_then(|n| n.checked_mul(multiplier))
             .ok_or("WEFORGE_WAKE_QUIET must be <n>m or <n>s")?;
-        let rigs = self.json(&["rig", "list", "--json"])?;
+        let rigs = crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))?;
         let listing = rigs["rigs"]
             .as_array()
             .ok_or("gc rig list did not return rigs")?;
@@ -938,7 +938,9 @@ impl Wake<'_> {
             if let Some(merged) = closed_case(bead) {
                 let listing = match &rigs {
                     Some(listing) => listing,
-                    None => rigs.insert(self.json(&["rig", "list", "--json"])?),
+                    None => rigs.insert(crate::rigs::listing_or(self.city, || {
+                        self.json(&["rig", "list", "--json"])
+                    })?),
                 };
                 incident |= self.closed_incident(bead, seq, merged, listing, state)?;
             }
@@ -1226,6 +1228,14 @@ impl Wake<'_> {
 
 impl StoreRead for Wake<'_> {
     fn json(&self, args: &[&str]) -> Result<Value, String> {
+        // A store read goes to `bd` itself where the city's files name the
+        // store; the rest, and any store they do not name, go through gc.
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if let Some(answer) =
+            crate::rigs::bd_direct(self.city, self.env, args, CALL_BOUND.min(left))
+        {
+            return answer;
+        }
         serde_json::from_str(&self.gc(args)?).map_err(|_| "gc did not return JSON".into())
     }
 

@@ -197,7 +197,9 @@ pub fn resolve_target(args: &Args, city: &Path, here: &Path, env: &Env) -> Resul
     if args.repo.is_some() {
         return Err(Stop::Refused("--repo is for city only".into()));
     }
-    let listing = gc_json(city, &["rig", "list", "--json"], here, env)?;
+    let listing = crate::rigs::listing_or(city, || {
+        gc_json(city, &["rig", "list", "--json"], here, env)
+    })?;
     let rig = listing["rigs"]
         .as_array()
         .into_iter()

@@ -98,9 +98,11 @@ impl Context<'_> {
     }
 
     fn reason_names_store_id(&self, reason: &str) -> Result<bool, Error> {
-        let text = self.call(&["rig", "list", "--json"])?;
-        let listing: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|_| Error::read("could not read the city's store prefixes"))?;
+        let listing = crate::rigs::listing_or(self.city, || {
+            let text = self.call(&["rig", "list", "--json"])?;
+            serde_json::from_str::<serde_json::Value>(&text)
+                .map_err(|_| Error::read("could not read the city's store prefixes"))
+        })?;
         let rigs = listing["rigs"]
             .as_array()
             .filter(|rigs| !rigs.is_empty())

@@ -10,7 +10,8 @@ gc weforge-method capacity [--json] [--city <path>]
 `--city` names the city; otherwise `GC_CITY`, which gc sets for a pack command,
 must name it. The program reads `capacity.toml` there and the readings and route
 state in the directory its `dir` names. It reads the city's planning store and
-every rig's once, and the host's `/proc`. It writes nothing and does not refresh
+every rig's once, with `bd` itself in each store's directory where the city's
+files name the stores (it reads no description or note), and the host's `/proc`. It writes nothing and does not refresh
 a gauge or repair routes.
 
 ## What the card shows

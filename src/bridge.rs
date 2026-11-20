@@ -48,6 +48,7 @@ use serde_json::{Value, json};
 use crate::ORDER_MAIL_SENDER;
 use crate::clock::{self, Utc};
 use crate::process::{self, CommandError, Output};
+use crate::rigs;
 use crate::tidy;
 
 pub const DOLT_REF: &str = "refs/dolt/data";
@@ -192,9 +193,14 @@ fn text(path: &Path) -> String {
 }
 
 fn scopes(env: &Env, city: &Path) -> Result<Vec<(String, PathBuf)>> {
-    let command = cmd(&["gc", "--city", &text(city), "rig", "list", "--json"]);
-    let listed = exec(env, city, &command, &[], Streams::Stdout)?;
-    let value: Value = serde_json::from_str(&listed.stdout)?;
+    let value: Value = match rigs::listing(city) {
+        Some(found) => found,
+        None => {
+            let command = cmd(&["gc", "--city", &text(city), "rig", "list", "--json"]);
+            let listed = exec(env, city, &command, &[], Streams::Stdout)?;
+            serde_json::from_str(&listed.stdout)?
+        }
+    };
     let rigs = value
         .get("rigs")
         .and_then(Value::as_array)

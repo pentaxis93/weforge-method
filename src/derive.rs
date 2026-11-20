@@ -743,7 +743,7 @@ fn derive(args: &Args, env: &Env) -> Result<String, Error> {
         rig: &part.repository,
         env,
     };
-    let listing = gc.json(&["rig", "list", "--json"])?;
+    let listing = crate::rigs::listing_or(gc.city, || gc.json(&["rig", "list", "--json"]))?;
     let rigs = rows(listing.get("rigs").unwrap_or(&listing))?;
     let matches: Vec<_> = rigs
         .iter()

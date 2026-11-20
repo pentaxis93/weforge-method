@@ -173,7 +173,9 @@ impl Sweep<'_> {
 
     /// Everything the steps need, before any of them changes anything.
     fn read(&mut self) -> Result<(), Stop> {
-        let listing = self.store(None).json(&["rig", "list", "--json"])?;
+        let listing = crate::rigs::listing_or(&self.city, || {
+            self.store(None).json(&["rig", "list", "--json"])
+        })?;
         for rig in listing["rigs"].as_array().into_iter().flatten() {
             if let Some(path) = text(rig, "path") {
                 self.scopes.push(real(Path::new(path)));

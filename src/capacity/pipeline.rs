@@ -11,12 +11,23 @@ use super::Env;
 use crate::process;
 
 /// Read each planning scope once, retaining the scopes that answered.
+///
+/// Where the city's files name its rigs ([`crate::rigs::listing`]), each scope
+/// is read by `bd` itself in the scope's own directory, without free text:
+/// `gc bd` checks every cached pack checkout before it runs `bd`, which on a
+/// loaded machine was most of a minute across the city's scopes, and the
+/// card reads no description or note. Otherwise `gc` is asked, as it always
+/// was.
 pub fn read(city: &Path, env: &Env) -> (Stores, Vec<String>) {
     let mut stores = Stores {
         city: vec![],
         rigs: vec![],
     };
     let mut unreadable = Vec::new();
+    if let Some(known) = crate::rigs::listing(city) {
+        read_direct(&known, env, &mut stores, &mut unreadable);
+        return (stores, unreadable);
+    }
     let json = |args: &[&str]| -> Option<Value> {
         let mut full = vec![OsString::from("--city"), city.as_os_str().to_owned()];
         full.extend(args.iter().map(OsString::from));
@@ -62,6 +73,41 @@ pub fn read(city: &Path, env: &Env) -> (Stores, Vec<String>) {
         }
     }
     (stores, unreadable)
+}
+
+/// Each scope of the rigs `known`, read by `bd` in its own directory.
+fn read_direct(known: &Value, env: &Env, stores: &mut Stores, unreadable: &mut Vec<String>) {
+    let mut seen = HashSet::new();
+    for rig in known["rigs"].as_array().into_iter().flatten() {
+        let hq = rig["hq"].as_bool() == Some(true);
+        let name = text(rig, "name");
+        if !hq && name.is_none_or(|name| !seen.insert(name.to_owned())) {
+            if name.is_none() && !unreadable.iter().any(|s| s == "rigs") {
+                unreadable.push("rigs".into());
+            }
+            continue;
+        }
+        let label = if hq { "the city" } else { name.unwrap_or("") };
+        let rows = text(rig, "path")
+            .and_then(|path| bd_list_all(Path::new(path), env))
+            .and_then(listing);
+        match (rows, hq) {
+            (Some(rows), true) => stores.city = rows,
+            (Some(rows), false) => stores.rigs.push((label.to_owned(), rows)),
+            (None, _) => unreadable.push(label.to_owned()),
+        }
+    }
+}
+
+/// Every bead of the scope at `root`, closed ones included.
+fn bd_list_all(root: &Path, env: &Env) -> Option<Value> {
+    crate::rigs::bd_json(
+        root,
+        env,
+        &["list", "--all", "--brief", "--json", "-n", "0"],
+        Duration::from_secs(20),
+    )
+    .ok()
 }
 
 fn listing(value: Value) -> Option<Vec<Value>> {

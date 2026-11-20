@@ -332,14 +332,22 @@ impl Gc<'_> {
             .map_err(|error| Stop::Failed(format!("gc {}: {error}", rest.join(" "))))
     }
 
-    /// `gc bd [--rig <rig>] <rest...>`, standard output as JSON.
+    /// `gc bd [--rig <rig>] <rest...>`, standard output as JSON. Where the
+    /// city's files name the store, `bd` itself is run in it, since `gc` adds
+    /// seconds to every call and a sweep makes thousands of reads.
     pub fn bd_json(&self, rest: &[&str]) -> Result<Value, Stop> {
         let mut args = vec!["bd"];
         if let Some(rig) = self.rig {
             args.extend(["--rig", rig]);
         }
         args.extend(rest);
-        self.json(&args)
+        // A cold store may start its proxy first, and close has never bounded a read.
+        let bound = std::time::Duration::from_secs(300);
+        match crate::rigs::bd_direct(self.city, self.env, &args, bound) {
+            Some(Ok(value)) => Ok(value),
+            Some(Err(error)) => Err(Stop::Failed(error)),
+            None => self.json(&args),
+        }
     }
 
     /// `bd show <id> --json`, the bead itself.

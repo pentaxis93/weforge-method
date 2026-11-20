@@ -210,6 +210,16 @@ by a process is never removed, and nothing is removed when the descriptors of a
 Dolt or beads process cannot be read. A store that does not answer `SELECT 1`
 after a removal is named on stderr.
 
+Programs that need the city's rigs read them from `city.toml`,
+`.gc/site.toml`, the city's `.beads/routes.jsonl` and each rig's
+`.beads/metadata.json` ([`rigs`](../src/rigs.rs)) and ask `gc rig list --json`
+only for a city whose files do not give them all, such as one with a `[storage]`
+binding or a rig whose store prefix the files give two ways.
+The capacity card, the wake sweep and the close programs read a store with `bd`
+itself, run in the store's directory, where the files name it; `gc bd` checks
+every cached pack checkout with git before it runs `bd`, which costs seconds a
+call on a loaded machine.
+
 After the city declares the liaison's session, `gc --city <city> session list`
 shows `liaison`, and `gc --city <city> mcp list --agent weforge-method.liaison`
 names the channel, `weforge-channel`. A city that turns the liaison off sets

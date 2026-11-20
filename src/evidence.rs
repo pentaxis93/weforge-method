@@ -54,7 +54,7 @@ fn check(
         })
         .ok_or("the city is unknown: set GC_CITY or pass --city")?;
     let gc = Gc { city, env };
-    let listing = gc.json(&["rig", "list", "--json"])?;
+    let listing = crate::rigs::listing_or(&gc.city, || gc.json(&["rig", "list", "--json"]))?;
     let rigs = listing
         .get("rigs")
         .and_then(Value::as_array)

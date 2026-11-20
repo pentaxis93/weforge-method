@@ -606,6 +606,91 @@ fn stores_are_read_once_per_scope_with_an_explicit_city() {
     assert!(calls.iter().all(|c| c["argv"][0] == "--city"));
 }
 
+/// A city whose files name its rig, and `bd` answering each scope in turn.
+fn direct_read(
+    answers: &[Value],
+) -> (
+    Stores,
+    Vec<String>,
+    Vec<Value>,
+    std::path::PathBuf,
+    std::path::PathBuf,
+) {
+    let h = Harness::new();
+    h.link("bd");
+    let city = h.root.path().join("city");
+    let rig = h.root.path().join("workshop");
+    fs::create_dir_all(city.join(".gc")).unwrap();
+    fs::create_dir_all(rig.join(".beads")).unwrap();
+    fs::write(
+        rig.join(".beads/metadata.json"),
+        r#"{"dolt_database": "ws"}"#,
+    )
+    .unwrap();
+    fs::write(city.join("city.toml"), "[[rigs]]\nname = \"workshop\"\n").unwrap();
+    fs::write(
+        city.join(".gc/site.toml"),
+        format!(
+            "workspace_name = \"town\"\nworkspace_prefix = \"tn\"\n\
+             [[rig]]\nname = \"workshop\"\npath = \"{}\"\n",
+            rig.display()
+        ),
+    )
+    .unwrap();
+    let key = json!(["bd", ["list", "--all", "--brief", "--json", "-n", "0"]]).to_string();
+    let mut fixture = Map::new();
+    fixture.insert(key, Value::Array(answers.to_vec()));
+    let path = h.root.path().join("answers.json");
+    fs::write(&path, Value::Object(fixture).to_string()).unwrap();
+    let mut env: weforge_method::capacity::Env = h
+        .env()
+        .into_iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect();
+    env.insert("STUB_FIXTURE".into(), path.into_os_string());
+    env.insert("STUB_LOG".into(), h.log.clone().into_os_string());
+    let (stores, unreadable) = read(&city, &env);
+    // The directories are gone with the harness; the calls name their real paths.
+    (
+        stores,
+        unreadable,
+        h.calls(),
+        city.canonicalize().unwrap(),
+        rig.canonicalize().unwrap(),
+    )
+}
+
+#[test]
+fn a_city_whose_files_name_its_rigs_is_read_by_bd_in_each_scope_without_gc() {
+    let city: Value = serde_json::from_str(include_str!("fixtures/capacity/phases.json")).unwrap();
+    let (stores, unreadable, calls, city_path, rig_path) =
+        direct_read(&[json!({"stdout": city.to_string()}), json!({"stdout": "[]"})]);
+    assert!(unreadable.is_empty(), "{unreadable:?}");
+    assert_eq!(stores.city.len(), 5);
+    assert_eq!(stores.rigs.len(), 1);
+    assert_eq!(stores.rigs[0].0, "workshop");
+    assert_eq!(calls.len(), 2, "one read per scope and no gc");
+    assert!(calls.iter().all(|call| call["tool"] == "bd"));
+    // Each in its own directory, naming its own store.
+    for (call, root) in calls.iter().zip([&city_path, &rig_path]) {
+        assert_eq!(call["cwd"].as_str().unwrap(), root.to_str().unwrap());
+        let beads = std::path::Path::new(call["gc_env"]["BEADS_DIR"].as_str().unwrap());
+        assert!(beads.ends_with(".beads"), "{beads:?}");
+        assert_eq!(beads.parent().unwrap().file_name(), root.file_name());
+    }
+}
+
+#[test]
+fn a_scope_bd_cannot_read_is_named_and_the_others_are_kept() {
+    let (stores, unreadable, _, _, _) = direct_read(&[
+        json!({"stdout": "private error body", "code": 1}),
+        json!({"stdout": "[]"}),
+    ]);
+    assert_eq!(unreadable, ["the city"]);
+    assert!(stores.city.is_empty());
+    assert_eq!(stores.rigs.len(), 1);
+}
+
 #[test]
 fn an_unreadable_scope_does_not_hide_readable_scopes() {
     let (stores, unreadable, _) = store_read(&[

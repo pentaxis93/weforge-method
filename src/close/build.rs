@@ -99,12 +99,14 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
     let here = std::env::current_dir().map_err(|error| Stop::Failed(error.to_string()))?;
     let city = find_city(city, env)?;
     let rig_list = |here: &Path| {
-        call_json(
-            env,
-            here,
-            "gc",
-            &argv!["--city", &city, "rig", "list", "--json"],
-        )
+        crate::rigs::listing_or(&city, || {
+            call_json(
+                env,
+                here,
+                "gc",
+                &argv!["--city", &city, "rig", "list", "--json"],
+            )
+        })
     };
     let mut listing = None;
     let rig = match &args.rig {

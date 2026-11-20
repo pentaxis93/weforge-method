@@ -1,0 +1,40 @@
+# The pack's default tier and reason for each kind of work, used for any kind
+# a city's capacity.toml does not set. The models are never defaulted: they
+# are the city's, named in its classes. Design is heavyweight here so that no
+# city spends its premium tier until its owner writes that it should.
+
+[design]
+tier = "heavyweight"
+why = "Design starts on a heavyweight model; the premium tier is the city's to give, and a city gives it when its owner writes that design is worth it."
+
+[plan]
+tier = "heavyweight"
+why = "The heavyweight models are for design and planning, where strength pays most."
+
+[critique]
+tier = "heavyweight"
+why = "A spec's outside review runs on a heavyweight model; the premium tier is for design sessions alone."
+
+[orchestrate]
+tier = "heavyweight"
+why = "Coordination and logistics, so no premium model."
+
+[implement]
+tier = "middleweight"
+why = "After a detailed plan, a middleweight model is plenty to implement."
+
+[review]
+tier = "middleweight"
+why = "A heavier reviewer has given no better results, and the reviewer should be no heavier than the implementer."
+
+[research]
+tier = "middleweight"
+why = "Surveys and searches fan out; breadth matters more than depth."
+
+[upkeep]
+tier = "middleweight"
+why = "The janitor's orders run on a middleweight model; a lightweight one is plausible and untried, and trying it is the Mayor's move, not the default's."
+
+[deploy]
+tier = "middleweight"
+why = "Carrying a merged change to where it runs carries out a plan already made."

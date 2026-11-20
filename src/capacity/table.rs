@@ -260,11 +260,11 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
     if let Some(groups) = &spans.groups
         && (has_policy || !table.kinds.is_empty())
     {
-        // An empty `groups = {}` has no key to name: name its first mention.
+        // An empty `groups = {}` has no key to name: name the line that
+        // writes it, which a comment that mentions groups may precede.
         let keys = groups.keys().map(|key| key.span().start);
         return at(
-            keys.min()
-                .unwrap_or_else(|| text.find("groups").unwrap_or(0)),
+            keys.min().unwrap_or_else(|| groups_line(text)),
             "groups cannot stand beside [policy] or [kinds.*]".into(),
         );
     }
@@ -320,7 +320,7 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
         }
         if let Some(second) = &settings.second {
             let value = second.get_ref().as_str();
-            if value != "none" && !CLASS_NAMES.contains(&value) {
+            if value != "none" && !policy::TIERS.iter().any(|&(_, name)| name == value) {
                 return at(
                     second.span().start,
                     format!("second {value:?} is not none or a tier"),
@@ -374,7 +374,11 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
                     ),
                 );
             }
-            if let Some((_, class)) = tier
+            // A kind the table gives no tier takes the pack's default.
+            let class = tier
+                .map(|(_, class)| class)
+                .or_else(|| policy::default_of(kind_name).map(|default| default.tier));
+            if let Some(class) = class
                 && !holds(class, provider)
             {
                 return at(
@@ -411,7 +415,21 @@ fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-const CLASS_NAMES: [&str; 4] = ["lightweight", "middleweight", "heavyweight", "premium"];
+/// The offset of the first line that writes `groups` or a `[groups.*]` table.
+fn groups_line(text: &str) -> usize {
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        if line
+            .trim_start()
+            .trim_start_matches('[')
+            .starts_with("groups")
+        {
+            return offset;
+        }
+        offset += line.len();
+    }
+    0
+}
 
 /// A meter's provider: its name before the first `:`, or the whole name.
 pub fn provider_of(meter: &str) -> &str {

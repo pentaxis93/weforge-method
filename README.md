@@ -91,8 +91,8 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-launch` and `weforge-own-pack`, sixteen programs built from the crate
-at the repository root. The flake's package `weforge-method` installs all sixteen: its
+`weforge-policy`, `weforge-launch` and `weforge-own-pack`, seventeen programs built from the crate
+at the repository root. The flake's package `weforge-method` installs all seventeen: its
 `postInstall` removes only the test double, so a program the crate declares
 needs no change to the flake. `nix flake check` builds the crate and runs all
 its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
@@ -476,7 +476,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all sixteen programs
+input and installs the package `weforge-method`, which puts all seventeen programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

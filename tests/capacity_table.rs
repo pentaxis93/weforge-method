@@ -717,6 +717,22 @@ fn groups_beside_policy_or_kinds_without_policy_or_neither_are_refused() {
     // Neither groups nor `[policy]`.
     let (head, _) = TABLE.split_once("[groups.implement]").unwrap();
     refused_at(head, 1);
+
+    // Groups beside kinds and no `[policy]` names the groups.
+    let text = POLICY_TABLE.replace("[policy]\nspeed = \"standard\"\nsecond = \"none\"\n", "");
+    let text = format!("{text}\n[groups.implement]{groups}");
+    refused_at(&text, line_of(&text, "[groups.implement]"));
+}
+
+#[test]
+fn an_empty_groups_beside_policy_is_named_by_its_own_line_not_a_comment() {
+    // A comment that mentions groups comes first; the refusal names the key.
+    let text = POLICY_TABLE.replace(
+        "dir = \"state\"\n",
+        "# the groups below are retired\ndir = \"state\"\ngroups = {}\n",
+    );
+    assert_ne!(text, POLICY_TABLE);
+    refused_at(&text, line_of(&text, "groups = {}"));
 }
 
 #[test]

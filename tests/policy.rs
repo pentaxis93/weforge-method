@@ -1,0 +1,498 @@
+//! model-policy: the resolver, `policy show` and `policy resolve`.
+//!
+//! A temporary city holds `city.toml` and a `capacity.toml`; the test double
+//! stands in for `gc` and answers `gc --city <city> agent list --json`.
+
+mod support;
+
+use serde_json::{Value, json};
+use std::fs;
+use std::path::PathBuf;
+use std::process::Output;
+use support::Harness;
+use weforge_method::capacity::table::{self, Class};
+use weforge_method::policy::resolve::{Move, resolve};
+
+/// Task 1.1's table of the new shape (`tests/capacity_table.rs`).
+const POLICY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+meters = { "claude:Fable" = { within = "claude", use = "design" } }
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+codex = { id = "gpt-6-astra", name = "Astra", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+codex = { id = "gpt-6-luna", name = "Luna", effort = "high" }
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.design]
+tier = "premium"
+provider = "claude"
+why = "The premium model needs a strong reason, and design is it."
+
+[kinds.orchestrate]
+tier = "heavyweight"
+provider = "claude"
+why = "Coordination and logistics need a long context window."
+roles = ["mayor", "weforge-method.liaison"]
+
+[kinds.implement]
+tier = "middleweight"
+why = "After a detailed plan, a middleweight model is plenty."
+roles = ["gc.run-operator", "gc.implementation-worker", "gc.publisher",
+         "superpowers.implementer", "superpowers.finisher",
+         "superpowers.review-fixer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.review]
+tier = "middleweight"
+why = "The reviewer should be no heavier than the implementer."
+roles = ["gc.implementation-reviewer", "gc.design-implementation-reviewer",
+         "gc.design-test-risk-reviewer", "gc.quality-judge",
+         "gc.review-synthesizer", "superpowers.code-reviewer",
+         "superpowers.code-quality-reviewer", "superpowers.plan-reviewer",
+         "superpowers.spec-reviewer"]
+formula = "superpowers-build-from-convoy"
+
+[kinds.upkeep]
+tier = "middleweight"
+why = "As the janitor runs today."
+roles = ["dog"]
+formula = "the dog's orders"
+"#;
+
+/// A table of today's shape, as `tests/capacity_models.rs` writes it.
+const TODAY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+groups = {}
+[providers.claude]
+reader = "claude-oauth-usage"
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+"#;
+
+const DESIGN_KIND: &str = r#"[kinds.design]
+tier = "premium"
+provider = "claude"
+why = "The premium model needs a strong reason, and design is it."
+
+"#;
+const CODEX_HEAVYWEIGHT: &str =
+    "codex = { id = \"gpt-6.1-sol\", name = \"Sol\", effort = \"high\" }\n";
+
+/// What `gc agent list --json` answers: the agents of the city's
+/// configuration, qualified by rig where a rig's.
+const AGENTS: [&str; 6] = [
+    "mayor",
+    "weforge-method.liaison",
+    "weforge-method.hand",
+    "bd.dog",
+    "alpha/gc.implementation-worker",
+    "alpha/gc.design-author",
+];
+
+struct PolicyCity {
+    h: Harness,
+    city: PathBuf,
+    /// The answer to `agent list`; none leaves it unanswered.
+    agents: Value,
+}
+
+impl PolicyCity {
+    /// A city whose own provider is `provider`, holding `capacity`.
+    fn with(provider: &str, capacity: &str) -> Self {
+        let h = Harness::new();
+        h.link("gc");
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        fs::write(
+            city.join("city.toml"),
+            format!("[workspace]\nname = \"test\"\nprovider = \"{provider}\"\n"),
+        )
+        .unwrap();
+        fs::write(city.join("capacity.toml"), capacity).unwrap();
+        // `gc agent list --json` answers `{"agents": [{"name", "qualified_name",
+        // ...}]}`: the name is the agent's own and the qualified name carries
+        // its rig and binding.
+        let listing: Vec<Value> = AGENTS
+            .iter()
+            .map(|qualified| {
+                let own = qualified
+                    .rsplit_once('/')
+                    .map_or(*qualified, |(_, own)| own);
+                let name = own.split_once('.').map_or(own, |(_, name)| name);
+                json!({"name": name, "qualified_name": qualified})
+            })
+            .collect();
+        Self {
+            h,
+            city,
+            agents: json!([{"stdout": json!({"agents": listing}).to_string()}]),
+        }
+    }
+
+    fn new(capacity: &str) -> Self {
+        Self::with("claude", capacity)
+    }
+
+    fn load(&self) -> table::Table {
+        table::load(&self.city).expect("the city's table loads")
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let key = json!([
+            "gc",
+            [
+                "--city",
+                self.city.to_str().unwrap(),
+                "agent",
+                "list",
+                "--json"
+            ]
+        ])
+        .to_string();
+        let answers = self.h.root.path().join("answers.json");
+        fs::write(&answers, json!({ key: self.agents }).to_string()).unwrap();
+        std::process::Command::new(env!("CARGO_BIN_EXE_weforge-policy"))
+            .arg("--city")
+            .arg(&self.city)
+            .args(args)
+            .current_dir(&self.city)
+            .env_clear()
+            .envs(self.h.env())
+            .env("STUB_FIXTURE", &answers)
+            .env("STUB_LOG", &self.h.log)
+            .output()
+            .unwrap()
+    }
+
+    /// The lines of a successful run's stdout, each split into its fields.
+    fn lines(&self, args: &[&str]) -> Vec<Vec<String>> {
+        let output = self.run(args);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "stdout: {}, stderr: {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(|line| line.split_whitespace().map(str::to_owned).collect())
+            .collect()
+    }
+
+    /// The one line `policy resolve <kind>` answers, as its five fields:
+    /// kind, tier, provider, model and effort.
+    fn resolved(&self, kind: &str, provider: Option<&str>) -> Vec<String> {
+        let mut args = vec!["resolve", kind];
+        if let Some(provider) = provider {
+            args.extend(["--provider", provider]);
+        }
+        let mut lines = self.lines(&args);
+        assert_eq!(lines.len(), 1, "one line: {lines:?}");
+        lines.remove(0)
+    }
+}
+
+fn fields(line: &str) -> Vec<String> {
+    line.split_whitespace().map(str::to_owned).collect()
+}
+
+/// The 1-based line of `needle`'s first occurrence in `text`.
+fn line_of(text: &str, needle: &str) -> usize {
+    text[..text.find(needle).expect("the needle is in the text")]
+        .matches('\n')
+        .count()
+        + 1
+}
+
+#[test]
+fn each_kind_resolves_to_its_tier_in_the_table_or_the_pack() {
+    let city = PolicyCity::new(POLICY_TABLE);
+    // The table sets design to premium; research and plan it does not set.
+    assert_eq!(
+        city.resolved("design", None),
+        fields("design premium claude claude-fable-5-2 high")
+    );
+    assert_eq!(
+        city.resolved("research", None),
+        fields("research middleweight claude claude-sonnet-5-5 high")
+    );
+    assert_eq!(
+        city.resolved("plan", None),
+        fields("plan heavyweight claude claude-opus-5-5 high")
+    );
+    assert_eq!(
+        city.resolved("implement", None),
+        fields("implement middleweight claude claude-sonnet-5-5 high")
+    );
+}
+
+#[test]
+fn a_kind_the_table_leaves_out_takes_the_packs_default_tier() {
+    // Design is heavyweight in the pack's defaults, so that no city spends its
+    // premium tier until its owner writes that it should.
+    let city = PolicyCity::new(&POLICY_TABLE.replace(DESIGN_KIND, ""));
+    assert_eq!(
+        city.resolved("design", None),
+        fields("design heavyweight claude claude-opus-5-5 high")
+    );
+}
+
+#[test]
+fn a_tie_binds_a_session_and_an_agent_names_its_sessions_provider() {
+    let city = PolicyCity::new(POLICY_TABLE);
+    // A session has no provider of its own to give: design is tied to Claude.
+    assert_eq!(city.resolved("design", None)[2], "claude");
+    // An agent runs in its session's harness, whatever its kind's tie.
+    assert_eq!(
+        city.resolved("design", Some("codex")),
+        fields("design premium codex gpt-6-astra high")
+    );
+}
+
+#[test]
+fn a_kind_that_is_not_tied_runs_on_the_citys_own_provider() {
+    let city = PolicyCity::with("codex", POLICY_TABLE);
+    assert_eq!(
+        city.resolved("research", None),
+        fields("research middleweight codex gpt-6.1-terra high")
+    );
+    // The tie still wins over the city's provider.
+    assert_eq!(city.resolved("design", None)[2], "claude");
+}
+
+#[test]
+fn a_kind_with_no_model_at_its_tier_on_a_provider_is_refused() {
+    let city = PolicyCity::new(&POLICY_TABLE.replace(CODEX_HEAVYWEIGHT, ""));
+    let output = city.run(&["resolve", "plan", "--provider", "codex"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let refusal = String::from_utf8_lossy(&output.stderr);
+    for named in ["plan", "heavyweight", "codex"] {
+        assert!(
+            refusal.contains(named),
+            "the refusal names {named}: {refusal}"
+        );
+    }
+}
+
+#[test]
+fn a_tie_to_a_provider_with_no_model_at_the_default_tier_is_refused_with_its_line() {
+    // Plan takes the pack's default, heavyweight, which codex has no model for
+    // here, so the tie cannot be kept: the table is refused at the tie's line.
+    let text = format!(
+        "{}\n[kinds.plan]\nprovider = \"codex\"\n",
+        POLICY_TABLE.replace(CODEX_HEAVYWEIGHT, "")
+    );
+    let city = PolicyCity::new(&text);
+    let output = city.run(&["resolve", "plan"]);
+    assert_eq!(output.status.code(), Some(2));
+    let line = line_of(&text, "provider = \"codex\"");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(&format!("capacity.toml:{line}:")),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn a_move_takes_the_next_class_up_or_down_that_has_a_model() {
+    let city = PolicyCity::new(POLICY_TABLE);
+    let table = city.load();
+    let moved = |kind, provider, direction| {
+        resolve(&table, &city.city, kind, Some(provider), Some(direction))
+    };
+    let up = moved("implement", "claude", Move::Up).unwrap();
+    assert_eq!(
+        (up.tier, up.model.as_str()),
+        (Class::Heavyweight, "claude-opus-5-5")
+    );
+    assert_eq!(up.short, "opus");
+    let down = moved("implement", "claude", Move::Down).unwrap();
+    assert_eq!(
+        (down.tier, down.model.as_str()),
+        (Class::Lightweight, "claude-haiku-5-5")
+    );
+    assert_eq!(down.short, "haiku");
+
+    // Where the provider has no model at the class beyond, the move goes on to
+    // the next that has one: codex here holds no heavyweight model.
+    let table = PolicyCity::new(&POLICY_TABLE.replace(CODEX_HEAVYWEIGHT, "")).load();
+    let skip = resolve(
+        &table,
+        &city.city,
+        "implement",
+        Some("codex"),
+        Some(Move::Up),
+    )
+    .unwrap();
+    assert_eq!(
+        (skip.tier, skip.model.as_str()),
+        (Class::Premium, "gpt-6-astra")
+    );
+}
+
+#[test]
+fn a_move_where_no_class_lies_beyond_is_refused() {
+    let city = PolicyCity::new(POLICY_TABLE);
+    let table = city.load();
+    // Design is premium, the top; a lightweight kind would have no class below.
+    let up = resolve(&table, &city.city, "design", Some("claude"), Some(Move::Up));
+    let refusal = up.expect_err("nothing lies above premium");
+    for named in ["design", "premium", "claude"] {
+        assert!(
+            refusal.contains(named),
+            "the refusal names {named}: {refusal}"
+        );
+    }
+    let lowest = POLICY_TABLE.replace(
+        "[kinds.upkeep]\ntier = \"middleweight\"",
+        "[kinds.upkeep]\ntier = \"lightweight\"",
+    );
+    let table = PolicyCity::new(&lowest).load();
+    let down = resolve(
+        &table,
+        &city.city,
+        "upkeep",
+        Some("claude"),
+        Some(Move::Down),
+    );
+    assert!(down.is_err(), "nothing lies below lightweight");
+}
+
+#[test]
+fn an_unmoved_resolution_carries_the_fields_the_doors_read() {
+    let city = PolicyCity::new(POLICY_TABLE);
+    let table = city.load();
+    let design = resolve(&table, &city.city, "design", None, None).unwrap();
+    assert_eq!(design.kind, "design");
+    assert_eq!(design.tier, Class::Premium);
+    assert_eq!(design.tie.as_deref(), Some("claude"));
+    assert_eq!(
+        (
+            design.provider.as_str(),
+            design.model.as_str(),
+            design.name.as_str()
+        ),
+        ("claude", "claude-fable-5-2", "Fable")
+    );
+    assert_eq!((design.effort.as_str(), design.short), ("high", "fable"));
+    assert!(design.why.contains("premium model"));
+    // A kind with no tie says so.
+    let research = resolve(&table, &city.city, "research", None, None).unwrap();
+    assert_eq!(research.tie, None);
+}
+
+#[test]
+fn show_prints_each_kind_with_its_tier_then_names_what_no_kind_lists() {
+    let city = PolicyCity::new(POLICY_TABLE);
+    let lines = city.lines(&["show"]);
+    // A kind's line begins with the kind and its tier.
+    for (kind, tier) in [
+        ("design", "premium"),
+        ("plan", "heavyweight"),
+        ("critique", "heavyweight"),
+        ("orchestrate", "heavyweight"),
+        ("implement", "middleweight"),
+        ("review", "middleweight"),
+        ("research", "middleweight"),
+        ("upkeep", "middleweight"),
+        ("deploy", "middleweight"),
+    ] {
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with(&[kind.to_owned(), tier.to_owned()])),
+            "a line for {kind} at {tier}: {lines:?}"
+        );
+    }
+    // Of the agents `gc` lists, only the one no kind lists is unlisted: the
+    // janitor's `dog` matches `bd.dog`, the rig is removed from a qualified
+    // name, and the hand is never named.
+    let unlisted: Vec<&Vec<String>> = lines
+        .iter()
+        .filter(|line| line.first().is_some_and(|word| word == "unlisted:"))
+        .collect();
+    assert_eq!(unlisted.len(), 1, "{lines:?}");
+    assert_eq!(unlisted[0][1], "gc.design-author");
+    assert!(
+        lines
+            .iter()
+            .flatten()
+            .all(|word| !word.contains("weforge-method.hand")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn show_prints_the_rest_where_gc_cannot_list_the_agents() {
+    let mut city = PolicyCity::new(POLICY_TABLE);
+    city.agents = json!([{"code": 1, "stderr": "gc: no supervisor"}]);
+    let lines = city.lines(&["show"]);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with(&["design".to_owned(), "premium".to_owned()]))
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.first().is_none_or(|word| word != "unlisted:")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_table_of_todays_shape_has_no_policy_yet() {
+    let city = PolicyCity::new(TODAY_TABLE);
+    for args in [&["show"][..], &["resolve", "design"]] {
+        let output = city.run(args);
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout.lines().count(), 1, "{args:?}: {stdout}");
+    }
+}
+
+#[test]
+fn a_table_that_cannot_be_read_whole_exits_two_with_its_line() {
+    let text = format!("{POLICY_TABLE}\n[kinds.brainstorm]\ntier = \"middleweight\"\n");
+    let city = PolicyCity::new(&text);
+    let line = line_of(&text, "[kinds.brainstorm]");
+    for args in [&["show"][..], &["resolve", "design"]] {
+        let output = city.run(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(&format!("capacity.toml:{line}:")),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

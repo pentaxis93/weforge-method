@@ -13,6 +13,7 @@ pub mod merged;
 pub mod move_parts;
 pub mod own_pack;
 pub mod pin;
+pub mod policy;
 pub mod process;
 pub mod rigs;
 pub mod standing;

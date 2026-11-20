@@ -5,6 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use toml::Spanned;
+
+use crate::policy;
 
 /// Model classes in ascending capacity order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -25,6 +28,11 @@ pub struct Provider {
 pub struct ModelName {
     pub id: String,
     pub name: String,
+    /// The class's effort for this provider. Required in the new shape and
+    /// ignored in today's, so that a city can write its efforts before its
+    /// kinds.
+    #[serde(default)]
+    pub effort: Option<String>,
 }
 
 /// A model resolved to its provider and class in the table.
@@ -45,6 +53,38 @@ pub struct Group {
     pub default: String,
     pub standing: Vec<String>,
     pub effort: BTreeMap<String, String>,
+}
+
+/// The city-wide settings of a table in the new shape.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Policy {
+    /// `"standard"` or `"fast"`.
+    pub speed: String,
+    /// `"none"`, or the highest tier a second model may take.
+    pub second: String,
+}
+
+/// What a table says of one kind of work. A tier and a reason the table
+/// leaves out take the pack's default; the tie, roles and formula come from
+/// the table alone.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindEntry {
+    pub tier: Option<Class>,
+    pub why: Option<String>,
+    /// The provider the kind is tied to.
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub roles: Vec<String>,
+    pub formula: Option<String>,
+}
+
+/// The shape a table takes: today's groups, or the policy's kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    Groups,
+    Policy,
 }
 
 /// A meter that is part of another meter's capacity, not capacity beside it,
@@ -79,7 +119,49 @@ pub struct Table {
     pub warnings: Vec<String>,
     pub providers: BTreeMap<String, Provider>,
     pub classes: BTreeMap<Class, BTreeMap<String, ModelName>>,
+    /// Today's groups of roles; empty in the new shape.
+    #[serde(default)]
     pub groups: BTreeMap<String, Group>,
+    /// The new shape's city-wide settings; its presence marks the shape.
+    #[serde(default)]
+    pub policy: Option<Policy>,
+    /// The kinds the table sets, by name; a kind it leaves out takes the
+    /// pack's default.
+    #[serde(default)]
+    pub kinds: BTreeMap<String, KindEntry>,
+}
+
+/// The table read again for the byte offsets of what a refusal names.
+#[derive(Deserialize)]
+struct Spans {
+    #[serde(default)]
+    classes: BTreeMap<Class, BTreeMap<String, Spanned<EffortSpan>>>,
+    /// Present even when empty: a table that says `groups = {}` is in
+    /// today's shape.
+    groups: Option<BTreeMap<Spanned<String>, toml::Value>>,
+    #[serde(default)]
+    policy: Option<PolicySpan>,
+    #[serde(default)]
+    kinds: BTreeMap<Spanned<String>, KindSpan>,
+}
+
+#[derive(Deserialize)]
+struct EffortSpan {
+    effort: Option<Spanned<String>>,
+}
+
+#[derive(Deserialize)]
+struct PolicySpan {
+    speed: Option<Spanned<String>>,
+    second: Option<Spanned<String>>,
+}
+
+#[derive(Deserialize)]
+struct KindSpan {
+    tier: Option<Spanned<Class>>,
+    provider: Option<Spanned<String>>,
+    #[serde(default)]
+    roles: Vec<Spanned<String>>,
 }
 
 /// Read the table at the city's root.
@@ -144,6 +226,7 @@ pub fn load(city: &Path) -> Result<Table, String> {
             ));
         }
     }
+    check_shape(&table, &text, &path)?;
     for (name, group) in &table.groups {
         if group.min > group.max {
             return Err(format!("group {name} has a reversed class range"));
@@ -161,6 +244,174 @@ pub fn load(city: &Path) -> Result<Table, String> {
     }
     Ok(table)
 }
+
+/// Refuse a table that is in neither shape, or in the new shape and cannot be
+/// read whole, with the line at fault: `capacity.toml:<line>: <what>`.
+fn check_shape(table: &Table, text: &str, path: &Path) -> Result<(), String> {
+    let spans: Spans = toml::from_str(text)
+        .map_err(|error| format!("cannot parse {}: {error}", path.display()))?;
+    let at = |offset: usize, what: String| {
+        let line = text[..offset].matches('\n').count() + 1;
+        Err(format!("{}:{line}: {what}", path.display()))
+    };
+    let first = |starts: Vec<usize>| starts.into_iter().min();
+
+    let has_policy = table.policy.is_some();
+    if let Some(groups) = &spans.groups
+        && (has_policy || !table.kinds.is_empty())
+    {
+        // An empty `groups = {}` has no key to name: name its first mention.
+        let keys = groups.keys().map(|key| key.span().start);
+        return at(
+            keys.min()
+                .unwrap_or_else(|| text.find("groups").unwrap_or(0)),
+            "groups cannot stand beside [policy] or [kinds.*]".into(),
+        );
+    }
+    if !has_policy && !table.kinds.is_empty() {
+        let start = first(spans.kinds.keys().map(|key| key.span().start).collect());
+        return at(
+            start.unwrap_or(0),
+            "[kinds.*] needs [policy], which marks the table's new shape".into(),
+        );
+    }
+    if !has_policy && spans.groups.is_none() {
+        return at(
+            0,
+            "the table has neither [groups.*] nor [policy]: it is in no shape".into(),
+        );
+    }
+    if !has_policy {
+        return Ok(());
+    }
+
+    for (class, providers) in &spans.classes {
+        for (provider, entry) in providers {
+            match &entry.get_ref().effort {
+                None => {
+                    return at(
+                        entry.span().start,
+                        format!("class {class:?} for {provider} names no effort"),
+                    );
+                }
+                Some(effort) if !policy::EFFORTS.contains(&effort.get_ref().as_str()) => {
+                    return at(
+                        effort.span().start,
+                        format!(
+                            "effort {:?} is not one of {}",
+                            effort.get_ref(),
+                            policy::EFFORTS.join(", ")
+                        ),
+                    );
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
+    if let Some(settings) = &spans.policy {
+        if let Some(speed) = &settings.speed
+            && !matches!(speed.get_ref().as_str(), "standard" | "fast")
+        {
+            return at(
+                speed.span().start,
+                format!("speed {:?} is not standard or fast", speed.get_ref()),
+            );
+        }
+        if let Some(second) = &settings.second {
+            let value = second.get_ref().as_str();
+            if value != "none" && !CLASS_NAMES.contains(&value) {
+                return at(
+                    second.span().start,
+                    format!("second {value:?} is not none or a tier"),
+                );
+            }
+        }
+    }
+
+    let holds = |class: Class, provider: &str| {
+        table
+            .classes
+            .get(&class)
+            .is_some_and(|models| models.contains_key(provider))
+    };
+    let mut listed: Vec<(usize, &str, &str)> = Vec::new();
+    for (name, kind) in &spans.kinds {
+        let kind_name = name.get_ref().as_str();
+        if !policy::KINDS.contains(&kind_name) {
+            return at(
+                name.span().start,
+                format!(
+                    "kind {kind_name:?} is not one of {}",
+                    policy::KINDS.join(", ")
+                ),
+            );
+        }
+        let tier = kind
+            .tier
+            .as_ref()
+            .map(|tier| (tier.span().start, *tier.get_ref()));
+        if let Some((start, class)) = tier
+            && !table
+                .providers
+                .keys()
+                .any(|provider| holds(class, provider))
+        {
+            return at(
+                start,
+                format!(
+                    "kind {kind_name} takes the {class:?} tier, which no provider holds a model for"
+                ),
+            );
+        }
+        if let Some(tie) = &kind.provider {
+            let provider = tie.get_ref();
+            if !table.providers.contains_key(provider) {
+                return at(
+                    tie.span().start,
+                    format!(
+                        "kind {kind_name} is tied to {provider}, a provider the table does not name"
+                    ),
+                );
+            }
+            if let Some((_, class)) = tier
+                && !holds(class, provider)
+            {
+                return at(
+                    tie.span().start,
+                    format!(
+                        "kind {kind_name} is tied to {provider}, which has no model at the {class:?} tier"
+                    ),
+                );
+            }
+        }
+        for role in &kind.roles {
+            listed.push((role.span().start, kind_name, role.get_ref()));
+        }
+    }
+    listed.sort();
+    let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+    for (start, kind, role) in listed {
+        if role == policy::HAND {
+            return at(
+                start,
+                format!("kind {kind} lists the hand's agent {role}: a hand's kind is its charge's"),
+            );
+        }
+        match seen.insert(role, kind) {
+            Some(other) if other != kind => {
+                return at(
+                    start,
+                    format!("role {role} is listed by kind {other} and by kind {kind}"),
+                );
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+const CLASS_NAMES: [&str; 4] = ["lightweight", "middleweight", "heavyweight", "premium"];
 
 /// A meter's provider: its name before the first `:`, or the whole name.
 pub fn provider_of(meter: &str) -> &str {
@@ -186,6 +437,15 @@ impl Table {
                 })
             })
         })
+    }
+
+    /// The shape the table is in: the new shape is marked by `[policy]`.
+    pub fn shape(&self) -> Shape {
+        if self.policy.is_some() {
+            Shape::Policy
+        } else {
+            Shape::Groups
+        }
     }
 
     pub fn group_of_role(&self, role: &str) -> Option<&str> {

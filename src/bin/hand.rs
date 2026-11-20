@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use weforge_method::hand::{Args, run};
+use weforge_method::policy::resolve::Move;
 
 #[derive(Parser)]
 #[command(
@@ -27,6 +28,21 @@ struct Cli {
     /// Create the session without attaching to it.
     #[arg(long)]
     no_attach: bool,
+    /// The kind of work, where the hand's bead does not tell it.
+    #[arg(long, value_name = "KIND")]
+    kind: Option<String>,
+    /// Move the kind's tier one up or down, as the Mayor does; needs --reason.
+    #[arg(long = "move", value_name = "up|down", value_enum)]
+    moved: Option<Way>,
+    /// Why the tier is moved; written on the hand's bead.
+    #[arg(long, value_name = "TEXT")]
+    reason: Option<String>,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Way {
+    Up,
+    Down,
 }
 
 fn main() -> ExitCode {
@@ -39,6 +55,12 @@ fn main() -> ExitCode {
             repo: cli.repo,
             city: cli.city,
             no_attach: cli.no_attach,
+            kind: cli.kind,
+            moved: cli.moved.map(|way| match way {
+                Way::Up => Move::Up,
+                Way::Down => Move::Down,
+            }),
+            reason: cli.reason,
         },
         &env,
     );

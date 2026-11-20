@@ -1614,3 +1614,78 @@ fn a_forge_branch_that_is_not_merged_refuses_when_the_local_branch_is_gone() {
     assert_eq!(f.calls(), wanted);
     assert!(f.worktree.is_dir());
 }
+
+/// The record of a hand's kind, in a city of the new shape.
+const KIND_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+
+[policy]
+speed = "standard"
+second = "none"
+"#;
+
+#[test]
+fn the_close_removes_the_hands_kind_record_and_leaves_the_others() {
+    let mut f = Fixture::merged();
+    fs::write(f.city.join("capacity.toml"), KIND_TABLE).unwrap();
+    fs::create_dir_all(f.city.join("state")).unwrap();
+    let entry = |kind: &str| json!({"kind": kind, "provider": "claude", "move": null, "at": "2026-11-20T00:00:00Z"});
+    fs::write(
+        f.city.join("state/hands.json"),
+        json!({ALIAS: entry("implement"), "rig/weforge-method.y": entry("plan")}).to_string(),
+    )
+    .unwrap();
+    f.whole_close();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    let closed = line_at(&lines, &format!("closed: session {ALIAS}"));
+    let released = line_at(&lines, "released: kind record");
+    let worktree = line_at(
+        &lines,
+        &format!("removed: worktree {}", f.worktree.display()),
+    );
+    assert!(closed < released && released < worktree, "{lines:#?}");
+    let record: Value =
+        serde_json::from_str(&fs::read_to_string(f.city.join("state/hands.json")).unwrap())
+            .unwrap();
+    assert!(record.get(ALIAS).is_none(), "{record}");
+    assert_eq!(record["rig/weforge-method.y"]["kind"], "plan", "{record}");
+}
+
+#[test]
+fn a_close_with_no_record_prints_no_release_line() {
+    let mut f = Fixture::merged();
+    fs::write(f.city.join("capacity.toml"), KIND_TABLE).unwrap();
+    f.whole_close();
+
+    let output = f.run(&["hand", "rig", SLUG]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        !stdout(&output)
+            .iter()
+            .any(|line| line.starts_with("released: kind")),
+        "{:#?}",
+        stdout(&output)
+    );
+}

@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::capacity::table::{self, Shape, Table};
+use crate::policy::resolve::{self, Move, Resolved};
+use crate::policy::{KINDS, hands, tier_name};
 use crate::{litter, process};
 
 type Env = HashMap<OsString, OsString>;
@@ -28,6 +31,11 @@ pub struct Args {
     pub city: Option<PathBuf>,
     /// Create the session without attaching to it.
     pub no_attach: bool,
+    /// The kind of work, where the hand's bead does not tell it.
+    pub kind: Option<String>,
+    /// The Mayor's move of the kind's tier, with its reason.
+    pub moved: Option<Move>,
+    pub reason: Option<String>,
 }
 
 /// Why the command stopped: refused (exit 2) or failed (exit 1).
@@ -87,6 +95,19 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
     check_slug(&args.slug, &here, env)?;
     let city = find_city(args, env)?;
     let target = resolve_target(args, &city, &here, env)?;
+    let policy = read_policy(&city, args);
+    // In a city of the new shape the kind is settled before anything is made.
+    let started = match &policy {
+        Policy::Table(table) => Some(plan_start(table, args, &city, &target, &here, env)?),
+        Policy::None { reason } => {
+            if args.kind.is_some() || args.moved.is_some() || args.reason.is_some() {
+                return Err(Stop::Refused(format!(
+                    "--kind and --move need a policy: {reason}"
+                )));
+            }
+            None
+        }
+    };
     // The worktrees directory is often a link; the path printed, and the one
     // git lists, is the real one.
     fs::create_dir_all(&target.worktrees)
@@ -105,10 +126,335 @@ fn start(args: &Args, env: &Env) -> Result<(), Stop> {
         args.slug,
         if branch { "made" } else { "existing" }
     ));
-    let existing = find_session(&city, &target.alias, &here, env)?;
+    let existing = match &started {
+        Some(started) => started.existing.clone(),
+        None => find_session(&city, &target.alias, &here, env)?,
+    };
+    if let (Policy::Table(table), Some(started)) = (&policy, &started) {
+        record_kind(table, started, args, &city, &target, &here, env)?;
+    }
     let outcome = start_or_attach(args, &city, &target, existing.as_deref(), &here, env)?;
     say(&format!("session: {} {outcome}", target.alias));
     say(&format!("mail: {}", target.alias));
+    Ok(())
+}
+
+/// What the city's `capacity.toml` gives the command.
+enum Policy {
+    /// A table of the new shape.
+    Table(Box<Table>),
+    /// No policy: the command starts the hand as it always did.
+    None { reason: String },
+}
+
+/// Read the table. A city with no `capacity.toml`, or one in today's shape,
+/// has no policy; the second says so once on standard error. A table that
+/// cannot be read is no policy either, with the reason it gave.
+fn read_policy(city: &Path, args: &Args) -> Policy {
+    if !city.join("capacity.toml").exists() {
+        return Policy::None {
+            reason: "the city has no capacity.toml".into(),
+        };
+    }
+    match table::load(city) {
+        Ok(table) if table.shape() == Shape::Policy => Policy::Table(Box::new(table)),
+        Ok(_) => {
+            let reason = "the city has no policy yet: capacity.toml is in today's shape";
+            if args.kind.is_none() && args.moved.is_none() && args.reason.is_none() {
+                eprintln!("hand: {reason}");
+            }
+            Policy::None {
+                reason: reason.into(),
+            }
+        }
+        Err(error) => {
+            eprintln!("hand: {error}; starting the hand with no policy");
+            Policy::None { reason: error }
+        }
+    }
+}
+
+/// What the new shape settled before the worktree is made.
+struct Started {
+    /// The open session for the alias, if there is one.
+    existing: Option<String>,
+    resolved: Option<Resolved>,
+    /// The bead the Mayor's move is written on.
+    bead: Option<String>,
+}
+
+/// Who is starting the hand, from `GC_ALIAS` (Decision 18): the Mayor's
+/// session has the alias `mayor`, a person at a terminal has none, and any
+/// other session is another agent's.
+#[derive(PartialEq, Eq)]
+enum Caller {
+    Mayor,
+    Person,
+    Session,
+}
+
+fn caller(env: &Env) -> Caller {
+    match env
+        .get(OsStr::new("GC_ALIAS"))
+        .and_then(|alias| alias.to_str())
+    {
+        None | Some("") => Caller::Person,
+        Some("mayor") => Caller::Mayor,
+        Some(_) => Caller::Session,
+    }
+}
+
+/// The kinds any session may give a hand; the rest are the Mayor's and a
+/// person's alone.
+const OPEN_KINDS: [&str; 4] = ["research", "implement", "review", "critique"];
+
+/// The kind a bead's phase gives.
+fn kind_of_phase(phase: &str) -> Option<&'static str> {
+    match phase {
+        "brainstorm" => Some("design"),
+        "plan" => Some("plan"),
+        "build" => Some("implement"),
+        "deploy" => Some("deploy"),
+        _ => None,
+    }
+}
+
+/// The open beads assigned to the alias in the scope's store.
+fn alias_beads(
+    args: &Args,
+    city: &Path,
+    alias: &str,
+    here: &Path,
+    env: &Env,
+) -> Result<Vec<Value>, Stop> {
+    let mut rest = vec!["bd"];
+    if args.target != "city" {
+        rest.extend(["--rig", args.target.as_str()]);
+    }
+    rest.extend([
+        "list",
+        "--assignee",
+        alias,
+        "--status",
+        "open,in_progress",
+        "--json",
+        "-n",
+        "0",
+    ]);
+    let listed = gc_json(city, &rest, here, env)?;
+    listed
+        .as_array()
+        .cloned()
+        .ok_or_else(|| Stop::Failed("gc bd list did not return beads".into()))
+}
+
+/// The phase a bead carries, from its `phase:<name>` label.
+fn phase_of(bead: &Value) -> Option<String> {
+    bead["labels"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .find_map(|label| label.strip_prefix("phase:"))
+        .map(str::to_owned)
+}
+
+/// Settle the hand's kind and tier, refusing before anything is made.
+fn plan_start(
+    table: &Table,
+    args: &Args,
+    city: &Path,
+    target: &Target,
+    here: &Path,
+    env: &Env,
+) -> Result<Started, Stop> {
+    let alias = &target.alias;
+    let existing = find_session(city, alias, here, env)?;
+    if existing.is_some() {
+        if args.kind.is_some() || args.moved.is_some() || args.reason.is_some() {
+            return Err(Stop::Refused(format!(
+                "{alias} has an open session, which keeps the tier it started with: \
+                 --kind, --move and --reason are for a new session"
+            )));
+        }
+        check_recorded_kind(table, args, city, alias, here, env)?;
+        return Ok(Started {
+            existing,
+            resolved: None,
+            bead: None,
+        });
+    }
+
+    if args.reason.is_some() && args.moved.is_none() {
+        return Err(Stop::Refused("--reason goes with --move".into()));
+    }
+    if let Some(kind) = &args.kind {
+        if !KINDS.contains(&kind.as_str()) {
+            return Err(Stop::Refused(format!(
+                "{kind:?} is not a kind of work; the kinds are {}",
+                KINDS.join(", ")
+            )));
+        }
+        if matches!(kind.as_str(), "orchestrate" | "upkeep") {
+            return Err(Stop::Refused(format!(
+                "a hand is never of kind {kind}: that is the standing sessions' and the janitor's"
+            )));
+        }
+        if !OPEN_KINDS.contains(&kind.as_str()) && caller(env) == Caller::Session {
+            return Err(Stop::Refused(format!(
+                "--kind {kind} is taken only from the Mayor or a person; \
+                 a session may give {}",
+                OPEN_KINDS.join(", ")
+            )));
+        }
+    }
+    if args.moved.is_some() {
+        if args
+            .reason
+            .as_deref()
+            .is_none_or(|reason| reason.trim().is_empty())
+        {
+            return Err(Stop::Refused("--move needs --reason".into()));
+        }
+        if caller(env) == Caller::Session {
+            return Err(Stop::Refused(
+                "--move is the Mayor's or a person's: this session is neither".into(),
+            ));
+        }
+    }
+
+    let beads = alias_beads(args, city, alias, here, env)?;
+    if beads.len() > 1 {
+        return Err(Stop::Refused(format!(
+            "{} beads are assigned to {alias}; a hand works one charge",
+            beads.len()
+        )));
+    }
+    let bead = beads.first();
+    let phase_kind = bead
+        .and_then(phase_of)
+        .and_then(|phase| kind_of_phase(&phase));
+    let kind = match (phase_kind, &args.kind) {
+        (Some(from_phase), Some(named)) => {
+            return Err(Stop::Refused(format!(
+                "the bead's phase gives kind {from_phase}; --kind {named} cannot go round it"
+            )));
+        }
+        (Some(from_phase), None) => from_phase.to_owned(),
+        (None, Some(named)) => named.clone(),
+        (None, None) => {
+            return Err(Stop::Refused(if bead.is_some() {
+                format!(
+                    "the bead assigned to {alias} carries no phase that gives a kind: pass --kind"
+                )
+            } else {
+                format!("no bead is assigned to {alias} yet: pass --kind")
+            }));
+        }
+    };
+    let bead_id = bead.and_then(|bead| bead["id"].as_str()).map(str::to_owned);
+    if args.moved.is_some() && bead_id.is_none() {
+        return Err(Stop::Refused(format!(
+            "--move is written on the hand's bead, and none is assigned to {alias}"
+        )));
+    }
+    let resolved = resolve::resolve(table, city, &kind, None, args.moved).map_err(Stop::Refused)?;
+    if let Some(tie) = &resolved.tie
+        && tie != "claude"
+    {
+        return Err(Stop::Refused(format!(
+            "kind {kind} is tied to {tie}, and a hand starts in Claude Code"
+        )));
+    }
+    Ok(Started {
+        existing: None,
+        resolved: Some(resolved),
+        bead: bead_id,
+    })
+}
+
+/// An open session whose recorded kind is not the one its bead's phase now
+/// gives is refused: the session keeps the tier it started with.
+fn check_recorded_kind(
+    table: &Table,
+    args: &Args,
+    city: &Path,
+    alias: &str,
+    here: &Path,
+    env: &Env,
+) -> Result<(), Stop> {
+    let Some(entry) = hands::get(&table.dir(city), alias).map_err(Stop::Failed)? else {
+        return Ok(());
+    };
+    let beads = alias_beads(args, city, alias, here, env)?;
+    let [bead] = beads.as_slice() else {
+        return Ok(());
+    };
+    let Some(from_phase) = phase_of(bead).and_then(|phase| kind_of_phase(&phase)) else {
+        return Ok(());
+    };
+    if from_phase != entry.kind {
+        return Err(Stop::Refused(format!(
+            "{alias} runs as kind {}, and its bead's phase now gives {from_phase}: \
+             run `gc session close {alias}` and start the hand again",
+            entry.kind
+        )));
+    }
+    Ok(())
+}
+
+/// Write the move, the record and the kind line, after the worktree and
+/// before the session starts.
+fn record_kind(
+    table: &Table,
+    started: &Started,
+    args: &Args,
+    city: &Path,
+    target: &Target,
+    here: &Path,
+    env: &Env,
+) -> Result<(), Stop> {
+    let Some(resolved) = &started.resolved else {
+        return Ok(());
+    };
+    let way = match args.moved {
+        Some(Move::Up) => Some("up"),
+        Some(Move::Down) => Some("down"),
+        None => None,
+    };
+    if let (Some(way), Some(bead), Some(reason)) = (way, &started.bead, &args.reason) {
+        let mut base = vec!["bd"];
+        if args.target != "city" {
+            base.extend(["--rig", args.target.as_str()]);
+        }
+        let comment = format!("Policy move: {} one tier {way}: {reason}", resolved.kind);
+        let mut comments = base.clone();
+        comments.extend(["comments", "add", bead, &comment]);
+        call(env, here, "gc", &gc_args(city, &comments), &[])?;
+        let mark = format!("weforge.policy.moved={}:{way}", resolved.kind);
+        let mut update = base;
+        update.extend(["update", bead, "--set-metadata", &mark]);
+        call(env, here, "gc", &gc_args(city, &update), &[])?;
+    }
+    let at = crate::clock::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
+    hands::write(
+        &table.dir(city),
+        &target.alias,
+        hands::Entry {
+            kind: resolved.kind.clone(),
+            provider: resolved.provider.clone(),
+            moved: way.map(str::to_owned),
+            at: at.to_string(),
+        },
+    )
+    .map_err(Stop::Failed)?;
+    say(&format!(
+        "kind: {} {} {}@{}{}",
+        resolved.kind,
+        tier_name(resolved.tier),
+        resolved.model,
+        resolved.effort,
+        way.map(|way| format!(" moved {way}")).unwrap_or_default()
+    ));
     Ok(())
 }
 

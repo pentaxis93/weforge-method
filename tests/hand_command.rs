@@ -42,6 +42,8 @@ struct Fixture {
     city: PathBuf,
     head: String,
     answers: Map<String, Value>,
+    /// The `GC_ALIAS` of the session that runs the command, if it has one.
+    caller: Option<&'static str>,
 }
 
 impl Fixture {
@@ -68,6 +70,7 @@ impl Fixture {
             city,
             head,
             answers: Map::new(),
+            caller: None,
         }
     }
 
@@ -165,6 +168,9 @@ impl Fixture {
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         env.insert("TMUX".into(), OUTER_TMUX.into());
+        if let Some(alias) = self.caller {
+            env.insert("GC_ALIAS".into(), alias.into());
+        }
         Command::new("sh")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("commands/hand/run.sh"))
             .args(args)
@@ -664,5 +670,593 @@ fn a_forge_failure_exits_one_and_makes_no_worktree() {
                 .iter()
                 .all(|(_, args)| !args.contains(&"session".to_string()))
         );
+    }
+}
+
+/// Task 2.2: a city of the new shape. The same table as `tests/policy.rs`
+/// holds, cut to what a hand reads: the four classes with their efforts, the
+/// policy and the tiers the kinds take.
+const POLICY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+codex = { id = "gpt-6-astra", name = "Astra", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "high" }
+codex = { id = "gpt-6.1-sol", name = "Sol", effort = "high" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "high" }
+codex = { id = "gpt-6.1-terra", name = "Terra", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "high" }
+codex = { id = "gpt-6-luna", name = "Luna", effort = "high" }
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.design]
+tier = "premium"
+provider = "claude"
+why = "The premium model needs a strong reason, and design is it."
+
+[kinds.implement]
+tier = "middleweight"
+why = "After a detailed plan, a middleweight model is plenty."
+"#;
+
+/// A table of today's shape: groups of roles, no `[policy]`.
+const TODAY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku" }
+
+[groups.implement]
+roles = ["superpowers.implementer"]
+min = "middleweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "claude-sonnet-5-5"
+standing = ["claude-sonnet-5-5"]
+effort = { claude = "high" }
+"#;
+
+impl Fixture {
+    /// Make the city one of the new shape: its table, and the provider Gas
+    /// City gives an agent that names none.
+    fn policy_city(&self) {
+        fs::write(self.city.join("capacity.toml"), POLICY_TABLE).unwrap();
+        fs::write(
+            self.city.join("city.toml"),
+            "[workspace]\nname = \"test\"\nprovider = \"claude\"\n",
+        )
+        .unwrap();
+    }
+
+    /// The store's answer to the open beads assigned to the rig hand's alias.
+    fn beads(&mut self, beads: Value) {
+        self.gc(
+            &[
+                "bd",
+                "--rig",
+                "rig",
+                "list",
+                "--assignee",
+                "rig/weforge-method.x",
+                "--status",
+                "open,in_progress",
+                "--json",
+                "-n",
+                "0",
+            ],
+            &beads.to_string(),
+            0,
+        );
+    }
+
+    /// The record of the hands' kinds, in the table's directory.
+    fn hands(&self) -> Value {
+        let text = fs::read_to_string(self.city.join("state/hands.json"))
+            .expect("the hand command writes state/hands.json");
+        serde_json::from_str(&text).unwrap()
+    }
+}
+
+#[test]
+fn a_kind_is_read_from_the_phase_of_the_bead_and_recorded_before_the_session_starts() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([{"id": "wm-1", "labels": ["phase:build"]}]));
+    f.forge_head();
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let worktree = f.rig_worktree();
+    assert_eq!(
+        stdout(&output),
+        [
+            format!("worktree: {} made", worktree.display()),
+            format!("branch: {SLUG} made"),
+            "kind: implement middleweight claude-sonnet-5-5@high".to_string(),
+            "session: rig/weforge-method.x started".to_string(),
+            "mail: rig/weforge-method.x".to_string(),
+        ]
+    );
+    let record = f.hands();
+    let entry = &record["rig/weforge-method.x"];
+    assert_eq!(entry["kind"], "implement", "{record}");
+    assert_eq!(entry["provider"], "claude", "{record}");
+    assert!(entry["move"].is_null(), "{record}");
+    assert!(entry["at"].is_string(), "{record}");
+    // The store is asked after the session list, and before anything is made.
+    let tools: Vec<String> = f
+        .calls()
+        .iter()
+        .map(|(_, args)| args[2..].join(" "))
+        .collect();
+    let position = |needle: &str| {
+        tools
+            .iter()
+            .position(|call| call.starts_with(needle))
+            .unwrap_or_else(|| panic!("no call {needle:?} in {tools:?}"))
+    };
+    assert!(position("session list") < position("bd --rig rig list"));
+    assert!(position("bd --rig rig list") < position("session new"));
+}
+
+fn bead(id: &str, labels: &[&str]) -> Value {
+    json!({"id": id, "labels": labels})
+}
+
+/// Whether any call the double logged has these arguments after `--city <city>`.
+fn called(f: &Fixture, rest: &[&str]) -> bool {
+    f.calls().iter().any(|(_, args)| args[2..] == *rest)
+}
+
+fn made_nothing(f: &Fixture) {
+    assert!(!f.rig_worktree().exists());
+    assert_eq!((f.worktrees(), f.branches()), (1, vec!["main".to_string()]));
+    assert!(!called(f, &["session", "new"]));
+    assert!(!f.city.join("state/hands.json").exists());
+}
+
+/// Run a new session for the bead's labels; the kind line it printed.
+fn kind_line(labels: &[&str], extra: &[&str]) -> (Output, Fixture) {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([bead("wm-1", labels)]));
+    f.forge_head();
+    f.session_new("rig/weforge-method.hand", true);
+    let mut args = vec!["rig", SLUG, "--no-attach"];
+    args.extend(extra);
+    let output = f.run(&args);
+    (output, f)
+}
+
+#[test]
+fn each_of_the_four_phases_gives_its_kind() {
+    for (phase, line) in [
+        ("brainstorm", "kind: design premium claude-fable-5-2@high"),
+        ("plan", "kind: plan heavyweight claude-opus-5-5@high"),
+        (
+            "build",
+            "kind: implement middleweight claude-sonnet-5-5@high",
+        ),
+        ("deploy", "kind: deploy middleweight claude-sonnet-5-5@high"),
+    ] {
+        let (output, f) = kind_line(&[&format!("phase:{phase}")], &[]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{phase}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stdout(&output).contains(&line.to_string()),
+            "{phase}: {:?}",
+            stdout(&output)
+        );
+        let kind = line.split(' ').nth(1).unwrap();
+        assert_eq!(f.hands()["rig/weforge-method.x"]["kind"], kind, "{phase}");
+    }
+}
+
+#[test]
+fn kind_names_the_work_where_the_bead_has_no_phase() {
+    let (output, f) = kind_line(&["model-policy"], &["--kind", "review"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(&"kind: review middleweight claude-sonnet-5-5@high".to_string())
+    );
+    assert_eq!(f.hands()["rig/weforge-method.x"]["kind"], "review");
+}
+
+#[test]
+fn kind_against_a_bead_with_a_phase_is_refused_and_nothing_is_made() {
+    let (output, f) = kind_line(&["phase:build"], &["--kind", "review"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("phase"), "{}", stderr(&output));
+    made_nothing(&f);
+}
+
+#[test]
+fn where_neither_the_bead_nor_kind_tells_nothing_is_made() {
+    for beads in [json!([]), json!([bead("wm-1", &["phase:review"])])] {
+        let mut f = Fixture::new();
+        f.policy_city();
+        f.rigs();
+        f.sessions(json!([]));
+        f.beads(beads);
+
+        let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert!(stderr(&output).contains("--kind"), "{}", stderr(&output));
+        made_nothing(&f);
+    }
+}
+
+#[test]
+fn two_beads_are_refused_naming_how_many() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([
+        bead("wm-1", &["phase:build"]),
+        bead("wm-2", &["phase:plan"])
+    ]));
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("2 beads"), "{}", stderr(&output));
+    made_nothing(&f);
+}
+
+#[test]
+fn a_standing_kind_and_an_unknown_kind_are_refused() {
+    for kind in ["orchestrate", "upkeep", "nonsense"] {
+        let mut f = Fixture::new();
+        f.policy_city();
+        f.rigs();
+        f.sessions(json!([]));
+        f.beads(json!([]));
+
+        let output = f.run(&["rig", SLUG, "--no-attach", "--kind", kind]);
+
+        assert_eq!(output.status.code(), Some(2), "{kind}: {}", stderr(&output));
+        made_nothing(&f);
+    }
+}
+
+#[test]
+fn design_by_kind_is_taken_from_the_mayor_and_a_person_and_refused_from_another_session() {
+    for (caller, code) in [
+        (Some("mayor"), 0),
+        (None, 0),
+        (Some("rig/weforge-method.z"), 2),
+    ] {
+        let mut f = Fixture::new();
+        f.caller = caller;
+        f.policy_city();
+        f.rigs();
+        f.sessions(json!([]));
+        f.beads(json!([bead("wm-1", &[])]));
+        f.forge_head();
+        f.session_new("rig/weforge-method.hand", true);
+
+        let output = f.run(&["rig", SLUG, "--no-attach", "--kind", "design"]);
+
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{caller:?}: {}",
+            stderr(&output)
+        );
+        if code == 2 {
+            made_nothing(&f);
+        } else {
+            assert_eq!(f.hands()["rig/weforge-method.x"]["kind"], "design");
+        }
+    }
+}
+
+#[test]
+fn the_mayors_move_is_commented_and_marked_before_the_session_starts() {
+    let mut f = Fixture::new();
+    f.caller = Some("mayor");
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([bead("wm-1", &["phase:build"])]));
+    f.forge_head();
+    f.gc(
+        &[
+            "bd",
+            "--rig",
+            "rig",
+            "comments",
+            "add",
+            "wm-1",
+            "Policy move: implement one tier up: the plan is subtle",
+        ],
+        "",
+        0,
+    );
+    f.gc(
+        &[
+            "bd",
+            "--rig",
+            "rig",
+            "update",
+            "wm-1",
+            "--set-metadata",
+            "weforge.policy.moved=implement:up",
+        ],
+        "",
+        0,
+    );
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&[
+        "rig",
+        SLUG,
+        "--no-attach",
+        "--move",
+        "up",
+        "--reason",
+        "the plan is subtle",
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output)
+            .contains(&"kind: implement heavyweight claude-opus-5-5@high moved up".to_string()),
+        "{:?}",
+        stdout(&output)
+    );
+    assert_eq!(f.hands()["rig/weforge-method.x"]["move"], "up");
+    let calls: Vec<String> = f
+        .calls()
+        .iter()
+        .map(|(_, args)| args[2..].join(" "))
+        .collect();
+    let at = |needle: &str| {
+        calls
+            .iter()
+            .position(|call| call.starts_with(needle))
+            .unwrap()
+    };
+    assert!(at("bd --rig rig comments add") < at("session new"));
+    assert!(at("bd --rig rig update") < at("session new"));
+}
+
+#[test]
+fn a_move_is_refused_from_another_session_without_a_reason_or_without_a_bead() {
+    for (caller, bead_labels, extra) in [
+        (
+            Some("rig/weforge-method.z"),
+            Some("phase:build"),
+            vec!["--move", "up", "--reason", "r"],
+        ),
+        (Some("mayor"), Some("phase:build"), vec!["--move", "up"]),
+        (
+            Some("mayor"),
+            None,
+            vec!["--move", "up", "--reason", "r", "--kind", "review"],
+        ),
+    ] {
+        let mut f = Fixture::new();
+        f.caller = caller;
+        f.policy_city();
+        f.rigs();
+        f.sessions(json!([]));
+        f.beads(match bead_labels {
+            Some(label) => json!([bead("wm-1", &[label])]),
+            None => json!([]),
+        });
+        let mut args = vec!["rig", SLUG, "--no-attach"];
+        args.extend(&extra);
+
+        let output = f.run(&args);
+
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{extra:?}: {}",
+            stderr(&output)
+        );
+        made_nothing(&f);
+        assert!(
+            !f.calls()
+                .iter()
+                .any(|(_, args)| args.contains(&"comments".to_string())),
+            "{extra:?}: a comment was written"
+        );
+    }
+}
+
+#[test]
+fn a_move_with_no_class_beyond_the_tier_is_refused() {
+    let mut f = Fixture::new();
+    f.caller = Some("mayor");
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([bead("wm-1", &["phase:brainstorm"])]));
+
+    let output = f.run(&["rig", SLUG, "--no-attach", "--move", "up", "--reason", "r"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("cannot move up"),
+        "{}",
+        stderr(&output)
+    );
+    made_nothing(&f);
+}
+
+#[test]
+fn an_open_session_refuses_kind_and_move_and_otherwise_attaches() {
+    for extra in [
+        vec!["--kind", "review"],
+        vec!["--move", "up", "--reason", "r"],
+    ] {
+        let mut f = Fixture::new();
+        f.policy_city();
+        f.rigs();
+        let open = f.session("rig/weforge-method.x", "wf-wisp-open", false);
+        f.sessions(json!([open]));
+        let mut args = vec!["rig", SLUG, "--no-attach"];
+        args.extend(&extra);
+
+        let output = f.run(&args);
+
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{extra:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("open session"),
+            "{}",
+            stderr(&output)
+        );
+        made_nothing(&f);
+    }
+}
+
+#[test]
+fn an_open_session_recorded_as_design_while_its_bead_is_at_plan_is_refused_naming_the_close() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.rigs();
+    let open = f.session("rig/weforge-method.x", "wf-wisp-open", false);
+    f.sessions(json!([open]));
+    f.beads(json!([bead("wm-1", &["phase:plan"])]));
+    fs::create_dir_all(f.city.join("state")).unwrap();
+    fs::write(
+        f.city.join("state/hands.json"),
+        json!({"rig/weforge-method.x": {"kind": "design", "provider": "claude", "move": null, "at": "2026-11-20T00:00:00Z"}}).to_string(),
+    )
+    .unwrap();
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("gc session close rig/weforge-method.x"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!f.rig_worktree().exists());
+}
+
+#[test]
+fn a_hand_tied_to_another_provider_is_refused() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    let table = POLICY_TABLE.replace(
+        "[kinds.implement]\n",
+        "[kinds.implement]\nprovider = \"codex\"\n",
+    );
+    fs::write(f.city.join("capacity.toml"), table).unwrap();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([bead("wm-1", &["phase:build"])]));
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("Claude Code"),
+        "{}",
+        stderr(&output)
+    );
+    made_nothing(&f);
+}
+
+#[test]
+fn a_city_of_todays_shape_starts_as_today_says_so_once_and_refuses_kind_and_move() {
+    let mut f = Fixture::new();
+    fs::write(f.city.join("capacity.toml"), TODAY_TABLE).unwrap();
+    f.rigs();
+    f.forge_head();
+    f.sessions(json!([]));
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        stderr(&output).matches("no policy yet").count(),
+        1,
+        "{}",
+        stderr(&output)
+    );
+    assert!(!stdout(&output).iter().any(|line| line.starts_with("kind:")));
+    assert!(!f.city.join("state/hands.json").exists());
+    assert!(!called(&f, &["bd", "--rig", "rig", "list"]));
+
+    // The form that needs a policy is refused in the same table, with that
+    // reason said once, and nothing is made.
+    for form in [
+        &["--kind", "review"][..],
+        &["--move", "up", "--reason", "r"],
+        &["--reason", "r"],
+    ] {
+        let mut f = Fixture::new();
+        fs::write(f.city.join("capacity.toml"), TODAY_TABLE).unwrap();
+        f.rigs();
+        let mut argv = vec!["rig", SLUG, "--no-attach"];
+        argv.extend_from_slice(form);
+        let refused = f.run(&argv);
+        assert_eq!(
+            refused.status.code(),
+            Some(2),
+            "{form:?}: {}",
+            stderr(&refused)
+        );
+        assert_eq!(
+            stderr(&refused).matches("no policy yet").count(),
+            1,
+            "{form:?}: {}",
+            stderr(&refused)
+        );
+        made_nothing(&f);
     }
 }

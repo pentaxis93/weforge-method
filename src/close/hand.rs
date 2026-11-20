@@ -122,6 +122,9 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<Outcome, Stop>
         repo: args.repo.clone(),
         city: Some(city.clone()),
         no_attach: true,
+        kind: None,
+        moved: None,
+        reason: None,
     };
     let target = hand::resolve_target(&hand_args, &city, &here, env)?;
     // The worktrees directory is often a link; the path git lists, and the one
@@ -351,6 +354,11 @@ impl Plan<'_> {
             ));
         }
 
+        // The hand's kind record goes once its session is closed or gone.
+        if session_closed && let Err(error) = self.release_kind_record() {
+            fail("kind record", error);
+        }
+
         // The worktree, then a look again for Gas City's last write.
         let mut removed = false;
         match self.remove_worktree() {
@@ -376,6 +384,24 @@ impl Plan<'_> {
         Ok(Outcome::Done {
             failed: failed || watch_failed,
         })
+    }
+
+    /// Remove the alias's entry from the record of hands' kinds, if the city
+    /// has a policy and the record holds one.
+    fn release_kind_record(&self) -> Result<(), Stop> {
+        if !self.city.join("capacity.toml").exists() {
+            return Ok(());
+        }
+        // A table that cannot be read holds no record to find.
+        let Ok(table) = crate::capacity::table::load(&self.city) else {
+            return Ok(());
+        };
+        let removed = crate::policy::hands::remove(&table.dir(&self.city), &self.target.alias)
+            .map_err(Stop::Failed)?;
+        if removed {
+            say("released: kind record");
+        }
+        Ok(())
     }
 
     /// Release every unclosed bead assigned to the hand's alias, in the

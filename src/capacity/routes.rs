@@ -561,18 +561,25 @@ fn validate_state(table: &Table, state: &State) -> Result<(), String> {
 }
 
 pub(crate) fn lock(dir: &Path) -> Result<File, String> {
+    lock_named(dir, "routes")
+}
+
+/// Take the exclusive lock `<name>.lock` in `dir`, creating `dir` if need be,
+/// and wait up to 30 seconds for it. The messages carry the name, so each
+/// record keeps its own lock and says which one failed.
+pub(crate) fn lock_named(dir: &Path, name: &str) -> Result<File, String> {
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)
-        .map_err(|_| "cannot create routes directory")?;
+        .map_err(|_| format!("cannot create {name} directory"))?;
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(dir.join("routes.lock"))
-        .map_err(|_| "cannot open routes lock")?;
+        .open(dir.join(format!("{name}.lock")))
+        .map_err(|_| format!("cannot open {name} lock"))?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         // SAFETY: file owns the live descriptor until the transaction returns.
@@ -584,11 +591,11 @@ pub(crate) fn lock(dir: &Path) -> Result<File, String> {
             error.kind(),
             io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
         ) {
-            return Err("cannot lock routes".into());
+            return Err(format!("cannot lock {name}"));
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return Err("routes lock was not available in 30 seconds".into());
+            return Err(format!("{name} lock was not available in 30 seconds"));
         }
         thread::sleep(Duration::from_millis(50).min(left));
     }
@@ -605,7 +612,7 @@ pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if result.is_err() {
         let _ = fs::remove_file(&staged);
     }
-    result.map_err(|_: io::Error| "cannot write routes file".into())
+    result.map_err(|error: io::Error| format!("cannot write {}: {error}", path.display()))
 }
 
 /// The fragment `city.toml` includes: the one place its path is written.

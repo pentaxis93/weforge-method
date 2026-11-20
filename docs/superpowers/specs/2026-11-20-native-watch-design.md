@@ -1,9 +1,11 @@
 # Native watch: the city notices a stop, announces a restart and recovers what a stop cut off, the way Gas City designs it
 
 Date: 2026-11-20. Status: written in an envoy brainstorm, with the liaison in
-the operator's chair, each section taken by the liaison before the next. It
-awaits its outside review, and then the liaison's approval as envoy under the
-operator's standing decision of 2026-11-19. That approval does not cover
+the operator's chair, each section taken by the liaison before the next, and
+revised from its outside review of 2026-11-20
+([What the outside review changed](#what-the-outside-review-changed)). It
+awaits the liaison's approval as envoy under the operator's standing decision
+of 2026-11-19. That approval does not cover
 [three passages that change the liaison's own prompt](#the-passages-that-change-the-liaisons-prompt),
 which are the operator's to approve.
 Home: weforge-method, with one part in the host's configuration and the pin in
@@ -119,7 +121,7 @@ part of every city.
    Gas Town calls them optional: of the Deacon, "You tune thresholds, not run
    a role" (`docs/getting-started/coming-from-gastown.md`).
 
-Five facts from the inventory shape the design.
+Six facts from the inventory shape the design.
 
 - **Upstream tells no one.** A crash, a quarantine, a restart of a session and
   a restart of the supervisor produce events and log lines and no mail or
@@ -143,8 +145,15 @@ Five facts from the inventory shape the design.
   (`cmd/gc/city_runtime.go:657-666`). A failed order is not retried.
 - **The stall timeouts are the city's, not an agent's.** Upstream can restart
   a session that has been silent too long, by two settings of `[session]`,
-  and says to set them "above the longest legitimate alive-idle period for
-  the city" (`internal/config/config.go:1609-1622`).
+  and says to set the first "above the longest legitimate alive-idle period
+  for the city" (`internal/config/config.go:1609-1622`). A pinned named
+  session is exempt from both (`cmd/gc/session_reconciler.go:3080-3096`).
+- **An event order is told that something happened, not what.** For an order
+  with the event trigger the controller writes its cursor at the head of the
+  whole log before the order's program runs, and passes the program no event
+  (`cmd/gc/order_dispatch.go:1858-1897`). A run that fails has already spent
+  its events. The core pack's own event orders therefore read the events
+  again themselves and keep their own state.
 
 ## 2. The gate answer
 
@@ -248,23 +257,22 @@ Three ways to treat them were put to the liaison. *Add only what is missing*
 would keep every present difference with no reason but its existence, which
 the operator's requirement for this arc rules out. *Rebuild the watchers in
 upstream's idiom,* as shell orders telling through the core pack's
-`escalate.sh`, would throw away tested programs, lean on a script inside
-another pack that upstream does not document as an interface, and be the
-largest change before the release this change gates. *Return the signals and
-keep the programs* was chosen: the wake and the watchdog stay, and they read
-upstream's own signal wherever one exists and tell in upstream's own form.
+`escalate.sh`, would throw away tested programs and be the largest change
+before the release this change gates. *Return the signals and keep the
+programs* was chosen: the wake and the watchdog stay, and they read upstream's
+own signal wherever one exists and tell in upstream's own form.
 
 | Piece | Verdict |
 | --- | --- |
-| The wake for a finished build | Stays: upstream tells no one that a build ended. Its trigger returns to upstream's event trigger. |
+| The wake for a finished build | Stays: upstream tells no one that a build ended. It stays a condition order with its own cursor, which is a kept departure ([The orders at a boot](#the-orders-at-a-boot)). |
 | The wake for a crash | Its order retires. The sweep reads what upstream records without announcing: a session in quarantine, held for a rate limit or failing to start, a stranded worker, a stalled step. |
 | The sweep's cases for hands | Stay, read from a bead's assignment. The Mayor's charge metadata retires. |
 | The sweep's blocked step, down check and owed turn | Stay. A park is the pack's use of upstream's own blocked status. |
 | The sweep's case for room on a meter | Stays and widens. |
-| The wake's episodes and cursors | Return to upstream's dedup key and the controller's cursor. |
+| The wake's mail for each episode | Returns to upstream's dedup key, one for a condition ([How a watcher tells](#how-a-watcher-tells)). |
 | The watchdog's outside check | Stays: upstream has nothing that reports from outside. Its probe of the bridge order returns to `gc doctor`'s check that an order is firing. |
 | The channel and its proposals, the capacity meter, the wait for an owner's merge | Stay as WeForge's, each in the ledger with its reason. |
-| The capacity hold | Returns to the store's own deferral. |
+| The capacity hold | Stays as it is, a kept departure ([Holds](#holds)). |
 
 ## 4. The design
 
@@ -329,26 +337,43 @@ put right.
 
 ### A session waiting on a prompt
 
-The sweep reads the controller's list of waiting sessions and mails within
-one run, so a prompt is seen within about 6 minutes. The mail names the
-session and says that a prompt waits; it carries none of the command, as the
-wake's mails carry no pane text.
+The sweep reads the controller's list of waiting sessions and mails at the
+run that sees one. The mail names the session and says that a prompt waits;
+it carries none of the command, as the wake's mails carry no pane text.
 
-Who is told and who answers follows the operator's decision of 2026-11-20
+**The bound is the sweep's next completed run,** which is about 6 minutes
+when the sweep is on time. It is not always on time: in the six days to
+2026-11-20 the gap between two completed runs passed 10 minutes 66 times and
+15 minutes 22 times, mostly where one `gc` call timed out and failed the whole
+run. The design therefore gives each case of the sweep its own time budget and
+its own failure, so that one slow read skips one case and not the run, and the
+spike measures the sweep with the new reads
+([The parts, in order](#the-parts-in-order)).
+
+Who is told and who answers follows the operator's decisions of 2026-11-20
 ([What the operator chose](#what-the-operator-chose)).
 
 | The prompt is in | Told | Answers |
 | --- | --- | --- |
 | a session that works alone: a hand whose record says alone, a pool worker | The Mayor | The Mayor. It reads the command the prompt shows and its real target, approves what it judges harmless and within the work's charge, and declines anything else or brings it to the operator as a proposal. |
 | a hand a person works in | The liaison | No one in the person's absence. It waits for them, overnight included, and the liaison brings it to them at their next exchange. In an envoy brainstorm the person is the liaison, which answers it. |
-| the Mayor's own session | The liaison | The liaison, by the Mayor's rule: it reads the command and its real target, approves what it judges harmless and within the work, and declines or brings to the operator what it cannot judge. This row awaits the operator's confirmation ([The passages that change the liaison's prompt](#the-passages-that-change-the-liaisons-prompt)). |
+| the Mayor's own session | The liaison | The liaison, as the operator's envoy, by the Mayor's rule: it reads the command and its real target, approves what is harmless and within the work, and brings to the operator anything it cannot judge. |
 | the liaison's own session | The Mayor, for its knowledge | No one in the operator's absence. The Mayor does not answer it. |
 
-The answer goes through the controller's own call, which chooses the option
-by its label and checks that the prompt was consumed. The Mayor's role gains
-the rule in the operator's terms: it answers a prompt only in a session that
-works alone, and never one in a session a person works in, whatever the
-command.
+**How a prompt is read and answered.** Upstream serves the waiting sessions
+and takes an answer only at the supervisor's API; it has no command for
+either. The pack gains one, `gc weforge-method prompt`, with two forms: one
+lists the sessions that wait, with the command each prompt shows, and one
+answers a session's prompt by approving or declining. Both call upstream's
+API and do nothing else. The answer goes through upstream's own call, which
+chooses the option by its label and checks that the prompt was consumed, so a
+prompt answered twice is refused the second time. The sweep, the Mayor and the
+liaison all use the command; it is in the ledger as an addition that
+upstream's own command would retire.
+
+The Mayor's role gains the rule in the operator's terms: it answers a prompt
+only in a session that works alone, and never one in a session a person works
+in, whatever the command.
 
 The controller reads only the dialog forms its parser knows, and the plan's
 spike tests it against the destructive-command prompt that stopped the hand
@@ -367,37 +392,74 @@ For a pool worker, the sweep mails the Mayor for a step upstream reports
 stalled, and for a stranded worker whose work the controller has not returned
 by the next run.
 
-Upstream's stall timeouts were weighed, as the liaison's first condition asks,
-and are not used. They are settings of the whole city, and this city has no
-longest legitimate idle period: a Mayor waits through a quiet night, and a
-hand a person works in waits for the person while it holds its bead, and each
-would be restarted at every interval. They exempt an attached session and one
-waiting on a prompt, and a conversation over Remote Control is neither. A
-timeout for one agent is requested of upstream.
+**Upstream's stall timeouts, weighed.** The liaison's first condition asks
+that what upstream ships be used first. Upstream has two, both settings of
+the whole city. Each restarts a session that is alive and has shown no
+activity for the time given; neither acts on a session that is attached,
+waiting on a prompt, just started, on a provider marked unhealthy, or a pinned
+named session.
+
+- `claim_holder_stall_timeout` acts on a session that holds work in progress.
+  A hand a person works in holds its bead while it waits for the person, and a
+  conversation over Remote Control is not an attachment, so every such hand
+  would be restarted at each interval. It stays unset.
+- `progress_stall_timeout` acts on a session that holds no work. The Mayor and
+  the liaison hold none, so unpinned they would be restarted whenever they
+  were idle past the interval, whether or not anything was owed; upstream says
+  to set it above the longest legitimate idle period, and a Mayor's quiet
+  night has no such bound. Pinned, they would be exempt, and the timeout
+  would say nothing about a stuck Mayor at all. Pinning also has a cost of its
+  own: a pinned named session is not restarted for a changed configuration
+  (`cmd/gc/session_reconciler.go:5952-5964`), which is how a delivery reaches
+  the standing sessions today.
+
+So neither timeout can watch the Mayor, and the second would have to be bought
+with the delivery practice. Both stay unset. What `progress_stall_timeout` is
+made for, a worker parked on a provider's error before it claimed anything, is
+the pool's, and native-pipeline weighs it there. A timeout that can be set
+for one agent is requested of upstream.
 
 ### A Mayor that is itself stuck
 
 Under the chosen reading, a Mayor that is stuck is the watch's one blind
-spot, and today it is seen only from outside, after 60 minutes. The sign is
-mail to the Mayor that stays unread while its session sits idle. The ladder
-is the Dog's, run as a program, and each step is upstream's own command.
+spot, and today it is seen only from outside, after 60 minutes.
 
-1. **At 2 idle minutes** the sweep nudges it, as today.
-2. **At 15 minutes** with the mail still unread, the session idle for 5
-   minutes or more, not attached and not waiting on a prompt, the sweep
-   restarts it with `gc session reset`, once for the episode. It starts fresh,
-   as it does after its own handoff, and reads its stores and its mail.
-3. **At 30 minutes** with the mail still unread, the watchdog fails the
-   outside check, and the operator is told.
+**The sign is an owed turn:** a mail was sent to the Mayor with a nudge, and
+the Mayor's session has shown no activity since. Unread mail alone is not the
+sign. The Mayor leaves a mail unread until it has handled it, and a mail it is
+still working on, or one that waits on someone else, is unread and no fault.
+A Mayor that has been active since the mail was sent has had its prompts, and
+the mail was shown at each.
+
+The ladder is the Dog's, run as a program, and each step is upstream's own
+command.
+
+1. **At 2 minutes** owed, the sweep nudges it, as today.
+2. **At 15 minutes** owed, the sweep restarts it with `gc session reset`. It
+   starts fresh, as it does after its own handoff, and reads its stores and
+   its mail. The sweep restarts once for an owed mail and not again for the
+   same one. It does not restart a Mayor that is attached or waiting on a
+   prompt, and it does not restart at all at a run where it cannot read the
+   list of waiting sessions.
+3. **At 30 minutes** owed, with still no activity since the mail, the watchdog
+   fails the outside check, and the operator is told.
+
+The watchdog's present rule, that mail left unread for 60 minutes fails the
+outside check whatever the Mayor is doing, stays as it is. So that a standing
+condition does not trip it, the Mayor's role says what handled means for a
+watcher's mail: read, and its decision recorded. The Mayor marks it read then,
+and the repeat is what keeps a condition that still stands in front of it.
 
 A Mayor whose session is not running is the controller's to start. Where the
 controller cannot, the watchdog sees it at its second run and fails the
 outside check within about 10 minutes, as today.
 
-**The bound.** A stuck Mayor is restarted within about 20 minutes, and the
-operator hears within about 35 where the restart did not clear it. The cost is
-a Mayor restarted in the middle of a long silent turn; the 5 idle minutes
-guard against that, and a restart costs it one turn.
+**The bound.** A Mayor that never takes an owed turn is restarted within
+about 20 minutes of the mail, and the operator hears within about 35 where
+the restart did not clear it, each counted in the sweep's and the watchdog's
+completed runs, as [above](#a-session-waiting-on-a-prompt). The cost is a
+Mayor restarted in a turn so long and silent that it shows no activity for 15
+minutes; a restart costs it that turn.
 
 The liaison is nudged for an owed turn and never restarted by a program,
 since its conversation is the operator's. A proposal it does not deliver
@@ -409,31 +471,54 @@ Every mail a watcher sends goes with `--notify` and one stable dedup key for
 the condition: its case and what it concerns, such as a session's alias, a
 check's name or a meter, with no episode's time in it. This is upstream's own
 form for a watcher that detects the same condition at every run: the send is
-suppressed while the earlier mail is still live in the mailbox.
+suppressed while an earlier mail with that key is still open in the mailbox
+(`gc mail send --help`).
 
 The watcher looks at each run, and sends at each run where the condition
 holds. An unread mail is therefore never doubled; it is already shown at each
 of the recipient's prompts. A mail that has been read is closed by upstream's
-own mail sweep once it is an hour old, and the next run then mails again if
-the condition still stands. **A standing condition is repeated about hourly
-for as long as it stands, and stops by itself when it ends.** Today the wake
-makes a new key for each episode and keeps its own record of episodes, which
-is why a standing condition is mailed once and never again. That record goes.
+mail sweep once it is an hour old, and the next run then mails again if the
+condition still stands. **A standing condition comes back about an hour after
+its mail was read, for as long as it stands, and stops by itself when it
+ends.** Today the wake makes a new key for each episode, which is why a
+standing condition is mailed once and never again.
 
-For three cases an hour is too often, and for those the wake keeps one time
-for each key, which upstream's help names as the sender's part. They are
-repeated every 6 hours: a check that is down; room where every line is held;
-and room that only the operator can use.
+The hour is not a cadence upstream names. It follows from two of upstream's
+mechanisms, the key and the mail sweep, and relying on it is this design's
+choice. Upstream's help leaves a longer cadence to the sender. For three cases
+an hour is too often, and for those the wake keeps the time it last sent:
+a check that is down, room where every line is held, and room that only the
+operator can use are repeated every 6 hours.
+
+The core pack's `escalate.sh` was weighed as the other native form. It keeps
+an incident under a key, sends again when a set time has passed, a day by
+default, and forgets the incident when told it is resolved; its header states
+its use and how a pack overrides it, and upstream's dolt pack calls it. It is
+not taken, for one reason of substance: its reminder runs on a clock whether
+or not the earlier mail was read, so a condition the Mayor has not yet looked
+at would be mailed twice, where the dedup key ties the repeat to the mail
+having been read. The watchers also mail two recipients and follow a mail
+with a nudge of their own where upstream sent none, which the wake already
+does.
+
+What the wake keeps of its own, since no state is not the claim: its cursor
+in the event log; the time it last sent each of the three 6-hour cases; the
+mail for which it has restarted the Mayor; its count of runs in a row in
+which a case could not be read; and the boot it has reported.
 
 A mail still counts as handled only once a nudge has followed it, as today.
 
 ### A watcher that cannot watch
 
-Where a run cannot read what it needs, such as the controller's API, a store
-or the checks' key, it ends as skipped, declared through upstream's outcome
-file, and not as failed or silently passed. After three such runs in a row
-the Mayor is mailed that the case is not being watched. Today such a failure
-is one line on standard error.
+Each case of the sweep has its own time budget. Where a case cannot read
+what it needs, such as the controller's API, a store or the checks' key, that
+case is skipped and the others go on. A run in which a case was skipped
+declares itself partial through upstream's outcome file, and one in which
+every case was skipped declares itself skipped; neither passes silently, and
+neither counts as a completed run for the bounds above. After three runs in a
+row in which the same case was skipped, the Mayor is mailed that the case is
+not being watched. Today one timed-out read fails the whole run, and a key
+that cannot be read is one line on standard error.
 
 ### The checks that arrive as mail
 
@@ -467,10 +552,9 @@ stands.**
 | nothing is queued, held or parked | The liaison, every 6 hours | Only new work can use the room, and what the city builds next is the operator's. The liaison can do nothing with it until the operator speaks, so an hourly mail would spend the meter it reports on. Whether and when it reaches the operator is the liaison's to judge. Today no one is told. |
 | the room is on the design model's own meter | The Mayor, hourly, where a change waits for its brainstorm or its plan; the liaison, every 6 hours, where none does | Opening a design phase is the Mayor's call; a new change is the operator's. Today that meter has no pace word, and gains one. |
 
-A hold with a date is not counted before its date, since the date is a
-considered answer; a hold without one is counted. A hold names whose decision
-it is ([Holds](#holds)): the Mayor lifts its own, and brings a hold that
-rests on a decision of the operator's to the liaison.
+A hold names whose decision it is ([Holds](#holds)): the Mayor lifts its own,
+and brings a hold that rests on a decision of the operator's to the liaison.
+The notice of room says which of the held lines are the operator's.
 
 Ready work means more than the card's lines: a fix batch that is accepted and
 not started counts, so that capacity is not reported idle to the operator
@@ -481,32 +565,33 @@ a reader that fails, are told to the Mayor. Today they show only on the card.
 
 ### Holds
 
-A capacity hold returns to the store's own deferral. A hold is work set aside
-for a reason, not blocked by anything, to be taken up later, which is what
-`bd defer` is: it takes a reason and an optional date, the deferred work
-leaves the ready list, and with a date it comes back by itself. The city
-already defers dated items this way.
+A capacity hold stays as it is: `weforge.capacity.hold` on a change's epic,
+set and lifted by the Mayor, with its reason as its text.
 
-The Mayor defers a change's epic where today it writes
-`weforge.capacity.hold`. The card shows a deferred line as held with its
-reason, and the sweep's room case reads the same status. A hold then has what
-it lacks today: a date at which it lifts by itself.
+The store's own deferral, `bd defer`, was weighed as its native form, since a
+deferral is work set aside for a reason, not blocked by anything, to be taken
+up later. It is not taken, because in this city a deferred change already
+means something else: its course has changed. The strategy hook reports an
+epic that becomes deferred as a change of course
+(`src/own_pack/hooks.rs:237`), and the card leaves a deferred epic out of the
+pipeline altogether (`src/capacity/pipeline.rs:372-381`). A change held for
+room is still on course and still on the card. Deferring it would report a
+change of course at every hold and at every lift, drop the line the hold is
+meant to explain, and return an epic that was in progress as merely open. The
+hold is a kept departure, in [the ledger](#6-the-ledger).
 
-A hold's reason opens with whose decision the hold is, the Mayor's or the
-operator's. The Mayor gives a date to its own holds as it judges. It sets no
-date on a hold of the operator's unless the operator gave one, since a dated
-deferral lifts by itself and lifting a hold of theirs is not the Mayor's: such
-a hold stays deferred until the operator lifts it through the liaison. The
-notice of room names an operator's hold as theirs, and the Mayor brings it to
-the liaison.
+One thing is added to it. A hold's reason opens with whose decision the hold
+is, the Mayor's or the operator's. The Mayor lifts its own. A hold of the
+operator's is not the Mayor's to lift: it stays until the operator lifts it
+through the liaison, and the notice of room names it as theirs.
 
 A park stays as it is. It is upstream's own blocked status, used as Gas Town
 uses it for work that waits on a pull request.
 
 ### Where native gates fit
 
-The charge asks for native gates where they fit. They fit nowhere as gates,
-and the one native form that does fit is the deferral above.
+The charge asks for native gates where they fit. They fit nowhere in this
+design, and each place they were weighed is given with its reason.
 
 - **The wait for an owner's merge** is not a gate, by
   [the gate answer](#2-the-gate-answer).
@@ -518,6 +603,9 @@ and the one native form that does fit is the deferral above.
   operator's phone when no session can. A gate blocks one bead and mails an
   address inside the city. The proposal stays WeForge's, with no part
   returned.
+- **A capacity hold** is not a deferral, for the reason [above](#holds), and
+  not a timer gate either: a timer gate blocks a bead until a time passes,
+  and a hold waits for room, which has no time.
 - **A session's wait on a bead,** upstream's `gc session wait`, was weighed
   for the Mayor waiting on a proposal's answer. It wakes on a bead's close
   alone, and an operator's answer is often a comment. The watchdog's report
@@ -552,33 +640,39 @@ with upstream.
 
 ### After any start of the city
 
-Upstream announces a start to no one, and it emits two events: the
-controller's start, and the supervisor's start with whether the previous exit
-was clean, a crash or unknown. The pack gains an order on the controller's
-start, by upstream's event trigger, that mails the Mayor that the city has
-started and how the last run ended. Upstream dispatches orders before it
-starts sessions at a boot, so the mail is waiting when the Mayor's fresh start
-reads its mail.
+Upstream announces a start to no one. It records the controller's start in
+the city's event log with nothing beside it, and the supervisor's start, with
+whether its previous exit was clean, a crash or unknown, in the supervisor's
+own log and not the city's. The city's log therefore cannot say how the last
+run ended, and a controller that the supervisor starts again by itself leaves
+no new supervisor's start at all.
 
-A restart nobody planned is thereby announced. The Mayor learns of it at its
-first turn, and tells the liaison where the exit was a crash or unknown. No
-session is told that it was restarted. A hand does not need to know: it claims
-its bead and goes on from its notes.
+So the design announces a start with what the city can know, in the report of
+the check below: one mail to the Mayor for each start of the controller,
+saying when the city started and what the check found. No separate order
+announces it. A start the Mayor did not plan is one its own handoff note does
+not expect, and the Mayor tells the liaison of it. Where the spike shows that
+the supervisor's record of its previous exit can be read reliably beside the
+controller's start, the report carries it; the design does not rest on it.
+
+No session is told that it was restarted. A hand does not need to know: it
+claims its bead and goes on from its notes.
 
 ### The check after a boot, and who runs it
 
-A program first, then the Mayor. The sweep's first run that falls 5 minutes or
-more after the controller's start checks:
+A program first, then the Mayor. The sweep's first run that falls 5 minutes
+or more after the controller's start checks:
 
 - that the Mayor and the liaison are running;
 - that every hand with an assigned bead has a session;
 - that no session is in quarantine or failing to start;
 - that `gc doctor`'s checks of the store, the sessions and the orders pass.
 
-It mails the Mayor one report for the boot, clean or with the names of what
-failed. The Mayor closes the loop: it starts a hand that is gone again and
-gives the liaison the result. The rule that no one attaches to a session
-before the city reports that it has started stays in the Mayor's role.
+It mails the Mayor one report for the start, clean or with the names of what
+failed, and records the start as reported. The Mayor closes the loop: it
+starts a hand that is gone again and gives the liaison the result. The rule
+that no one attaches to a session before the city reports that it has started
+stays in the Mayor's role.
 
 ### The doctor on a schedule
 
@@ -586,8 +680,17 @@ Upstream runs its doctor only when someone asks, and in Gas Town the Deacon
 asks at each patrol. The pack gains an order that runs the doctor's checks
 that bear on the watch every 30 minutes and mails the Mayor for a check that
 fails, with one key for each check. It replaces the watchdog's own probe of
-the bridge order with upstream's check that an order is firing, and it covers
-every other order the same way, the wake's own among them.
+the bridge order with upstream's check that an order is firing.
+
+What the two checks of orders cover is narrower than their names, and the
+design relies on them only that far. The check that an order is firing reads
+cooldown and scheduled orders, which is the sweep, the watchdog, the bridge,
+the pin and the meter; it does not read a condition order. The check that an
+order is healthy flags three failures in a row, and ignores the 10 minutes
+after a controller's start. The wake for a finished build is a condition
+order, and a check of its own in the doctor's order covers it: that the
+wake's cursor is not further behind the log's head than one run should leave
+it.
 
 ### What a restart cut off, and whose it is to recover
 
@@ -607,36 +710,75 @@ every other order the same way, the wake's own among them.
 
 ### The orders at a boot
 
-The two wakes that fail at every boot fail because their check asks the
-events' watch, which needs the city's API, and orders are dispatched before
-the city is ready. As orders with upstream's event trigger they ask nothing of
-the API: the controller keeps their cursor. They were made condition orders
-because event orders shared a budget of 4 a tick; the city now allows 8.
+The two wakes fail once at every start of the controller. Their check asks
+the events' watch, which needs the city's API, and upstream dispatches orders
+before the city is ready, on purpose. The fix is in the check: where the API
+does not answer because the city is still starting, the check says not due,
+and the order does not run. Nothing is lost by it, since the wake's own cursor
+holds its place and the next tick asks again. The pack's other orders
+likewise end as skipped, by upstream's outcome file, where they find the city
+not yet ready, so that a failed order at a start means a fault. This is the
+difference between a thing that is alive and one that is ready to be used
+([Inputs](#inputs)). The request to upstream for an order that can wait for
+readiness is this change's to file.
 
-The pack's other orders end as skipped, by upstream's outcome file, where they
-find the city not yet ready, so that a failed order at a boot means a fault.
-This is the difference between a thing that is alive and one that is ready to
-be used ([Inputs](#inputs)). The request to upstream for an order that can
-wait for readiness is this change's to file.
+**The wake for a finished build stays a condition order with its own cursor.**
+Returning it to upstream's event trigger was weighed, and the design as first
+put to the liaison took it. The outside review showed why it cannot be taken.
+For an event order the controller writes the cursor at the head of the log
+before the order's program runs and passes the program no event
+(`cmd/gc/order_dispatch.go:1858-1897`). The program must still read which
+build closed, so it needs the events and a cursor of its own all the same; and
+a run that fails has already spent its events, so a failed build's mail could
+be lost, where today a run that fails is repeated from the wake's cursor. The
+core pack's own order on a closed bead does not trust that cursor either: it
+reads the last five minutes again and keeps its own state. Event orders also
+share the tick's budget, and ADR 0024 records a mail four minutes late for
+that reason and judges, as upstream's source does, that a larger budget only
+moves the point at which the rotation starves. The city's budget of 8 does
+not answer that.
+
+The condition order and the wake's cursor are therefore a departure that is
+kept, with its reason in [the ledger](#6-the-ledger) and a request to upstream
+that would retire it. The crash wake's order retires, as
+[above](#a-session-that-dies-and-comes-back).
 
 ### The city's heartbeat, and who answers when it stops
 
-The heartbeat is the supervisor's finished reconcile, which it already signals
-to systemd (`cmd/gc/cmd_supervisor.go:1663`). The host's unit restarts the
-supervisor when it exits with a failure, and cannot see one that hangs. It
-becomes a notify unit with a watchdog interval, set above the longest
-reconcile the host has shown, 10 minutes to begin with, and systemd restarts
-a supervisor that stops signalling. That restart takes upstream's preserve
-path, so the sessions live through it.
+There are two heartbeats, and each has its own answerer.
 
-The unit that upstream's own install writes is a simple unit with no watchdog
-(`cmd/gc/cmd_supervisor_lifecycle.go:1692`). The city's unit therefore departs
-from it, though it uses upstream's own signal, and the departure is in
-[the ledger](#6-the-ledger) with a request to upstream that would retire it.
+**The supervisor's** is its finished reconcile of the cities, which it
+already signals to systemd (`cmd/gc/cmd_supervisor.go:1652-1664`). The host's
+unit restarts the supervisor when it exits with a failure, and cannot see one
+that hangs. It becomes a notify unit with a watchdog interval, set above the
+longest reconcile the host has shown, 10 minutes to begin with, and systemd
+restarts a supervisor that stops signalling. The sessions live through that
+restart for the reason they live through a crash of the supervisor: the unit
+kills the supervisor's own process and nothing else, and the sessions' panes
+are not its children. It is not upstream's preserve path, which runs only
+when the supervisor is asked to stop and can answer; the unit sets the
+watchdog's signal to the one the supervisor handles, so that a supervisor
+that can still answer does stop that way.
 
-A host that is down, or a city that will not come up, is answered from
-outside: the watchdog's ping stops, and the outside check tells the operator
-after its grace, which this design sets at 15 minutes.
+The unit upstream's own install writes is a simple unit with no watchdog,
+which restarts on any exit (`cmd/gc/cmd_supervisor_lifecycle.go:1688-1714`).
+The host's unit is the operator's own, and already differs from it. The
+watchdog is one more difference, and it is in [the ledger](#6-the-ledger)
+with a request to upstream that would retire it.
+
+**The city's** is the controller's tick. The supervisor's signal does not
+cover it: each city's controller runs beside the supervisor's reconcile, so a
+controller that hangs leaves the supervisor signalling. What a hung controller
+does stop is its orders, the watchdog among them. Its ping stops, and the
+outside check tells the operator after its grace, which this design sets at
+15 minutes. The same answers a host that is down and a city that will not
+come up.
+
+The watchdog also fails the outside check when the sweep has completed no run
+for a set time, since a city whose sweep has stopped is not watched. That time
+is 60 minutes to begin with: the sweep's longest gap in the six days to
+2026-11-20 was 59 minutes, and two gaps passed 30. The plan lowers it from
+the spike's measurement, once each case has its own budget.
 
 ## 6. The ledger
 
@@ -649,11 +791,12 @@ upstream or adds to it.
 | What departs | Where it lives | Reason | What retires it |
 | --- | --- | --- | --- |
 | The wait for an owner's merge is a record on the work and a patrol through the pack's forge program, where upstream has a `gh:pr` gate and Gas Town a reconcile for GitHub alone. | the pack | The gate reads GitHub alone, under the controller's own login, and reads nothing an owner writes; the factory reads every forge as itself and by one path. | A gate upstream that reads a forge through a city's own program and reports what is written on a proposal. |
-| The supervisor's unit is a notify unit with a watchdog interval, where the unit upstream's install writes is a simple one with none. It uses the signal upstream's supervisor already sends. | the host's configuration | A supervisor that hangs is otherwise never restarted. | Upstream's install writing a notify unit with a watchdog interval. |
+| The supervisor's unit, which is the operator's own and not the one upstream's install writes, is a notify unit with a watchdog interval. Upstream's is a simple unit with none. It uses the signal upstream's supervisor already sends. | the host's configuration | A supervisor that hangs is otherwise never restarted. | Upstream's install writing a notify unit with a watchdog interval. |
+| The wake for a finished build is a condition order with its own cursor in the event log, where upstream has an event trigger. | the pack | Upstream's event trigger writes its cursor before the order's program runs and passes the program no event, so a failed run loses its events and the program needs a cursor all the same; and event orders share the tick's budget. | Upstream passing an event order's program the events it fired on and moving the cursor only when the run succeeds. |
+| A capacity hold is metadata on a change's epic, where the store has a deferral. | WeForge's city | In this city a deferred change means its course has changed: the strategy hook reports it and the card leaves it out. A change held for room is still on course. | Nothing foreseen; it is a difference of meaning. |
 
-The entry for the Mayor's charge metadata leaves the table. Upstream's event
-trigger and dedup key replace the wake's own cursors and episodes, so those
-never enter it.
+The entry for the Mayor's charge metadata leaves the table. Upstream's dedup
+key replaces the wake's mail for each episode, so that never enters it.
 
 **What the city adds where upstream has nothing,** each with what would
 retire it:
@@ -663,6 +806,7 @@ retire it:
 | The watchers' mail to the Mayor for what upstream records and announces to no one: a session in quarantine or failing to start, a prompt that waits, a finished build, a city's start. | Upstream emitting the quarantine event it has registered, an event for a waiting prompt, and a notice of its own. |
 | The program that nudges and then restarts a stuck Mayor. | A stall timeout upstream that can be set for one agent. |
 | The doctor on a schedule. | Upstream scheduling its own doctor. |
+| The command that lists the sessions waiting on a prompt and answers one, over upstream's API. | Upstream's own command for a waiting prompt. |
 | The check from outside that the city, its store and its Mayor are alive. | Nothing foreseen: a city cannot report its own death. |
 | The operator's channel and its proposals. | An upstream notice to a person that carries options and a default at a deadline. |
 | The capacity meter, its card and the notice of room. | Upstream reading a subscription's meter. |
@@ -677,14 +821,15 @@ work lies in this city.
 The change adds an architecture decision record to weforge-method: the city's
 watch is Gas City's, with the controller and programs noticing and the Mayor
 judging; the pack's watchers read upstream's signals and tell in upstream's
-form; and the city runs no patrol agent. It amends ADR 0024, whose two event
-orders and whose record of episodes it replaces, and cites ADR 0033 for the
-ledger.
+form; and the city runs no patrol agent. It amends ADR 0024: the crash wake's
+order retires, the wake for a finished build keeps its condition order and
+its cursor with the reason now in the ledger, and one key for a condition
+replaces a key for each episode. It cites ADR 0033 for the ledger.
 
 ## What the operator chose
 
-One choice in this design was the operator's. They decided it on 2026-11-20,
-and the liaison recorded it on the change's brainstorm bead.
+Two choices in this design were the operator's. They decided both on
+2026-11-20, and the liaison recorded them on the change's brainstorm bead.
 
 **Who answers a prompt.** The question was who may approve a command the
 provider has flagged, in another session. The operator first chose that the
@@ -709,6 +854,14 @@ Declined: the operator answering every prompt, and a narrower rule that kept
 the Mayor's approval to a session's own worktree and scratch. The fact put
 beside the choice was that every session on the host has passwordless sudo.
 
+**A prompt in the Mayor's own session.** It is the liaison's to answer, as the
+operator's envoy, by the Mayor's rule. The liaison first applied the
+operator's reason to this case itself and put it to them, and they confirmed
+it. The operator's reason: it is a job they want done on their behalf by
+their envoy. The context put to them was that a Mayor waiting on a prompt
+stops the city's judgment until morning, and that the liaison is less inside
+the Mayor's work than the Mayor is, though it can read its screen.
+
 ## What the liaison settled as envoy
 
 The brainstorm ran with the liaison in the operator's chair. These answers are
@@ -718,16 +871,12 @@ on the brainstorm's bead, and the operator can reverse each.
 - **The reading of upstream:** Gas City's, with the two conditions of
   [section 3](#which-reading-of-upstream-governs).
 - **The approach:** return the signals and keep the programs.
-- **A prompt in the Mayor's own session** is answered by the liaison, by the
-  Mayor's rule. This applies the operator's reason, that a session that works
-  alone is answered by an agent in the flow, to the one such session the
-  Mayor cannot answer. The liaison told the operator of it.
 - **A hand with no readable charge's record** is treated as a person's and
   reported to the Mayor as a fault of its charging.
 - **Room that only the operator can use** is told to the liaison every 6
   hours, and whether and when it reaches the operator is the liaison's to
   judge.
-- **A hold of the operator's** is not the Mayor's to lift or to date.
+- **A hold of the operator's** is not the Mayor's to lift.
 - **The supervisor unit's watchdog** is a departure and goes in the ledger.
 - **owner-merge's plan opens on its spec,** on the gate answer.
 
@@ -749,6 +898,44 @@ on the brainstorm's bead, and the operator can reverse each.
 - **The poller lock files are Gas City's,** and upstream leaves them on
   purpose.
 
+## What the outside review changed
+
+The spec had one outside review, on 2026-11-20, by a session on another model
+that wrote none of it and checked it against upstream's source, the packs,
+the pack's own code and the city's log. It returned thirteen findings. Each
+was verified before it was taken, and all thirteen were taken. Five of them
+change what a section put to the liaison had said, and the liaison's word on
+those sections is asked again.
+
+1. **The event trigger is not taken for the wake,** which stays a condition
+   order with its own cursor, as a kept departure
+   ([The orders at a boot](#the-orders-at-a-boot)). The section as put took
+   the trigger and said the controller would keep the cursor.
+2. **The start of the city is announced by the boot's report and not by an
+   order of its own,** and the report does not claim to know how the last run
+   ended ([After any start of the city](#after-any-start-of-the-city)).
+3. **The capacity hold stays metadata** and is a kept departure
+   ([Holds](#holds)). The section as put returned it to the store's deferral,
+   which in this city already means a change of course.
+4. **The sign of a stuck Mayor is an owed turn, not unread mail,** and the
+   watchdog's 60-minute rule stays beside the new one
+   ([A Mayor that is itself stuck](#a-mayor-that-is-itself-stuck)).
+5. **The supervisor's heartbeat does not cover a hung controller,** and a
+   restart by systemd's watchdog is not upstream's preserve path
+   ([The city's heartbeat](#the-citys-heartbeat-and-who-answers-when-it-stops)).
+
+The other eight correct or complete the text without changing a section's
+substance: the bounds are stated in the sweep's completed runs, with the
+sweep's measured gaps and a budget for each case; the stall timeouts are
+weighed with their full exemptions, the pin among them; the doctor's two
+checks of orders are given with what they cover; `escalate.sh` is weighed as
+the other native form of telling, with the hour's cadence named as this
+design's choice and the wake's remaining state listed; the prompt's rule
+reaches the Mayor and the liaison in the part that starts the mails; the
+command by which a prompt is answered is designed; the texts that name what
+retires are listed; and three small facts are put right in the requests and
+the inventory.
+
 ## Requests to upstream
 
 For the Mayor to file as the alignment reaches each, under the standing
@@ -758,13 +945,14 @@ decision on upstream filings.
 | --- | --- | --- |
 | 1 | A readiness gate for orders at a boot. Named by native-continuity. | The orders' own skip when the city is not ready. |
 | 2 | A drain of a city. Named by native-continuity. | Nothing of the city's; it would save the turn a restart costs. |
-| 3 | Emit `session.quarantined`, which is registered and has no emitter, and an event for a session whose start keeps failing. | The sweep's reading of session records for them. |
+| 3 | Emit `session.quarantined`, which is registered and has no emitter, and an event for a session whose start keeps failing. Today a quarantine shows in an event only when an explicit wake is refused, and one kind of failed start has its own event. | The sweep's reading of session records for them. |
 | 4 | An event and a command for a session waiting on a prompt, beside the API; and, if the spike shows it, the destructive-command prompt the parser misses. | The sweep's reading of the API. |
 | 5 | A stall timeout that can be set for one agent, or that exempts a named session. | The program that restarts a stuck Mayor. |
 | 6 | Say why a session was started: `session.woke` carries no reason, and a session whose pane vanished is restarted with no crash event. | Nothing; it would let a watcher tell a restart from a first start. |
 | 7 | Remove the nudge pollers' and the session names' lock files at a city's stop. | The one-time removal at a deploy. |
 | 8 | Surface a failing read of GitHub in the gate sweep, which hides it today. | Nothing of the city's. |
 | 9 | Have the supervisor's install write a notify unit with a watchdog interval, since the supervisor already sends the signal. | The ledger's entry for the unit. |
+| 10 | Pass an event order's program the events it fired on, and move its cursor only when the run succeeds. | The wake's condition order and its own cursor. |
 
 ## Findings met, and their triage
 
@@ -786,9 +974,7 @@ The home is weforge-method. The watchers, their orders, the Mayor's role, the
 ledger, the inventory and the decision record are the pack's. The supervisor
 unit's watchdog is the host's configuration. The city's repository takes the
 pin and any setting of an order. Nothing here binds another WeForge
-repository's work, so no record in weforge-commons is proposed; the plan
-checks whether any of its texts describes the Mayor's charge metadata or the
-wake's mail for a crash, and changes them in the same delivery.
+repository's work, so no record in weforge-commons is proposed.
 
 Each part is one delivery, and each leaves the city watched.
 
@@ -796,78 +982,94 @@ Each part is one delivery, and each leaves the city watched.
    any task is written. The spec is revised from its readings, as
    native-continuity's was. It shows:
    1. that a stable dedup key suppresses a send while the earlier mail is
-      live, and lets it through once the mail has aged out;
-   2. that an order with the event trigger keeps its cursor across a restart
-      of the controller, and what it does at its first run;
+      open, and lets it through once the mail has been read and closed;
+   2. how long the sweep's run takes with the new reads and how often a case
+      times out, with a budget for each case, measured against the live
+      city's rate;
    3. whether the controller's prompt detection matches the
       destructive-command prompt;
-   4. that deferring an epic leaves its children's readiness alone, and that
-      the reason reads back;
+   4. how the supervisor's API is reached and what it asks of a caller, for
+      the list of waiting sessions from an order and for an answer from a
+      session, and what the list carries;
    5. where a session's quarantine, rate-limit hold and start failures can be
       read;
    6. how long `gc doctor`'s chosen checks take;
-   7. that the supervisor's unit starts as a notify unit, and that a
-      supervisor that stops signalling is restarted on the preserve path,
-      with its sessions alive after.
-1. **The telling and the triggers.** Stable keys, the repeat of a standing
-   condition, and a watcher that cannot watch saying so; the wake for a
-   finished build on the event trigger; the new order on the controller's
-   start; the crash wake's order retired.
-2. **Sessions.** The sweep's cases for a session that does not come back, a
-   prompt, a stalled step and a stranded worker; the hands read from their
-   assignment, and the charge metadata retired from the sweep, the card, the
-   strategy hook, the close and the Mayor's role; the Mayor's ladder and the
-   watchdog's limit of 30 minutes; the doctor's order, and the bridge probe
+   7. that the supervisor's unit starts as a notify unit; which signal a
+      missed watchdog sends and what the supervisor does with it; and that
+      the sessions are alive after the restart;
+   8. whether the supervisor's record of its previous exit can be read beside
+      a controller's start, across a host's restart.
+1. **The telling.** One key for a condition and the repeat of a standing
+   one; a budget and a failure for each case of the sweep, and a watcher that
+   cannot watch saying so; the wakes' check saying not due while the city
+   starts, and the other orders ending as skipped; the crash wake's order
    retired.
+2. **Sessions.** The sweep's cases for a session that does not come back, a
+   stalled step and a stranded worker; the hands read from their assignment,
+   and the charge metadata retired from the sweep, the card, the strategy
+   hook, the close and the Mayor's role; the prompt's command and the sweep's
+   prompt case, delivered together with the words that say who answers one:
+   the Mayor's rule, and the liaison's two passages on prompts, which are the
+   operator's to approve before this part is delivered; the Mayor's ladder
+   and the watchdog's rules; the doctor's order with the check of the wake's
+   cursor, and the bridge probe retired.
 3. **Capacity.** Room told to its owner in each case, the design meter's pace
-   word, a stopped meter told, and the hold as a deferral in the card, the
-   sweep and the Mayor's role.
+   word, a stopped meter told, and a hold's reason naming its owner in the
+   card, the sweep and the Mayor's role.
 4. **The words.** The Mayor's role on announcing a restart, on the boot's
-   report, on a prompt it may answer and on whose a hold is; the hand's
-   prompt on a restart's announcement; the ledger's three parts; the decision
-   record; the README. And the liaison's prompt, in the three passages marked
-   below.
+   report and on what handled means for a watcher's mail; the hand's prompt
+   and the liaison's on a restart's announcement; the ledger's three parts;
+   the decision record; and the texts that name what this change retires.
 5. **The host.** The unit's watchdog, deployed, with the one-time removal of
    the old lock files at that stop.
 
 The Mayor files the requests to upstream as the alignment reaches each.
 
+### The texts that name what retires
+
+The crash wake's order and the charge metadata are named beyond the code, and
+each of these changes in the delivery that retires them: `docs/delivery.md`,
+which lists the wake's orders to check after a delivery and says what an
+order's first run prints; the `README.md`'s account of the wake and of
+charging a hand; `docs/roadmap.md`; the Mayor's role, in its line on a crashed
+session and its steps for charging a hand; ADR 0024 and ADR 0033, by the new
+record that amends them; the ledger; and the tests of the orders and of the
+role's text. The plan also checks weforge-commons' texts for the charge
+metadata and the wake's mail for a crash.
+
 ### The passages that change the liaison's prompt
 
 The liaison approves this spec as envoy, and never approves a change to its
 own prompt, since a session that settles its own rules without review can
-drift by steps that each look reasonable. These three passages of part 4 are
-therefore the operator's to approve, with the finished spec:
+drift by steps that each look reasonable. These three passages are therefore
+the operator's to approve, with the finished spec:
 
-1. **A restart's announcement.** The liaison's prompt says what the Mayor's
-   mail before a restart means for it: it makes its note current and answers,
-   as it does today before a delivery, and tells the operator when a
+1. **A restart's announcement** (part 4). The liaison's prompt says what the
+   Mayor's mail before a restart means for it: it makes its note current and
+   answers, as it does today before a delivery, and tells the operator when a
    conversation with them is under way.
-2. **A prompt it is told of.** The prompt says that a mail from the watch
-   about a prompt in a hand a person works in is brought to that person at
-   their next exchange, and that the liaison answers no such prompt itself,
-   except in an envoy brainstorm, where it is the person.
-3. **A prompt in the Mayor's session.** The prompt says that the liaison
-   answers it by the Mayor's rule. Whether the liaison answers such a prompt
-   at all is with the operator: it is the liaison's application of their
-   decision on who answers a prompt, put to them and not yet confirmed. If
-   they decline it, a prompt in the Mayor's session waits for the operator,
-   to whom the liaison brings it, and the table of
-   [A session waiting on a prompt](#a-session-waiting-on-a-prompt) changes in
-   that one row.
+2. **A prompt it is told of** (part 2). The prompt says that a mail from the
+   watch about a prompt in a hand a person works in is brought to that person
+   at their next exchange, and that the liaison answers no such prompt
+   itself, except in an envoy brainstorm, where it is the person.
+3. **A prompt in the Mayor's session** (part 2). The prompt says that the
+   liaison answers it as the operator's envoy, by the Mayor's rule, as the
+   operator decided on 2026-11-20. The decision is made; the passage's words
+   are still theirs to approve.
 
 ## What fails, and how each failure is seen
 
 | Failure | How it is seen |
 | --- | --- |
-| A watcher cannot read what it needs. | Its run ends as skipped; after three in a row the Mayor is mailed that the case is not watched. |
-| A watcher's mail cannot be sent. | Its run fails, so that the order's failure is on record, and the doctor's check of failing orders tells the Mayor at its next run. |
-| The sweep itself stops running. | The doctor's check that an order is firing, and the watchdog, which fails the outside check when the sweep has not finished a run in 15 minutes. |
-| The Mayor does not act on what it is told. | The ladder of [A Mayor that is itself stuck](#a-mayor-that-is-itself-stuck), ending at the operator. |
+| A case of the sweep cannot read what it needs. | The case is skipped and the run says partial; after three runs in a row the Mayor is mailed that the case is not watched. |
+| A watcher's mail cannot be sent. | Its run fails, and the failure is on record. The doctor's check flags an order after three failures in a row, so the Mayor hears at the doctor's next run after the third. Where mail to the Mayor cannot be sent at all, the doctor's mail fails too, and the next row catches it. |
+| The sweep completes no run. | The doctor's check that an order is firing, and the watchdog, which fails the outside check after 60 minutes without a completed run. |
+| The wake for a finished build stops running. | The doctor's order, by its check of the wake's cursor against the log's head. |
+| The Mayor does not take an owed turn. | The ladder of [A Mayor that is itself stuck](#a-mayor-that-is-itself-stuck), ending at the operator. |
 | The restart of a stuck Mayor fails. | The outside check at 30 minutes all the same. |
-| The controller's API is down. | The sweep's prompt case is skipped and says so; every other case reads the stores and goes on. |
+| The controller's API is down. | The sweep's prompt case is skipped and says so, and the Mayor is not restarted at that run; every other case reads the stores and goes on. |
 | The supervisor hangs. | systemd's watchdog restarts it; the sessions live through it. |
-| The host or the city is down. | The outside check, after its grace. |
+| The controller hangs, or the host or the city is down. | The watchdog's ping stops, and the outside check tells the operator after its grace. |
 | The outside service is down. | Not seen by the city. It is the one link with nothing beneath it, and the operator's own to notice. |
 
 ## What the tests hold
@@ -877,9 +1079,10 @@ the wake's tests do today: who is told for each kind of session with a
 prompt, the hands read from their assignment, the ladder's three steps and
 its guards, and each owner of room.
 
-Tests in a scratch city hold what rests on Gas City's behaviour: the event
-orders across a restart, the repeat by dedup key, a prompt seen end to end
-with a stand-in that shows the dialog, and the boot's report.
+Tests in a scratch city hold what rests on Gas City's behaviour: the wakes'
+check at a start of the controller, the repeat by dedup key, a prompt seen
+and answered end to end with a stand-in that shows the dialog, and the boot's
+report.
 
 No test freezes a prompt's or a role's words, by the operator's decision of
 2026-11-19. The tests of text check that a section is present and that shared
@@ -889,16 +1092,18 @@ text has one source.
 
 The change is complete when:
 
-- a session waiting on a prompt is told to its owner within one run, and the
-  Mayor has answered one in a session that works alone;
+- a session waiting on a prompt is told to its owner at the sweep's next
+  completed run, and the Mayor has answered one in a session that works
+  alone;
 - a hand closed under the watch is reported gone, with no charge metadata
   anywhere;
-- a Mayor made to sit on unread mail is nudged, restarted and, held stuck,
+- a Mayor made to sit on an owed turn is nudged, restarted and, held stuck,
   reported outside, at the bounds of
   [A Mayor that is itself stuck](#a-mayor-that-is-itself-stuck);
 - a condition that stands is mailed again;
 - room in each of the four cases reaches the one named;
-- a boot of the city leaves no failed order and one report with the Mayor;
+- a start of the city leaves no failed order and one report with the Mayor;
+- one slow read skips one case of the sweep and not its run;
 - a hung supervisor is restarted by systemd;
 - the ledger holds its three parts, and the decision record is merged;
 - the findings carried in are closed by the build or stand with a stage.
@@ -914,12 +1119,15 @@ is made for the proof alone.
 - Carrying the three passages that change the liaison's prompt to the
   operator's approval, through the liaison.
 - The one-time removal of the old lock files at the deploy's stop.
-- Moving each present capacity hold to a deferral when part 3 lands, with its
-  owner in its reason.
+- Opening each present capacity hold's reason with its owner when part 3
+  lands.
 
 ## Left to the planner and the builder
 
-- How the sweep reaches the supervisor's API and proves itself to it.
+- How the prompt's command reaches the supervisor's API and proves itself to
+  it, from the spike, and the command's exact forms.
+- The budget for each case of the sweep, and the watchdog's time without a
+  completed sweep, from the spike's measurement.
 - Which of `gc doctor`'s checks the order runs, from the spike's timing.
 - Where a session's quarantine, rate-limit hold and start failures are read,
   from the spike.
@@ -928,8 +1136,8 @@ is made for the proof alone.
 - How the sweep reads who drives from the charge's record, and the exact form
   of a hold's reason that names its owner.
 - The pace word for the design model's meter.
-- The exact dedup keys, and where the wake keeps its one time for each of the
-  three 6-hour cases.
+- The exact dedup keys, and where the wake keeps the state the design lists.
+- The check of the wake's cursor that the doctor's order runs.
 - The watchdog interval, from the longest reconcile the spike and the host
   show.
 - The prompts' and the role's exact words, and their tests.

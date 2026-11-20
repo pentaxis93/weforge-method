@@ -67,8 +67,8 @@ What none of the three layers does is in
 | The supervisor | One process for the machine hosts a controller for each registered city. `gc supervisor status`, `logs`, `reload`, `stop`, `install`, `uninstall`. | Works |
 | The service unit `gc supervisor install` writes | For systemd: `Restart=always`, `RestartSec=5s`, `KillMode=process`, and the preserve setting below. It sets no watchdog interval. (`cmd/gc/cmd_supervisor_lifecycle.go:1688-1714`.) | Works |
 | A unit the operator writes | With `GC_SUPERVISOR_SYSTEMD_UNIT` set, `gc` writes no unit and goes through `systemctl`; the operator's unit owns the restart policy. WeForge's city runs this way. | Works |
-| systemd notifications | The supervisor sends `READY=1` once it serves, `WATCHDOG=1` after each completed reconcile, and `STOPPING=1`. They are used only by a unit that sets `Type=notify` and a watchdog interval, which upstream's own unit does not. (`cmd/gc/cmd_supervisor.go:1325-1332`, `internal/sdnotify/sdnotify.go`.) | Works, unused by upstream's unit |
-| The previous exit | Each start emits `supervisor.started` with `previous_exit` of `clean`, `crash` or `unknown`, read from a token the last clean stop left. `supervisor.shutdown_requested` records who asked and in which mode. (`internal/supervisor/restartcause.go`.) | Works |
+| systemd notifications | The supervisor sends `READY=1` once it serves, `WATCHDOG=1` after each completed reconcile of the cities, and `STOPPING=1`. A city's controller runs beside that reconcile, so the signal does not cover a controller that hangs. They are used only by a unit that sets `Type=notify` and a watchdog interval, which upstream's own unit does not. (`cmd/gc/cmd_supervisor.go:1325-1332`, `internal/sdnotify/sdnotify.go`.) | Works, unused by upstream's unit |
+| The previous exit | Each start emits `supervisor.started` with `previous_exit` of `clean`, `crash` or `unknown`, read from a token the last clean stop left. `supervisor.shutdown_requested` records who asked and in which mode. Both go to the supervisor's own event log in its runtime directory, not to a city's (`cmd/gc/cmd_supervisor.go:1433-1437`, `internal/supervisor/restartcause.go`). | Works |
 | A city's runtime that panics | The supervisor stops that city's sessions, waits from 10 seconds doubling to 5 minutes, and starts it again. No event marks it. | Works |
 | Binary drift | A supervisor older than the installed `gc` is restarted only when someone runs `gc start`. Nothing watches for it. | Works |
 
@@ -133,7 +133,7 @@ survive.
 | Mechanism | What it does | State |
 | --- | --- | --- |
 | **A session waiting on a prompt** | The tmux provider reads the last 40 lines of a pane for Claude Code's approval dialog: a question of the form `Do you want to ...?` or `Approve edits?` above a numbered menu. The controller keeps such a session awake and holds every destructive action off it: the drain for changed configuration, the idle and age timers, and the stall timeouts. A nudge is queued and not typed into the prompt. The supervisor's API lists the waiting sessions of a city (`GET /v0/city/{city}/pending`) and answers one by its option's label (`POST .../session/{id}/respond`). **Nothing is told**: no event, no mail, no command, no time limit. Only Claude's dialog is read, and the source notes that its layout can drift. (`internal/runtime/tmux/interaction.go`.) | Works, silent |
-| The stall timeouts | `[session] progress_stall_timeout` restarts a session that holds no work and has been silent for the time given, and `claim_holder_stall_timeout` one that holds work in progress. Both are off unless set, and at least 5 minutes. Neither acts on an attached session or one waiting on a prompt. | Works, opt-in |
+| The stall timeouts | `[session] progress_stall_timeout` restarts a session that holds no work and has been silent for the time given, and `claim_holder_stall_timeout` one that holds work in progress. Both are settings of the whole city, off unless set, and at least 5 minutes. Neither acts on a session that is attached, waiting on a prompt, just started or on a provider marked unhealthy, nor on a pinned named session, which is protected from every restart it did not ask for (`cmd/gc/session_reconciler.go:3080-3096`). A pinned named session is also not restarted for a changed configuration. | Works, opt-in |
 | A claimed step that never runs | A pool worker that holds a step and sits idle is nudged again, a bounded number of times; then the controller emits `execution.step_stalled` and drains it. | Works |
 | Work nobody claimed | A pool worker given work it has not claimed is nudged again after 90 seconds, three times at most. | Works |
 | A drain nobody acknowledged | The session is reminded every 10 minutes, three times, and then stopped by force, with `session.drain_stop_escalated`. | Works |
@@ -191,7 +191,7 @@ would read:
 | `session.crashed` | A zombie is found: the pane lives, the agent process is dead. |
 | `session.stranded` | A pool session's runtime is gone while it holds work in progress. |
 | `session.idle_killed`, `session.max_age_killed` | The idle or the age timer stopped a session. |
-| `session.cold_start_timeout`, `session.reset_stalled`, `session.wake_refused`, `session.unknown_state` | A start ran past its deadline, a reset's start is overdue, a wake was blocked by a hold or a quarantine, or a session record holds a state the controller does not know. |
+| `session.cold_start_timeout`, `session.reset_stalled`, `session.wake_refused`, `session.unknown_state` | A pool session's start ran past its deadline, a reset's start is overdue, a wake someone asked for was refused by a hold or a quarantine, or a session record holds a state the controller does not know. |
 | `session.drain_acked_with_assigned_work`, `session.drain_stop_escalated`, `session.pool_slot_retired_at_drain_deadline` | A session acknowledged a drain while it still held work, or a drain had to be forced. Upstream's comment on the first: "pack-level subscribers own the recovery policy". |
 | `session.work_query_failed` | A session's search for work failed or timed out. |
 | `execution.step_stalled`, `execution.claim_window_expired` | A claimed step never ran, or a claim arrived after its window. |
@@ -199,7 +199,7 @@ would read:
 | `bead.created`, `bead.updated`, `bead.closed` | The store's changes. The core pack's event orders run on them. |
 | `order.fired`, `order.completed`, `order.failed`, `order.skipped`, `order.suppressed` | An order's run. For a formula order, `completed` means its work was created, not finished. |
 | `control.stalled`, `provider.health_gate_alert` | The control dispatcher is stuck, or a provider was marked red. |
-| `supervisor.started`, `supervisor.shutdown_requested`, `controller.started` | The supervisor's and a city's starts. A supervised city emits no `controller.stopped`. |
+| `supervisor.started`, `supervisor.shutdown_requested`, `controller.started` | The supervisor's and a city's starts. The first two are in the supervisor's own log. `controller.started` is in the city's and carries nothing beside the fact. A supervised city emits no `controller.stopped`. |
 | `city.suspended`, `city.resumed`, `convoy.closed`, `mail.*`, `events.rotated` | As named. |
 | `session.quarantined`, `session.suspended` | **Never**: both are registered and have no emitter. |
 
@@ -214,7 +214,7 @@ order creates work for a pool.
 | `cooldown` | Due when the interval has passed since the last run's start, failed runs included. | Works |
 | `cron` | Five fields, with ranges, steps and a time zone; a missed occurrence is caught up once. | Works |
 | `condition` | Due when a shell check exits 0. Checks run eight at a time, each within `check_timeout`, 10 seconds by default. | Works |
-| `event` | Due when an event of the named type follows the order's cursor. | Works |
+| `event` | Due when an event of the named type follows the order's cursor. For a program the controller writes the cursor at the head of the whole log before the program runs, and passes it no event: the program learns that something happened and not what, and a run that fails has spent its events (`cmd/gc/order_dispatch.go:1858-1897`). With no earlier run the cursor is 0, so a first run fires on the log's whole history. The core pack's own event orders read the recent events again and keep their own state. | Works |
 | `manual` | Run only by `gc order run`. | Works |
 | `webhook` | Run by the supervisor's webhook receiver. | Works |
 | The budget for a tick | At most `max_dispatches_per_tick`, 4 by default, of the cooldown, cron and event orders fire in a tick, in rotation. **Due condition orders are outside the budget.** | Works |
@@ -263,7 +263,7 @@ request's merge is under [gastown](#gastown) below.
 | The nudge poller | One detached process for each session delivers its queued nudges. `[daemon] nudge_dispatcher = "supervisor"` moves delivery into the controller. | Works |
 | The handoff | `gc handoff` mails the session itself and asks for its restart in a new conversation. `--auto` only mails, for the hook before a compaction. `--target` mails another session and kills it so that it starts with the mail waiting. | Works |
 | Priming and the hooks | Upstream installs hooks for the providers it supports, Claude and Codex among them, that run `gc prime --hook` at a start, `gc handoff --auto` before a compaction, and `gc nudge drain --inject` with `gc mail check --inject` at each prompt. The last two deliver queued nudges, a clock line, advice at 60 and 80 percent of the context, and up to three unread mails. | Works |
-| Escalation | There is no `gc escalate`. The core pack's `escalate.sh` mails `GC_ESCALATION_RECIPIENT`, `human` unless a city sets it, with one reminder a day for an incident that stands. | Works, as a script |
+| Escalation | There is no `gc escalate`. The core pack's `escalate.sh` mails `GC_ESCALATION_RECIPIENT`, `human` unless a city sets it. Given an incident's key it sends again only when the incident changes or a day has passed, and forgets the incident when told it is resolved. Its header states its use and how a pack overrides it, and the dolt pack calls it. | Works, as a script |
 | External messaging | The API carries messages to and from chat services through adapters that the Slack and Discord packs supply. | Works, with a pack |
 
 ### Storage

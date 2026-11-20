@@ -434,6 +434,8 @@ fn bridge_bd(root: &Path, args: &[String], state: &mut Map<String, Value>) {
             state.insert("origin".into(), json!(url.replace("''", "'")));
         }
         ["dolt", "commit", "-m", "Commit gc's configuration"] => {}
+        // The question the bridge puts to a store after a tidy removed files.
+        ["sql", "SELECT 1"] => println!("1"),
         ["sql", "CALL DOLT_PUSH('origin', 'main')"] => {
             // The fixture's preset hubs are not created; a hub the bridge made must be seeded.
             let url = origin.unwrap_or_else(|| die("KeyError: 'origin'"));

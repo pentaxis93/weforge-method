@@ -2132,3 +2132,62 @@ fn a_rig_whose_hq_is_null_is_a_rig() {
         assert!(b.has("bd", root, &["sql", PUSH]), "{root:?} was skipped");
     }
 }
+
+/// A spool file Dolt left in `root`, last written an hour ago, or just now.
+fn spool(root: &Path, name: &str, old: bool) -> PathBuf {
+    let tmp = root.join(".beads/dolt/.dolt/tmp");
+    fs::create_dir_all(&tmp).expect("tmp");
+    let path = tmp.join(name);
+    let file = fs::File::create(&path).expect("spool");
+    if old {
+        file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .expect("age");
+    }
+    path
+}
+
+#[test]
+fn a_run_removes_the_idle_spools_its_push_leaves_and_asks_the_store_after() {
+    let b = Bridge::new();
+    let old = spool(&b.rig1, "nbs-spool-1", true);
+    let young = spool(&b.rig1, "nbs-spool-2", false);
+    let other = spool(&b.rig2, "nbs-spool-3", true);
+    let ran = b.ok(&[]);
+    assert!(!old.exists(), "{}", ran.report());
+    assert!(young.exists(), "a file a push has just made stays");
+    assert!(!other.exists(), "every scope is tidied");
+    assert!(
+        ran.stdout.contains("rig1: tidy removed 1 idle spool files"),
+        "{}",
+        ran.report()
+    );
+    assert!(b.has("bd", &b.rig1, &["sql", "SELECT 1"]));
+    assert!(
+        !b.has("bd", &b.city, &["sql", "SELECT 1"]),
+        "a store nothing was removed from is not asked"
+    );
+}
+
+#[test]
+fn a_spool_that_a_process_holds_is_kept() {
+    let b = Bridge::new();
+    let held = spool(&b.rig1, "nbs-spool-1", true);
+    let _open = fs::File::open(&held).expect("hold the spool");
+    let ran = b.ok(&[]);
+    assert!(held.exists(), "{}", ran.report());
+}
+
+#[test]
+fn tidy_only_tidies_every_scope_and_publishes_none() {
+    let b = Bridge::new();
+    let old = spool(&b.rig2, "nbs-spool-9", true);
+    let ran = b.run_bridge(&["--tidy-only"], json!({}), &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    assert!(!old.exists());
+    assert!(
+        b.calls(Some("bd"), None)
+            .iter()
+            .all(|call| args_of(call) != ["sql", PUSH]),
+        "nothing is pushed"
+    );
+}

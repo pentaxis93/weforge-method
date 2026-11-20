@@ -17,6 +17,7 @@ pub mod process;
 pub mod standing;
 pub mod state;
 pub mod stop;
+pub mod tidy;
 pub mod version;
 pub mod wake;
 pub mod watchdog;

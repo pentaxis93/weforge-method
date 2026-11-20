@@ -196,6 +196,20 @@ with what the bridge last published and, where it knows it, what the forge
 holds. Any other failure of a scope is kept as an `error` in the same record,
 and the same failure on three runs in a row also mails the Mayor once.
 
+After every scope's publication the bridge tidies the scope's Dolt directory:
+it removes the `nbs-spool-*` files in `.dolt/tmp` that Dolt's push to a git
+remote leaves and no process holds, and rotates `proxy.log` and `server.log`
+when one is longer than 32 MiB: the last 32 MiB is kept as `<log>.1` and
+everything before it, with the lines written while it is copied, is dropped. A
+line `<scope>: tidy removed ... spool files` in the run's output says what it
+did. `weforge-bridge --tidy-only` does the same alone; whatever runs the Dolt
+push, if it is not the bridge, calls it after the push. It waits for nothing:
+while a bridge run holds the lock it prints so and exits 0, and that run tidies
+every scope itself. A spool file younger than ten minutes or held open or mapped
+by a process is never removed, and nothing is removed when the descriptors of a
+Dolt or beads process cannot be read. A store that does not answer `SELECT 1`
+after a removal is named on stderr.
+
 After the city declares the liaison's session, `gc --city <city> session list`
 shows `liaison`, and `gc --city <city> mcp list --agent weforge-method.liaison`
 names the channel, `weforge-channel`. A city that turns the liaison off sets

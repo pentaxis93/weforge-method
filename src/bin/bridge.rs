@@ -21,6 +21,11 @@ struct Cli {
     /// Scopes to push to their forge; defaults to WEFORGE_BRIDGE_PUSH
     #[arg(long, num_args = 0.., value_name = "SCOPE")]
     push: Option<Vec<String>>,
+    /// Publish and push nothing; remove the spool files no process holds and
+    /// rotate the logs in each scope's Dolt directory, as the run does after
+    /// its push
+    #[arg(long)]
+    tidy_only: bool,
 }
 
 fn main() -> ExitCode {
@@ -31,6 +36,7 @@ fn main() -> ExitCode {
             city: cli.city,
             hubs: cli.hubs,
             push: cli.push,
+            tidy_only: cli.tidy_only,
         },
         &env,
     );

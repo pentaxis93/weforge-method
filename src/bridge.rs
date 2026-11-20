@@ -1,6 +1,7 @@
 //! Publish each scope to its own hub, and push only the named scopes to their forge.
-//! The bridge publishes scopes and does nothing else: gc's orphan sweep and lease
-//! recovery release claims.
+//! The bridge publishes scopes and does little else: gc's orphan sweep and lease
+//! recovery release claims, and after each scope it tidies the scope's Dolt
+//! directory (`crate::tidy`) of the files its push leaves.
 //!
 //! Every scope must be proxied, and is published through `bd sql` with Dolt's
 //! own procedures, since proxied mode refuses `bd sync` and `bd dolt push`.
@@ -47,11 +48,14 @@ use serde_json::{Value, json};
 use crate::ORDER_MAIL_SENDER;
 use crate::clock::{self, Utc};
 use crate::process::{self, CommandError, Output};
+use crate::tidy;
 
 pub const DOLT_REF: &str = "refs/dolt/data";
 pub const COMMIT_MESSAGE: &str = "Commit gc's configuration";
 const ORIGIN_QUERY: &str = "SELECT url FROM dolt_remotes WHERE name = 'origin'";
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
+/// What a store is asked after a tidy removed files from under it.
+const ANSWERS: &str = "SELECT 1";
 const OK: i32 = 0;
 const DEFAULT_FORGE: &str = "weforge-forge";
 const OUTCOME_VARIABLE: &str = "GC_ORDER_OUTCOME_FILE";
@@ -73,6 +77,9 @@ pub struct Args {
     pub hubs: PathBuf,
     /// The scopes to push to their forge; `None` takes `WEFORGE_BRIDGE_PUSH`.
     pub push: Option<Vec<String>>,
+    /// Publish and push nothing: only tidy each scope's Dolt directory, as the
+    /// run does after its push.
+    pub tidy_only: bool,
 }
 
 /// Why a scope could not be published.
@@ -1349,6 +1356,32 @@ fn run_lock(hubs: &Path) -> Result<Option<File>> {
     }
 }
 
+/// Tidy one scope's Dolt directory (`crate::tidy`), as the run does after each
+/// scope's push, and ask the store whether it answers when files were removed.
+/// A failure is printed and returned as `false`; it never fails the scope, whose
+/// publication has ended.
+fn tidy_after(env: &Env, name: &str, root: &Path) -> bool {
+    let (tidied, error) = tidy::tidy_scope(root);
+    let mut well = error.is_none();
+    if let Some(line) = tidied.line(name) {
+        println!("{line}");
+    }
+    if let Some(error) = error {
+        eprintln!("{name}: tidy: {error}");
+    }
+    if tidied.removed > 0
+        && let Err(error) = sql(env, root, ANSWERS, &[], Streams::Captured)
+    {
+        eprintln!(
+            "{name}: the store did not answer after the tidy: {}",
+            redact(&error.to_string())
+        );
+        well = false;
+    }
+    flush();
+    well
+}
+
 /// Publish the city, then each rig; returns 0 once every scope has run.
 pub fn run(args: Args, env: &Env) -> i32 {
     let outcome_file = env
@@ -1404,6 +1437,13 @@ pub fn run(args: Args, env: &Env) -> i32 {
             return cannot_run(&why, &reason);
         }
     };
+    if args.tidy_only {
+        let mut well = true;
+        for (name, root) in &discovered {
+            well &= tidy_after(env, name, root);
+        }
+        return if well { OK } else { 1 };
+    }
     let mut failed: Vec<(String, String)> = Vec::new();
     for (index, (name, root)) in discovered.iter().enumerate() {
         let ended = require_proxied(root)
@@ -1415,6 +1455,8 @@ pub fn run(args: Args, env: &Env) -> i32 {
             })
             // Failing to keep the record is the scope's own failure.
             .and_then(|ended| keep(env, root, &ended).map(|()| ended));
+        // The push leaves Dolt's spool files whether or not the scope ended well.
+        tidy_after(env, name, root);
         match ended {
             Ok(Ended::Done(_)) => {}
             Ok(Ended::Refused(reason)) => failed.push((name.clone(), reason)),

@@ -266,7 +266,8 @@ fn second_finding(
 
 /// Every key with the force variable's name, and every second-model setting,
 /// as `(path, key, model)`, where a setting is a key that names a second model
-/// with a string value, or a `key=value` argument.
+/// with a string value, a `key=value` argument, or a flag followed by its
+/// model as the next argument.
 fn walk(value: &Value, path: &mut String, seen: &mut Vec<(String, String, Option<String>)>) {
     match value {
         Value::Object(map) => {
@@ -292,10 +293,24 @@ fn walk(value: &Value, path: &mut String, seen: &mut Vec<(String, String, Option
             for (index, item) in items.iter().enumerate() {
                 let length = path.len();
                 path.push_str(&format!("[{index}]"));
-                if let Some((key, text)) = item.as_str().and_then(|item| item.split_once('='))
+                let word = item.as_str();
+                if let Some((key, text)) = word.and_then(|item| item.split_once('='))
                     && is_second_key(key)
-                    && !text.is_empty()
+                    && !unquoted(text).is_empty()
                 {
+                    seen.push((
+                        path.clone(),
+                        key.to_owned(),
+                        Some(unquoted(text).to_owned()),
+                    ));
+                } else if let Some(key) = word.filter(|word| is_second_key(word))
+                    && let Some(text) = items
+                        .get(index + 1)
+                        .and_then(Value::as_str)
+                        .map(unquoted)
+                        .filter(|text| !text.is_empty())
+                {
+                    // The two-word form: `--fallback-model <model>`.
                     seen.push((path.clone(), key.to_owned(), Some(text.to_owned())));
                 } else {
                     walk(item, path, seen);
@@ -305,6 +320,14 @@ fn walk(value: &Value, path: &mut String, seen: &mut Vec<(String, String, Option
         }
         _ => {}
     }
+}
+
+/// A value without one pair of surrounding quotes, as `-c key="value"` gives it.
+fn unquoted(text: &str) -> &str {
+    ["\"", "'"]
+        .iter()
+        .find_map(|quote| text.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(text)
 }
 
 fn is_second_key(key: &str) -> bool {

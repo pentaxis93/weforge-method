@@ -759,25 +759,30 @@ impl Fixture {
         .unwrap();
     }
 
-    /// The store's answer to the open beads assigned to the rig hand's alias.
+    /// The stores' answer to the open beads assigned to the rig hand's alias:
+    /// these in the rig's, and none in the city's.
     fn beads(&mut self, beads: Value) {
-        self.gc(
-            &[
-                "bd",
-                "--rig",
-                "rig",
-                "list",
-                "--assignee",
-                "rig/weforge-method.x",
-                "--status",
-                "open,in_progress",
-                "--json",
-                "-n",
-                "0",
-            ],
-            &beads.to_string(),
-            0,
-        );
+        self.beads_in(true, beads);
+        self.beads_in(false, json!([]));
+    }
+
+    /// The answer of the rig's store (`in_rig`) or of the city's alone.
+    fn beads_in(&mut self, in_rig: bool, beads: Value) {
+        let mut scope = vec!["bd"];
+        if in_rig {
+            scope.extend(["--rig", "rig"]);
+        }
+        scope.push("list");
+        scope.extend([
+            "--assignee",
+            "rig/weforge-method.x",
+            "--status",
+            "open,in_progress",
+            "--json",
+            "-n",
+            "0",
+        ]);
+        self.gc(&scope, &beads.to_string(), 0);
     }
 
     /// The record of the hands' kinds, in the table's directory.
@@ -1204,6 +1209,128 @@ fn a_hand_tied_to_another_provider_is_refused() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(
         stderr(&output).contains("Claude Code"),
+        "{}",
+        stderr(&output)
+    );
+    made_nothing(&f);
+}
+
+#[test]
+fn a_hand_whose_untied_kind_falls_to_the_city_s_other_provider_is_refused() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    // The city's own provider is Codex, and `implement` has no tie.
+    fs::write(
+        f.city.join("city.toml"),
+        "[workspace]\nname = \"test\"\nprovider = \"codex\"\n",
+    )
+    .unwrap();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads(json!([bead("wm-1", &["phase:build"])]));
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("codex") && stderr(&output).contains("Claude Code"),
+        "{}",
+        stderr(&output)
+    );
+    made_nothing(&f);
+}
+
+#[test]
+fn a_rig_hand_s_kind_is_read_from_a_phased_bead_in_the_city_s_store() {
+    let mut f = Fixture::new();
+    f.caller = Some("mayor");
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads_in(true, json!([]));
+    f.beads_in(false, json!([bead("wm-1", &["phase:build"])]));
+    f.forge_head();
+    // The move is written where the bead is: the city's store, no `--rig`.
+    f.gc(
+        &[
+            "bd",
+            "comments",
+            "add",
+            "wm-1",
+            "Policy move: implement one tier up: the plan is subtle",
+        ],
+        "",
+        0,
+    );
+    f.gc(
+        &[
+            "bd",
+            "update",
+            "wm-1",
+            "--set-metadata",
+            "weforge.policy.moved=implement:up",
+        ],
+        "",
+        0,
+    );
+    f.session_new("rig/weforge-method.hand", true);
+
+    let output = f.run(&[
+        "rig",
+        SLUG,
+        "--no-attach",
+        "--move",
+        "up",
+        "--reason",
+        "the plan is subtle",
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output)
+            .contains(&"kind: implement heavyweight claude-opus-5-5@high moved up".to_string()),
+        "{:?}",
+        stdout(&output)
+    );
+    assert_eq!(f.hands()["rig/weforge-method.x"]["kind"], "implement");
+    assert!(called(
+        &f,
+        &[
+            "bd",
+            "comments",
+            "add",
+            "wm-1",
+            "Policy move: implement one tier up: the plan is subtle"
+        ]
+    ));
+    assert!(!called(
+        &f,
+        &[
+            "bd",
+            "--rig",
+            "rig",
+            "comments",
+            "add",
+            "wm-1",
+            "Policy move: implement one tier up: the plan is subtle"
+        ]
+    ));
+}
+
+#[test]
+fn a_bead_in_each_store_is_two_charges_and_is_refused() {
+    let mut f = Fixture::new();
+    f.policy_city();
+    f.rigs();
+    f.sessions(json!([]));
+    f.beads_in(true, json!([bead("wm-1", &["phase:build"])]));
+    f.beads_in(false, json!([bead("wm-2", &["phase:build"])]));
+
+    let output = f.run(&["rig", SLUG, "--no-attach"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("2 beads are assigned"),
         "{}",
         stderr(&output)
     );

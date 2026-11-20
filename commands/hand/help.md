@@ -58,9 +58,10 @@ model by name. Before it makes anything it finds the kind:
    phase now gives, the command refuses and names `gc session close <alias>`;
    after the close, running the command again starts the hand on the new kind
    in the same worktree.
-2. The open bead assigned to the alias gives the kind by its `phase:<name>`
+2. The open bead assigned to the alias, in the city's store and, for a rig's
+   hand, in the rig's too, gives the kind by its `phase:<name>`
    label: `brainstorm` is `design`, `plan` is `plan`, `build` is `implement`,
-   `deploy` is `deploy`. Two or more beads are refused. With no bead, or a
+   `deploy` is `deploy`. Two or more beads are refused, even one in each store. With no bead, or a
    bead with another phase or none, `--kind` is needed; without it the command
    refuses and starts nothing.
 3. A `--kind` beyond `research`, `implement`, `review` and `critique` is taken
@@ -68,9 +69,11 @@ model by name. Before it makes anything it finds the kind:
 4. `--move` needs `--reason`, a bead and a Mayor or a person, and a class one
    step up or down that holds a model on the hand's provider.
 
-A hand tied to a provider other than Claude's is refused: a hand starts in
-Claude Code. Then the worktree is made, the move is written as a comment on
-the bead (`Policy move: <kind> one tier <up|down>: <reason>`) and a mark
+A hand whose kind resolves to a provider other than Claude's is refused,
+whether the table ties the kind to that provider or the kind has no tie and
+falls to the city's own provider: a hand starts in Claude Code. Then the
+worktree is made, the move is written as a comment on
+the bead, in the store the bead is in (`Policy move: <kind> one tier <up|down>: <reason>`) and a mark
 (`weforge.policy.moved=<kind>:<up|down>`), the kind and provider are recorded in
 `hands.json` in the table's directory, and the session is started. `close hand`
 removes the record. In a city of today's shape the command starts as it always

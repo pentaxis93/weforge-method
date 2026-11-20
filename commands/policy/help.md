@@ -82,7 +82,8 @@ matches no listed agent), `ambiguous` (a role matches two agents of one scope),
 (gc could not be read). Failures: `fragment-agent` (the fragment has an entry
 for an agent the listing lacks, which stops every command that loads the city;
 `apply` mends it), `second-model` (the configuration names a second model, an
-`advisorModel`, `fallbackModel` or `review_model`, above the tier `[policy]
+`advisorModel`, `fallbackModel` or `review_model`, given as a key, as
+`key=value` or as a flag followed by its model, above the tier `[policy]
 second` allows, or one the table does not name) and `force`
 (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set anywhere in the configuration).
 Exit `0` is level, `1` a warning, `2` a failure.

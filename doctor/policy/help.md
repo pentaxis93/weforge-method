@@ -29,8 +29,9 @@ Failures:
   or `gc` cannot load the city because it does. Run `weforge-policy apply`,
   which mends it.
 - `second-model`: the configuration names a second model (an `advisorModel`,
-  `fallbackModel` or `review_model` setting, as a key or as a `key=value`
-  argument) above the tier `[policy] second` allows, or one the table does not
+  `fallbackModel` or `review_model` setting, as a key, as a `key=value`
+  argument, or as a flag followed by its model, such as `--fallback-model
+  <model>`) above the tier `[policy] second` allows, or one the table does not
   name. Where `second = "none"`, any is a failure.
 - `force`: `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set somewhere in the
   configuration, which would make the subagent floor outrank the hook's

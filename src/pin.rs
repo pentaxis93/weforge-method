@@ -227,7 +227,8 @@ fn has_policy(city: &Path) -> bool {
 /// After a move, write the routes fragment again in a city of the policy's
 /// shape: a move can bring agents the fragment lacks and take away ones it
 /// names. A failure does not undo the move; it is said, and the `policy`
-/// check warns of the fragment until `weforge-policy apply` is run.
+/// check reports the fragment (a warning, or a failure where it names an agent
+/// the new pack lacks) until `weforge-policy apply` is run.
 fn apply_policy(ctx: &Ctx) {
     if !has_policy(&ctx.city) {
         return;

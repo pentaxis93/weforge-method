@@ -777,6 +777,36 @@ fn check_fails_a_second_model_above_the_tier_second_names() {
 }
 
 #[test]
+fn check_reads_a_flag_followed_by_its_model_and_a_quoted_value() {
+    let table = check_table("middleweight", r#"["mayor"]"#);
+    let mut city = CheckCity::with(&table, &["mayor"]);
+    // A quoted TOML string, as `-c review_model="..."` gives it, is level.
+    city.config = json!({"config": {"Providers": {"claude": {
+        "args_append": ["-c", "review_model=\"claude-sonnet-5-5\""]
+    }}}});
+    assert_eq!(city.found(0, 0, 0), ["level"]);
+    // The two-word flag names the model in the next argument.
+    city.config = json!({"config": {"Providers": {"claude": {
+        "args_append": ["--fallback-model", "claude-opus-5-5"]
+    }}}});
+    let lines = city.found(2, 0, 1);
+    assert!(
+        lines[0].starts_with("second-model: ") && lines[0].contains("claude-opus-5-5"),
+        "{lines:?}"
+    );
+    // And under `second = "none"` any such flag fails.
+    let mut none = CheckCity::new();
+    none.config = json!({"config": {"Providers": {"claude": {
+        "args_append": ["--fallback-model", "claude-haiku-5-5"]
+    }}}});
+    let lines = none.found(2, 0, 1);
+    assert!(
+        lines[0].starts_with("second-model: ") && lines[0].contains("claude-haiku-5-5"),
+        "{lines:?}"
+    );
+}
+
+#[test]
 fn check_fails_any_second_model_where_second_is_none() {
     let mut city = CheckCity::new();
     city.config = json!({"config": {"Agents": [{"name": "mayor", "advisorModel": "claude-haiku-5-5"}],

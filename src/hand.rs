@@ -181,6 +181,15 @@ struct Started {
     resolved: Option<Resolved>,
     /// The bead the Mayor's move is written on.
     bead: Option<String>,
+    /// Whether that bead is in the rig's store and not the city's.
+    bead_in_rig: bool,
+}
+
+/// A bead assigned to the alias, with the store it was found in.
+struct Charge {
+    bead: Value,
+    /// In the rig's store; false is the city's.
+    in_rig: bool,
 }
 
 /// Who is starting the hand, from `GC_ALIAS` (Decision 18): the Mayor's
@@ -219,33 +228,43 @@ fn kind_of_phase(phase: &str) -> Option<&'static str> {
     }
 }
 
-/// The open beads assigned to the alias in the scope's store.
+/// The open beads assigned to the alias: in the city's store and, for a rig's
+/// hand, in the rig's too, since the Mayor assigns a charge in either.
 fn alias_beads(
     args: &Args,
     city: &Path,
     alias: &str,
     here: &Path,
     env: &Env,
-) -> Result<Vec<Value>, Stop> {
-    let mut rest = vec!["bd"];
-    if args.target != "city" {
-        rest.extend(["--rig", args.target.as_str()]);
+) -> Result<Vec<Charge>, Stop> {
+    let mut found = Vec::new();
+    let scopes: &[bool] = if args.target == "city" {
+        &[false]
+    } else {
+        &[false, true]
+    };
+    for &in_rig in scopes {
+        let mut rest = vec!["bd"];
+        if in_rig {
+            rest.extend(["--rig", args.target.as_str()]);
+        }
+        rest.extend([
+            "list",
+            "--assignee",
+            alias,
+            "--status",
+            "open,in_progress",
+            "--json",
+            "-n",
+            "0",
+        ]);
+        let listed = gc_json(city, &rest, here, env)?;
+        let beads = listed
+            .as_array()
+            .ok_or_else(|| Stop::Failed("gc bd list did not return beads".into()))?;
+        found.extend(beads.iter().cloned().map(|bead| Charge { bead, in_rig }));
     }
-    rest.extend([
-        "list",
-        "--assignee",
-        alias,
-        "--status",
-        "open,in_progress",
-        "--json",
-        "-n",
-        "0",
-    ]);
-    let listed = gc_json(city, &rest, here, env)?;
-    listed
-        .as_array()
-        .cloned()
-        .ok_or_else(|| Stop::Failed("gc bd list did not return beads".into()))
+    Ok(found)
 }
 
 /// The phase a bead carries, from its `phase:<name>` label.
@@ -281,6 +300,7 @@ fn plan_start(
             existing,
             resolved: None,
             bead: None,
+            bead_in_rig: false,
         });
     }
 
@@ -329,7 +349,8 @@ fn plan_start(
             beads.len()
         )));
     }
-    let bead = beads.first();
+    let charge = beads.first();
+    let bead = charge.map(|charge| &charge.bead);
     let phase_kind = bead
         .and_then(phase_of)
         .and_then(|phase| kind_of_phase(&phase));
@@ -358,17 +379,21 @@ fn plan_start(
         )));
     }
     let resolved = resolve::resolve(table, city, &kind, None, args.moved).map_err(Stop::Refused)?;
-    if let Some(tie) = &resolved.tie
-        && tie != "claude"
-    {
+    // The provider is the kind's tie, or the city's own where the kind has none.
+    if resolved.provider != "claude" {
+        let because = match &resolved.tie {
+            Some(tie) => format!("is tied to {tie}"),
+            None => format!("falls to the city's provider, {}", resolved.provider),
+        };
         return Err(Stop::Refused(format!(
-            "kind {kind} is tied to {tie}, and a hand starts in Claude Code"
+            "kind {kind} {because}, and a hand starts in Claude Code"
         )));
     }
     Ok(Started {
         existing: None,
         resolved: Some(resolved),
         bead: bead_id,
+        bead_in_rig: charge.is_some_and(|charge| charge.in_rig),
     })
 }
 
@@ -386,7 +411,7 @@ fn check_recorded_kind(
         return Ok(());
     };
     let beads = alias_beads(args, city, alias, here, env)?;
-    let [bead] = beads.as_slice() else {
+    let [Charge { bead, .. }] = beads.as_slice() else {
         return Ok(());
     };
     let Some(from_phase) = phase_of(bead).and_then(|phase| kind_of_phase(&phase)) else {
@@ -422,8 +447,9 @@ fn record_kind(
         None => None,
     };
     if let (Some(way), Some(bead), Some(reason)) = (way, &started.bead, &args.reason) {
+        // The comment and the mark go to the store the bead is in.
         let mut base = vec!["bd"];
-        if args.target != "city" {
+        if started.bead_in_rig {
             base.extend(["--rig", args.target.as_str()]);
         }
         let comment = format!("Policy move: {} one tier {way}: {reason}", resolved.kind);

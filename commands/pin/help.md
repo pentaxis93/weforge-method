@@ -49,8 +49,9 @@ removes the copy. In a city whose `capacity.toml` holds `[policy]` it then
 runs `weforge-policy apply`, so that the routes fragment names the agents the
 new pack has, and does the same after it finishes a move an earlier run left;
 in a city of today's shape it does not. A failed `apply` does not undo the
-move: the run says so and the `policy` check warns of the fragment until
-`gc weforge-method policy apply` is run. A failed check records a task and
+move: the run says so and the `policy` check reports the fragment (a warning, or a failure where it
+names an agent the new pack lacks) until `gc weforge-method policy apply` is
+run. A failed check records a task and
 mails once; the next runs leave that head alone while the task is open.
 
 ## Output

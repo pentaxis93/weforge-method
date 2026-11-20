@@ -324,17 +324,16 @@ part's tasks form one chain, each blocked by the one before it alone, since the
 stacked worktree joins nothing. The bridge publishes scopes and touches no
 claim; gc's orphan sweep and lease recovery release claims.
 
-Work that stops reaches the Mayor through `weforge-wake` and three city-scoped
+Work that stops reaches the Mayor through `weforge-wake` and two city-scoped
 orders. `wake-closed` reads `bead.closed` and mails when a build merges,
 including a resumed publish that merges after its park closed the build
 failed, or a workflow fails outside a retry attempt; the failed closes of one close of a
 build's root fold into one mail, read or not, and only a root closed again is
-a new failure. `wake-crashed` reads `session.crashed`
-and mails when a session crashes. Every five minutes, `wake-sweep` mails for a
-charged hand that has not started, is quiet or is gone, a charge whose time it
-cannot read, a blocked step no lane mailed, a health check that is down, or a
-capacity meter that reads behind while the queue holds ready work. One
-unreadable charge is skipped and stops no other report. Every five minutes the
+a new failure. A session that dies is restarted by the controller. Every five
+minutes, `wake-sweep` mails for a charged hand that has not started, is quiet
+or is gone, a charge whose time it cannot read, a blocked step no lane mailed, a
+health check that is down, or a capacity meter that reads behind while the
+queue holds ready work. One unreadable charge is skipped and stops no other report. Every five minutes the
 sweep also nudges an idle standing session, the Mayor or the liaison, once for
 the mail from others it has left unread for two minutes, so that a mail that
 arrived during a turn opens a turn once the session is idle. Before mailing a
@@ -347,8 +346,8 @@ a stopped state is gone. A charge without a rig's prefix names the one rig's
 hand so listed when no session has that alias. A person's interactive hand
 has no charge record. The health checks are read through the channel's carrier
 with a read-only key, when configured. Each wake names the slug, rig and case
-and points to where the Mayor reads the details. `wake-closed` and
-`wake-crashed` run on a condition, `weforge-wake <case> --due`, which passes
+and points to where the Mayor reads the details. `wake-closed`
+runs on a condition, `weforge-wake closed --due`, which passes
 when an event after the wake's cursor is one to report and moves the cursor
 past those that are not: Gas City dispatches clock-driven orders, its event
 orders among them, four a tick in rotation, and a passing condition is outside
@@ -357,7 +356,7 @@ of the events log keeps the wake's place; a log replaced by hand, numbered
 again from below the cursor, is read from after its first event, passing by
 what was recorded before the last event the wake handled. The city may take Gas City's
 rotation at any `[events.rotation] max_size_bytes` and keep its archives for
-as long as it likes. The two orders are
+as long as it likes. The order is
 upstream's to have and retire at the pin bump that brings upstream's own
 ([ADR 0024](docs/adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md)).
 

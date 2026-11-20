@@ -39,11 +39,6 @@ fn assert_wake_condition_order(file: &str, case: &str) {
 }
 
 #[test]
-fn the_crash_order_runs_the_wake_on_a_condition() {
-    assert_wake_condition_order("wake-crashed.toml", "crashed");
-}
-
-#[test]
 fn the_order_runs_the_bridge_on_a_cooldown() {
     // Catches unusable cached-pack paths as well as wrong scheduling fields.
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/bridge.toml");

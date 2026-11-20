@@ -63,7 +63,6 @@ const SIX_HOURS: u64 = 6 * 60 * 60;
 /// Which order is running.
 pub enum Command {
     Closed,
-    Crashed,
     Sweep,
 }
 
@@ -800,7 +799,7 @@ impl Wake<'_> {
 
     /// Wake the Mayor at each run in which a meter has read behind, while the
     /// queue holds ready work, for longer than the quiet limit. Nothing else
-    /// opens its turn then: with nothing running, no close or crash is due. The
+    /// opens its turn then: with nothing running, no close is due. The
     /// word is the card's, worked from the meter's recorded readings; ready work
     /// is a line the card shows queued or idle, neither held nor parked. The
     /// reading's start is kept, so that the gap between a part's merge and the
@@ -1180,7 +1179,6 @@ impl Wake<'_> {
         };
         let kind = match command {
             Command::Closed => "bead.closed",
-            Command::Crashed => "session.crashed",
             Command::Sweep => return Ok(true),
         };
         // The head is read before the events, so that the cursor moves only
@@ -1211,7 +1209,7 @@ impl Wake<'_> {
             }
             let payload = event.get("payload").unwrap_or(&Value::Null);
             let bead = payload.get("bead").unwrap_or(payload);
-            if matches!(command, Command::Crashed) || closed_case(bead).is_some() {
+            if closed_case(bead).is_some() {
                 return Ok(true);
             }
             state.handled(seq, &event);
@@ -1380,75 +1378,6 @@ impl Wake<'_> {
         full.extend(args.iter().map(OsString::from));
         self.call("gc", &full, None, bound)
     }
-
-    fn crashed(&self, state: &mut State) -> Result<(), String> {
-        let Some(after) = state.last_seq else {
-            let head = self.gc(&["events", "--seq"])?;
-            let seq = head
-                .trim()
-                .parse::<u64>()
-                .map_err(|_| "events --seq did not return a sequence number")?;
-            state.last_seq = Some(seq);
-            state.last_at = Some(self.now()?);
-            println!("seeded: session.crashed at {seq}");
-            return Ok(());
-        };
-        let events = self.gc(&[
-            "events",
-            "--watch",
-            "--type",
-            "session.crashed",
-            "--after",
-            &after.to_string(),
-            "--timeout",
-            "5s",
-        ])?;
-        let mut mailed = false;
-        for line in events.lines().filter(|line| !line.trim().is_empty()) {
-            let event: Value =
-                serde_json::from_str(line).map_err(|_| "session.crashed event is not JSON")?;
-            let seq = event["seq"]
-                .as_u64()
-                .ok_or("session.crashed event has no sequence number")?;
-            if state.skip(seq, &event) {
-                continue;
-            }
-            let name = field(&event, "subject")?;
-            let payload = event
-                .get("payload")
-                .ok_or("session.crashed event has no payload")?;
-            let payload = payload.get("bead").unwrap_or(payload);
-            let session = field(payload, "session_id")?;
-            let template = field(payload, "template")?;
-            let rig = template
-                .split_once('/')
-                .map(|(rig, _)| rig)
-                .unwrap_or("the city");
-            // Input on stdin keeps the session ID out of every command's arguments.
-            let incident = format!("{session}:{seq}");
-            let digest = self.call("sha256sum", &[], Some(incident.as_bytes()), CALL_BOUND)?;
-            let digest = digest.split_whitespace().next().unwrap_or("");
-            if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err("sha256sum did not return a SHA-256 digest".into());
-            }
-            let dedup = format!("weforge.wake.crashed.{}", &digest[..12]);
-            let subject = format!("wake: a session crashed in {rig}");
-            let body = format!(
-                "{name} crashed.\nRead gc --city {} session list; Gas City restarts a pool's worker and returns its claim.",
-                self.city.display()
-            );
-            let sent = self.send(&dedup, &subject, &body)?;
-            let label = format!("session-crashed {rig}");
-            println!("mailed: {label}");
-            self.follow(&sent, &label)?;
-            state.handled(seq, &event);
-            mailed = true;
-        }
-        if !mailed {
-            println!("quiet: nothing stopped");
-        }
-        Ok(())
-    }
 }
 
 impl StoreRead for Wake<'_> {
@@ -1575,13 +1504,6 @@ fn hand_session<'a>(sessions: &'a [Value], alias: &str) -> Option<&'a Value> {
     }
 }
 
-fn field<'a>(value: &'a Value, name: &str) -> Result<&'a str, String> {
-    value
-        .get(name)
-        .and_then(Value::as_str)
-        .ok_or_else(|| format!("session.crashed event has no {name}"))
-}
-
 /// Run a wake: 0 handled or busy, 1 operational failure, 2 invalid arguments.
 /// With `due`: 0 when the order has work, or when the check failed, so that a
 /// failure shows in the order's run rather than silencing it; 1 when it has
@@ -1660,7 +1582,6 @@ fn city_of(city: Option<PathBuf>, env: &Env) -> Result<PathBuf, Fault> {
 
 fn state_file(command: &Command) -> &'static str {
     match command {
-        Command::Crashed => "wake-crashed.json",
         Command::Closed => "wake-closed.json",
         Command::Sweep => "wake-sweep.json",
     }
@@ -1697,7 +1618,6 @@ fn wake(args: Args, env: &Env) -> Result<(), Fault> {
     };
     let result = match args.command {
         Command::Closed => wake.closed(&mut state),
-        Command::Crashed => wake.crashed(&mut state),
         Command::Sweep => wake.sweep(&mut state, &path),
     };
     if (state.last_seq.is_some() || matches!(args.command, Command::Sweep))

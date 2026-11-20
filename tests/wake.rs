@@ -52,65 +52,6 @@ impl WakeTest {
             .push(answer);
     }
 
-    fn cursor(&self, seq: u64) {
-        fs::write(
-            self.state.join("wake-crashed.json"),
-            json!({"last_seq": seq}).to_string(),
-        )
-        .unwrap();
-    }
-
-    fn recorded(&self) -> Value {
-        serde_json::from_slice(&fs::read(self.state.join("wake-crashed.json")).unwrap()).unwrap()
-    }
-
-    fn watch(&mut self, after: &str, events: &[Value]) {
-        let lines = events
-            .iter()
-            .map(Value::to_string)
-            .collect::<Vec<_>>()
-            .join("\n");
-        self.answer(
-            &[
-                "events",
-                "--watch",
-                "--type",
-                "session.crashed",
-                "--after",
-                after,
-                "--timeout",
-                "5s",
-            ],
-            json!({"stdout": format!("{lines}\n")}),
-        );
-    }
-
-    fn mail_args(&self, name: &str, rig: &str, digest: &str) -> Vec<String> {
-        vec![
-            "mail".into(),
-            "send".into(),
-            "mayor".into(),
-            "--notify".into(),
-            "--from".into(),
-            "controller".into(),
-            "--dedup".into(),
-            format!("weforge.wake.crashed.{digest}"),
-            "-s".into(),
-            format!("wake: a session crashed in {rig}"),
-            "-m".into(),
-            format!(
-                "{name} crashed.\nRead gc --city {} session list; Gas City restarts a pool's worker and returns its claim.",
-                self.city.display()
-            ),
-            "--json".into(),
-        ]
-    }
-
-    fn mail(&mut self, name: &str, rig: &str, digest: &str, answer: Value) {
-        let args = self.mail_args(name, rig, digest);
-        self.answer(&args.iter().map(String::as_str).collect::<Vec<_>>(), answer);
-    }
-
     fn command(&self) -> Command {
         let fixture = self.h.root.path().join("answers.json");
         fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
@@ -126,10 +67,6 @@ impl WakeTest {
         );
         command.current_dir(&self.city).env_clear().envs(env);
         command
-    }
-
-    fn run(&self) -> Output {
-        self.command().arg("crashed").output().unwrap()
     }
 
     fn nudge_log(&self) -> PathBuf {
@@ -171,28 +108,6 @@ fn pinned_dir(city: &Path) -> String {
         .to_string()
 }
 
-fn crash(seq: u64, id: &str, name: &str, template: &str, nested: bool) -> Value {
-    let payload = json!({"session_id": id, "template": template, "reason": "private reason"});
-    json!({"seq": seq, "subject": name, "message": "private pane text",
-        "payload": if nested { json!({"bead": payload}) } else { payload }})
-}
-
-fn two_crashes() -> [Value; 2] {
-    [
-        crash(11, "session-one", "first worker", "alpha/pool/worker", true),
-        crash(12, "session-two", "second worker", "beta/worker", false),
-    ]
-}
-
-fn delivery() -> WakeTest {
-    let mut t = WakeTest::new();
-    t.cursor(10);
-    t.watch("10", &two_crashes());
-    t.mail("first worker", "alpha", "664d53537fde", json!({}));
-    t.mail("second worker", "beta", "d689428adfc2", json!({}));
-    t
-}
-
 fn success(output: &Output) {
     assert_eq!(
         output.status.code(),
@@ -218,211 +133,38 @@ fn a_first_run_over_old_failures_mails_nothing() {
         serde_json::from_slice(&fs::read(t.state.join("wake-closed.json")).unwrap()).unwrap();
     assert_eq!(recorded["last_seq"], 250);
     assert_eq!(t.calls(), vec![vec!["events", "--seq"]]);
-    assert!(!t.state.join("wake-crashed.json").exists());
-}
-
-#[test]
-fn each_crash_after_the_last_mails_once() {
-    let t = delivery();
-    let output = t.run();
-    success(&output);
-    assert_eq!(
-        output.stdout,
-        b"mailed: session-crashed alpha\nmailed: session-crashed beta\n"
-    );
-    assert_eq!(t.recorded()["last_seq"], 12);
-    let calls = t.calls();
-    assert_eq!(calls.len(), 3, "{calls:?}");
-    assert_eq!(
-        calls[1],
-        t.mail_args("first worker", "alpha", "664d53537fde")
-    );
-    assert_eq!(
-        calls[2],
-        t.mail_args("second worker", "beta", "d689428adfc2")
-    );
-    assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"mail"}); 2]);
-    let mut t = t;
-    t.watch("12", &[]);
-    let output = t.run();
-    success(&output);
-    assert_eq!(output.stdout, b"quiet: nothing stopped\n");
-    assert_eq!(t.calls().len(), 4, "no repeat mail");
-}
-
-#[test]
-fn a_payload_reads_nested_and_flat() {
-    for nested in [true, false] {
-        let mut t = WakeTest::new();
-        t.cursor(10);
-        t.watch(
-            "10",
-            &[crash(11, "session-city", "city worker", "worker", nested)],
-        );
-        t.mail("city worker", "the city", "14252d8f7713", json!({}));
-        success(&t.run());
-        assert_eq!(
-            t.calls()[1],
-            t.mail_args("city worker", "the city", "14252d8f7713")
-        );
-        assert_eq!(t.recorded()["last_seq"], 11);
-    }
-}
-
-#[test]
-fn the_mail_carries_no_id_and_no_pane() {
-    let t = delivery();
-    let output = t.run();
-    success(&output);
-    let calls = json!(t.calls()).to_string();
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    for secret in [
-        "session-one",
-        "session-two",
-        "private pane text",
-        "private reason",
-    ] {
-        assert!(!calls.contains(secret), "arguments expose {secret}");
-        assert!(!stdout.contains(secret), "stdout exposes {secret}");
-    }
-}
-
-#[test]
-fn a_failed_send_records_nothing_past_it() {
-    let mut t = WakeTest::new();
-    t.cursor(10);
-    t.watch("10", &two_crashes());
-    t.mail("first worker", "alpha", "664d53537fde", json!({}));
-    t.mail(
-        "second worker",
-        "beta",
-        "d689428adfc2",
-        json!({"code": 1, "stderr": "mail unavailable\n"}),
-    );
-    let output = t.run();
-    assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("mail unavailable"));
-    assert_eq!(t.recorded()["last_seq"], 11);
-    assert_eq!(t.calls().len(), 3);
-    t.answers.clear();
-    t.watch("11", &[two_crashes()[1].clone()]);
-    t.mail("second worker", "beta", "d689428adfc2", json!({}));
-    success(&t.run());
-    assert_eq!(t.recorded()["last_seq"], 12);
-    assert_eq!(t.calls().len(), 5);
 }
 
 const NUDGE: [&str; 4] = ["session", "nudge", "mayor", "You have mail from controller"];
 
 #[test]
-fn a_send_slower_than_twenty_seconds_keeps_its_nudge() {
-    // Babbie's store took 27.8 s for a send and its nudge on 2026-11-12, and
-    // gc nudges only after the mail is written.
-    let mut t = WakeTest::new();
-    t.cursor(10);
-    t.watch("10", &[two_crashes()[0].clone()]);
-    t.mail(
-        "first worker",
-        "alpha",
-        "664d53537fde",
-        json!({"sleep_secs": 22}),
-    );
-    success(&t.run());
-    assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"mail"})]);
-    assert_eq!(t.recorded()["last_seq"], 11);
-}
-
-#[test]
-fn a_send_whose_nudge_failed_is_followed_by_the_wakes_own() {
-    let mut t = WakeTest::new();
-    t.cursor(10);
-    t.watch("10", &[two_crashes()[0].clone()]);
-    t.mail(
-        "first worker",
-        "alpha",
-        "664d53537fde",
-        json!({"notified": false, "stderr": "gc mail send: nudge failed: store busy\n"}),
-    );
-    t.answer(&NUDGE, json!({}));
-    let output = t.run();
-    assert_eq!(output.status.code(), Some(0));
-    assert_eq!(
-        output.stdout,
-        b"mailed: session-crashed alpha\nnudged: session-crashed alpha\n"
-    );
-    assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
-}
-
-#[test]
-fn a_send_cut_off_before_its_nudge_is_nudged_when_retried() {
-    for read in [false, true] {
-        let mut t = WakeTest::new();
-        t.cursor(10);
-        t.watch("10", &[two_crashes()[0].clone()]);
-        // gc writes the mail, then the call ends before its nudge.
-        t.mail(
-            "first worker",
-            "alpha",
-            "664d53537fde",
-            json!({"code": 1, "stderr": "timed out\n"}),
-        );
-        assert_eq!(t.run().status.code(), Some(1));
-        assert!(t.nudges().is_empty());
-        assert_eq!(t.recorded()["last_seq"], 10);
-        t.answers.clear();
-        t.watch("10", &[two_crashes()[0].clone()]);
-        // The retry is the same mail: gc suppresses it and nudges nothing.
-        t.mail(
-            "first worker",
-            "alpha",
-            "664d53537fde",
-            json!({"already_done": true}),
-        );
-        inbox(&mut t, !read);
-        t.answer(&NUDGE, json!({}));
-        let output = t.run();
-        success(&output);
-        assert_eq!(t.recorded()["last_seq"], 11);
-        if read {
-            assert!(t.nudges().is_empty(), "a read mail needs no turn");
-        } else {
-            assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
-            assert_eq!(
-                output.stdout,
-                b"mailed: session-crashed alpha\nnudged: session-crashed alpha\n"
-            );
-        }
-    }
-}
-
-#[test]
 fn a_relative_explicit_city_resolves_from_the_callers_directory() {
-    let t = delivery();
+    let t = waiting();
     let output = t
         .command()
         .current_dir(t.h.root.path())
         .env("GC_CITY", "missing-city")
-        .args(["crashed", "--city", "./city"])
+        .args(["closed", "--city", "./city"])
         .output()
         .unwrap();
     success(&output);
-    assert_eq!(t.recorded()["last_seq"], 12);
-    assert_eq!(t.calls().len(), 3);
+    assert_eq!(closed_state(&t)["last_seq"], 10);
+    assert_eq!(t.calls().len(), 1);
 }
 
 #[test]
 fn a_relative_gc_city_resolves_from_the_callers_directory() {
-    let t = delivery();
+    let t = waiting();
     let output = t
         .command()
         .current_dir(t.h.root.path())
         .env("GC_CITY", "./city")
-        .arg("crashed")
+        .arg("closed")
         .output()
         .unwrap();
     success(&output);
-    assert_eq!(t.recorded()["last_seq"], 12);
-    assert_eq!(t.calls().len(), 3);
+    assert_eq!(closed_state(&t)["last_seq"], 10);
+    assert_eq!(t.calls().len(), 1);
 }
 
 #[test]
@@ -432,27 +174,27 @@ fn a_run_given_no_state_dir_keeps_its_state_in_the_pack_s_own() {
     let output = t
         .command()
         .env_remove("GC_PACK_STATE_DIR")
-        .arg("crashed")
+        .arg("closed")
         .output()
         .unwrap();
     success(&output);
-    assert_eq!(t.recorded()["last_seq"], 250);
+    assert_eq!(closed_state(&t)["last_seq"], 250);
 }
 
 #[test]
 fn a_pin_move_leaves_the_wake_its_cursor() {
     // Each order of a pinned pack is given a directory named by the cache's
     // hash; the cursor lives where no move of the pin reaches.
-    let mut t = delivery();
-    success(&t.run());
-    assert_eq!(t.recorded()["last_seq"], 12);
+    let mut t = waiting();
+    success(&run_closed(&t));
+    assert_eq!(closed_state(&t)["last_seq"], 10);
     assert!(
         !Path::new(&pinned_dir(&t.city))
-            .join("wake-crashed.json")
+            .join("wake-closed.json")
             .exists()
     );
-    t.watch("12", &[]);
-    let output = t.run();
+    closed_watch(&mut t, 10, &[]);
+    let output = run_closed(&t);
     success(&output);
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
@@ -471,7 +213,7 @@ fn the_first_run_in_the_pack_s_own_directory_takes_the_newest_earlier_state() {
     for (dir, seq) in [(&newer, 10), (&older, 3)] {
         fs::create_dir_all(dir).unwrap();
         fs::write(
-            dir.join("wake-crashed.json"),
+            dir.join("wake-closed.json"),
             json!({"last_seq": seq}).to_string(),
         )
         .unwrap();
@@ -479,25 +221,25 @@ fn the_first_run_in_the_pack_s_own_directory_takes_the_newest_earlier_state() {
     let past = std::time::SystemTime::now() - Duration::from_secs(3600);
     fs::File::options()
         .write(true)
-        .open(older.join("wake-crashed.json"))
+        .open(older.join("wake-closed.json"))
         .unwrap()
         .set_modified(past - Duration::from_secs(3600))
         .unwrap();
     fs::File::options()
         .write(true)
-        .open(newer.join("wake-crashed.json"))
+        .open(newer.join("wake-closed.json"))
         .unwrap()
         .set_modified(past)
         .unwrap();
-    t.watch("10", &two_crashes());
-    t.mail("first worker", "alpha", "664d53537fde", json!({}));
-    t.mail("second worker", "beta", "d689428adfc2", json!({}));
-    success(&t.run());
-    assert_eq!(t.recorded()["last_seq"], 12);
+    // The older copy's cursor, 3, would ask the double for a watch it does not
+    // answer.
+    closed_watch(&mut t, 10, &[]);
+    success(&run_closed(&t));
+    assert_eq!(closed_state(&t)["last_seq"], 10);
     // A second run reads the pack's own, not an earlier copy.
-    fs::remove_file(newer.join("wake-crashed.json")).unwrap();
-    t.watch("12", &[]);
-    success(&t.run());
+    fs::remove_file(newer.join("wake-closed.json")).unwrap();
+    closed_watch(&mut t, 10, &[]);
+    success(&run_closed(&t));
 }
 
 #[test]
@@ -506,7 +248,7 @@ fn no_city_is_refused_with_2() {
     let output = t
         .command()
         .env_remove("GC_CITY")
-        .arg("crashed")
+        .arg("closed")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
@@ -515,18 +257,32 @@ fn no_city_is_refused_with_2() {
 }
 
 #[test]
+fn the_crash_form_is_refused() {
+    let t = WakeTest::new();
+    let output = t.command().arg("crashed").output().unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("unrecognized subcommand 'crashed'"),
+        "an unknown form, not a refused run: {stderr}"
+    );
+    assert!(t.calls().is_empty());
+    assert!(!t.state.join("wake-crashed.json").exists());
+}
+
+#[test]
 fn unreadable_or_invalid_state_seeds_again() {
     for unreadable in [true, false] {
         let mut t = WakeTest::new();
-        let path = t.state.join("wake-crashed.json");
+        let path = t.state.join("wake-closed.json");
         if unreadable {
             std::os::unix::fs::symlink(t.state.join("missing"), &path).unwrap();
         } else {
             fs::write(&path, "invalid JSON").unwrap();
         }
         t.answer(&["events", "--seq"], json!({"stdout": "42\n"}));
-        success(&t.run());
-        assert_eq!(t.recorded()["last_seq"], 42);
+        success(&run_closed(&t));
+        assert_eq!(closed_state(&t)["last_seq"], 42);
         assert_eq!(t.calls().len(), 1);
     }
 }
@@ -538,23 +294,23 @@ fn a_failed_head_query_creates_no_cursor() {
         &["events", "--seq"],
         json!({"code": 3, "stderr": "events unavailable\n"}),
     );
-    let output = t.run();
+    let output = run_closed(&t);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("events unavailable"));
-    assert!(!t.state.join("wake-crashed.json").exists());
+    assert!(!t.state.join("wake-closed.json").exists());
     assert_eq!(t.calls().len(), 1);
 }
 
 #[test]
 fn a_failed_watch_keeps_the_cursor() {
     let mut t = WakeTest::new();
-    t.cursor(10);
+    closed_cursor(&t, 10);
     t.answer(
         &[
             "events",
             "--watch",
             "--type",
-            "session.crashed",
+            "bead.closed",
             "--after",
             "10",
             "--timeout",
@@ -562,38 +318,11 @@ fn a_failed_watch_keeps_the_cursor() {
         ],
         json!({"code": 1, "stderr": "watch unavailable\n"}),
     );
-    let output = t.run();
+    let output = run_closed(&t);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("watch unavailable"));
-    assert_eq!(t.recorded()["last_seq"], 10);
+    assert_eq!(closed_state(&t)["last_seq"], 10);
     assert_eq!(t.calls().len(), 1);
-}
-
-#[test]
-fn a_bad_later_event_keeps_progress_and_exposes_no_payload() {
-    let mut t = WakeTest::new();
-    t.cursor(10);
-    let mut events = two_crashes();
-    events[1]["payload"]
-        .as_object_mut()
-        .unwrap()
-        .remove("session_id");
-    t.watch("10", &events);
-    t.mail("first worker", "alpha", "664d53537fde", json!({}));
-    let output = t.run();
-    assert_eq!(output.status.code(), Some(1));
-    assert_eq!(t.recorded()["last_seq"], 11);
-    let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("has no session_id"));
-    for private in [
-        "private pane text",
-        "private reason",
-        "session-one",
-        "session-two",
-    ] {
-        assert!(!error.contains(private));
-    }
-    assert_eq!(t.calls().len(), 2);
 }
 
 #[test]
@@ -604,11 +333,11 @@ fn a_stalled_command_is_bounded_and_creates_no_cursor() {
         json!({"stdout": "42\n", "sleep_after_secs": 35}),
     );
     let started = Instant::now();
-    let output = t.run();
+    let output = run_closed(&t);
     assert_eq!(output.status.code(), Some(1));
     assert!(started.elapsed() < Duration::from_secs(35));
     assert!(String::from_utf8_lossy(&output.stderr).contains("timed out after 30s"));
-    assert!(!t.state.join("wake-crashed.json").exists());
+    assert!(!t.state.join("wake-closed.json").exists());
 }
 
 #[test]
@@ -618,152 +347,85 @@ fn an_explicit_city_overrides_the_environment() {
     let output = t
         .command()
         .env("GC_CITY", "/wrong-city")
-        .args(["crashed", "--city", t.city.to_str().unwrap()])
+        .args(["closed", "--city", t.city.to_str().unwrap()])
         .output()
         .unwrap();
     success(&output);
-    assert_eq!(t.recorded()["last_seq"], 1);
+    assert_eq!(closed_state(&t)["last_seq"], 1);
     assert_eq!(t.calls().len(), 1);
 }
 
 #[test]
 fn a_held_lock_makes_a_second_run_busy() {
     let mut t = WakeTest::new();
-    t.cursor(10);
-    t.watch("10", &two_crashes());
+    closed_cursor(&t, 10);
+    let failed = closed_event(
+        11,
+        bead(
+            "wm-t2",
+            json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+        ),
+        true,
+    );
     // Each call stays within its bound, while together they hold the lock
     // for longer than the second run's 30-second wait.
-    t.mail(
-        "first worker",
-        "alpha",
-        "664d53537fde",
-        json!({"sleep_secs": 17}),
+    t.answer(
+        &[
+            "events",
+            "--watch",
+            "--type",
+            "bead.closed",
+            "--after",
+            "10",
+            "--timeout",
+            "5s",
+        ],
+        json!({"stdout": failed.to_string(), "sleep_secs": 17}),
     );
-    t.mail(
-        "second worker",
-        "beta",
-        "d689428adfc2",
-        json!({"sleep_secs": 17}),
+    t.answer(
+        &["rig", "list", "--json"],
+        json!({"stdout": "{}", "sleep_secs": 17}),
     );
     let mut first = t
         .command()
-        .arg("crashed")
+        .arg("closed")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while t.h.calls().len() < 2 {
+    while t.h.calls().is_empty() {
         assert!(
             first.try_wait().unwrap().is_none(),
-            "first run exited before sending mail"
+            "first run exited before its watch"
         );
         assert!(
             Instant::now() < deadline,
-            "first run did not reach its mail call"
+            "first run did not reach its watch"
         );
         std::thread::sleep(Duration::from_millis(10));
     }
     let started = Instant::now();
-    let second = t.run();
+    let second = run_closed(&t);
     success(&second);
     assert!(started.elapsed() >= Duration::from_secs(30));
     assert!(String::from_utf8_lossy(&second.stdout).starts_with("busy:"));
-    assert_eq!(t.recorded()["last_seq"], 10, "busy run writes no cursor");
-    let output = first.wait_with_output().unwrap();
-    success(&output);
-    assert_eq!(t.recorded()["last_seq"], 12);
-    assert_eq!(t.calls().len(), 3, "busy run calls no command");
-}
-
-#[test]
-fn a_first_run_seeds_at_the_head_and_mails_nothing() {
-    let h = Harness::new();
-    h.link("gc");
-    let city = h.root.path().join("city");
-    let state = city.join(".gc/runtime/packs/weforge-method");
-    fs::create_dir(&city).unwrap();
-    let city = city.to_str().unwrap();
-    let head = json!(["--city", city, "events", "--seq"]);
-    let mut answers = Map::new();
-    answers.insert(
-        json!(["gc", head]).to_string(),
-        json!([{"stdout": "177464\n"}]),
-    );
-    // Old crashes are available, but the first run must never read them.
-    let old = (1..=3)
-        .map(|seq| {
-            json!({
-                "seq": seq,
-                "subject": "old worker",
-                "payload": {
-                    "session_id": "old-session",
-                    "template": "example/worker",
-                    "reason": "exited"
-                },
-                "message": "old pane text"
-            })
-            .to_string()
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    answers.insert(
-        json!([
-            "gc",
-            [
-                "--city",
-                city,
-                "events",
-                "--watch",
-                "--type",
-                "session.crashed",
-                "--after",
-                "0",
-                "--timeout",
-                "5s"
-            ]
-        ])
-        .to_string(),
-        json!([{"stdout": format!("{old}\n")}]),
-    );
-    let fixture = h.root.path().join("answers.json");
-    fs::write(&fixture, Value::Object(answers).to_string()).unwrap();
-    let mut env = h.env();
-    env.insert("GC_CITY".into(), city.into());
-    env.insert("GC_PACK_STATE_DIR".into(), pinned_dir(Path::new(city)));
-    let supervisor = Supervisor::new(h.root.path());
-    env.insert("GC_HOME".into(), supervisor.home.display().to_string());
-    env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
-    env.insert("STUB_LOG".into(), h.log.display().to_string());
-    // Resolve at runtime so the missing feature fails as a test assertion.
-    let wake = Path::new(env!("CARGO_BIN_EXE_weforge-test-double")).with_file_name("weforge-wake");
-    let output = Command::new(&wake)
-        .arg("crashed")
-        .current_dir(city)
-        .env_clear()
-        .envs(env)
-        .output()
-        .unwrap_or_else(|error| panic!("weforge-wake crashed must run: {error}"));
     assert_eq!(
-        output.status.code(),
-        Some(0),
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        closed_state(&t)["last_seq"],
+        10,
+        "busy run writes no cursor"
     );
-    assert_eq!(output.stdout, b"seeded: session.crashed at 177464\n");
-    assert!(output.stderr.is_empty());
-    let recorded: Value =
-        serde_json::from_slice(&fs::read(state.join("wake-crashed.json")).unwrap()).unwrap();
-    assert_eq!(recorded["last_seq"], 177464);
-    let calls = h.calls();
+    // The double logs a call before it sleeps, so the holder's watch and rig
+    // list are the two calls; a busy run that called anything would make three.
     assert_eq!(
-        calls.len(),
-        1,
-        "no watch or mail on the first run: {calls:?}"
+        t.calls().len(),
+        2,
+        "busy run calls no command: {:?}",
+        t.calls()
     );
-    assert_eq!(calls[0]["tool"], "gc");
-    assert_eq!(calls[0]["argv"], head);
+    // The holder's rig list answers `{}`, so its own run ends in an error; its
+    // outcome is not what this test reads, only that it held the lock.
+    first.wait_with_output().unwrap();
 }
 
 // Closed-event tests use the same strict double; all store answers name a rig.
@@ -773,6 +435,18 @@ fn closed_cursor(t: &WakeTest, seq: u64) {
         json!({"last_seq":seq}).to_string(),
     )
     .unwrap();
+}
+
+fn run_closed(t: &WakeTest) -> Output {
+    t.command().arg("closed").output().unwrap()
+}
+
+/// A city whose cursor is at 10 and in which nothing has closed since.
+fn waiting() -> WakeTest {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    closed_watch(&mut t, 10, &[]);
+    t
 }
 
 fn closed_state(t: &WakeTest) -> Value {
@@ -965,7 +639,6 @@ fn a_charge_with_no_session_has_not_started() {
     assert_eq!(mail.len(), 1);
     assert!(t.state.join("wake-sweep.json").is_file());
     assert!(!t.state.join("wake-closed.json").exists());
-    assert!(!t.state.join("wake-crashed.json").exists());
     let record: Value =
         serde_json::from_slice(&fs::read(t.state.join("wake-sweep.json")).unwrap()).unwrap();
     assert!(record.is_object());
@@ -1792,6 +1465,55 @@ fn the_closed_mail_carries_no_id() {
                     assert!(!arg.contains(id), "{name}: mail contains {id}");
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn a_send_cut_off_before_its_nudge_is_nudged_when_retried() {
+    for read in [false, true] {
+        let mut t = WakeTest::new();
+        closed_cursor(&t, 10);
+        one_failure(&mut t, 10, 11);
+        // gc writes the mail, then the call ends before its nudge.
+        closed_mail(
+            &mut t,
+            "wm-t1",
+            "failed",
+            11,
+            Some("loop-in-city"),
+            json!({"code": 1, "stderr": "timed out\n"}),
+        );
+        assert_eq!(
+            t.command().arg("closed").output().unwrap().status.code(),
+            Some(1)
+        );
+        assert!(t.nudges().is_empty());
+        assert_eq!(closed_state(&t)["last_seq"], 10);
+        t.answers.clear();
+        one_failure(&mut t, 10, 11);
+        // The retry is the same mail: gc suppresses it and nudges nothing.
+        closed_mail(
+            &mut t,
+            "wm-t1",
+            "failed",
+            11,
+            Some("loop-in-city"),
+            json!({"already_done": true, "id": "notice-one"}),
+        );
+        inbox(&mut t, !read);
+        t.answer(&NUDGE, json!({}));
+        let output = t.command().arg("closed").output().unwrap();
+        success(&output);
+        assert_eq!(closed_state(&t)["last_seq"], 11);
+        if read {
+            assert!(t.nudges().is_empty(), "a read mail needs no turn");
+        } else {
+            assert_eq!(t.nudges(), vec![json!({"to":"mayor","by":"session"})]);
+            assert_eq!(
+                output.stdout,
+                b"mailed: build-failed weforge-method\nnudged: build-failed weforge-method\n"
+            );
         }
     }
 }
@@ -3689,9 +3411,7 @@ fn no_answer_is_not_a_city_starting() {
 #[test]
 fn a_check_with_no_cursor_is_due_so_that_the_run_seeds_it() {
     let t = WakeTest::new();
-    for case in ["closed", "crashed"] {
-        assert_eq!(due(&t, case).status.code(), Some(0));
-    }
+    assert_eq!(due(&t, "closed").status.code(), Some(0));
     assert!(t.calls().is_empty());
 }
 
@@ -3758,36 +3478,16 @@ fn the_closed_check_moves_past_closes_that_end_no_build_and_stops_at_one_that_ma
 }
 
 #[test]
-fn the_crash_check_is_due_on_any_crash_after_the_cursor() {
-    let mut t = WakeTest::new();
-    t.cursor(10);
-    // No crash follows the cursor: it moves to the head read before the
-    // events, so that the next check reads only what is newer.
-    head(&mut t, 500);
-    due_watch(&mut t, "session.crashed", 10, &[]);
-    t.answer(&["events", "--seq"], json!({"stdout": "15\n"}));
-    assert_eq!(due(&t, "crashed").status.code(), Some(1));
-    assert_eq!(t.recorded()["last_seq"], 500);
-    t.answers.clear();
-    t.cursor(10);
-    head(&mut t, 500);
-    due_watch(&mut t, "session.crashed", 10, &two_crashes());
-    assert_eq!(due(&t, "crashed").status.code(), Some(0));
-    assert_eq!(t.recorded()["last_seq"], 10);
-    assert!(sent(&t).is_empty());
-}
-
-#[test]
 fn a_check_that_fails_is_due_so_that_the_run_shows_the_failure() {
     let mut t = WakeTest::new();
-    t.cursor(10);
+    closed_cursor(&t, 10);
     head(&mut t, 15);
     t.answer(
         &[
             "events",
             "--watch",
             "--type",
-            "session.crashed",
+            "bead.closed",
             "--after",
             "10",
             "--timeout",
@@ -3795,10 +3495,10 @@ fn a_check_that_fails_is_due_so_that_the_run_shows_the_failure() {
         ],
         json!({"code": 1, "stderr": "api unavailable\n"}),
     );
-    let output = due(&t, "crashed");
+    let output = due(&t, "closed");
     assert_eq!(output.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&output.stderr).contains("wake:"));
-    assert_eq!(t.recorded()["last_seq"], 10);
+    assert_eq!(closed_state(&t)["last_seq"], 10);
 }
 
 // A log replaced below the cursor: Gas City's own rotation keeps sequence
@@ -3808,44 +3508,23 @@ fn a_check_that_fails_is_due_so_that_the_run_shows_the_failure() {
 fn a_check_that_finds_the_head_below_its_cursor_reads_the_log_from_its_start() {
     let mut t = WakeTest::new();
     fs::write(
-        t.state.join("wake-crashed.json"),
+        t.state.join("wake-closed.json"),
         json!({"last_seq": 365000, "last_at": "2026-11-16T22:00:00.5Z"}).to_string(),
     )
     .unwrap();
-    due_watch(&mut t, "session.crashed", 365000, &[]);
+    due_watch(&mut t, "bead.closed", 365000, &[]);
     t.answer(&["events", "--seq"], json!({"stdout": "40\n"}));
-    assert_eq!(due(&t, "crashed").status.code(), Some(0));
+    assert_eq!(due(&t, "closed").status.code(), Some(0));
     // gc reads after a sequence number above zero only.
-    assert_eq!(t.recorded()["last_seq"], 1);
-    assert_eq!(t.recorded()["since"], "2026-11-16T22:00:00.5Z");
+    assert_eq!(closed_state(&t)["last_seq"], 1);
+    assert_eq!(closed_state(&t)["since"], "2026-11-16T22:00:00.5Z");
     // A head at or past the cursor is the same log.
     t.answers.clear();
-    t.cursor(40);
-    due_watch(&mut t, "session.crashed", 40, &[]);
+    closed_cursor(&t, 40);
+    due_watch(&mut t, "bead.closed", 40, &[]);
     t.answer(&["events", "--seq"], json!({"stdout": "40\n"}));
-    assert_eq!(due(&t, "crashed").status.code(), Some(1));
-    assert_eq!(t.recorded()["last_seq"], 40);
-}
-
-#[test]
-fn after_a_restart_an_event_recorded_before_the_last_one_handled_is_not_reported_again() {
-    let mut t = WakeTest::new();
-    fs::write(
-        t.state.join("wake-crashed.json"),
-        json!({"last_seq": 1, "since": "2026-11-16T22:00:00.5Z"}).to_string(),
-    )
-    .unwrap();
-    let mut old = crash(11, "session-one", "first worker", "alpha/pool/worker", true);
-    old["ts"] = json!("2026-11-16T22:00:00.25Z");
-    let mut new = crash(12, "session-two", "second worker", "beta/worker", false);
-    new["ts"] = json!("2026-11-16T22:00:00.75Z");
-    t.watch("1", &[old, new]);
-    t.mail("second worker", "beta", "d689428adfc2", json!({}));
-    let output = t.run();
-    success(&output);
-    assert_eq!(sent(&t).len(), 1);
-    assert_eq!(t.recorded()["last_seq"], 12);
-    assert_eq!(t.recorded()["last_at"], "2026-11-16T22:00:00.75Z");
+    assert_eq!(due(&t, "closed").status.code(), Some(1));
+    assert_eq!(closed_state(&t)["last_seq"], 40);
 }
 
 #[test]
@@ -3880,11 +3559,11 @@ fn a_seeded_cursor_records_its_time_so_that_a_later_restart_repeats_nothing() {
     let output = t
         .command()
         .env("WEFORGE_NOW", "2026-11-16T22:00:00Z")
-        .arg("crashed")
+        .arg("closed")
         .output()
         .unwrap();
     success(&output);
-    assert_eq!(t.recorded()["last_at"], "2026-11-16T22:00:00Z");
+    assert_eq!(closed_state(&t)["last_at"], "2026-11-16T22:00:00Z");
 }
 
 const ROOM_TABLE: &str = r#"dir = "capacity"

@@ -81,10 +81,10 @@ through merge and delivery.
   carrier when the Mayor cannot act, and runs the lifecycle's clock. It delivers
   a proposal a running liaison has not taken within the bound,
   `WEFORGE_WATCHDOG_LIAISON_BOUND`, `15m` by default.
-- The wake: `weforge-wake` and three city-scoped orders. `wake-closed` mails
-  for a build that merges or fails outside a retry attempt; `wake-crashed`
-  mails for a crashed session. The five-minute `wake-sweep` covers a charged
-  hand that has not started, is quiet or is gone, a charge whose time it
+- The wake: `weforge-wake` and two city-scoped orders. `wake-closed` mails
+  for a build that merges or fails outside a retry attempt. A session that
+  dies is restarted by the controller. The five-minute `wake-sweep` covers a
+  charged hand that has not started, is quiet or is gone, a charge whose time it
   cannot read, a blocked step no lane mailed, a down health check, and a meter
   that reads behind while the queue holds ready work. One
   incident sends one mail; a build's failed closes fold into the mail of its

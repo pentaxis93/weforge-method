@@ -93,10 +93,10 @@ copies: the publish pointers and `build-from-convoy-base/prepare-review.md`.
 Read each against upstream's step of the same name at the new commit, and carry
 over what upstream changed.
 
-A pin bump that brings upstream's own wake orders retires the pack's
-`wake-closed` and `wake-crashed`, each when its replacement arrives, so the
-city runs one of each. A pin move that changes a formula, step prompt, check
-or worker role also opens the route audit described in
+A pin bump that brings upstream's own wake order retires the pack's
+`wake-closed` when its replacement arrives, so the city runs one. A pin move
+that changes a formula, step prompt, check or worker role also opens the route
+audit described in
 [ADR 0024](adr/0024-work-that-stops-wakes-the-mayor-by-gas-city-s-events-where-it-fires-them-and-a-sweep-where-it-does-not.md);
 the `pin` order opens it itself.
 
@@ -172,9 +172,9 @@ Run `gc weforge-method capacity --help` from the city: it must print the
 through the installed pack.
 
 Check the city's orders with `gc --city <city> order list`: `wake-closed`,
-`wake-crashed`, `wake-sweep` and `capacity-meter` must each appear once. The
+`wake-sweep` and `capacity-meter` must each appear once. The
 capacity order records provider gauges hourly, with no work gate. The first
-run of each event order, `wake-closed` and `wake-crashed`, prints `seeded:` and mails
+run of the event order, `wake-closed`, prints `seeded:` and mails
 nothing: it records the current event sequence rather than replaying old
 incidents. Later runs read events after that sequence. `wake-sweep` runs every
 five minutes for the cases that fire no event.

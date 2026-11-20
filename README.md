@@ -91,8 +91,8 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-policy`, `weforge-launch` and `weforge-own-pack`, seventeen programs built from the crate
-at the repository root. The flake's package `weforge-method` installs all seventeen: its
+`weforge-policy`, `weforge-launch`, `weforge-own-pack` and `weforge-wait`, eighteen programs built from the crate
+at the repository root. The flake's package `weforge-method` installs all eighteen: its
 `postInstall` removes only the test double, so a program the crate declares
 needs no change to the flake. `nix flake check` builds the crate and runs all
 its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,
@@ -207,6 +207,16 @@ left on the machine, found through the forge's `branches`, and the sweep's
 and then `gc weforge-method close sweep`, which removes what the rig's scope
 left running. The [command's help](commands/close/help.md) holds the details,
 the lines it prints and its exit codes.
+
+A proposal that waits for its owner is a state of the work and not a failure.
+`weforge-wait`, run as `gc weforge-method wait`, writes the wait's record on the
+bead the work belongs to, for a hand's or the Mayor's proposal:
+
+    gc weforge-method wait <bead> --proposal <id> --head <commit> [--repo <path>] [--city <path>]
+
+It writes the proposal, the repository and the time where the bead holds no
+record, adds the head, and changes nothing else, so a second run writes nothing.
+The [command's help](commands/wait/help.md) holds the details and exit codes.
 
 The city's pin follows the pack by itself ([ADR
 0031](docs/adr/0031-the-city-s-pin-follows-the-pack-by-an-order-and-never-names-a-pack-whose-programs-are-not-installed.md)).
@@ -496,7 +506,7 @@ A city configures the pack in `city.toml` and uses its migration command:
 
 The environment installs the programs, and the city imports the pack.
 pentaxis93-nix-config takes this repository's flake as its `weforge-method`
-input and installs the package `weforge-method`, which puts all seventeen programs
+input and installs the package `weforge-method`, which puts all eighteen programs
 on Babbie's system `PATH`. The city pins the pack in `pack.toml` and
 `packs.lock` as above. weforge-method is public and registered with
 seed.weforge.build.

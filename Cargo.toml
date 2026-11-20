@@ -59,6 +59,10 @@ name = "weforge-policy"
 path = "src/bin/policy.rs"
 
 [[bin]]
+name = "weforge-wait"
+path = "src/bin/wait.rs"
+
+[[bin]]
 name = "weforge-wake"
 path = "src/bin/wake.rs"
 

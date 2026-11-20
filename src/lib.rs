@@ -21,6 +21,7 @@ pub mod state;
 pub mod stop;
 pub mod tidy;
 pub mod version;
+pub mod wait;
 pub mod wake;
 pub mod watchdog;
 pub mod workflow;

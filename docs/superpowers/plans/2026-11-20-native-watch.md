@@ -497,11 +497,13 @@ that every brief can carry them. Each has its reason.
     **An accepted fix batch.** No text of the pack marks one, and a `fixes:`
     label alone names a backlog: at this plan's writing the city's scope held
     18 open beads so labelled and weforge-method's 17, nearly all unassigned,
-    which would make every meter read behind "ready". So a batch counts as
-    ready work only by a marker the Mayor sets when it accepts a batch for a
-    hand: this plan proposes the label `fixes-accepted` on each of the batch's
-    beads, counted while none of them is assigned or in progress, and the
-    proposal is put to the Mayor before part 3's sling (The review's round).
+    which would make every meter read behind "ready". The city already keeps a
+    finding's stage as `weforge.stage` (`accepted`, `parked`, `waiting`,
+    `expedite`), set by the Mayor, and names a batch by its `fixes:<repo>`
+    label. So an accepted batch is the beads of one `fixes:<repo>` label whose
+    `weforge.stage` is `accepted`, and it is ready work while none of those
+    beads is assigned or in progress. The Mayor gave this answer on
+    2026-11-20, so that the city keeps one record of a finding's stage.
     Reason: the spec's "Room on a meter".
 23. **The design meter's word.** A meter within another gains a word of its
     own, by the same bands of the table worked on its own projection, and still
@@ -1023,7 +1025,8 @@ which the card does not print and the case reads.
   One test for each row of the spec's table and its recipient, with its key
   and its cadence (the 6-hour rows send once in six hours, the hourly rows at
   each run while unsuppressed); `an_accepted_fix_batch_is_ready_work`;
-  `a_batch_with_an_assigned_bead_is_not`.
+  `a_batch_with_an_assigned_bead_is_not`;
+  `a_batch_not_accepted_is_not`.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the case.**
 - [ ] **Step 4: Run them and see them pass.**
@@ -1429,10 +1432,9 @@ says; none is made for the proof.
 - The sling of each part in order, and the charge of part 5's hand.
 - Each delivery's gate and announcement, and Task 6.4's planned restart, at a
   time the Mayor chooses, beside another deploy where the timing allows.
-- **The marker of an accepted fix batch** (Decision 22): the plan proposes the
-  label `fixes-accepted`, set by the Mayor on a batch's beads when it accepts
-  the batch for a hand. The Mayor confirms it, or amends Task 3.1's brief to
-  the marker it uses, before part 3's sling.
+- **The stage of a finding** (Decision 22): the Mayor sets `weforge.stage`
+  to `accepted` on a batch's beads when it accepts them for a hand, as it
+  does today; room counts the batch from then until one of them is taken.
 - **The sweep's limit for the watchdog** (Decision 17) stands at 60 minutes;
   the Mayor may lower it by the watchdog order's environment once a week of the
   new sweep's completed runs is on record.
@@ -1459,8 +1461,9 @@ it with this plan (below). The weightiest:
    the run's budget while its new order is not yet in force (The order;
    Decision 6).
 2. **A `fixes:` label is a backlog, not an accepted batch.** Counted as
-   ready work, it would have made every meter behind read "ready". The marker
-   is put to the Mayor, with a proposal (Decision 22; Left to the Mayor).
+   ready work, it would have made every meter behind read "ready". The Mayor
+   named the city's own record: a batch's beads whose `weforge.stage` is
+   `accepted` (Decision 22).
 3. **The sweep's time.** A standing condition would have cost a `gc mail
    send` at every run. The wake now reads the open mail once and sends only a
    key not open; the case budgets are ceilings in an order of urgency; the

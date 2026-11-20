@@ -50,6 +50,7 @@ use crate::clock::{self, Utc};
 use crate::outcome::{self, Outcome};
 use crate::process::{self, CommandError, Output};
 use crate::rigs;
+use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 use crate::tidy;
 
 pub const DOLT_REF: &str = "refs/dolt/data";
@@ -1408,6 +1409,9 @@ pub fn run(args: Args, env: &Env) -> i32 {
         }
     };
     let city = resolve(&expand_user(&city, env));
+    if city_ready(&city, env) == Readiness::NotYet {
+        return skip_for_start("bridge", env);
+    }
     let hubs = resolve(&expand_user(&args.hubs, env));
     let _lock = match run_lock(&hubs) {
         Ok(Some(lock)) => lock,

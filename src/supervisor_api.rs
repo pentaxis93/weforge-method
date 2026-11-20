@@ -143,6 +143,55 @@ impl Api {
     }
 }
 
+/// Whether the supervisor has the city ready to be used.
+///
+/// A city is alive before it is ready: the supervisor answers while it still
+/// starts the city, and says so with a 404 for the city's routes. Upstream
+/// dispatches orders in that time, on purpose, so an order that needs the city
+/// asks first and, finding it not yet ready, ends skipped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readiness {
+    /// The supervisor answers for the city.
+    Ready,
+    /// The supervisor answers and has not the city yet (a 404).
+    NotYet,
+    /// The supervisor did not answer: a refused connection, a timeout, or an
+    /// address that cannot be found. That is not a city starting.
+    NoAnswer,
+}
+
+/// How long the readiness question may take.
+const READY_BOUND: Duration = Duration::from_secs(5);
+
+/// Ask whether the supervisor has `city` ready. Only a 404 is `NotYet`; any
+/// other status, an error among them, means the city is up or that something
+/// other than a start is wrong, which the caller's own work then shows.
+pub fn city_ready(city: &Path, env: &Env) -> Readiness {
+    let Ok(api) = Api::for_city(city, env) else {
+        return Readiness::NoAnswer;
+    };
+    match api.get(&format!("/v0/city/{}/health", api.city()), READY_BOUND) {
+        Ok((404, _)) => Readiness::NotYet,
+        Ok(_) => Readiness::Ready,
+        Err(_) => Readiness::NoAnswer,
+    }
+}
+
+/// End a run as skipped because the city is not yet ready: say so, declare the
+/// outcome, and return the exit status, 0 unless the declaration cannot be
+/// written (a skip that is not declared would read as a run that did its work).
+pub fn skip_for_start(program: &str, env: &Env) -> i32 {
+    let reason = format!("{program}: the city is not yet ready");
+    println!("{reason}");
+    match crate::outcome::declare(env, crate::outcome::Outcome::Skipped, &reason, &[]) {
+        Ok(()) => 0,
+        Err(failed) => {
+            eprintln!("{program}: cannot declare the skip: {failed}");
+            1
+        }
+    }
+}
+
 fn method(json: Option<&Value>) -> &'static str {
     if json.is_some() { "POST" } else { "GET" }
 }

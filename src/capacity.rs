@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
+
 pub mod burn;
 pub mod card;
 pub mod harness;
@@ -60,7 +62,12 @@ pub fn run(args: Args, env: &Env) -> i32 {
         eprintln!("capacity: warning: {warning}");
     }
     match args.command {
-        Command::Meter => meter::meter(&table, &city, env),
+        Command::Meter => {
+            if city_ready(&city, env) == Readiness::NotYet {
+                return skip_for_start("capacity meter", env);
+            }
+            meter::meter(&table, &city, env)
+        }
         Command::Route { command } => routes::run(&table, &city, env, command),
         Command::Card { json } => card::run(&table, &city, env, json),
         Command::Models => models::run(&table, &city, env),

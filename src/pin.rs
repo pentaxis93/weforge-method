@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 use crate::close::{Gc, argv, call, forge, git, meta, say, short, text};
 use crate::hand::Stop;
+use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 use crate::{ORDER_MAIL_SENDER, process};
 
 pub type Env = HashMap<OsString, OsString>;
@@ -173,6 +174,9 @@ impl Ctx<'_> {
 
 fn pin(args: &Args, env: &Env) -> Result<i32, Stop> {
     let city = crate::close::find_city(args.city.clone(), env)?;
+    if !args.check && city_ready(&city, env) == Readiness::NotYet {
+        return Ok(skip_for_start("pin", env));
+    }
     let ctx = Ctx { env, city };
 
     let unfinished = read_progress(&ctx)?;

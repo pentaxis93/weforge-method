@@ -30,6 +30,19 @@ const CURL_ARGS: [&str; 12] = [
     "http://capacity.test/api/oauth/usage",
 ];
 
+/// The arguments `curl` is run with to ask the supervisor whether the city is
+/// ready (the city's directory is `city`, and no supervisor.toml names another
+/// address).
+const HEALTH_ARGS: [&str; 7] = [
+    "--silent",
+    "--show-error",
+    "--max-time",
+    "5",
+    "--write-out",
+    "\n%{http_code}",
+    "http://127.0.0.1:8372/v0/city/city/health",
+];
+
 struct MeterTest {
     h: Harness,
     city: PathBuf,
@@ -89,6 +102,26 @@ reader = "{codex}"
             env,
             answers: Map::new(),
         }
+    }
+
+    /// The supervisor answers the readiness question with `status`.
+    fn health(&mut self, status: u16) {
+        self.answers.insert(
+            json!(["curl", HEALTH_ARGS]).to_string(),
+            json!([{"stdout": format!("{{}}\n{status}")}]),
+        );
+    }
+
+    fn is_health(call: &Value) -> bool {
+        call["argv"] == json!(HEALTH_ARGS)
+    }
+
+    /// The double's calls other than the readiness question.
+    fn calls(&self) -> Vec<Value> {
+        let all = self.h.calls();
+        all.into_iter()
+            .filter(|call| !MeterTest::is_health(call))
+            .collect()
     }
 
     fn claude() -> Self {
@@ -162,7 +195,7 @@ reader = "{codex}"
                 .unwrap()
                 .contains(TOKEN)
         );
-        for call in self.h.calls() {
+        for call in self.calls() {
             assert!(!call["argv"].to_string().contains(TOKEN));
         }
     }
@@ -241,7 +274,7 @@ fn the_token_is_on_curl_s_stdin_alone() {
     t.ok(claude_body());
     let output = t.run();
     assert_eq!(output.status.code(), Some(0));
-    let calls = t.h.calls();
+    let calls = t.calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["argv"], json!(CURL_ARGS));
     assert_eq!(
@@ -306,11 +339,55 @@ fn curl_failing_is_unreachable() {
 }
 
 #[test]
+fn a_city_not_yet_ready_ends_skipped() {
+    let mut t = MeterTest::claude();
+    t.health(404);
+    t.ok(claude_body());
+    let outcome = t.h.root.path().join("outcome.json");
+    t.env.insert(
+        "GC_ORDER_OUTCOME_FILE".into(),
+        outcome.display().to_string(),
+    );
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    let declared: Value = serde_json::from_str(&fs::read_to_string(&outcome).unwrap()).unwrap();
+    assert_eq!(declared["outcome"], "skipped", "{declared}");
+    assert!(
+        declared["reason"]
+            .as_str()
+            .is_some_and(|why| !why.is_empty())
+    );
+    assert_eq!(declared["scopes"], json!([]));
+    // Only the readiness question was asked; nothing was read or recorded.
+    assert!(t.calls().is_empty());
+    assert_eq!(t.h.calls().len(), 1);
+    assert!(!t.city.join("state/readings.jsonl").exists());
+}
+
+#[test]
+fn no_answer_is_not_a_city_starting() {
+    // The double has no answer for the readiness question and fails it, as a
+    // refused connection does: the run goes on as it always has.
+    let mut t = MeterTest::claude();
+    t.ok(claude_body());
+    let outcome = t.h.root.path().join("outcome.json");
+    t.env.insert(
+        "GC_ORDER_OUTCOME_FILE".into(),
+        outcome.display().to_string(),
+    );
+    let output = t.run();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(!outcome.exists());
+    assert_eq!(t.calls().len(), 1);
+    assert!(!t.readings().is_empty());
+}
+
+#[test]
 fn no_credentials_file_is_no_credentials() {
     let t = MeterTest::claude();
     fs::remove_file(t.home.join(".claude/.credentials.json")).unwrap();
     t.failure(&t.run(), "no-credentials");
-    assert!(t.h.calls().is_empty());
+    assert!(t.calls().is_empty());
 }
 
 #[test]
@@ -323,7 +400,7 @@ fn unreadable_token_shapes_are_no_credentials() {
         let t = MeterTest::claude();
         fs::write(t.home.join(".claude/.credentials.json"), body).unwrap();
         t.failure(&t.run(), "no-credentials");
-        assert!(t.h.calls().is_empty());
+        assert!(t.calls().is_empty());
     }
 }
 
@@ -540,7 +617,7 @@ fn a_none_reader_records_nothing() {
     assert_eq!(output.status.code(), Some(0));
     assert!(output.stdout.is_empty());
     assert!(t.readings().is_empty());
-    assert!(t.h.calls().is_empty());
+    assert!(t.calls().is_empty());
 }
 
 #[test]

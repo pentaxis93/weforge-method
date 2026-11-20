@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use support::{Harness, stand_in};
-use weforge_method::supervisor_api::Api;
+use weforge_method::supervisor_api::{Api, Readiness, city_ready};
 
 type Env = HashMap<OsString, OsString>;
 
@@ -251,4 +251,58 @@ fn a_status_that_is_not_a_number_is_an_error() {
         .to_string();
 
     assert!(error.contains("status"), "{error}");
+}
+
+#[test]
+fn a_city_the_supervisor_answers_for_is_ready() {
+    let mut setup = Setup::new();
+    setup.env.insert("STUB_STATUS".into(), "200".into());
+
+    assert_eq!(city_ready(&setup.city, &setup.env), Readiness::Ready);
+    assert_eq!(
+        setup.curl_args().last().unwrap(),
+        "http://127.0.0.1:8372/v0/city/hearth/health"
+    );
+}
+
+#[test]
+fn a_404_is_a_city_not_yet_ready() {
+    let mut setup = Setup::new();
+    setup.env.insert("STUB_STATUS".into(), "404".into());
+
+    assert_eq!(city_ready(&setup.city, &setup.env), Readiness::NotYet);
+}
+
+#[test]
+fn any_other_status_is_not_a_city_starting() {
+    for status in ["500", "503", "409"] {
+        let mut setup = Setup::new();
+        setup.env.insert("STUB_STATUS".into(), status.into());
+
+        assert_eq!(city_ready(&setup.city, &setup.env), Readiness::Ready);
+    }
+}
+
+#[test]
+fn a_refused_connection_or_a_timeout_is_no_answer() {
+    let setup = Setup::new();
+    stand_in(
+        &setup.harness.bin.join("curl"),
+        "echo 'curl: (7) Failed to connect' >&2\nexit 7\n",
+    );
+    assert_eq!(city_ready(&setup.city, &setup.env), Readiness::NoAnswer);
+
+    stand_in(
+        &setup.harness.bin.join("curl"),
+        "echo 'curl: (28) Operation timed out' >&2\nexit 28\n",
+    );
+    assert_eq!(city_ready(&setup.city, &setup.env), Readiness::NoAnswer);
+}
+
+#[test]
+fn an_address_that_cannot_be_found_is_no_answer() {
+    let setup = Setup::new();
+    setup.supervisor_toml("this is not [toml");
+
+    assert_eq!(city_ready(&setup.city, &setup.env), Readiness::NoAnswer);
 }

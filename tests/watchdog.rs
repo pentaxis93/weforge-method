@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
-use support::{Harness, StubEndpoint};
+use support::{Harness, StubEndpoint, Supervisor};
 use weforge_method::clock::Utc;
 
 const NOW: &str = "2026-11-07T12:00:00Z";
@@ -43,6 +43,11 @@ struct Watch {
     /// Held so that the stub keeps answering.
     _carrier: StubEndpoint,
     carrier_ping: PathBuf,
+    /// The supervisor's API, whose health route says whether the city is
+    /// ready; it answers 200 unless a test says the city is still starting.
+    supervisor: Supervisor,
+    /// The file gc names for the run's outcome.
+    outcome_file: PathBuf,
     answers: Map<String, Value>,
 }
 
@@ -62,6 +67,8 @@ impl Watch {
         let carrier_dir = root.join("carrier");
         fs::create_dir_all(&carrier_dir).unwrap();
         let carrier_ping = carrier.ping_file(&carrier_dir, "escalation-secret-path");
+        let supervisor = Supervisor::new(&root);
+        let outcome_file = root.join("outcome.json");
         Watch {
             h,
             endpoint,
@@ -70,6 +77,8 @@ impl Watch {
             ping,
             _carrier: carrier,
             carrier_ping,
+            supervisor,
+            outcome_file,
             answers: Map::new(),
         }
     }
@@ -300,6 +309,11 @@ impl Watch {
             self.carrier_ping.display().to_string(),
         );
         env.insert("WEFORGE_NOW".into(), NOW.into());
+        env.insert("GC_HOME".into(), self.supervisor.home.display().to_string());
+        env.insert(
+            "GC_ORDER_OUTCOME_FILE".into(),
+            self.outcome_file.display().to_string(),
+        );
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         env.insert("TMPDIR".into(), self.h.root.path().display().to_string());
@@ -349,6 +363,12 @@ impl Watch {
         }
         text
     }
+}
+
+/// The outcome the run declared, `None` where it declared none.
+fn declared(watch: &Watch) -> Option<Value> {
+    let text = fs::read_to_string(&watch.outcome_file).ok()?;
+    Some(serde_json::from_str(&text).expect("the outcome file holds one JSON object"))
 }
 
 fn assert_held(line: &str) {
@@ -444,6 +464,49 @@ fn a_gc_read_answering_after_50_seconds_fails_with_the_45_second_bound() {
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].path, Watch::fail_path());
     assert!(requests[0].body.contains("timed out after 45s"));
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_city_not_yet_ready_ends_skipped() {
+    let mut watch = Watch::new();
+    // The supervisor answers, and has no such city yet: it is starting.
+    watch.supervisor.starting();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let declared = declared(&watch).expect("a skipped run declares its outcome");
+    assert_eq!(declared["outcome"], "skipped", "{declared}");
+    assert!(
+        declared["reason"]
+            .as_str()
+            .is_some_and(|why| !why.is_empty()),
+        "{declared}"
+    );
+    assert_eq!(declared["scopes"], json!([]));
+    // It asked the supervisor whether the city is ready, and asked nothing
+    // else: no gc call, no ping, no state.
+    assert_eq!(watch.supervisor.asked(), vec![Supervisor::health("city")]);
+    assert_eq!(watch.h.calls(), Vec::<Value>::new());
+    assert_eq!(watch.pings(), vec![]);
+    assert!(watch.state_file().is_empty());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn no_answer_is_not_a_city_starting() {
+    let mut watch = Watch::new();
+    // The supervisor is not there at all, which is not a city that is starting.
+    watch.supervisor.gone();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.lines().len(), 4, "{:?}", outcome.lines());
+    assert!(declared(&watch).is_none());
+    assert_eq!(
+        watch.pings(),
+        vec![("POST".to_string(), Watch::success_path())]
+    );
 }
 
 #[test]

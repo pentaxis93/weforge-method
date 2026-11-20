@@ -8,12 +8,15 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
-use support::Harness;
+use support::{Harness, Supervisor};
 
 struct WakeTest {
     h: Harness,
     city: PathBuf,
     state: PathBuf,
+    /// The supervisor's API, which says the city is ready unless a test says
+    /// it is starting.
+    supervisor: Supervisor,
     answers: Map<String, Value>,
 }
 
@@ -27,10 +30,12 @@ impl WakeTest {
         let state = city.join(".gc/runtime/packs/weforge-method");
         fs::create_dir(&city).unwrap();
         fs::create_dir_all(&state).unwrap();
+        let supervisor = Supervisor::new(h.root.path());
         Self {
             h,
             city,
             state,
+            supervisor,
             answers: Map::new(),
         }
     }
@@ -112,6 +117,7 @@ impl WakeTest {
         let mut env = self.h.env();
         env.insert("GC_CITY".into(), self.city.display().to_string());
         env.insert("GC_PACK_STATE_DIR".into(), pinned_dir(&self.city));
+        env.insert("GC_HOME".into(), self.supervisor.home.display().to_string());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
         env.insert("STUB_LOG".into(), self.h.log.display().to_string());
         env.insert("STUB_NUDGES".into(), self.nudge_log().display().to_string());
@@ -725,6 +731,8 @@ fn a_first_run_seeds_at_the_head_and_mails_nothing() {
     let mut env = h.env();
     env.insert("GC_CITY".into(), city.into());
     env.insert("GC_PACK_STATE_DIR".into(), pinned_dir(Path::new(city)));
+    let supervisor = Supervisor::new(h.root.path());
+    env.insert("GC_HOME".into(), supervisor.home.display().to_string());
     env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
     env.insert("STUB_LOG".into(), h.log.display().to_string());
     // Resolve at runtime so the missing feature fails as a test assertion.
@@ -3037,6 +3045,16 @@ fn an_open_key_makes_no_send() {
     assert!(t.sends().is_empty());
 }
 
+/// Whether a logged `curl` is the readiness question to the supervisor, which
+/// the tests that count the checks' `curl` leave out.
+fn asks_readiness(call: &Value) -> bool {
+    call["argv"]
+        .as_array()
+        .and_then(|argv| argv.last())
+        .and_then(Value::as_str)
+        .is_some_and(|url| url.ends_with("/health"))
+}
+
 #[test]
 fn the_key_never_reaches_an_argument() {
     let mut t = SweepTest::new();
@@ -3052,7 +3070,7 @@ fn the_key_never_reaches_an_argument() {
     }
     let curls = calls
         .iter()
-        .filter(|call| call["tool"] == "curl")
+        .filter(|call| call["tool"] == "curl" && !asks_readiness(call))
         .collect::<Vec<_>>();
     assert_eq!(curls.len(), 1);
     assert_eq!(
@@ -3108,7 +3126,12 @@ fn an_invalid_checks_file_cannot_inject_curl_config() {
     let output = t.run(None);
     assert_eq!(output.status.code(), Some(0));
     assert!(!String::from_utf8_lossy(&output.stderr).contains("synthetic-loop-in-city-key"));
-    assert!(t.t.h.calls().iter().all(|call| call["tool"] != "curl"));
+    assert!(
+        t.t.h
+            .calls()
+            .iter()
+            .all(|call| call["tool"] != "curl" || asks_readiness(call))
+    );
     assert_eq!(t.mails(), 0);
 }
 
@@ -3585,6 +3608,82 @@ fn head(t: &mut WakeTest, seq: u64) {
 
 fn due(t: &WakeTest, case: &str) -> Output {
     t.command().args([case, "--due"]).output().unwrap()
+}
+
+#[test]
+fn a_city_not_yet_ready_ends_skipped() {
+    for case in ["closed", "sweep"] {
+        let t = WakeTest::new();
+        t.supervisor.starting();
+        let outcome = t.h.root.path().join("outcome.json");
+        let output = t
+            .command()
+            .arg(case)
+            .env("GC_ORDER_OUTCOME_FILE", &outcome)
+            .output()
+            .unwrap();
+        success(&output);
+        let declared: Value = serde_json::from_slice(&fs::read(&outcome).unwrap()).unwrap();
+        assert_eq!(declared["outcome"], "skipped", "{case}: {declared}");
+        assert!(
+            declared["reason"]
+                .as_str()
+                .is_some_and(|why| !why.is_empty())
+        );
+        assert_eq!(declared["scopes"], json!([]));
+        // Only the readiness question was asked: no gc call, no state.
+        assert!(t.calls().is_empty(), "{case}");
+        assert_eq!(t.supervisor.asked(), vec![Supervisor::health("city")]);
+        assert!(!t.state.join(format!("wake-{case}.json")).exists());
+    }
+}
+
+#[test]
+fn the_check_is_not_due_while_the_city_starts() {
+    let t = WakeTest::new();
+    closed_cursor(&t, 10);
+    t.supervisor.starting();
+    let output = due(&t, "closed");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(t.calls().is_empty());
+    assert_eq!(closed_state(&t), json!({"last_seq": 10}));
+}
+
+#[test]
+fn the_check_is_due_on_a_failed_read_once_the_city_answers() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    t.answer(
+        &["events", "--seq"],
+        json!({"code": 1, "stderr": "the city is not answering"}),
+    );
+    t.supervisor.starting();
+    assert_eq!(due(&t, "closed").status.code(), Some(1));
+    assert!(t.calls().is_empty());
+    // The same read, failing once the city answers, is due, as it always was.
+    t.supervisor.endpoint.answer_always(200);
+    assert_eq!(due(&t, "closed").status.code(), Some(0));
+    assert_eq!(t.calls().len(), 1);
+}
+
+#[test]
+fn no_answer_is_not_a_city_starting() {
+    let mut t = WakeTest::new();
+    t.supervisor.gone();
+    // The check has no cursor, so it is due, as it is with the city ready.
+    assert_eq!(due(&t, "closed").status.code(), Some(0));
+    // The run goes on: it seeds its cursor from the head.
+    head(&mut t, 7);
+    let outcome = t.h.root.path().join("outcome.json");
+    let output = t
+        .command()
+        .arg("closed")
+        .env("GC_ORDER_OUTCOME_FILE", &outcome)
+        .output()
+        .unwrap();
+    success(&output);
+    assert!(!outcome.exists());
+    assert_eq!(closed_state(&t)["last_seq"], 7);
 }
 
 #[test]

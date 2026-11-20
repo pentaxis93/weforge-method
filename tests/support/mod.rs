@@ -373,3 +373,62 @@ fn serve(stream: TcpStream, requests: &Mutex<Vec<Request>>, script: &Mutex<Scrip
         format!("HTTP/1.1 {status} Stub\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     let _ = reader.get_mut().write_all(response.as_bytes());
 }
+
+/// The supervisor's API, as an order's readiness check asks it: a
+/// `StubEndpoint` that `GC_HOME`'s `supervisor.toml` names, answering 200 to
+/// `/v0/city/<name>/health` (the city is ready) until a test says the city is
+/// still starting. A program under test gets `home` as its `GC_HOME`, so it
+/// never reaches a supervisor of the machine the tests run on.
+pub struct Supervisor {
+    pub endpoint: StubEndpoint,
+    /// The `GC_HOME` to give the program.
+    pub home: PathBuf,
+}
+
+impl Supervisor {
+    /// Make `dir/gc-home` and a supervisor answering that the city is ready.
+    pub fn new(dir: &Path) -> Supervisor {
+        let endpoint = StubEndpoint::new();
+        let home = dir.join("gc-home");
+        fs::create_dir_all(&home).expect("a GC_HOME");
+        fs::write(
+            home.join("supervisor.toml"),
+            format!("[supervisor]\nport = {}\n", endpoint.port),
+        )
+        .expect("supervisor.toml");
+        Supervisor { endpoint, home }
+    }
+
+    /// Nothing listens at the supervisor's address any longer: a connection is
+    /// refused, as it is while the supervisor itself is down.
+    pub fn gone(&self) {
+        let port = {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+            listener.local_addr().expect("a local address").port()
+        };
+        fs::write(
+            self.home.join("supervisor.toml"),
+            format!("[supervisor]\nport = {port}\n"),
+        )
+        .expect("supervisor.toml");
+    }
+
+    /// The supervisor answers, and has not the city yet: it is starting.
+    pub fn starting(&self) {
+        self.endpoint.answer_always(404);
+    }
+
+    /// `(method, path)` of each request the supervisor received.
+    pub fn asked(&self) -> Vec<(String, String)> {
+        self.endpoint
+            .requests()
+            .into_iter()
+            .map(|request| (request.method, request.path))
+            .collect()
+    }
+
+    /// The one request that asks whether the city named `name` is ready.
+    pub fn health(name: &str) -> (String, String) {
+        ("GET".to_string(), format!("/v0/city/{name}/health"))
+    }
+}

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
 use serde_json::{Map, Value, json};
-use support::Harness;
+use support::{Harness, Supervisor};
 use weforge_method::pin::{
     check_failed_description, check_failed_title, mail_body, on_route, route_audit_description,
     route_audit_title, waiting_description, waiting_title,
@@ -69,6 +69,12 @@ struct Fixture {
     answers: Map<String, Value>,
     /// The process table the move reads, when a test fills one.
     proc_dir: Option<PathBuf>,
+    /// The supervisor's API, which says the city is ready unless a test says
+    /// it is starting.
+    supervisor: Supervisor,
+    /// Whether the run is given a file to declare its outcome in. A call in
+    /// the copy inherits nothing of the order's, and most tests look at that.
+    declares: bool,
 }
 
 impl Fixture {
@@ -120,6 +126,7 @@ impl Fixture {
         git(&city, &["config", "user.name", "Pin Test"]);
         git(&city, &["config", "user.email", "pin@test"]);
 
+        let supervisor = Supervisor::new(&root);
         let mut fixture = Fixture {
             h,
             root,
@@ -131,6 +138,8 @@ impl Fixture {
             city_head: String::new(),
             answers: Map::new(),
             proc_dir: None,
+            supervisor,
+            declares: false,
         };
         fixture.write_city(&fixture.pin.clone());
         git(
@@ -469,10 +478,13 @@ impl Fixture {
         );
         env.insert("BEADS_DIR".into(), "/elsewhere/.beads".into());
         env.insert("GC_DOLT_PORT".into(), "3307".into());
-        env.insert(
-            "GC_HOME".into(),
-            self.root.join("gc-home").display().to_string(),
-        );
+        env.insert("GC_HOME".into(), self.supervisor.home.display().to_string());
+        if self.declares {
+            env.insert(
+                "GC_ORDER_OUTCOME_FILE".into(),
+                self.root.join("outcome.json").display().to_string(),
+            );
+        }
         env.insert("GIT_AUTHOR_DATE".into(), DATE.into());
         env.insert("GIT_COMMITTER_DATE".into(), DATE.into());
         env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
@@ -1214,6 +1226,39 @@ fn a_route_change_opens_one_audit_before_the_commit() {
         position("gc copy doctor") < position("gc city bd create"),
         "{names:?}"
     );
+}
+
+#[test]
+fn a_city_not_yet_ready_ends_skipped() {
+    let mut f = Fixture::with(SRC - 1, SRC, SRC);
+    f.declares = true;
+    f.supervisor.starting();
+    let output = f.run(&[]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let declared: Value =
+        serde_json::from_slice(&fs::read(f.root.join("outcome.json")).unwrap()).unwrap();
+    assert_eq!(declared["outcome"], "skipped", "{declared}");
+    assert!(
+        declared["reason"]
+            .as_str()
+            .is_some_and(|why| !why.is_empty())
+    );
+    assert_eq!(declared["scopes"], json!([]));
+    // Only the readiness question was asked: no gc or forge call.
+    assert_eq!(f.log(), Vec::<Value>::new());
+    assert_eq!(f.supervisor.asked(), vec![Supervisor::health("city")]);
+}
+
+#[test]
+fn no_answer_is_not_a_city_starting() {
+    let mut f = Fixture::new();
+    f.declares = true;
+    f.supervisor.gone();
+    // The double has no answer for the run's first read, so the run ends; what
+    // matters is that it went on to make it, and declared no skip.
+    f.run(&[]);
+    assert!(!f.root.join("outcome.json").exists());
+    assert!(!f.log().is_empty(), "the run went on");
 }
 
 #[test]

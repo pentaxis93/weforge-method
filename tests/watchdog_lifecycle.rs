@@ -13,7 +13,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use support::{Harness, RealCity, StubEndpoint};
+use support::{Harness, RealCity, StubEndpoint, Supervisor};
 use weforge_method::channel::carrier::Healthchecks;
 use weforge_method::channel::message::{Choice, CommandArgs, Proposal, Rendering, render_reminder};
 use weforge_method::channel::store::{Bead, Store};
@@ -144,6 +144,8 @@ struct Life {
     answers: Map<String, Value>,
     /// Variables the next runs set in the watchdog's environment.
     settings: Vec<(String, String)>,
+    /// The supervisor's API, which says the city is ready.
+    supervisor: Supervisor,
 }
 
 impl Life {
@@ -173,6 +175,7 @@ impl Life {
             clock: now(),
             answers: Map::new(),
             settings: Vec::new(),
+            supervisor: Supervisor::new(&root),
         }
     }
 
@@ -347,6 +350,7 @@ impl Life {
         let mut env = self.h.env();
         env.insert("HOME".into(), self.city.path.display().to_string());
         env.insert("GC_CITY".into(), self.city.path.display().to_string());
+        env.insert("GC_HOME".into(), self.supervisor.home.display().to_string());
         env.insert(
             "GC_PACK_STATE_DIR".into(),
             self.city

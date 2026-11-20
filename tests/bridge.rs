@@ -10,7 +10,7 @@ use std::process::{Child, Command, Output};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use support::Harness;
+use support::{Harness, Supervisor};
 
 const PUSH: &str = "CALL DOLT_PUSH('origin', 'main')";
 /// The bridge's clock for a run, and the two runs after it.
@@ -29,6 +29,9 @@ struct Bridge {
     hubs: PathBuf,
     outcome: PathBuf,
     env: HashMap<String, String>,
+    /// The supervisor's API, which says the city is ready unless a test says
+    /// it is starting.
+    supervisor: Supervisor,
 }
 
 struct Ran {
@@ -58,6 +61,40 @@ fn write_json(path: &Path, value: Value) {
 
 fn read_json(path: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(path).expect("read json")).expect("json")
+}
+
+#[test]
+fn a_city_not_yet_ready_ends_skipped() {
+    let b = Bridge::new();
+    b.supervisor.starting();
+    let ran = b.run_bridge(&[], json!({}), &[]);
+    assert_eq!(ran.status, 0, "{}", ran.report());
+    let declared = read_json(&b.outcome);
+    assert_eq!(declared["outcome"], "skipped", "{declared}");
+    assert!(
+        declared["reason"]
+            .as_str()
+            .is_some_and(|why| !why.is_empty())
+    );
+    assert_eq!(declared["scopes"], json!([]));
+    // Only the readiness question was asked: no gc, bd, git or forge call.
+    assert_eq!(b.harness.calls(), Vec::<Value>::new());
+    assert_eq!(b.supervisor.asked(), vec![Supervisor::health("weforge")]);
+}
+
+#[test]
+fn no_answer_is_not_a_city_starting() {
+    let b = Bridge::new();
+    b.supervisor.gone();
+    let ran = b.ok(&[]);
+    // gc made the outcome file empty, and a run that skips nothing leaves it so.
+    assert_eq!(
+        fs::read_to_string(&b.outcome).unwrap(),
+        "",
+        "{}",
+        ran.report()
+    );
+    assert!(!b.harness.calls().is_empty(), "the run went on");
 }
 
 #[test]
@@ -723,6 +760,8 @@ impl Bridge {
             outcome.display().to_string(),
         );
         env.insert("GC_CITY".into(), city.display().to_string());
+        let supervisor = Supervisor::new(&base);
+        env.insert("GC_HOME".into(), supervisor.home.display().to_string());
         env.insert("STUB_LOG".into(), harness.log.display().to_string());
         env.insert(
             "WEFORGE_FORGE_CMD".into(),
@@ -750,6 +789,7 @@ impl Bridge {
             hubs,
             outcome,
             env,
+            supervisor,
         };
         for root in [&bridge.city, &bridge.rig1, &bridge.rig2] {
             fs::create_dir_all(root.join(".beads")).expect("beads");

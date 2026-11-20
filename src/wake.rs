@@ -33,6 +33,7 @@ use crate::outcome::{self, Outcome};
 use crate::process;
 use crate::standing;
 use crate::state;
+use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 use crate::workflow::{self, StoreRead, rig_of};
 
 type Env = HashMap<OsString, OsString>;
@@ -1613,6 +1614,10 @@ pub fn run(args: Args, env: &Env) -> i32 {
 fn check(args: Args, env: &Env) -> Result<bool, Fault> {
     let deadline = Instant::now() + CHECK_BUDGET;
     let city = city_of(args.city, env)?;
+    // While the city starts nothing is due, and the cursor stays where it is.
+    if city_ready(&city, env) == Readiness::NotYet {
+        return Ok(false);
+    }
     let file = state_file(&args.command);
     let dir = state::city_dir(&city);
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
@@ -1664,6 +1669,12 @@ fn state_file(command: &Command) -> &'static str {
 fn wake(args: Args, env: &Env) -> Result<(), Fault> {
     let deadline = Instant::now() + BUDGET;
     let city = city_of(args.city, env)?;
+    if city_ready(&city, env) == Readiness::NotYet {
+        return match skip_for_start("wake", env) {
+            0 => Ok(()),
+            _ => Err(Fault::Failed("cannot declare the skipped run".into())),
+        };
+    }
     let dir = state::city_dir(&city);
     let file = state_file(&args.command);
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;

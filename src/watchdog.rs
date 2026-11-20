@@ -28,6 +28,7 @@ use crate::channel::{
 };
 use crate::clock::{self, Utc};
 use crate::process::{CommandError, Output, run_bounded};
+use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
 /// The variable that names the file holding the dead-man's ping URL.
 pub const PING_VARIABLE: &str = "WEFORGE_WATCHDOG_CITY_PING";
@@ -233,6 +234,9 @@ pub fn run(env: &Env) -> i32 {
         eprintln!("no city: give --city or set GC_CITY");
         return 2;
     };
+    if city_ready(&city, env) == Readiness::NotYet {
+        return skip_for_start("watchdog", env);
+    }
     let now = match clock::now(env) {
         Ok(now) => now,
         Err(error) => {

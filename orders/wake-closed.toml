@@ -4,6 +4,9 @@
 # four a tick in rotation, which held a failed close's mail for minutes, and a
 # condition whose check passes is outside that budget. The check reads the
 # bead.closed events after the wake's cursor and passes when one is to report.
+# While the city is still starting the check says not due and the cursor stays
+# where it is: the events' watch needs the city's API, which upstream's start
+# does not wait for, and the next tick asks again.
 [order]
 scope = "city"
 no_work_gate = true

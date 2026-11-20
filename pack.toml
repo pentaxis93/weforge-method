@@ -4,7 +4,9 @@ schema = 2
 
 # The provider the hand's agent starts through: it runs `weforge-launch`, which
 # names the session and starts Remote Control, and then replaces itself with
-# `claude`.
+# `claude`. In a city whose `capacity.toml` has the policy's shape it also
+# starts the hand on the model and effort its kind resolves to, replacing the
+# two values Gas City passes.
 #
 # It is named for the hand agent because Gas City makes an implicit pool-worker
 # agent of every provider's name, at the city and in each rig, except where an

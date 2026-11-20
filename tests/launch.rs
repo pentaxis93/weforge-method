@@ -417,3 +417,234 @@ fn no_program_is_usage() {
         "usage must be one line, got {stderr:?}"
     );
 }
+
+/// Task 2.3: a city of the new shape and a hand's record of its kind. The
+/// table is cut to what the launcher reads: the classes with their efforts,
+/// the policy, and two kinds' tiers.
+const POLICY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable", effort = "high" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus", effort = "xhigh" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet", effort = "medium" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku", effort = "low" }
+
+[policy]
+speed = "standard"
+second = "none"
+
+[kinds.design]
+tier = "premium"
+why = "Design needs the strongest model."
+
+[kinds.implement]
+tier = "middleweight"
+why = "After a detailed plan, a middleweight model is plenty."
+"#;
+
+/// A city of today's shape: no `[policy]`.
+const TODAY_TABLE: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+
+[providers.claude]
+reader = "claude-oauth-usage"
+
+[classes.premium]
+claude = { id = "claude-fable-5-2", name = "Fable" }
+[classes.heavyweight]
+claude = { id = "claude-opus-5-5", name = "Opus" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-5-5", name = "Sonnet" }
+[classes.lightweight]
+claude = { id = "claude-haiku-5-5", name = "Haiku" }
+
+[groups.implement]
+roles = ["superpowers.implementer"]
+min = "middleweight"
+max = "heavyweight"
+formula = "superpowers-build-from-convoy"
+default = "claude-sonnet-5-5"
+standing = ["claude-sonnet-5-5"]
+effort = { claude = "high" }
+"#;
+
+/// A city holding `table` as its `capacity.toml`.
+fn city_with(table: &str) -> tempfile::TempDir {
+    let city = tempfile::tempdir().unwrap();
+    fs::write(city.path().join("capacity.toml"), table).unwrap();
+    city
+}
+
+/// Record that `RIG_ALIAS` was started on `kind`, moved as given.
+fn record_kind(city: &Path, kind: &str, moved: Option<&str>) {
+    weforge_method::policy::hands::write(
+        &city.join("state"),
+        RIG_ALIAS,
+        weforge_method::policy::hands::Entry {
+            kind: kind.to_string(),
+            provider: "claude".to_string(),
+            moved: moved.map(str::to_string),
+            at: "2026-11-20T00:00:00Z".to_string(),
+        },
+    )
+    .unwrap();
+}
+
+/// What `launch.log` holds, or nothing where it was not written.
+fn launch_log(city: &Path) -> String {
+    fs::read_to_string(city.join(".gc/runtime/packs/weforge-method/launch.log")).unwrap_or_default()
+}
+
+/// The arguments Claude should receive for the twin hand on `model` and
+/// `effort`: the name flags, the pair, then what Gas City passed, since Gas
+/// City passed neither.
+fn on_policy(model: &str, effort: &str) -> Vec<String> {
+    named_and_remote(
+        "twin · alpha",
+        &["--model", model, "--effort", effort]
+            .into_iter()
+            .chain(GAS_CITY_ARGUMENTS)
+            .collect::<Vec<_>>(),
+    )
+}
+
+#[test]
+fn a_hand_with_a_record_starts_on_its_kinds_model_and_effort() {
+    let stand = Stand::named("claude");
+    let city = city_with(POLICY_TABLE);
+    record_kind(city.path(), "implement", None);
+    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+    assert_eq!(started.arguments, on_policy("claude-sonnet-5-5", "medium"));
+    assert_eq!(
+        launch_log(city.path()),
+        "",
+        "a hand on its kind logs nothing"
+    );
+}
+
+#[test]
+fn a_restart_with_the_same_record_starts_on_the_same_model_and_effort() {
+    let city = city_with(POLICY_TABLE);
+    record_kind(city.path(), "design", None);
+    for _ in 0..2 {
+        let stand = Stand::named("claude");
+        let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+        assert_eq!(started.arguments, on_policy("claude-fable-5-2", "high"));
+    }
+}
+
+#[test]
+fn a_moved_record_starts_one_tier_from_its_kinds() {
+    let stand = Stand::named("claude");
+    let city = city_with(POLICY_TABLE);
+    record_kind(city.path(), "implement", Some("up"));
+    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+    assert_eq!(started.arguments, on_policy("claude-opus-5-5", "xhigh"));
+}
+
+#[test]
+fn a_model_and_effort_gas_city_passed_are_replaced_in_place() {
+    let stand = Stand::named("claude");
+    let city = city_with(POLICY_TABLE);
+    record_kind(city.path(), "implement", None);
+    let passed = [
+        "--model",
+        "old",
+        "--permission-mode",
+        "x",
+        "--effort",
+        "low",
+        "the prompt",
+    ];
+    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &passed);
+    assert_eq!(
+        started.arguments,
+        named_and_remote(
+            "twin · alpha",
+            &[
+                "--model",
+                "claude-sonnet-5-5",
+                "--permission-mode",
+                "x",
+                "--effort",
+                "medium",
+                "the prompt"
+            ]
+        )
+    );
+}
+
+#[test]
+fn a_hand_with_no_record_starts_as_passed_and_says_so_in_the_log() {
+    let stand = Stand::named("claude");
+    let city = city_with(POLICY_TABLE);
+    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+    assert_eq!(
+        started.arguments,
+        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS)
+    );
+    let log = launch_log(city.path());
+    assert_eq!(log.lines().count(), 1, "one line, got {log:?}");
+    assert!(
+        log.contains(&format!("no record of a kind for alias '{RIG_ALIAS}'")),
+        "the line must name the alias, got {log:?}"
+    );
+}
+
+#[test]
+fn a_table_that_cannot_be_read_starts_the_program_as_passed_with_a_line() {
+    let stand = Stand::named("claude");
+    let city = city_with("this is not a table [");
+    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+    assert_eq!(
+        started.arguments,
+        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS)
+    );
+    let log = launch_log(city.path());
+    assert_eq!(log.lines().count(), 1, "one line, got {log:?}");
+    assert!(log.contains("capacity.toml"), "got {log:?}");
+}
+
+#[test]
+fn a_kind_that_cannot_be_resolved_starts_the_program_as_passed_with_a_line() {
+    let stand = Stand::named("claude");
+    let city = city_with(POLICY_TABLE);
+    record_kind(city.path(), "no-such-kind", None);
+    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+    assert_eq!(
+        started.arguments,
+        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS)
+    );
+    let log = launch_log(city.path());
+    assert_eq!(log.lines().count(), 1, "one line, got {log:?}");
+    assert!(log.contains("no-such-kind"), "got {log:?}");
+}
+
+#[test]
+fn a_city_of_todays_shape_starts_as_passed_with_no_line() {
+    let stand = Stand::named("claude");
+    let city = city_with(TODAY_TABLE);
+    let started = stand.started(Some(RIG_ALIAS), Some(city.path()), &GAS_CITY_ARGUMENTS);
+    assert_eq!(
+        started.arguments,
+        named_and_remote("twin · alpha", &GAS_CITY_ARGUMENTS)
+    );
+    assert_eq!(launch_log(city.path()), "", "no policy, no line");
+}

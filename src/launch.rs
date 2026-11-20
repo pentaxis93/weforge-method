@@ -16,7 +16,14 @@
 //! its diagnostics out of an interactive one. An alias it cannot read stops
 //! nothing: the program starts under the name `hand · slug unread`, and a line
 //! naming the alias goes to `launch.log` in the pack's directory under the
-//! city. The
+//! city. In a city
+//! whose `capacity.toml` has the policy's shape, it also starts a hand on the
+//! model and effort its kind resolves to: it reads the alias's record of the
+//! kind, resolves the kind on the recorded provider with the recorded move, and
+//! replaces the model and the effort Gas City passed, and nothing else. A hand
+//! with no record, a table that cannot be read and a kind that cannot be
+//! resolved start the program as Gas City passed it, with a line to
+//! `launch.log`; a city with no policy gets no line. The
 //! launcher answers for itself only when it starts nothing: `--version` alone,
 //! or no program at all.
 
@@ -27,6 +34,10 @@ use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use crate::capacity::table::{self, Shape};
+use crate::policy::hands;
+use crate::policy::resolve::{self, Move};
 
 /// Between the slug and the rig in a session's name.
 const SEPARATOR: &str = " · ";
@@ -39,6 +50,9 @@ const UNREAD: &str = "hand · slug unread";
 
 /// The program whose flags the launcher knows.
 const CLAUDE: &str = "claude";
+
+/// The other program whose model and effort flags the launcher knows.
+const CODEX: &str = "codex";
 
 /// The exit status of a launcher that was given no program.
 const USAGE: i32 = 2;
@@ -80,6 +94,126 @@ pub fn arguments(program: &OsStr, name: &str, rest: &[OsString]) -> Vec<OsString
         .collect()
 }
 
+/// The arguments with the model and effort a hand's kind resolved to in place
+/// of those Gas City passed, and nothing else changed.
+///
+/// For `claude` the word after `--model` and after `--effort` is replaced;
+/// for `codex`, the word after `--model` (or `-m`) and the value of the `-c`
+/// that sets `model_reasoning_effort`. Where Gas City passed none, the pair
+/// goes in front of the other arguments. Any other program gets its arguments
+/// as they are.
+pub fn with_policy(program: &OsStr, args: &[OsString], model: &str, effort: &str) -> Vec<OsString> {
+    let model_flags: &[&str] = match program_name(program) {
+        Some(CLAUDE) => &["--model"],
+        Some(CODEX) => &["--model", "-m"],
+        _ => return args.to_vec(),
+    };
+    let claude = program_name(program) == Some(CLAUDE);
+    let mut out = args.to_vec();
+    let model_set = set_after(&mut out, model_flags, model);
+    let effort_set = if claude {
+        set_after(&mut out, &["--effort"], effort)
+    } else {
+        set_codex_effort(&mut out, effort)
+    };
+    let mut front = Vec::new();
+    if !model_set {
+        front.extend(["--model", model].map(OsString::from));
+    }
+    if !effort_set {
+        if claude {
+            front.extend(["--effort", effort].map(OsString::from));
+        } else {
+            front.extend(["-c".to_owned(), format!("{CODEX_EFFORT}{effort}")].map(OsString::from));
+        }
+    }
+    front.extend(out);
+    front
+}
+
+/// The `-c` key Codex's reasoning effort is set by, with its `=`.
+const CODEX_EFFORT: &str = "model_reasoning_effort=";
+
+/// The program's file name as text, when it is UTF-8.
+fn program_name(program: &OsStr) -> Option<&str> {
+    Path::new(program).file_name()?.to_str()
+}
+
+/// Put `value` after the first of `flags` found in `args`, in place of the
+/// word that was there, or after it where it ends the arguments. Returns
+/// whether a flag was found.
+fn set_after(args: &mut Vec<OsString>, flags: &[&str], value: &str) -> bool {
+    let Some(at) = args
+        .iter()
+        .position(|arg| flags.iter().any(|flag| arg == flag))
+    else {
+        return false;
+    };
+    match args.get_mut(at + 1) {
+        Some(word) => *word = OsString::from(value),
+        None => args.push(OsString::from(value)),
+    }
+    true
+}
+
+/// Replace the value of the `-c` that sets Codex's reasoning effort. Returns
+/// whether one was found.
+fn set_codex_effort(args: &mut [OsString], effort: &str) -> bool {
+    let found = args.windows(2).position(|pair| {
+        pair[0] == "-c"
+            && pair[1]
+                .to_str()
+                .is_some_and(|value| value.starts_with(CODEX_EFFORT))
+    });
+    let Some(at) = found else {
+        return false;
+    };
+    args[at + 1] = OsString::from(format!("{CODEX_EFFORT}{effort}"));
+    true
+}
+
+/// The model and effort the alias's recorded kind resolves to; none where the
+/// city has no policy, and the reason where it has one and the hand cannot be
+/// started on it.
+fn policy_for(
+    env: &HashMap<OsString, OsString>,
+    alias: Option<&str>,
+) -> Result<Option<(String, String)>, String> {
+    let Some(city) = city(env) else {
+        return Ok(None);
+    };
+    if !city.join("capacity.toml").exists() {
+        return Ok(None);
+    }
+    let table = table::load(&city)?;
+    if table.shape() != Shape::Policy {
+        return Ok(None);
+    }
+    // An alias that cannot be read is logged on its own; it has no record.
+    let Some(alias) = alias else {
+        return Ok(None);
+    };
+    let entry = hands::get(&table.dir(&city), alias)?
+        .ok_or_else(|| format!("no record of a kind for alias '{alias}'"))?;
+    let moved = match entry.moved.as_deref() {
+        None => None,
+        Some("up") => Some(Move::Up),
+        Some("down") => Some(Move::Down),
+        Some(other) => return Err(format!("the record for alias '{alias}' has move '{other}'")),
+    };
+    let resolved = resolve::resolve(&table, &city, &entry.kind, Some(&entry.provider), moved)?;
+    Ok(Some((resolved.model, resolved.effort)))
+}
+
+/// The city the session runs in: `GC_CITY_PATH`, else `GC_CITY`.
+fn city(env: &HashMap<OsString, OsString>) -> Option<PathBuf> {
+    ["GC_CITY_PATH", "GC_CITY"]
+        .into_iter()
+        .filter_map(|variable| env.get(OsStr::new(variable)))
+        .find(|city| !city.is_empty())
+        .map(PathBuf::from)
+}
+
 /// Start the program `args` names, in place of this process, and return the
 /// status to exit with only when that fails. `args` are those after the
 /// launcher's own name: the program, then its arguments.
@@ -94,18 +228,33 @@ pub fn run(args: Vec<OsString>, env: &HashMap<OsString, OsString>) -> i32 {
     }
 
     let alias = env.get(OsStr::new("GC_ALIAS"));
+    let readable = alias.and_then(|alias| alias.to_str());
     // The log names the alias, whatever made it unreadable.
-    let name = name(alias.and_then(|alias| alias.to_str())).unwrap_or_else(|_| {
+    let name = name(readable).unwrap_or_else(|_| {
         log(
             env,
-            &alias
-                .map(|alias| alias.to_string_lossy())
-                .unwrap_or_default(),
+            &format!(
+                "cannot read a rig and a slug from alias '{}'",
+                alias
+                    .map(|alias| alias.to_string_lossy())
+                    .unwrap_or_default()
+            ),
         );
         UNREAD.to_string()
     });
+    let rest = match policy_for(env, readable.filter(|_| name != UNREAD)) {
+        Ok(Some((model, effort))) => with_policy(program, rest, &model, &effort),
+        Ok(None) => rest.to_vec(),
+        Err(reason) => {
+            // A parse error runs over several lines; the log keeps one line
+            // to a start.
+            let reason = reason.lines().next().unwrap_or_default();
+            log(env, &format!("{reason}; starting the program as passed"));
+            rest.to_vec()
+        }
+    };
     let error = Command::new(program)
-        .args(arguments(program, &name, rest))
+        .args(arguments(program, &name, &rest))
         .exec();
     eprintln!(
         "weforge-launch: cannot start {}: {error}",
@@ -114,16 +263,11 @@ pub fn run(args: Vec<OsString>, env: &HashMap<OsString, OsString>) -> i32 {
     NOT_STARTED
 }
 
-/// Add a line naming the unreadable `alias` to `launch.log` under the city,
-/// when there is a city to write in and the write succeeds. An absent alias is
-/// named as the empty one. A launcher that cannot log still starts the program.
-fn log(env: &HashMap<OsString, OsString>, alias: &str) {
-    let Some(city) = ["GC_CITY_PATH", "GC_CITY"]
-        .into_iter()
-        .filter_map(|variable| env.get(OsStr::new(variable)))
-        .find(|city| !city.is_empty())
-        .map(PathBuf::from)
-    else {
+/// Add `message` as a line to `launch.log` under the city, when there is a
+/// city to write in and the write succeeds. A launcher that cannot log still
+/// starts the program.
+fn log(env: &HashMap<OsString, OsString>, message: &str) {
+    let Some(city) = city(env) else {
         return;
     };
     let when =
@@ -135,10 +279,7 @@ fn log(env: &HashMap<OsString, OsString>, alias: &str) {
         .append(true)
         .open(directory.join("launch.log"))
     {
-        let _ = writeln!(
-            file,
-            "{when} weforge-launch: cannot read a rig and a slug from alias '{alias}'"
-        );
+        let _ = writeln!(file, "{when} weforge-launch: {message}");
     }
 }
 
@@ -213,6 +354,133 @@ mod tests {
         for program in ["codex", "claude-code", "/opt/claude/run", "claude "] {
             assert_eq!(
                 arguments(OsStr::new(program), "n", &os(&["a", "b"])),
+                os(&["a", "b"]),
+                "{program}"
+            );
+        }
+    }
+
+    #[test]
+    fn claude_gets_the_model_and_effort_in_front_where_gas_city_passed_none() {
+        assert_eq!(
+            with_policy(
+                OsStr::new("claude"),
+                &os(&["--permission-mode", "x", "the prompt"]),
+                "claude-sonnet-5-5",
+                "high"
+            ),
+            os(&[
+                "--model",
+                "claude-sonnet-5-5",
+                "--effort",
+                "high",
+                "--permission-mode",
+                "x",
+                "the prompt"
+            ])
+        );
+    }
+
+    #[test]
+    fn claude_has_its_model_and_effort_replaced_where_gas_city_passed_them() {
+        assert_eq!(
+            with_policy(
+                OsStr::new("/usr/bin/claude"),
+                &os(&[
+                    "--model",
+                    "old",
+                    "--permission-mode",
+                    "x",
+                    "--effort",
+                    "low",
+                    "the prompt"
+                ]),
+                "new",
+                "max"
+            ),
+            os(&[
+                "--model",
+                "new",
+                "--permission-mode",
+                "x",
+                "--effort",
+                "max",
+                "the prompt"
+            ])
+        );
+    }
+
+    #[test]
+    fn claude_has_one_replaced_and_the_other_inserted_in_front() {
+        assert_eq!(
+            with_policy(
+                OsStr::new("claude"),
+                &os(&["--effort", "low", "a", "p"]),
+                "m",
+                "high"
+            ),
+            os(&["--model", "m", "--effort", "high", "a", "p"])
+        );
+        assert_eq!(
+            with_policy(
+                OsStr::new("claude"),
+                &os(&["a", "--model", "old", "p"]),
+                "m",
+                "high"
+            ),
+            os(&["--effort", "high", "a", "--model", "m", "p"])
+        );
+    }
+
+    #[test]
+    fn codex_gets_its_model_and_effort_inserted_in_front() {
+        assert_eq!(
+            with_policy(OsStr::new("codex"), &os(&["exec", "p"]), "gpt-x", "xhigh"),
+            os(&[
+                "--model",
+                "gpt-x",
+                "-c",
+                "model_reasoning_effort=xhigh",
+                "exec",
+                "p"
+            ])
+        );
+    }
+
+    #[test]
+    fn codex_has_its_model_and_effort_replaced_where_gas_city_passed_them() {
+        assert_eq!(
+            with_policy(
+                OsStr::new("codex"),
+                &os(&[
+                    "-c",
+                    "other=1",
+                    "-c",
+                    "model_reasoning_effort=low",
+                    "--model",
+                    "old",
+                    "p"
+                ]),
+                "gpt-x",
+                "high"
+            ),
+            os(&[
+                "-c",
+                "other=1",
+                "-c",
+                "model_reasoning_effort=high",
+                "--model",
+                "gpt-x",
+                "p"
+            ])
+        );
+    }
+
+    #[test]
+    fn another_program_has_nothing_replaced_or_inserted() {
+        for program in ["claude-code", "/opt/claude/run", "gemini"] {
+            assert_eq!(
+                with_policy(OsStr::new(program), &os(&["a", "b"]), "m", "high"),
                 os(&["a", "b"]),
                 "{program}"
             );

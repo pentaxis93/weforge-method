@@ -4,6 +4,9 @@
 //!
 //! The close proves before it removes. Without `--discard` the build's
 //! proposal must read merged at its tested commit; a refusal changes nothing.
+//! A build whose publish ended at `proposed` is the exception: it first leaves
+//! the wait's record on its part, and while its proposal is open it stops there
+//! with `waits:` and removes nothing.
 //! After that each step skips what is already gone, and a step that fails is
 //! printed while the later steps still run.
 
@@ -18,6 +21,7 @@ use crate::clock;
 use crate::hand::Stop;
 use crate::merged;
 use crate::stop::rig_for_root;
+use crate::wait::{self, Record};
 
 use super::{
     Env, Gc, Handled, Level, argv, bring_level_mode, call_json, delete_branch, find_city, forge,
@@ -180,13 +184,36 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         }
     };
 
+    // A build that ended at its proposal leaves the wait's record before it
+    // reads the forge, so that a forge that will not answer, or an owner who
+    // merged first, still finds the wait recorded. A discard writes none: a
+    // record the Mayor removed must not return.
+    let waits = !args.discard
+        && helper
+            .as_ref()
+            .and_then(|helper| meta(helper, "gc.build.publish_reason"))
+            == Some("proposed");
+
     // The proof, and the withdrawal of an open proposal under --discard.
     let mut merged = None;
     if proposal.is_none() {
         say("gone: proposal (none recorded)");
     }
     if let Some(proposal) = &proposal {
+        if waits {
+            let part = part.as_deref().unwrap_or_default();
+            let tested = tested.as_deref().unwrap_or_default();
+            leave_record(&gc, env, &repo, &args.build_root, proposal, part, tested)?;
+        }
         let state = forge(env, &repo, &[OsStr::new("state"), OsStr::new(proposal)])?;
+        if waits && state["status"].as_str() == Some("open") {
+            // The owner has not merged: the work waits and nothing is removed.
+            say(&format!(
+                "waits: part {}: proposal {proposal}",
+                part.as_deref().unwrap_or_default()
+            ));
+            return Ok(false);
+        }
         if args.discard {
             if state["status"].as_str() == Some("open") {
                 forge(env, &repo, &[OsStr::new("delete"), OsStr::new(proposal)])?;
@@ -237,6 +264,51 @@ fn close(args: &Args, city: Option<PathBuf>, env: &Env) -> Result<bool, Stop> {
         env,
     };
     Ok(plan.steps())
+}
+
+/// Write the wait's record on the build's part from the helper's values: the
+/// proposal, the repository, the time, the build and the tested commit among
+/// the heads, each only where the part holds none. A record already there, a
+/// hand's among them, is kept as it is.
+fn leave_record(
+    gc: &Gc,
+    env: &Env,
+    repo: &Path,
+    build: &str,
+    proposal: &str,
+    part: &str,
+    tested: &str,
+) -> Result<(), Stop> {
+    if !wait::is_commit(tested) {
+        return Err(Stop::Refused(format!(
+            "the tested commit {tested:?} is not a full commit"
+        )));
+    }
+    let record = Record::read(&gc.show(part)?);
+    let since = clock::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
+    let mut writes = record.writes(proposal, repo, &since, tested)?;
+    if record.build.is_none() {
+        let at = writes
+            .iter()
+            .position(|(key, _)| *key == wait::HEADS)
+            .unwrap_or(writes.len());
+        writes.insert(at, (wait::BUILD, build.to_string()));
+    }
+    if writes.is_empty() {
+        return Ok(());
+    }
+    let mut args: Vec<String> = wait::update_args(part, &writes, &[])
+        .into_iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    // `bd` runs in the rig's store, as every other call of the close does.
+    args.splice(
+        1..1,
+        ["--rig".to_string(), gc.rig.unwrap_or_default().to_string()],
+    );
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    gc.call(&args)?;
+    Ok(())
 }
 
 /// What a sweep needs to close a build whose merge it has confirmed.

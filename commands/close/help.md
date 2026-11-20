@@ -124,6 +124,20 @@ passes on a merge alone; it changes with the close at an owner's merge. The comm
 refuses, with exit 2 and nothing changed, when a record is missing or the
 proposal is not merged.
 
+A build whose publish ended at `proposed` (the helper root records
+`gc.build.publish_reason=proposed`) is not refused while its proposal is open;
+it waits for its owner. Before it reads the forge, and never under `--discard`,
+the close writes the wait's record on the part (`weforge.wait.*`: the proposal,
+the repository, the time, the build and the tested commit among the heads),
+each key only where the part holds none, so that a record a hand wrote first
+keeps its time and its heads. An open proposal then ends the command with
+`waits: part <part>: proposal <id>`, exit 0, and nothing removed: the record is
+all a build that waits leaves. Run again, it writes nothing more and says the
+same. A merged proposal goes on to the steps below, and the record stays for the
+patrol. A forge that cannot be read fails the command as it always has, with
+the record left standing. A build that did not record `proposed` writes no
+record, and an open proposal there is refused as above.
+
 Then, in order, each step skipping what is already gone and a failed step
 printed while the later steps still run:
 
@@ -246,6 +260,7 @@ moved: <checkout> <old 12 hex>..<new 12 hex>
 gone: <kind> <path or ref>
 left: <kind> <path, ref or id>: <reason>
 waiting: <path> for Gas City's last write
+waits: part <id>: proposal <id>
 returned: <path> at <UTC>, its newest file written at <UTC>: <entries>
 returned: session <alias> at <UTC>
 detached: <pid>

@@ -228,10 +228,14 @@ what an earlier step handled:
 2. An item worktree whose task is closed and whose part records a merge
    (`weforge.close.merged_commit`, or a close reason `Merged as <commit>`),
    where the build is no longer in the store, with the refs under
-   `refs/weforge/parked/<task>/`.
+   `refs/weforge/parked/<task>/`. A part that carries the wait's record
+   (`weforge.wait.proposal`) is not taken for a merged one: its tasks'
+   worktrees stay.
 3. `gc convoy --rig <rig> check`, which closes the convoys whose children are
    all closed, and each open part that records a merge and has no open bead
-   beneath it.
+   beneath it. A part that carries the wait's record is not closed, whatever
+   else it records; it is the Mayor's, and closes once the Mayor has removed
+   the record.
 4. A hand's worktree, `weforge-method.<slug>`, whose session is closed, whose
    branch's tip is on the default branch and which holds that tip and no change
    to a tracked file or untracked file but a session's litter, with the branch.
@@ -268,6 +272,9 @@ by its helper root's working directory or by a close of this run
 whose merge is confirmed are the one exception to the rule on unmerged commits:
 a delivery rebased onto a moved target leaves their own commits off the default
 branch, and the confirmed merge is their proof.
+
+It deletes no ref under `refs/weforge/replaced/`: such a ref keeps the work of
+history an owner's merge replaced (see `close build`), and the Mayor deletes it.
 
 `--dry-run` prints `would-remove:`, `would-close:`, `would-record:` and
 `would-move:` in place of `removed:`, `closed:`, `recorded:` and `moved:`, and

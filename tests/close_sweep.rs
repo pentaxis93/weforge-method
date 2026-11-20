@@ -1349,6 +1349,187 @@ fn a_part_that_records_a_merge_is_closed_when_nothing_beneath_it_is_open() {
 }
 
 #[test]
+fn a_waiting_part_is_not_closed() {
+    // The part records the merge and nothing beneath it is open, but it
+    // carries the wait's record: the Mayor settles the round, and the part
+    // closes once the Mayor has removed the record.
+    let mut f = Fixture::base();
+    let waiting = json!({
+        "weforge.close.merged_commit": f.head,
+        "weforge.wait.proposal": "proposal-1",
+    });
+    f.open = vec![json!({"id": "part-v", "status": "open", "metadata": waiting})];
+    f.reads();
+    // What a sweep that closed it would read and write.
+    f.gc(
+        &[
+            "bd", "--rig", RIG, "list", "--parent", "part-v", "--all", "--json", "-n", "0",
+        ],
+        r#"[{"id": "task-v", "status": "closed"}]"#,
+        0,
+    );
+    let reason = format!("Merged as {}", f.head);
+    f.gc(
+        &["bd", "--rig", RIG, "close", "part-v", "--reason", &reason],
+        "",
+        0,
+    );
+    f.closing_calls();
+
+    let dry = f.dry_run();
+    assert!(!dry.iter().any(|line| line.contains("part-v")), "{dry:#?}");
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    assert!(
+        !lines.iter().any(|line| line.contains("part-v")),
+        "{lines:#?}"
+    );
+    let closes: Vec<_> = f
+        .calls()
+        .into_iter()
+        .filter(|(tool, args)| tool == "gc" && args.contains(&"close".to_string()))
+        .collect();
+    assert!(closes.is_empty(), "{closes:#?}");
+}
+
+#[test]
+fn a_waiting_part_s_tasks_worktrees_and_record_are_left() {
+    // The task is closed and the part records the merge, as in a merged part
+    // whose build is gone, but the part carries the wait's record: the round
+    // is the Mayor's to settle, and nothing of it is removed or rewritten.
+    let mut f = Fixture::base();
+    let item = f.worktree("item-u", None);
+    f.commit_off_the_default(&item);
+    git(
+        &f.repo,
+        &["update-ref", "refs/weforge/parked/task-u/stash", &f.first],
+    );
+    f.reads();
+    f.task_in(
+        &item,
+        r#"[{"id": "task-u", "status": "closed", "parent": "part-u"}]"#,
+    );
+    f.show(
+        "part-u",
+        json!({
+            "weforge.close.merged_commit": f.head,
+            "weforge.wait.proposal": "proposal-1",
+            "weforge.wait.merged": "2026-11-20T10:00:00Z",
+        }),
+    );
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines = stdout(&output);
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("removed: worktree")),
+        "{lines:#?}"
+    );
+    assert!(item.exists());
+    assert_eq!(
+        git(&f.repo, &["for-each-ref", "refs/weforge/parked"])
+            .lines()
+            .count(),
+        1
+    );
+    let writes: Vec<_> = f
+        .calls()
+        .into_iter()
+        .filter(|(tool, args)| {
+            tool == "gc"
+                && args
+                    .iter()
+                    .any(|arg| ["update", "close", "set-metadata"].contains(&arg.as_str()))
+        })
+        .collect();
+    assert!(writes.is_empty(), "{writes:#?}");
+}
+
+#[test]
+fn a_part_whose_record_is_gone_is_taken_up_as_usual() {
+    // The Mayor has removed the wait's record. What else the part records
+    // (here, the ref a close kept) does not hold it.
+    let mut f = Fixture::base();
+    let settled = json!({
+        "weforge.close.merged_commit": f.head,
+        "weforge.close.replaced": "refs/weforge/replaced/part-t",
+    });
+    f.open = vec![json!({"id": "part-t", "status": "open", "metadata": settled})];
+    f.reads();
+    f.gc(
+        &[
+            "bd", "--rig", RIG, "list", "--parent", "part-t", "--all", "--json", "-n", "0",
+        ],
+        r#"[{"id": "task-t", "status": "closed"}]"#,
+        0,
+    );
+    let reason = format!("Merged as {}", f.head);
+    f.gc(
+        &["bd", "--rig", RIG, "close", "part-t", "--reason", &reason],
+        "",
+        0,
+    );
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(&stdout(&output), "closed: part part-t");
+}
+
+#[test]
+fn a_replaced_ref_is_left() {
+    // An owner replaced the proposal's history; the ref keeps the factory's
+    // commits, which are on no branch. A sweep that removes the merged part's
+    // worktree and parked ref removes nothing under refs/weforge/replaced/.
+    let mut f = Fixture::base();
+    let item = f.worktree("item-s", None);
+    let kept = f.commit_off_the_default(&item);
+    git(
+        &f.repo,
+        &["update-ref", "refs/weforge/replaced/part-s", &kept],
+    );
+    git(
+        &f.repo,
+        &["update-ref", "refs/weforge/parked/task-s/stash", &f.first],
+    );
+    f.reads();
+    f.task_in(
+        &item,
+        r#"[{"id": "task-s", "status": "closed", "parent": "part-s"}]"#,
+    );
+    f.show("part-s", json!({"weforge.close.merged_commit": f.head}));
+    f.closing_calls();
+
+    let output = f.run(&["sweep"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    line_at(
+        &stdout(&output),
+        &format!("removed: worktree {}", item.display()),
+    );
+    assert_eq!(git(&f.repo, &["for-each-ref", "refs/weforge/parked"]), "");
+    assert_eq!(
+        git(
+            &f.repo,
+            &[
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                "refs/weforge/replaced"
+            ]
+        ),
+        format!("refs/weforge/replaced/part-s {kept}")
+    );
+}
+
+#[test]
 fn a_merged_local_branch_is_removed_and_a_failed_removal_does_not_stop_the_rest() {
     let mut f = Fixture::base();
     let off = git(

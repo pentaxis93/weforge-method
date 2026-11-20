@@ -10,7 +10,8 @@
 //!    steps;
 //! 2. an item worktree whose task is closed and whose part records a merge;
 //! 3. Gas City's own check of the convoys, and a part that records a merge and
-//!    has no open bead beneath it;
+//!    has no open bead beneath it (steps 2 and 3 leave a part that carries the
+//!    wait's record, `weforge.wait.proposal`, and its tasks' worktrees);
 //! 4. a closed hand's worktree and branch;
 //! 5. any other clean worktree under a worktrees root whose head the default
 //!    branch holds;
@@ -23,7 +24,10 @@
 //!
 //! It never removes a worktree an open session or an open bead names, or
 //! anything holding a commit the default branch does not hold, and says what
-//! it left. With `--dry-run` it prints `would-remove:`, `would-close:`,
+//! it left. No step deletes a ref under `refs/weforge/replaced/`: such a ref
+//! keeps history an owner's merge replaced, and is the Mayor's to delete.
+//!
+//! With `--dry-run` it prints `would-remove:`, `would-close:`,
 //! `would-record:` and `would-move:` in place of the acting lines, and
 //! `untracked:` for a session's litter that shows in a checkout, and changes
 //! nothing.
@@ -49,6 +53,7 @@ use super::{
 };
 use crate::hand::Stop;
 use crate::litter::{LITTER, only_litter};
+use crate::wait;
 
 /// The process table a sweep reads, `/proc` unless `WEFORGE_CLOSE_PROC` names
 /// another directory laid out the same way (the tests fill it).
@@ -214,6 +219,9 @@ impl Sweep<'_> {
             ])?;
             self.busy.add_tasks(&beads, |_| false);
             for bead in beads.as_array().into_iter().flatten() {
+                if waits(bead) {
+                    continue;
+                }
                 if let (Some(rig), Some(id), Some(commit)) = (
                     rig.as_deref(),
                     text(bead, "id"),
@@ -482,6 +490,9 @@ impl Sweep<'_> {
                 continue;
             };
             let part = self.store(Some(rig)).show(&parent)?;
+            if waits(&part) {
+                continue;
+            }
             let merged = meta(&part, "weforge.close.merged_commit").is_some()
                 || text(&part, "close_reason")
                     .is_some_and(|reason| reason.starts_with("Merged as "));
@@ -1148,6 +1159,12 @@ fn children(dir: &Path) -> Vec<PathBuf> {
         .collect();
     found.sort();
     found
+}
+
+/// A part that carries the wait's record: it waits for its owner, and the
+/// Mayor removes the record when the part is settled.
+fn waits(part: &Value) -> bool {
+    meta(part, wait::PROPOSAL).is_some()
 }
 
 /// The bead's parent, from its `parent` field or its parent-child dependency.

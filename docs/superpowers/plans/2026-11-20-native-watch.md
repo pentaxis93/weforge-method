@@ -2,7 +2,8 @@
 
 Date: 2026-11-20. Status: planned by a hand the Mayor charged on 2026-11-20,
 from the approved spec, after the spike the spec makes the plan's first task was
-run and the spec revised from its readings. Slug: `native-watch`.
+run and the spec revised from its readings, and revised from its outside review
+([The review's round](#the-reviews-round)). Slug: `native-watch`.
 Home: weforge-method, with one part in the host's configuration and one in the
 city's repository.
 
@@ -68,26 +69,37 @@ the part that replaces it is delivered with it.
 - **Part 3** widens room's cases; it removes none.
 - **Part 4** changes words only.
 - **Part 5** is independent of the pack and may be delivered at any time after
-  this plan merges. Its stop of the supervisor is the stop at which the old
-  lock files are removed (Task 6.3), and it is announced as a planned restart
-  (Decision 25), whether or not part 4 has landed.
+  this plan merges, beside another part's deploy where the timing allows. The
+  stop of the supervisor before its deploy is the stop at which the old lock
+  files are removed (Task 6.4).
 
-**What restarts at each delivery.** A delivery here installs the pack's
-programs on Babbie, which restarts no session and not the host, and then moves
-the city's pin. A pin move restarts a session only where its launch
-configuration changed: the Mayor where its fragment changed, the liaison where
-its prompt changed, and every hand where the hand's prompt changed. Each such
-delivery is gated as native-continuity's practice has it: the liaison asked
-first, the standing sessions handed off before the pin moves, and the operator
-told through the liaison where a hand they work in restarts.
+**What restarts at each delivery.** Babbie is a guest of its host, and a change
+to its configuration restarts it (weforge-infra's operations document): every
+deploy that installs programs or changes the host's unit is a restart of the
+host, which ends every session; each starts again fresh, from its hook and its
+notes, as native-continuity made it. A pin move with no deploy restarts a
+session only where its launch configuration changed: the Mayor where its
+fragment changed, the liaison where its prompt changed, and every hand where
+the hand's prompt changed. Each restart is a planned one, gated as
+native-continuity's practice has it and announced by Decision 25's broadcast
+before it: the liaison asked first, the standing sessions handed off, and the
+operator told through the liaison where a hand they work in restarts. The gate
+and the announcement come before the deploy where there is one, and before the
+pin's move where there is none.
 
-| Part | Programs installed | Pin moves | Restarts at the move |
+| Part | Deploy (the host restarts) | Pin moves | Restarts at the move, after the deploy |
 | --- | --- | --- | --- |
-| 1 | `weforge-wake`, `weforge-watchdog`, `weforge-capacity`, `weforge-pin`, `weforge-bridge` | yes; orders change, `wake-crashed` leaves | nothing |
-| 2 | `weforge-wake`, `weforge-watchdog`, `weforge-capacity`, `weforge-own-pack`, `weforge-close` | yes; orders `wake-doctor` arrives | the Mayor, the liaison, and every running hand |
-| 3 | `weforge-wake`, `weforge-capacity` | yes | the Mayor |
-| 4 | none | yes | the Mayor, the liaison, and every running hand |
-| 5 | none of the pack's; the host's unit | no | the supervisor, by the preserve path; no session |
+| 1 | yes: `weforge-wake`, `weforge-watchdog`, `weforge-capacity`, `weforge-pin`, `weforge-bridge` | yes; orders change, `wake-crashed` leaves | nothing |
+| 2 | yes: `weforge-wake`, `weforge-watchdog`, `weforge-capacity`, `weforge-own-pack`, `weforge-close` | yes; `wake-doctor` arrives | the Mayor, the liaison, and every running hand |
+| 3 | yes: `weforge-wake`, `weforge-capacity` | yes | the Mayor |
+| 4 | no | yes | the Mayor, the liaison, and every running hand |
+| 5 | yes: the host's unit, with the lock files removed before it | no | nothing |
+
+Between a deploy and its pin's move the new programs run under the old
+orders. So a program never needs more time than its order already gives: part
+1 raises the sweep's order to four minutes and keeps the run's budget at the
+present 100 seconds, and part 2, installed when part 1's order is in force,
+raises the budget (Decision 6).
 
 ## Global Constraints
 
@@ -101,13 +113,16 @@ Every dispatched task carries these in its brief.
   <n>".
 - **No test freezes approved text** (the operator's decision of 2026-11-19).
   No new or changed test compares prose with a stored copy or asserts a
-  sentence, a phrase or a heading of a help file, the README, the roadmap, a
-  record, a fragment or a prompt. A test of the machinery that carries text is
-  wanted: that a fragment renders, that a help file exists for each command
-  form a program parses, that a program's mail carries a fact (an alias, a
-  case, a check's name) where a reader finds it. A test that today pins the
+  sentence or a phrase of a help file, the README, the roadmap, a record, a
+  fragment or a prompt. A test of the machinery that carries text is wanted:
+  that a fragment renders, that a section is present, found by its heading,
+  and a record by its title, as the spec's "What the tests hold" allows, with
+  nothing asserted of the words within; that shared text has one source; that
+  a help file exists for each command form a program parses; that a program's
+  mail carries a fact (an alias, a case, a check's name) where a reader finds
+  it. A test that today pins the
   words of a passage this change rewrites (in `tests/fragment.rs`,
-  `tests/liaison.rs`, `tests/pack.rs` and `tests/wake.rs`) is turned into a
+  `tests/liaison.rs`, `tests/order.rs` and `tests/wake.rs`) is turned into a
   machinery test or removed in the task that rewrites the passage, never given
   the new words.
 - **The live city is untouched by parts 1 to 4.** No test, step or
@@ -163,24 +178,28 @@ reviewer's of the task that owns it.
 1. **A slow read skips one case, not the run.** No read a case makes can fail
    another case or the run; only the shared reads (Decision 7) are shared, and
    a case that needs a shared read that failed is skipped by name
-   (Tasks 1.3, 2.2 to 2.6, 3.1).
+   (Tasks 1.3, 2.1 to 2.6, 3.1).
 2. **A standing condition is never mailed twice while its mail is open, and
    comes back once it has closed.** Every watcher's send carries a key with no
    time in it, and no state of the wake stops a send that the key would let
-   through, except the three 6-hour cases (Task 1.2).
+   through, except the four 6-hour cases and the park's read of its lane's own
+   mail (Decision 5; Task 1.2).
 3. **No pane text and no command in a mail.** The prompt's mail names the
-   session and that a prompt waits (Task 2.4).
+   session and that a prompt waits (Task 2.3).
 4. **A person's session is never answered.** No program answers a prompt; only
    the command `prompt answer` does, and it refuses nothing by itself, so the
-   rule is the Mayor's and the liaison's words (Tasks 2.1, 2.7).
+   rule is the Mayor's and the liaison's words (Tasks 2.4, 2.7).
 5. **The ladder's guards.** The Mayor is never restarted while attached, while
    waiting on a prompt, at a run whose prompt case was skipped, or twice for
    one mail (Task 2.5).
 6. **The charge's metadata is gone.** No code, test fixture, fragment or help
    writes or reads `weforge.charge.hand` or `weforge.charge.at` after part 2
-   (Tasks 2.3, 2.7).
+   (Tasks 2.1, 2.7).
 7. **An order at a start that is not ready ends skipped, not failed,** and a
-   failure after readiness still fails (Task 1.4).
+   failure after readiness still fails; an API that does not answer at all
+   skips only the cases that read it (Decision 10; Task 1.4).
+8. **One session, one case.** A session the sessions case reports is not
+   reported again by the hands case (Decision 12; Task 2.2).
 
 ---
 
@@ -232,76 +251,106 @@ that every brief can carry them. Each has its reason.
    files costs no `gc` call where the sweep's time is short.
 4. **An order's outcome is one module,** `src/outcome.rs`: `declare(env,
    Outcome::Skipped | Outcome::Partial, reason, scopes)` writes upstream's one
-   JSON object to the file `GC_ORDER_OUTCOME_FILE` names, and does nothing
-   where the variable is unset (a run by hand). A scope is a case's name, from
-   a fixed list (Decision 8). Reason: upstream reads the file only from a run
-   that exits 0 and records `order.skipped` with the outcome
-   (`internal/orders/exec_outcome.go`); the format is upstream's.
+   JSON object, `{"outcome", "reason", "scopes": [{"scope", "reason"}]}`, to
+   the file `GC_ORDER_OUTCOME_FILE` names, and does nothing where the variable
+   is unset (a run by hand). Each scope is an object naming a case (Decision 8)
+   and why it was skipped; upstream rejects any other field and decodes a
+   malformed file as an unknown outcome (`internal/orders/exec_outcome.go:27-48`).
+   The bridge's own writer (`src/bridge.rs:1316-1324`) moves into the module.
+   Reason: upstream reads the file only from a run that exits 0 and records
+   `order.skipped` with the outcome; the format is upstream's.
 5. **One key for a condition.** Every sweep and doctor mail's dedup key is
    `weforge.wake.<case>.<digest>`, the digest the first 12 hex digits of the
-   SHA-256 of the case's identity: a session's alias, a hand's alias, a check's
-   name, a meter's ID, a case's name for a skipped case, or the start's time
-   for a boot's report (one report for each start, by the spec). The episode's
-   start leaves the digest. `closed` keeps its key for each incident, since a
-   build's end is an event and not a condition. A send at a run where the
-   condition holds is made every run; a send that upstream suppresses
-   (`already_done`) is followed by no nudge, since the owed turn nudges any
-   unread mail at two minutes (Decision 16). The wake's `Episode`, `Hand`,
-   `Blocked`, `checks`, `room` and `unreadable` state retire, keeping only what
-   Decision 9 lists. Reason: the spec's "How a watcher tells", revised by
-   reading 1.
-6. **The budgets.** The sweep's order takes `timeout = "4m"`; the run's budget
-   is 210 seconds, leaving 30 for saving and exit. A `gc` read is bounded at 30
-   seconds, and the Mayor's and the liaison's inbox reads at 45, the watchdog's
-   bound for the same read; a send and its nudge keep 60. Each case has a
-   budget of its own, from the start of the case, and stops at the earlier of
-   its budget and the run's: prompts 30 s, the Mayor's ladder and the owed
-   turns 90 s, sessions that do not come back 40 s, hands 60 s, pool workers
-   30 s, parks 40 s, checks 30 s, the boot's report 60 s, room 40 s, a stopped
-   meter 10 s. They run in that order, the cheap and the urgent first. Reason:
-   reading 2: the inbox read alone passes 20 s in a third of runs, and the run
-   already reaches its 100 s budget; four minutes still ends before the next
-   5-minute run.
+   SHA-256 of the case's identity, which holds no time: a session's alias, and
+   with it the prompt's request ID for a prompt (a hash of the dialog, not a
+   store ID); a hand's alias; a park's step; a check's name; a meter's ID; a
+   case's name for a case not watched; and, for a boot's report alone, the
+   controller's start (one report for each start, by the spec). `closed` keeps
+   its key for each incident, since a build's end is an event and not a
+   condition. Where a condition holds at a run, the wake mails it unless a mail
+   with its key is already open: it reads the open mail to the Mayor and to the
+   liaison once at the run's start (`gc bd list --json -n 0 --type message
+   --status open --assignee <name>`, as the parks case already reads it) and
+   sends only for a key not among them, so that a standing condition costs no
+   `gc mail send` while its mail is open; the send itself still carries the key,
+   and upstream's suppression stands behind the read. A send that upstream
+   suppresses is followed by no nudge, since the owed turn nudges any unread
+   mail at two minutes (Decision 16). A park is also not mailed while its
+   publish lane's own park mail is open, as today (`src/wake.rs:494-508`). Four
+   cases repeat no oftener than every six hours, by `last_sent`: a check down,
+   room where every line is held or parked, room with nothing queued, and room
+   on the design meter told to the liaison, as the spec's table gives them.
+   The wake's `Episode`, `Hand`, `Blocked`, `checks` and `unreadable` state
+   retire; `room` keeps each meter's start of reading behind, for the quiet
+   limit (Decision 22). Reason: the spec's "How a watcher tells", revised by
+   reading 1; and a send and its nudge took 27.8 s on this host's store
+   (`src/wake.rs:41-43`), which a run cannot spend on every standing condition.
+6. **The budgets.** Part 1 changes the sweep's order to `timeout = "4m"` and
+   keeps the run's budget at 100 seconds; part 2, installed when part 1's
+   order is in force, raises the run's budget to 210 seconds, leaving 30 for
+   saving and exit (The order). A `gc` read is bounded at 30 seconds, the
+   Mayor's and the liaison's inbox reads at 45, the watchdog's bound for the
+   same read; a send and its nudge keep 60. Each case has a ceiling of its own
+   and stops at the earlier of its ceiling and the run's deadline: prompts
+   20 s, the Mayor's ladder and the owed turns 60 s, sessions 30 s, hands 45 s,
+   pool workers 20 s, parks 30 s, checks 20 s, the boot's report 45 s, room
+   30 s, a stopped meter 10 s. They run in that order, the urgent first, so
+   that a run short of time skips the least urgent; a case that has no time
+   left when its turn comes is skipped like a case whose read failed.
+   Reason: reading 2: the inbox read alone passes 20 s in a third of runs,
+   the shared reads take 35 to 70 s, and the run already reaches its 100 s
+   budget; four minutes still ends before the next 5-minute run. The ceilings
+   are ceilings, not a sum: most cases take a few seconds where nothing is
+   wrong.
 7. **The shared reads,** made once at a run's start, each under its own bound:
-   `gc rig list --json`, `gc session list --json`, and each scope's open beads
-   (`gc bd [--rig <rig>] list --json -n 0 --status open,in_progress,blocked`).
-   A case that needs one that failed is skipped. Reason: today they are read
-   once, and a case must not re-read the store the run has read.
-8. **A case skipped.** A case whose read fails or whose budget ends is
-   skipped: its state stands as it was, the others go on, and the run ends 0
-   with `outcome::declare(Partial, …)` naming the skipped cases, or `Skipped`
-   where every case was skipped. A run in which no case was skipped records its
-   end in the wake's state as `last_complete`. A case skipped at three runs in
-   a row mails the Mayor once, key `case-unwatched` and the case's name, that
-   the case is not being watched; its count resets at its next completed run.
-   The cases' names are fixed: `prompts`, `owed`, `sessions`, `hands`, `pool`,
+   `gc rig list --json`, `gc session list --json`, each scope's open beads
+   (`gc bd [--rig <rig>] list --json -n 0 --status open,in_progress,blocked`),
+   and the open mail to the Mayor and the liaison (Decision 5). A case that
+   needs one that failed is skipped. Reason: today they are read once, and a
+   case must not re-read the store the run has read.
+8. **A case skipped.** A case whose read fails or whose time ends is skipped:
+   its state stands as it was, the others go on, and the run ends 0 with
+   `outcome::declare(Partial, …)` naming the skipped cases, or `Skipped` where
+   every case was skipped. A run in which none of the core cases, `prompts`,
+   `owed`, `sessions` and `hands`, was skipped records its end in the wake's
+   state as `last_complete`, which the watchdog reads (Decision 17); a case
+   outside the core skipped again and again is the Mayor's, by the next rule,
+   and never pages the operator. A case skipped at three runs in a row mails
+   the Mayor, key `case-unwatched` and the case's name, that the case is not
+   being watched; its count resets at its next run that completes it. The
+   cases' names are fixed: `prompts`, `owed`, `sessions`, `hands`, `pool`,
    `parks`, `checks`, `boot`, `room`, `meter`. A key file the checks case
    cannot read is a skip of that case. Reason: the spec's "A watcher that
    cannot watch".
 9. **What the wake keeps,** in `wake-sweep.json` in `state::city_dir`: `seq`,
-   its cursor in the event log for the pool's events (Decision 14);
-   `last_sent`, the time of the last send for each key of a 6-hour case;
-   `restarted`, the IDs of the mail for which it has restarted the Mayor;
-   `skips`, its count of runs in a row in which each case was skipped;
-   `reported_start`, the time of the controller's start it has reported;
+   its cursor in the event log for the pool's events and the controller's
+   starts (Decisions 14 and 20); `last_sent`, the time of the last send for
+   each key of a 6-hour case; `restarted`, the IDs of the mail for which it
+   has restarted the Mayor; `skips`, its count of runs in a row in which each
+   case was skipped; `reported_start`, the controller's start it has reported;
    `charges`, each hand bead's parsed record by bead ID with the
-   `comment_count` it was read at; `owed`, as today; and `last_complete`.
-   `wake-closed.json` keeps its cursor as today. Reason: the spec's list, and
-   the charge's cache that Decision 11 needs.
+   `comment_count` it was read at; `room`, each meter's start of reading
+   behind; `owed`, as today; and `last_complete`. `wake-closed.json` keeps its
+   cursor as today. Reason: the spec's list, and the caches Decisions 11 and
+   22 need.
 10. **A city not yet ready.** Each order's program first asks
-    `GET /v0/city/<city>/health` with a 5-second bound. Where it does not
-    answer 200 with the city's name, the city is starting or its controller
-    is down: `closed --due` exits 1, not due, and keeps its cursor; `sweep`,
+    `GET /v0/city/<city>/health` with a 5-second bound. A 404 is a city the
+    supervisor does not yet serve: its routes answer only from the controller's
+    `OnStarted`, after the start's orders have run
+    (`cmd/gc/city_runtime.go:659-666,745`, `internal/api/city_scope.go:76`).
+    Then `closed --due` exits 1, not due, and keeps its cursor; `sweep`,
     `doctor`, `weforge-watchdog`, `weforge-capacity meter`, `weforge-pin` and
     `weforge-bridge` declare `Skipped` with the reason "the city is not yet
-    ready" and exit 0. Where health answers and a later read fails, the run
-    fails as today, so a failed order after a start still means a fault.
-    `closed --due` that cannot read events once the city answers health exits
-    0, as today, so that the run shows the failure. Reason: the spec's "The
-    orders at a boot"; a supervised city's routes answer only once the
-    supervisor serves the city (`internal/api/supervisor_city_routes.go:38`).
-    The watchdog skipping at a city that never comes up sends no ping, which
-    is how the outside check hears of it.
+    ready" and exit 0. An API that does not answer at all, a refused
+    connection or a timeout, is not a city starting: the sweep skips the cases
+    that read the API, `prompts` and with it the ladder's reset, and every
+    other case reads the stores and goes on, as the spec's "What fails" has it;
+    the other programs go on as today. Where health answers and a later read
+    fails, the run fails as today, so a failed order after a start still
+    means a fault; `closed --due` that cannot read events once the city
+    answers exits 0, as today, so that the run shows the failure. The watchdog
+    skipping at a city that never comes up sends no ping, which is how the
+    outside check hears of it. Reason: the spec's "The orders at a boot".
 
 ### Sessions
 
@@ -327,11 +376,17 @@ that every brief can carry them. Each has its reason.
     - *quiet*: a record that says `alone`, a live session, `last_active` older
       than the quiet limit, and the session not in the API's pending list;
     - *uncharged*: no readable record for the assignee, and, separately, an
-      open session of the hand agent whose alias holds no bead. Each is mailed
-      as a fault of its charging and the hand is treated as a person's.
-    A starting session is neither gone nor unstarted, as today. Reason: the
-    spec's cases, which no longer need the old `seen` flag: the claim's
-    `started_at` says the hand once ran.
+      open session of the hand agent whose alias holds no open bead and no
+      bead closed since the session was created, read for those sessions alone
+      (`gc bd [--rig <rig>] list --json -n 0 --status closed --assignee <alias>
+      --limit 1` in its rig's scope); a hand whose bead has closed waits for its
+      close after the merge and is no fault. Each is mailed as a fault of its
+      charging and the hand is treated as a person's.
+    A starting session is neither gone nor unstarted, as today. A session the
+    sessions case reports this run, quarantined, held or failing to start, is
+    not reported by the hands case as well. Reason: the spec's cases, which no
+    longer need the old `seen` flag: the claim's `started_at` says the hand
+    once ran.
 13. **A session that does not come back** is read from the session records,
     `gc bd list --json -n 0 --include-ephemeral --type session --status open`
     in the city's scope, and the start failures from `gc bd list --json -n 0
@@ -343,9 +398,10 @@ that every brief can carry them. Each has its reason.
     is *failing to start*, named by `startup_health_session_name`. One key for
     each session and case. A pool worker's record is reported too. Reason:
     reading 5.
-14. **The pool's cases** read `execution.step_stalled` and `session.stranded`
-    events after the sweep's own cursor `seq` (`gc events --watch --type <t>
-    --after <seq> --timeout 1s`), keep each event's subject until the next
+14. **The pool's cases** read the events after the sweep's own cursor `seq`
+    in one call (`gc events --watch --after <seq> --timeout 1s`, every type,
+    filtered by the wake: `execution.step_stalled`, `session.stranded` and
+    `controller.started`), keep each stall's and stranding's subject until the next
     run, and mail the Mayor at that run for a stalled step whose bead is still
     in progress, or a stranded session still listed open. The cursor moves
     only past events the case has read whole. Reason: the spec's "A session
@@ -366,19 +422,31 @@ that every brief can carry them. Each has its reason.
     Reason: the spec's "A Mayor that is itself stuck".
 17. **The sweep's completed runs reach the watchdog.** The watchdog reads
     `last_complete` from `wake-sweep.json` in `state::city_dir` and fails a
-    condition, "The sweep", where it is older than 30 minutes, or absent once
-    the watchdog has itself run for 30 minutes since its first run recorded in
-    its own state. Reason: the spec's sweep limit, lowered from 60 by reading
-    2: since store-efficiency the gap between completed runs has not passed
-    28 minutes, and with each case's budget a slow read no longer fails a run.
+    condition, "The sweep", where it is older than the limit, 60 minutes unless
+    `WEFORGE_WATCHDOG_SWEEP_LIMIT` sets it (`<n>m`), or absent once
+    the watchdog has itself run for the limit since its first run recorded in
+    its own state. A completed run here is one in which the core cases ran
+    (Decision 8). Reason: the spec's limit of 60 minutes to begin with. The
+    spike measured each read and today's whole runs, not the sweep with its
+    new cases, so it gives no ground to lower the limit: six days of today's
+    sweep held two gaps past 30 minutes and one of 59, and a page to the
+    operator for what is the Mayor's to mend is the cost the limit guards
+    against. The Mayor may lower it by the watchdog's order's environment once
+    the new sweep's gaps are on record (Left to the Mayor).
 18. **The prompt's case and its owner.** The case reads the city's pending
     list. For each waiting session it finds the session's row and tells: a
     hand whose record says `alone` and a pool worker, to the Mayor; a hand a
     person works in, an uncharged hand, and the Mayor itself, to the liaison;
     the liaison, to the Mayor for its knowledge. The mail's subject and body
     name the alias and that a prompt waits, with `gc --city <city>
-    weforge-method prompt list` to read it; key `prompt` and the alias. Reason:
-    the spec's table, with the uncharged hand treated as a person's.
+    weforge-method prompt list` to read it; key `prompt` with the alias and
+    the prompt's request ID, so that a later prompt in the same session is
+    mailed while the first one's mail stands read. The mail goes with
+    `--notify` as every watcher's. A prompt in a hand a person works in is told
+    to the liaison under the general rule, again an hour after its mail was
+    sent once it has been read; whether that is too often for a prompt that
+    waits overnight is put to the liaison (The review's round). Reason: the
+    spec's table, with the uncharged hand treated as a person's.
 19. **The command.** `gc weforge-method prompt list [--json]` prints, for
     each waiting session, its alias, its kind of session (Decision 18's), the
     request ID, the options, and the last 40 lines of its pane as `gc session
@@ -388,7 +456,9 @@ that every brief can carry them. Each has its reason.
     Reason: reading 4: the command is read from the pane, the action names are
     upstream's, and the request ID keeps an answer to its prompt.
 20. **The boot's report.** The sweep's first run that falls 5 minutes or more
-    after the newest `controller.started` in the city's log, and whose start
+    after the newest `controller.started` in the city's log, read with the
+    pool's events after the sweep's cursor (Decision 14), so that no read of
+    the whole log is made, and whose start
     is not `reported_start`, checks the four things of the spec's "The check
     after a boot" (the Mayor's and the liaison's sessions by
     `standing::running`; every hand's bead a session, from the hands' case;
@@ -411,16 +481,28 @@ that every brief can carry them. Each has its reason.
 ### Capacity
 
 22. **Room's owners** follow the spec's table. The sweep reads the meters as
-    `room_meters` does today and the card's lines: *ready* is a queued line
-    neither held nor parked, or an accepted fix batch not started: a bead
-    labelled `fixes:<batch>`, open, unassigned and not blocked, in any scope;
-    *held or parked*, every line held or parked and none ready; *nothing*,
-    no line queued, held or parked. Keys `room-ready`, `room-held` and
-    `room-none` with the meter's ID; the last two and a check down are the
-    6-hour cases, by `last_sent`. The design meter's case is `room-design`,
-    to the Mayor where a line is in the stage `Briefed` or `Brainstorm` or a
-    plan waits (`Plan` with no plan merged), and to the liaison as a 6-hour
-    case where none is. Reason: the spec's "Room on a meter".
+    `room_meters` does today and the card's lines. *Ready* is what today's
+    case counts, a queued line neither held nor parked or a line the card
+    marks idle (`Reason::Idle`: in build or deploy with no build running, and
+    neither held nor parked, `src/capacity/pipeline.rs:262-268`), and an
+    accepted fix batch not started (below); *held or parked*, every line held
+    or parked and none ready; *nothing*, no line queued, idle, held or parked.
+    Keys `room-ready`, `room-held` and `room-none` with the meter's ID. The
+    design meter's case is `room-design`: to the Mayor where a line is in the
+    stage `Briefed` or `Brainstorm`, or in `Plan` with its plan not merged, and
+    to the liaison as a 6-hour case where none is. A meter is told only once it
+    has read behind past the quiet limit, from `room`'s start for it, as today,
+    so that the gap between a part's merge and the next part's sling, which the
+    merge's own mail covers, mails nothing (`src/wake.rs:575-586`).
+    **An accepted fix batch.** No text of the pack marks one, and a `fixes:`
+    label alone names a backlog: at this plan's writing the city's scope held
+    18 open beads so labelled and weforge-method's 17, nearly all unassigned,
+    which would make every meter read behind "ready". So a batch counts as
+    ready work only by a marker the Mayor sets when it accepts a batch for a
+    hand: this plan proposes the label `fixes-accepted` on each of the batch's
+    beads, counted while none of them is assigned or in progress, and the
+    proposal is put to the Mayor before part 3's sling (The review's round).
+    Reason: the spec's "Room on a meter".
 23. **The design meter's word.** A meter within another gains a word of its
     own, by the same bands of the table worked on its own projection, and still
     no spare. The card shows it on its row. Reason: the spec's "Today that
@@ -434,9 +516,11 @@ that every brief can carry them. Each has its reason.
 
 ### A restart and the host
 
-25. **A planned restart is announced** by `gc mail send --all` from the
+25. **A planned restart is announced** by `gc mail send --all --notify` from the
     Mayor, at least 5 minutes ahead, with the subject `restart at <UTC>: <what
-    restarts>`. Reason: the spec's "Before a restart someone planned".
+    restarts>`; `--notify` gives each running session a turn to read it, which
+    `--all` alone does not (`cmd/gc/cmd_mail.go:1862-1864`). Reason: the
+    spec's "Before a restart someone planned".
 26. **The unit.** `Type=notify`, `NotifyAccess=main`, `WatchdogSec=10min`,
     `WatchdogSignal=SIGTERM`, `Restart=always` with `RestartPreventExitStatus=3`
     kept, everything else of the host's unit as it is. Reason: reading 7; the
@@ -444,8 +528,6 @@ that every brief can carry them. Each has its reason.
     most 3 minutes from its start to its cities' readiness, so 10 minutes
     leaves room above every interval the host has shown; and the planner's
     charge on the restart.
-</content>
-</invoke>
 
 ## Parts, in order
 
@@ -456,8 +538,9 @@ default branch `main`, rig `weforge-method` (prefix `wm`). Built by the
 dispatched path: one convoy over Tasks 1.1 to 1.5 in order,
 `superpowers-build-from-convoy`, `nix flake check` at publish's preflight,
 publish merging through the forge. It changes installed programs, so its
-delivery is the programs' on Babbie before the pin moves (Task 6.1). Its move
-restarts no session. The part is done when its merge is on `main`: the API's
+delivery is the programs' on Babbie before the pin moves (Task 6.1): the
+deploy restarts Babbie, a planned restart, and the move after it restarts no
+session. The part is done when its merge is on `main`: the API's
 and the outcome's modules, the wake's one key for a condition with the repeat
 of a standing one, each case's budget and failure, the orders' readiness, and
 the crash wake retired with the texts that name it.
@@ -482,8 +565,8 @@ the crash wake retired with the texts that name it.
 
 **Files:**
 - Create: `src/supervisor_api.rs`, `src/outcome.rs`
-- Modify: `src/lib.rs`
-- Test: `tests/supervisor_api.rs`, `tests/outcome.rs`
+- Modify: `src/lib.rs`, `src/bridge.rs` (its outcome writer moves to the module)
+- Test: `tests/supervisor_api.rs`, `tests/outcome.rs`, `tests/bridge.rs`
 
 `supervisor_api` is Decisions 2 and 3: `Api::for_city(city, env)` finds the
 address and the city's name; `get(path, bound)` and `post(path, json, bound)`
@@ -499,7 +582,9 @@ secrets (there are none on loopback, and none is read). `outcome` is Decision
   not for a get), and `a_status_and_body_are_returned` (the double answers
   `{"ok":1}` and `409`). In `tests/outcome.rs`: `a_skip_writes_upstream_s_object`
   (the file holds `{"outcome":"skipped","reason":…,"scopes":[]}`),
-  `a_partial_names_its_scopes`, and `no_variable_writes_nothing`.
+  `a_partial_names_its_scopes` (each scope an object with `scope` and
+  `reason`, and no other field), and `no_variable_writes_nothing`; the
+  bridge's tests of its outcome pass unchanged.
 - [ ] **Step 2: Run them and see them fail.**
   `cargo test --test supervisor_api --test outcome`.
 - [ ] **Step 3: Write the modules.**
@@ -520,8 +605,11 @@ clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
 
 The sweep's `sweep_mail` takes the case and the identity and no start
 (Decision 5). The episodes retire: a check down, a hand's case, a park and a
-meter behind are each sent at every run where they hold, and `follow` nudges
-only a send that upstream did not suppress and did not nudge. The 6-hour cases,
+meter behind are each mailed at every run where they hold and no mail with
+their key is open, by the run's one read of the open mail, and `follow` nudges
+only a send that upstream did not suppress and did not nudge. The park keeps
+its read of its lane's own mail. A meter keeps its start of reading behind for
+the quiet limit. The 6-hour cases,
 a check down among them in this part, send only where `last_sent` for the key
 is absent or six hours old, and record it when the send was not suppressed.
 `hand_mail_exists` and the old state's migration retire; a state file of the
@@ -534,9 +622,12 @@ unchanged.
   same key each time: `a_standing_check_is_sent_with_one_key_at_each_run`,
   `a_suppressed_send_is_not_nudged`, `a_check_down_is_repeated_no_oftener_than_six_hours`
   (two runs an hour apart send once, a run six hours on sends again, the
-  double answering the first send `already_done: false`), and
-  `a_key_holds_no_time` (two runs with different clocks send one key). Tests
-  of the old state's migration are removed.
+  double answering the first send `already_done: false`),
+  `an_open_key_makes_no_send` (the open mail holds the key; the double records
+  no `mail send`), `a_park_is_not_mailed_while_its_lane_s_mail_is_open`,
+  `a_meter_behind_waits_the_quiet_limit`, and `a_key_holds_no_time` (two runs
+  with different clocks send one key). Tests of the old state's migration are
+  removed.
 - [ ] **Step 2: Run them and see them fail.**
   `cargo test --test wake`.
 - [ ] **Step 3: Write the keys and the repeat.**
@@ -550,10 +641,11 @@ except a boot's report's (none yet), and clippy and fmt pass.
 **Covers:** 3
 
 **Files:**
-- Modify: `src/wake.rs`
-- Test: `tests/wake.rs`
+- Modify: `src/wake.rs`, `orders/wake-sweep.toml`
+- Test: `tests/wake.rs`, `tests/order.rs`
 
-Decisions 6, 7 and 8. The sweep becomes the shared reads, then a list of cases,
+Decisions 6, 7 and 8, with the run's budget kept at 100 seconds in this part
+(The order). The sweep becomes the shared reads, then a list of cases,
 each a function given the shared reads, the state and its own deadline, and
 returning `Done` or `Skipped(reason)`. Today's cases are `owed`, `hands`,
 `parks`, `checks` and `room`; parts 2 and 3 add the others. The run's output
@@ -565,17 +657,21 @@ keeps one line for each mail and nudge as today, and adds `skipped: <case>:
   out; the checks and parks cases still mail, the run exits 0, and the outcome
   file names `owed`), `a_failed_shared_read_skips_the_cases_that_need_it`
   (`session list` fails: `owed` and `hands` skipped, `checks` done),
-  `every_case_skipped_is_a_skipped_run`, `a_case_skipped_three_runs_in_a_row_is_told`
+  `every_case_skipped_is_a_skipped_run`, `a_case_past_the_run_s_time_is_skipped`,
+  `a_completed_run_is_one_whose_core_cases_ran`,
+  `a_case_skipped_three_runs_in_a_row_is_told`
   (the third run mails `case-unwatched` with the case's name, the fourth does
   not mail it again while it is open, a completed run resets the count), and
   `a_completed_run_is_recorded`.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the cases and their budgets.**
   Change `orders/wake-sweep.toml`'s `timeout` to `"4m"` and its comment to
-  say why.
-- [ ] **Step 4: Run them and see them pass,** with `tests/wake.rs` whole.
+  say why, and `tests/order.rs`'s assertion of the sweep's timeout with it.
+- [ ] **Step 4: Run them and see them pass,** with `tests/wake.rs` and
+  `tests/order.rs` whole.
 
-Verify: `cargo test --test wake` passes, and clippy and fmt pass.
+Verify: `cargo test --test wake --test order` passes, and clippy and fmt
+pass.
 
 #### Task 1.4: the orders at a start that is not yet ready
 
@@ -588,8 +684,11 @@ Verify: `cargo test --test wake` passes, and clippy and fmt pass.
 - Test: `tests/wake.rs`, `tests/watchdog.rs`, `tests/capacity_meter.rs`,
   `tests/pin.rs`, `tests/bridge.rs`
 
-Decision 10, by one function `supervisor_api::city_ready(city, env) -> bool`
-that each program calls first. Each program's existing tests keep a double
+Decision 10, by one function `supervisor_api::city_ready(city, env) ->
+Ready | NotYet | NoAnswer` that each program calls first: `NotYet` for a 404,
+`NoAnswer` for a refused connection or a timeout. Only the sweep acts on
+`NoAnswer`, and only in part 2, whose cases read the API; here it is passed
+by. Each program's existing tests keep a double
 answering health ready; the new tests answer it not ready.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -597,7 +696,8 @@ answering health ready; the new tests answer it not ready.
   file says skipped, no other `gc` call made). For the wake's check:
   `the_check_is_not_due_while_the_city_starts` (exit 1, the cursor unchanged)
   and `the_check_is_due_on_a_failed_read_once_the_city_answers` (exit 0, as
-  today).
+  today); for each program, `no_answer_is_not_a_city_starting` (the run goes
+  on as today).
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the readiness checks.**
 - [ ] **Step 4: Run them and see them pass,** with each program's tests whole.
@@ -610,8 +710,9 @@ Verify: the named test files pass, and clippy and fmt pass.
 
 **Files:**
 - Delete: `orders/wake-crashed.toml`
-- Modify: `src/wake.rs`, `src/bin/wake.rs`, `docs/delivery.md`, `README.md`
-- Test: `tests/wake.rs`, `tests/pack.rs`
+- Modify: `src/wake.rs`, `src/bin/wake.rs`, `docs/delivery.md`, `README.md`,
+  `docs/roadmap.md`
+- Test: `tests/wake.rs`, `tests/order.rs`
 
 `Command::Crashed`, `crashed()` and its state file retire; `weforge-wake
 crashed` is refused as an unknown form. `docs/delivery.md` drops `wake-crashed`
@@ -619,21 +720,22 @@ from the orders a delivery checks and from what an event order's first run
 prints; the README's account of the wake says that a session that dies is
 restarted by the controller and that the sweep reports one that does not come
 back (part 2 delivers that case; until then the README says so of the
-controller alone). The Mayor's role's line on a crashed session changes in
+controller alone). The roadmap's lines on the wake's orders say the same
+(`docs/roadmap.md:85-86` at this plan's writing). The Mayor's role's line on a crashed session changes in
 Task 2.7, with the rest of its section. ADR 0024's amendment is Task 4.3's
 record.
 
 - [ ] **Step 1: Change the tests.**
-  Remove the crash wake's tests from `tests/wake.rs`; in `tests/pack.rs`, the
-  test that lists the pack's orders lists `wake-closed`, `wake-sweep`,
-  `watchdog`, `bridge`, `pin` and `capacity-meter`, and
-  `the_crash_form_is_refused` runs `weforge-wake crashed` and reads exit 2.
+  Remove the crash wake's tests from `tests/wake.rs` and the crash order's
+  test from `tests/order.rs`, and add to `tests/wake.rs`
+  `the_crash_form_is_refused`, which runs `weforge-wake crashed` and reads
+  exit 2.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Remove the form and the order, and write the texts.**
 - [ ] **Step 4: Run them and see them pass,** then `nix flake check`.
 
 Verify: `cargo test` passes whole; `grep -rn 'wake-crashed\|session.crashed'
-src orders docs/delivery.md README.md` finds nothing; `nix flake check`
+src orders docs/delivery.md docs/roadmap.md README.md` finds nothing; `nix flake check`
 passes.
 
 ### Part 2: weforge-method, sessions
@@ -641,8 +743,9 @@ passes.
 Repository weforge-method, rig `weforge-method`, as part 1. One convoy over
 Tasks 2.1 to 2.7 in order. It changes installed programs and the Mayor's
 fragment, the liaison's prompt and the hand's prompt, so its delivery is the
-programs' first and then the pin's move, gated (Task 6.1): the Mayor, the
-liaison and every running hand restart at the move. The part is done when its
+programs' first, a planned restart of Babbie, after the proof in a scratch city
+(Task 6.2), and then the pin's move, gated (Task 6.1): the Mayor, the liaison
+and every running hand restart again at the move. The part is done when its
 merge is on `main`: the prompt command, the sweep's cases for sessions, hands,
 prompts and the pool, the Mayor's ladder, the boot's report, the doctor's
 order, the watchdog's rules, the charge's metadata gone, and the words that say
@@ -650,25 +753,119 @@ who answers a prompt.
 
 **Requirements**
 
-1. `gc weforge-method prompt` lists the sessions that wait on a prompt, with
-   the dialog each shows, and answers one by its request ID.
+1. The sweep reads the hands from their beads' assignment and their charge's
+   record; the charge's metadata is written and read nowhere.
 2. The sweep tells the Mayor of a session that does not come back, a stalled
    step and a stranded worker that upstream has not cleared.
-3. The sweep reads the hands from their beads' assignment and their charge's
-   record; the charge's metadata is written and read nowhere.
-4. The sweep tells a waiting prompt to its owner by the spec's table.
+3. The sweep tells a waiting prompt to its owner by the spec's table.
+4. `gc weforge-method prompt` lists the sessions that wait on a prompt, with
+   the dialog each shows, and answers one by its request ID.
 5. A Mayor that owes a turn is nudged at 2 minutes, restarted at 15 and
    reported outside at 30; the watchdog fails when the sweep has completed no
-   run for 30 minutes.
+   run of its core cases for 60 minutes.
 6. The doctor runs every 30 minutes and tells each failing check and a wake
    whose cursor stands; the sweep reports each start of the city once.
 7. The Mayor's role, the liaison's prompt and the hand's prompt say who
    answers a prompt and what a refused removal leaves; the texts that named
    the charge's metadata no longer do.
 
-#### Task 2.1: `gc weforge-method prompt`
+#### Task 2.1: the hands by their assignment, and the metadata retired
 
 **Covers:** 1
+
+**Files:**
+- Create: `src/charge.rs`
+- Modify: `src/wake.rs`, `src/capacity/pipeline.rs`, `src/own_pack/hooks.rs`,
+  `src/close/hand.rs`, `commands/close/help.md`, `src/lib.rs`
+- Test: `tests/charge.rs`, `tests/wake.rs`, `tests/capacity_pipeline.rs`,
+  `tests/capacity_card.rs`, `tests/strategy.rs`, `tests/close_hand.rs`, and
+  the fixtures `tests/fixtures/strategy/rig.json` and `city.json`
+
+Decisions 11 and 12. The card's count of running hands counts the distinct
+hand aliases among the assignees of open, in-progress and blocked beads that
+are not a brainstorm's phase; the strategy hook attributes a hand's mail by
+the beads assigned to the mail's sender; the close releases the alias's beads
+with the keys it lists today less the two charge keys. Every fixture that sets
+`weforge.charge.hand` sets the bead's `assignee` instead. This task also raises
+the sweep's run budget to 210 seconds (Decision 6), since part 1's order,
+in force when this part is installed, gives four minutes.
+
+- [ ] **Step 1: Write the failing tests, and turn the old ones.**
+  In `tests/charge.rs`: `the_newest_record_for_the_alias_governs`,
+  `a_record_for_another_alias_is_passed_by`, `a_record_not_in_the_form_is_none`,
+  `works_alone_and_with_a_person_are_read`, and `the_record_s_time_is_its_comment_s`.
+  In `tests/wake.rs`, the hand tests read the assignment and the record: one
+  test for each case of Decision 12, `a_person_s_hand_is_never_quiet`,
+  `a_starting_session_is_neither_gone_nor_unstarted`,
+  `a_hand_whose_bead_closed_is_not_uncharged`,
+  `the_record_is_read_again_only_when_its_comments_change` (the double counts
+  `comments` calls), and the malformed-charge tests removed. The pipeline's,
+  card's, strategy's and close's tests use assignees.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write the record's parser, the cases and the readers.**
+- [ ] **Step 4: Run them and see them pass.**
+
+Verify: the named tests pass; `grep -rn 'weforge\.charge\.' src tests
+commands` finds nothing; clippy and fmt pass.
+
+#### Task 2.2: sessions that do not come back, and the pool
+
+**Covers:** 2
+
+**Files:**
+- Modify: `src/wake.rs`
+- Test: `tests/wake.rs`
+
+Decisions 13 and 14, as the cases `sessions` and `pool`. The session records
+and the start failures are read inside the `sessions` case, not as shared
+reads, so that a slow read skips that case alone. The case runs before the
+hands' case reads its sessions, and a session it reports is passed by there
+(Decision 12).
+
+- [ ] **Step 1: Write the failing tests.**
+  One test for each of the four states of Decision 13, each mailing the Mayor
+  once with the alias and a key that holds no time;
+  `a_quarantine_past_its_time_is_not_reported`;
+  `a_quarantined_hand_is_reported_once`, by this case and not as gone;
+  `a_stalled_step_cleared_by_the_next_run_is_not_reported`;
+  `a_stalled_step_still_held_is_reported`;
+  `a_stranded_worker_still_listed_is_reported`; and
+  `the_pool_s_cursor_moves_only_past_events_read_whole`.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write the cases.**
+- [ ] **Step 4: Run them and see them pass,** with `tests/wake.rs` whole.
+
+Verify: `cargo test --test wake` passes, and clippy and fmt pass.
+
+#### Task 2.3: the prompt's case
+
+**Covers:** 3
+
+**Files:**
+- Modify: `src/wake.rs`
+- Test: `tests/wake.rs`
+
+Decision 18, as the case `prompts`, run first. A pending list that cannot be
+read, the API not answering among the reasons (Decision 10), skips the case,
+which Task 2.5's ladder reads.
+
+- [ ] **Step 1: Write the failing tests.**
+  One test for each row of the spec's table and the uncharged hand, each
+  asserting the recipient and that the mail holds the alias and none of the
+  pane's or the prompt's text (the double's pending prompt carries a marker
+  string the test looks for in every send's arguments); and
+  `a_prompt_answered_between_runs_is_not_mailed_again`;
+  `a_second_prompt_in_one_session_is_mailed` (the first prompt's mail read and
+  open, a new request ID); and `an_api_that_does_not_answer_skips_only_this_case`.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write the case.**
+- [ ] **Step 4: Run them and see them pass.**
+
+Verify: `cargo test --test wake` passes, and clippy and fmt pass.
+
+#### Task 2.4: `gc weforge-method prompt`
+
+**Covers:** 4
 
 **Files:**
 - Modify: `src/wake.rs` (or a module `src/wake/prompt.rs` it owns), `src/bin/wake.rs`
@@ -692,91 +889,6 @@ standing names, read by the same functions the sweep's cases use.
 
 Verify: `cargo test --test prompt` passes, and clippy and fmt pass.
 
-#### Task 2.2: sessions that do not come back, and the pool
-
-**Covers:** 2
-
-**Files:**
-- Modify: `src/wake.rs`
-- Test: `tests/wake.rs`
-
-Decisions 13 and 14, as the cases `sessions` and `pool`. The session records
-and the start failures are read inside the `sessions` case, not as shared
-reads, so that a slow read skips that case alone.
-
-- [ ] **Step 1: Write the failing tests.**
-  One test for each of the four states of Decision 13, each mailing the Mayor
-  once with the alias and a key that holds no time;
-  `a_quarantine_past_its_time_is_not_reported`;
-  `a_stalled_step_cleared_by_the_next_run_is_not_reported`;
-  `a_stalled_step_still_held_is_reported`;
-  `a_stranded_worker_still_listed_is_reported`; and
-  `the_pool_s_cursor_moves_only_past_events_read_whole`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write the cases.**
-- [ ] **Step 4: Run them and see them pass,** with `tests/wake.rs` whole.
-
-Verify: `cargo test --test wake` passes, and clippy and fmt pass.
-
-#### Task 2.3: the hands by their assignment, and the metadata retired
-
-**Covers:** 3
-
-**Files:**
-- Create: `src/charge.rs`
-- Modify: `src/wake.rs`, `src/capacity/pipeline.rs`, `src/own_pack/hooks.rs`,
-  `src/close/hand.rs`, `commands/close/help.md`, `src/lib.rs`
-- Test: `tests/charge.rs`, `tests/wake.rs`, `tests/capacity_pipeline.rs`,
-  `tests/capacity_card.rs`, `tests/strategy.rs`, `tests/close_hand.rs`, and
-  the fixtures `tests/fixtures/strategy/rig.json` and `city.json`
-
-Decisions 11 and 12. The card's count of running hands counts the distinct
-hand aliases among the assignees of open, in-progress and blocked beads that
-are not a brainstorm's phase; the strategy hook attributes a hand's mail by
-the beads assigned to the mail's sender; the close releases the alias's beads
-with the keys it lists today less the two charge keys. Every fixture that sets
-`weforge.charge.hand` sets the bead's `assignee` instead.
-
-- [ ] **Step 1: Write the failing tests, and turn the old ones.**
-  In `tests/charge.rs`: `the_newest_record_for_the_alias_governs`,
-  `a_record_for_another_alias_is_passed_by`, `a_record_not_in_the_form_is_none`,
-  `works_alone_and_with_a_person_are_read`, and `the_record_s_time_is_its_comment_s`.
-  In `tests/wake.rs`, the hand tests read the assignment and the record: one
-  test for each case of Decision 12, `a_person_s_hand_is_never_quiet`,
-  `a_starting_session_is_neither_gone_nor_unstarted`,
-  `the_record_is_read_again_only_when_its_comments_change` (the double counts
-  `comments` calls), and the malformed-charge tests removed. The pipeline's,
-  card's, strategy's and close's tests use assignees.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write the record's parser, the cases and the readers.**
-- [ ] **Step 4: Run them and see them pass.**
-
-Verify: the named tests pass; `grep -rn 'weforge\.charge\.' src tests
-commands` finds nothing; clippy and fmt pass.
-
-#### Task 2.4: the prompt's case
-
-**Covers:** 4
-
-**Files:**
-- Modify: `src/wake.rs`
-- Test: `tests/wake.rs`
-
-Decision 18, as the case `prompts`, run first. A pending list that cannot be
-read skips the case, which Task 2.5's ladder reads.
-
-- [ ] **Step 1: Write the failing tests.**
-  One test for each row of the spec's table and the uncharged hand, each
-  asserting the recipient and that the mail holds the alias and none of the
-  pane's or the prompt's text (the double's pending prompt carries a marker
-  string the test looks for in every send's arguments); and
-  `a_prompt_answered_between_runs_is_not_mailed_again`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write the case.**
-- [ ] **Step 4: Run them and see them pass.**
-
-Verify: `cargo test --test wake` passes, and clippy and fmt pass.
-
 #### Task 2.5: the Mayor's ladder and the watchdog's rules
 
 **Covers:** 5
@@ -799,7 +911,8 @@ escalations, 4 the sweep; the bridge's condition retires with its constant.
   `no_reset_at_a_run_whose_prompt_case_was_skipped`, and
   `the_liaison_is_nudged_and_never_reset`.
   `tests/watchdog.rs`: `a_turn_owed_thirty_minutes_fails_the_mayor`,
-  `a_sweep_with_no_completed_run_for_thirty_minutes_fails`,
+  `a_sweep_with_no_completed_run_for_sixty_minutes_fails`,
+  `a_partial_run_whose_core_cases_ran_counts`,
   `a_first_run_waits_for_the_sweep`, and the bridge's tests removed.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the ladder and the rules.**
@@ -814,7 +927,7 @@ Verify: the named tests pass, and clippy and fmt pass.
 **Files:**
 - Create: `orders/wake-doctor.toml`
 - Modify: `src/wake.rs`, `src/bin/wake.rs`, `docs/delivery.md`
-- Test: `tests/wake.rs`, `tests/pack.rs`
+- Test: `tests/wake.rs`, `tests/order.rs`
 
 Decisions 20 and 21. The boot's report is the case `boot`, run after the
 hands and the sessions so that it reads their results. `docs/delivery.md`
@@ -827,7 +940,7 @@ names `wake-doctor` among the orders a delivery checks.
   without a session), `a_clean_start_says_so`; for `weforge-wake doctor`:
   `each_failing_check_is_mailed_by_its_name`, `a_passing_doctor_mails_nothing`,
   `a_standing_cursor_fails_its_check`, `a_cursor_at_the_head_passes`; in
-  `tests/pack.rs`, the orders' list gains `wake-doctor`.
+  `tests/order.rs`, `the_doctor_order_runs_the_wake_every_thirty_minutes`.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write the case, the form and the order.**
 - [ ] **Step 4: Run them and see them pass.**
@@ -842,7 +955,7 @@ Verify: the named tests pass, and clippy and fmt pass.
 - Modify: `template-fragments/weforge-method-mayor.template.md`,
   `template-fragments/weforge-method-charge-record.template.md`,
   `agents/liaison/prompt.template.md`, `agents/hand/prompt.template.md`,
-  `README.md`, `docs/upstream/departures.md`
+  `README.md`, `docs/roadmap.md`, `docs/upstream/departures.md`
 - Test: `tests/fragment.rs`, `tests/liaison.rs`, `tests/hand.rs`
 
 The Mayor's section "Hands and work that stops" loses the charge's metadata
@@ -858,7 +971,8 @@ on a crashed session goes. The liaison's prompt gains the spec's passages 2 and
 decisions and adding no rule. The hand's prompt gains, for a hand that works
 alone, that a command Claude Code refused and left to a person is written in
 the note on its bead, what and why, where the Mayor reads it. The README's
-account of charging a hand loses the metadata. The ledger's row for the
+account of charging a hand loses the metadata, and the roadmap's line on
+charged hands says they are read from their assignment. The ledger's row for the
 Mayor's charge metadata leaves (the spec's "The ledger").
 
 - [ ] **Step 1: Turn the tests that pin these passages.**
@@ -879,7 +993,8 @@ Verify: `cargo test` passes whole; `grep -rn 'weforge\.charge\.' .
 
 Repository weforge-method, rig `weforge-method`, as part 1. One convoy over
 Tasks 3.1 to 3.3 in order. It changes installed programs and the Mayor's
-fragment: its delivery restarts the Mayor at the pin's move, gated (Task 6.1).
+fragment: its deploy is a planned restart of Babbie, and the Mayor restarts
+again at the pin's move, gated (Task 6.1).
 The part is done when its merge is on `main`: room told to its owner in each
 case, the design meter's word, a stopped meter told, and a hold's owner named.
 
@@ -925,7 +1040,8 @@ Verify: the named tests pass, and clippy and fmt pass.
 
 Decision 23; and the case `meter`, which mails the Mayor, key `meter-stopped`
 with the meter's ID, where a meter's newest reading is more than two hours old,
-or the readings cannot be read, as a 6-hour case.
+or the readings cannot be read, at each run under the general rule; the spec
+names no longer cadence for it.
 
 - [ ] **Step 1: Write the failing tests.**
   `a_meter_within_another_has_its_own_word`, `it_still_adds_no_spare`, the
@@ -1060,9 +1176,9 @@ by the radicle skill instead of changing it here.
 - [ ] **Step 3: Write the record, the roadmap and the README.**
 - [ ] **Step 4: Run the tests, then `nix flake check`.**
 
-Verify: `cargo test` passes whole; `grep -rln 'weforge\.charge\.\|wake-crashed'
-~/src/weforge-commons --include='*.md'` is read and each hit is filed or
-none is found; `nix flake check` passes.
+Verify: `cargo test` passes whole; a search of a checkout of weforge-commons
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`) for the two names finds none, or each
+hit is filed; `nix flake check` passes.
 
 ### Part 5: pentaxis93-nix-config, the supervisor's unit
 
@@ -1072,7 +1188,7 @@ epic in the city's scope, labelled `member:pentaxis93-nix-config`, and the
 Mayor charges a hand with it by the planning moment's form (the derive
 command's help), the hand working alone in a worktree of that repository. The
 hand opens and merges the repository's patch by the radicle skill; the deploy
-is the Mayor's (Task 6.3). The part is done when its merge is on `main`.
+is the Mayor's (Task 6.4). The part is done when its merge is on `main`.
 
 **Requirements**
 
@@ -1106,27 +1222,31 @@ the Mayor's planned restart.
 
 Verify: the repository's checks pass.
 
-### Part 6: weforge, the city: the deliveries, the host's restart and the completion
+### Part 6: weforge, the city: the deliveries, the proof, the host's restart and the completion
 
 Repository weforge, `rad:zBHqhkM1cFioJbwsVithywp6wLVx`, the city at
 `~/cities/weforge`, default branch `main`. The Mayor's, in the city's scope
-beneath the change's epic. The deploys are the Mayor's under the operator's
-standing decision on deploys; the operator is told through the liaison where a
-session they work in restarts. Done when the change's completion, the spec's
-"Completion", is recorded on the epic.
+beneath the change's epic. Task 6.2 is a hand's, started by the Mayor with
+`--no-attach` and charged by its three steps; the deploys are the Mayor's under
+the operator's standing decision on deploys; the operator is told through the
+liaison where a session they work in restarts. Done when the change's
+completion, the spec's "Completion", is recorded on the epic.
 
 **Requirements**
 
 1. Each of parts 1 to 4 is delivered: its programs on Babbie where it has
-   any, the pin moved, gated where a session restarts, and the city watched
-   after each.
-2. The charge's metadata is removed from every open bead that still holds it,
+   any, the pin moved, every restart planned and announced, the liaison's
+   rendered passages read by the liaison first, and the city watched after
+   each.
+2. A scratch city shows what rests on Gas City's behaviour before WeForge's
+   city takes part 2.
+3. The charge's metadata is removed from every open bead that still holds it,
    at part 2's delivery.
-3. Part 5's unit is in force, by a planned restart of the supervisor at which
-   the old poller lock files are removed.
-4. Each present capacity hold's reason opens with its owner, at part 3's
+4. Part 5's unit is in force, and the old poller lock files are removed at
+   the supervisor's stop before its deploy.
+5. Each present capacity hold's reason opens with its owner, at part 3's
    delivery.
-5. The requests to upstream are filed as the alignment reaches them, and the
+6. The requests to upstream are filed as the alignment reaches them, and the
    completion is recorded.
 
 #### Task 6.1: each part's delivery (the Mayor; the deploy)
@@ -1135,22 +1255,63 @@ session they work in restarts. Done when the change's completion, the spec's
 
 After each of parts 1 to 4 merges: deliver it by `docs/delivery.md`, its
 programs first where it has any, so that the pin, which follows the pack only
-once its programs are installed (ADR 0031), is not held behind it. Before a
-move that restarts a session (The order's table), ask the liaison first and
-hand off before the pin moves, as native-continuity's practice has it, and
-announce it by Decision 25's broadcast. After each move, read that the city is
-watched: `gc --city <city> order list` lists the part's orders and not the
-retired one, and the sweep's next run's output holds no failed case it did not
-hold before. Record on the epic, for each part, the merge delivered, the
-installed build and the pin's commit.
+once its programs are installed (ADR 0031), is not held behind it. Every deploy
+restarts Babbie, and a move that changes a session's prompt restarts that
+session (The order's table): before each, ask the liaison first, have the
+standing sessions hand off, and announce it by Decision 25's broadcast at least
+5 minutes ahead. Before the pin's move of parts 2 and 4, the liaison reads the
+rendered passages of its own prompt in the merged pack (`gc --city <city>
+prime liaison` or the template at the merge), and anything in them beyond the
+operator's recorded decisions goes to the operator before the move, as the
+spec's "The passages that change the liaison's prompt" and ADR 0032 require.
+After each move, read that the city is watched: `gc --city <city> order list`
+lists the part's orders and not the retired one, and the sweep's next run's
+output holds no skipped case it did not hold before. The sweep's runs between
+part 1's deploy and its pin's move run the old order's two minutes with
+today's budget, which part 1 keeps for that reason (Decision 6). Record on the
+epic, for each part, the merge delivered, the installed build and the pin's
+commit.
 
 Verify: `packs.lock` names part 4's merge or later, and `gc --city <city>
 order list` lists `wake-closed`, `wake-sweep`, `wake-doctor`, `watchdog`,
 `bridge`, `pin` and `capacity-meter`, and not `wake-crashed`.
 
-#### Task 6.2: the charge's metadata removed (the Mayor)
+#### Task 6.2: the proof in a scratch city (a hand)
 
 **Covers:** 2
+
+After part 2 merges and before its delivery, a hand in weforge-method makes a
+scratch city as the plan's spike made its own (reading "How it ran"), under
+`/var/mnt/scratch/native-watch/proof/`, on the city's build of Gas City,
+importing the pack at part 2's merge with its programs first on the scratch
+city's `PATH`, a stand-in for the harness, and the `prompter` stand-in of the
+spike. It shows, as the spec's "What the tests hold" asks of a scratch city:
+
+1. at a start of the controller, the build wake's check says not due and no
+   order of the pack fails, and the sweep's boot report reaches the scratch
+   Mayor once;
+2. a standing condition's mail comes back once it was read and closed, under a
+   short `[mail] retention_ttl`, and not while it is open;
+3. a prompt seen by the sweep, mailed to its owner, listed by `prompt list`
+   with its dialog, and answered by `prompt answer`;
+4. a scratch Mayor whose stand-in shows no activity, nudged at its owed turn:
+   whether the sweep's nudge moves its `last_active` (upstream discounts its
+   own keystroke echo only within 3 seconds of an in-process record,
+   `internal/runtime/tmux/tmux.go:3501-3523`), and the reset at 15 minutes
+   following where it does not.
+
+Where item 4 shows that the nudge counts as activity, the ladder cannot see a
+stuck Mayor, and the hand stops and reports it to the Mayor before part 2 is
+delivered. The record is `docs/superpowers/builds/native-watch-proof/readings.md`,
+committed by the hand to weforge-method by the radicle skill. The live city is
+not touched.
+
+Verify: the record holds each item's reading, and the scratch city, its
+supervisor and its tmux server are stopped.
+
+#### Task 6.3: the charge's metadata removed (the Mayor)
+
+**Covers:** 3
 
 Right after part 2's pin moves, list the open, in-progress and blocked beads
 in every scope that hold `weforge.charge.hand` or `weforge.charge.at`, and
@@ -1159,29 +1320,27 @@ bead's charge's record and assignment stand. Record the count on the epic.
 
 Verify: the same listing finds none.
 
-#### Task 6.3: the unit in force, and the lock files (the Mayor; the deploy)
-
-**Covers:** 3
-
-After part 5 merges: deploy pentaxis93-nix-config to Babbie, which changes the
-unit's file and nothing running. Then a planned restart of the supervisor:
-announce it at least 5 minutes ahead (Decision 25); at the time given, `systemctl
---user stop gascity`, which takes the preserve path and stops the city's
-controller, so that no poller can be taking a lock; remove the files
-`~/cities/weforge/.gc/nudges/pollers/*.pid.lock`; `systemctl --user
-daemon-reload`; `systemctl --user start gascity`. Wait for the city's start and
-the boot's report (part 2), and read the unit with `systemctl --user show
-gascity -p Type -p WatchdogUSec -p Restart -p ActiveState`. Record on the epic
-the restart's time, the number of lock files removed, and the unit's
-properties.
-
-Verify: the unit is `notify`, `10min`, `always` and `active`; the sessions
-that ran before the restart run after it; the pollers' directory holds no
-`.pid.lock` file.
-
-#### Task 6.4: the holds' owners (the Mayor)
+#### Task 6.4: the unit in force, and the lock files (the Mayor; the deploy)
 
 **Covers:** 4
+
+After part 5 merges, deliver it beside another part's deploy where the timing
+allows, as a planned restart (Task 6.1's gate and announcement). At the time
+given, before the deploy: `systemctl --user stop gascity`, which takes the
+preserve path and stops the city's controller, so that no poller can be taking
+a lock; remove the files `<city>/.gc/nudges/pollers/*.pid.lock`; then deploy.
+The deploy restarts Babbie, and the unit comes up in its new form. Wait for the
+city's start and the boot's report where part 2 is delivered, and read the
+unit with `systemctl --user show gascity -p Type -p WatchdogUSec -p Restart -p
+ActiveState`. Record on the epic the restart's time, the number of lock files
+removed, and the unit's properties.
+
+Verify: the unit is `notify`, `10min`, `always` and `active`, and the pollers'
+directory holds no `.pid.lock` file.
+
+#### Task 6.5: the holds' owners (the Mayor)
+
+**Covers:** 5
 
 Right after part 3's pin moves, rewrite each present `weforge.capacity.hold`
 so its reason opens with `mayor:` or `operator:` by whose decision it is,
@@ -1190,9 +1349,9 @@ owners on the epic.
 
 Verify: the card marks no hold `owner?`.
 
-#### Task 6.5: the requests to upstream, and the completion (the Mayor)
+#### Task 6.6: the requests to upstream, and the completion (the Mayor)
 
-**Covers:** 5
+**Covers:** 6
 
 File the spec's ten requests to upstream under the standing decision on
 upstream filings, as the alignment reaches each, request 4 in the spike's
@@ -1224,8 +1383,10 @@ chained in plan order. Part 5 is a part beneath the change's epic in the
 city's scope, labelled `member:pentaxis93-nix-config`, with its one task, made
 by the planning moment's form. Part 6 is the Mayor's in the city's scope, a
 child of the change's epic labelled `native-watch` and `member:weforge`, with
-its tasks as children chained in plan order, Tasks 6.1 and 6.3 also labelled
-`deploy`. This planning session makes none of them, by its charge.
+its tasks as children chained in plan order, Tasks 6.1 and 6.4 also labelled
+`deploy`. Part 5's beads are made by the hand charged with it, as the Mayor's
+role says of a repository that is not a rig. This planning session makes none
+of them, by its charge.
 
 ## What each part waits on
 
@@ -1234,20 +1395,20 @@ its tasks as children chained in plan order, Tasks 6.1 and 6.3 also labelled
 | 1 | this plan merged |
 | 2 to 4 | the part before it merged |
 | 5 | this plan merged |
-| 6 | Task 6.1 on each part's merge; Task 6.2 on part 2's pin move; Task 6.3 on part 5's merge; Task 6.4 on part 3's pin move; Task 6.5 on the rest |
+| 6 | Task 6.1 on each part's merge, and part 2's delivery also on Task 6.2; Task 6.2 on part 2's merge; Task 6.3 on part 2's pin move; Task 6.4 on part 5's merge; Task 6.5 on part 3's pin move; Task 6.6 on the rest |
 
 ## The spec's completion, mapped
 
 | The spec's condition | Evidence |
 | --- | --- |
-| A session waiting on a prompt is told to its owner at the sweep's next completed run, and the Mayor has answered one in a session that works alone | the first prompt the sweep mails after part 2's delivery, its run and the Mayor's `prompt answer` (Task 6.5) |
-| A hand closed under the watch is reported gone, with no charge metadata anywhere | the first hand gone after part 2's delivery, and Task 6.2's listing |
-| A Mayor made to sit on an owed turn is nudged, restarted and, held stuck, reported outside, at the spec's bounds | Task 2.5's tests, and the first owed turn the sweep nudges and the first reset it makes after part 2's delivery, from the sweep's output (Task 6.5) |
-| A condition that stands is mailed again | a check that stays down past its first mail's close, after part 1's delivery |
-| Room in each of the four cases reaches the one named | the sweep's room mails after part 3's delivery, each case's first (Task 6.5) |
-| A start of the city leaves no failed order and one report with the Mayor | Task 6.3's restart: the order history after it, and the boot's report |
+| A session waiting on a prompt is told to its owner at the sweep's next completed run, and the Mayor has answered one in a session that works alone | the first prompt the sweep mails after part 2's delivery, its run and the Mayor's `prompt answer` (Task 6.6) |
+| A hand closed under the watch is reported gone, with no charge metadata anywhere | the first hand gone after part 2's delivery, and Task 6.3's listing |
+| A Mayor made to sit on an owed turn is nudged, restarted and, held stuck, reported outside, at the spec's bounds | Task 2.5's tests, Task 6.2's item 4, and the first owed turn the sweep nudges and the first reset it makes after part 2's delivery, from the sweep's output (Task 6.6) |
+| A condition that stands is mailed again | Task 6.2, item 2, and a check that stays down past its first mail's close, after part 1's delivery |
+| Room in each of the four cases reaches the one named | the sweep's room mails after part 3's delivery, each case's first (Task 6.6) |
+| A start of the city leaves no failed order and one report with the Mayor | Task 6.2, item 1, and the first deploy's restart after part 2's delivery: the order history after it, and the boot's report |
 | One slow read skips one case of the sweep and not its run | the first partial run after part 1's delivery, its `order.skipped` event |
-| A hung supervisor is restarted by systemd | reading 7, and Task 6.3's unit in force; no hang is made for the proof |
+| A hung supervisor is restarted by systemd | reading 7, and Task 6.4's unit in force; no hang is made for the proof |
 | The ledger holds its three parts, and the decision record is merged | Tasks 4.2 and 4.3 on `main` |
 | The findings carried in are closed by the build or stand with a stage | the findings' beads, closed with the part that closes each, or the stage the spec gives |
 
@@ -1266,9 +1427,84 @@ says; none is made for the proof.
 ## Left to the Mayor
 
 - The sling of each part in order, and the charge of part 5's hand.
-- Each delivery's gate and announcement, and Task 6.3's planned restart, at a
-  time the Mayor chooses.
+- Each delivery's gate and announcement, and Task 6.4's planned restart, at a
+  time the Mayor chooses, beside another deploy where the timing allows.
+- **The marker of an accepted fix batch** (Decision 22): the plan proposes the
+  label `fixes-accepted`, set by the Mayor on a batch's beads when it accepts
+  the batch for a hand. The Mayor confirms it, or amends Task 3.1's brief to
+  the marker it uses, before part 3's sling.
+- **The sweep's limit for the watchdog** (Decision 17) stands at 60 minutes;
+  the Mayor may lower it by the watchdog order's environment once a week of the
+  new sweep's completed runs is on record.
 - The outside check's grace: the spec sets it at 15 minutes. The Mayor reads
   the city check's grace and, where it is not 15 minutes, brings it to the
   operator through the liaison, since the check is the operator's.
 - The requests to upstream, in the order the alignment reaches them.
+
+## The review's round
+
+One review on Opus, by a fresh reader given the spec with its revision, this
+plan, the spike's record, the plan's charge, a plan of the same form and the
+code, read only, with read-only access to the live city and Gas City's source.
+It returned nineteen findings. Each was checked against the code, the source or
+the host before it was taken; all nineteen were taken, two of them by putting
+a question to the one who owns it. None is against the sections the spike
+revised, which the reviewer read; two touch the liaison's own words and go to
+it with this plan (below). The weightiest:
+
+1. **Every deploy restarts Babbie.** The pack's programs are in Babbie's
+   system, and Babbie is a guest whose configuration's change restarts it.
+   The order's table, Task 6.1 and Task 6.4 now treat each deploy as a planned
+   restart of the host, gated and announced before the deploy; part 1 keeps
+   the run's budget while its new order is not yet in force (The order;
+   Decision 6).
+2. **A `fixes:` label is a backlog, not an accepted batch.** Counted as
+   ready work, it would have made every meter behind read "ready". The marker
+   is put to the Mayor, with a proposal (Decision 22; Left to the Mayor).
+3. **The sweep's time.** A standing condition would have cost a `gc mail
+   send` at every run. The wake now reads the open mail once and sends only a
+   key not open; the case budgets are ceilings in an order of urgency; the
+   controller's start is read with the pool's events (Decisions 5 to 7, 20).
+4. **The watchdog's limit** stays at the spec's 60 minutes, and counts a run
+   whose core cases ran, so that a case outside the core never pages the
+   operator (Decisions 8, 17).
+5. **An API that does not answer is not a city starting:** only a 404 is, and
+   no answer skips only the cases that read the API (Decision 10).
+6. **A second prompt in one session** carries its request ID in its key
+   (Decision 18).
+7. **Part 2's order:** the charge's parser comes first, the prompt command
+   after the cases it reads (Tasks 2.1 to 2.4).
+8. **The liaison reads its rendered passages** before the pin moves for parts
+   2 and 4, and anything beyond the operator's decisions goes to the operator
+   (Task 6.1).
+9. **A finished hand is not uncharged,** and a quarantined hand is reported
+   once, by the sessions' case (Decision 12).
+10. **Room keeps its idle lines and its quiet limit** (Decision 22).
+11. **A park's identity and its lane's mail** are named (Decision 5).
+12. **The test rule** allows a section found by its heading, as the spec
+    does, and asserts no words within (Global Constraints).
+13. **The orders' tests** are in `tests/order.rs` (Tasks 1.3, 1.5, 2.6).
+14. **The 6-hour cases** are four, as the spec's table gives them; a stopped
+    meter follows the general rule (Decision 5; Task 3.2).
+15. **The outcome's scopes are objects,** and the bridge's writer joins the
+    module (Decision 4; Task 1.1).
+16. **Whether the sweep's nudge counts as the Mayor's activity** was not read
+    by the spike; the proof in a scratch city reads it before part 2 is
+    delivered, and the plan stops there if it does (Task 6.2).
+17. **The restart's broadcast** goes with `--notify` (Decision 25).
+18. **The roadmap** changes in the parts that retire what it names (Tasks
+    1.5, 2.7).
+19. **Public text:** stray markup removed from this plan and the readings, two
+    source paths corrected, and a path of the operator's home taken out of a
+    brief.
+
+Taking these, the plan also gained what the spec's "What the tests hold"
+asks of a scratch city, which the draft had left out (Task 6.2).
+
+**For the liaison, by its condition on the spike's revision.** Two points
+reach its own words or its meter, and go to it through the Mayor before this
+plan merges: that it reads the rendered passages of its prompt before parts 2
+and 4 move the pin (Task 6.1); and whether a prompt that waits overnight in a
+hand a person works in should come back to it hourly once its mail is read, as
+the general rule gives, or no oftener than every six hours, as the spec gives
+room that only the operator can use (Decision 18).

@@ -216,7 +216,7 @@ there. Without `--fix` no check repairs anything (`internal/doctor/doctor.go:114
 `order-firing-current` reads cooldown and cron orders only, and
 `order-outcome-healthy` counts only failed runs, ignoring a run that declared
 itself skipped or partial and the 10 minutes after a controller's start
-(`cmd/gc/checks_order_firing.go`, `cmd/gc/checks_order_outcome.go`). A
+(`internal/doctor/checks_order_firing.go`, `internal/doctor/checks_order_outcome.go`). A
 condition order's check that exits non-zero or times out leaves no event at
 all (`internal/orders/triggers.go:289-343`).
 
@@ -276,5 +276,3 @@ journal as `previous_exit=clean`. A crash before a host's restart reads
   request 4): the API's command field carries the dialog's description line,
   so the pack's command shows the dialog from the pane and answers through
   the API by upstream's action names and the prompt's request ID.
-</content>
-</invoke>

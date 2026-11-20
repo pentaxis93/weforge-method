@@ -9,10 +9,14 @@
 # the liaison) that has left mail from others unread past two minutes, and, in
 # a city with a capacity table, mails once when a meter reads behind while the
 # queue holds ready work.
+# Each case of the sweep has a budget of its own inside the run's, so that a
+# slow read skips that case and not the run; a run that skipped a case ends 0
+# and declares itself partial. The timeout leaves the run room to grow, and still
+# ends before the next run, five minutes on.
 [order]
 scope = "city"
 no_work_gate = true
 trigger = "cooldown"
 interval = "5m"
-timeout = "2m"
+timeout = "4m"
 exec = 'weforge-wake sweep'

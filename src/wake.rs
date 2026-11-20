@@ -29,6 +29,7 @@ use crate::capacity::pipeline::{self, Reason, Stage, Stores};
 use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::clock::Utc;
+use crate::outcome::{self, Outcome};
 use crate::process;
 use crate::standing;
 use crate::state;
@@ -36,9 +37,14 @@ use crate::workflow::{self, StoreRead, rig_of};
 
 type Env = HashMap<OsString, OsString>;
 
-// Leave time for saving and exiting before the order's two-minute timeout.
+// Part 1 keeps this run budget; the order's four-minute timeout is what lets
+// a later part raise it. A run that may have to tell the Mayor that a case is
+// unwatched reserves `MAIL_BOUND` of the budget for the tell from the cases
+// after the core, so the whole run, tell and save included, stays inside it.
 const BUDGET: Duration = Duration::from_secs(100);
-const CALL_BOUND: Duration = Duration::from_secs(20);
+const CALL_BOUND: Duration = Duration::from_secs(30);
+/// A read of a standing session's inbox, the watchdog's bound for the same read.
+const INBOX_BOUND: Duration = Duration::from_secs(45);
 // A send and its nudge took 27.8 s on Babbie's store on 2026-11-12, and a
 // nudge alone 14 to 18 s.
 const MAIL_BOUND: Duration = Duration::from_secs(60);
@@ -80,7 +86,7 @@ impl From<String> for Fault {
     }
 }
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 struct State {
     last_seq: Option<u64>,
     /// When the event at `last_seq` was recorded.
@@ -114,6 +120,13 @@ struct State {
     /// The IDs of the unread mail a nudge covered, by standing session's alias.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     owed: HashMap<String, Vec<String>>,
+    /// How many runs in a row each case of the sweep was skipped; a case that
+    /// completes is removed.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    skips: HashMap<String, u32>,
+    /// When a run last completed its core cases, which the watchdog reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_complete: Option<String>,
 }
 
 impl State {
@@ -156,13 +169,13 @@ fn instant(text: &str) -> Option<(u64, u32)> {
 
 /// A hand's charge, and whether a session of it has been seen since: a hand
 /// seen and no longer listed is gone, where one never seen has not started.
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 struct Hand {
     charge: String,
     seen: bool,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Behind {
     start: String,
 }
@@ -192,12 +205,90 @@ impl HandCase {
     }
 }
 
-/// What one run of the sweep reads once, for every case.
-struct Run {
+/// What one run of the sweep reads once, for every case. A read that failed
+/// keeps its reason, so that a case is skipped only for an input it needs.
+struct Sweep {
+    now: Utc,
+    quiet: u64,
+    rigs: Result<Value, String>,
+    sessions: Result<Vec<Value>, String>,
+    beads: Result<Beads, String>,
+    /// The dedup keys of the mail open to the Mayor.
+    open: Result<HashSet<String>, String>,
+}
+
+/// The open, in-progress and blocked beads of every scope.
+struct Beads {
+    all: Vec<Value>,
+    stores: Stores,
+}
+
+/// A shared read a case needs, or the skip's reason where it failed.
+fn need<'a, T>(read: &'a Result<T, String>, what: &str) -> Result<&'a T, String> {
+    read.as_ref()
+        .map_err(|reason| format!("{what} could not be read: {reason}"))
+}
+
+impl Sweep {
+    fn rigs(&self) -> Result<&Value, String> {
+        need(&self.rigs, "the rig list")
+    }
+
+    fn sessions(&self) -> Result<&[Value], String> {
+        need(&self.sessions, "the session list").map(Vec::as_slice)
+    }
+
+    fn beads(&self) -> Result<&Beads, String> {
+        need(&self.beads, "the open beads")
+    }
+
+    /// The run for a case that mails: its time, and the mail open to the Mayor.
+    fn run(&self) -> Result<Run<'_>, String> {
+        Ok(Run {
+            now: self.now,
+            open: need(&self.open, "the open mail")?,
+        })
+    }
+}
+
+/// What a case that mails needs of the sweep's reads.
+struct Run<'a> {
     now: Utc,
     /// The dedup keys of the mail open to the Mayor.
-    open: HashSet<String>,
+    open: &'a HashSet<String>,
 }
+
+/// A case of the sweep: given the shared reads, the state and a `Wake` whose
+/// deadline is the case's own, it says whether it mailed, or why it was
+/// skipped. A case that returns a reason leaves its state as it was.
+type Case = fn(&Wake<'_>, &Sweep, &mut State, &Path) -> Result<bool, String>;
+
+/// The cases in order of urgency, so that a run short of time skips the least
+/// urgent, each with the seconds it may take. Their names are the outcome's
+/// scopes and the keys of the wake's `skips`.
+const CASES: [(&str, u64, Case); 5] = [
+    ("owed", 60, |wake, sweep, state, path| {
+        wake.owed(sweep, state, path)
+    }),
+    ("hands", 45, |wake, sweep, state, path| {
+        wake.hands(sweep, state, path)
+    }),
+    ("parks", 30, |wake, sweep, state, path| {
+        wake.parks(sweep, state, path)
+    }),
+    ("checks", 20, |wake, sweep, state, path| {
+        wake.checks(sweep, state, path)
+    }),
+    ("room", 30, |wake, sweep, state, path| {
+        wake.room(sweep, state, path)
+    }),
+];
+
+/// The cases that must complete for a run to count as complete.
+const CORE: [&str; 2] = ["owed", "hands"];
+
+/// From this many runs in a row a skipped case is told to the Mayor.
+const UNWATCHED_AFTER: u32 = 3;
 
 /// A condition's mail.
 struct Mail<'a> {
@@ -214,6 +305,7 @@ struct Mail<'a> {
     label: &'a str,
 }
 
+#[derive(Clone, Copy)]
 struct Wake<'a> {
     city: &'a Path,
     env: &'a Env,
@@ -242,15 +334,216 @@ impl Wake<'_> {
             .filter(|_| digits.bytes().all(|b| b.is_ascii_digit()))
             .and_then(|n| n.checked_mul(multiplier))
             .ok_or("WEFORGE_WAKE_QUIET must be <n>m or <n>s")?;
-        let rigs = crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))?;
+        let sweep = self.reads(now, quiet);
+        state.last_sent.retain(|_, at| {
+            Utc::parse(at).is_ok_and(|at| (now.since(at).max(0) as u64) < SIX_HOURS)
+        });
+        let mut mailed = false;
+        let mut skipped: Vec<(String, String)> = Vec::new();
+        // A case that is skipped once more is told to the Mayor, unless the
+        // tell is already open. A run that may have to send one holds back
+        // `MAIL_BOUND` of its budget from the cases after the core, so the tell
+        // is not skipped for the reason the case was (the run's time ran out)
+        // and the whole run, tell and save included, stays inside the budget.
+        // The core cases never give up time for it: Decision 8 keeps a skip
+        // outside the core from stopping `last_complete`. The cost is a run
+        // whose core uses the whole budget, which cannot tell; its counts
+        // stand and the next run tries again. Two tells due in one run share
+        // the one reservation, and the second may fail to stderr and be retried.
+        let tells = state.skips.iter().any(|(name, count)| {
+            count.saturating_add(1) >= UNWATCHED_AFTER
+                && self
+                    .sweep_key("case-unwatched", name)
+                    .is_ok_and(|key| !sweep.open.as_ref().is_ok_and(|open| open.contains(&key)))
+        });
+        let reserved = Wake {
+            deadline: if tells {
+                self.deadline
+                    .checked_sub(MAIL_BOUND)
+                    .unwrap_or_else(Instant::now)
+            } else {
+                self.deadline
+            },
+            ..*self
+        };
+        for (name, seconds, case) in CASES {
+            let cases = if CORE.contains(&name) {
+                self
+            } else {
+                &reserved
+            };
+            match cases.case(Duration::from_secs(seconds), case, &sweep, state, path) {
+                Ok(sent) => {
+                    mailed |= sent;
+                    state.skips.remove(name);
+                }
+                Err(reason) => {
+                    // A reason is one line: gc's own may run on.
+                    let reason = reason.lines().next().unwrap_or_default().to_owned();
+                    println!("skipped: {name}: {reason}");
+                    *state.skips.entry(name.to_owned()).or_default() += 1;
+                    skipped.push((name.to_owned(), reason));
+                }
+            }
+        }
+        if !CORE
+            .iter()
+            .any(|core| skipped.iter().any(|(name, _)| name == core))
+        {
+            state.last_complete = Some(now.to_string());
+        }
+        // A case skipped run after run is a case no one watches, which only
+        // the Mayor can mend. A mail that fails is retried at the next run,
+        // for the count stands. The tell runs under the run's own deadline, in
+        // the time the cases left it. An open-mail read that failed is not a
+        // skip: the send is tried, and gc's own dedup suppresses a mail that
+        // is already open.
+        let empty = HashSet::new();
+        let run = Run {
+            now,
+            open: sweep.open.as_ref().unwrap_or(&empty),
+        };
+        for (name, _) in &skipped {
+            let count = state.skips.get(name).copied().unwrap_or(0);
+            if count < UNWATCHED_AFTER {
+                continue;
+            }
+            let body = format!(
+                "The {name} case of the sweep was skipped at {count} runs in a row, so it is not being watched.\nThe reason is on the skipped: {name} line of the sweep's last run."
+            );
+            let mail = Mail {
+                case: "case-unwatched",
+                identity: name,
+                every: None,
+                subject: &format!("wake: the {name} case is not being watched"),
+                body: &body,
+                label: &format!("case-unwatched {name}"),
+            };
+            match self.sweep_mail(&run, state, path, &mail) {
+                Ok(sent) => mailed |= sent,
+                Err(reason) => eprintln!("wake: case-unwatched {name}: {reason}"),
+            }
+        }
+        if skipped.is_empty() && !mailed {
+            println!("quiet: nothing stopped");
+        }
+        if !skipped.is_empty() {
+            let (outcome, reason) = if skipped.len() == CASES.len() {
+                (
+                    Outcome::Skipped,
+                    "every case of the sweep was skipped".to_owned(),
+                )
+            } else {
+                (
+                    Outcome::Partial,
+                    format!(
+                        "{} of {} cases of the sweep were skipped",
+                        skipped.len(),
+                        CASES.len()
+                    ),
+                )
+            };
+            outcome::declare(self.env, outcome, &reason, &skipped)
+                .map_err(|error| format!("cannot declare the sweep's outcome: {error}"))?;
+        }
+        Ok(())
+    }
+
+    /// Run one case within its own ceiling and the run's time. A case that
+    /// has no time left when its turn comes, or whose read fails, is skipped
+    /// and leaves the state as it was, except for the records of the mails and
+    /// nudges it had already sent, which are facts that a rollback would only
+    /// make the next run repeat. A save inside a case can reach the disk
+    /// before the rollback; the run's final save is what writes the restored
+    /// state, so the invariant holds at exit.
+    fn case(
+        &self,
+        ceiling: Duration,
+        case: Case,
+        sweep: &Sweep,
+        state: &mut State,
+        path: &Path,
+    ) -> Result<bool, String> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err("the run's time ran out".into());
+        }
+        let scoped = Wake {
+            deadline: Instant::now() + ceiling.min(left),
+            ..*self
+        };
+        let before = state.clone();
+        let result = case(&scoped, sweep, state, path);
+        if result.is_err() {
+            let sent = std::mem::take(&mut state.last_sent);
+            let owed = std::mem::take(&mut state.owed);
+            *state = before;
+            state.last_sent = sent;
+            state.owed = owed;
+        }
+        result
+    }
+
+    /// The reads every case shares, each made once under its own bound.
+    fn reads(&self, now: Utc, quiet: u64) -> Sweep {
+        let rigs = crate::rigs::listing_or(self.city, || self.json(&["rig", "list", "--json"]))
+            .and_then(|rigs| match rigs["rigs"].is_array() {
+                true => Ok(rigs),
+                false => Err("gc rig list did not return rigs".to_owned()),
+            });
+        let sessions = self
+            .json(&["session", "list", "--json"])
+            .and_then(|sessions| {
+                sessions["sessions"]
+                    .as_array()
+                    .cloned()
+                    .ok_or_else(|| "gc session list did not return sessions".to_owned())
+            });
+        let beads = match &rigs {
+            Ok(rigs) => self.open_beads(rigs),
+            Err(reason) => Err(reason.clone()),
+        };
+        // The mail open to the Mayor is read once, and a condition whose key
+        // is among it is not sent: gc suppresses the send then too, but
+        // a send costs the run most of a minute where a read costs little.
+        let open = self
+            .json(&[
+                "bd",
+                "list",
+                "--json",
+                "-n",
+                "0",
+                "--type",
+                "message",
+                "--status",
+                "open",
+                "--assignee",
+                "mayor",
+            ])
+            .and_then(|messages| {
+                Ok(messages
+                    .as_array()
+                    .ok_or("gc bd list did not return mail beads")?
+                    .iter()
+                    .filter_map(|message| text(&message["metadata"], "mail.dedup_key"))
+                    .map(str::to_owned)
+                    .collect())
+            });
+        Sweep {
+            now,
+            quiet,
+            rigs,
+            sessions,
+            beads,
+            open,
+        }
+    }
+
+    fn open_beads(&self, rigs: &Value) -> Result<Beads, String> {
         let listing = rigs["rigs"]
             .as_array()
             .ok_or("gc rig list did not return rigs")?;
-        let sessions = self.json(&["session", "list", "--json"])?;
-        let sessions = sessions["sessions"]
-            .as_array()
-            .ok_or("gc session list did not return sessions")?;
-        let mut beads = Vec::new();
+        let mut all = Vec::new();
         let mut stores = Stores {
             city: vec![],
             rigs: vec![],
@@ -280,42 +573,24 @@ impl Wake<'_> {
                 .as_array()
                 .ok_or("gc bd list did not return beads")?
                 .clone();
-            beads.extend(rows.iter().cloned());
+            all.extend(rows.iter().cloned());
             match name {
                 Some(name) => stores.rigs.push((name.to_owned(), rows)),
                 None => stores.city = rows,
             }
         }
-        // The mail open to the Mayor is read once, and a condition whose key
-        // is among it is not sent: gc suppresses the send then too, but
-        // a send costs the run most of a minute where a read costs little.
-        let messages = self.json(&[
-            "bd",
-            "list",
-            "--json",
-            "-n",
-            "0",
-            "--type",
-            "message",
-            "--status",
-            "open",
-            "--assignee",
-            "mayor",
-        ])?;
-        let open = messages
-            .as_array()
-            .ok_or("gc bd list did not return mail beads")?
-            .iter()
-            .filter_map(|message| text(&message["metadata"], "mail.dedup_key"))
-            .map(str::to_owned)
-            .collect();
-        let run = Run { now, open };
-        state.last_sent.retain(|_, at| {
-            Utc::parse(at).is_ok_and(|at| (now.since(at).max(0) as u64) < SIX_HOURS)
-        });
+        Ok(Beads { all, stores })
+    }
+
+    /// Tell the Mayor of each charged hand that has not started, is quiet or
+    /// is gone, and of each charge the sweep cannot read.
+    fn hands(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, &sweep.beads()?.all);
+        let run = sweep.run()?;
+        let (now, quiet) = (sweep.now, sweep.quiet);
         let mut charged = HashSet::new();
         let mut mailed = false;
-        for bead in &beads {
+        for bead in beads {
             let metadata = &bead["metadata"];
             let Some(alias) = text(metadata, "weforge.charge.hand") else {
                 continue;
@@ -330,8 +605,8 @@ impl Wake<'_> {
                 // hand's state stands, and the Mayor hears of it without the
                 // value, which may be any text.
                 let id = text(bead, "id").ok_or("charged bead has no ID")?;
-                let slug = self.charge_slug(bead, &rigs)?;
-                let (store, rig) = rig_of(id, &rigs)?;
+                let slug = self.charge_slug(bead, rigs)?;
+                let (store, rig) = rig_of(id, rigs)?;
                 let subject = format!(
                     "{}: a charge time is malformed",
                     slug.as_deref().unwrap_or("wake")
@@ -393,7 +668,7 @@ impl Wake<'_> {
             };
             if let Some(case) = case {
                 let words = case.words();
-                let slug = self.charge_slug(bead, &rigs)?;
+                let slug = self.charge_slug(bead, rigs)?;
                 let subject = format!("{}: a hand {words}", slug.as_deref().unwrap_or("wake"));
                 let body = format!(
                     "Hand {alias} {words}.\nRead gc --city {} session peek {alias}.",
@@ -402,7 +677,7 @@ impl Wake<'_> {
                 let label = format!(
                     "{} {}",
                     case.key(),
-                    rig_of(text(bead, "id").ok_or("charged bead has no ID")?, &rigs)?.1
+                    rig_of(text(bead, "id").ok_or("charged bead has no ID")?, rigs)?.1
                 );
                 mailed |= self.sweep_mail(
                     &run,
@@ -420,19 +695,28 @@ impl Wake<'_> {
             }
         }
         state.hands.retain(|alias, _| charged.contains(alias));
+        Ok(mailed)
+    }
+
+    /// Tell the Mayor of each blocked step, unless its lane's own mail of the
+    /// park is open.
+    fn parks(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let (rigs, beads) = (sweep.rigs()?, &sweep.beads()?.all);
+        let run = sweep.run()?;
+        let mut mailed = false;
         for bead in beads.iter().filter(|b| {
             b["status"] == "blocked" && text(&b["metadata"], "gc.root_bead_id").is_some()
         }) {
             let id = text(bead, "id").ok_or("blocked step has no ID")?;
             let metadata = &bead["metadata"];
-            let root = workflow::build_root(self, bead, &rigs)?;
+            let root = workflow::build_root(self, bead, rigs)?;
             let root_id = text(&root, "id").ok_or("blocked step's build has no ID")?;
             let workflow_id =
                 text(metadata, "gc.root_bead_id").ok_or("blocked step has no workflow")?;
             let workflow = if workflow_id == root_id {
                 root.clone()
             } else {
-                self.show(workflow_id, &rigs)?
+                self.show(workflow_id, rigs)?
             };
             let count = text(metadata, "weforge.park.count").unwrap_or("0");
             let resumed =
@@ -448,8 +732,8 @@ impl Wake<'_> {
             if keys.iter().any(|key| run.open.contains(key)) {
                 continue;
             }
-            let (store, rig) = rig_of(id, &rigs)?;
-            let slug = workflow::slug(self, &root, &rigs)?;
+            let (store, rig) = rig_of(id, rigs)?;
+            let slug = workflow::slug(self, &root, rigs)?;
             let subject = format!(
                 "{}: a step is blocked in {rig}",
                 slug.as_deref().unwrap_or("wake")
@@ -476,40 +760,41 @@ impl Wake<'_> {
                 },
             )?;
         }
-        if let Some(key_file) = self.env.get(OsStr::new("WEFORGE_WAKE_CHECKS_KEY")) {
-            match carrier::read_checks(Path::new(key_file), self.env, self.deadline) {
-                Ok(checks) => {
-                    for check in checks {
-                        if check.status != "down"
-                            || matches!(check.name.as_str(), "city-healthy" | "mayor-escalation")
-                        {
-                            continue;
-                        }
-                        let body = format!("A check is down.\nCheck: {}.", check.name);
-                        mailed |= self.sweep_mail(
-                            &run,
-                            state,
-                            path,
-                            &Mail {
-                                case: "check-down",
-                                identity: &check.name,
-                                every: Some(SIX_HOURS),
-                                subject: "wake: a check is down",
-                                body: &body,
-                                label: "check-down the city",
-                            },
-                        )?;
-                    }
-                }
-                Err(reason) => eprintln!("wake: {reason}"),
+        Ok(mailed)
+    }
+
+    /// Tell the Mayor of each check that is down. A city with no checks key is
+    /// one with no case; a key the sweep cannot read, or a service that does
+    /// not answer, is a skip, never a check that is up.
+    fn checks(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let Some(key_file) = self.env.get(OsStr::new("WEFORGE_WAKE_CHECKS_KEY")) else {
+            return Ok(false);
+        };
+        let run = sweep.run()?;
+        let checks = carrier::read_checks(Path::new(key_file), self.env, self.deadline)?;
+        let mut mailed = false;
+        for check in checks {
+            if check.status != "down"
+                || matches!(check.name.as_str(), "city-healthy" | "mayor-escalation")
+            {
+                continue;
             }
+            let body = format!("A check is down.\nCheck: {}.", check.name);
+            mailed |= self.sweep_mail(
+                &run,
+                state,
+                path,
+                &Mail {
+                    case: "check-down",
+                    identity: &check.name,
+                    every: Some(SIX_HOURS),
+                    subject: "wake: a check is down",
+                    body: &body,
+                    label: "check-down the city",
+                },
+            )?;
         }
-        self.owed_turns(state, path, now, sessions);
-        mailed |= self.room(&run, state, path, quiet, &stores, &rigs)?;
-        if !mailed {
-            println!("quiet: nothing stopped");
-        }
-        Ok(())
+        Ok(mailed)
     }
 
     /// Wake the Mayor at each run in which a meter has read behind, while the
@@ -521,35 +806,24 @@ impl Wake<'_> {
     /// next part's sling, which the merge's own mail covers, and a word
     /// flickering at its band's edge mail nothing. It ends when the meter reads
     /// otherwise or nothing is ready. A city with no capacity table has no
-    /// case; one the sweep cannot read is one line of output and changes
-    /// nothing. It runs last, so that its reads never spend the time an owed
-    /// turn needs.
-    fn room(
-        &self,
-        run: &Run,
-        state: &mut State,
-        path: &Path,
-        quiet: u64,
-        stores: &Stores,
-        rigs: &Value,
-    ) -> Result<bool, String> {
-        let behind = match self.room_meters(run.now, stores, rigs) {
-            Ok(behind) => behind,
-            Err(reason) => {
-                eprintln!("wake: room: {reason}");
-                return Ok(false);
-            }
-        };
+    /// case; one the sweep cannot read is a skip and changes nothing. It runs
+    /// last, so that its reads never spend the time an owed turn needs.
+    fn room(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let behind = self.room_meters(sweep)?;
         state
             .room
             .retain(|meter, _| behind.iter().any(|(id, _)| id == meter));
+        if behind.is_empty() {
+            return Ok(false);
+        }
+        let run = sweep.run()?;
         let mut mailed = false;
         for (meter, label) in behind {
             let reading = state.room.entry(meter.clone()).or_insert_with(|| Behind {
                 start: run.now.to_string(),
             });
             let held = Utc::parse(&reading.start)
-                .map(|start| run.now.since(start).max(0) as u64 > quiet)
+                .map(|start| run.now.since(start).max(0) as u64 > sweep.quiet)
                 .unwrap_or(true);
             if !held {
                 continue;
@@ -559,7 +833,7 @@ impl Wake<'_> {
                 self.city.display()
             );
             mailed |= self.sweep_mail(
-                run,
+                &run,
                 state,
                 path,
                 &Mail {
@@ -577,15 +851,11 @@ impl Wake<'_> {
 
     /// The meters, by ID and the card's label, that read behind while the
     /// queue holds ready work; none when nothing is ready.
-    fn room_meters(
-        &self,
-        now: Utc,
-        stores: &Stores,
-        rigs: &Value,
-    ) -> Result<Vec<(String, String)>, String> {
+    fn room_meters(&self, sweep: &Sweep) -> Result<Vec<(String, String)>, String> {
         if !self.city.join("capacity.toml").exists() {
             return Ok(vec![]);
         }
+        let now = sweep.now;
         // A parse error spans lines; its first names the file and the place.
         let table = table::load(self.city)
             .map_err(|error| error.lines().next().unwrap_or_default().to_owned())?;
@@ -599,6 +869,7 @@ impl Wake<'_> {
         if behind.is_empty() {
             return Ok(behind);
         }
+        let (stores, rigs) = (&sweep.beads()?.stores, sweep.rigs()?);
         // A hold is recorded on the line's epic; the card reads it only for a
         // line in build or deploy, so a queued line's is read here.
         let held: HashSet<&str> = stores
@@ -645,20 +916,29 @@ impl Wake<'_> {
     /// recipient is in a turn is queued by Gas City and may wait long after the
     /// turn ends, so the sweep nudges an idle standing session once for the
     /// unread mail from others that has waited past the grace. A busy session is
-    /// left for the next run, so that nothing is queued behind its turn. A failure
-    /// is one line of output, records nothing, and stops no other session's case.
-    fn owed_turns(&self, state: &mut State, path: &Path, now: Utc, sessions: &[Value]) {
+    /// left for the next run, so that nothing is queued behind its turn. A session
+    /// whose turn fails records nothing and stops no other session's, and the case
+    /// is skipped for it.
+    fn owed(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
+        let sessions = sweep.sessions()?;
+        let mut failed = Vec::new();
         for name in standing::NAMES {
             let Some(session) = standing::running(sessions, name) else {
                 continue;
             };
-            let idle = last_active(session).is_some_and(|at| now.since(at).max(0) as u64 > GRACE);
+            let idle =
+                last_active(session).is_some_and(|at| sweep.now.since(at).max(0) as u64 > GRACE);
             if !idle {
                 continue;
             }
-            if let Err(reason) = self.owed_turn(state, path, now, name) {
-                eprintln!("wake: the owed turn of {name}: {reason}");
+            if let Err(reason) = self.owed_turn(state, path, sweep.now, name) {
+                failed.push(format!("the owed turn of {name}: {reason}"));
             }
+        }
+        if failed.is_empty() {
+            Ok(false)
+        } else {
+            Err(failed.join("; "))
         }
     }
 
@@ -669,7 +949,7 @@ impl Wake<'_> {
         now: Utc,
         name: &str,
     ) -> Result<(), String> {
-        let inbox = self.json(&["mail", "inbox", name, "--json"])?;
+        let inbox = self.inbox(name)?;
         let messages = &inbox["messages"];
         if inbox.get("messages").is_none() || !messages.is_array() && !messages.is_null() {
             return Err("gc mail inbox did not return messages".into());
@@ -726,6 +1006,11 @@ impl Wake<'_> {
         }))
     }
 
+    fn sweep_key(&self, case: &str, identity: &str) -> Result<String, String> {
+        let digest = self.sweep_digest(identity)?;
+        Ok(format!("weforge.wake.{case}.{digest}"))
+    }
+
     fn sweep_digest(&self, identity: &str) -> Result<String, String> {
         let digest = self.call("sha256sum", &[], Some(identity.as_bytes()), CALL_BOUND)?;
         let digest = digest.split_whitespace().next().unwrap_or("");
@@ -748,8 +1033,7 @@ impl Wake<'_> {
         path: &Path,
         mail: &Mail,
     ) -> Result<bool, String> {
-        let digest = self.sweep_digest(mail.identity)?;
-        let key = format!("weforge.wake.{}.{digest}", mail.case);
+        let key = self.sweep_key(mail.case, mail.identity)?;
         if run.open.contains(&key) {
             return Ok(false);
         }
@@ -819,7 +1103,7 @@ impl Wake<'_> {
 
     /// Whether the Mayor's inbox, its unread mail, holds this message.
     fn unread(&self, id: &str) -> Result<bool, String> {
-        let inbox = self.json(&["mail", "inbox", "mayor", "--json"])?;
+        let inbox = self.inbox("mayor")?;
         let messages = &inbox["messages"];
         if inbox.get("messages").is_none() || !messages.is_array() && !messages.is_null() {
             return Err("gc mail inbox did not return messages".into());
@@ -1072,6 +1356,13 @@ impl Wake<'_> {
         )
         .map(|output| output.stdout)
         .map_err(|error| error.to_string())
+    }
+
+    /// A standing session's unread mail, under the inbox's longer bound.
+    fn inbox(&self, name: &str) -> Result<Value, String> {
+        let args = ["mail", "inbox", name, "--json"];
+        serde_json::from_str(&self.gc_within(&args, INBOX_BOUND)?)
+            .map_err(|_| "gc did not return JSON".into())
     }
 
     fn gc(&self, args: &[&str]) -> Result<String, String> {

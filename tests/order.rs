@@ -171,7 +171,7 @@ fn the_sweep_order_runs_on_a_five_minute_cooldown() {
     assert_eq!(order["no_work_gate"].as_bool(), Some(true));
     assert_eq!(order["trigger"].as_str(), Some("cooldown"));
     assert_eq!(order["interval"].as_str(), Some("5m"));
-    assert_eq!(order["timeout"].as_str(), Some("2m"));
+    assert_eq!(order["timeout"].as_str(), Some("4m"));
     assert_eq!(order["exec"].as_str(), Some("weforge-wake sweep"));
     for phrase in [
         "[[orders.overrides]]",

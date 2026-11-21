@@ -91,8 +91,8 @@ The pack's programs are written in Rust, as weforge-commons' ADR 0014
 `weforge-merged-check`, `weforge-move-parts`, `weforge-hand`, `weforge-stop`,
 `weforge-close`, `weforge-channel`, `weforge-watchdog`, `weforge-wake`,
 `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-policy`, `weforge-launch`, `weforge-own-pack` and `weforge-wait`, eighteen programs built from the crate
-at the repository root. The flake's package `weforge-method` installs all eighteen: its
+`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait` and `weforge-benchmark`, nineteen programs built from the crate
+at the repository root. The flake's package `weforge-method` installs all nineteen: its
 `postInstall` removes only the test double, so a program the crate declares
 needs no change to the flake. `nix flake check` builds the crate and runs all
 its tests. A plain `cargo test` skips those that need `bd` and Dolt as ignored,

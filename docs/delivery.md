@@ -10,7 +10,7 @@ The programs are `weforge-forge`, `weforge-bridge`, `weforge-merged-check`,
 `weforge-move-parts`, `weforge-hand`, `weforge-stop`, `weforge-close`,
 `weforge-channel`, `weforge-watchdog`, `weforge-wake`, `weforge-derive`,
 `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
-`weforge-policy`, `weforge-launch`, `weforge-own-pack` and `weforge-wait`, built from this repository's flake
+`weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait` and `weforge-benchmark`, built from this repository's flake
 package `weforge-method`.
 The pack's orders, commands and gate call them by name on `PATH`, so a pack
 commit and an installed build must agree on the programs' contracts. Babbie also
@@ -70,6 +70,20 @@ checkout it names.
    `city.toml` that sets `PATH` runs a program ahead of Babbie's; remove it,
    since the pin reads the installed build and the `pin-level` check warns
    while it stands.
+
+A Gas City bump takes the counts before it is deployed. In a scratch city
+(`gc init`, which holds no copy of a store) on the new build, run
+
+    weforge-benchmark counts --city <scratch city> --bead <any bead> --hook --ticks 3
+
+and compare its lines with the last kept counts. Each `<what> <n>` is a config
+load count or a bd process count; a count that has risen, or is `unknown`,
+means the bump added a config load or a store question, and the bump waits for
+the cause. In the same scratch city, repeat the proof of the benchmark's session
+(`weforge-benchmark session create`, twenty ticks, a restart of the supervisor
+and its tmux server, ten ticks more, the bead unchanged and no session started
+for it), since that identity rests on the reconciler skipping a state it does
+not know.
 
 The gascity packs have a pin of their own. Both packs copy files from
 gascity-packs, and each pack's `upstream.toml` lists its copies with the commit
@@ -146,7 +160,7 @@ the order in which the Mayor posts them.
 
 On Babbie, confirm that the programs are installed:
 
-    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait
+    command -v weforge-forge weforge-bridge weforge-merged-check weforge-move-parts weforge-hand weforge-stop weforge-close weforge-channel weforge-watchdog weforge-wake weforge-derive weforge-evidence-check weforge-capacity weforge-pin weforge-policy weforge-launch weforge-own-pack weforge-wait weforge-benchmark
 
 Every name prints a path. Then confirm the installed build is the merged
 commit: `weforge-forge --version` prints `weforge-forge <commit>`, and the

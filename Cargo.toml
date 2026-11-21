@@ -83,6 +83,10 @@ name = "weforge-own-pack"
 path = "src/bin/own_pack.rs"
 
 [[bin]]
+name = "weforge-benchmark"
+path = "src/bin/benchmark.rs"
+
+[[bin]]
 name = "weforge-test-double"
 path = "src/bin/test_double.rs"
 

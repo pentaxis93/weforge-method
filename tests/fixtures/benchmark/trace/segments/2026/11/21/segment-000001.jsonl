@@ -1,0 +1,8 @@
+{"trace_schema_version":1,"seq":1,"trace_id":"t-1","tick_id":"tick-1","record_id":"r-1","record_type":"cycle_start","ts":"2026-11-21T08:29:00Z","trigger":"patrol"}
+{"trace_schema_version":1,"seq":2,"trace_id":"t-1","tick_id":"tick-1","record_id":"r-2","record_type":"cycle_result","ts":"2026-11-21T08:30:00Z","trigger":"patrol","duration_ms":90000,"completion_status":"completed"}
+{"trace_schema_version":1,"seq":3,"trace_id":"t-1","tick_id":"tick-2","record_id":"r-3","record_type":"cycle_start","ts":"2026-11-21T09:01:00Z","trigger":"patrol"}
+{"trace_schema_version":1,"seq":4,"trace_id":"t-1","tick_id":"tick-2","record_id":"r-4","record_type":"decision","ts":"2026-11-21T09:01:30Z","trigger":"patrol","site_code":"reconciler.session.wake_decision"}
+{"trace_schema_version":1,"seq":5,"trace_id":"t-1","tick_id":"tick-2","record_id":"r-5","record_type":"cycle_result","ts":"2026-11-21T09:02:00Z","trigger":"patrol","duration_ms":20000,"completion_status":"completed"}
+{"trace_schema_version":1,"seq":6,"trace_id":"t-1","tick_id":"tick-3","record_id":"r-6","record_type":"cycle_start","ts":"2026-11-21T09:31:30Z","trigger":"patrol"}
+{"trace_schema_version":1,"seq":7,"trace_id":"t-1","tick_id":"tick-3","record_id":"r-7","record_type":"cycle_result","ts":"2026-11-21T09:32:00Z","trigger":"patrol","duration_ms":30000,"completion_status":"completed"}
+{"trace_schema_version":1,"seq":8,"trace_id":"t-1","tick_id":"tick-4","record_id":"r-8","record_type":"cycle_result","ts":"2026-11-21T09:59:59Z","trigger":"patrol","duration_ms":45000,"completion_status":"completed"}

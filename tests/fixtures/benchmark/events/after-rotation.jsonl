@@ -1,0 +1,2 @@
+{"seq":13,"type":"bead.updated","ts":"2026-11-21T09:13:00Z","actor":"gc","subject":"scratch-13"}
+{"seq":14,"type":"hook.timed_out","ts":"2026-11-21T09:14:00Z","actor":"gc","subject":"scratch-14","payload":{"command":"nudge drain --inject","session_id":"scratch-session","timeout_s":15}}

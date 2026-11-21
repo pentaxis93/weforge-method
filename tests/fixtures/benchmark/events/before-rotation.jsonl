@@ -1,0 +1,2 @@
+{"seq":11,"type":"hook.timed_out","ts":"2026-11-21T09:11:00Z","actor":"gc","subject":"scratch-11","payload":{"command":"mail check --inject","session_id":"scratch-session","timeout_s":15}}
+{"seq":12,"type":"bead.updated","ts":"2026-11-21T09:12:00Z","actor":"gc","subject":"scratch-12"}

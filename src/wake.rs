@@ -305,11 +305,13 @@ struct Mail<'a> {
     label: &'a str,
 }
 
+/// The wake's reach to gc: its calls, and the mail and nudge to the Mayor. The
+/// benchmark's watch tells a breach through the same sending path.
 #[derive(Clone, Copy)]
-struct Wake<'a> {
-    city: &'a Path,
-    env: &'a Env,
-    deadline: Instant,
+pub(crate) struct Wake<'a> {
+    pub(crate) city: &'a Path,
+    pub(crate) env: &'a Env,
+    pub(crate) deadline: Instant,
 }
 
 impl Wake<'_> {
@@ -1060,7 +1062,7 @@ impl Wake<'_> {
     }
 
     /// Mail the Mayor, notifying it, and return gc's reply.
-    fn send(&self, dedup: &str, subject: &str, body: &str) -> Result<Value, String> {
+    pub(crate) fn send(&self, dedup: &str, subject: &str, body: &str) -> Result<Value, String> {
         let sent = self.mail_gc(&[
             "mail",
             "send",
@@ -1094,7 +1096,7 @@ impl Wake<'_> {
         self.nudge(label)
     }
 
-    fn nudge(&self, label: &str) -> Result<(), String> {
+    pub(crate) fn nudge(&self, label: &str) -> Result<(), String> {
         let text = format!("You have mail from {ORDER_MAIL_SENDER}");
         self.mail_gc(&["session", "nudge", "mayor", &text])?;
         println!("nudged: {label}");
@@ -1643,7 +1645,7 @@ fn save_state(path: &Path, state: &State) -> Result<(), String> {
 }
 
 /// Keep the returned descriptor open for the entire read/mail/write operation.
-fn lock(path: &Path, wait: Duration) -> Result<Option<File>, String> {
+pub(crate) fn lock(path: &Path, wait: Duration) -> Result<Option<File>, String> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)

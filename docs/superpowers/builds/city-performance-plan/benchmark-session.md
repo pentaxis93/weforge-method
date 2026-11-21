@@ -154,3 +154,65 @@ otherwise.
   once the part is delivered.
 - **A hook pair under part 2's holds.** Part 2 had not landed in the build this
   ran on, so the hook counts above are the unpatched pair's.
+
+## The watch's scratch reading (Task 4.5)
+
+The watch takes the tick's durations from the cycle records of the session
+reconciler's trace (Decision 21). That trace is written in its baseline mode
+without being armed; the plan has this shown on a scratch city before the watch
+relies on it, and this is that reading. It was taken beside the session's proof
+above, in a second fresh `gc init` city that holds no copy of a store, so the
+safety checks about copies (1, 3, 4) did not apply.
+
+Taken on Babbie on 2026-11-21, 14:45 to 14:50Z, on Gas City 1.5.1+7497 with the
+supervisor's own `bd` 1.3.2, Dolt 2.6.2 and tmux 3.6a. The program was built
+from this task's tree. The scratch city is gone; the times and counts below are
+its own.
+
+### How it ran
+
+The city was made as the proof above made it: a tmux socket of its own (`s45`),
+a 3 s patrol, `dog` and `control-dispatcher` suspended, and the same three
+orders skipped. Its supervisor ran as `gc supervisor run` under `nice -n 19`,
+its `GC_HOME` naming the scratch city alone, on port 18451.
+
+| Check | Reading |
+| --- | --- |
+| 2. its environment is its own | `env \| grep -E '^(BEADS\|GC\|BD)_'` printed only `GC_HOME=<scratch>/gchome`, from the starting shell and through `bash -c`; `HOME`, `XDG_RUNTIME_DIR`, `TMUX_TMPDIR` and `TMPDIR` were inside the scratch directory; `__NIXOS_SET_ENVIRONMENT_DONE=1` |
+| 5. its own supervisor | `gc supervisor status` under its `GC_HOME` named the scratch supervisor alone; `grep -c <scratch> $HOME/.gc/*.toml` printed 0 for every file before it started and after it stopped, and the live supervisor was never called |
+| 6. its own ports | the supervisor's port, 18451, was free before it started; the Dolt port, 42789, was the scratch city's own (`gc init` starts it), and `ss -ltnp` named it as that city's Dolt |
+| 7. its socket, no agent can start | the socket is `s45`; both agents are suspended; the `tmux` first on its `PATH` refuses every call that makes a session or pane; `tmux -L s45 list-sessions` found no server after the ticks |
+| 8. quiet | the supervisor ran under `nice -n 19`; 23.3 GiB available before it started |
+| 9. no copied bead, no session can be made | `bd list --all --json` was `[]` before it started; the tmux refusal above; `bd metrics` was switched OFF in the scratch home, where it had read ON |
+
+### The reading
+
+No `gc trace start` was run, and the trace's `arms.json`, which that command
+writes, does not exist. The city's supervisor started its controller, and over
+the next two minutes the trace's one segment, `segments/2026/11/21/segment-000001.jsonl`,
+gained a `cycle_result` record at each tick: 17 by 14:49:36Z, the first three
+at 14:47:36Z, 14:47:53Z and 14:48:04Z with `duration_ms` 3406, 13916 and 11747.
+Each is `trace_mode` `baseline`, `trace_source` `always_on`, `completion_status`
+`completed`, and holds `record_type`, `ts` and `duration_ms`, the three fields
+the watch reads. `ts` is RFC 3339 in UTC with nanoseconds, which the watch's
+clock reads by dropping the fraction. The ticks took 3 to 14 s against the
+patrol of 3 s: the scratch city starts its first ticks slowly and ran at the
+lowest priority on a busy machine, so these are no reading of the live city's.
+
+The watch then ran on that city's real files, twice, as `weforge-benchmark
+watch --city <scratch city>`. It read the segment and found the tick's p95 over
+the hour at 13.9 s against a line of 2.2 s (75% of the 3 s patrol), a breach.
+It tried to mail the Mayor, which the scratch city does not have, so `gc mail
+send` failed and the run exited 1 as it should; the second run, 25 s later, read
+the same hour, tried the same send, and found the breach it holds kept, with its
+mail still pending and the event cursor moved past the log's tail. This is the
+watch's own failure path, shown on files it did not write fixtures for.
+
+### What it did not cover
+
+- **A hook timeout.** The build at hand lacks part 2, so the log holds no
+  `hook.timed_out` event; the watch read the real log's tail and counted none.
+- **A rotation of the real log.** The scratch log is small. The watch's reading
+  across a rotation is tested on fixtures only.
+- **A send that goes through.** The scratch city has no Mayor. The send's key,
+  and gc's dedup over it, are the wake's and are tested on the test double.

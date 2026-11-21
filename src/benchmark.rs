@@ -11,12 +11,22 @@
 //! `reading` is the reading: the load check, the schedule, the judging and the
 //! kept result.
 //!
+//! `events` is the event log's tail: the one reader of it, across a rotation.
+//!
+//! `trace` is the tick's durations: the one reader of the controller's trace.
+//!
+//! `watch` is the watch: it tells the Mayor a breach of the tick or the hooks and its
+//! clear, reading only files the city writes.
+//!
 //! `figures` are the figures a reading is judged against, and `result` is a
 //! reading's kept result.
 
 pub mod counts;
+pub mod events;
 pub mod figures;
 pub mod ledger;
 pub mod reading;
 pub mod result;
 pub mod session;
+pub mod trace;
+pub mod watch;

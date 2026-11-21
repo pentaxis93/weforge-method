@@ -8,6 +8,7 @@ use clap::{Parser, Subcommand};
 use weforge_method::benchmark::counts::{Args, run};
 use weforge_method::benchmark::reading::{self, Starter};
 use weforge_method::benchmark::session;
+use weforge_method::benchmark::watch;
 use weforge_method::close::find_city;
 
 #[derive(Parser)]
@@ -60,6 +61,13 @@ enum Verb {
         /// Who started the run, as the result records it.
         #[arg(long, value_enum, default_value = "person")]
         by: By,
+    },
+    /// Read the controller's trace and the event log's tail, and tell the Mayor
+    /// when the tick or the hooks have slowed, and when they have recovered.
+    Watch {
+        /// The city whose files are read; else `GC_CITY`.
+        #[arg(long, value_name = "DIR")]
+        city: Option<PathBuf>,
     },
     /// The benchmark's session, the identity a reading runs under.
     Session {
@@ -129,6 +137,13 @@ fn main() -> ExitCode {
             ),
             Err(error) => {
                 eprintln!("reading: {error}");
+                2
+            }
+        },
+        Verb::Watch { city } => match find_city(city, &env) {
+            Ok(city) => watch::run(watch::Args { city }, &env),
+            Err(error) => {
+                eprintln!("watch: {error}");
                 2
             }
         },

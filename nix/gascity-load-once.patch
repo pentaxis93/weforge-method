@@ -23,6 +23,8 @@ them, so an atomic rename that keeps size and modification time is a miss). A
 member that did not exist at store is recorded absent, and a hit is a miss once
 it exists. The stat follows the load, so an edit landing mid-load can be stamped
 as unchanged for up to 10 s.
+A reset that lands between a miss's load and its store is likewise lost: the
+load stores what it read before the write, and the 10 s bound caps it.
 
 Every write gc makes to what a load reads calls config.ResetLoadMemo, which
 empties the active memo and does nothing outside a Begin, so a write the stat
@@ -54,7 +56,10 @@ Every hit is a deep copy, because callers change their config in place: copyCity
 copyProvenance and checksumCity make a City and a Provenance whose maps, slices
 and pointers are all new, and hash both, including the fields tagged json:"-".
 TestCopierCoversEveryFieldKind fails on a field kind or an unexported field the
-copier does not handle, as TestAgentCloneIsDeep guards Agent.Clone.
+copier does not handle, as TestAgentCloneIsDeep guards Agent.Clone. The copier
+assumes the value graph is a tree: two pointers to one value become two values,
+and a value cycle would recurse without end, so a rebase that adds a shared or
+cyclic field must change the copier first.
 
 GC_NO_LOAD_MEMO=1 keeps the slot empty. A panic in the memo's own code falls
 through to a real load. GC_LOAD_MEMO_VERIFY=1 makes each hit fail when the stored
@@ -72,6 +77,10 @@ ambiguous the match errs toward true, since a slower command is acceptable and a
 supervisor that serves a stale load is not. The entry point calls BeginLoadMemo
 only when memoNeverBegins is false, so those processes load as upstream wrote
 them; the 10 s age bound still covers every other form.
+
+TestMeasuredCommandsLoadOnce runs each of bd show, mail check, nudge drain and
+events --since 2m to its main work and asserts exit 0, so a command cannot show
+a count of one by failing before the work where a second load would happen.
 ---
  cmd/gc/api_state.go                           |   1 +
  cmd/gc/cmd_agent.go                           |   1 +
@@ -80,14 +89,14 @@ them; the 10 s age bound still covers every other form.
  cmd/gc/doctor_provider_catalog.go             |   1 +
  cmd/gc/doctor_v2_checks.go                    |   3 +
  cmd/gc/embed_builtin_packs.go                 |   4 +
- cmd/gc/load_memo_cmd_test.go                  | 328 ++++++++
+ cmd/gc/load_memo_cmd_test.go                  | 429 ++++++++++
  cmd/gc/main.go                                |  16 +
  cmd/gc/main_test.go                           |   6 +
- cmd/gc/root_argv.go                           | 135 +++-
+ cmd/gc/root_argv.go                           | 139 +++-
  cmd/gc/root_argv_test.go                      |  74 ++
  internal/config/compose.go                    |   7 +
  internal/config/endpoint_compat_edit.go       |   1 +
- internal/config/load_memo.go                  | 345 ++++++++
+ internal/config/load_memo.go                  | 349 ++++++++
  internal/config/load_memo_copy.go             | 217 +++++
  internal/config/load_memo_copy_test.go        | 348 ++++++++
  internal/config/load_memo_stat_linux.go       |  17 +
@@ -110,7 +119,7 @@ them; the 10 s age bound still covers every other form.
  internal/packman/install.go                   |   2 +
  internal/packman/lockfile.go                  |   2 +
  .../testdata/gc_env_read_baseline.golden      |   3 +
- 37 files changed, 2390 insertions(+), 5 deletions(-)
+ 37 files changed, 2499 insertions(+), 5 deletions(-)
  create mode 100644 cmd/gc/load_memo_cmd_test.go
  create mode 100644 internal/config/load_memo.go
  create mode 100644 internal/config/load_memo_copy.go
@@ -256,23 +265,30 @@ index 94028b7c455d6a0598c5bd782aca7169ab90b554..36d3e2b6c04beb13e563eeff907255fd
  	if err := ensureBundledLockedRemoteImportsCached(cityPath, verifier); err != nil {
 diff --git a/cmd/gc/load_memo_cmd_test.go b/cmd/gc/load_memo_cmd_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..07dde079958da73c58a6129eceb4715b6f459c08
+index 0000000000000000000000000000000000000000..9443ce23434bc5ddf569f11b93947934dc46ea77
 --- /dev/null
 +++ b/cmd/gc/load_memo_cmd_test.go
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,429 @@
 +package main
 +
 +import (
 +	"bytes"
 +	"io"
++	"net/http"
++	"net/http/httptest"
 +	"os"
 +	"path/filepath"
++	"strings"
 +	"testing"
++	"time"
 +
++	"github.com/gastownhall/gascity/internal/beads"
 +	"github.com/gastownhall/gascity/internal/config"
 +	"github.com/gastownhall/gascity/internal/configedit"
 +	"github.com/gastownhall/gascity/internal/fsys"
++	"github.com/gastownhall/gascity/internal/mail/beadmail"
 +	"github.com/gastownhall/gascity/internal/packman"
++	"github.com/gastownhall/gascity/internal/session"
 +)
 +
 +// TestMeasuredCommandsLoadOnce is the memo's reason to exist, read at the
@@ -281,49 +297,143 @@ index 0000000000000000000000000000000000000000..07dde079958da73c58a6129eceb4715b
 +// real loads (config.LoadMemoRealLoads), read around one run of the command, not
 +// loadCityConfigCalls, which sits in front of the memo and does not fall.
 +//
-+// A command may exit non-zero here (there is no supervisor and no live bead
-+// store behind the test city); what it did before failing still counts. A
-+// second real load in one of them is not fixed by widening the memo: record
-+// which load it is (the first candidate is the start-up load, see
-+// rootCommandSkipsPackDiscovery) and stop.
++// Each command runs to its main work and exits 0: a command that failed before
++// the work where a second load would happen would show a count of one by
++// failing, and the row's exit code is asserted for that reason. bd show runs
++// against the bd double; mail check and nudge drain against a file-backed city
++// holding the session "mayor", one unread message and one queued nudge; events
++// against a local server that answers the city's event list. A second real load
++// in one of them is not fixed by widening the memo: record which load it is
++// (the first candidate is the start-up load, see rootCommandSkipsPackDiscovery)
++// and stop.
 +func TestMeasuredCommandsLoadOnce(t *testing.T) {
-+	_, cityDir := bdSQLRefusalCityDir(t, "")
-+	resetCLIStorageRoutes(t)
-+	captureCLIStorageStderr(t)
-+	t.Setenv("GC_NO_LOAD_MEMO", "")
-+	t.Setenv("GC_LOAD_COUNT", "")
-+	// The commands name their caller by alias, as an agent's session does.
-+	t.Setenv("GC_ALIAS", "mayor")
-+
 +	commands := []struct {
-+		name string
-+		args []string
++		name  string
++		setup func(t *testing.T) (args []string, check func(t *testing.T, stdout string))
 +	}{
-+		{"bd show", []string{"bd", "show", "demo-abc123"}},
-+		{"mail check", []string{"mail", "check"}},
-+		{"nudge drain", []string{"nudge", "drain"}},
-+		{"events --since 2m", []string{"events", "--since", "2m"}},
++		{"bd show", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			_, cityDir := bdSQLRefusalCityDir(t, "")
++			return []string{"--city", cityDir, "bd", "show", "demo-abc123"}, nil
++		}},
++		{"mail check", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			cityDir, _ := measuredSessionCity(t)
++			return []string{"--city", cityDir, "mail", "check"}, func(t *testing.T, stdout string) {
++				if !strings.Contains(stdout, "1 unread message(s) for mayor") {
++					t.Errorf("mail check stdout = %q, want the one unread message counted", stdout)
++				}
++			}
++		}},
++		{"nudge drain", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			cityDir, _ := measuredSessionCity(t)
++			return []string{"--city", cityDir, "nudge", "drain"}, func(t *testing.T, stdout string) {
++				if !strings.Contains(stdout, "measured nudge") {
++					t.Errorf("nudge drain stdout = %q, want the queued nudge delivered", stdout)
++				}
++			}
++		}},
++		{"events --since 2m", func(t *testing.T) ([]string, func(*testing.T, string)) {
++			cityDir, _ := measuredSessionCity(t)
++			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				if !strings.HasPrefix(r.URL.Path, "/v0/city/") || !strings.HasSuffix(r.URL.Path, "/events") {
++					t.Errorf("unexpected request: %s", r.URL.String())
++					http.NotFound(w, r)
++					return
++				}
++				w.Header().Set("X-GC-Index", "1")
++				writeJSONResponse(t, w, cityEventsListResponse(t, []cliWireEvent{
++					{Actor: "human", Seq: 1, Subject: "demo-1", Ts: time.Now().UTC(), Type: "bead.created", OK: true},
++				}))
++			}))
++			t.Cleanup(server.Close)
++			return []string{"--city", cityDir, "events", "--api", server.URL, "--since", "2m"}, func(t *testing.T, stdout string) {
++				if !strings.Contains(stdout, "bead.created") {
++					t.Errorf("events stdout = %q, want the served event", stdout)
++				}
++			}
++		}},
 +	}
 +
 +	total := int64(0)
 +	for _, c := range commands {
 +		t.Run(c.name, func(t *testing.T) {
-+			args := append([]string{"--city", cityDir}, c.args...)
++			resetCLIStorageRoutes(t)
++			captureCLIStorageStderr(t)
++			t.Setenv("GC_NO_LOAD_MEMO", "")
++			t.Setenv("GC_LOAD_COUNT", "")
++			args, check := c.setup(t)
++			// The commands name their caller by alias, as an agent's session does.
++			t.Setenv("GC_ALIAS", "mayor")
++
 +			var stdout, stderr bytes.Buffer
 +			before := config.LoadMemoRealLoads()
 +			code := run(args, &stdout, &stderr)
 +			loads := config.LoadMemoRealLoads() - before
-+			t.Logf("gc %v exited %d with %d real load(s); stderr=%q", c.args, code, loads, stderr.String())
++			t.Logf("gc %v exited %d with %d real load(s); stderr=%q", args[2:], code, loads, stderr.String())
++			if code != 0 {
++				t.Fatalf("gc %v exited %d, want 0: the command must reach its main work for the count to mean anything; stderr=%q", args[2:], code, stderr.String())
++			}
++			if check != nil {
++				check(t, stdout.String())
++			}
++			if loads < 1 {
++				t.Errorf("gc %v made no real config load; the counter is not wired to this command's loads", args[2:])
++			}
 +			if loads > 1 {
-+				t.Errorf("gc %v made %d real config loads, want at most 1", c.args, loads)
++				t.Errorf("gc %v made %d real config loads, want at most 1", args[2:], loads)
 +			}
 +			total += loads
 +		})
 +	}
-+	// A counter that nothing increments would pass every row above.
 +	if total < 1 {
 +		t.Fatal("none of the four commands made a real config load; the counter is not wired to the loads the commands make")
 +	}
++}
++
++// measuredSessionCity writes a file-backed city holding the named session
++// "mayor", one unread message to it and one queued nudge for it, and returns
++// the city's path and the session's id. The commands it serves find their
++// recipient and their queue there, so each runs through to its own work.
++func measuredSessionCity(t *testing.T) (cityDir, sessionID string) {
++	t.Helper()
++	clearGCEnv(t)
++	disableManagedDoltRecoveryForTest(t)
++	t.Setenv("GC_BEADS", "file")
++	t.Setenv("GC_MAIL", "")
++
++	cityDir = t.TempDir()
++	writeNamedSessionCityTOML(t, cityDir)
++	t.Setenv("GC_CITY", cityDir)
++
++	store, err := openCityStoreAt(cityDir)
++	if err != nil {
++		t.Fatalf("openCityStoreAt: %v", err)
++	}
++	created, err := store.Create(beads.Bead{
++		Title:  "Session: mayor",
++		Type:   session.BeadType,
++		Status: "open",
++		Labels: []string{session.LabelSession},
++		Metadata: map[string]string{
++			"alias":        "mayor",
++			"session_name": "mayor-session",
++			"agent_name":   "mayor",
++			"template":     "mayor",
++			"state":        string(session.StateActive),
++		},
++	})
++	if err != nil {
++		t.Fatalf("store.Create session: %v", err)
++	}
++	if _, err := beadmail.New(store).Send("alice", "mayor", "measured mail", "body"); err != nil {
++		t.Fatalf("Send mail: %v", err)
++	}
++	item := newQueuedNudgeWithOptions("mayor", "measured nudge", "session", time.Now().Add(-time.Minute), queuedNudgeOptions{
++		SessionID: created.ID,
++	})
++	if err := enqueueQueuedNudgeWithStore(cityDir, beads.NudgesStore{Store: store}, item); err != nil {
++		t.Fatalf("enqueueQueuedNudgeWithStore: %v", err)
++	}
++	return cityDir, created.ID
 +}
 +
 +// memoWriteCity writes a schema-2 city for the write tests and begins a memo
@@ -633,10 +743,10 @@ index 809e03a4bb8b645a523c01573fc62eca741dc3d1..4ef39c1135370c584025b23456f691fc
  	// command. On that path we must not create a new temp root — the parent
  	// already owns the fixtures. Just configure hooks and forward.
 diff --git a/cmd/gc/root_argv.go b/cmd/gc/root_argv.go
-index 1d737bacc32ed51b70ebfb07078fade7bc631a44..01250bf325b49edcf805427bf78c8434cacc867c 100644
+index 1d737bacc32ed51b70ebfb07078fade7bc631a44..0c76f6bfefe44b67b51bd0c6560723faaa9ee8a9 100644
 --- a/cmd/gc/root_argv.go
 +++ b/cmd/gc/root_argv.go
-@@ -34,30 +34,155 @@ func rootCommandSkipsPackDiscovery(command string) bool {
+@@ -34,30 +34,159 @@ func rootCommandSkipsPackDiscovery(command string) bool {
  	}
  }
  
@@ -651,7 +761,11 @@ index 1d737bacc32ed51b70ebfb07078fade7bc631a44..01250bf325b49edcf805427bf78c8434
 +// a flag after a subcommand (gc events --type x --follow) is found. Where the
 +// grammar is ambiguous it errs toward true: a command that did not need the
 +// exclusion only loads again, and a long-lived process that missed it would serve
-+// a stale config.
++// a stale config. The exception is a root pre-scan that fails, on a flag before
++// the command that the root does not know: the argv is then not read, the answer
++// is false, and the memo's age bound is what keeps a long-lived process from
++// serving a stale config. The root's other persistent flags (--json-schema,
++// --help, --version) do not start a long-lived form.
 +func memoNeverBegins(args []string) bool {
 +	index, ok := rootCommandIndex(args)
 +	if !ok {
@@ -912,10 +1026,10 @@ index 08a1742b04724e3c7e438bd230d846632e70593b..3b04c0889468bedb6f58f4832b367142
  		return false, fmt.Errorf("resolving %s for in-place edit: %w", tomlPath, err)
 diff --git a/internal/config/load_memo.go b/internal/config/load_memo.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..13dc5e7043df578cbd48c0810d2d342e46c55a62
+index 0000000000000000000000000000000000000000..6bc1ef7b7b16cb5784440abefc9bd8692a92ecc8
 --- /dev/null
 +++ b/internal/config/load_memo.go
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,349 @@
 +package config
 +
 +import (
@@ -945,7 +1059,11 @@ index 0000000000000000000000000000000000000000..13dc5e7043df578cbd48c0810d2d342e
 +// stores nothing until its owner ends. Only a load over the real filesystem,
 +// with no extra includes and with provider references required, is stored. An
 +// entry is never served past loadMemoMaxAge, and only while the sources it was
-+// built from keep the size and modification time they had at store.
++// built from still match what was read at store: the size, modification time,
++// inode and change time of every file the load read (Provenance.Sources) and of
++// pack.toml, packs.lock, .gc/site.toml and the implicit-import file, and the
++// absence of each member that was absent. A write by gc itself that the set does not see resets the
++// memo (ResetLoadMemo).
 +//
 +// Two switches are read at Begin. GC_NO_LOAD_MEMO=1 keeps the slot empty, so
 +// every load is real. GC_LOAD_MEMO_VERIFY=1 makes each hit recompute

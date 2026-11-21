@@ -8,7 +8,11 @@ Proposed
 
 It supersedes and amends no record. It applies weforge-commons ADR 0025
 (`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`), which puts Gas City in the pinned set
-of the definition that every install and every city takes.
+of the definition that every install and every city takes. ADR 0025 is itself
+Proposed, and passes by lazy consensus under weforge-commons ADR 0016, so this
+decision rests on a proposal and not yet on an accepted record. If ADR 0025 is
+withdrawn, this decision goes to weforge-commons as a proposal of its own,
+because it binds every install and not this repository alone.
 
 ## Context
 

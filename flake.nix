@@ -81,6 +81,7 @@
           default = package;
           weforge-method = package;
           gc-unwrapped = gascity.gc;
+          gascity-go = gascity.go;
           inherit packs;
         }
         // tools;
@@ -165,7 +166,7 @@
           gc_version=$(${self.packages.${system}.gc}/bin/gc version)
           bd_version=$(${self.packages.${system}.bd}/bin/bd version)
           dolt_version=$(${self.packages.${system}.dolt}/bin/dolt version)
-          expected_gc=$'1.5.1+7497\nweforge-factory ${version} ${self.rev or "unknown"}'
+          expected_gc=$'${gascity.gc.version}\nweforge-factory ${version} ${self.rev or "unknown"}'
           [[ "$gc_version" == "$expected_gc" ]] || { echo "gc reports: $gc_version"; exit 1; }
           [[ "$(${self.packages.${system}.gc}/bin/gc --version)" == "$expected_gc" ]]
           [[ "$bd_version" == "bd version 1.3.2 "* ]] || { echo "bd reports: $bd_version"; exit 1; }

@@ -1,14 +1,18 @@
 # Gas City (gc) pinned to the release WeForge tested for the gascity-pilot
-# change, 1.5.1, with one upstream fix: the operator's machines run that build
-# and no other, and Gas City is not in nixpkgs. 1.5.1 lets a worker claim a
-# drain item's workflow root, and closing it ends the item; #7497 (upstream
+# change, 1.5.1, with a series of patches: the operator's machines run that
+# build and no other, and Gas City is not in nixpkgs. 1.5.1 lets a worker claim
+# a drain item's workflow root, and closing it ends the item; #7497 (upstream
 # commit 2f9b10d5c22e61354b374acbe44ade592d525dfc) keeps expanded latches out
 # of worker claims and demand, and no release carries it. So gc is built from
-# the release's source with that commit applied (./gascity-7497.patch), in the
-# release's own form: Go 1.26.10, CGO_ENABLED=0 and so static, and the
-# release's ldflags. At the first release that carries #7497 this returns to
-# that release's own build, fetched by URL and SHA-256.
+# the release's source with the patches of ./gascity-series.txt applied, in
+# the order it lists them, each as ./gascity-<name>.patch, in the release's own
+# form: Go 1.26.10, CGO_ENABLED=0 and so static, and the release's ldflags.
+# The build returns to a release's own, fetched by URL and SHA-256, only once
+# every patch in the series has retired: the first release that carries all of
+# them. The routine ./gascity-series.sh applies the series to a checkout of the
+# tag, runs Gas City's suite there and regenerates the patch files.
 {
+  lib,
   buildGoModule,
   fetchFromGitHub,
   fetchurl,
@@ -21,6 +25,12 @@
   util-linux,
 }:
 let
+  # The patches, one name a line, in the order they apply.
+  series = lib.filter (name: name != "") (
+    map lib.strings.trim (lib.splitString "\n" (builtins.readFile ./gascity-series.txt))
+  );
+  release = "1.5.1";
+
   # The release was built with Go 1.26.10, which its go.mod requires.
   go = go_1_26.overrideAttrs (old: rec {
     version = "1.26.10";
@@ -33,15 +43,16 @@ in
 rec {
   gc = (buildGoModule.override { inherit go; }) rec {
     pname = "gascity";
-    # gc version reports this: the release, and the fix it carries.
-    version = "1.5.1+7497";
+    # gc version reports this: the release, and the series' names joined by
+    # dots, which stay one semver build metadata.
+    version = "${release}+${lib.concatStringsSep "." series}";
     src = fetchFromGitHub {
       owner = "gastownhall";
       repo = "gascity";
-      tag = "v1.5.1";
+      tag = "v${release}";
       hash = "sha256-ZvMkHGt6qG2CME1a+cE/lltB9tfG0nsKXpyExgYuiM4=";
     };
-    patches = [ ./gascity-7497.patch ];
+    patches = map (name: ./. + "/gascity-${name}.patch") series;
     vendorHash = "sha256-m5hgZE7DLwdpDSgt91A1PgJnRopzBXndppNT5hDywdo=";
     subPackages = [ "cmd/gc" ];
     env.CGO_ENABLED = "0";
@@ -89,4 +100,7 @@ rec {
   };
 
   src = gc.src;
+
+  # The Go the build uses, for the routine's checkout.
+  inherit go;
 }

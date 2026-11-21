@@ -1,3 +1,9 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 21 Nov 2026 03:54:13 +0000
+Subject: [PATCH] workflows: keep expanded latches out of worker claims and
+ demand (#7497)
+
 Gas City #7497, "fix(workflows): keep expanded latches out of worker claims
 and demand": https://github.com/gastownhall/gascity/pull/7497, merged to main
 as commit 2f9b10d5c22e61354b374acbe44ade592d525dfc on 2026-10-14.
@@ -12,6 +18,27 @@ and their tests are upstream's, unchanged. Two parts of the commit differ:
   `go test ./internal/config -run TestWorkQueryGolden -update`, since the
   queries they hold differ on main from the tag. Each file changes by exactly
   the words upstream's commit changes in it.
+---
+ cmd/gc/build_desired_state.go                 |  3 ++
+ cmd/gc/cmd_hook.go                            |  9 ++++
+ cmd/gc/cmd_hook_claim.go                      | 15 ++++++
+ cmd/gc/cmd_hook_visibility_test.go            | 52 ++++++++++++++++++-
+ cmd/gc/demand_serve_agreement_test.go         | 27 +++++++++-
+ internal/config/config_test.go                | 25 +++++++++
+ .../workquery/legacy_PoolDemand_bd104.golden  |  2 +-
+ .../legacy_PoolDemand_bd104_federated.golden  |  2 +-
+ .../workquery/legacy_PoolDemand_bd105.golden  |  2 +-
+ .../legacy_PoolDemand_bd105_federated.golden  |  2 +-
+ .../workquery/normal_PoolDemand_bd104.golden  |  2 +-
+ .../normal_PoolDemand_bd104_federated.golden  |  2 +-
+ .../workquery/normal_PoolDemand_bd105.golden  |  2 +-
+ .../normal_PoolDemand_bd105_federated.golden  |  2 +-
+ .../workquery/pool_PoolDemand_bd104.golden    |  2 +-
+ .../pool_PoolDemand_bd104_federated.golden    |  2 +-
+ .../workquery/pool_PoolDemand_bd105.golden    |  2 +-
+ .../pool_PoolDemand_bd105_federated.golden    |  2 +-
+ internal/config/workquery.go                  | 20 ++++++-
+ 19 files changed, 160 insertions(+), 15 deletions(-)
 
 diff --git a/cmd/gc/build_desired_state.go b/cmd/gc/build_desired_state.go
 index d78e162c5d8cda377cec59f4ed19ecda3ebf9c54..a888cbc971ae551f9d21995287bf102e3a1d76e0 100644

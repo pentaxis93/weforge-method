@@ -335,7 +335,15 @@ fn the_continuity_record_and_its_ledger_stand() {
         "the ledger's header is followed by its rule"
     );
     let entries = &rows[2..];
-    assert_eq!(entries.len(), 5, "the ledger holds its five first entries");
+    assert_eq!(
+        entries.len(),
+        6,
+        "the ledger holds its five first entries and the patch series' first"
+    );
+    assert!(
+        entries.iter().any(|entry| entry[0].contains("#7497")),
+        "the ledger lists #7497, the series' first patch"
+    );
     for entry in entries {
         assert_eq!(entry.len(), 4, "a ledger row has four cells: {entry:?}");
         assert!(
@@ -761,5 +769,64 @@ fn nothing_of_the_pack_routes_work_to_the_hand_agent() {
         "the pack must route nothing to the hand agent; work reaches a hand by \
          assignment to its alias:\n{}",
         found.join("\n")
+    );
+}
+
+fn series_names() -> Vec<String> {
+    let path = Path::new(ROOT).join("nix/gascity-series.txt");
+    fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("nix/gascity-series.txt must list the patch series: {e}"))
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn the_series_names_each_patch_file_once() {
+    let names = series_names();
+    let mut seen = std::collections::BTreeSet::new();
+    for name in &names {
+        assert!(seen.insert(name.clone()), "{name} is listed twice");
+        let file = Path::new(ROOT).join(format!("nix/gascity-{name}.patch"));
+        assert!(
+            file.is_file(),
+            "{name} names nix/gascity-{name}.patch, which is missing"
+        );
+    }
+    for entry in fs::read_dir(Path::new(ROOT).join("nix")).unwrap() {
+        let file = entry.unwrap().file_name().to_string_lossy().into_owned();
+        if let Some(name) = file
+            .strip_prefix("gascity-")
+            .and_then(|rest| rest.strip_suffix(".patch"))
+        {
+            assert!(
+                seen.contains(name),
+                "{file} is not listed in nix/gascity-series.txt"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_series_starts_with_7497() {
+    assert_eq!(
+        series_names().first().map(String::as_str),
+        Some("7497"),
+        "the series starts with the #7497 patch"
+    );
+}
+
+#[test]
+fn the_adr_is_found_by_its_title() {
+    let found = fs::read_dir(Path::new(ROOT).join("docs/adr"))
+        .unwrap()
+        .filter_map(|entry| fs::read_to_string(entry.unwrap().path()).ok())
+        .filter_map(|text| text.lines().next().map(str::to_lowercase))
+        .any(|title| title.starts_with("# ") && title.contains("patch series"));
+    assert!(
+        found,
+        "a record under docs/adr must name the patch series in its title line"
     );
 }

@@ -79,7 +79,10 @@ A Gas City bump takes the counts before it is deployed. In a scratch city
 and compare its lines with the last kept counts. Each `<what> <n>` is a config
 load count or a bd process count; a count that has risen, or is `unknown`,
 means the bump added a config load or a store question, and the bump waits for
-the cause. In the same scratch city, repeat the proof of the benchmark's session
+the cause. `--ticks 3` watches the supervisor for three of the city's patrol
+intervals and counts the bd processes it starts itself; a bd that lives less than
+100 ms is missed, so the count is a lower bound, and the same count on each side
+of the bump is the comparison. In the same scratch city, repeat the proof of the benchmark's session
 (`weforge-benchmark session create`, twenty ticks, a restart of the supervisor
 and its tmux server, ten ticks more, the bead unchanged and no session started
 for it), since that identity rests on the reconciler skipping a state it does

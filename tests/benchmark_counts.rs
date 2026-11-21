@@ -177,7 +177,7 @@ fn a_relative_city_is_counted_like_an_absolute_one() {
 #[test]
 fn a_refusal_makes_no_call() {
     let f = Fixture::new();
-    for extra in [&["--hook"][..], &["--ticks", "3"][..]] {
+    for extra in [&["--hook"][..], &["--ticks", "0"][..]] {
         let mut args = vec!["counts", "--city", &f.city, "--bead", BEAD];
         args.extend(extra);
         let output = f.run(&args);
@@ -197,4 +197,89 @@ fn the_help_exists_for_each_form() {
     for flag in ["--city", "--hook", "--ticks", "--bead"] {
         assert!(counts.contains(flag), "{flag} is not in:\n{counts}");
     }
+}
+
+/// The recorded `/proc` tree: a supervisor with three `bd` children of its own,
+/// a `gc` of its own with a `bd` under it, and the sessions' processes.
+fn recorded_proc() -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/benchmark/proc")
+        .display()
+        .to_string()
+}
+
+impl Fixture {
+    /// The counts over `ticks` ticks, in a city whose patrol is 100 ms, in the
+    /// recorded `/proc`.
+    fn ticks(&self, proc_root: &str, ticks: &str) -> Output {
+        fs::write(
+            Path::new(&self.city).join("city.toml"),
+            "[daemon]\npatrol_interval = \"100ms\"\n",
+        )
+        .unwrap();
+        let fixture = self.h.root.path().join("fixture.json");
+        fs::write(&fixture, Value::Object(self.answers.clone()).to_string()).unwrap();
+        let mut env = self.h.env();
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc_root.into());
+        Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+            .args([
+                "counts", "--city", &self.city, "--bead", BEAD, "--ticks", ticks,
+            ])
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
+    }
+}
+
+#[test]
+fn the_ticks_count_reads_the_supervisors_bd_children() {
+    let mut f = Fixture::new();
+    f.load_lines([1, 2, 3, 4]);
+
+    let output = f.ticks(&recorded_proc(), "2");
+
+    assert!(output.status.success(), "{output:?}");
+    // The three `bd` the supervisor started itself, over 2 ticks. The `bd` a
+    // `gc` of the supervisor's started, and the sessions', are not its children.
+    assert_eq!(
+        stdout(&output),
+        "bd-show 1\nmail-check 2\nnudge-drain 3\nevents 4\n\
+         supervisor-bd 3\nsupervisor-bd-per-tick 1.5\n"
+    );
+}
+
+#[test]
+fn no_supervisor_is_no_count() {
+    let mut f = Fixture::new();
+    f.load_lines([1, 2, 3, 4]);
+    let empty = f.h.root.path().join("empty-proc");
+    fs::create_dir(&empty).unwrap();
+
+    let output = f.ticks(&empty.display().to_string(), "1");
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!stdout(&output).contains("supervisor-bd"), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("no supervisor"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn a_patrol_interval_that_is_no_duration_is_refused_before_any_call() {
+    let f = Fixture::new();
+    fs::write(
+        Path::new(&f.city).join("city.toml"),
+        "[daemon]\npatrol_interval = \"soon\"\n",
+    )
+    .unwrap();
+
+    let output = f.run(&["counts", "--city", &f.city, "--bead", BEAD, "--ticks", "1"]);
+
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(f.h.calls().is_empty(), "{:?}", f.h.calls());
 }

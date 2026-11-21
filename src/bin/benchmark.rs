@@ -32,7 +32,10 @@ enum Verb {
         /// Also count the bd processes each hook's tree starts (not built yet: refused).
         #[arg(long)]
         hook: bool,
-        /// Also count the supervisor's bd children over this many ticks (not built yet: refused).
+        /// Also count the supervisor's bd children over this many patrol
+        /// intervals of the city, as `supervisor-bd` and
+        /// `supervisor-bd-per-tick`; for a scratch city whose ticks finish
+        /// within their patrol.
         #[arg(long, value_name = "N")]
         ticks: Option<u32>,
     },

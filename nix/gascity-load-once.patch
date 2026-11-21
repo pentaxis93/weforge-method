@@ -42,8 +42,8 @@ The writers, by function:
 - internal/importsvc and cmd/gc: writeCityPackManifest (one in each), doAgentAdd,
   rewriteCopiedInitFromIdentity, rewriteCopiedInitPackName,
   restoreLegacyWorkspaceIdentity, writeInitFile, appendBuiltinProviderAliases,
-  configMutationSnapshot.restore, EnsureBuiltinRuntimeAssets (past its ready
-  fast path)
+  configMutationSnapshot.restore, ensureGcBeadsBdShim (when the shim changes),
+  pruneRetiredSystemPacks (when it removes the tree)
 - internal/packman: WriteLockfile, syncLock (so SyncLock, SyncLockWithPolicy and
   SyncLockSelectiveUpgrade), InstallLocked, ensureRepoInCacheLocked,
   ensureBundledRepoInCacheLocked (past its validation-only return)
@@ -78,9 +78,20 @@ supervisor that serves a stale load is not. The entry point calls BeginLoadMemo
 only when memoNeverBegins is false, so those processes load as upstream wrote
 them; the 10 s age bound still covers every other form.
 
+EnsureBuiltinRuntimeAssets does not reset the memo as a pass: the first pass in a
+process always runs past its ready fast path, and a one-shot gc makes that pass
+after its start-up load and before the command's own, so a reset there would
+discard the entry the command needs. The pass resets only through what it
+writes: packman's cache writers, the shim when its content or mode differs, and
+the prune.
+
 TestMeasuredCommandsLoadOnce runs each of bd show, mail check, nudge drain and
 events --since 2m to its main work and asserts exit 0, so a command cannot show
-a count of one by failing before the work where a second load would happen.
+a count of one by failing before the work where a second load would happen. The
+cities hydrate the pack cache and start from a readiness state a fresh process
+has, so that the start-up load and the command's own both happen, and each row
+runs again with GC_NO_LOAD_MEMO=1: a row that makes no more than one real load
+without the memo cannot show it working, and fails.
 ---
  cmd/gc/api_state.go                           |   1 +
  cmd/gc/cmd_agent.go                           |   1 +
@@ -88,8 +99,8 @@ a count of one by failing before the work where a second load would happen.
  cmd/gc/cmd_init.go                            |   4 +
  cmd/gc/doctor_provider_catalog.go             |   1 +
  cmd/gc/doctor_v2_checks.go                    |   3 +
- cmd/gc/embed_builtin_packs.go                 |   4 +
- cmd/gc/load_memo_cmd_test.go                  | 429 ++++++++++
+ cmd/gc/embed_builtin_packs.go                 |  24 +
+ cmd/gc/load_memo_cmd_test.go                  | 534 +++++++++++++
  cmd/gc/main.go                                |  16 +
  cmd/gc/main_test.go                           |   6 +
  cmd/gc/root_argv.go                           | 139 +++-
@@ -119,7 +130,7 @@ a count of one by failing before the work where a second load would happen.
  internal/packman/install.go                   |   2 +
  internal/packman/lockfile.go                  |   2 +
  .../testdata/gc_env_read_baseline.golden      |   3 +
- 37 files changed, 2499 insertions(+), 5 deletions(-)
+ 37 files changed, 2624 insertions(+), 5 deletions(-)
  create mode 100644 cmd/gc/load_memo_cmd_test.go
  create mode 100644 internal/config/load_memo.go
  create mode 100644 internal/config/load_memo_copy.go
@@ -242,33 +253,73 @@ index b4a2cee057b196789e278e789fd7674c3df114d2..ee0cdb37de3367123e6115d46d905dda
  	if err != nil {
  		return err
 diff --git a/cmd/gc/embed_builtin_packs.go b/cmd/gc/embed_builtin_packs.go
-index 94028b7c455d6a0598c5bd782aca7169ab90b554..36d3e2b6c04beb13e563eeff907255fd4543ac8f 100644
+index 94028b7c455d6a0598c5bd782aca7169ab90b554..c9b9db5e1816f688e21806b229b8c3434a7e41c8 100644
 --- a/cmd/gc/embed_builtin_packs.go
 +++ b/cmd/gc/embed_builtin_packs.go
-@@ -62,6 +62,7 @@ func EnsureBuiltinRuntimeAssets(cityPath string, warningWriter io.Writer) error
- 		// GC_HOME). There is nothing to heal: bundled-source resolution
- 		// surfaces its own error if config references a bundled import.
- 		pruneRetiredSystemPacks(cityPath, warningWriter)
-+		config.ResetLoadMemo()
- 		return nil
- 	}
- 	// The ready fast path re-validates the shared synthetic cache so an
-@@ -80,6 +81,9 @@ func EnsureBuiltinRuntimeAssets(cityPath string, warningWriter io.Writer) error
+@@ -1,6 +1,7 @@
+ package main
+ 
+ import (
++	"bytes"
+ 	"fmt"
+ 	"io"
+ 	"os"
+@@ -80,6 +81,11 @@ func EnsureBuiltinRuntimeAssets(cityPath string, warningWriter io.Writer) error
  	// same question asked repeatedly.
  	verifier := newSyntheticCacheVerifier()
  	state.ready = false
-+	// Past the fast path: what follows writes the pack caches and the shim, which
-+	// the memo's validation set does not hold.
-+	defer config.ResetLoadMemo()
++	// Past the fast path, but not yet a write: the first pass in a process always
++	// comes here, and on a healthy city it finds everything in place. The memo is
++	// reset by whatever below writes (the pack caches through packman, the shim,
++	// the prune), and by nothing else, so that a load made before this pass, the
++	// start-up load of a one-shot gc, is still there for the command's own.
  
  	var problems []error
  	if err := ensureBundledLockedRemoteImportsCached(cityPath, verifier); err != nil {
+@@ -323,12 +329,28 @@ func ensureGcBeadsBdShim(cityPath string) error {
+ exec %q "$@"
+ `, target)
+ 	path := gcBeadsBdScriptPath(cityPath)
++	if !gcBeadsBdShimCurrent(path, []byte(shim)) {
++		// A write the memo's validation set does not hold.
++		defer config.ResetLoadMemo()
++	}
+ 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+ 		return err
+ 	}
+ 	return fsys.WriteFileIfContentOrModeChangedAtomic(fsys.OSFS{}, path, []byte(shim), 0o755)
+ }
+ 
++// gcBeadsBdShimCurrent reports whether the shim at path already holds want, as
++// a regular file of the mode ensureGcBeadsBdShim gives it, so that the write
++// below would change nothing.
++func gcBeadsBdShimCurrent(path string, want []byte) bool {
++	info, err := os.Lstat(path)
++	if err != nil || !info.Mode().IsRegular() || fsys.ComparableMode(info.Mode()) != fsys.ComparableMode(0o755) {
++		return false
++	}
++	have, err := os.ReadFile(path)
++	return err == nil && bytes.Equal(have, want)
++}
++
+ // pruneRetiredSystemPacks removes the retired .gc/system/packs tree.
+ // Builtin packs are no longer materialized per city; everything resolves
+ // from the user-global cache. Removal failures only warn — a leftover
+@@ -360,6 +382,8 @@ func pruneRetiredSystemPacks(cityPath string, warningWriter io.Writer) {
+ 		warnLegacySystemPacksPreserved(cityPath, warningWriter)
+ 		return
+ 	}
++	// A removal that fails part way has still removed part of the tree.
++	defer config.ResetLoadMemo()
+ 	if err := os.RemoveAll(root); err != nil {
+ 		emitBuiltinRuntimeWarning(warningWriter, fmt.Errorf("pruning retired %s: %w", citylayout.SystemPacksRoot, err))
+ 	}
 diff --git a/cmd/gc/load_memo_cmd_test.go b/cmd/gc/load_memo_cmd_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..9443ce23434bc5ddf569f11b93947934dc46ea77
+index 0000000000000000000000000000000000000000..bb346ebfc9b80182695bed2184186f40ea44bb3d
 --- /dev/null
 +++ b/cmd/gc/load_memo_cmd_test.go
-@@ -0,0 +1,429 @@
+@@ -0,0 +1,534 @@
 +package main
 +
 +import (
@@ -283,6 +334,7 @@ index 0000000000000000000000000000000000000000..9443ce23434bc5ddf569f11b93947934
 +	"time"
 +
 +	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/citylayout"
 +	"github.com/gastownhall/gascity/internal/config"
 +	"github.com/gastownhall/gascity/internal/configedit"
 +	"github.com/gastownhall/gascity/internal/fsys"
@@ -302,15 +354,19 @@ index 0000000000000000000000000000000000000000..9443ce23434bc5ddf569f11b93947934
 +// failing, and the row's exit code is asserted for that reason. bd show runs
 +// against the bd double; mail check and nudge drain against a file-backed city
 +// holding the session "mayor", one unread message and one queued nudge; events
-+// against a local server that answers the city's event list. A second real load
-+// in one of them is not fixed by widening the memo: record which load it is
-+// (the first candidate is the start-up load, see rootCommandSkipsPackDiscovery)
-+// and stop.
++// against a local server that answers the city's event list. The cities hydrate
++// the pack cache and start from the readiness state of a fresh process, so the
++// start-up pack-command discovery loads the city and the command loads it again,
++// as on a real city. A second real load in one of them is not fixed by widening
++// the memo: record which load it is (the first candidate is a reset between the
++// start-up load and the command's, see EnsureBuiltinRuntimeAssets) and stop.
 +func TestMeasuredCommandsLoadOnce(t *testing.T) {
-+	commands := []struct {
++	type commandRow = struct {
 +		name  string
 +		setup func(t *testing.T) (args []string, check func(t *testing.T, stdout string))
-+	}{
++	}
++
++	commands := []commandRow{
 +		{"bd show", func(t *testing.T) ([]string, func(*testing.T, string)) {
 +			_, cityDir := bdSQLRefusalCityDir(t, "")
 +			return []string{"--city", cityDir, "bd", "show", "demo-abc123"}, nil
@@ -353,35 +409,59 @@ index 0000000000000000000000000000000000000000..9443ce23434bc5ddf569f11b93947934
 +		}},
 +	}
 +
++	// Each row runs twice, each time against a city of its own. The control runs
++	// with the memo off (GC_NO_LOAD_MEMO=1) and must make more than one real
++	// load: a row whose unmemoized count is already one cannot show the memo
++	// working, and is a failure of the row, not a pass. The run with the memo on
++	// must make exactly one.
++	run1 := func(t *testing.T, c commandRow, memoOff bool) (loads int64) {
++		resetCLIStorageRoutes(t)
++		captureCLIStorageStderr(t)
++		args, check := c.setup(t)
++		// After the setup: the fixtures clear the gc environment, this switch with it.
++		if memoOff {
++			t.Setenv("GC_NO_LOAD_MEMO", "1")
++		} else {
++			t.Setenv("GC_NO_LOAD_MEMO", "")
++		}
++		t.Setenv("GC_LOAD_COUNT", "")
++		// The commands name their caller by alias, as an agent's session does.
++		t.Setenv("GC_ALIAS", "mayor")
++		// A fresh gc process has not yet made a readiness pass for the city.
++		resetBuiltinRuntimeReadyCacheFor(args[1])
++
++		var stdout, stderr bytes.Buffer
++		before := config.LoadMemoRealLoads()
++		code := run(args, &stdout, &stderr)
++		loads = config.LoadMemoRealLoads() - before
++		t.Logf("gc %v exited %d with %d real load(s), memo off=%v; stderr=%q", args[2:], code, loads, memoOff, stderr.String())
++		if code != 0 {
++			t.Fatalf("gc %v exited %d, want 0: the command must reach its main work for the count to mean anything; stderr=%q", args[2:], code, stderr.String())
++		}
++		if check != nil {
++			check(t, stdout.String())
++		}
++		return loads
++	}
++
 +	total := int64(0)
 +	for _, c := range commands {
 +		t.Run(c.name, func(t *testing.T) {
-+			resetCLIStorageRoutes(t)
-+			captureCLIStorageStderr(t)
-+			t.Setenv("GC_NO_LOAD_MEMO", "")
-+			t.Setenv("GC_LOAD_COUNT", "")
-+			args, check := c.setup(t)
-+			// The commands name their caller by alias, as an agent's session does.
-+			t.Setenv("GC_ALIAS", "mayor")
-+
-+			var stdout, stderr bytes.Buffer
-+			before := config.LoadMemoRealLoads()
-+			code := run(args, &stdout, &stderr)
-+			loads := config.LoadMemoRealLoads() - before
-+			t.Logf("gc %v exited %d with %d real load(s); stderr=%q", args[2:], code, loads, stderr.String())
-+			if code != 0 {
-+				t.Fatalf("gc %v exited %d, want 0: the command must reach its main work for the count to mean anything; stderr=%q", args[2:], code, stderr.String())
-+			}
-+			if check != nil {
-+				check(t, stdout.String())
-+			}
-+			if loads < 1 {
-+				t.Errorf("gc %v made no real config load; the counter is not wired to this command's loads", args[2:])
-+			}
-+			if loads > 1 {
-+				t.Errorf("gc %v made %d real config loads, want at most 1", args[2:], loads)
-+			}
-+			total += loads
++			t.Run("memo off", func(t *testing.T) {
++				if loads := run1(t, c, true); loads <= 1 {
++					t.Errorf("without the memo gc %s made %d real config load(s), want more than 1: the row does not reach the start-up load and the command's own, so it cannot show the memo working", c.name, loads)
++				}
++			})
++			t.Run("memo on", func(t *testing.T) {
++				loads := run1(t, c, false)
++				if loads < 1 {
++					t.Errorf("gc %s made no real config load; the counter is not wired to this command's loads", c.name)
++				}
++				if loads > 1 {
++					t.Errorf("gc %s made %d real config loads, want at most 1", c.name, loads)
++				}
++				total += loads
++			})
 +		})
 +	}
 +	if total < 1 {
@@ -403,6 +483,10 @@ index 0000000000000000000000000000000000000000..9443ce23434bc5ddf569f11b93947934
 +	cityDir = t.TempDir()
 +	writeNamedSessionCityTOML(t, cityDir)
 +	t.Setenv("GC_CITY", cityDir)
++	// The city imports core from the user-global pack cache. With the cache
++	// hydrated, the start-up pack-command discovery composes the city, as it
++	// does on a real one, and the command's own load follows it.
++	materializeBuiltinPacksForTest(t, cityDir)
 +
 +	store, err := openCityStoreAt(cityDir)
 +	if err != nil {
@@ -555,11 +639,83 @@ index 0000000000000000000000000000000000000000..9443ce23434bc5ddf569f11b93947934
 +	}
 +}
 +
-+// TestBuiltinRefreshThatWritesIsSeen: EnsureBuiltinRuntimeAssets, past its fast
-+// path, rewrites the shared pack cache, which the validation set does not hold,
-+// so the memo is reset by the writer; one that took its fast path wrote nothing
-+// and leaves the memo alone.
++// TestBuiltinRefreshThatWritesIsSeen: EnsureBuiltinRuntimeAssets writes the
++// shared pack cache, the gc-beads-bd shim and the retired .gc/system/packs
++// tree's removal, none of which the validation set holds, so the memo is reset
++// by whichever of them writes. A pass that wrote nothing leaves the memo alone,
++// and that includes the first pass in a process: a one-shot gc makes its
++// start-up load before it, and the command's own load must still find it.
 +func TestBuiltinRefreshThatWritesIsSeen(t *testing.T) {
++	// refreshLoads loads the city, makes the process's first readiness pass for it
++	// (as a fresh gc makes), loads again, and returns the real loads of the second
++	// load. mutate runs between the first load and the pass.
++	refreshLoads := func(t *testing.T, cityPath string, mutate func()) int64 {
++		t.Helper()
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		if mutate != nil {
++			mutate()
++		}
++		resetBuiltinRuntimeReadyCacheFor(cityPath)
++		return memoRealLoads(func() {
++			if err := EnsureBuiltinRuntimeAssets(cityPath, os.Stderr); err != nil {
++				t.Fatalf("EnsureBuiltinRuntimeAssets: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++	}
++
++	t.Run("a first pass that writes nothing", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		if loads := refreshLoads(t, cityPath, nil); loads != 0 {
++			t.Fatalf("the load after a first pass that wrote nothing made %d real loads, want 0 (still a hit)", loads)
++		}
++	})
++
++	t.Run("a pass that rewrites the shim", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		shim := gcBeadsBdScriptPath(cityPath)
++		if _, err := os.Stat(shim); err != nil {
++			t.Fatalf("the fixture city has no shim to go stale: %v", err)
++		}
++		loads := refreshLoads(t, cityPath, func() {
++			if err := os.WriteFile(shim, []byte("#!/bin/sh\necho stale\n"), 0o755); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after a pass that rewrote the shim made %d real loads, want 1", loads)
++		}
++		if data, err := os.ReadFile(shim); err != nil || strings.Contains(string(data), "stale") {
++			t.Fatalf("the pass did not rewrite the shim: %q, %v", data, err)
++		}
++	})
++
++	t.Run("a pass that prunes the retired tree", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		retired := filepath.Join(cityPath, citylayout.SystemPacksRoot, "maintenance")
++		loads := refreshLoads(t, cityPath, func() {
++			if err := os.MkdirAll(retired, 0o755); err != nil {
++				t.Fatal(err)
++			}
++			if err := os.WriteFile(filepath.Join(retired, "pack.toml"), []byte("[pack]\nname = \"maintenance\"\nschema = 2\n"), 0o644); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after a pass that pruned the retired tree made %d real loads, want 1", loads)
++		}
++		if _, err := os.Stat(retired); !os.IsNotExist(err) {
++			t.Fatalf("the pass did not prune the retired tree: %v", err)
++		}
++	})
++
 +	t.Run("a refresh that writes", func(t *testing.T) {
 +		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
 +		materializeBuiltinPacksForTest(t, cityPath)
@@ -1026,7 +1182,7 @@ index 08a1742b04724e3c7e438bd230d846632e70593b..3b04c0889468bedb6f58f4832b367142
  		return false, fmt.Errorf("resolving %s for in-place edit: %w", tomlPath, err)
 diff --git a/internal/config/load_memo.go b/internal/config/load_memo.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..6bc1ef7b7b16cb5784440abefc9bd8692a92ecc8
+index 0000000000000000000000000000000000000000..06c593bebb1c987742004d4ca18e81847e936d65
 --- /dev/null
 +++ b/internal/config/load_memo.go
 @@ -0,0 +1,349 @@
@@ -1062,8 +1218,8 @@ index 0000000000000000000000000000000000000000..6bc1ef7b7b16cb5784440abefc9bd869
 +// built from still match what was read at store: the size, modification time,
 +// inode and change time of every file the load read (Provenance.Sources) and of
 +// pack.toml, packs.lock, .gc/site.toml and the implicit-import file, and the
-+// absence of each member that was absent. A write by gc itself that the set does not see resets the
-+// memo (ResetLoadMemo).
++// absence of each member that was absent. A write by gc itself that the set
++// does not see resets the memo (ResetLoadMemo).
 +//
 +// Two switches are read at Begin. GC_NO_LOAD_MEMO=1 keeps the slot empty, so
 +// every load is real. GC_LOAD_MEMO_VERIFY=1 makes each hit recompute

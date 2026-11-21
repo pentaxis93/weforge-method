@@ -68,6 +68,10 @@ pub struct LedgerFigures {
     pub claim_latency_median: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claim_latency_p95: Option<f64>,
+    /// Claims in the run whose latency could not be read, and so are not in
+    /// the median or the p95.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claims_unreadable: Option<u64>,
 }
 
 /// A figure's verdict in a judged reading.
@@ -100,12 +104,16 @@ pub struct Reading {
     pub context: Context,
     pub measures: BTreeMap<String, Measure>,
     /// Each figure the reading has a sample for, judged; empty when the run was
-    /// not judged. A figure with no sample (the tick, until its reader feeds
-    /// it) is absent, not judged.
+    /// not judged. A figure with no sample (the tick, when the trace could
+    /// not be read or held no cycle) is absent, not judged, and a note says why.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub figures: BTreeMap<String, FigureResult>,
     #[serde(default)]
     pub ledger: LedgerFigures,
+    /// What the reading could not see or read, stated with its numbers: the
+    /// ledger's limits, a latency or a tick that was not read, and why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     /// The reading's own time spent calling, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_seconds: Option<f64>,

@@ -293,12 +293,25 @@ fn supervisor_children(env: &Env, ticks: u32, span: Duration) -> Result<(), Stop
     ledger
         .run_for(span)
         .map_err(|error| Stop::Failed(format!("the process table could not be read: {error}")))?;
-    if !ledger.saw_supervisor() {
-        return Err(Stop::Failed(
-            "no supervisor process was running over the ticks: there is nothing to count".into(),
+    // The host may run another city's supervisor beside this one's, the live
+    // one among them; only the one that runs in this `GC_HOME` is counted.
+    let home = env
+        .get(OsStr::new("GC_HOME"))
+        .map(|home| home.to_string_lossy());
+    let home = home.as_deref();
+    if ledger.saw_supervisor_of_unknown_home() {
+        return Err(Stop::Refused(
+            "a supervisor's environment could not be read, so this city's cannot be told from another's: nothing is counted"
+                .into(),
         ));
     }
-    let children = ledger.supervisor_bd_children();
+    if !ledger.saw_supervisor(home) {
+        return Err(Stop::Failed(
+            "no supervisor process of this GC_HOME was running over the ticks: there is nothing to count"
+                .into(),
+        ));
+    }
+    let children = ledger.supervisor_bd_children(home);
     say(&format!("supervisor-bd {children}"));
     say(&format!(
         "supervisor-bd-per-tick {:.1}",

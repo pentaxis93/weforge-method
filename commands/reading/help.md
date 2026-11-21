@@ -42,7 +42,8 @@ says otherwise. `--minutes` below 60 is refused before anything is called.
    if the call's last duration would pass that.
 5. **Reads the ledger.** The process ledger runs beside the calls and gives
    coordination's CPU and the wait share; the latency from assignment to claim
-   is read from the claims made in the run, in the city's store and each rig's.
+   is read from the claims made in the run, in the city's store and each rig's,
+   each by its own `BEADS_DIR`.
    The result also holds the load average, the steal over the sampled windows,
    the event log's size, and the deploy side: `gc version`'s first line with the
    pack's pin.
@@ -50,9 +51,17 @@ says otherwise. `--minutes` below 60 is refused before anything is called.
    `assets/benchmark/figures.toml` is judged on the measures the reading has
    for it, and the result holds its verdict, `holds` or `fails`, marked
    provisional when a bound it rests on is. Coordination's CPU is a figure, from
-   the ledger. A measure short of its count is recorded with the count it
-   reached and is not judged, and so is one no figure names. The tick has no
-   verdict until a trace reader feeds it.
+   the ledger, which leaves out the reading's own process and what it starts
+   (its poller and its probes are not the city's). A measure short of its count
+   is recorded with the count it reached and is not judged, and so is one no
+   figure names. The tick is every cycle the controller's trace holds for the
+   run's own span; a trace that cannot be read, or holds no cycle in the run,
+   leaves the tick not judged, and a note says why.
+   The result's `notes` state what the reading could not see: a process shorter
+   than one poll is missed, the claim latency is a lower bound, and a claim of an
+   ephemeral bead is not read. `ledger.claims_unreadable` counts the claims
+   whose latency could not be read, and a latency that could not be read at all
+   is a note.
    The no-collapse figure compares each median with the newest quiet run's on
    the same machine and deploy side, and is not judged without one. The result
    is one file, `readings/<UTC start>.json` in the pack's state directory in

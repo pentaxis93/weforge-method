@@ -283,3 +283,95 @@ fn a_patrol_interval_that_is_no_duration_is_refused_before_any_call() {
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(f.h.calls().is_empty(), "{:?}", f.h.calls());
 }
+
+/// The recorded `/proc` tree copied, with `extra` written into the copy.
+fn proc_with(f: &Fixture, extra: impl FnOnce(&Path)) -> String {
+    let copy = f.h.root.path().join("proc-copy");
+    fn copy_dir(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_dir(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    copy_dir(Path::new(&recorded_proc()), &copy);
+    extra(&copy);
+    copy.display().to_string()
+}
+
+/// A process in a `/proc` tree: its stat, its command line and its environment.
+fn add_process(root: &Path, pid: u32, ppid: u32, start: u32, args: &[&str], environ: Option<&str>) {
+    let dir = root.join(pid.to_string());
+    fs::create_dir_all(&dir).unwrap();
+    let comm = Path::new(args[0]).file_name().unwrap().to_string_lossy();
+    fs::write(
+        dir.join("stat"),
+        format!(
+            "{pid} ({comm}) S {ppid} {pid} {pid} 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 {start} 1 1 0\n"
+        ),
+    )
+    .unwrap();
+    let mut cmdline = Vec::new();
+    for arg in args {
+        cmdline.extend_from_slice(arg.as_bytes());
+        cmdline.push(0);
+    }
+    fs::write(dir.join("cmdline"), cmdline).unwrap();
+    if let Some(environ) = environ {
+        fs::write(dir.join("environ"), format!("{environ}\0")).unwrap();
+    }
+}
+
+#[test]
+fn another_citys_supervisor_is_not_counted() {
+    let mut f = Fixture::new();
+    f.load_lines([1, 2, 3, 4]);
+    // The live city's supervisor runs in the default home, beside the scratch
+    // city's, whose `GC_HOME` the program is given. The live one has four `bd`
+    // children of its own.
+    let proc = proc_with(&f, |root| {
+        add_process(
+            root,
+            700,
+            1,
+            800,
+            &["gc", "supervisor", "run"],
+            Some("GC_HOME=/live/gchome"),
+        );
+        for pid in 710..714 {
+            add_process(root, pid, 700, 1300, &["bd", "list", "--json"], None);
+        }
+    });
+
+    // The program's own home is the default one: the recorded supervisor's.
+    let output = f.ticks(&proc, "2");
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        stdout(&output).ends_with("supervisor-bd 3\nsupervisor-bd-per-tick 1.5\n"),
+        "the live city's four are not the scratch city's: {output:?}"
+    );
+}
+
+#[test]
+fn a_supervisor_that_cannot_be_told_apart_is_refused() {
+    let mut f = Fixture::new();
+    f.load_lines([1, 2, 3, 4]);
+    let proc = proc_with(&f, |root| {
+        add_process(root, 700, 1, 800, &["gc", "supervisor", "run"], None);
+    });
+
+    let output = f.ticks(&proc, "2");
+
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(!stdout(&output).contains("supervisor-bd"), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("cannot be told from another"),
+        "{output:?}"
+    );
+}

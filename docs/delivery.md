@@ -90,7 +90,10 @@ bump added a config load or a store question, and the bump waits for the cause.
 A load count that is `unknown` means the build prints no load line, which only
 a `gc` carrying the pack's load patch does, so the build under test is not the
 one the counts are kept for. `--ticks 3` watches the supervisor for three of the
-city's patrol intervals and counts the bd processes it starts itself; a bd that
+city's patrol intervals and counts the bd processes it starts itself, of the
+supervisor that runs in the `GC_HOME` the program is given (the scratch city's,
+not the live city's beside it; it refuses when a supervisor's environment cannot
+be read, so that it cannot be told apart); a bd that
 lives less than 100 ms is missed, so the count is a lower bound, and the same
 count on each side of the bump is the comparison.
 

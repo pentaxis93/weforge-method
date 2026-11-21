@@ -93,6 +93,7 @@ impl City {
             measures: BTreeMap::new(),
             figures: BTreeMap::new(),
             ledger: LedgerFigures::default(),
+            notes: Vec::new(),
             active_seconds: None,
         };
         result::write(&result::directory(&self.city), &reading).expect("keep the reading");

@@ -163,7 +163,7 @@ fn create(city: &Path, env: &Env) -> Result<(), Stop> {
     .iter()
     .map(OsString::from)
     .collect();
-    let created = call_json(env, &city, "bd", &argv)?;
+    let created = call_json(&super::in_store(env, &city), &city, "bd", &argv)?;
     let id = bead_of(&created)
         .and_then(|bead| bead.get("id")?.as_str())
         .filter(|id| !id.is_empty())
@@ -203,7 +203,7 @@ pub fn check(city: &Path, env: &Env) -> Result<String, Stop> {
         ))
     })?;
     let argv: Vec<OsString> = ["show", &id, "--json"].iter().map(OsString::from).collect();
-    let output = call(env, &city, "bd", &argv, &[])?;
+    let output = call(&super::in_store(env, &city), &city, "bd", &argv, &[])?;
     let shown: Value = serde_json::from_str(&output.stdout)
         .map_err(|error| Stop::Failed(format!("bd show: {error}")))?;
     let bead = bead_of(&shown).ok_or_else(|| gone(&id, "bd show answered with no bead"))?;

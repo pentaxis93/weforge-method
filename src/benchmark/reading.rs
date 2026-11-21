@@ -45,6 +45,7 @@ use crate::benchmark::figures::{Figures, Sampling, Verdict};
 use crate::benchmark::ledger::{self, Claim, Ledger, median, nearest_rank};
 use crate::benchmark::result::{self, Context, FigureResult, LedgerFigures, Measure, Reading};
 use crate::benchmark::session;
+use crate::benchmark::trace;
 use crate::clock::Utc;
 use crate::close::{Env, call, real, say};
 use crate::hand::Stop;
@@ -354,8 +355,7 @@ pub fn stores(city: &Path) -> Vec<PathBuf> {
 /// `bd` run in `store` on that store's own beads, as JSON. `BEADS_DIR` names
 /// the store, so that one the caller's environment names does not answer for it.
 fn list_in(env: &Env, store: &Path, args: &[&str]) -> Result<Value, Stop> {
-    let mut env = env.clone();
-    env.insert("BEADS_DIR".into(), store.join(".beads").into_os_string());
+    let env = super::in_store(env, store);
     let argv: Vec<OsString> = args.iter().map(OsString::from).collect();
     let output = call(&env, store, "bd", &argv, &[])?;
     serde_json::from_str(&output.stdout)
@@ -521,7 +521,11 @@ impl RealWorld {
             .get(OsStr::new(PROC))
             .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
         let began = Instant::now();
-        let ledger = Arc::new(Mutex::new(Ledger::new(root.clone()).with_panes(panes)));
+        let ledger = Arc::new(Mutex::new(
+            Ledger::new(root.clone())
+                .with_panes(panes)
+                .excluding(std::process::id()),
+        ));
         let stop = Arc::new(AtomicBool::new(false));
         let poller = {
             let (ledger, stop) = (Arc::clone(&ledger), Arc::clone(&stop));
@@ -560,7 +564,10 @@ impl RealWorld {
             let _ = poller.join();
         }
         let mut guard = self.ledger.lock().expect("the ledger is not poisoned");
-        std::mem::replace(&mut *guard, Ledger::new(self.root.clone()))
+        std::mem::replace(
+            &mut *guard,
+            Ledger::new(self.root.clone()).excluding(std::process::id()),
+        )
     }
 
     fn argv(&self, rest: &[&str]) -> Vec<OsString> {
@@ -570,12 +577,16 @@ impl RealWorld {
     }
 
     fn run_one(&self, program: &str, argv: &[OsString]) -> Timed {
+        self.run_one_in(program, argv, &self.env)
+    }
+
+    fn run_one_in(&self, program: &str, argv: &[OsString], env: &Env) -> Timed {
         let began = Instant::now();
         let result = process::run_bounded(
             OsStr::new(program),
             argv,
             &self.city,
-            &self.env,
+            env,
             &[],
             None,
             CALL_BOUND,
@@ -685,7 +696,7 @@ impl World for RealWorld {
                     .iter()
                     .map(OsString::from)
                     .collect();
-                self.run_one("bd", &argv)
+                self.run_one_in("bd", &argv, &super::in_store(&self.env, &self.city))
             }
             Probe::GcEventsSeq => self.run_one("gc", &self.argv(&["events", "--seq"])),
             Probe::GcEventsSince => self.run_one(
@@ -733,6 +744,11 @@ pub struct Outcome {
     pub quiet: bool,
     pub run: Run,
     pub ledger: LedgerFigures,
+    /// The durations of the cycles the run spanned, from the trace; why not, when
+    /// it could not be read.
+    pub ticks: Result<Vec<f64>, String>,
+    /// What else the run could not read, to be kept with the ledger's limits.
+    pub notes: Vec<String>,
 }
 
 /// The result of a run: each measure's count, median and p95, and the verdicts.
@@ -748,7 +764,13 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
         quiet,
         run,
         ledger,
+        ticks,
+        mut notes,
     } = outcome;
+    notes.splice(
+        0..0,
+        ledger::CAVEATS.iter().map(|caveat| caveat.to_string()),
+    );
     let mut measures = BTreeMap::new();
     for probe in Probe::CHEAP.iter().chain(&Probe::EVERY_THIRD) {
         let samples = run.samples.get(probe).map(Vec::as_slice).unwrap_or(&[]);
@@ -767,6 +789,29 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
             },
         );
     }
+    // The tick is every cycle the run spanned, from the trace; a trace that
+    // cannot be read, or holds no cycle, leaves it unjudged, and says why.
+    match ticks {
+        Ok(cycles) if !cycles.is_empty() => {
+            if let Some(median) = median_of(&cycles) {
+                measures.insert(
+                    "tick".to_string(),
+                    Measure {
+                        count: cycles.len() as u64,
+                        median,
+                        p95: percentile(&cycles, 0.95),
+                        timeouts: None,
+                        failed: None,
+                        verdict: None,
+                    },
+                );
+            }
+        }
+        Ok(_) => notes.push("the tick was not judged: the trace holds no cycle in the run".into()),
+        Err(why) => notes.push(format!(
+            "the tick was not judged: the trace was not read: {why}"
+        )),
+    }
     let mut reading = Reading {
         started: started.to_string(),
         judged: false,
@@ -777,6 +822,7 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
         measures,
         figures: BTreeMap::new(),
         ledger,
+        notes,
         active_seconds: Some(run.active),
     };
     let over = run.active > figures.sampling.active_share * run.elapsed;
@@ -846,6 +892,7 @@ pub fn not_judged(started: Utc, context: Context, quiet: bool, why: String) -> R
         measures: BTreeMap::new(),
         figures: BTreeMap::new(),
         ledger: LedgerFigures::default(),
+        notes: Vec::new(),
         active_seconds: None,
     }
 }
@@ -1005,13 +1052,31 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
         .filter(|row| row.alive && row.claimed && matches!(row.kind, Kind::Worker | Kind::Hand))
         .map(|row| row.name.as_str())
         .collect();
-    let latency = ledger::claim_latency(env, &claims_since(env, &city, started)).ok();
+    let ended = Utc::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
+    let ticks = trace::cycles_between(&city.join(".gc").join(trace::ROOT), started, ended);
+    let mut notes = Vec::new();
+    let latency = match ledger::claim_latency(env, &claims_since(env, &city, started)) {
+        Ok(latency) => {
+            if latency.unreadable > 0 {
+                notes.push(format!(
+                    "{} claim(s) in the run could not be read and are not in the latency",
+                    latency.unreadable
+                ));
+            }
+            Some(latency)
+        }
+        Err(Stop::Refused(why) | Stop::Failed(why)) => {
+            notes.push(format!("the claim latency was not read: {why}"));
+            None
+        }
+    };
     let figs = LedgerFigures {
         coordination_cpu_cores: Some(ledger.coordination_cpu()),
         wait_share: ledger.wait_share(&active).share,
         claims: latency.as_ref().map(|l| l.count as u64),
         claim_latency_median: latency.as_ref().and_then(|l| l.median),
         claim_latency_p95: latency.as_ref().and_then(|l| l.p95),
+        claims_unreadable: latency.as_ref().map(|l| l.unreadable as u64),
     };
     let quiet_run = newest_quiet(&dir, &context);
     let reading = assemble(
@@ -1022,6 +1087,8 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
             quiet: args.quiet,
             run,
             ledger: figs,
+            ticks,
+            notes,
         },
         quiet_run.as_ref(),
     );

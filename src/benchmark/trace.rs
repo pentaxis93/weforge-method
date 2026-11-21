@@ -24,17 +24,23 @@ const CYCLE: &str = "cycle_result";
 /// The durations, in seconds, of the cycles that ended in the hour before `now`,
 /// read from the trace root's segments.
 pub fn cycles(root: &Path, now: Utc) -> Result<Vec<f64>, String> {
+    cycles_between(root, Utc(now.0.saturating_sub(HOUR)), now)
+}
+
+/// The durations, in seconds, of the cycles that ended in `from..=to`, read
+/// from the trace root's segments. A reading reads the span of its own run.
+pub fn cycles_between(root: &Path, from: Utc, now: Utc) -> Result<Vec<f64>, String> {
     let segments = root.join("segments");
     if !segments.is_dir() {
         return Err(format!("{} does not exist", segments.display()));
     }
-    let from = Utc(now.0.saturating_sub(HOUR));
     let mut durations = Vec::new();
-    // The days the hour touches: the one it began on, and the one it ends on.
-    let mut days = vec![from.to_string()[..10].to_string()];
-    let last = now.to_string()[..10].to_string();
-    if days[0] != last {
-        days.push(last);
+    // The days the span touches, the one it began on to the one it ends on.
+    let mut days = Vec::new();
+    let mut day = Utc(from.0 - from.0 % 86_400);
+    while day <= now {
+        days.push(day.to_string()[..10].to_string());
+        day = day.plus(86_400);
     }
     for day in days {
         let dir = segments.join(day.replace('-', "/"));

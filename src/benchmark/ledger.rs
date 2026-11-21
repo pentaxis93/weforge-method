@@ -86,6 +86,29 @@ impl Class {
     }
 }
 
+/// Where a supervisor's `GC_HOME` points, read from its environment. A host
+/// runs the live city's supervisor and a scratch city's side by side; this is
+/// what tells them apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Home {
+    /// The environment could not be read, so the supervisor is no one's.
+    Unreadable,
+    /// `GC_HOME` is not set: the default home.
+    Unset,
+    At(String),
+}
+
+impl Home {
+    /// Whether this is the home `own` names (none for the default).
+    fn is(&self, own: Option<&str>) -> bool {
+        match (self, own) {
+            (Home::Unset, None) => true,
+            (Home::At(home), Some(own)) => home == own,
+            _ => false,
+        }
+    }
+}
+
 /// One process, as the ledger saw it.
 #[derive(Debug, Clone)]
 pub struct Process {
@@ -96,6 +119,8 @@ pub struct Process {
     pub hook: bool,
     /// A shell or another program that only starts a program.
     wrapper: bool,
+    /// For a supervisor, the home it runs in; the default for any other process.
+    home: Home,
     /// The start time, in clock ticks since boot: with the pid it names the process.
     start: u64,
     /// The first and last poll that saw it, in seconds.
@@ -139,6 +164,18 @@ fn classify(args: &[String]) -> (Class, bool, bool) {
         }
         _ => (Class::Other, false, false),
     }
+}
+
+/// The `GC_HOME` of the process whose environment is the file `environ`.
+fn home_of(environ: &Path) -> Home {
+    let Ok(raw) = fs::read(environ) else {
+        return Home::Unreadable;
+    };
+    raw.split(|&byte| byte == 0)
+        .find_map(|entry| entry.strip_prefix(b"GC_HOME="))
+        .map_or(Home::Unset, |home| {
+            Home::At(String::from_utf8_lossy(home).into_owned())
+        })
 }
 
 /// The pane shells of a `list-panes` listing: the pid of each and its session.
@@ -251,6 +288,9 @@ pub struct Ledger {
     by_pid: HashMap<u32, Vec<usize>>,
     first_poll: Option<f64>,
     last_poll: Option<f64>,
+    /// The pid of the program reading the ledger: it and what it starts are the
+    /// reading's own, not the city's.
+    own: Option<u32>,
 }
 
 impl Ledger {
@@ -264,7 +304,16 @@ impl Ledger {
             by_pid: HashMap::new(),
             first_poll: None,
             last_poll: None,
+            own: None,
         }
+    }
+
+    /// Leave `pid` and every process under it out of [`Ledger::coordination_cpu`]:
+    /// the program that reads the ledger polls `/proc` and runs its own probes,
+    /// and none of that is the city's.
+    pub fn excluding(mut self, pid: u32) -> Ledger {
+        self.own = Some(pid);
+        self
     }
 
     /// The panes' shells and their sessions, as [`parse_panes`] has them.
@@ -311,6 +360,11 @@ impl Ledger {
                 continue;
             }
             let (class, hook, wrapper) = classify(&args);
+            let home = if class == Class::Supervisor {
+                home_of(&entry.path().join("environ"))
+            } else {
+                Home::Unset
+            };
             let at = self.processes.len();
             self.processes.push(Process {
                 pid,
@@ -318,6 +372,7 @@ impl Ledger {
                 class,
                 hook,
                 wrapper,
+                home,
                 start,
                 first: now,
                 last: now,
@@ -521,20 +576,35 @@ impl Ledger {
             .processes
             .iter()
             .filter(|process| process.class.is_coordination())
+            .filter(|process| !self.is_own(process))
             .map(Process::cpu)
             .sum();
         seconds / span
     }
 
-    /// The `bd` processes the supervisor started: its direct children of the
-    /// class `bd`, each once.
-    pub fn supervisor_bd_children(&self) -> usize {
+    /// Whether `process` is the excluded program or runs under it.
+    fn is_own(&self, process: &Process) -> bool {
+        let Some(own) = self.own.and_then(|pid| self.process(pid)) else {
+            return false;
+        };
+        let (pid, start) = (own.pid, own.start);
+        (process.pid == pid && process.start == start)
+            || self
+                .ancestors(process)
+                .any(|ancestor| ancestor.pid == pid && ancestor.start == start)
+    }
+
+    /// The `bd` processes the supervisor of `home` started: its direct children
+    /// of the class `bd`, each once. `home` is the `GC_HOME` of the city read
+    /// (none for the default). Another city's supervisor on the host is not
+    /// counted.
+    pub fn supervisor_bd_children(&self, home: Option<&str>) -> usize {
         self.processes
             .iter()
             .filter(|process| process.class == Class::Bd)
             .filter(|process| {
                 self.parent(process)
-                    .is_some_and(|parent| parent.class == Class::Supervisor)
+                    .is_some_and(|parent| parent.class == Class::Supervisor && parent.home.is(home))
             })
             .count()
     }
@@ -556,11 +626,19 @@ impl Ledger {
             .count()
     }
 
-    /// Whether any supervisor was seen.
-    pub fn saw_supervisor(&self) -> bool {
+    /// Whether the supervisor of `home` was seen.
+    pub fn saw_supervisor(&self, home: Option<&str>) -> bool {
         self.processes
             .iter()
-            .any(|process| process.class == Class::Supervisor)
+            .any(|process| process.class == Class::Supervisor && process.home.is(home))
+    }
+
+    /// Whether a supervisor was seen whose home could not be read: it may be the
+    /// city's or another's, and no count of the supervisor's children is safe.
+    pub fn saw_supervisor_of_unknown_home(&self) -> bool {
+        self.processes
+            .iter()
+            .any(|process| process.class == Class::Supervisor && process.home == Home::Unreadable)
     }
 }
 
@@ -651,7 +729,7 @@ pub fn claim_latency(env: &Env, claims: &[Claim]) -> Result<Latency, Stop> {
     }
     let json_of = |cwd: &Path, args: &[&str]| -> Result<Value, Stop> {
         let argv: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let output = call(env, cwd, "bd", &argv, &[])?;
+        let output = call(&super::in_store(env, cwd), cwd, "bd", &argv, &[])?;
         serde_json::from_str(&output.stdout)
             .map_err(|error| Stop::Failed(format!("bd {}: {error}", args[0])))
     };

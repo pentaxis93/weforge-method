@@ -24,6 +24,10 @@
 //! `figures` are the figures a reading is judged against, and `result` is a
 //! reading's kept result.
 
+use std::path::Path;
+
+use crate::close::Env;
+
 pub mod counts;
 pub mod events;
 pub mod figures;
@@ -34,3 +38,12 @@ pub mod session;
 pub mod trace;
 pub mod trigger;
 pub mod watch;
+
+/// `env` with `BEADS_DIR` naming `store`'s own beads. `bd` takes `BEADS_DIR`
+/// over its working directory, and every session in the city carries one, so a
+/// direct `bd` call that did not set it would answer from the caller's store.
+pub fn in_store(env: &Env, store: &Path) -> Env {
+    let mut env = env.clone();
+    env.insert("BEADS_DIR".into(), store.join(".beads").into_os_string());
+    env
+}

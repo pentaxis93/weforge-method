@@ -291,6 +291,8 @@ fn outcome(run: Run, quiet: bool) -> reading::Outcome {
         quiet,
         run,
         ledger: Default::default(),
+        ticks: Err("no trace is read in this test".into()),
+        notes: Vec::new(),
     }
 }
 
@@ -517,7 +519,7 @@ fn a_fast_city_is_timed_to_every_count_in_the_minimum_time() {
 
 /// What the stand-in `bd` does: the session bead, the lists the load check reads.
 const BD: &str = r#"
-echo "bd $*" >> "$BD_LOG"
+echo "bd $* [BEADS_DIR=${BEADS_DIR-}]" >> "$BD_LOG"
 case "$1 $*" in
     "show "*) echo '[{"id":"wm-ab12cd","status":"open","metadata":{"state":"benchmark-fixture"}}]' ;;
     # The session beads are wisp-plane rows: `bd list` hides them without the flag.
@@ -789,4 +791,142 @@ fn the_help_exists() {
         .output()
         .unwrap();
     assert!(output.status.success());
+}
+
+// The tick and the ledger's limits, which a result states.
+
+/// A normal run whose context sets the patrol to `patrol` seconds and whose
+/// trace gave `ticks`.
+fn with_ticks(ticks: Result<Vec<f64>, String>, patrol: f64) -> Reading {
+    let mut outcome = outcome(run_of(&FULL, 0), false);
+    outcome.context.patrol_seconds = Some(patrol);
+    outcome.ticks = ticks;
+    assemble(&figures(), outcome, None)
+}
+
+#[test]
+fn a_judged_reading_holds_the_tick_figure() {
+    // Twenty ticks of 10 s and one of 12 s: the p95 is 10 s, under 75% of 30 s.
+    let mut cycles = vec![10.0; 20];
+    cycles.push(12.0);
+    let reading = with_ticks(Ok(cycles.clone()), 30.0);
+
+    assert!(reading.judged);
+    let tick = &reading.measures["tick"];
+    assert_eq!(tick.count, 21);
+    assert_eq!(tick.median, 10.0);
+    assert_eq!(tick.p95, Some(10.0));
+    assert_eq!(tick.verdict.as_deref(), Some("holds"));
+    assert_eq!(reading.figures["tick"].verdict, "holds");
+
+    // The same ticks on a patrol of 10 s: p95 10 s is over 75% of it.
+    let slow = with_ticks(Ok(cycles), 10.0);
+    assert_eq!(slow.measures["tick"].verdict.as_deref(), Some("fails"));
+    assert_eq!(slow.figures["tick"].verdict, "fails");
+}
+
+#[test]
+fn an_unreadable_trace_leaves_the_tick_not_judged_and_says_why() {
+    let reading = with_ticks(Err("segments does not exist".into()), 30.0);
+
+    assert!(reading.judged, "the run's other figures are judged");
+    assert!(!reading.measures.contains_key("tick"));
+    assert!(!reading.figures.contains_key("tick"));
+    assert!(
+        reading
+            .notes
+            .iter()
+            .any(|note| note.contains("the tick was not judged")
+                && note.contains("segments does not exist")),
+        "{:?}",
+        reading.notes
+    );
+
+    let empty = with_ticks(Ok(Vec::new()), 30.0);
+    assert!(!empty.figures.contains_key("tick"));
+    assert!(
+        empty.notes.iter().any(|note| note.contains("no cycle")),
+        "{:?}",
+        empty.notes
+    );
+}
+
+#[test]
+fn the_trace_is_read_over_the_runs_own_span() {
+    let trace = root().join("tests/fixtures/benchmark/trace");
+    let at = |text: &str| Utc::parse(text).unwrap();
+    // The fixture's cycles end at 08:30, 09:02, 09:32 and 09:59:59.
+    let inside = weforge_method::benchmark::trace::cycles_between(
+        &trace,
+        at("2026-11-21T09:00:00Z"),
+        at("2026-11-21T10:30:00Z"),
+    )
+    .unwrap();
+    assert_eq!(inside, [20.0, 30.0, 45.0]);
+    // A run that crosses midnight reads both days; the one with no segments is
+    // not an error.
+    let across = weforge_method::benchmark::trace::cycles_between(
+        &trace,
+        at("2026-11-20T23:00:00Z"),
+        at("2026-11-21T08:45:00Z"),
+    )
+    .unwrap();
+    assert_eq!(across, [90.0]);
+}
+
+#[test]
+fn a_result_states_the_ledgers_limits_and_the_claims_it_could_not_read() {
+    let mut outcome = outcome(run_of(&FULL, 0), false);
+    outcome.ledger.claims_unreadable = Some(2);
+    outcome
+        .notes
+        .push("the claim latency was not read: bd sql failed".into());
+    let reading = assemble(&figures(), outcome, None);
+
+    for caveat in weforge_method::benchmark::ledger::CAVEATS {
+        assert!(reading.notes.iter().any(|note| note == caveat), "{caveat}");
+    }
+    assert!(
+        reading
+            .notes
+            .iter()
+            .any(|note| note.contains("bd sql failed"))
+    );
+    // It reaches the file, and reads back.
+    let json: Value = serde_json::from_str(&reading.to_json()).unwrap();
+    assert_eq!(json["ledger"]["claims_unreadable"], 2);
+    assert!(json["notes"].as_array().unwrap().len() >= 4);
+    assert_eq!(Reading::from_json(&reading.to_json()).unwrap(), reading);
+}
+
+#[test]
+fn the_bd_show_probe_reads_the_citys_own_store() {
+    let city = City::new();
+    let mut env: HashMap<std::ffi::OsString, std::ffi::OsString> = city
+        .h
+        .env()
+        .into_iter()
+        .map(|(key, value)| (key.into(), value.into()))
+        .collect();
+    env.insert("BD_LOG".into(), city.log.clone().into_os_string());
+    // The caller's `BEADS_DIR` names another store, as every session's does.
+    env.insert("BEADS_DIR".into(), "/somewhere/else/.beads".into());
+    let proc = city.h.root.path().join("proc");
+    fs::create_dir_all(&proc).unwrap();
+    env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.into());
+    let mut world = reading::RealWorld::new(&env, &city.city, "wm-ab12cd", HashMap::new());
+
+    let timed = world.time(Probe::BdShow);
+    let _ = world.finish();
+
+    assert!(timed.answered, "{timed:?}");
+    let want = format!("[BEADS_DIR={}]", city.city.join(".beads").display());
+    let shows: Vec<String> = city
+        .calls()
+        .lines()
+        .filter(|line| line.starts_with("bd show"))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(shows.len(), 1, "{shows:?}");
+    assert!(shows[0].ends_with(&want), "{shows:?} should end {want}");
 }

@@ -83,6 +83,16 @@ impl Tree {
         fs::write(dir.join("cmdline"), cmdline).unwrap();
     }
 
+    /// The environment of a process, as `/proc/<pid>/environ` shows it.
+    fn environ(&self, pid: u32, vars: &[&str]) {
+        let mut raw = Vec::new();
+        for var in vars {
+            raw.extend_from_slice(var.as_bytes());
+            raw.push(0);
+        }
+        fs::write(self.root().join(pid.to_string()).join("environ"), raw).unwrap();
+    }
+
     fn remove(&self, pid: u32) {
         fs::remove_dir_all(self.root().join(pid.to_string())).unwrap();
     }
@@ -452,4 +462,122 @@ fn a_claim_with_no_start_time_is_unreadable_not_zero() {
     assert_eq!(latency.median, None);
     assert_eq!(latency.p95, None);
     assert_eq!(latency.unreadable, 1);
+}
+
+#[test]
+fn only_the_named_citys_supervisor_children_are_counted() {
+    let tree = Tree::new();
+    // The live city's supervisor (no GC_HOME) with two `bd` of its own, and a
+    // scratch city's (GC_HOME names it) with three.
+    tree.add(10, 1, &["gc", "supervisor", "run"], 0);
+    tree.environ(10, &["PATH=/usr/bin"]);
+    tree.add(20, 1, &["gc", "supervisor", "run"], 0);
+    tree.environ(20, &["PATH=/usr/bin", "GC_HOME=/scratch/gchome"]);
+    for pid in [11, 12] {
+        tree.add(pid, 10, &["bd", "list", "--json"], 0);
+    }
+    for pid in [21, 22, 23] {
+        tree.add(pid, 20, &["bd", "list", "--json"], 0);
+    }
+    let mut ledger = Ledger::new(tree.root());
+    ledger.poll(0.0).unwrap();
+
+    assert_eq!(ledger.supervisor_bd_children(Some("/scratch/gchome")), 3);
+    assert_eq!(ledger.supervisor_bd_children(None), 2);
+    assert_eq!(ledger.supervisor_bd_children(Some("/elsewhere")), 0);
+    assert!(ledger.saw_supervisor(Some("/scratch/gchome")));
+    assert!(ledger.saw_supervisor(None));
+    assert!(!ledger.saw_supervisor(Some("/elsewhere")));
+    assert!(!ledger.saw_supervisor_of_unknown_home());
+}
+
+#[test]
+fn a_supervisor_whose_environment_cannot_be_read_is_no_ones() {
+    let tree = Tree::new();
+    // No `environ` file, as for a process of another user.
+    tree.add(10, 1, &["gc", "supervisor", "run"], 0);
+    tree.add(11, 10, &["bd", "list", "--json"], 0);
+    let mut ledger = Ledger::new(tree.root());
+    ledger.poll(0.0).unwrap();
+
+    assert!(ledger.saw_supervisor_of_unknown_home());
+    assert!(!ledger.saw_supervisor(None), "it is counted for no home");
+    assert_eq!(ledger.supervisor_bd_children(None), 0);
+}
+
+#[test]
+fn the_readings_own_processes_are_not_coordinations_cpu() {
+    let tree = Tree::new();
+    // The reading (a pack program) and the `gc` and `bd` it runs for its probes,
+    // beside the city's own supervisor and a `gc` of the city's.
+    tree.add(10, 1, &["weforge-benchmark", "reading"], 0);
+    tree.add(2, 1, &["gc", "supervisor", "run"], 0);
+    tree.add(3, 1, &["gc", "mail", "check"], 0);
+    // One ledger leaves the reading out, the other counts everything.
+    let mut ledger = Ledger::new(tree.root()).excluding(10);
+    let mut counted = Ledger::new(tree.root());
+    ledger.poll(0.0).unwrap();
+    counted.poll(0.0).unwrap();
+    tree.add(11, 10, &["gc", "version"], 0);
+    tree.add(12, 11, &["bd", "show", "x"], 0);
+    ledger.poll(1.0).unwrap();
+    counted.poll(1.0).unwrap();
+    // Over the run: the reading 5 s (its poller), its probes 3 s and 2 s, the
+    // supervisor 2 s and the city's `gc` 1 s, in a run of 10 s.
+    tree.add(10, 1, &["weforge-benchmark", "reading"], 500);
+    tree.add(11, 10, &["gc", "version"], 300);
+    tree.add(12, 11, &["bd", "show", "x"], 200);
+    tree.add(2, 1, &["gc", "supervisor", "run"], 200);
+    tree.add(3, 1, &["gc", "mail", "check"], 100);
+    ledger.poll(10.0).unwrap();
+    counted.poll(10.0).unwrap();
+
+    assert_eq!(
+        ledger.coordination_cpu(),
+        0.3,
+        "only the city's 3 s of 10 s"
+    );
+    // Without the exclusion the reading is counted as the city's: 5 + 3 + 2 more.
+    assert_eq!(counted.coordination_cpu(), 1.3);
+}
+
+#[test]
+fn the_claim_latency_reads_each_store_by_its_own_beads_dir() {
+    let mut bd = Bd::new();
+    let store = bd.h.root.path().join("store");
+    fs::create_dir(&store).unwrap();
+    let ids = ["b1"];
+    bd.answer(
+        &["sql", "--json", &history_query(&ids)],
+        json!([commit(
+            "b1",
+            "2026-11-21T10:00:00.000Z",
+            "in_progress",
+            Some("w"),
+            true
+        )]),
+    );
+    bd.answer(
+        &["show", "b1", "--json"],
+        shown("b1", Some("2026-11-21T10:00:30Z")),
+    );
+    let claims = [Claim {
+        store: store.clone(),
+        bead: "b1".into(),
+    }];
+    // The caller's environment names another store, as every session's does.
+    let mut env = bd.env();
+    env.insert("BEADS_DIR".into(), "/somewhere/else/.beads".into());
+
+    claim_latency(&env, &claims).unwrap();
+
+    let calls = bd.h.calls();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    for call in calls {
+        assert_eq!(
+            call["gc_env"]["BEADS_DIR"],
+            store.join(".beads").display().to_string(),
+            "{call}"
+        );
+    }
 }

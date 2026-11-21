@@ -32,6 +32,7 @@ const BEAD: &str = "sess-1";
 const BD: &str = r#"
 {
     echo "cwd $(pwd -P)"
+    echo "beads_dir ${BEADS_DIR-}"
     for arg in "$@"; do echo "arg $arg"; done
     echo "end"
 } >> "$BD_LOG"
@@ -93,6 +94,8 @@ struct Fixture {
 /// One logged call of the stand-in `bd`.
 struct Call {
     cwd: PathBuf,
+    /// The `BEADS_DIR` the call ran with.
+    beads_dir: String,
     args: Vec<String>,
 }
 
@@ -145,6 +148,9 @@ impl Fixture {
             "WEFORGE_BENCHMARK_PROC".into(),
             self.proc.display().to_string(),
         );
+        // Every session of the city carries a `BEADS_DIR`, and `bd` takes it over
+        // its working directory: the caller's names a store that is not the city's.
+        env.insert("BEADS_DIR".into(), "/somewhere/else/.beads".into());
         Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
             .args(args)
             .current_dir(self.h.root.path())
@@ -184,8 +190,11 @@ impl Fixture {
             if let Some(cwd) = line.strip_prefix("cwd ") {
                 current = Some(Call {
                     cwd: PathBuf::from(cwd),
+                    beads_dir: String::new(),
                     args: Vec::new(),
                 });
+            } else if let Some(dir) = line.strip_prefix("beads_dir ") {
+                current.as_mut().expect("a dir after a cwd").beads_dir = dir.into();
             } else if let Some(arg) = line.strip_prefix("arg ") {
                 current
                     .as_mut()
@@ -224,8 +233,9 @@ fn the_bead_is_made_in_a_state_of_its_own() {
         calls.iter().map(|call| &call.args).collect::<Vec<_>>()
     });
     let call = &calls[0];
-    // In the city's own store.
+    // In the city's own store, whatever store the caller's `BEADS_DIR` names.
     assert_eq!(call.cwd, f.city);
+    assert_eq!(call.beads_dir, f.city.join(".beads").display().to_string());
     assert_eq!(call.args[0], "create", "{:?}", call.args);
     // A session bead of the kind Gas City lists, at the priority that keeps it
     // out of ordinary work, and no template: no agent starts from it.
@@ -512,4 +522,26 @@ fn a_hook_that_ran_under_no_identity_is_no_count() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(stderr(&output).contains("no identity"), "{output:?}");
     assert!(!String::from_utf8_lossy(&output.stdout).contains("hook-"));
+}
+
+#[test]
+fn the_check_reads_the_bead_from_the_citys_own_store() {
+    let f = Fixture::new();
+    assert!(f.create().status.success());
+    f.show("open", "benchmark-fixture");
+    // The second create finds the bead kept, and checks it.
+    assert!(f.create().status.success());
+
+    let calls = f.calls();
+    let shows: Vec<&Call> = calls.iter().filter(|call| call.args[0] == "show").collect();
+    assert_eq!(
+        shows.len(),
+        1,
+        "{:?}",
+        calls.iter().map(|c| &c.args).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        shows[0].beads_dir,
+        f.city.join(".beads").display().to_string()
+    );
 }

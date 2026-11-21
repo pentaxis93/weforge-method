@@ -1,0 +1,597 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 21 Nov 2026 06:36:58 +0000
+Subject: [PATCH] config: copy a loaded city deeply, ahead of a per-process
+ load memo
+
+Add copyCity, copyProvenance and checksumCity. copyCity makes a City whose
+maps, slices and pointers are all new; copyProvenance does the same for
+Provenance, including its unexported source bytes and revision snapshot;
+checksumCity hashes both, including the fields tagged json:"-", so a check can
+tell that a stored value changed.
+
+A load memo has to serve every hit through a copy, because callers change their
+config in place. TestCopierCoversEveryFieldKind fails on a field kind or an
+unexported field the copier does not handle, as TestAgentCloneIsDeep guards
+Agent.Clone.
+---
+ internal/config/load_memo_copy.go      | 214 +++++++++++++++
+ internal/config/load_memo_copy_test.go | 348 +++++++++++++++++++++++++
+ 2 files changed, 562 insertions(+)
+ create mode 100644 internal/config/load_memo_copy.go
+ create mode 100644 internal/config/load_memo_copy_test.go
+
+diff --git a/internal/config/load_memo_copy.go b/internal/config/load_memo_copy.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c1949f25e38c7a6791f413bab967cccbdd0e4bd
+--- /dev/null
++++ b/internal/config/load_memo_copy.go
+@@ -0,0 +1,214 @@
++package config
++
++import (
++	"bytes"
++	"crypto/sha256"
++	"encoding/hex"
++	"fmt"
++	"maps"
++	"reflect"
++	"slices"
++	"sort"
++	"strconv"
++)
++
++// copyCity makes dst a deep copy of src: no map, slice or pointer reachable
++// from dst is shared with src. The load memo serves every hit through it, so a
++// caller that changes its config in place (resolveRigPaths, the Dolt host and
++// port) never changes the stored master or another caller's copy.
++//
++// *dst = *src carries the unexported scalars of Agent (source and layout); the
++// walk then makes new every map, slice and pointer in the exported fields.
++// TestCopierCoversEveryFieldKind fails on a field kind or an unexported field
++// this does not handle.
++func copyCity(dst, src *City) {
++	copyValue(reflect.ValueOf(dst).Elem(), reflect.ValueOf(src).Elem())
++}
++
++// copyValue sets dst, which must be settable, to a deep copy of src.
++func copyValue(dst, src reflect.Value) {
++	switch src.Kind() {
++	case reflect.Struct:
++		// Carries the unexported fields; the exported ones are copied below.
++		dst.Set(src)
++		for i := 0; i < src.NumField(); i++ {
++			if src.Type().Field(i).IsExported() {
++				copyValue(dst.Field(i), src.Field(i))
++			}
++		}
++	case reflect.Pointer:
++		if src.IsNil() {
++			dst.Set(src)
++			return
++		}
++		p := reflect.New(src.Type().Elem())
++		copyValue(p.Elem(), src.Elem())
++		dst.Set(p)
++	case reflect.Slice:
++		if src.IsNil() {
++			dst.Set(src)
++			return
++		}
++		s := reflect.MakeSlice(src.Type(), src.Len(), src.Len())
++		for i := 0; i < src.Len(); i++ {
++			copyValue(s.Index(i), src.Index(i))
++		}
++		dst.Set(s)
++	case reflect.Map:
++		if src.IsNil() {
++			dst.Set(src)
++			return
++		}
++		m := reflect.MakeMapWithSize(src.Type(), src.Len())
++		iter := src.MapRange()
++		for iter.Next() {
++			k := reflect.New(src.Type().Key()).Elem()
++			copyValue(k, iter.Key())
++			e := reflect.New(src.Type().Elem()).Elem()
++			copyValue(e, iter.Value())
++			m.SetMapIndex(k, e)
++		}
++		dst.Set(m)
++	default:
++		dst.Set(src)
++	}
++}
++
++// copyProvenance makes dst a deep copy of src, field by field: Provenance's
++// two unexported fields are what a walk over exported fields would miss, so
++// they are copied here by hand.
++func copyProvenance(dst, src *Provenance) {
++	dst.Root = src.Root
++	dst.Sources = slices.Clone(src.Sources)
++	dst.Imports = maps.Clone(src.Imports)
++	dst.Agents = maps.Clone(src.Agents)
++	dst.Rigs = maps.Clone(src.Rigs)
++	dst.Workspace = maps.Clone(src.Workspace)
++	dst.Warnings = slices.Clone(src.Warnings)
++	dst.sourceContents = cloneByteMap(src.sourceContents)
++	dst.revisionSnapshot = copyRevisionSnapshot(src.revisionSnapshot)
++}
++
++func copyRevisionSnapshot(src *revisionSnapshot) *revisionSnapshot {
++	if src == nil {
++		return nil
++	}
++	return &revisionSnapshot{
++		dirHashes:      maps.Clone(src.dirHashes),
++		fileContents:   cloneByteMap(src.fileContents),
++		fileKnown:      maps.Clone(src.fileKnown),
++		conventionDirs: slices.Clone(src.conventionDirs),
++	}
++}
++
++// cloneByteMap copies a map whose values are byte slices, and the slices.
++func cloneByteMap(src map[string][]byte) map[string][]byte {
++	if src == nil {
++		return nil
++	}
++	dst := make(map[string][]byte, len(src))
++	for k, v := range src {
++		dst[k] = slices.Clone(v)
++	}
++	return dst
++}
++
++// checksumCity returns the hex SHA-256 of a canonical JSON-like encoding of the
++// config and the provenance, for the memo's verify switch. The switch takes it
++// of the stored master, before a hit and after the caller's changes to its
++// copy, and a difference shows that the copy shared storage with the master.
++// It is not taken of the caller's copy.
++//
++// It encodes by reflection, not with encoding/json: City carries dozens of
++// resolved fields tagged json:"-" (the pack directories, the discovered
++// commands and doctors, the import bindings), and Provenance's two unexported
++// fields hold the sources' bytes and the revision snapshot. A change to any of
++// them must change the checksum, and json.Marshal would skip them. Map keys are
++// sorted, a nil slice or map differs from an empty one, and every field is
++// named, so equal values give equal checksums.
++func checksumCity(cfg *City, prov *Provenance) string {
++	var buf bytes.Buffer
++	buf.WriteString("city:")
++	writeCanonical(&buf, reflect.ValueOf(cfg))
++	buf.WriteString("\nprovenance:")
++	writeCanonical(&buf, reflect.ValueOf(prov))
++	sum := sha256.Sum256(buf.Bytes())
++	return hex.EncodeToString(sum[:])
++}
++
++// writeCanonical encodes v. It reads through the kind accessors only, which
++// work on unexported fields.
++func writeCanonical(buf *bytes.Buffer, v reflect.Value) {
++	switch v.Kind() {
++	case reflect.Bool:
++		buf.WriteString(strconv.FormatBool(v.Bool()))
++	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
++		buf.WriteString(strconv.FormatInt(v.Int(), 10))
++	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
++		buf.WriteString(strconv.FormatUint(v.Uint(), 10))
++	case reflect.Float32, reflect.Float64:
++		buf.WriteString(strconv.FormatFloat(v.Float(), 'g', -1, 64))
++	case reflect.String:
++		buf.WriteString(strconv.Quote(v.String()))
++	case reflect.Pointer:
++		if v.IsNil() {
++			buf.WriteString("null")
++			return
++		}
++		writeCanonical(buf, v.Elem())
++	case reflect.Slice:
++		if v.IsNil() {
++			buf.WriteString("null")
++			return
++		}
++		buf.WriteByte('[')
++		for i := 0; i < v.Len(); i++ {
++			if i > 0 {
++				buf.WriteByte(',')
++			}
++			writeCanonical(buf, v.Index(i))
++		}
++		buf.WriteByte(']')
++	case reflect.Map:
++		if v.IsNil() {
++			buf.WriteString("null")
++			return
++		}
++		type entry struct{ key, val string }
++		entries := make([]entry, 0, v.Len())
++		iter := v.MapRange()
++		for iter.Next() {
++			var k, e bytes.Buffer
++			writeCanonical(&k, iter.Key())
++			writeCanonical(&e, iter.Value())
++			entries = append(entries, entry{k.String(), e.String()})
++		}
++		sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
++		buf.WriteByte('{')
++		for i, e := range entries {
++			if i > 0 {
++				buf.WriteByte(',')
++			}
++			buf.WriteString(e.key)
++			buf.WriteByte(':')
++			buf.WriteString(e.val)
++		}
++		buf.WriteByte('}')
++	case reflect.Struct:
++		buf.WriteByte('{')
++		for i := 0; i < v.NumField(); i++ {
++			if i > 0 {
++				buf.WriteByte(',')
++			}
++			buf.WriteString(strconv.Quote(v.Type().Field(i).Name))
++			buf.WriteByte(':')
++			writeCanonical(buf, v.Field(i))
++		}
++		buf.WriteByte('}')
++	default:
++		// TestCopierCoversEveryFieldKind keeps the graphs free of other
++		// kinds; a kind that slips in is named, so the checksum still moves
++		// if its type changes.
++		fmt.Fprintf(buf, "<%s>", v.Kind())
++	}
++}
+diff --git a/internal/config/load_memo_copy_test.go b/internal/config/load_memo_copy_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..7daa96708b486f8248df328c4dd04176ed19a30a
+--- /dev/null
++++ b/internal/config/load_memo_copy_test.go
+@@ -0,0 +1,348 @@
++package config
++
++import (
++	"fmt"
++	"reflect"
++	"sort"
++	"strings"
++	"testing"
++)
++
++// copierUnexportedAllowList names the unexported fields the copier handles
++// without a reflection walk: Agent's two enum scalars travel with *dst = *src,
++// and Provenance's two unexported fields are copied by hand, as is every field
++// of the revision snapshot. A new unexported field anywhere else in the
++// graphs fails TestCopierCoversEveryFieldKind until it is decided here and in
++// the copier.
++var copierUnexportedAllowList = map[string]bool{
++	"Agent.source":                    true,
++	"Agent.layout":                    true,
++	"Provenance.sourceContents":       true,
++	"Provenance.revisionSnapshot":     true,
++	"revisionSnapshot.dirHashes":      true,
++	"revisionSnapshot.fileContents":   true,
++	"revisionSnapshot.fileKnown":      true,
++	"revisionSnapshot.conventionDirs": true,
++}
++
++// TestCopierCoversEveryFieldKind walks the type graphs of City and Provenance
++// and fails on any kind the copier does not handle (bool, the integer and
++// float kinds, string, map, pointer, slice and struct) and on any unexported
++// field that is not on the allow-list. It guards the copier as
++// TestAgentCloneIsDeep guards Agent.Clone: a field added upstream that the
++// copier would share, or silently zero, fails here instead.
++func TestCopierCoversEveryFieldKind(t *testing.T) {
++	seen := map[reflect.Type]bool{}
++	var problems []string
++	var walk func(path string, tp reflect.Type)
++	walk = func(path string, tp reflect.Type) {
++		switch tp.Kind() {
++		case reflect.Bool,
++			reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
++			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
++			reflect.Float32, reflect.Float64,
++			reflect.String:
++			return
++		case reflect.Pointer, reflect.Slice:
++			walk(path+"[]", tp.Elem())
++		case reflect.Map:
++			walk(path+"{key}", tp.Key())
++			walk(path+"{}", tp.Elem())
++		case reflect.Struct:
++			if seen[tp] {
++				return
++			}
++			seen[tp] = true
++			for i := 0; i < tp.NumField(); i++ {
++				f := tp.Field(i)
++				name := tp.Name() + "." + f.Name
++				if !f.IsExported() && !copierUnexportedAllowList[name] {
++					problems = append(problems, fmt.Sprintf("%s (%s): unexported field not on the allow-list", path+"."+f.Name, tp))
++					continue
++				}
++				if name == "Agent.source" || name == "Agent.layout" {
++					// These travel with *dst = *src; a reference kind would be shared.
++					switch f.Type.Kind() {
++					case reflect.Map, reflect.Slice, reflect.Pointer:
++						problems = append(problems, fmt.Sprintf("%s (%s): carried by *dst = *src, so it must stay a scalar, not %s", path+"."+f.Name, tp, f.Type.Kind()))
++						continue
++					}
++				}
++				walk(path+"."+f.Name, f.Type)
++			}
++		default:
++			problems = append(problems, fmt.Sprintf("%s: kind %s is outside the kinds the copier handles", path, tp.Kind()))
++		}
++	}
++	walk("City", reflect.TypeOf(City{}))
++	walk("Provenance", reflect.TypeOf(Provenance{}))
++	sort.Strings(problems)
++	for _, p := range problems {
++		t.Error(p)
++	}
++}
++
++// fillValue gives v non-zero content: every exported field of every struct is
++// set, every map and slice holds one element, every pointer points at a new
++// value. A pointer to a type already being filled further up is left nil, so a
++// recursive type ends. Unexported fields stay zero; the callers set those they
++// own.
++func fillValue(v reflect.Value, onPath map[reflect.Type]bool, n *int) {
++	switch v.Kind() {
++	case reflect.Bool:
++		v.SetBool(true)
++	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
++		v.SetInt(7)
++	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
++		v.SetUint(7)
++	case reflect.Float32, reflect.Float64:
++		v.SetFloat(1.5)
++	case reflect.String:
++		*n++
++		v.SetString(fmt.Sprintf("s%d", *n))
++	case reflect.Slice:
++		s := reflect.MakeSlice(v.Type(), 1, 1)
++		fillValue(s.Index(0), onPath, n)
++		v.Set(s)
++	case reflect.Map:
++		m := reflect.MakeMapWithSize(v.Type(), 1)
++		k := reflect.New(v.Type().Key()).Elem()
++		fillValue(k, onPath, n)
++		e := reflect.New(v.Type().Elem()).Elem()
++		fillValue(e, onPath, n)
++		m.SetMapIndex(k, e)
++		v.Set(m)
++	case reflect.Pointer:
++		if onPath[v.Type().Elem()] {
++			return
++		}
++		p := reflect.New(v.Type().Elem())
++		fillValue(p.Elem(), onPath, n)
++		v.Set(p)
++	case reflect.Struct:
++		if onPath[v.Type()] {
++			return
++		}
++		onPath[v.Type()] = true
++		for i := 0; i < v.NumField(); i++ {
++			if f := v.Field(i); f.CanSet() {
++				fillValue(f, onPath, n)
++			}
++		}
++		delete(onPath, v.Type())
++	}
++}
++
++// assertNoSharedStorage fails for every map, slice and pointer reachable from
++// src that has the same address in dst. Unexported fields are read, not set,
++// so it walks the whole graph.
++func assertNoSharedStorage(t *testing.T, path string, src, dst reflect.Value) {
++	t.Helper()
++	switch src.Kind() {
++	case reflect.Map:
++		if src.IsNil() {
++			return
++		}
++		if dst.IsNil() || src.Pointer() == dst.Pointer() {
++			t.Errorf("%s: map shares storage with its source (or is nil in the copy)", path)
++			return
++		}
++		for _, k := range src.MapKeys() {
++			assertNoSharedStorage(t, fmt.Sprintf("%s[%v]", path, k), src.MapIndex(k), dst.MapIndex(k))
++		}
++	case reflect.Slice:
++		if src.IsNil() {
++			return
++		}
++		if dst.IsNil() || (src.Len() > 0 && src.Pointer() == dst.Pointer()) {
++			t.Errorf("%s: slice shares storage with its source (or is nil in the copy)", path)
++			return
++		}
++		for i := 0; i < src.Len() && i < dst.Len(); i++ {
++			assertNoSharedStorage(t, fmt.Sprintf("%s[%d]", path, i), src.Index(i), dst.Index(i))
++		}
++	case reflect.Pointer:
++		if src.IsNil() {
++			return
++		}
++		if dst.IsNil() || src.Pointer() == dst.Pointer() {
++			t.Errorf("%s: pointer shares its target with the source (or is nil in the copy)", path)
++			return
++		}
++		assertNoSharedStorage(t, path, src.Elem(), dst.Elem())
++	case reflect.Struct:
++		for i := 0; i < src.NumField(); i++ {
++			assertNoSharedStorage(t, path+"."+src.Type().Field(i).Name, src.Field(i), dst.Field(i))
++		}
++	}
++}
++
++// countReferences counts the maps, slices and pointers reachable from v, so a
++// fixture that fills nothing cannot pass the sharing check vacuously.
++func countReferences(v reflect.Value) int {
++	n := 0
++	switch v.Kind() {
++	case reflect.Map:
++		if !v.IsNil() {
++			n++
++			for _, k := range v.MapKeys() {
++				n += countReferences(v.MapIndex(k))
++			}
++		}
++	case reflect.Slice:
++		if !v.IsNil() {
++			n++
++			for i := 0; i < v.Len(); i++ {
++				n += countReferences(v.Index(i))
++			}
++		}
++	case reflect.Pointer:
++		if !v.IsNil() {
++			n++
++			n += countReferences(v.Elem())
++		}
++	case reflect.Struct:
++		for i := 0; i < v.NumField(); i++ {
++			n += countReferences(v.Field(i))
++		}
++	}
++	return n
++}
++
++// populatedProvenance fills every exported field of Provenance by reflection,
++// so a field added upstream is non-zero in the fixture and a copier that drops
++// it fails reflect.DeepEqual; it then writes realistic values over the fields
++// that exist today and sets the unexported ones, which fillValue leaves zero.
++func populatedProvenance() Provenance {
++	var p Provenance
++	n := 0
++	fillValue(reflect.ValueOf(&p).Elem(), map[reflect.Type]bool{}, &n)
++	p.Root = "/city/city.toml"
++	p.Sources = []string{"/city/city.toml", "/city/frag.toml"}
++	p.Imports = map[string]string{"gastown": "/city/city.toml"}
++	p.Agents = map[string]string{"mayor": "/city/city.toml"}
++	p.Rigs = map[string]string{"app": "/city/frag.toml"}
++	p.Workspace = map[string]string{"name": "/city/city.toml"}
++	p.Warnings = []string{"a warning"}
++	p.sourceContents = map[string][]byte{
++		"/city/city.toml": []byte("[workspace]\nname = \"c\"\n"),
++		"/city/frag.toml": []byte("[[rigs]]\nname = \"app\"\n"),
++	}
++	// Fill the snapshot by reflection first, so an exported field added to it
++	// is non-zero here and a copy that drops it fails reflect.DeepEqual.
++	snap := &revisionSnapshot{}
++	fillValue(reflect.ValueOf(snap).Elem(), map[reflect.Type]bool{}, &n)
++	snap.dirHashes = map[string]string{"/city/packs/p": "abc"}
++	snap.fileContents = map[string][]byte{"/city/packs/p/pack.toml": []byte("[pack]\n")}
++	snap.fileKnown = map[string]bool{"/city/packs/p/pack.toml": true, "/city/none": false}
++	snap.conventionDirs = []string{"agents", "formulas"}
++	p.revisionSnapshot = snap
++	return p
++}
++
++// TestCopyCityIsDeep fills a City through every exported field, copies it, and
++// requires that no map, slice or pointer reachable from the source has the
++// same address in the copy, that the copy is reflect.DeepEqual to the source,
++// and that a change made to the copy reaches neither the source nor its
++// checksum.
++func TestCopyCityIsDeep(t *testing.T) {
++	var src City
++	n := 0
++	fillValue(reflect.ValueOf(&src).Elem(), map[reflect.Type]bool{}, &n)
++	if refs := countReferences(reflect.ValueOf(src)); refs < 10 {
++		t.Fatalf("the fixture holds %d maps, slices and pointers; fillValue is not filling the City", refs)
++	}
++
++	// fillValue cannot set unexported fields. Agent.source and Agent.layout
++	// travel by the struct-level set, so give them non-zero values here and
++	// hold them across the copy.
++	if len(src.Agents) == 0 {
++		t.Fatalf("the fixture holds no agents; fillValue is not filling City.Agents")
++	}
++	src.Agents[0].source = sourcePack
++	src.Agents[0].layout = layoutV2Convention
++
++	var dst City
++	copyCity(&dst, &src)
++
++	if dst.Agents[0].source != sourcePack {
++		t.Errorf("Agent.source did not travel with the copy: got %v, want %v", dst.Agents[0].source, sourcePack)
++	}
++	if dst.Agents[0].layout != layoutV2Convention {
++		t.Errorf("Agent.layout did not travel with the copy: got %v, want %v", dst.Agents[0].layout, layoutV2Convention)
++	}
++	if !reflect.DeepEqual(&src, &dst) {
++		t.Fatalf("the copy is not reflect.DeepEqual to the source")
++	}
++	assertNoSharedStorage(t, "City", reflect.ValueOf(src), reflect.ValueOf(dst))
++
++	prov := populatedProvenance()
++	before := checksumCity(&src, &prov)
++	if before == "" || checksumCity(&dst, &prov) != before {
++		t.Errorf("checksumCity of a copy differs from the source's, or is empty")
++	}
++	dst.Workspace.Name += "-changed"
++	if src.Workspace.Name == dst.Workspace.Name {
++		t.Fatalf("a change to the copy's workspace name reached the source")
++	}
++	if checksumCity(&dst, &prov) == before {
++		t.Errorf("checksumCity did not change when the city did")
++	}
++	if checksumCity(&src, &prov) != before {
++		t.Errorf("checksumCity of the source changed when only the copy did")
++	}
++
++	// A field tagged json:"-" is part of the config the memo serves; a change
++	// to it must change the checksum too.
++	var hidden City
++	copyCity(&hidden, &src)
++	hidden.ResolvedWorkspaceName += "-changed"
++	if checksumCity(&hidden, &prov) == before {
++		t.Errorf("checksumCity ignored a change to a json:\"-\" field")
++	}
++	// So must a change to Provenance's unexported bytes.
++	var changed Provenance
++	copyProvenance(&changed, &prov)
++	for _, b := range changed.sourceContents {
++		b[0] = 'X'
++	}
++	if checksumCity(&src, &changed) == before {
++		t.Errorf("checksumCity ignored a change to Provenance.sourceContents")
++	}
++}
++
++// TestCopyProvenanceIsDeep does the same for Provenance, whose unexported
++// sourceContents and revisionSnapshot are the fields a reflection walk over
++// exported fields would miss.
++func TestCopyProvenanceIsDeep(t *testing.T) {
++	src := populatedProvenance()
++	if refs := countReferences(reflect.ValueOf(src)); refs < 12 {
++		t.Fatalf("the fixture holds %d maps, slices and pointers; it no longer fills Provenance", refs)
++	}
++
++	var dst Provenance
++	copyProvenance(&dst, &src)
++
++	if !reflect.DeepEqual(&src, &dst) {
++		t.Fatalf("the copy is not reflect.DeepEqual to the source")
++	}
++	assertNoSharedStorage(t, "Provenance", reflect.ValueOf(src), reflect.ValueOf(dst))
++
++	// Changing the copy's bytes in place must not show in the source.
++	for _, b := range dst.sourceContents {
++		b[0] = 'X'
++	}
++	for _, b := range dst.revisionSnapshot.fileContents {
++		b[0] = 'X'
++	}
++	for path, b := range src.sourceContents {
++		if strings.HasPrefix(string(b), "X") {
++			t.Errorf("sourceContents[%q] changed through the copy", path)
++		}
++	}
++	for path, b := range src.revisionSnapshot.fileContents {
++		if strings.HasPrefix(string(b), "X") {
++			t.Errorf("revisionSnapshot.fileContents[%q] changed through the copy", path)
++		}
++	}
++}

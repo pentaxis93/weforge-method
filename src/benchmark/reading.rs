@@ -1,0 +1,1033 @@
+//! `weforge-benchmark reading`: the reading, which checks normal load, times the
+//! set measures under the sampling rule, runs the process ledger beside them,
+//! judges the result against the figures and keeps it (Decisions 16, 18, 19, 20).
+//!
+//! **Lock.** One reading runs at a time: it takes a lock file in the pack's
+//! state, and one that finds it held by a live process exits at once and says
+//! so. A lock left by a process that is gone is taken over.
+//!
+//! **Session.** The reading runs its hook pair under the benchmark's session
+//! (`session`), never a real one's, and refuses when that bead is gone.
+//!
+//! **Load.** Normal load is read from the city's session beads by `bd` (the
+//! wisp-plane rows included) and the claimed beads of the city's store and each
+//! rig's, and from
+//! `tmux -L <socket> list-sessions`, never through `gc`, which is what is being
+//! measured: the Mayor's and the liaison's sessions alive, at least one pool
+//! worker with a claimed bead, and two or three hands with claimed beads. The
+//! quiet run is the Mayor and the liaison alive and no worker or hand holding a
+//! claim. A run off its load is written as not judged, with nothing timed.
+//!
+//! **Schedule.** At least `--minutes` (60 or more), and until every measure has
+//! its count, to the ceiling. Rounds are evenly spaced; a round is the five cheap
+//! calls, and every third round also the capacity card and the hook pair. Before
+//! each call the reading compares its active time with its share of the elapsed
+//! run and skips the call when the call's last duration would pass it.
+//!
+//! The time and the calls come through [`World`], so that a test runs the whole
+//! schedule on a clock of its own.
+//!
+//! Exit 0 a result was written (judged or not); 1 a command could not run; 2
+//! refused, before any call.
+
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use crate::benchmark::figures::{Figures, Sampling, Verdict};
+use crate::benchmark::ledger::{self, Claim, Ledger, median, nearest_rank};
+use crate::benchmark::result::{self, Context, FigureResult, LedgerFigures, Measure, Reading};
+use crate::benchmark::session;
+use crate::clock::Utc;
+use crate::close::{Env, call, real, say};
+use crate::hand::Stop;
+use crate::process;
+use crate::state;
+
+/// The figures, compiled in: the file is the pack's data, read here once.
+const FIGURES: &str = include_str!("../../assets/benchmark/figures.toml");
+
+/// The variable that points the program at another `/proc`, for a test.
+const PROC: &str = "WEFORGE_BENCHMARK_PROC";
+
+/// The longest the hook pair is watched: the hooks' own timeout.
+const HOOK_BOUND: Duration = Duration::from_secs(15);
+
+/// A call that answers in no time at all is never longer than this.
+const CALL_BOUND: Duration = Duration::from_secs(300);
+
+/// Who started the reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Starter {
+    Person,
+    Order,
+}
+
+impl Starter {
+    fn name(self) -> &'static str {
+        match self {
+            Starter::Person => "person",
+            Starter::Order => "order",
+        }
+    }
+}
+
+pub struct Args {
+    pub city: PathBuf,
+    pub minutes: u64,
+    pub quiet: bool,
+    pub by: Starter,
+}
+
+/// What is timed, in the order a round takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Probe {
+    GcVersion,
+    GcBdShow,
+    BdShow,
+    GcEventsSeq,
+    GcEventsSince,
+    CapacityCard,
+    HookPair,
+}
+
+impl Probe {
+    /// The five cheap calls, then the two taken every third round.
+    pub const CHEAP: [Probe; 5] = [
+        Probe::GcVersion,
+        Probe::GcBdShow,
+        Probe::BdShow,
+        Probe::GcEventsSeq,
+        Probe::GcEventsSince,
+    ];
+    pub const EVERY_THIRD: [Probe; 2] = [Probe::CapacityCard, Probe::HookPair];
+
+    /// The measure's name in the result and in the figures.
+    pub fn name(self) -> &'static str {
+        match self {
+            Probe::GcVersion => "gc_version",
+            Probe::GcBdShow => "gc_bd_show",
+            Probe::BdShow => "bd_show",
+            Probe::GcEventsSeq => "gc_events_seq",
+            Probe::GcEventsSince => "gc_events_since",
+            Probe::CapacityCard => "capacity_card",
+            Probe::HookPair => "hook_pair",
+        }
+    }
+}
+
+/// How a timed call came out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Timed {
+    /// Wall seconds, from the start of the call to its answer.
+    pub seconds: f64,
+    /// Whether it answered (exit 0); a call that did not is not sampled.
+    pub answered: bool,
+    /// Hook timeouts the call saw.
+    pub timeouts: u64,
+}
+
+/// The clock and the calls of a reading.
+pub trait World {
+    /// Seconds since the run began.
+    fn elapsed(&mut self) -> f64;
+    /// Wait until `seconds` into the run.
+    fn wait_until(&mut self, seconds: f64);
+    /// Make the call and time it.
+    fn time(&mut self, probe: Probe) -> Timed;
+}
+
+/// What the schedule took.
+pub struct Run {
+    pub samples: BTreeMap<Probe, Vec<f64>>,
+    pub failed: BTreeMap<Probe, u64>,
+    pub timeouts: u64,
+    /// Seconds the reading spent in its own calls.
+    pub active: f64,
+    /// Seconds the run lasted.
+    pub elapsed: f64,
+}
+
+/// Take the samples: rounds spaced evenly over `minutes`, each call gated by
+/// the active-time cap, until every measure has its count after the minimum
+/// time, or the ceiling.
+pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run {
+    let need = |probe: Probe| match probe {
+        Probe::CapacityCard => sampling.card_samples,
+        Probe::HookPair => sampling.hook_samples,
+        _ => sampling.cheap_samples,
+    };
+    let minimum = minutes as f64 * 60.0;
+    let ceiling = sampling.ceiling_minutes.max(minutes) as f64 * 60.0;
+    let spacing = minimum / sampling.cheap_samples as f64;
+    let mut run = Run {
+        samples: BTreeMap::new(),
+        failed: BTreeMap::new(),
+        timeouts: 0,
+        active: 0.0,
+        elapsed: 0.0,
+    };
+    let mut last: HashMap<Probe, f64> = HashMap::new();
+    let mut round: u64 = 0;
+    loop {
+        let counted = |run: &Run| {
+            Probe::CHEAP
+                .iter()
+                .chain(&Probe::EVERY_THIRD)
+                .all(|&probe| run.samples.get(&probe).map_or(0, Vec::len) as u64 >= need(probe))
+        };
+        let start = (round + 1) as f64 * spacing;
+        if (world.elapsed() >= minimum && counted(&run)) || start > ceiling {
+            break;
+        }
+        world.wait_until(start);
+        let probes: Vec<Probe> = if round.is_multiple_of(3) {
+            Probe::CHEAP
+                .iter()
+                .chain(&Probe::EVERY_THIRD)
+                .copied()
+                .collect()
+        } else {
+            Probe::CHEAP.to_vec()
+        };
+        for probe in probes {
+            let elapsed = world.elapsed();
+            // The call's last duration would take the active time over its share.
+            if run.active + last.get(&probe).copied().unwrap_or(0.0)
+                > sampling.active_share * elapsed
+            {
+                continue;
+            }
+            let timed = world.time(probe);
+            run.active += timed.seconds;
+            last.insert(probe, timed.seconds);
+            run.timeouts += timed.timeouts;
+            if timed.answered {
+                run.samples.entry(probe).or_default().push(timed.seconds);
+            } else {
+                *run.failed.entry(probe).or_default() += 1;
+            }
+        }
+        round += 1;
+    }
+    run.elapsed = world.elapsed();
+    run
+}
+
+/// One session of the city's, as the load check reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionRow {
+    pub name: String,
+    pub kind: Kind,
+    pub alive: bool,
+    pub claimed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Mayor,
+    Liaison,
+    Hand,
+    Worker,
+}
+
+/// The sessions of a city and whether each is alive and holds a claim.
+///
+/// `sessions` is `bd list --json -t session --include-ephemeral` and `claimed`
+/// is `bd list --json --status in_progress` over the city's store and each
+/// rig's, as lists of beads; `alive` is the names `tmux
+/// list-sessions` gave. A session is the Mayor or the liaison when its alias is
+/// that name, or its template's last dot-separated element is; a hand when the
+/// template's last element is `hand`; any other open session, other than the
+/// benchmark's own, a pool worker. It holds a claim when an in-progress bead's
+/// assignee is its bead, its session name or its alias.
+pub fn session_rows(sessions: &Value, claimed: &Value, alive: &[String]) -> Vec<SessionRow> {
+    let assignees: Vec<&str> = claimed
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|bead| bead.get("assignee")?.as_str())
+        .filter(|assignee| !assignee.is_empty())
+        .collect();
+    let mut rows = Vec::new();
+    for bead in sessions.as_array().into_iter().flatten() {
+        let text =
+            |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
+        let meta = bead.get("metadata").cloned().unwrap_or(Value::Null);
+        if text(bead, "status").as_deref() != Some("open") {
+            continue;
+        }
+        let alias = text(&meta, "alias").unwrap_or_default();
+        if alias == session::ALIAS {
+            continue;
+        }
+        let name = text(&meta, "session_name").unwrap_or_else(|| alias.clone());
+        let template = text(&meta, "template").unwrap_or_default();
+        let last = template.rsplit('.').next().unwrap_or("");
+        let is = |what: &str| alias == what || last == what;
+        let kind = if is("mayor") {
+            Kind::Mayor
+        } else if is("liaison") {
+            Kind::Liaison
+        } else if is("hand") {
+            Kind::Hand
+        } else {
+            Kind::Worker
+        };
+        let id = text(bead, "id").unwrap_or_default();
+        let holds = assignees.iter().any(|a| {
+            *a == id || (!name.is_empty() && *a == name) || (!alias.is_empty() && *a == alias)
+        });
+        rows.push(SessionRow {
+            alive: alive.contains(&name),
+            claimed: holds,
+            name,
+            kind,
+        });
+    }
+    rows
+}
+
+/// Why the load is not the one asked for, or nothing when it is.
+pub fn load_problems(rows: &[SessionRow], quiet: bool) -> Vec<String> {
+    let alive = |kind: Kind| rows.iter().any(|row| row.kind == kind && row.alive);
+    let holding = |kind: Kind| {
+        rows.iter()
+            .filter(|row| row.kind == kind && row.alive && row.claimed)
+            .count()
+    };
+    let mut problems = Vec::new();
+    if !alive(Kind::Mayor) {
+        problems.push("the Mayor's session is not alive".to_string());
+    }
+    if !alive(Kind::Liaison) {
+        problems.push("the liaison's session is not alive".to_string());
+    }
+    let (workers, hands) = (holding(Kind::Worker), holding(Kind::Hand));
+    if quiet {
+        if workers + hands > 0 {
+            problems.push(format!(
+                "{workers} worker and {hands} hand sessions hold claimed work, and a quiet run has none"
+            ));
+        }
+    } else {
+        if workers == 0 {
+            problems.push("no pool worker session holds a claimed bead".to_string());
+        }
+        if !(2..=3).contains(&hands) {
+            problems.push(format!(
+                "{hands} hand sessions hold claimed beads, and normal load is two or three"
+            ));
+        }
+    }
+    problems
+}
+
+/// The stores the city's beads are in: the city's own, then each rig's, read
+/// from the city's `.gc/site.toml` and never through `gc`. A rig's path that is
+/// relative is the city's.
+pub fn stores(city: &Path) -> Vec<PathBuf> {
+    let mut stores = vec![city.to_path_buf()];
+    let rigs = fs::read_to_string(city.join(".gc/site.toml"))
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|site| site.get("rig").and_then(toml::Value::as_array).cloned())
+        .unwrap_or_default();
+    for rig in &rigs {
+        if let Some(path) = rig.get("path").and_then(toml::Value::as_str) {
+            let path = city.join(path);
+            if !stores.contains(&path) {
+                stores.push(path);
+            }
+        }
+    }
+    stores
+}
+
+/// `bd` run in `store` on that store's own beads, as JSON. `BEADS_DIR` names
+/// the store, so that one the caller's environment names does not answer for it.
+fn list_in(env: &Env, store: &Path, args: &[&str]) -> Result<Value, Stop> {
+    let mut env = env.clone();
+    env.insert("BEADS_DIR".into(), store.join(".beads").into_os_string());
+    let argv: Vec<OsString> = args.iter().map(OsString::from).collect();
+    let output = call(&env, store, "bd", &argv, &[])?;
+    serde_json::from_str(&output.stdout)
+        .map_err(|error| Stop::Failed(format!("bd {}: {error}", args[0])))
+}
+
+/// Read the sessions from the city's store and tmux.
+///
+/// The session beads are wisp-plane rows, which `bd list` hides unless it is
+/// told to include them. The claimed beads are read from the city's store and
+/// from each rig's, since a worker or a hand claims in the store its work is in.
+fn read_load(env: &Env, city: &Path, socket: &str) -> Result<Vec<SessionRow>, Stop> {
+    let sessions = list_in(
+        env,
+        city,
+        &[
+            "list",
+            "--json",
+            "-t",
+            "session",
+            "--include-ephemeral",
+            "-n",
+            "0",
+        ],
+    )?;
+    let mut claimed = Vec::new();
+    for store in stores(city) {
+        let beads = list_in(
+            env,
+            &store,
+            &["list", "--json", "--status", "in_progress", "-n", "0"],
+        )?;
+        claimed.extend(beads.as_array().cloned().unwrap_or_default());
+    }
+    let claimed = Value::Array(claimed);
+    let argv: Vec<OsString> = ["-L", socket, "list-sessions", "-F", "#{session_name}"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    let any_status: Vec<i32> = (1..=255).collect();
+    let output = call(env, city, "tmux", &argv, &any_status)?;
+    let alive: Vec<String> = if output.status == 0 {
+        output
+            .stdout
+            .lines()
+            .map(|line| line.trim().to_string())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(session_rows(&sessions, &claimed, &alive))
+}
+
+/// A lock held for as long as the reading runs.
+struct Lock(PathBuf);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn alive(pid: i32) -> bool {
+    // kill(2) reads a pid of 0 or below as a group, so a corrupt lock file must
+    // not name one.
+    if pid <= 0 {
+        return false;
+    }
+    // SAFETY: kill(2) with signal 0 only tests that the process exists.
+    let found = unsafe { libc::kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+fn take_lock(city: &Path) -> Result<Lock, Stop> {
+    let path = state::city_dir(city).join("benchmark").join("lock");
+    let fail = |error: std::io::Error| Stop::Failed(format!("{}: {error}", path.display()));
+    fs::create_dir_all(path.parent().expect("a file in a directory")).map_err(fail)?;
+    for _ in 0..2 {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                use std::io::Write;
+                writeln!(file, "{}", std::process::id()).map_err(fail)?;
+                return Ok(Lock(path));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                let holder = fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| text.trim().parse::<i32>().ok());
+                if holder.is_some_and(alive) {
+                    return Err(Stop::Refused(format!(
+                        "another reading is running (the lock {} is held by process {})",
+                        path.display(),
+                        holder.unwrap_or(0)
+                    )));
+                }
+                // Left by a process that is gone: take it over.
+                fs::remove_file(&path).map_err(fail)?;
+            }
+            Err(error) => return Err(fail(error)),
+        }
+    }
+    Err(Stop::Refused(
+        "the reading's lock could not be taken".into(),
+    ))
+}
+
+/// `/proc/stat`'s first line as `(steal, total)` jiffies.
+fn cpu_times(root: &Path) -> Option<(u64, u64)> {
+    let text = fs::read_to_string(root.join("stat")).ok()?;
+    let fields: Vec<u64> = text
+        .lines()
+        .next()?
+        .split_whitespace()
+        .skip(1)
+        .filter_map(|field| field.parse().ok())
+        .collect();
+    // user nice system idle iowait irq softirq steal; guest time is in user's.
+    let total: u64 = fields.iter().take(8).sum();
+    Some((*fields.get(7)?, total))
+}
+
+fn load_average(root: &Path) -> Vec<f64> {
+    fs::read_to_string(root.join("loadavg"))
+        .map(|text| {
+            text.split_whitespace()
+                .take(3)
+                .filter_map(|field| field.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The real clock and calls.
+pub struct RealWorld {
+    env: Env,
+    city: PathBuf,
+    bead: String,
+    root: PathBuf,
+    began: Instant,
+    steal: (u64, u64),
+    stop: Arc<AtomicBool>,
+    ledger: Arc<Mutex<Ledger>>,
+    poller: Option<thread::JoinHandle<()>>,
+}
+
+impl RealWorld {
+    pub fn new(env: &Env, city: &Path, bead: &str, panes: HashMap<u32, String>) -> RealWorld {
+        let root = env
+            .get(OsStr::new(PROC))
+            .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+        let began = Instant::now();
+        let ledger = Arc::new(Mutex::new(Ledger::new(root.clone()).with_panes(panes)));
+        let stop = Arc::new(AtomicBool::new(false));
+        let poller = {
+            let (ledger, stop) = (Arc::clone(&ledger), Arc::clone(&stop));
+            thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let at = began.elapsed().as_secs_f64();
+                    if let Ok(mut ledger) = ledger.lock() {
+                        let _ = ledger.poll(at);
+                    }
+                    thread::sleep(ledger::POLL);
+                }
+            })
+        };
+        RealWorld {
+            env: env.clone(),
+            city: city.to_path_buf(),
+            bead: bead.to_string(),
+            root,
+            began,
+            steal: (0, 0),
+            stop,
+            ledger,
+            poller: Some(poller),
+        }
+    }
+
+    /// Steal over the sampled windows, as a percentage of CPU time.
+    pub fn steal_percent(&self) -> Option<f64> {
+        (self.steal.1 > 0).then(|| 100.0 * self.steal.0 as f64 / self.steal.1 as f64)
+    }
+
+    /// Stop the poller and give the ledger.
+    pub fn finish(&mut self) -> Ledger {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(poller) = self.poller.take() {
+            let _ = poller.join();
+        }
+        let mut guard = self.ledger.lock().expect("the ledger is not poisoned");
+        std::mem::replace(&mut *guard, Ledger::new(self.root.clone()))
+    }
+
+    fn argv(&self, rest: &[&str]) -> Vec<OsString> {
+        let mut argv: Vec<OsString> = vec!["--city".into(), self.city.as_os_str().to_owned()];
+        argv.extend(rest.iter().map(OsString::from));
+        argv
+    }
+
+    fn run_one(&self, program: &str, argv: &[OsString]) -> Timed {
+        let began = Instant::now();
+        let result = process::run_bounded(
+            OsStr::new(program),
+            argv,
+            &self.city,
+            &self.env,
+            &[],
+            None,
+            CALL_BOUND,
+        );
+        Timed {
+            seconds: began.elapsed().as_secs_f64(),
+            answered: result.is_ok(),
+            timeouts: 0,
+        }
+    }
+
+    fn hook_pair(&self, id: &str) -> Timed {
+        let mut env = self.env.clone();
+        for (name, value) in session::variables(id) {
+            env.insert(name.into(), value.into());
+        }
+        let began = Instant::now();
+        let mut started = Vec::new();
+        for words in [
+            ["mail", "check", "--inject"],
+            ["nudge", "drain", "--inject"],
+        ] {
+            let mut argv = self.argv(&[
+                "hook",
+                "run",
+                "--timeout",
+                "15s",
+                "--timeout-exit-code",
+                "0",
+                "--",
+            ]);
+            argv.extend(words.iter().map(OsString::from));
+            match process::start(OsStr::new("gc"), &argv, &self.city, &env) {
+                Ok(hook) => started.push((hook, None::<i32>)),
+                Err(_) => {
+                    for (hook, _) in &mut started {
+                        hook.kill();
+                    }
+                    return Timed {
+                        seconds: began.elapsed().as_secs_f64(),
+                        answered: false,
+                        timeouts: 0,
+                    };
+                }
+            }
+        }
+        // Timed from the first start to the later finish; a hook still running
+        // when the wall reaches its own timeout counts as a timeout.
+        let mut timeouts = 0;
+        while started.iter().any(|(_, status)| status.is_none()) {
+            if began.elapsed() >= HOOK_BOUND + Duration::from_secs(1) {
+                for (hook, status) in &mut started {
+                    if status.is_none() {
+                        hook.kill();
+                        *status = Some(-1);
+                        timeouts += 1;
+                    }
+                }
+                break;
+            }
+            for (hook, status) in &mut started {
+                if status.is_none() {
+                    *status = hook.finished().ok().flatten();
+                }
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        let seconds = began.elapsed().as_secs_f64();
+        let mut answered = true;
+        for (hook, status) in started {
+            answered &= status == Some(0);
+            if hook.stderr().contains("timed out after") {
+                timeouts += 1;
+            }
+        }
+        if seconds >= HOOK_BOUND.as_secs_f64() && timeouts == 0 {
+            timeouts = 1;
+        }
+        Timed {
+            seconds,
+            answered,
+            timeouts,
+        }
+    }
+}
+
+impl World for RealWorld {
+    fn elapsed(&mut self) -> f64 {
+        self.began.elapsed().as_secs_f64()
+    }
+
+    fn wait_until(&mut self, seconds: f64) {
+        let wait = seconds - self.elapsed();
+        if wait > 0.0 {
+            thread::sleep(Duration::from_secs_f64(wait));
+        }
+    }
+
+    fn time(&mut self, probe: Probe) -> Timed {
+        let before = cpu_times(&self.root);
+        let bead = self.bead.clone();
+        let timed = match probe {
+            Probe::GcVersion => self.run_one("gc", &self.argv(&["version"])),
+            Probe::GcBdShow => self.run_one("gc", &self.argv(&["bd", "show", &bead, "--json"])),
+            Probe::BdShow => {
+                let argv: Vec<OsString> = ["show", &bead, "--json"]
+                    .iter()
+                    .map(OsString::from)
+                    .collect();
+                self.run_one("bd", &argv)
+            }
+            Probe::GcEventsSeq => self.run_one("gc", &self.argv(&["events", "--seq"])),
+            Probe::GcEventsSince => self.run_one(
+                "gc",
+                &self.argv(&["events", "--type", "bead.updated", "--since", "2m"]),
+            ),
+            Probe::CapacityCard => self.run_one("gc", &self.argv(&["weforge-method", "capacity"])),
+            Probe::HookPair => {
+                let id = self.bead.clone();
+                self.hook_pair(&id)
+            }
+        };
+        if let (Some(before), Some(after)) = (before, cpu_times(&self.root)) {
+            self.steal.0 += after.0.saturating_sub(before.0);
+            self.steal.1 += after.1.saturating_sub(before.1);
+        }
+        timed
+    }
+}
+
+/// The quantile of unsorted samples, by the nearest rank.
+fn percentile(samples: &[f64], quantile: f64) -> Option<f64> {
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).expect("finite times"));
+    nearest_rank(&sorted, quantile)
+}
+
+fn median_of(samples: &[f64]) -> Option<f64> {
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).expect("finite times"));
+    median(&sorted)
+}
+
+fn verdict_word(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Holds => "holds",
+        Verdict::Fails => "fails",
+    }
+}
+
+/// What a finished run is written as, before the figures judge it.
+pub struct Outcome {
+    pub started: Utc,
+    pub context: Context,
+    pub quiet: bool,
+    pub run: Run,
+    pub ledger: LedgerFigures,
+}
+
+/// The result of a run: each measure's count, median and p95, and the verdicts.
+///
+/// A measure short of its count is recorded with the count it reached and is
+/// not judged, and so is one no figure names. A quiet run is not judged: it
+/// gives the medians the no-collapse figure compares with. A normal run is
+/// judged unless its own active time passed its share of the run.
+pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>) -> Reading {
+    let Outcome {
+        started,
+        context,
+        quiet,
+        run,
+        ledger,
+    } = outcome;
+    let mut measures = BTreeMap::new();
+    for probe in Probe::CHEAP.iter().chain(&Probe::EVERY_THIRD) {
+        let samples = run.samples.get(probe).map(Vec::as_slice).unwrap_or(&[]);
+        let Some(median) = median_of(samples) else {
+            continue;
+        };
+        measures.insert(
+            probe.name().to_string(),
+            Measure {
+                count: samples.len() as u64,
+                median,
+                p95: percentile(samples, 0.95),
+                timeouts: (*probe == Probe::HookPair).then_some(run.timeouts),
+                failed: run.failed.get(probe).copied(),
+                verdict: None,
+            },
+        );
+    }
+    let mut reading = Reading {
+        started: started.to_string(),
+        judged: false,
+        not_judged_because: None,
+        quiet,
+        no_collapse: None,
+        context,
+        measures,
+        figures: BTreeMap::new(),
+        ledger,
+        active_seconds: Some(run.active),
+    };
+    let over = run.active > figures.sampling.active_share * run.elapsed;
+    if quiet {
+        reading.not_judged_because = Some("the quiet run gives the no-collapse medians".into());
+    } else if over {
+        reading.not_judged_because =
+            Some("the reading's own active time passed its share of the run".into());
+    } else {
+        reading.judged = true;
+    }
+    if reading.judged {
+        let names: Vec<String> = reading.measures.keys().cloned().collect();
+        for name in names {
+            let short = figures
+                .required(&name)
+                .is_some_and(|need| reading.measures[&name].count < need);
+            let verdict = if short {
+                None
+            } else {
+                figures.measure_verdict(&name, &reading)
+            };
+            reading.measures.get_mut(&name).expect("a measure").verdict =
+                Some(verdict.map_or("not judged", verdict_word).to_string());
+        }
+        // A figure is judged on the samples that reached their count: a measure
+        // short of it is left out, as it is from the measures' own verdicts.
+        let mut counted = reading.clone();
+        counted.measures.retain(|name, measure| {
+            figures
+                .required(name)
+                .is_none_or(|need| measure.count >= need)
+        });
+        reading.figures = figures
+            .judge(&counted)
+            .into_iter()
+            .map(|judged| {
+                (
+                    judged.name,
+                    FigureResult {
+                        verdict: verdict_word(judged.verdict).to_string(),
+                        provisional: judged.provisional,
+                    },
+                )
+            })
+            .collect();
+        reading.no_collapse = Some(match quiet_run {
+            Some(quiet) => match figures.collapse(&reading, quiet) {
+                Some(verdict) => verdict_word(verdict).to_string(),
+                None => "not judged: no measure was taken to its count in both runs".into(),
+            },
+            None => "not judged: no quiet run on this machine and side".into(),
+        });
+    }
+    reading
+}
+
+/// A reading that timed nothing, written as not judged with the reason.
+pub fn not_judged(started: Utc, context: Context, quiet: bool, why: String) -> Reading {
+    Reading {
+        started: started.to_string(),
+        judged: false,
+        not_judged_because: Some(why),
+        quiet,
+        no_collapse: None,
+        context,
+        measures: BTreeMap::new(),
+        figures: BTreeMap::new(),
+        ledger: LedgerFigures::default(),
+        active_seconds: None,
+    }
+}
+
+/// The pack's pin: the commit `packs.lock` holds for the city's import of the
+/// pack, or `unknown`.
+fn pack_pin(city: &Path) -> String {
+    let read = |name: &str| {
+        fs::read_to_string(city.join(name))
+            .ok()
+            .and_then(|text| text.parse::<toml::Table>().ok())
+    };
+    let pin = (|| {
+        let source = read("pack.toml")?
+            .get("imports")?
+            .get("weforge-method")?
+            .get("source")?
+            .as_str()?
+            .to_string();
+        read("packs.lock")?
+            .get("packs")?
+            .get(source.as_str())?
+            .get("commit")?
+            .as_str()
+            .map(str::to_string)
+    })();
+    pin.unwrap_or_else(|| "unknown".into())
+}
+
+/// The context a run starts with. The deploy side is `gc version`'s first line
+/// with the pack's pin (Decision 20).
+fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Context, Stop> {
+    let argv: Vec<OsString> = ["--city"]
+        .iter()
+        .map(OsString::from)
+        .chain([city.as_os_str().to_owned()])
+        .chain([OsString::from("version")])
+        .collect();
+    let output = call(env, city, "gc", &argv, &[])?;
+    let gc_version = output
+        .stdout
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let pack_pin = pack_pin(city);
+    let machine = fs::read_to_string(root.join("sys/kernel/hostname"))
+        .map(|name| name.trim().to_lowercase())
+        .ok()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "unknown".into());
+    Ok(Context {
+        load_average: load_average(root),
+        steal_percent: None,
+        event_log_bytes: fs::metadata(city.join(".gc/events.jsonl"))
+            .ok()
+            .map(|m| m.len()),
+        deploy_side: format!("{gc_version} | {pack_pin}"),
+        gc_version,
+        pack_pin,
+        machine,
+        patrol_seconds: crate::benchmark::counts::patrol(city)
+            .ok()
+            .map(|interval| interval.as_secs_f64()),
+        started_by: by.name().to_string(),
+    })
+}
+
+/// The beads claimed since `since`, from the city's store and each rig's.
+fn claims_since(env: &Env, city: &Path, since: Utc) -> Vec<Claim> {
+    let mut claims = Vec::new();
+    for store in stores(city) {
+        let Ok(Value::Array(beads)) = list_in(env, &store, &["list", "--all", "--json", "-n", "0"])
+        else {
+            continue;
+        };
+        claims.extend(beads.iter().filter_map(|bead| {
+            let at = ledger::instant(bead.get("started_at")?.as_str()?)?;
+            let bead = bead.get("id")?.as_str()?.to_string();
+            (at >= since.0 as f64).then(|| Claim {
+                store: store.clone(),
+                bead,
+            })
+        }));
+    }
+    claims
+}
+
+pub fn run(args: Args, env: &Env) -> i32 {
+    match reading(&args, env) {
+        Ok(()) => 0,
+        Err(Stop::Refused(message)) => {
+            eprintln!("reading: {message}");
+            2
+        }
+        Err(Stop::Failed(message)) => {
+            eprintln!("reading: {message}");
+            1
+        }
+    }
+}
+
+fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
+    // Every refusal comes before the first call.
+    let figures = Figures::from_toml(FIGURES)
+        .map_err(|error| Stop::Failed(format!("the figures file does not parse: {error}")))?;
+    if args.minutes < figures.sampling.minutes {
+        return Err(Stop::Refused(format!(
+            "--minutes must be at least {}",
+            figures.sampling.minutes
+        )));
+    }
+    let city = real(&std::path::absolute(&args.city).unwrap_or_else(|_| args.city.clone()));
+    let _lock = take_lock(&city)?;
+    let bead = session::check(&city, env)?;
+    let root = env
+        .get(OsStr::new(PROC))
+        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let started = Utc::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
+    let mut context = start_context(env, &city, &root, args.by)?;
+    let socket = ledger::socket_of(&city);
+    let rows = read_load(env, &city, &socket)?;
+    let problems = load_problems(&rows, args.quiet);
+    let dir = result::directory(&city);
+    if !problems.is_empty() {
+        let kind = if args.quiet { "quiet" } else { "normal" };
+        let why = format!("the load is not {kind}: {}", problems.join("; "));
+        let reading = not_judged(started, context, args.quiet, why.clone());
+        let path = keep(&dir, &reading)?;
+        say(&format!("not judged: {why}"));
+        say(&format!("result {}", path.display()));
+        return Ok(());
+    }
+    let panes = ledger::read_panes(env, &city, &socket)?;
+    let mut world = RealWorld::new(env, &city, &bead, panes);
+    let run = schedule(&mut world, &figures.sampling, args.minutes);
+    let ledger = world.finish();
+    context.steal_percent = world.steal_percent();
+    let active: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.alive && row.claimed && matches!(row.kind, Kind::Worker | Kind::Hand))
+        .map(|row| row.name.as_str())
+        .collect();
+    let latency = ledger::claim_latency(env, &claims_since(env, &city, started)).ok();
+    let figs = LedgerFigures {
+        coordination_cpu_cores: Some(ledger.coordination_cpu()),
+        wait_share: ledger.wait_share(&active).share,
+        claims: latency.as_ref().map(|l| l.count as u64),
+        claim_latency_median: latency.as_ref().and_then(|l| l.median),
+        claim_latency_p95: latency.as_ref().and_then(|l| l.p95),
+    };
+    let quiet_run = newest_quiet(&dir, &context);
+    let reading = assemble(
+        &figures,
+        Outcome {
+            started,
+            context,
+            quiet: args.quiet,
+            run,
+            ledger: figs,
+        },
+        quiet_run.as_ref(),
+    );
+    let path = keep(&dir, &reading)?;
+    say(&if reading.judged {
+        "judged".to_string()
+    } else {
+        format!(
+            "not judged: {}",
+            reading.not_judged_because.as_deref().unwrap_or("")
+        )
+    });
+    say(&format!("result {}", path.display()));
+    Ok(())
+}
+
+/// The newest quiet run on this machine and deploy side.
+fn newest_quiet(dir: &Path, context: &Context) -> Option<Reading> {
+    result::read_all(dir).ok()?.into_iter().rfind(|reading| {
+        reading.quiet
+            && reading.context.machine == context.machine
+            && reading.context.deploy_side == context.deploy_side
+            && !reading.measures.is_empty()
+    })
+}
+
+fn keep(dir: &Path, reading: &Reading) -> Result<PathBuf, Stop> {
+    result::write(dir, reading).map_err(|error| {
+        Stop::Failed(format!(
+            "the result could not be kept in {} (a result is never overwritten): {error}",
+            dir.display()
+        ))
+    })
+}

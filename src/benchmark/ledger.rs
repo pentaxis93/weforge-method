@@ -600,7 +600,7 @@ pub fn history_query(beads: &[&str]) -> String {
 
 /// An instant in seconds, with the fraction `bd` and Dolt write: `...Z`, with
 /// or without fractional seconds, or `+00:00`.
-fn instant(text: &str) -> Option<f64> {
+pub fn instant(text: &str) -> Option<f64> {
     let text = text
         .strip_suffix("+00:00")
         .map_or_else(|| text.to_string(), |whole| format!("{whole}Z"));
@@ -697,7 +697,7 @@ pub fn claim_latency(env: &Env, claims: &[Claim]) -> Result<Latency, Stop> {
 }
 
 /// The middle of sorted values; the mean of the two middle ones for an even count.
-fn median(sorted: &[f64]) -> Option<f64> {
+pub fn median(sorted: &[f64]) -> Option<f64> {
     let n = sorted.len();
     match n {
         0 => None,
@@ -707,7 +707,7 @@ fn median(sorted: &[f64]) -> Option<f64> {
 }
 
 /// The value at the `quantile`, by the nearest rank.
-fn nearest_rank(sorted: &[f64], quantile: f64) -> Option<f64> {
+pub fn nearest_rank(sorted: &[f64], quantile: f64) -> Option<f64> {
     let rank = (quantile * sorted.len() as f64).ceil() as usize;
     sorted
         .get(rank.saturating_sub(1).min(sorted.len().saturating_sub(1)))

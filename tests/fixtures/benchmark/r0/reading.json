@@ -1,0 +1,28 @@
+{
+  "started": "2026-11-20T21:29:58Z",
+  "judged": false,
+  "context": {
+    "load_average": [10.24, 10.05, 9.84],
+    "steal_percent": 17.0,
+    "event_log_bytes": 262988802,
+    "gc_version": "gc before the 2026-11-20 deploy",
+    "pack_pin": "before the 2026-11-20 deploy",
+    "deploy_side": "before the 2026-11-20 deploy",
+    "machine": "babbie",
+    "patrol_seconds": 60,
+    "started_by": "person"
+  },
+  "measures": {
+    "gc_version": { "count": 5, "median": 2.426, "p95": 2.783 },
+    "gc_bd_show": { "count": 5, "median": 20.325, "p95": 27.191 },
+    "bd_show": { "count": 5, "median": 0.436, "p95": 0.449 },
+    "gc_events_since": { "count": 1, "median": 18.886, "p95": 18.886 },
+    "capacity_card": { "count": 1, "median": 105.712, "p95": 105.712 },
+    "hook_pair": { "count": 1, "median": 16.864, "p95": 16.864, "timeouts": 1 },
+    "tick": { "count": 54, "median": 110.0 }
+  },
+  "ledger": {
+    "coordination_cpu_cores": 3.3
+  },
+  "active_seconds": null
+}

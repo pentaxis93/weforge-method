@@ -1,0 +1,5 @@
+mayor
+liaison
+implementer-1
+hand-a
+hand-b

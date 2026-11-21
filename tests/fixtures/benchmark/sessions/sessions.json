@@ -1,0 +1,79 @@
+[
+  {
+    "id": "s-mayor",
+    "status": "open",
+    "issue_type": "session",
+    "metadata": {
+      "alias": "mayor",
+      "template": "mayor",
+      "session_name": "mayor",
+      "state": "active"
+    }
+  },
+  {
+    "id": "s-liaison",
+    "status": "open",
+    "issue_type": "session",
+    "metadata": {
+      "alias": "liaison",
+      "template": "weforge-method.liaison",
+      "session_name": "liaison",
+      "state": "active"
+    }
+  },
+  {
+    "id": "s-worker",
+    "status": "open",
+    "issue_type": "session",
+    "metadata": {
+      "alias": "",
+      "template": "weforge-method/superpowers.implementer",
+      "session_name": "implementer-1",
+      "state": "active"
+    }
+  },
+  {
+    "id": "s-hand-a",
+    "status": "open",
+    "issue_type": "session",
+    "metadata": {
+      "alias": "change-a",
+      "template": "weforge-method.hand",
+      "session_name": "hand-a",
+      "state": "active"
+    }
+  },
+  {
+    "id": "s-hand-b",
+    "status": "open",
+    "issue_type": "session",
+    "metadata": {
+      "alias": "change-b",
+      "template": "weforge-method.hand",
+      "session_name": "hand-b",
+      "state": "active"
+    }
+  },
+  {
+    "id": "s-bench",
+    "status": "open",
+    "issue_type": "session",
+    "metadata": {
+      "alias": "benchmark",
+      "template": "",
+      "session_name": "benchmark",
+      "state": "active"
+    }
+  },
+  {
+    "id": "s-old",
+    "status": "closed",
+    "issue_type": "session",
+    "metadata": {
+      "alias": "change-z",
+      "template": "weforge-method.hand",
+      "session_name": "hand-z",
+      "state": "active"
+    }
+  }
+]

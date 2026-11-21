@@ -1,0 +1,98 @@
+# The figures a reading is judged against (Decision 16). Each is data with the
+# date its owner set it: a change of a figure is a change of this file and never
+# of code. A figure's bounds name the measures a reading times (`gc_version`,
+# `gc_events_seq`, `gc_events_since`, `capacity_card`, `hook_pair`, `tick`) or
+# read from its ledger (`coordination_cpu`), and the statistic each bounds. A
+# figure's name uses underscores too, since a result is public and a hyphenated
+# name matches the stores' ID pattern. The program refuses a key it does not
+# know and a bound that names no statistic.
+#
+# Not here, on purpose:
+#   - the bead read (`gc bd show`, a bare `bd show`): its figure is set from
+#     part 1's first reading, since the front door's probe is kept (Decision 9);
+#     until then the reading reports it and does not judge it;
+#   - the exit's measure, the coordination wait share: the operator sets it from
+#     its first baseline; the latency from assignment to claim has no figure;
+#   - the steal share: it judged whether the host was a fair place for the
+#     reference machine, and steal is reported beside every figure instead.
+#
+# The no-collapse figure compares a median with the quiet run's, so it is a
+# factor and not a bound.
+
+[sampling]
+# Set by the operator on 2026-11-21. A reading is at least this many minutes at
+# normal load, to this ceiling, and its own active time is at most this share of
+# the run (Decision 18).
+minutes = 60
+ceiling_minutes = 150
+active_share = 0.15
+# At least this many samples of each cheap call, and of the card and the hook
+# pair; below it a measure is recorded with the count it reached and not judged.
+cheap_samples = 100
+card_samples = 30
+hook_samples = 30
+
+[no_collapse]
+date = "2026-11-20"
+# Each median at normal load is at most this many times the quiet machine's.
+factor = 2.0
+
+# A `gc` call's answer: the commands a session or a pack program runs in its
+# work. The bead read is covered by its own figure, which governs it.
+[[figure]]
+name = "gc_call"
+date = "2026-11-20"
+[[figure.bound]]
+measure = "gc_version"
+median_max = 1.0
+p95_max = 2.0
+[[figure.bound]]
+measure = "gc_events_seq"
+median_max = 1.0
+p95_max = 2.0
+[[figure.bound]]
+measure = "gc_events_since"
+median_max = 1.0
+p95_max = 2.0
+
+[[figure]]
+name = "capacity_card"
+date = "2026-11-20"
+[[figure.bound]]
+measure = "capacity_card"
+median_max = 5.0
+p95_max = 10.0
+
+# The hooks' figure alone covers `gc mail check`, `gc nudge drain` and their
+# `gc hook run` wrappers: no timeout counted, and the pair's p95 within 5 s.
+[[figure]]
+name = "hooks"
+date = "2026-11-20"
+[[figure.bound]]
+measure = "hook_pair"
+p95_max = 5.0
+timeouts_max = 0
+
+# The tick, as a share of the patrol interval the reading records.
+[[figure]]
+name = "tick"
+date = "2026-11-20"
+[[figure.bound]]
+measure = "tick"
+p95_patrol_share_max = 0.75
+
+# Coordination's CPU, in cores, from the process ledger. A bound names the
+# machine as its hostname gives it, lowercased: `gylf` is the reference machine,
+# and its bound is provisional until its first reading.
+[[figure]]
+name = "coordination_cpu"
+date = "2026-11-20"
+[[figure.bound]]
+measure = "coordination_cpu"
+machine = "babbie"
+cores_max = 1.5
+[[figure.bound]]
+measure = "coordination_cpu"
+machine = "gylf"
+cores_max = 1.0
+provisional = true

@@ -6,7 +6,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use weforge_method::benchmark::counts::{Args, run};
+use weforge_method::benchmark::reading::{self, Starter};
 use weforge_method::benchmark::session;
+use weforge_method::close::find_city;
 
 #[derive(Parser)]
 #[command(
@@ -42,11 +44,34 @@ enum Verb {
         #[arg(long, value_name = "N")]
         ticks: Option<u32>,
     },
+    /// Time the set measures under normal load, judge them against the figures
+    /// and keep the result, one file a reading, never overwritten.
+    Reading {
+        /// The city whose measures are read; else `GC_CITY`.
+        #[arg(long, value_name = "DIR")]
+        city: Option<PathBuf>,
+        /// How long the run lasts at least, in minutes; 60 or more.
+        #[arg(long, value_name = "MINUTES", default_value_t = 60)]
+        minutes: u64,
+        /// Take the quiet run: the Mayor and the liaison alive and no worker or
+        /// hand holding claimed work. It gives the no-collapse medians.
+        #[arg(long)]
+        quiet: bool,
+        /// Who started the run, as the result records it.
+        #[arg(long, value_enum, default_value = "person")]
+        by: By,
+    },
     /// The benchmark's session, the identity a reading runs under.
     Session {
         #[command(subcommand)]
         action: SessionAction,
     },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum By {
+    Person,
+    Order,
 }
 
 #[derive(Subcommand)]
@@ -84,6 +109,29 @@ fn main() -> ExitCode {
             },
             &env,
         ),
+        Verb::Reading {
+            city,
+            minutes,
+            quiet,
+            by,
+        } => match find_city(city, &env) {
+            Ok(city) => reading::run(
+                reading::Args {
+                    city,
+                    minutes,
+                    quiet,
+                    by: match by {
+                        By::Person => Starter::Person,
+                        By::Order => Starter::Order,
+                    },
+                },
+                &env,
+            ),
+            Err(error) => {
+                eprintln!("reading: {error}");
+                2
+            }
+        },
         Verb::Session { action } => {
             let (city, action) = match action {
                 SessionAction::Create { city } => (city, session::Action::Create),

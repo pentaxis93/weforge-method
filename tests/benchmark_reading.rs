@@ -1,0 +1,792 @@
+//! `weforge-benchmark reading` times the city's measures under normal load,
+//! judges them against the figures (Decision 16) and keeps one result per
+//! reading (Decision 19).
+//!
+//! The judging is tested here on the library: `benchmark::figures` reads
+//! `assets/benchmark/figures.toml`, `benchmark::result` reads and writes a
+//! reading's result file, and the baseline's readings are a fixture in the
+//! result's form (`tests/fixtures/benchmark/r0/reading.json`), transcribed from
+//! the investigation's raw readings of 2026-11-20 with no store ID.
+
+mod support;
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+use regex::Regex;
+use serde_json::Value;
+use support::Harness;
+use weforge_method::benchmark::figures::{Figures, Verdict};
+use weforge_method::benchmark::reading::{
+    self, Probe, Run, Timed, World, assemble, load_problems, session_rows,
+};
+use weforge_method::benchmark::result::{self, Reading};
+use weforge_method::clock::Utc;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn figures() -> Figures {
+    let text = fs::read_to_string(root().join("assets/benchmark/figures.toml"))
+        .expect("the figures file exists");
+    Figures::from_toml(&text).expect("the figures file parses")
+}
+
+fn baseline() -> Reading {
+    let text = fs::read_to_string(root().join("tests/fixtures/benchmark/r0/reading.json"))
+        .expect("the baseline fixture exists");
+    Reading::from_json(&text).expect("the baseline fixture is in the result's form")
+}
+
+/// The baseline was taken before the fixes, so it breaks every figure it has a
+/// sample for. The bead read has no figure until part 1's first reading sets it
+/// (Decision 9), so the baseline's `gc bd show` and `bd show` are reported and
+/// not judged, and the figure file holds none for them. That it has a sample for each of these is part of the test: a
+/// fixture that dropped a measure would otherwise pass by saying nothing.
+/// Judging a figure is separate from whether the run was judged: the baseline's
+/// counts are far under the sampling rule, and its figures are read all the same.
+#[test]
+fn the_baseline_fails_its_figures() {
+    let verdicts = figures().judge(&baseline());
+    let mut names: Vec<&str> = verdicts.iter().map(|judged| judged.name.as_str()).collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "capacity_card",
+            "coordination_cpu",
+            "gc_call",
+            "hooks",
+            "tick",
+        ],
+        "the figures the baseline has a sample for"
+    );
+    for judged in &verdicts {
+        assert_eq!(
+            judged.verdict,
+            Verdict::Fails,
+            "the baseline against `{}`",
+            judged.name
+        );
+    }
+}
+
+/// The reference machine is `gylf`, named as its hostname gives it, so a reading
+/// taken there is judged against the 1-core bound and one from Babbie against
+/// its own 1.5.
+#[test]
+fn the_reference_machines_cpu_is_judged_on_the_reference_machine() {
+    let judged = |machine: &str, cores: f64| {
+        let mut reading = baseline();
+        reading.context.machine = machine.to_string();
+        reading.ledger.coordination_cpu_cores = Some(cores);
+        figures()
+            .judge(&reading)
+            .into_iter()
+            .find(|judged| judged.name == "coordination_cpu")
+            .map(|judged| judged.verdict)
+    };
+    assert_eq!(judged("gylf", 1.2), Some(Verdict::Fails));
+    assert_eq!(judged("gylf", 0.8), Some(Verdict::Holds));
+    assert_eq!(judged("babbie", 1.2), Some(Verdict::Holds));
+    assert_eq!(
+        judged("another", 1.2),
+        None,
+        "no bound is for a machine unnamed"
+    );
+}
+
+/// Every measure at its count, so the run's figures are judged on all of them.
+const FULL: [(Probe, usize); 7] = [
+    (Probe::GcVersion, 100),
+    (Probe::GcBdShow, 100),
+    (Probe::BdShow, 100),
+    (Probe::GcEventsSeq, 100),
+    (Probe::GcEventsSince, 100),
+    (Probe::CapacityCard, 30),
+    (Probe::HookPair, 30),
+];
+
+/// The result the program writes holds each figure's verdict, coordination's CPU
+/// among them, and not only the measures'. The figure tests above judge through
+/// `Figures::judge`; this one goes through `assemble`, the path the program takes.
+#[test]
+fn a_judged_reading_records_each_figures_verdict() {
+    let judged = |machine: &str, cores: f64| {
+        let mut taken = outcome(run_of(&FULL, 0), false);
+        taken.context.machine = machine.to_string();
+        taken.ledger.coordination_cpu_cores = Some(cores);
+        assemble(&figures(), taken, None)
+    };
+    let on_reference = judged("gylf", 1.2);
+    assert!(on_reference.judged);
+    let cpu = &on_reference.figures["coordination_cpu"];
+    assert_eq!(cpu.verdict, "fails");
+    assert!(cpu.provisional, "the reference bound is provisional");
+    assert_eq!(on_reference.figures["gc_call"].verdict, "holds");
+    assert_eq!(on_reference.figures["capacity_card"].verdict, "holds");
+    assert_eq!(on_reference.figures["hooks"].verdict, "holds");
+    assert_eq!(
+        judged("gylf", 0.8).figures["coordination_cpu"].verdict,
+        "holds"
+    );
+    let on_babbie = judged("babbie", 1.2);
+    assert_eq!(on_babbie.figures["coordination_cpu"].verdict, "holds");
+    assert!(!on_babbie.figures["coordination_cpu"].provisional);
+    // The tick is not timed by the reading until the trace reader feeds it, so
+    // it has no sample and no verdict.
+    assert!(!on_reference.figures.contains_key("tick"));
+    // The verdicts are in the file that is kept.
+    let text = on_reference.to_json();
+    assert!(text.contains("\"coordination_cpu\""), "{text}");
+}
+
+/// A figure is judged on the measures that reached their count only.
+#[test]
+fn a_figure_is_judged_only_on_measures_at_their_count() {
+    let mut counts = FULL;
+    counts[6] = (Probe::HookPair, 29);
+    // A hook pair far over its bound, but short of its count.
+    let mut taken = outcome(run_of(&counts, 0), false);
+    taken.run.samples.insert(Probe::HookPair, vec![9.0; 29]);
+    let reading = assemble(&figures(), taken, None);
+    assert!(
+        !reading.figures.contains_key("hooks"),
+        "a figure with no counted sample is not judged: {:?}",
+        reading.figures
+    );
+    assert!(reading.figures.contains_key("gc_call"));
+}
+
+/// The quiet run and a run over its active time are not judged, so they hold no
+/// figure verdicts.
+#[test]
+fn a_run_not_judged_holds_no_figure_verdicts() {
+    let quiet = assemble(&figures(), outcome(run_of(&FULL, 0), true), None);
+    assert!(quiet.figures.is_empty());
+}
+
+/// The figures file is edited by hand, so what it cannot read it refuses.
+#[test]
+fn a_mistyped_figures_file_is_refused() {
+    let text = fs::read_to_string(root().join("assets/benchmark/figures.toml")).unwrap();
+    let with = |from: &str, to: &str| {
+        assert!(text.contains(from), "the file has `{from}`");
+        text.replacen(from, to, 1)
+    };
+    assert!(Figures::from_toml(&text).is_ok());
+    // A statistic misspelt applies nothing.
+    let misspelt = with("p95_max = 5.0", "p95max = 5.0");
+    assert!(Figures::from_toml(&misspelt).is_err());
+    // A bound with no statistic would let a figure hold whatever was measured.
+    let bare = with("p95_max = 5.0\ntimeouts_max = 0", "timeouts_max_unset = 0");
+    assert!(Figures::from_toml(&bare).is_err());
+    let none = with(
+        "measure = \"capacity_card\"\nmedian_max = 5.0\np95_max = 10.0",
+        "measure = \"capacity_card\"",
+    );
+    let error = Figures::from_toml(&none).unwrap_err();
+    assert!(error.contains("names no statistic"), "{error}");
+    // A key the program does not know is not dropped in silence.
+    let extra = with("factor = 2.0", "factor = 2.0\nfactr = 3.0");
+    assert!(Figures::from_toml(&extra).is_err());
+}
+
+/// Each timed measure has a required count, so a rename of a probe cannot leave
+/// a measure judged at any count.
+#[test]
+fn every_timed_measure_has_a_required_count() {
+    let figures = figures();
+    for probe in Probe::CHEAP.iter().chain(&Probe::EVERY_THIRD) {
+        let need = figures.required(probe.name());
+        let expected = match probe {
+            Probe::CapacityCard => figures.sampling.card_samples,
+            Probe::HookPair => figures.sampling.hook_samples,
+            _ => figures.sampling.cheap_samples,
+        };
+        assert_eq!(need, Some(expected), "{}", probe.name());
+    }
+}
+
+// The sessions a load check reads: a recorded `bd list` of the session beads,
+// of the claimed beads, and `tmux list-sessions`.
+
+fn recorded(name: &str) -> String {
+    fs::read_to_string(root().join("tests/fixtures/benchmark/sessions").join(name))
+        .unwrap_or_else(|error| panic!("{name}: {error}"))
+}
+
+fn rows(claimed: &str) -> Vec<reading::SessionRow> {
+    let alive: Vec<String> = recorded("tmux.txt").lines().map(str::to_string).collect();
+    let sessions: Value = serde_json::from_str(&recorded("sessions.json")).unwrap();
+    let claimed: Value = serde_json::from_str(&recorded(claimed)).unwrap();
+    session_rows(&sessions, &claimed, &alive)
+}
+
+#[test]
+fn the_quiet_check_reads_a_recorded_session_list() {
+    // The recorded city: the Mayor, the liaison and a worker, two hands, the
+    // benchmark's own session and a closed hand, with the worker and both
+    // hands holding claims (one by session bead, one by name, one by alias).
+    let busy = rows("claimed-normal.json");
+    assert!(
+        load_problems(&busy, false).is_empty(),
+        "normal load: {:?}",
+        load_problems(&busy, false)
+    );
+    assert!(
+        !load_problems(&busy, true).is_empty(),
+        "claimed work is not a quiet run"
+    );
+    // The same sessions with no claim: quiet, and not normal.
+    let idle = rows("claimed-none.json");
+    assert!(
+        load_problems(&idle, true).is_empty(),
+        "{:?}",
+        load_problems(&idle, true)
+    );
+    assert!(!load_problems(&idle, false).is_empty());
+    // The benchmark's own session and a closed one are no part of the load.
+    assert!(
+        idle.iter()
+            .all(|row| row.name != "benchmark" && row.name != "hand-z")
+    );
+}
+
+#[test]
+fn a_session_not_alive_does_not_count_as_loaded() {
+    // The Mayor is in the store but its tmux session is gone.
+    let sessions: Value = serde_json::from_str(&recorded("sessions.json")).unwrap();
+    let claimed: Value = serde_json::from_str(&recorded("claimed-normal.json")).unwrap();
+    let alive: Vec<String> = ["liaison", "implementer-1", "hand-a", "hand-b"]
+        .map(String::from)
+        .to_vec();
+    let problems = load_problems(&session_rows(&sessions, &claimed, &alive), false);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+}
+
+// A reading's result.
+
+fn run_of(counts: &[(Probe, usize)], timeouts: u64) -> Run {
+    let mut samples = BTreeMap::new();
+    for (probe, n) in counts {
+        samples.insert(*probe, (0..*n).map(|i| 0.5 + i as f64 * 0.001).collect());
+    }
+    Run {
+        samples,
+        failed: BTreeMap::new(),
+        timeouts,
+        active: 100.0,
+        elapsed: 3700.0,
+    }
+}
+
+fn outcome(run: Run, quiet: bool) -> reading::Outcome {
+    reading::Outcome {
+        started: Utc::parse("2026-11-21T10:00:00Z").unwrap(),
+        context: baseline().context,
+        quiet,
+        run,
+        ledger: Default::default(),
+    }
+}
+
+#[test]
+fn a_measure_short_of_its_count_is_not_judged() {
+    let full = [
+        (Probe::GcVersion, 100),
+        (Probe::GcBdShow, 100),
+        (Probe::BdShow, 100),
+        (Probe::GcEventsSeq, 100),
+        (Probe::GcEventsSince, 100),
+        (Probe::CapacityCard, 30),
+        (Probe::HookPair, 29),
+    ];
+    let reading = assemble(&figures(), outcome(run_of(&full, 0), false), None);
+    assert!(reading.judged, "the run itself was judged");
+    let hooks = &reading.measures["hook_pair"];
+    assert_eq!(hooks.count, 29, "the count it reached is recorded");
+    assert_eq!(hooks.verdict.as_deref(), Some("not judged"));
+    let card = &reading.measures["capacity_card"];
+    assert_eq!(card.count, 30);
+    assert_eq!(
+        card.verdict.as_deref(),
+        Some("holds"),
+        "a measure at its count is judged"
+    );
+    // The bead read has no figure until part 1's reading sets one.
+    assert_eq!(
+        reading.measures["gc_bd_show"].verdict.as_deref(),
+        Some("not judged")
+    );
+    assert_eq!(
+        reading.no_collapse.as_deref().map(|text| &text[..10]),
+        Some("not judged"),
+        "no quiet run to compare with"
+    );
+}
+
+#[test]
+fn the_quiet_run_gives_the_medians_the_no_collapse_figure_compares_with() {
+    let counts = [
+        (Probe::GcVersion, 100),
+        (Probe::GcBdShow, 100),
+        (Probe::BdShow, 100),
+        (Probe::GcEventsSeq, 100),
+        (Probe::GcEventsSince, 100),
+        (Probe::CapacityCard, 30),
+        (Probe::HookPair, 30),
+    ];
+    let quiet = assemble(&figures(), outcome(run_of(&counts, 0), true), None);
+    assert!(!quiet.judged && quiet.quiet);
+    // At normal load every median is three times the quiet machine's.
+    let mut slow = run_of(&counts, 0);
+    for samples in slow.samples.values_mut() {
+        for sample in samples.iter_mut() {
+            *sample *= 3.0;
+        }
+    }
+    let loaded = assemble(&figures(), outcome(slow, false), Some(&quiet));
+    assert_eq!(loaded.no_collapse.as_deref(), Some("fails"));
+    let same = assemble(&figures(), outcome(run_of(&counts, 0), false), Some(&quiet));
+    assert_eq!(same.no_collapse.as_deref(), Some("holds"));
+}
+
+#[test]
+fn a_result_is_never_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = baseline();
+    let path = result::write(dir.path(), &first).unwrap();
+    let before = fs::read_to_string(&path).unwrap();
+    let mut other = first.clone();
+    other.judged = !other.judged;
+    assert!(
+        result::write(dir.path(), &other).is_err(),
+        "a second result with the same start is refused"
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    // A reading with another start is kept beside it.
+    other.started = "2026-11-20T21:30:00Z".into();
+    result::write(dir.path(), &other).unwrap();
+    assert_eq!(result::read_all(dir.path()).unwrap().len(), 2);
+}
+
+/// The pattern of a store's bead ID: a short prefix, a hyphen and a short
+/// hash, with the dotted children's suffixes.
+fn store_id() -> Regex {
+    Regex::new(r"\b[a-z]{2,4}-[a-z0-9]{4,}(\.[0-9]+)*\b").unwrap()
+}
+
+#[test]
+fn a_result_holds_no_store_id() {
+    // The pattern finds what it is meant to.
+    for id in ["wm-ab12cd", "wf-obib.1", "wm-hewcnj"] {
+        assert!(store_id().is_match(id), "{id}");
+    }
+    // The baseline fixture, and a full result built from a run.
+    let counts = [
+        (Probe::GcVersion, 100),
+        (Probe::GcBdShow, 100),
+        (Probe::BdShow, 100),
+        (Probe::GcEventsSeq, 100),
+        (Probe::GcEventsSince, 100),
+        (Probe::CapacityCard, 30),
+        (Probe::HookPair, 30),
+    ];
+    let full = assemble(&figures(), outcome(run_of(&counts, 0), false), None).to_json();
+    let fixture =
+        fs::read_to_string(root().join("tests/fixtures/benchmark/r0/reading.json")).unwrap();
+    for (what, text) in [("a result", full), ("the baseline", fixture)] {
+        if let Some(found) = store_id().find(&text) {
+            panic!("{what} holds {:?}", found.as_str());
+        }
+    }
+}
+
+// The schedule, on a clock of the test's own.
+
+struct Clock {
+    now: f64,
+    /// What each probe takes.
+    cost: HashMap<Probe, f64>,
+    /// Each call as it began: the probe, the active time before it and when.
+    calls: Vec<(Probe, f64, f64)>,
+    active: f64,
+}
+
+impl Clock {
+    fn new(cost: &[(Probe, f64)]) -> Clock {
+        Clock {
+            now: 0.0,
+            cost: cost.iter().copied().collect(),
+            calls: Vec::new(),
+            active: 0.0,
+        }
+    }
+}
+
+impl World for Clock {
+    fn elapsed(&mut self) -> f64 {
+        self.now
+    }
+    fn wait_until(&mut self, seconds: f64) {
+        self.now = self.now.max(seconds);
+    }
+    fn time(&mut self, probe: Probe) -> Timed {
+        let seconds = self.cost[&probe];
+        self.calls.push((probe, self.active, self.now));
+        self.now += seconds;
+        self.active += seconds;
+        Timed {
+            seconds,
+            answered: true,
+            timeouts: 0,
+        }
+    }
+}
+
+#[test]
+fn the_active_time_stays_under_its_cap() {
+    let sampling = figures().sampling;
+    // The baseline's slow calls: the cap is what keeps the reading from being
+    // the load it measures.
+    let mut slow = Clock::new(&[
+        (Probe::GcVersion, 2.4),
+        (Probe::GcBdShow, 20.0),
+        (Probe::BdShow, 0.44),
+        (Probe::GcEventsSeq, 2.0),
+        (Probe::GcEventsSince, 18.9),
+        (Probe::CapacityCard, 105.0),
+        (Probe::HookPair, 16.0),
+    ]);
+    let run = reading::schedule(&mut slow, &sampling, 60);
+    assert!(
+        run.active <= sampling.active_share * run.elapsed,
+        "{} s active in {} s",
+        run.active,
+        run.elapsed
+    );
+    assert!(run.elapsed <= (sampling.ceiling_minutes * 60) as f64 + 200.0);
+    // Past a kind's first call, none began that its last duration would put
+    // over its share of the elapsed run.
+    let mut seen: HashMap<Probe, f64> = HashMap::new();
+    for (probe, active, at) in &slow.calls {
+        if let Some(last) = seen.get(probe) {
+            assert!(
+                active + last <= sampling.active_share * at + 1e-9,
+                "{probe:?} began at {at} s with {active} s active and {last} s last"
+            );
+        }
+        seen.insert(*probe, slow.cost[probe]);
+    }
+    assert!(
+        run.samples.values().any(|samples| !samples.is_empty()),
+        "something was timed"
+    );
+}
+
+#[test]
+fn a_fast_city_is_timed_to_every_count_in_the_minimum_time() {
+    let sampling = figures().sampling;
+    let mut fast = Clock::new(&[
+        (Probe::GcVersion, 0.2),
+        (Probe::GcBdShow, 0.6),
+        (Probe::BdShow, 0.4),
+        (Probe::GcEventsSeq, 0.3),
+        (Probe::GcEventsSince, 0.3),
+        (Probe::CapacityCard, 2.0),
+        (Probe::HookPair, 1.5),
+    ]);
+    let run = reading::schedule(&mut fast, &sampling, 60);
+    assert!(
+        run.elapsed >= 3600.0 && run.elapsed < 3700.0,
+        "{}",
+        run.elapsed
+    );
+    for probe in Probe::CHEAP {
+        assert_eq!(run.samples[&probe].len(), 100, "{probe:?}");
+    }
+    assert!(run.samples[&Probe::CapacityCard].len() >= 30);
+    assert!(run.samples[&Probe::HookPair].len() >= 30);
+}
+
+// The binary, on stand-in programs.
+
+/// What the stand-in `bd` does: the session bead, the lists the load check reads.
+const BD: &str = r#"
+echo "bd $*" >> "$BD_LOG"
+case "$1 $*" in
+    "show "*) echo '[{"id":"wm-ab12cd","status":"open","metadata":{"state":"benchmark-fixture"}}]' ;;
+    # The session beads are wisp-plane rows: `bd list` hides them without the flag.
+    "list "*"-t session"*"--include-ephemeral"*) cat "$FIXTURES/sessions.json" ;;
+    "list "*"-t session"*) echo '[]' ;;
+    # The claims are in the rig's store; the city's holds a bead nobody claimed.
+    "list "*"--status in_progress"*)
+        case "$BEADS_DIR" in
+            */rig/.beads) cat "$FIXTURES/$CLAIMED" ;;
+            *) echo '[{"id":"c-1","status":"in_progress","assignee":""}]' ;;
+        esac ;;
+    "list "*) echo '[]' ;;
+    *) echo "unexpected bd call: $*" >&2; exit 99 ;;
+esac
+"#;
+
+const TMUX: &str = r#"
+echo "tmux $*" >> "$BD_LOG"
+case "$*" in
+    *list-sessions*) cat "$FIXTURES/tmux.txt" ;;
+    *) ;;
+esac
+"#;
+
+/// A `gc` that answers `version`, and logs every call with the session
+/// identity it ran under.
+const GC: &str = r#"
+echo "gc $* [GC_SESSION_ID=${GC_SESSION_ID-} GC_ALIAS=${GC_ALIAS-}]" >> "$BD_LOG"
+case "$*" in
+    *"version"*) echo "gc v1.5.1 (test)" ;;
+    *"hook run"*) sleep 0.1 ;;
+esac
+"#;
+
+struct City {
+    h: Harness,
+    city: PathBuf,
+    log: PathBuf,
+}
+
+impl City {
+    fn new() -> City {
+        let h = Harness::new();
+        let city = h.root.path().join("city");
+        fs::create_dir(&city).unwrap();
+        fs::write(city.join("city.toml"), "[workspace]\nname = \"city\"\n").unwrap();
+        let city = city.canonicalize().unwrap();
+        // The city names one rig, whose store holds the claims.
+        let rig = h.root.path().join("rig");
+        fs::create_dir_all(rig.join(".beads")).unwrap();
+        let rig = rig.canonicalize().unwrap();
+        fs::create_dir_all(city.join(".gc")).unwrap();
+        fs::write(
+            city.join(".gc/site.toml"),
+            format!("[[rig]]\nname = \"rig\"\npath = \"{}\"\n", rig.display()),
+        )
+        .unwrap();
+        support::stand_in(&h.bin.join("bd"), BD);
+        support::stand_in(&h.bin.join("tmux"), TMUX);
+        support::stand_in(&h.bin.join("gc"), GC);
+        // The benchmark's session is made: its ID is kept.
+        let kept = city.join(".gc/runtime/packs/weforge-method/benchmark");
+        fs::create_dir_all(&kept).unwrap();
+        fs::write(kept.join("session"), "wm-ab12cd\n").unwrap();
+        let log = h.root.path().join("calls.log");
+        City { h, city, log }
+    }
+
+    fn run(&self, claimed: &str, args: &[&str]) -> Output {
+        let mut env: HashMap<String, String> = self.h.env();
+        env.insert("BD_LOG".into(), self.log.display().to_string());
+        env.insert(
+            "FIXTURES".into(),
+            root()
+                .join("tests/fixtures/benchmark/sessions")
+                .display()
+                .to_string(),
+        );
+        env.insert("CLAIMED".into(), claimed.into());
+        env.insert("WEFORGE_NOW".into(), "2026-11-21T10:00:00Z".into());
+        let proc = self.h.root.path().join("proc");
+        fs::create_dir_all(&proc).unwrap();
+        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.display().to_string());
+        Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+            .args(args)
+            .arg("--city")
+            .arg(&self.city)
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
+    }
+
+    fn readings(&self) -> Vec<PathBuf> {
+        let dir = result::directory(&self.city);
+        let mut files: Vec<PathBuf> = fs::read_dir(dir)
+            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default();
+        files.sort();
+        files
+    }
+
+    fn calls(&self) -> String {
+        fs::read_to_string(&self.log).unwrap_or_default()
+    }
+}
+
+#[test]
+fn a_run_off_normal_load_is_not_judged() {
+    let city = City::new();
+    // Nothing holds a claim, so the city is quiet, not at normal load.
+    let output = city.run("claimed-none.json", &["reading"]);
+    assert!(output.status.success(), "{output:?}");
+    let files = city.readings();
+    assert_eq!(files.len(), 1, "one result was kept");
+    let kept: Value = serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
+    assert_eq!(kept["judged"], false);
+    assert!(kept["not_judged_because"].is_string());
+    assert_eq!(kept["measures"], serde_json::json!({}), "nothing was timed");
+    // Nothing was timed: of `gc`, only `version` ran, for the deploy side.
+    let calls = city.calls();
+    let gc: Vec<&str> = calls
+        .lines()
+        .filter(|line| line.starts_with("gc "))
+        .collect();
+    assert_eq!(gc.len(), 1, "{gc:?}");
+    assert!(gc[0].contains("version"));
+    // The load was read by bd and tmux, never through gc.
+    assert!(calls.contains("bd list") && calls.contains("tmux -L"));
+    assert!(!calls.contains("session list"), "no `gc session list`");
+    // The result names no store.
+    let text = fs::read_to_string(&files[0]).unwrap();
+    assert!(!text.contains("wm-ab12cd"));
+    assert!(store_id().find(&text).is_none(), "{text}");
+}
+
+/// A run's result, read back.
+fn kept(city: &City) -> Value {
+    let files = city.readings();
+    assert_eq!(files.len(), 1, "one result was kept");
+    serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap()
+}
+
+#[test]
+fn the_session_beads_are_read_with_the_wisp_plane_rows() {
+    let city = City::new();
+    // Without the flag the stand-in answers no session, as `bd list` does of a
+    // city whose sessions are wisp-plane rows. The Mayor and the liaison are
+    // found, so the one thing wanting is claims.
+    let output = city.run("claimed-none.json", &["reading"]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(city.calls().contains("-t session --include-ephemeral"));
+    let why = kept(&city)["not_judged_because"].to_string();
+    assert!(!why.contains("Mayor") && !why.contains("liaison"), "{why}");
+    assert!(why.contains("pool worker"), "{why}");
+}
+
+#[test]
+fn claims_in_a_rigs_store_are_the_loads_claims() {
+    let city = City::new();
+    // The claims are in the rig's store alone. A quiet run finds the worker and
+    // the hands holding them, so it is not quiet.
+    let output = city.run("claimed-normal.json", &["reading", "--quiet"]);
+    assert!(output.status.success(), "{output:?}");
+    let why = kept(&city)["not_judged_because"].to_string();
+    assert!(why.contains("hold claimed work"), "{why}");
+    assert!(!why.contains("Mayor") && !why.contains("liaison"), "{why}");
+    // Each store was read, the rig's by its own `BEADS_DIR`.
+    assert!(
+        city.calls()
+            .matches("list --json --status in_progress")
+            .count()
+            >= 2
+    );
+}
+
+#[test]
+fn a_second_reading_of_the_same_second_is_not_written_over_the_first() {
+    let city = City::new();
+    assert!(city.run("claimed-none.json", &["reading"]).status.success());
+    let first = fs::read_to_string(&city.readings()[0]).unwrap();
+    // The clock is fixed, so the second reading has the same start.
+    // It asks for a quiet run while claims are held, so it is off its load and
+    // times nothing.
+    let again = city.run("claimed-normal.json", &["reading", "--quiet"]);
+    assert_eq!(again.status.code(), Some(1), "{again:?}");
+    assert_eq!(city.readings().len(), 1);
+    assert_eq!(fs::read_to_string(&city.readings()[0]).unwrap(), first);
+}
+
+#[test]
+fn a_run_shorter_than_the_least_is_refused_before_any_call() {
+    let city = City::new();
+    let output = city.run("claimed-normal.json", &["reading", "--minutes", "30"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(city.calls(), "");
+    assert!(city.readings().is_empty());
+}
+
+#[test]
+fn a_held_lock_ends_a_second_reading() {
+    let city = City::new();
+    // The lock is held by a process that is running: this test's.
+    let lock = city
+        .city
+        .join(".gc/runtime/packs/weforge-method/benchmark/lock");
+    fs::write(&lock, format!("{}\n", std::process::id())).unwrap();
+    let output = city.run("claimed-normal.json", &["reading"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(!output.stderr.is_empty(), "it says why");
+    assert_eq!(city.calls(), "", "nothing was called");
+    assert!(city.readings().is_empty());
+    assert!(lock.exists(), "the holder's lock is not taken from it");
+    // A lock left by a process that is gone is taken over.
+    fs::write(&lock, "2147483646\n").unwrap();
+    let output = city.run("claimed-none.json", &["reading"]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(!lock.exists(), "released when the reading ended");
+}
+
+#[test]
+fn the_hooks_run_under_the_benchmark_session() {
+    let city = City::new();
+    let mut env = city.h.env();
+    env.insert("BD_LOG".into(), city.log.display().to_string());
+    let env: HashMap<_, _> = env
+        .into_iter()
+        .map(|(key, value)| (key.into(), value.into()))
+        .collect();
+    let proc = city.h.root.path().join("proc");
+    fs::create_dir_all(&proc).unwrap();
+    let mut env: HashMap<std::ffi::OsString, std::ffi::OsString> = env;
+    env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.into());
+    let mut world = reading::RealWorld::new(&env, &city.city, "wm-ab12cd", HashMap::new());
+    let timed = world.time(Probe::HookPair);
+    let _ = world.finish();
+    assert!(timed.answered, "{timed:?}");
+    let calls = city.calls();
+    let hooks: Vec<&str> = calls
+        .lines()
+        .filter(|line| line.contains("hook run"))
+        .collect();
+    assert_eq!(hooks.len(), 2, "the pair: {hooks:?}");
+    for hook in hooks {
+        assert!(
+            hook.contains("GC_SESSION_ID=wm-ab12cd GC_ALIAS=benchmark"),
+            "{hook}"
+        );
+        assert!(hook.contains("--inject"), "{hook}");
+        assert!(
+            hook.contains("--timeout 15s --timeout-exit-code 0"),
+            "{hook}"
+        );
+    }
+}
+
+#[test]
+fn the_help_exists() {
+    let command = root().join("commands/reading");
+    assert!(command.join("help.md").is_file());
+    let run = command.join("run.sh");
+    assert!(run.is_file());
+    use std::os::unix::fs::PermissionsExt;
+    assert_ne!(fs::metadata(&run).unwrap().permissions().mode() & 0o111, 0);
+    // The program parses the form the help describes.
+    let output = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+        .args(["reading", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "w-1",
+    "status": "in_progress",
+    "assignee": "s-worker"
+  },
+  {
+    "id": "w-2",
+    "status": "in_progress",
+    "assignee": "hand-a"
+  },
+  {
+    "id": "w-3",
+    "status": "in_progress",
+    "assignee": "change-b"
+  },
+  {
+    "id": "w-4",
+    "status": "in_progress",
+    "assignee": ""
+  }
+]

@@ -115,7 +115,7 @@ fn duration(text: &str) -> Option<Duration> {
 }
 
 /// The city's patrol interval: `[daemon] patrol_interval` in its `city.toml`.
-fn patrol(city: &Path) -> Result<Duration, Stop> {
+pub(crate) fn patrol(city: &Path) -> Result<Duration, Stop> {
     let named = fs::read_to_string(city.join("city.toml"))
         .ok()
         .and_then(|text| text.parse::<toml::Table>().ok())

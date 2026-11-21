@@ -7,7 +7,16 @@
 //! `/proc`.
 //!
 //! `session` is the benchmark's session: the identity a reading runs under.
+//!
+//! `reading` is the reading: the load check, the schedule, the judging and the
+//! kept result.
+//!
+//! `figures` are the figures a reading is judged against, and `result` is a
+//! reading's kept result.
 
 pub mod counts;
+pub mod figures;
 pub mod ledger;
+pub mod reading;
+pub mod result;
 pub mod session;

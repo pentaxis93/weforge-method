@@ -13,8 +13,42 @@ with the returned function; LoadWithIncludesOptions serves a repeat load of the
 same city from the first. A second Begin while the slot is held marks the held
 memo contested, and a contested memo serves and stores nothing. Only a load over
 the real filesystem, with no extra includes and with provider references
-required, is stored. An entry is never served past 10 s, and only while its
-sources keep the size and modification time they had at store.
+required, is stored. An entry is never served past 10 s.
+
+An entry is served only while its validation set is unchanged: every file in
+Provenance.Sources, and the city's pack.toml, packs.lock, .gc/site.toml and
+implicit-import file, keeps the existence, size, modification time, inode and
+change time it had at store (inode and change time where the platform reports
+them, so an atomic rename that keeps size and modification time is a miss). A
+member that did not exist at store is recorded absent, and a hit is a miss once
+it exists. The stat follows the load, so an edit landing mid-load can be stamped
+as unchanged for up to 10 s.
+
+Every write gc makes to what a load reads calls config.ResetLoadMemo, which
+empties the active memo and does nothing outside a Begin, so a write the stat
+check cannot see (the pack caches, the agent and formula trees, orders/) is seen
+by the next load. Each reset is a defer, so a write that fails midway resets too.
+The writers, by function:
+
+- internal/config: AppendRigAndWriteSiteBindingsForEdit,
+  writeCityAndRigSiteBindingsForEdit (so WriteCityAndRigSiteBindingsForEdit and
+  its rig-removing form, configedit.Editor.write and writeCityConfigForEditFS),
+  configFileRestoreSnapshot.restore, persistSiteBinding,
+  ApplyCityEndpointKeyEditsInPlace, writeCityBytesForEdit, FetchPacks, WriteLock
+- internal/configedit: Editor.UpsertFormula, WriteLocalDiscoveredAgentSuspended,
+  WriteLocalDiscoveredAgentConfig, writeLocalDiscoveredAgentUpdate
+- internal/importsvc and cmd/gc: writeCityPackManifest (one in each), doAgentAdd,
+  rewriteCopiedInitFromIdentity, rewriteCopiedInitPackName,
+  restoreLegacyWorkspaceIdentity, writeInitFile, appendBuiltinProviderAliases,
+  configMutationSnapshot.restore, EnsureBuiltinRuntimeAssets (past its ready
+  fast path)
+- internal/packman: WriteLockfile, syncLock (so SyncLock, SyncLockWithPolicy and
+  SyncLockSelectiveUpgrade), InstallLocked, ensureRepoInCacheLocked,
+  ensureBundledRepoInCacheLocked (past its validation-only return)
+- internal/migrate: Apply
+- doctor fixes: rewriteWithoutDefaultFormulasDir, v2WorkspaceNameCheck.Fix,
+  fixLegacyOrderLayouts, renameLegacySuspendedInCityTOML,
+  rewriteWithoutDeprecatedAttachmentFields, ImplicitImportCacheCheck.Fix
 
 Every hit is a deep copy, because callers change their config in place: copyCity,
 copyProvenance and checksumCity make a City and a Provenance whose maps, slices
@@ -25,38 +59,206 @@ copier does not handle, as TestAgentCloneIsDeep guards Agent.Clone.
 GC_NO_LOAD_MEMO=1 keeps the slot empty. A panic in the memo's own code falls
 through to a real load. GC_LOAD_MEMO_VERIFY=1 makes each hit fail when the stored
 master changed after it was stored, and the test suites set it. GC_LOAD_COUNT=1
-makes gc print the invocation's count of real loads to standard error at exit.
+makes gc print the invocation's count of real loads to standard error at exit;
+the three switches are added to the GC_* read baseline in internal/testenv.
 ---
- cmd/gc/load_memo_cmd_test.go           |  59 +++
- cmd/gc/main.go                         |  12 +
- cmd/gc/main_test.go                    |   6 +
- internal/config/compose.go             |   7 +
- internal/config/load_memo.go           | 264 +++++++++++++
- internal/config/load_memo_copy.go      | 217 +++++++++++
- internal/config/load_memo_copy_test.go | 348 +++++++++++++++++
- internal/config/load_memo_test.go      | 520 +++++++++++++++++++++++++
- internal/config/main_test.go           |  15 +
- 9 files changed, 1448 insertions(+)
+ cmd/gc/api_state.go                           |   1 +
+ cmd/gc/cmd_agent.go                           |   1 +
+ cmd/gc/cmd_import.go                          |   1 +
+ cmd/gc/cmd_init.go                            |   4 +
+ cmd/gc/doctor_provider_catalog.go             |   1 +
+ cmd/gc/doctor_v2_checks.go                    |   3 +
+ cmd/gc/embed_builtin_packs.go                 |   4 +
+ cmd/gc/load_memo_cmd_test.go                  | 267 +++++++
+ cmd/gc/main.go                                |  12 +
+ cmd/gc/main_test.go                           |   6 +
+ internal/config/compose.go                    |   7 +
+ internal/config/endpoint_compat_edit.go       |   1 +
+ internal/config/load_memo.go                  | 345 ++++++++
+ internal/config/load_memo_copy.go             | 217 +++++
+ internal/config/load_memo_copy_test.go        | 348 ++++++++
+ internal/config/load_memo_stat_linux.go       |  17 +
+ internal/config/load_memo_stat_other.go       |  10 +
+ internal/config/load_memo_test.go             | 753 ++++++++++++++++++
+ internal/config/main_test.go                  |  15 +
+ internal/config/pack_fetch.go                 |   2 +
+ internal/config/site_binding.go               |   4 +
+ internal/config/site_binding_agent_suspend.go |   1 +
+ internal/configedit/configedit.go             |   3 +
+ internal/configedit/formulas.go               |   2 +
+ internal/doctor/autofix_skills.go             |   2 +
+ internal/doctor/checks_legacy_suspended.go    |   1 +
+ .../doctor/implicit_import_cache_check.go     |   3 +
+ .../implicit_import_cache_check_test.go       |  44 +
+ internal/importsvc/manifest.go                |   1 +
+ internal/migrate/migrate.go                   |   1 +
+ internal/migrate/migrate_test.go              |  32 +
+ internal/packman/cache.go                     |   5 +
+ internal/packman/install.go                   |   2 +
+ internal/packman/lockfile.go                  |   2 +
+ .../testdata/gc_env_read_baseline.golden      |   3 +
+ 35 files changed, 2121 insertions(+)
  create mode 100644 cmd/gc/load_memo_cmd_test.go
  create mode 100644 internal/config/load_memo.go
  create mode 100644 internal/config/load_memo_copy.go
  create mode 100644 internal/config/load_memo_copy_test.go
+ create mode 100644 internal/config/load_memo_stat_linux.go
+ create mode 100644 internal/config/load_memo_stat_other.go
  create mode 100644 internal/config/load_memo_test.go
  create mode 100644 internal/config/main_test.go
 
+diff --git a/cmd/gc/api_state.go b/cmd/gc/api_state.go
+index 30dfe0ead686ce7e8bd761b37009a578bfa54c92..ead4f93df4878f38a6149789007bc8e16bb40a78 100644
+--- a/cmd/gc/api_state.go
++++ b/cmd/gc/api_state.go
+@@ -2863,6 +2863,7 @@ func captureConfigMutationSnapshot(cityPath string) (*configMutationSnapshot, er
+ }
+ 
+ func (s *configMutationSnapshot) restore() error {
++	defer config.ResetLoadMemo()
+ 	var restoreErr error
+ 
+ 	if s.agentTree != nil {
+diff --git a/cmd/gc/cmd_agent.go b/cmd/gc/cmd_agent.go
+index 8b4f6b63a55bac6ae86d2cbc0abf10048c526e4c..75fd39d57c49459d0bbde3240daac33b6bb4b2f3 100644
+--- a/cmd/gc/cmd_agent.go
++++ b/cmd/gc/cmd_agent.go
+@@ -688,6 +688,7 @@ func cmdAgentAdd(name, promptTemplate, dir string, suspended bool, stdout, stder
+ // checks for duplicates, and writes a v2 agent scaffold under agents/<name>/.
+ // Accepts an injected FS for testability.
+ func doAgentAdd(fs fsys.FS, cityPath, name, promptTemplate, dir string, suspended bool, stdout, stderr io.Writer) int {
++	defer config.ResetLoadMemo()
+ 	tomlPath := filepath.Join(cityPath, "city.toml")
+ 	packPath := filepath.Join(cityPath, "pack.toml")
+ 	if _, err := fs.Stat(packPath); err != nil {
+diff --git a/cmd/gc/cmd_import.go b/cmd/gc/cmd_import.go
+index 0ffc829e913273cecb032c7f9d2282e6a2dadf47..4867c7ae9b708f364703cea9d3aa2f5542eee507 100644
+--- a/cmd/gc/cmd_import.go
++++ b/cmd/gc/cmd_import.go
+@@ -1355,6 +1355,7 @@ func loadCityPackManifestFS(fs fsys.FS, cityPath string) (*cityPackManifest, err
+ }
+ 
+ func writeCityPackManifest(fs fsys.FS, cityPath string, manifest *cityPackManifest) error {
++	defer config.ResetLoadMemo()
+ 	if manifest == nil {
+ 		manifest = &cityPackManifest{}
+ 	}
+diff --git a/cmd/gc/cmd_init.go b/cmd/gc/cmd_init.go
+index da523b64f8a4702b5a7b8bb290e03dfdc000de2c..4e89a61545f6536f6928ed88aa6defa964d03401 100644
+--- a/cmd/gc/cmd_init.go
++++ b/cmd/gc/cmd_init.go
+@@ -836,6 +836,7 @@ func ensureInitConventionDirs(fs fsys.FS, cityPath string) error {
+ // scripts operating on a pre-authored workspace) use to avoid clobbering
+ // committed user files like pack.toml, city.toml, and agent prompts.
+ func writeInitFile(fs fsys.FS, path string, data []byte, preserve bool) (wrote bool, err error) {
++	defer config.ResetLoadMemo()
+ 	if preserve {
+ 		if _, err := fs.Stat(path); err == nil {
+ 			return false, nil
+@@ -1977,6 +1978,7 @@ func doInitFromDirWithOptionsInternal(srcDir, cityPath, nameOverride string, std
+ // returned so later writers of the same city.toml can re-supply them and avoid
+ // erasing the site bindings just written.
+ func rewriteCopiedInitFromIdentity(fs fsys.FS, cityPath, nameOverride string) (*config.City, string, string, bool, []config.Rig, error) {
++	defer config.ResetLoadMemo()
+ 	copiedToml := filepath.Join(cityPath, "city.toml")
+ 	data, err := fs.ReadFile(copiedToml)
+ 	if err != nil {
+@@ -2040,6 +2042,7 @@ func initSiteBindingPersistError(err error) error {
+ }
+ 
+ func rewriteCopiedInitPackName(fs fsys.FS, cityPath, cityName string) error {
++	defer config.ResetLoadMemo()
+ 	packPath := filepath.Join(cityPath, "pack.toml")
+ 	data, err := fs.ReadFile(packPath)
+ 	if err != nil {
+@@ -2260,6 +2263,7 @@ func preserveBoundWorkspacePrefix(fs fsys.FS, cityPath, cityPrefix string) (stri
+ }
+ 
+ func restoreLegacyWorkspaceIdentity(fs fsys.FS, cityTomlPath string, cfg *config.City, cityName, cityPrefix string) error {
++	defer config.ResetLoadMemo()
+ 	if cfg == nil {
+ 		return nil
+ 	}
+diff --git a/cmd/gc/doctor_provider_catalog.go b/cmd/gc/doctor_provider_catalog.go
+index a136ecfa721041161f6634957303184d5049091d..effd00f36810d6f29794e5c0d6c56c0476945a61 100644
+--- a/cmd/gc/doctor_provider_catalog.go
++++ b/cmd/gc/doctor_provider_catalog.go
+@@ -185,6 +185,7 @@ func missingBuiltinProviderRefs(refs []config.ProviderReference) []string {
+ // every existing byte, so neither link identity nor unknown keys are at
+ // risk. Switching this to a temp-file + rename write revokes the exemption.
+ func appendBuiltinProviderAliases(cityPath string, providers []string) error {
++	defer config.ResetLoadMemo()
+ 	if len(providers) == 0 {
+ 		return nil
+ 	}
+diff --git a/cmd/gc/doctor_v2_checks.go b/cmd/gc/doctor_v2_checks.go
+index b4a2cee057b196789e278e789fd7674c3df114d2..ee0cdb37de3367123e6115d46d905dda331be720 100644
+--- a/cmd/gc/doctor_v2_checks.go
++++ b/cmd/gc/doctor_v2_checks.go
+@@ -268,6 +268,7 @@ func isDefaultFormulasDir(value string) bool {
+ }
+ 
+ func rewriteWithoutDefaultFormulasDir(path string) error {
++	defer config.ResetLoadMemo()
+ 	data, err := os.ReadFile(path)
+ 	if err != nil {
+ 		return err
+@@ -931,6 +932,7 @@ type legacyOrderMove struct {
+ }
+ 
+ func fixLegacyOrderLayouts(cityPath string) error {
++	defer config.ResetLoadMemo()
+ 	moves, err := planLegacyOrderMoves(legacyOrderLayoutRoots(cityPath))
+ 	if err != nil {
+ 		return err
+@@ -1125,6 +1127,7 @@ type v2WorkspaceNameCheck struct{}
+ func (v2WorkspaceNameCheck) Name() string { return "v2-workspace-name" }
+ func (v2WorkspaceNameCheck) CanFix() bool { return true }
+ func (v2WorkspaceNameCheck) Fix(ctx *doctor.CheckContext) error {
++	defer config.ResetLoadMemo()
+ 	cfg, err := config.Load(fsys.OSFS{}, filepath.Join(ctx.CityPath, "city.toml"))
+ 	if err != nil {
+ 		return err
+diff --git a/cmd/gc/embed_builtin_packs.go b/cmd/gc/embed_builtin_packs.go
+index 94028b7c455d6a0598c5bd782aca7169ab90b554..36d3e2b6c04beb13e563eeff907255fd4543ac8f 100644
+--- a/cmd/gc/embed_builtin_packs.go
++++ b/cmd/gc/embed_builtin_packs.go
+@@ -62,6 +62,7 @@ func EnsureBuiltinRuntimeAssets(cityPath string, warningWriter io.Writer) error
+ 		// GC_HOME). There is nothing to heal: bundled-source resolution
+ 		// surfaces its own error if config references a bundled import.
+ 		pruneRetiredSystemPacks(cityPath, warningWriter)
++		config.ResetLoadMemo()
+ 		return nil
+ 	}
+ 	// The ready fast path re-validates the shared synthetic cache so an
+@@ -80,6 +81,9 @@ func EnsureBuiltinRuntimeAssets(cityPath string, warningWriter io.Writer) error
+ 	// same question asked repeatedly.
+ 	verifier := newSyntheticCacheVerifier()
+ 	state.ready = false
++	// Past the fast path: what follows writes the pack caches and the shim, which
++	// the memo's validation set does not hold.
++	defer config.ResetLoadMemo()
+ 
+ 	var problems []error
+ 	if err := ensureBundledLockedRemoteImportsCached(cityPath, verifier); err != nil {
 diff --git a/cmd/gc/load_memo_cmd_test.go b/cmd/gc/load_memo_cmd_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..6ef57c1c983ad9de7f94722366c17224b1c2b6ba
+index 0000000000000000000000000000000000000000..1f03bd367ca7ee10260326d196590472f5b4232d
 --- /dev/null
 +++ b/cmd/gc/load_memo_cmd_test.go
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,267 @@
 +package main
 +
 +import (
 +	"bytes"
++	"os"
++	"path/filepath"
 +	"testing"
 +
 +	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/configedit"
++	"github.com/gastownhall/gascity/internal/fsys"
++	"github.com/gastownhall/gascity/internal/packman"
 +)
 +
 +// TestMeasuredCommandsLoadOnce is the memo's reason to exist, read at the
@@ -107,6 +309,209 @@ index 0000000000000000000000000000000000000000..6ef57c1c983ad9de7f94722366c17224
 +	// A counter that nothing increments would pass every row above.
 +	if total < 1 {
 +		t.Fatal("none of the four commands made a real config load; the counter is not wired to the loads the commands make")
++	}
++}
++
++// memoWriteCity writes a schema-2 city for the write tests and begins a memo
++// for the test. The write tests load the city, make one write that gc itself
++// makes, and load again within the same Begin: the second load must be a real
++// one, and must see the write.
++func memoWriteCity(t *testing.T, cityToml string) (cityPath string) {
++	t.Helper()
++	clearGCEnv(t)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "1")
++	cityPath = t.TempDir()
++	writeSchema2RigCity(t, cityPath, "demo", cityToml, "")
++	end := config.BeginLoadMemo()
++	t.Cleanup(end)
++	return cityPath
++}
++
++// memoRealLoads counts the real loads fn made.
++func memoRealLoads(fn func()) int64 {
++	before := config.LoadMemoRealLoads()
++	fn()
++	return config.LoadMemoRealLoads() - before
++}
++
++// TestEditThenReadBackSeesTheEdit: a command that edits city.toml through
++// configedit and loads again sees its own edit, and so does one that rewrites
++// the city's pack.toml. The edit keeps the file's size, so only its change time
++// and inode, or the reset after the write, can tell it from the file stored.
++func TestEditThenReadBackSeesTheEdit(t *testing.T) {
++	t.Run("city.toml through configedit", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"alpha\"\n")
++		tomlPath := filepath.Join(cityPath, "city.toml")
++
++		first, err := loadCityConfig(cityPath)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if first.Workspace.Name != "alpha" {
++			t.Fatalf("first load: workspace name = %q, want alpha", first.Workspace.Name)
++		}
++		loads := memoRealLoads(func() {
++			err := configedit.NewEditor(fsys.OSFS{}, tomlPath).Edit(func(cfg *config.City) error {
++				cfg.Workspace.Name = "bravo" // the same length as "alpha"
++				return nil
++			})
++			if err != nil {
++				t.Fatalf("Edit: %v", err)
++			}
++			second, err := loadCityConfig(cityPath)
++			if err != nil {
++				t.Fatal(err)
++			}
++			if second.Workspace.Name != "bravo" {
++				t.Fatalf("load after the edit: workspace name = %q, want bravo (a stale hit)", second.Workspace.Name)
++			}
++		})
++		if loads < 1 {
++			t.Fatalf("the load after the edit made %d real loads, want at least 1", loads)
++		}
++	})
++
++	t.Run("the city's pack.toml", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"alpha\"\n")
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		loads := memoRealLoads(func() {
++			manifest := &cityPackManifest{}
++			manifest.Pack.Name = "other"
++			if err := writeCityPackManifest(fsys.OSFS{}, cityPath, manifest); err != nil {
++				t.Fatalf("writeCityPackManifest: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after pack.toml was rewritten made %d real loads, want 1", loads)
++		}
++	})
++}
++
++// TestImportInstallIsSeenByTheNextLoad: gc import install writes packs.lock,
++// which a load reads when a remote import needs it; the load after the install
++// is a real one. The fetch itself is stubbed, as the install's other tests do.
++func TestImportInstallIsSeenByTheNextLoad(t *testing.T) {
++	cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++
++	prevSync, prevInstall, prevValidate := syncImports, installLockedImports, validateComposedConfigAfterInstall
++	t.Cleanup(func() {
++		syncImports, installLockedImports, validateComposedConfigAfterInstall = prevSync, prevInstall, prevValidate
++	})
++	validateComposedConfigAfterInstall = func(string) error { return nil }
++	syncImports = func(string, map[string]config.Import, packman.InstallMode) (*packman.Lockfile, error) {
++		return &packman.Lockfile{Schema: packman.LockfileSchema, Packs: map[string]packman.LockedPack{}}, nil
++	}
++	installLockedImports = func(cityRoot string) (*packman.Lockfile, error) {
++		return packman.ReadLockfile(fsys.OSFS{}, cityRoot)
++	}
++
++	if _, err := loadCityConfig(cityPath); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := os.Stat(filepath.Join(cityPath, "packs.lock")); err == nil {
++		t.Fatal("packs.lock exists before the install; the test needs it absent at store")
++	}
++	loads := memoRealLoads(func() {
++		var stdout, stderr bytes.Buffer
++		if code := doImportInstall(cityPath, &stdout, &stderr); code != 0 {
++			t.Fatalf("doImportInstall = %d, stderr: %s", code, stderr.String())
++		}
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++	})
++	if loads != 1 {
++		t.Fatalf("the load after the install made %d real loads, want 1 (a miss)", loads)
++	}
++}
++
++// TestBuiltinRefreshThatWritesIsSeen: EnsureBuiltinRuntimeAssets, past its fast
++// path, rewrites the shared pack cache, which the validation set does not hold,
++// so the memo is reset by the writer; one that took its fast path wrote nothing
++// and leaves the memo alone.
++func TestBuiltinRefreshThatWritesIsSeen(t *testing.T) {
++	t.Run("a refresh that writes", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		target := bundledGcBeadsBdScriptForTest(t)
++		if err := os.WriteFile(target, []byte("#!/bin/sh\necho corrupted\n"), 0o755); err != nil {
++			t.Fatal(err)
++		}
++		loads := memoRealLoads(func() {
++			if err := EnsureBuiltinRuntimeAssets(cityPath, os.Stderr); err != nil {
++				t.Fatalf("EnsureBuiltinRuntimeAssets: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 1 {
++			t.Fatalf("the load after a refresh that rewrote the cache made %d real loads, want 1", loads)
++		}
++	})
++
++	t.Run("a refresh on its fast path", func(t *testing.T) {
++		cityPath := memoWriteCity(t, "[workspace]\nname = \"demo\"\n")
++		materializeBuiltinPacksForTest(t, cityPath)
++		if _, err := loadCityConfig(cityPath); err != nil {
++			t.Fatal(err)
++		}
++		loads := memoRealLoads(func() {
++			if err := EnsureBuiltinRuntimeAssets(cityPath, os.Stderr); err != nil {
++				t.Fatalf("EnsureBuiltinRuntimeAssets: %v", err)
++			}
++			if _, err := loadCityConfig(cityPath); err != nil {
++				t.Fatal(err)
++			}
++		})
++		if loads != 0 {
++			t.Fatalf("the load after a refresh that wrote nothing made %d real loads, want 0 (still a hit)", loads)
++		}
++	})
++}
++
++// TestRigAddIsSeen: the site binding gc rig add writes is in the second load of
++// the same invocation, so the rig it added has its path.
++func TestRigAddIsSeen(t *testing.T) {
++	cityPath := memoWriteCity(t, "[workspace]\n")
++	t.Setenv("GC_DOLT", "skip")
++	t.Setenv("GC_BEADS", "bd")
++	rigPath := filepath.Join(t.TempDir(), "my-frontend")
++	if err := os.MkdirAll(rigPath, 0o755); err != nil {
++		t.Fatal(err)
++	}
++
++	if _, err := loadCityConfig(cityPath); err != nil {
++		t.Fatal(err)
++	}
++	var stdout, stderr bytes.Buffer
++	if code := doRigAdd(fsys.OSFS{}, cityPath, rigPath, nil, "", "", "", false, false, &stdout, &stderr); code != 0 {
++		t.Fatalf("doRigAdd = %d, stderr: %s", code, stderr.String())
++	}
++	cfg, err := loadCityConfig(cityPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var found bool
++	for _, rig := range cfg.Rigs {
++		if rig.Name == "my-frontend" {
++			found = true
++			if rig.Path != rigPath {
++				t.Fatalf("rig my-frontend has path %q in the load after rig add, want %q (the site binding was not seen)", rig.Path, rigPath)
++			}
++		}
++	}
++	if !found {
++		t.Fatalf("rig my-frontend is not in the load after rig add; rigs = %+v", cfg.Rigs)
 +	}
 +}
 diff --git a/cmd/gc/main.go b/cmd/gc/main.go
@@ -168,18 +573,31 @@ index 077568d1e39f838e6aca2d472dec0421b4b13765..4393202190653c67301bee6f0bc7cb1f
  	// Convention trees are hashed before the load reads them so an edit that
  	// lands mid-load cannot be stamped with a revision newer than the
  	// content loaded (see conventionRevisionInputs).
+diff --git a/internal/config/endpoint_compat_edit.go b/internal/config/endpoint_compat_edit.go
+index 08a1742b04724e3c7e438bd230d846632e70593b..3b04c0889468bedb6f58f4832b367142244157a5 100644
+--- a/internal/config/endpoint_compat_edit.go
++++ b/internal/config/endpoint_compat_edit.go
+@@ -41,6 +41,7 @@ type CityEndpointKeyEdit struct {
+ // struct rewrite in that case, so exotic layouts keep the old behavior
+ // instead of risking a corrupt write.
+ func ApplyCityEndpointKeyEditsInPlace(fs fsys.FS, tomlPath string, edits []CityEndpointKeyEdit) (bool, error) {
++	defer ResetLoadMemo()
+ 	writePath, err := fsys.ResolveSymlinks(fs, tomlPath)
+ 	if err != nil {
+ 		return false, fmt.Errorf("resolving %s for in-place edit: %w", tomlPath, err)
 diff --git a/internal/config/load_memo.go b/internal/config/load_memo.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea08f05f928d84b21478395f5052136da1463635
+index 0000000000000000000000000000000000000000..13dc5e7043df578cbd48c0810d2d342e46c55a62
 --- /dev/null
 +++ b/internal/config/load_memo.go
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,345 @@
 +package config
 +
 +import (
 +	"fmt"
 +	"os"
 +	"path/filepath"
++	"slices"
 +	"sync"
 +	"sync/atomic"
 +	"time"
@@ -250,11 +668,66 @@ index 0000000000000000000000000000000000000000..ea08f05f928d84b21478395f5052136d
 +	suppressOrderDeprecate bool
 +}
 +
-+// loadMemoSource is one source file's size and modification time at store.
-+type loadMemoSource struct {
++// loadMemoFile is one file of an entry's validation set as it was at store: its
++// size, modification time, and, where the platform reports them, its inode and
++// change time. A file that did not exist is recorded as absent, and a hit
++// requires it to be absent still.
++type loadMemoFile struct {
 +	path    string
++	exists  bool
 +	size    int64
 +	modTime time.Time
++	inode   uint64
++	ctime   int64 // nanoseconds; 0 where the platform does not report it
++}
++
++// statLoadMemoFile reads one file's identity. A file that does not exist is not
++// an error; any other failure is, and the caller does not store the entry.
++func statLoadMemoFile(path string) (loadMemoFile, error) {
++	info, err := os.Stat(path)
++	if err != nil {
++		if os.IsNotExist(err) {
++			return loadMemoFile{path: path}, nil
++		}
++		return loadMemoFile{}, err
++	}
++	inode, ctime := loadMemoFileIdentity(info)
++	return loadMemoFile{path: path, exists: true, size: info.Size(), modTime: info.ModTime(), inode: inode, ctime: ctime}, nil
++}
++
++// loadMemoValidationSet is every file whose state decides whether a stored load
++// is still the load a caller would get: the files the load read (its
++// Provenance.Sources: city.toml, its includes, the city's pack.toml, the
++// implicit-import file when it was used) and the ones it consults and may not
++// find (the city's pack.toml, packs.lock, .gc/site.toml, the implicit-import
++// file). The second group is recorded absent when absent. The set is the files
++// a stat can validate; the writers of the rest (agents/*/agent.toml, orders/,
++// the formula directories and the pack caches) call ResetLoadMemo.
++func loadMemoValidationSet(cityTomlPath string, sources []string) ([]loadMemoFile, error) {
++	cityRoot := filepath.Dir(cityTomlPath)
++	paths := slices.Clone(sources)
++	paths = append(paths,
++		filepath.Join(cityRoot, "pack.toml"),
++		filepath.Join(cityRoot, "packs.lock"),
++		SiteBindingPath(cityRoot),
++	)
++	if p := implicitImportPath(); p != "" {
++		paths = append(paths, p)
++	}
++	seen := make(map[string]bool, len(paths))
++	set := make([]loadMemoFile, 0, len(paths))
++	for _, p := range paths {
++		if seen[p] {
++			continue
++		}
++		seen[p] = true
++		f, err := statLoadMemoFile(p)
++		if err != nil {
++			return nil, err // a file that cannot be stat'ed cannot be validated
++		}
++		set = append(set, f)
++	}
++	return set, nil
 +}
 +
 +// loadMemoEntry is one stored load. cfg and prov are the master: they are never
@@ -262,8 +735,8 @@ index 0000000000000000000000000000000000000000..ea08f05f928d84b21478395f5052136d
 +type loadMemoEntry struct {
 +	cfg      *City
 +	prov     *Provenance
-+	snapshot bool // the load built the revision snapshot
-+	sources  []loadMemoSource
++	snapshot bool           // the load built the revision snapshot
++	files    []loadMemoFile // the validation set
 +	stored   time.Time
 +	sum      string // checksumCity of the master at store; empty unless verifying
 +}
@@ -303,8 +776,12 @@ index 0000000000000000000000000000000000000000..ea08f05f928d84b21478395f5052136d
 +	load func(fsys.FS, string, LoadOptions, ...string) (*City, *Provenance, error),
 +) (*City, *Provenance, error) {
 +	m := loadMemoSlot.Load()
++	if m == nil {
++		loadMemoRealLoads.Add(1)
++		return load(fs, path, opts, extraIncludes...)
++	}
 +	key, ok := loadMemoKeyFor(fs, path, opts, extraIncludes)
-+	if m == nil || !ok || m.contested.Load() {
++	if !ok || m.contested.Load() {
 +		loadMemoRealLoads.Add(1)
 +		return load(fs, path, opts, extraIncludes...)
 +	}
@@ -381,7 +858,7 @@ index 0000000000000000000000000000000000000000..ea08f05f928d84b21478395f5052136d
 +	if !opts.SkipRevisionSnapshot && !e.snapshot {
 +		return nil, nil, false, nil
 +	}
-+	if !e.sourcesUnchanged() {
++	if !e.filesUnchanged() {
 +		return nil, nil, false, nil
 +	}
 +	if m.verify && checksumCity(e.cfg, e.prov) != e.sum {
@@ -406,13 +883,11 @@ index 0000000000000000000000000000000000000000..ea08f05f928d84b21478395f5052136d
 +	}
 +	loadMemoCopyCity(e.cfg, cfg)
 +	copyProvenance(e.prov, prov)
-+	for _, p := range prov.Sources {
-+		info, err := os.Stat(p)
-+		if err != nil {
-+			return // a source that cannot be stat'ed cannot be validated
-+		}
-+		e.sources = append(e.sources, loadMemoSource{path: p, size: info.Size(), modTime: info.ModTime()})
++	files, err := loadMemoValidationSet(key.path, prov.Sources)
++	if err != nil {
++		return
 +	}
++	e.files = files
 +	if m.verify {
 +		e.sum = checksumCity(e.cfg, e.prov)
 +	}
@@ -425,18 +900,41 @@ index 0000000000000000000000000000000000000000..ea08f05f928d84b21478395f5052136d
 +	loadMemoAfterStore(e.cfg, e.prov)
 +}
 +
-+// sourcesUnchanged reports whether every source the load read still has the size
-+// and modification time it had at store. The stat follows the load, so an edit
-+// that lands during the load can be stamped as unchanged; the age bound caps
-+// how long that entry serves. Task 1.4 completes the validation set.
-+func (e *loadMemoEntry) sourcesUnchanged() bool {
-+	for _, s := range e.sources {
-+		info, err := os.Stat(s.path)
-+		if err != nil || info.Size() != s.size || !info.ModTime().Equal(s.modTime) {
++// filesUnchanged reports whether every file of the validation set is as it was at
++// store: the same size, modification time, inode and change time, and a file
++// recorded absent still absent. The set is stat'ed after the load, so an edit
++// that lands during the load can be stamped as unchanged; the age bound caps how
++// long such an entry serves.
++func (e *loadMemoEntry) filesUnchanged() bool {
++	for _, was := range e.files {
++		now, err := statLoadMemoFile(was.path)
++		if err != nil || !was.sameAs(now) {
 +			return false
 +		}
 +	}
 +	return true
++}
++
++// sameAs reports whether two stats of one path describe the same file in the
++// same state. time.Time is compared with Equal, not ==.
++func (f loadMemoFile) sameAs(o loadMemoFile) bool {
++	return f.exists == o.exists && f.size == o.size && f.modTime.Equal(o.modTime) &&
++		f.inode == o.inode && f.ctime == o.ctime
++}
++
++// ResetLoadMemo empties the active memo, if there is one. Every writer of a file
++// the next load reads, or of a cache it reads through, calls it after the write,
++// so that a write the validation set cannot see (the shared pack cache is not in
++// it) is still seen by the next load in the same invocation. It does nothing
++// outside a Begin.
++func ResetLoadMemo() {
++	m := loadMemoSlot.Load()
++	if m == nil {
++		return
++	}
++	m.mu.Lock()
++	clear(m.entries)
++	m.mu.Unlock()
 +}
 diff --git a/internal/config/load_memo_copy.go b/internal/config/load_memo_copy.go
 new file mode 100644
@@ -1015,18 +1513,59 @@ index 0000000000000000000000000000000000000000..7daa96708b486f8248df328c4dd04176
 +		}
 +	}
 +}
-diff --git a/internal/config/load_memo_test.go b/internal/config/load_memo_test.go
+diff --git a/internal/config/load_memo_stat_linux.go b/internal/config/load_memo_stat_linux.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..e01bee6a6f670d47bb07710c62d9a4e9bc606102
+index 0000000000000000000000000000000000000000..c73b1000c6e58e93a541c8f4a2e9d70714ffca41
 --- /dev/null
-+++ b/internal/config/load_memo_test.go
-@@ -0,0 +1,520 @@
++++ b/internal/config/load_memo_stat_linux.go
+@@ -0,0 +1,17 @@
++//go:build linux
++
 +package config
 +
 +import (
++	"os"
++	"syscall"
++)
++
++// loadMemoFileIdentity returns the inode and change time of a stat, which a
++// rename that keeps size and modification time still changes.
++func loadMemoFileIdentity(info os.FileInfo) (inode uint64, ctime int64) {
++	if st, ok := info.Sys().(*syscall.Stat_t); ok {
++		return st.Ino, st.Ctim.Nano()
++	}
++	return 0, 0
++}
+diff --git a/internal/config/load_memo_stat_other.go b/internal/config/load_memo_stat_other.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e538952c1b574912381bb4c59d5c406a687d9da
+--- /dev/null
++++ b/internal/config/load_memo_stat_other.go
+@@ -0,0 +1,10 @@
++//go:build !linux
++
++package config
++
++import "os"
++
++// loadMemoFileIdentity reports no inode or change time on a platform where this
++// build does not read them; the validation then rests on size and modification
++// time, and on the resets that every writer of the validation set calls.
++func loadMemoFileIdentity(os.FileInfo) (inode uint64, ctime int64) { return 0, 0 }
+diff --git a/internal/config/load_memo_test.go b/internal/config/load_memo_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b6e6611eb870f3d59ddac9ad29722f475518209
+--- /dev/null
++++ b/internal/config/load_memo_test.go
+@@ -0,0 +1,753 @@
++package config
++
++import (
++	"bytes"
 +	"errors"
 +	"os"
 +	"path/filepath"
++	"strconv"
 +	"strings"
 +	"sync"
 +	"syscall"
@@ -1036,7 +1575,7 @@ index 0000000000000000000000000000000000000000..e01bee6a6f670d47bb07710c62d9a4e9
 +	"github.com/gastownhall/gascity/internal/fsys"
 +)
 +
-+// These tests drive the per-invocation load memo (Task 1.3 of city-performance).
++// These tests drive the per-invocation load memo.
 +//
 +// The memo's surface, as the tests fix it:
 +//
@@ -1050,7 +1589,7 @@ index 0000000000000000000000000000000000000000..e01bee6a6f670d47bb07710c62d9a4e9
 +// and its seams, all package variables:
 +//
 +//	loadMemoNow         func() time.Time                 the clock the age bound reads
-+//	loadMemoCopyCity    func(dst, src *City)             the copier, Task 1.2's copyCity
++//	loadMemoCopyCity    func(dst, src *City)             the copier, copyCity
 +//	loadMemoAfterStore  func(cfg *City, prov *Provenance) called with the master just stored
 +//
 +// and its switches, read at Begin: GC_NO_LOAD_MEMO=1 keeps the slot empty, and
@@ -1541,6 +2080,237 @@ index 0000000000000000000000000000000000000000..e01bee6a6f670d47bb07710c62d9a4e9
 +		t.Fatalf("six loads under two overlapping Begins made %d real loads, want 6 (a contested memo serves nobody)", loads)
 +	}
 +}
++
++// validationCity writes a city whose load reads each file of the validation
++// set that exists at store: city.toml, an include, the city's pack.toml,
++// packs.lock and .gc/site.toml. Every file ends in a "# marker: A" comment, so a
++// rewrite of the same size is the marker's letter changed. It returns the
++// city's directory and the path of city.toml.
++func validationCity(t *testing.T) (dir, path string) {
++	t.Helper()
++	path = memoCity(t, "memo-validation")
++	dir = filepath.Dir(path)
++	writeTestFile(t, dir, "city.toml", `include = ["extra.toml"]
++
++[workspace]
++name = "memo-validation"
++
++[[rigs]]
++name = "alpha"
++dolt_host = "10.0.0.1"
++dolt_port = "3307"
++
++# marker: A
++`)
++	writeTestFile(t, dir, "extra.toml", "# marker: A\n")
++	writeTestFile(t, dir, "pack.toml", "[pack]\nname = \"memo-validation\"\nschema = 1\n\n# marker: A\n")
++	writeTestFile(t, dir, "packs.lock", "schema = 1\n\n# marker: A\n")
++	writeTestFile(t, dir, ".gc/site.toml", "[[rig]]\nname = \"alpha\"\npath = "+strconv.Quote(filepath.Join(dir, "alpha"))+"\n\n# marker: A\n")
++	return dir, path
++}
++
++// validationChange is one way a file of the validation set changes between two
++// loads. The three that keep the file readable are the three a stat check can
++// be fooled by, from the plainest to the one that keeps size and time.
++type validationChange struct {
++	name  string
++	apply func(t *testing.T, file string)
++}
++
++var validationChanges = []validationChange{
++	{"a change of size", func(t *testing.T, file string) {
++		data, err := os.ReadFile(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(file, append(data, []byte("# and more\n")...), 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}},
++	{"a same-size rewrite with a new modification time", func(t *testing.T, file string) {
++		old := swapMarker(t, file)
++		later := old.Add(2 * time.Second)
++		if err := os.Chtimes(file, later, later); err != nil {
++			t.Fatal(err)
++		}
++	}},
++	{"an atomic rename that keeps size and modification time", func(t *testing.T, file string) {
++		info, err := os.Stat(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		swapped := swappedMarker(t, file)
++		tmp := file + ".tmp"
++		if err := os.WriteFile(tmp, swapped, 0o644); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.Chtimes(tmp, info.ModTime(), info.ModTime()); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.Rename(tmp, file); err != nil {
++			t.Fatal(err)
++		}
++		after, err := os.Stat(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
++			t.Fatalf("the rename did not keep size and modification time: %d %v then %d %v",
++				info.Size(), info.ModTime(), after.Size(), after.ModTime())
++		}
++	}},
++}
++
++// swappedMarker returns the file's bytes with its marker's letter changed,
++// which keeps their length. It does not write the file.
++func swappedMarker(t *testing.T, file string) []byte {
++	t.Helper()
++	data, err := os.ReadFile(file)
++	if err != nil {
++		t.Fatal(err)
++	}
++	swapped := bytes.Replace(data, []byte("# marker: A"), []byte("# marker: B"), 1)
++	if len(swapped) != len(data) || bytes.Equal(swapped, data) {
++		t.Fatalf("%s has no marker to swap", file)
++	}
++	return swapped
++}
++
++// swapMarker rewrites the file with its marker's letter changed, which keeps
++// its size, and returns the modification time it had before.
++func swapMarker(t *testing.T, file string) time.Time {
++	t.Helper()
++	info, err := os.Stat(file)
++	if err != nil {
++		t.Fatal(err)
++	}
++	swapped := swappedMarker(t, file)
++	if err := os.WriteFile(file, swapped, 0o644); err != nil {
++		t.Fatal(err)
++	}
++	return info.ModTime()
++}
++
++// TestLoadMemoSeesEachSourceChange: a hit is served only while every file of the
++// validation set is as it was at store. For each file the load reads, each of
++// the three changes makes the next load a miss.
++func TestLoadMemoSeesEachSourceChange(t *testing.T) {
++	files := []string{"city.toml", "extra.toml", "pack.toml", "packs.lock", ".gc/site.toml"}
++	for _, file := range files {
++		for _, change := range validationChanges {
++			t.Run(file+"/"+change.name, func(t *testing.T) {
++				dir, path := validationCity(t)
++				end := BeginLoadMemo()
++				defer end()
++
++				loads := memoLoads(func() {
++					memoLoad(t, path, LoadOptions{})
++					change.apply(t, filepath.Join(dir, file))
++					memoLoad(t, path, LoadOptions{})
++				})
++				if loads != 2 {
++					t.Fatalf("%s after %s: two loads made %d real loads, want 2 (the second must be a miss)", file, change.name, loads)
++				}
++			})
++		}
++	}
++}
++
++// TestLoadMemoUnchangedSourcesStayAHit is the control for the test above: the
++// same city, with nothing touched, is served from the memo.
++func TestLoadMemoUnchangedSourcesStayAHit(t *testing.T) {
++	_, path := validationCity(t)
++	end := BeginLoadMemo()
++	defer end()
++
++	loads := memoLoads(func() {
++		memoLoad(t, path, LoadOptions{})
++		memoLoad(t, path, LoadOptions{})
++	})
++	if loads != 1 {
++		t.Fatalf("two loads of an untouched city made %d real loads, want 1", loads)
++	}
++}
++
++// TestLoadMemoSeesACreatedFile: a file of the validation set that did not exist
++// at store and exists now makes a miss; one that is still absent does not.
++func TestLoadMemoSeesACreatedFile(t *testing.T) {
++	for _, file := range []string{"packs.lock", ".gc/site.toml", "pack.toml"} {
++		t.Run(file+" created", func(t *testing.T) {
++			dir, path := validationCity(t)
++			if err := os.Remove(filepath.Join(dir, file)); err != nil {
++				t.Fatal(err)
++			}
++			end := BeginLoadMemo()
++			defer end()
++
++			loads := memoLoads(func() {
++				memoLoad(t, path, LoadOptions{})
++				memoLoad(t, path, LoadOptions{})
++			})
++			if loads != 1 {
++				t.Fatalf("two loads with %s absent made %d real loads, want 1 (an absence is part of the entry)", file, loads)
++			}
++			// The file appears; the first load after it is a miss.
++			writeTestFile(t, dir, file, validationFileBody(file))
++			loads = memoLoads(func() { memoLoad(t, path, LoadOptions{}) })
++			if loads != 1 {
++				t.Fatalf("a load after %s was created made %d real loads, want 1 (a miss)", file, loads)
++			}
++		})
++	}
++}
++
++func validationFileBody(file string) string {
++	switch file {
++	case "pack.toml":
++		return "[pack]\nname = \"memo-validation\"\nschema = 1\n\n# marker: A\n"
++	case ".gc/site.toml":
++		return "# marker: A\n"
++	}
++	return "schema = 1\n\n# marker: A\n"
++}
++
++// TestResetLoadMemoMakesTheNextLoadAMiss pins the function itself: a reset
++// between two loads of an untouched city, whose stat check alone would serve
++// the second, is a miss.
++func TestResetLoadMemoMakesTheNextLoadAMiss(t *testing.T) {
++	_, path := validationCity(t)
++	end := BeginLoadMemo()
++	defer end()
++
++	memoLoad(t, path, LoadOptions{})
++	ResetLoadMemo()
++	if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++		t.Fatalf("a load after ResetLoadMemo made %d real loads, want 1 (a miss)", loads)
++	}
++}
++
++// TestPackCacheWritersResetTheMemo: pack.lock and the legacy pack cache are
++// outside the validation set, so only the reset can make the next load see a
++// write there. WriteLock and FetchPacks reset even when they write nothing the
++// stat check could see.
++func TestPackCacheWritersResetTheMemo(t *testing.T) {
++	writers := map[string]func(dir string) error{
++		"WriteLock":  func(dir string) error { return WriteLock(dir, &PackLock{Packs: map[string]LockedPack{}}) },
++		"FetchPacks": func(dir string) error { return FetchPacks(map[string]PackSource{}, dir) },
++	}
++	for name, write := range writers {
++		t.Run(name, func(t *testing.T) {
++			dir, path := validationCity(t)
++			end := BeginLoadMemo()
++			defer end()
++
++			memoLoad(t, path, LoadOptions{})
++			if err := write(dir); err != nil {
++				t.Fatalf("%s: %v", name, err)
++			}
++			if loads := memoLoads(func() { memoLoad(t, path, LoadOptions{}) }); loads != 1 {
++				t.Fatalf("a load after %s made %d real loads, want 1 (a miss)", name, loads)
++			}
++		})
++	}
++}
 diff --git a/internal/config/main_test.go b/internal/config/main_test.go
 new file mode 100644
 index 0000000000000000000000000000000000000000..55f7ceb2ee7f3935d9d3ee0909ef7a4afea8d9b1
@@ -1562,3 +2332,372 @@ index 0000000000000000000000000000000000000000..55f7ceb2ee7f3935d9d3ee0909ef7a4a
 +	}
 +	os.Exit(m.Run())
 +}
+diff --git a/internal/config/pack_fetch.go b/internal/config/pack_fetch.go
+index 84baa305ff9356abc65e5ec4c4d528cc7f779a16..8f601f29f376f7e27c712273f78db7e2b718daa8 100644
+--- a/internal/config/pack_fetch.go
++++ b/internal/config/pack_fetch.go
+@@ -33,6 +33,7 @@ type LockedPack struct {
+ // FetchPacks ensures all remote packs are cached locally.
+ // Clones missing repos and updates existing ones to match the declared ref.
+ func FetchPacks(packs map[string]PackSource, cityRoot string) error {
++	defer ResetLoadMemo()
+ 	cacheRoot := filepath.Join(cityRoot, packCacheDir)
+ 	if err := os.MkdirAll(cacheRoot, 0o755); err != nil {
+ 		return fmt.Errorf("creating pack cache dir: %w", err)
+@@ -129,6 +130,7 @@ func ReadLock(cityRoot string) (*PackLock, error) {
+ 
+ // WriteLock writes pack.lock to the city root atomically.
+ func WriteLock(cityRoot string, lock *PackLock) error {
++	defer ResetLoadMemo()
+ 	path := filepath.Join(cityRoot, "pack.lock")
+ 	tmp := path + ".tmp"
+ 
+diff --git a/internal/config/site_binding.go b/internal/config/site_binding.go
+index 756accd4c46555a71366bb8f13a74bfe6561b9fc..a44c8040d5968cc8d56e8648114a1c32665acdb4 100644
+--- a/internal/config/site_binding.go
++++ b/internal/config/site_binding.go
+@@ -369,6 +369,7 @@ func WriteCityAndRigSiteBindingsForEdit(fs fsys.FS, tomlPath string, cfg *City)
+ // (.gc/site.toml) is kept consistent. If the site binding write fails after
+ // city.toml is changed, both files are restored before the error is returned.
+ func AppendRigAndWriteSiteBindingsForEdit(fs fsys.FS, tomlPath string, cfg *City, newRig Rig) error {
++	defer ResetLoadMemo()
+ 	// cityRoot intentionally stays the symlink's directory even when city.toml
+ 	// links elsewhere: that is where the city's .gc/ state lives, so the site
+ 	// binding (.gc/site.toml) is kept next to the live city, not the target.
+@@ -429,6 +430,7 @@ func WriteCityAndRigSiteBindingsForEditRemovingRigs(fs fsys.FS, tomlPath string,
+ }
+ 
+ func writeCityAndRigSiteBindingsForEdit(fs fsys.FS, tomlPath string, cfg *City, removedRigNames map[string]struct{}) error {
++	defer ResetLoadMemo()
+ 	cityRoot := filepath.Dir(tomlPath)
+ 	content, err := cfg.MarshalForWrite()
+ 	if err != nil {
+@@ -648,6 +650,7 @@ func snapshotConfigFile(fs fsys.FS, path string) (configFileSnapshot, error) {
+ }
+ 
+ func (s *configFileRestoreSnapshot) restore(fs fsys.FS) error {
++	defer ResetLoadMemo()
+ 	var restoreErr error
+ 	paths := make([]string, 0, len(s.files))
+ 	for path := range s.files {
+@@ -689,6 +692,7 @@ func PersistWorkspaceSiteBinding(fs fsys.FS, cityRoot, name, prefix string) erro
+ }
+ 
+ func persistSiteBinding(fs fsys.FS, cityRoot string, binding SiteBinding) error {
++	defer ResetLoadMemo()
+ 	path := SiteBindingPath(cityRoot)
+ 	writePath, err := fsys.ResolveSymlinks(fs, path)
+ 	if err != nil {
+diff --git a/internal/config/site_binding_agent_suspend.go b/internal/config/site_binding_agent_suspend.go
+index 2cb5c8795740d7b166b3845a730b21e8fa68bc10..7b25bcc6bde00c68a78ad7c372576bd2a66fab93 100644
+--- a/internal/config/site_binding_agent_suspend.go
++++ b/internal/config/site_binding_agent_suspend.go
+@@ -118,6 +118,7 @@ func findAgentByIdentity(cfg *City, identity string) (Agent, bool) {
+ // AppendRigAndWriteSiteBindingsForEdit's I/O shape so byte-preserving agent
+ // edits get the same crash-safety guarantees as the rig-append path.
+ func writeCityBytesForEdit(fs fsys.FS, tomlPath string, cfg *City, mutate func(existing []byte) ([]byte, error)) error {
++	defer ResetLoadMemo()
+ 	cityRoot := filepath.Dir(tomlPath)
+ 	writePath, err := ResolveCityAppendPath(fs, tomlPath)
+ 	if err != nil {
+diff --git a/internal/configedit/configedit.go b/internal/configedit/configedit.go
+index 3c519d8f071e413652899e2608be051b2145961e..9820a3f412d71a46952888edcbef1d67529d3318 100644
+--- a/internal/configedit/configedit.go
++++ b/internal/configedit/configedit.go
+@@ -645,6 +645,7 @@ func removeAgentTomlConvention(fs fsys.FS, agentTomlPath, name string) error {
+ // first, so a linked config is updated/cleared at the target rather than having
+ // the link replaced by a regular file (the ga-lurp5d symlink-clobber class).
+ func WriteLocalDiscoveredAgentSuspended(fs fsys.FS, cityRoot string, agent config.Agent, suspended bool) error {
++	defer config.ResetLoadMemo()
+ 	agentTomlPath := filepath.Join(cityRoot, "agents", agent.Name, "agent.toml")
+ 
+ 	values := make(map[string]any)
+@@ -825,6 +826,7 @@ func HasSchema2RootPack(fs fsys.FS, cityRoot string) (bool, error) {
+ // when agent.Dir is set; rig-scoped agents must also come from pack config or
+ // [[patches.agent]].
+ func WriteLocalDiscoveredAgentConfig(fs fsys.FS, cityRoot string, agent config.Agent) error {
++	defer config.ResetLoadMemo()
+ 	if err := validateLocalDiscoveredAgent(agent); err != nil {
+ 		return err
+ 	}
+@@ -915,6 +917,7 @@ func ensureExistingDirectoryIsNotSymlink(fs fsys.FS, path, label string) (bool,
+ }
+ 
+ func writeLocalDiscoveredAgentUpdate(fs fsys.FS, cityRoot string, agent config.Agent, patch AgentUpdate) error {
++	defer config.ResetLoadMemo()
+ 	if err := validateLocalDiscoveredAgent(agent); err != nil {
+ 		return err
+ 	}
+diff --git a/internal/configedit/formulas.go b/internal/configedit/formulas.go
+index 85f411e59c13c2b093f42c747421e41641d4afd8..b8b6337c4cce58d695fb9c6d17e3ad6ef58a9d83 100644
+--- a/internal/configedit/formulas.go
++++ b/internal/configedit/formulas.go
+@@ -9,6 +9,7 @@ import (
+ 	"strings"
+ 
+ 	"github.com/gastownhall/gascity/internal/citylayout"
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+@@ -35,6 +36,7 @@ func ValidFormulaName(name string) error {
+ // Callers MUST validate the formula content (parse + Validate + name match)
+ // before calling; the Editor only persists the bytes safely.
+ func (e *Editor) UpsertFormula(name string, content []byte) error {
++	defer config.ResetLoadMemo()
+ 	e.mu.Lock()
+ 	defer e.mu.Unlock()
+ 	dir, target, err := e.formulaTarget(name)
+diff --git a/internal/doctor/autofix_skills.go b/internal/doctor/autofix_skills.go
+index 92586558e407cd3be5a9110d6561d38757ca78e8..97e4d84086c00cfa10d79ff8be4f4a8217ab6e9c 100644
+--- a/internal/doctor/autofix_skills.go
++++ b/internal/doctor/autofix_skills.go
+@@ -7,6 +7,7 @@ import (
+ 	"sort"
+ 	"strings"
+ 
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+@@ -197,6 +198,7 @@ func findDeprecatedAttachmentFieldLines(source string) []deprecatedAttachmentLin
+ // are never stripped, even if their content syntactically resembles
+ // a deprecated assignment.
+ func rewriteWithoutDeprecatedAttachmentFields(path string) error {
++	defer config.ResetLoadMemo()
+ 	data, err := os.ReadFile(path)
+ 	if err != nil {
+ 		return err
+diff --git a/internal/doctor/checks_legacy_suspended.go b/internal/doctor/checks_legacy_suspended.go
+index 5d4d2a0ed74704d0478f69930c432699a4ea3e74..1a30489a810b1ad517da2a0854867b6747fef56b 100644
+--- a/internal/doctor/checks_legacy_suspended.go
++++ b/internal/doctor/checks_legacy_suspended.go
+@@ -129,6 +129,7 @@ var sectionHeaderRE = regexp.MustCompile(`^\s*\[\[?\s*([^\]\s]+)\s*\]\]?\s*(?:#.
+ // both `suspended` and `suspended_on_start` are skipped (no rewrite)
+ // so a fix can never collide an explicit user value.
+ func renameLegacySuspendedInCityTOML(path string) (int, error) {
++	defer config.ResetLoadMemo()
+ 	data, err := os.ReadFile(path)
+ 	if err != nil {
+ 		if os.IsNotExist(err) {
+diff --git a/internal/doctor/implicit_import_cache_check.go b/internal/doctor/implicit_import_cache_check.go
+index 4ec0f3361e890355d9bdd03be69d9df53d353f28..b16a33f6597f4ba8b6d94b6f18753cbdc6da41d6 100644
+--- a/internal/doctor/implicit_import_cache_check.go
++++ b/internal/doctor/implicit_import_cache_check.go
+@@ -92,6 +92,9 @@ func (c *ImplicitImportCacheCheck) CanFix() bool { return true }
+ // Fix re-materializes bootstrap-managed implicit imports and prunes stale
+ // legacy-key cache directories when a canonical cache is present.
+ func (c *ImplicitImportCacheCheck) Fix(_ *CheckContext) error {
++	// The repair rewrites the bootstrap pack cache, which a load reads through
++	// and the memo's validation set cannot see.
++	defer config.ResetLoadMemo()
+ 	importsBefore, implicitPath, err := config.ReadImplicitImports()
+ 	if err != nil {
+ 		return err
+diff --git a/internal/doctor/implicit_import_cache_check_test.go b/internal/doctor/implicit_import_cache_check_test.go
+index 89bcb7796b81f5bffc319c915f2f5f3a9b427e59..475133b9277ce70f79bb103de02de4ff140912aa 100644
+--- a/internal/doctor/implicit_import_cache_check_test.go
++++ b/internal/doctor/implicit_import_cache_check_test.go
+@@ -4,6 +4,9 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"testing"
++
++	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+ func TestImplicitImportCacheCheckNoopsWhenBootstrapImportsRetired(t *testing.T) {
+@@ -37,3 +40,44 @@ commit = "abc123"
+ 		t.Fatalf("implicit import file after Fix() = %q, want only schema", string(data))
+ 	}
+ }
++
++// TestImplicitImportCacheFixResetsTheLoadMemo: Fix re-materializes the bootstrap
++// pack cache under GC_HOME, which a load reads through and the memo's validation
++// set cannot see, so only the reset can make a load after Fix a real one. The
++// implicit-import file holds only its schema, so Fix has nothing to prune and the
++// stat check alone would serve the second load.
++func TestImplicitImportCacheFixResetsTheLoadMemo(t *testing.T) {
++	cityDir := t.TempDir()
++	gcHome := filepath.Join(cityDir, "gchome")
++	if err := os.MkdirAll(gcHome, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("GC_HOME", gcHome)
++	t.Setenv("HOME", filepath.Join(cityDir, "home"))
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "")
++	if err := os.WriteFile(filepath.Join(gcHome, "implicit-import.toml"), []byte("schema = 1\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	cityToml := filepath.Join(cityDir, "city.toml")
++	if err := os.WriteFile(cityToml, []byte("[workspace]\nname = \"reset-city\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++
++	end := config.BeginLoadMemo()
++	defer end()
++
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("first load: %v", err)
++	}
++	if err := (&ImplicitImportCacheCheck{}).Fix(&CheckContext{}); err != nil {
++		t.Fatalf("Fix(): %v", err)
++	}
++	before := config.LoadMemoRealLoads()
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("second load: %v", err)
++	}
++	if got := config.LoadMemoRealLoads() - before; got != 1 {
++		t.Fatalf("a load after Fix made %d real loads, want 1 (a miss)", got)
++	}
++}
+diff --git a/internal/importsvc/manifest.go b/internal/importsvc/manifest.go
+index 395da47b1107edd828647ed2bf2c7cbb4769c81c..3588b2cca9d9ffcbe4a7d0ffd3ca28b33aeec76f 100644
+--- a/internal/importsvc/manifest.go
++++ b/internal/importsvc/manifest.go
+@@ -374,6 +374,7 @@ func loadCityPackManifest(fs fsys.FS, cityPath string) (*cityPackManifest, error
+ }
+ 
+ func writeCityPackManifest(fs fsys.FS, cityPath string, manifest *cityPackManifest) error {
++	defer config.ResetLoadMemo()
+ 	if manifest == nil {
+ 		manifest = &cityPackManifest{}
+ 	}
+diff --git a/internal/migrate/migrate.go b/internal/migrate/migrate.go
+index 497303522438d74f08f577241e25c7a4535158f8..e13e39fe71d2c9cd1da5e99a9df56019c857e45e 100644
+--- a/internal/migrate/migrate.go
++++ b/internal/migrate/migrate.go
+@@ -129,6 +129,7 @@ type agentEntry struct {
+ 
+ // Apply migrates a city directory to the pack-first agent layout.
+ func Apply(cityPath string, opts Options) (*Report, error) {
++	defer config.ResetLoadMemo()
+ 	report := &Report{}
+ 	cityPath = filepath.Clean(cityPath)
+ 
+diff --git a/internal/migrate/migrate_test.go b/internal/migrate/migrate_test.go
+index b8422266060f85b32df3b0c83d95d6e46a5eea95..dffa5f6084cb3b43a29c087b500abc8f74eeb98b 100644
+--- a/internal/migrate/migrate_test.go
++++ b/internal/migrate/migrate_test.go
+@@ -1255,3 +1255,35 @@ func TestAgentConfigFromAgentCarriesAutoReclaimStaleClaims(t *testing.T) {
+ 		t.Error("agentConfigFromAgent should carry AutoReclaimStaleClaims through to the persisted agentFile")
+ 	}
+ }
++
++// TestApplyResetsTheLoadMemo: Apply writes city.toml, pack.toml and
++// agents/<name>/agent.toml, and the last is outside the memo's validation set,
++// so only the reset can make a later load in the same invocation see it. Apply
++// resets even when it finds nothing to change, so the city here needs no
++// migration and the stat check alone would serve the second load.
++func TestApplyResetsTheLoadMemo(t *testing.T) {
++	cityDir := t.TempDir()
++	t.Setenv("GC_HOME", filepath.Join(cityDir, "gchome"))
++	t.Setenv("HOME", filepath.Join(cityDir, "home"))
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_MEMO_VERIFY", "")
++	writeFile(t, cityDir, "city.toml", "[workspace]\nname = \"reset-city\"\n")
++	cityToml := filepath.Join(cityDir, "city.toml")
++
++	end := config.BeginLoadMemo()
++	defer end()
++
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("first load: %v", err)
++	}
++	if _, err := Apply(cityDir, Options{}); err != nil {
++		t.Fatalf("Apply: %v", err)
++	}
++	before := config.LoadMemoRealLoads()
++	if _, _, err := config.LoadWithIncludes(fsys.OSFS{}, cityToml); err != nil {
++		t.Fatalf("second load: %v", err)
++	}
++	if got := config.LoadMemoRealLoads() - before; got != 1 {
++		t.Fatalf("a load after Apply made %d real loads, want 1 (a miss)", got)
++	}
++}
+diff --git a/internal/packman/cache.go b/internal/packman/cache.go
+index 3c13149004bd16c85c4ee0bc8174282f6d158842..309d1457145ff5dfd1eb7713ceee9c9817cdc15c 100644
+--- a/internal/packman/cache.go
++++ b/internal/packman/cache.go
+@@ -133,6 +133,9 @@ func ensureBundledRepoInCacheLocked(source, commit, cachePath string) (string, e
+ 		}
+ 		return cachePath, nil
+ 	}
++	// The cache is not as it should be: everything below writes it, which a
++	// load in the same invocation may have read through.
++	defer config.ResetLoadMemo()
+ 
+ 	recoveryCause := validationErr
+ 	gitInfo, gitErr := os.Stat(filepath.Join(cachePath, ".git"))
+@@ -165,6 +168,8 @@ func ensureBundledRepoInCacheLocked(source, commit, cachePath string) (string, e
+ }
+ 
+ func ensureRepoInCacheLocked(cityRoot, source, commit string, parsed remoteSource, cachePath string) (string, error) {
++	// A checkout, a removal or a clone: any of them writes the cache.
++	defer config.ResetLoadMemo()
+ 	if gitInfo, err := os.Stat(filepath.Join(cachePath, ".git")); err == nil && !gitutil.MissingCheckoutMarker(gitInfo, err) {
+ 		if err := checkoutExistingCache(cachePath, commit); err == nil {
+ 			if err := validateCachedPackRoot(source, cachePath); err != nil {
+diff --git a/internal/packman/install.go b/internal/packman/install.go
+index 10cd9bbf4a124948864847467b0469014da16910..55656a964ce0a649f6686b19f903373e3a62f53f 100644
+--- a/internal/packman/install.go
++++ b/internal/packman/install.go
+@@ -87,6 +87,7 @@ func ReadCachedPackImports(source, commit string) (map[string]config.Import, err
+ 
+ // InstallLocked restores every entry recorded in packs.lock into the shared cache.
+ func InstallLocked(cityRoot string) (*Lockfile, error) {
++	defer config.ResetLoadMemo()
+ 	lock, err := ReadLockfile(fsys.OSFS{}, cityRoot)
+ 	if err != nil {
+ 		return nil, err
+@@ -182,6 +183,7 @@ func SyncLockSelectiveUpgrade(cityRoot string, imports map[string]config.Import,
+ }
+ 
+ func syncLock(cityRoot string, imports map[string]config.Import, mode InstallMode, upgradeSources map[string]struct{}, policy SourcePolicy) (*Lockfile, error) {
++	defer config.ResetLoadMemo()
+ 	existing, err := ReadLockfile(fsys.OSFS{}, cityRoot)
+ 	if err != nil {
+ 		return nil, err
+diff --git a/internal/packman/lockfile.go b/internal/packman/lockfile.go
+index 54739db0bd91bc3dfd41b4ead972f3dfd0dabc4a..9a057dc536555e8c91df8494f5781b82adb87c16 100644
+--- a/internal/packman/lockfile.go
++++ b/internal/packman/lockfile.go
+@@ -9,6 +9,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/BurntSushi/toml"
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ )
+ 
+@@ -72,6 +73,7 @@ func emptyLockfileIfMissing(err error) (*Lockfile, error) {
+ 
+ // WriteLockfile writes packs.lock atomically with deterministic pack ordering.
+ func WriteLockfile(fs fsys.FS, cityRoot string, lock *Lockfile) error {
++	defer config.ResetLoadMemo()
+ 	if lock == nil {
+ 		lock = &Lockfile{}
+ 	}
+diff --git a/internal/testenv/testdata/gc_env_read_baseline.golden b/internal/testenv/testdata/gc_env_read_baseline.golden
+index 8bbf35713e053a99900a3fa73c07a832dccf0296..8663d3acf284161b9e30bd398ff2b50094fdf548 100644
+--- a/internal/testenv/testdata/gc_env_read_baseline.golden
++++ b/internal/testenv/testdata/gc_env_read_baseline.golden
+@@ -120,6 +120,8 @@ GC_K8S_PREBAKED
+ GC_K8S_PRIORITY_CLASS_NAME
+ GC_K8S_SERVICE_ACCOUNT
+ GC_K8S_TOLERATIONS
++GC_LOAD_COUNT
++GC_LOAD_MEMO_VERIFY
+ GC_LOG_BD_OUTPUT
+ GC_LOG_TMUX_CACHE
+ GC_MAIL
+@@ -129,6 +131,7 @@ GC_MANAGED_DOLT_TEST_WATCHDOG
+ GC_MANAGED_SESSION_HOOK
+ GC_NATIVE_DOLTLITE_BEADS
+ GC_NO_API
++GC_NO_LOAD_MEMO
+ GC_NUDGE_POLL_MEMLIMIT_MB
+ GC_NUDGE_POLL_PPROF_ADDR
+ GC_OPERATOR_TZ

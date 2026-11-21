@@ -2,8 +2,11 @@
 
 Date: 2026-11-21. Status: planned by a hand the Mayor charged on 2026-11-21,
 from the approved spec and the findings beside it, after the source traces
-the spec leaves to the plan were run (What the plan established), and
-revised from its outside review ([The review's round](#the-reviews-round)).
+the spec leaves to the plan were run (What the plan established),
+revised from its outside review ([The review's round](#the-reviews-round)),
+and revised again for the operator's decisions of 2026-11-21 on the bead
+read's figure, the figure for `gc events`, the reference machine and the
+host reading, each stated where it applies with its reason.
 Slug: `city-performance`.
 Home: weforge-method, with parts in weforge-infra and one change beside the
 parts in pentaxis93-nix-config.
@@ -91,9 +94,10 @@ practice has it, with the liaison told before it.
    native store to the operator, part 3 waits for the operator's decision.
 6. **Part 5, Babbie's infrastructure**, is derived after the host phase's
    reading settles whether it stands (The phases).
-7. **Part 6, the reference machine**, after the operator decides where it
-   stands, on the host reading and on this plan's finding about the host's
-   grants (What the plan established, row 15).
+7. **Part 6, the reference machine**, after the operator has confirmed that
+   `gylf` is compute-1's unused twin and that it holds nothing in use
+   ([part 6](#part-6-weforge-infra-the-reference-machine)). It waits on no
+   reading of Babbie's host, since the machine is not one of its guests.
 8. **Part 7, the upstream package**, after the last patch has landed and its
    reading is kept.
 
@@ -107,8 +111,8 @@ practice has it, with the liaison told before it.
 | Part 2 | yes: the patched `gc` (may share part 1's) | yes | the liaison told first |
 | Part 3 | yes, per site or batched | yes | the operator's decision first if step 0 calls for the native store |
 | Part 4 (after step 0 settles its session) | yes: the new program `weforge-benchmark`, with the delivery's pentaxis93-nix-config commit also adding it to `modules/weforge-method.nix`'s list of programs | yes | the benchmark's session bead created once in the city's store (Task 4.3), a write to the live store, so the Mayor's leave; the watch started by the city's override (Task 4.6); one quiet run per machine per deploy side; the work that gives each reading its normal load |
-| Part 5 | yes: weforge-infra's (the paths' copy runs at Babbie's boot) | no | the host reading through the operator's route (The phases) |
-| Part 6 | the reference machine's own install | no | the operator's decision on where it stands; its normal load, which spends the city's capacity |
+| Part 5 | yes: weforge-infra's (the paths' copy runs at Babbie's boot) | no | the host reading, which the operator takes (The phases) |
+| Part 6 | the reference machine's install from OVH's rescue, and its first deploy | no | the operator's confirmation that `gylf` is the machine and holds nothing in use, before the part is derived; the machine's facts that the records do not hold, from the operator's OVH panel, in the part's brief; the rescue's root password, which OVH gives the operator, at the install; its normal load, which spends the city's capacity |
 | Part 7 | no | no | the operator files; nothing is filed by a session |
 
 ## Global Constraints
@@ -233,7 +237,7 @@ Gas City are relative to its checkout; line numbers are at that version.
 | 6 | Whether `gc hook` or `gc hook run` reads the discovered pack commands | Neither. `cmdHookRun` loads nothing and runs `os.Executable()` as a fresh child; `hook` is a built-in, which packs cannot shadow (`coreCommandNames`). Adding `hook` to `rootCommandSkipsPackDiscovery` removes only the wrapper's advisory load. |
 | 7 | Whether the reading's identity needs a bead in the live store | Yes. Without a session bead the `--inject` forms either fail resolution after walking the whole ladder and read no mailbox, or, for a name that matches a configured named session, read or materialize a real one; and the scans' cost scales with the live store's wisps (Decision 17). |
 | 8 | The copier | Both types hold only bool, numbers, strings, maps, pointers, slices and structs (79 struct types walked); no interface, func, channel, mutex or time; eight unexported fields, two of them scalars on `Agent` and the rest in `Provenance` and its revision snapshot (Decision 2). |
-| 9 | `gc bd show`'s second bd process and git children | The first bd is upstream's by-ID front door, which probes the bead's residence because the city has a class binding (`maybeRouteBdByID`, `cmd/gc/cmd_bd_by_id.go:1066`); upstream decides ownership by residence for every subject by design. The second is the passthrough. Of the eight git processes, two are each bd's own `rev-parse` and six are the pack validation inside the load (`validateLockedRemoteCache`), once per process. None goes without departing from upstream's residence rule, so the bead read's figure returns to the operator (Decision 9). |
+| 9 | `gc bd show`'s second bd process and git children | The first bd is upstream's by-ID front door, which probes the bead's residence because the city has a class binding (`maybeRouteBdByID`, `cmd/gc/cmd_bd_by_id.go:1066`); upstream decides ownership by residence for every subject by design. The second is the passthrough. Of the eight git processes, two are each bd's own `rev-parse` and six are the pack validation inside the load (`validateLockedRemoteCache`), once per process. None goes without departing from upstream's residence rule, so the bead read's figure is set from part 1's first reading (Decision 9). |
 | 10 | The hook's four ephemeral scans, and each hook's bd count | Mail check calls 5, 7, 12 and 14 of its 16: `bd query ephemeral=true --limit 0`, from `beadmail.Provider.recipientRoutes` resolving each recipient through `session.Store.ResolveMailboxAddress`, uncached and once per recipient, with the metadata filter applied after the fetch (`listEphemeral`, `internal/beads/bdstore.go:2974`). Upstream's `mailIdentitySessionCache` serves another layer. Held to: mail check 3 bd calls, nudge drain 1 with an empty queue, the wrapper none (Decision 11). |
 | 11 | Whether the hook's grandchildren are in the wrapper's process group | No. On Linux every bd sets its own process group and `Pdeathsig: SIGKILL` (`internal/beads/exec_timeout_linux.go:26`), so the group kill reaches a bd only through its parent's death, and bd's own children not at all. bd's timeout kills its own group (`killCommandTree`), so bd cannot join the hook's. A managed Dolt that a hook's recovery path starts leads its own group (`dolt_start_managed.go:1189`) (Decision 13). |
 | 12 | The step of a Gas City bump that takes the bd counts | Task 4.1's `weforge-benchmark counts`, run in a scratch city on the new build, named in `docs/delivery.md`'s bump procedure. |
@@ -242,11 +246,11 @@ Gas City are relative to its checkout; line numbers are at that version.
 | 15 | Whether bd can label, set metadata and close in one call; whether `bd query` takes a metadata clause | One `bd update <id> --add-label L --metadata '{...}' -s closed` labels, merges the metadata and closes, but cannot set `close_reason`, which only `bd close --reason` and `bd batch`'s `close` set. `bd close --json` echoes the closed status and its reason. `bd query` has no metadata field; `bd list --include-ephemeral --metadata-field k=v` filters both tiers, ephemeral rows included (read in an embedded scratch store; step 0 reads it again in proxied-server mode). |
 | 16 | The completion sweep's query and its bound | Two queries: every root not closed, and closed roots closed within 24 hours (`bd list --all --closed-after`); the unbounded list stays at a start-up sweep and once a day (Decision 25). |
 | 17 | Which of the snapshot's loads follow a write or a long phase | Eight loads a tick, not six (`cmd/gc/city_runtime.go`): the initial, after the reap and after the drain-ack (each only after a write), after the demand phase (long), after the sync, after a soft reload, the undesired sweep's, and after the reconcile. Two can go: after the sync when it wrote nothing, and after the reconcile, whose carrier upstream already keeps current (`WriteBackReconcileInfos`). Together four bd calls a tick (Decision 26). |
-| 18 | The route to the host | weforge-infra's route to a shell on `metal-1` is the operator's admin login, as its tools use from the workstations. Babbie's own key to the host is admitted only as `restrict,command="nix-daemon --stdio"` (`os/hypervisor/guests.nix`), so no session on Babbie can take the reading. The operator takes it, or the Mayor where the operator gives it that route (The phases). |
+| 18 | The route to the host | weforge-infra's route to a shell on `metal-1` is the operator's admin login, as its tools use from the workstations. Babbie's own key to the host is admitted only as `restrict,command="nix-daemon --stdio"` (`os/hypervisor/guests.nix`), so no session on Babbie can take the reading. The operator takes it, with the liaison, and the Mayor is given no route to the host (The phases). |
 | 19 | The scratch cities' safety checks | [Step 0's checks](#the-scratch-cities-safety-checks), each a command whose output a task records, with three the spec did not list: the city's own tmux socket, no agent session able to start, and `.gc/site.toml`. |
 | 20 | Whether the carried build binds another WeForge repository | It does, and the record is already proposed: weforge-commons ADR 0025, Proposed and passing by lazy consensus under its ADR 0016, has the definition's pinned set be the whole factory, Gas City among it, built by one flake with one lock. This change applies it, and the pack's ADR cites it with its status. No second record is proposed; if ADR 0025 is withdrawn, the pack's ADR goes to weforge-commons as a proposal of its own. |
 
-Six facts the traces and the review turned up that the spec does not hold:
+Four facts the traces and the review turned up that the spec does not hold:
 
 - **The supervisor resolves the bd binary with a config load for every bd
   call it makes, and again on a retry** (`cmd/gc/bd_env.go:1636`, through
@@ -261,25 +265,14 @@ Six facts the traces and the review turned up that the spec does not hold:
   start, then a forward scan (`cmd/gc/cmd_events.go:1103`,
   `internal/events/reader.go:595`). `activeScanStart` serves only `--seq`
   reads, which are what the pack's own programs use. The memo cannot make it
-  meet 1 s at 263 MB; step 0 times it, and the figure goes to the operator
-  (Decision 27).
+  meet 1 s at 263 MB, so the figure covers `gc events` in the `--seq` form
+  the pack's programs use (Decision 27).
 - **The memo's validation needs four more inputs than the spec lists:**
   `.gc/site.toml`, which every load reads and `gc rig add` and `gc init`
   write; `implicit-import.toml` where present; the absence of a
   `packs.lock` or a city `pack.toml` that does not exist; and each file's
   inode and change time beside its size and modification time, since an
   atomic rename on a coarse clock can keep both (Decision 6).
-- **The host cannot hold the reference machine under its present grants.**
-  `metal-1` is a Ryzen 5 3600, six cores and twelve threads; its guests hold
-  17 vCPUs, Babbie 10 of them, and `os/host/metal-1/tenants.nix` says CPU is
-  oversubscribed by design, so four unshared cores are not there. Its memory
-  is never oversubscribed: the grants and the host's own 10 GiB must stay
-  below 64 GiB (`os/checks.nix:2128`), the grants are 46080 MiB today, and a
-  16 GiB guest would bring the sum to 72704 MiB. Either limit means another
-  guest's grant changes, which is the operator's (The phases).
-- **A guest's `/var` is virtiofs on `metal-1`** (every guest's state share),
-  while its Nix store is a block device. A reference machine there holds the
-  city's paths on a volume place, never in `/var` (Task 6.1).
 
 ## Decisions this plan makes
 
@@ -373,11 +366,18 @@ can carry them. Each has its reason.
    decided by residence, and the city has a class binding. With the memo, `gc
    bd show` is one load, two bd processes and eight git processes. At the
    baseline's unit costs that is 0.22 s and two reads of 0.30 to 0.44 s,
-   about 0.9 to 1.1 s at the median, against a set median of 0.7 s. So the
-   spec's open question "Whether the bead read's figure stands" goes to the
-   operator now (The phases), with part 1's first reading to show the real
-   cost. The six git processes of the pack validation go only with the stamp
-   that is held for the after-deploy reading (Task 3.2).
+   about 0.9 to 1.1 s at the median, which the spec's set median of 0.7 s
+   cannot hold. So the bead read's figure is set from part 1's first reading
+   and not held at 0.7 s, and Gas City's residence rule is kept: the
+   operator's decision of 2026-11-21, for the reason that meeting 0.7 s
+   would mean departing from a deliberate upstream design, and upstream is
+   the anchor. That reading's median and p95 of `gc bd show` at normal load
+   ([The phases](#the-phases-and-what-the-mayor-holds)) become the measure's
+   median and p95 in `figures.toml` (Decision 16), dated by the reading; the
+   bare `bd show`'s 0.5 s stays. It is a departure from the spec's table of
+   figures, and it answers the spec's open question of whether the bead
+   read's figure stands. The six git processes of the pack validation go
+   only with the stamp that is held for the after-deploy reading (Task 3.2).
 
 ### The hook
 
@@ -442,8 +442,12 @@ can carry them. Each has its reason.
 16. **The figures are data.** `assets/benchmark/figures.toml` holds each set
     figure with its date, and the sampling rule; the exit measure's figure is
     absent until the operator sets it, and a measure without a figure is
-    reported and not judged. A change of a figure is a change of that file and
-    never of code.
+    reported and not judged; so is the bead read until part 1's first
+    reading sets its figure (Decision 9). A change of a figure is a change of
+    that file and never of code. The spec's steal share of 5% is not in it:
+    it judged whether `metal-1` was a fair place for the reference machine,
+    which stands elsewhere (part 6), and steal is reported beside every
+    figure on every machine.
 17. **The benchmark's session is settled by a scratch proof first.** The
     spec asks for one bead made once and kept out of the reconciler's work.
     Upstream's controller allows no such session bead: it starts a manual
@@ -466,8 +470,8 @@ can carry them. Each has its reason.
     never making a second. Its ID is kept in the pack's state directory,
     never in a result.
 18. **The schedule.** A reading runs at least 60 minutes and until every
-    measure has its minimum count, to a ceiling of 150 minutes; at the set
-    figures the samples need about 620 s of active time, more than 15% of 60
+    measure has its minimum count, to a ceiling of 150 minutes; at the
+    spec's figures the samples need about 620 s of active time, more than 15% of 60
     minutes, so a run of 60 minutes alone could never be judged near its
     figures. Its samples are
     interleaved in a fixed rotation (the four cheap calls, then the card and
@@ -541,11 +545,18 @@ can carry them. Each has its reason.
     is used in place of a reload when the sync wrote nothing; after the
     reconcile, the carrier upstream keeps current is used. Every other load
     stays.
-27. **`gc events --since 2m`** is timed by step 0 with the memo on. A change
-    to the reader that stops the backward walk at the first event older than
-    the window is a fix outside this change's designed patches; step 0's
-    record states its size, and the operator decides whether to add it or to
-    change what the figure covers.
+27. **`gc events` under the 1 s figure.** The figure for a `gc` call's
+    answer covers `gc events` only in the `--seq` form the pack's programs
+    use (`src/wake.rs`), and the reading times `gc events --seq` in place of
+    `gc events --since 2m`: the operator's decision of 2026-11-21, for the
+    reason that the figure exists for the responsiveness of normal work. It
+    is a departure from the spec's sampling rule and its "What each figure
+    covers", which named `--since 2m`. It holds unless step 0 finds normal
+    work using `--since` (step 0's item 4). If it does, the figure covers
+    that form too, the reading times it beside `--seq`, and the reader's fix,
+    which stops the backward walk at the first event older than the window,
+    becomes a site of part 3 in that part's form, written in the revision
+    step 0's record makes.
 28. **A run's bookkeeping in three calls.** The tracking bead is created
     first and alone, as today. After the run, one `bd update` labels the
     outcome and merges the run's metadata, and one `bd close --reason` closes
@@ -1489,7 +1500,8 @@ claimed bead, and two or three hands with claimed beads; **the quiet run** is
 the Mayor and the liaison alive and no worker or hand with claimed work. A run
 off its load is written as not judged. The cheap calls are `gc version`, `gc
 bd show <the benchmark's bead>`, `bd show <the benchmark's bead>` and `gc
-events --since 2m`; then `gc weforge-method capacity`; the hook pair is the
+events --seq` (Decision 27), with `gc events --since 2m` beside it only where
+step 0's record found normal work using it; then `gc weforge-method capacity`; the hook pair is the
 two `--inject` commands under `gc hook run --timeout 15s --timeout-exit-code
 0`, started together under `session env`, timed from the first start to the
 later finish, a timeout counted where the event appears or the wall reaches
@@ -1589,8 +1601,18 @@ passes.
 
 Repository weforge-infra, rig `weforge-infra`. Derived only after the host
 phase's after-deploy reading has settled the spec's first held decision (The
-phases): if what `gc` adds to a bare read on Babbie costs 0.26 s or less, the
-part is not derived, and the reading's result is recorded on the epic. The
+phases): if the one load that `gc` adds to a bare read on Babbie costs
+0.26 s or less, the part is not derived, and the reading's result is recorded
+on the epic. The spec's test weighs everything `gc` adds, of which it takes
+the load to be the main part, against the 0.26 s that the bead read's median
+of 0.7 s left beside the bare read's 0.44 s. With Gas City's residence rule
+kept (Decision 9), the residence probe's second bd process and its git
+children are in what `gc` adds wherever the files are, and they alone pass
+0.26 s; the bead read's figure, set from a reading of the kept design, no
+longer leaves a line of its own. So the test weighs the one load, the part a
+file's place moves, against the spec's 0.26 s, the line it drew for a load
+off virtiofs at 0.22 s. That is a departure from the spec's wording, made so
+that the test still asks what the spec asked of it. The
 spec's second held decision, the mount root's round trip, is not designed by
 the spec: where its test holds, this plan is revised with a task for it before
 the part is derived. The third, the pack validation's stamp, is a change of
@@ -1657,67 +1679,124 @@ when a test fixture adds `${home}/cities/weforge` beside the city's
 
 ### Part 6: weforge-infra, the reference machine
 
-Repository weforge-infra, rig `weforge-infra`. Derived only after the
-operator decides where the machine stands; the tasks below are written for a
-guest of `metal-1`, and a decision for another machine revises this part
-before it is derived. Built by the dispatched path. Its delivery is the
-Mayor's deploy and the machine's first install; its normal load is the
-Mayor's to arrange (Left to the Mayor). The part is done when its merge is on
-`main`; its first reading is the reference phase's.
+Repository weforge-infra, rig `weforge-infra`. The reference machine is the
+city's own OVH VPS that is not in use, compute-1's twin: the operator's
+decision of 2026-11-21, for the reason that a VPS of that class, about $20 a
+month, is the least a first user would run in the cloud, which is what the
+reference machine stands for. It is not `metal-1` and not a newly rented
+machine, and `compute-1` stays the compute pool's. It is a VM itself, which
+does not matter, since the city runs on it directly. weforge-infra's records
+name it `gylf` (`docs/operations.md`, The compute pool): 4 vCPU, 8 GB of
+memory, a 75 GB drive and one public IPv4, sitting in OVH's rescue mode with
+its tailnet device deleted.
+
+The part is derived only after the operator has confirmed that `gylf` is that
+VPS and that it holds nothing in use, since its install wipes the drive.
+The records name two uses. It is the IPv6 vantage for `verify --ipv6-from`
+(`docs/prerequisites.md`), a use that lives only in rescue and ends at the
+install, so that a later `verify` needs another vantage. And it is held as
+the compute pool's second box, which nothing filed asks for. The machine's
+facts that the records do not hold (its address, its rescue hostname and its
+drive's names) come from the operator's OVH panel into the part's brief, and
+the install's guards check them against rescue. Built by the dispatched path.
+Its delivery is the Mayor's: the install from OVH's rescue, whose root
+password OVH gives the operator and the operator gives for the install, and
+its first deploy. Its normal load is the Mayor's to arrange (Left to the
+Mayor). The part is done when its merge is on `main`; its first reading is
+the reference phase's.
+
+Three departures from the spec's part 6 follow from the operator's decision.
+The machine's size is the VPS's own, 4 vCPUs and 8 GB, half the 16 GiB the
+spec named, and the reference figures are that machine's; whether the city's
+install fits in 8 GB at normal load is for its first reading to show, which
+records memory and swap use beside its figures. Its disk is the VPS's own
+block device under ext4, and what backs that device is OVH's, as for any
+first user of its class. Its vCPUs are shared, and their steal is part of
+what a first user meets, so the spec's test of a fair host (four unshared
+cores and steal on Babbie under 5%) no longer decides where it stands, and
+steal is reported beside every figure on it, as on every machine.
+Coordination's CPU figure of one core stays provisional until its first
+reading.
 
 **Requirements**
 
-1. The reference machine has 4 vCPUs, 16 GiB, a local ext4 volume holding
-   every path the city reads and writes, no virtiofs or network filesystem in
-   those paths, and its cores unshared where the operator's decision says so.
-2. Its city is installed as a first user's install takes it, with `gc` from
+1. The reference machine is declared as `compute-1` is, from its own facts,
+   with one drive holding an ext4 root and swap, and no virtiofs or network
+   filesystem in any path the city reads or writes.
+2. No copy of the seed's identity survives on its drive after the install,
+   proved as `compute-1`'s was.
+3. Its city is installed as a first user's install takes it, with `gc` from
    the pack's flake, upstream's 30 s patrol and 4 dispatches per tick.
+4. The records name it as the reference machine, and no longer as the IPv6
+   vantage or the compute pool's second box.
 
-#### Task 6.1: the guest and its places
+#### Task 6.1: the host and its drive
 
-**Covers:** 1
+**Covers:** 1, 4
 
 **Files:**
-- Modify: `os/host/metal-1/tenants.nix` (the grant), `os/host/metal-1/default.nix`
-  (the guest), `machines.toml`
-- Create: `os/guest/reference/default.nix`, `os/guest/reference/places.nix`
+- Create: `os/host/reference-1/default.nix`, `os/host/reference-1/disk.nix`
+- Modify: `machines.toml` (`[host.reference-1]`), `flake.nix` (the host, its
+  install configuration and its deploy node, as `compute-1`'s),
+  `os/checks.nix`, `docs/operations.md` (the reference machine's section,
+  and the compute pool's line on `gylf`), `docs/prerequisites.md` (the IPv6
+  vantage), `AGENTS.md` (its lines on `gylf`)
 - Test: `os/checks.nix`
 
-A `reference` tenant: 4 vCPUs, 16384 MiB, and a volume place mounted at
-the account's home, which is `/home/<account>` and not under `/var`, so that
-the city, `GC_HOME` and the pack cache are on ext4 and no absolute path the
-city reads passes the guest's virtiofs `/var` (the findings' C2: every path
-under that mount's root pays a round trip); no share places. Its CPU weight and any pinning follow the operator's decision on the
-host reading; with today's grants the host has neither its memory nor four
-unshared cores, and the memory check (`os/checks.nix:2128`) fails until
-another grant changes (What the plan established).
+The host is named by its role, as `compute-1` is: `reference-1`. Its
+`default.nix` composes the mixins `compute-1` takes (base, admin, ssh, sops,
+the tailnet for administration, the health ping) and none of the pool's.
+Its `disk.nix` is `compute-1`'s layout: BIOS boot, the EFI system partition,
+4 GiB of swap and an ext4 root, found by partition label, with rescue's
+names for the drive in its install configuration and the installed system's
+in its own, as `compute-1-install` has them. Its `machines.toml` entry holds
+`provider`, `ipv4`, `by_id`, `rescue_by_id` and `rescue_hostname` from the
+brief, with a comment naming the VPS as `gylf`. The city's account has its
+home on the root, so the city, `GC_HOME` and the pack cache are on ext4. The
+records' lines that name `gylf` as the vantage or the pool's second box say
+that it is the reference machine, and that a later `verify --ipv6-from`
+needs another vantage.
 
 - [ ] **Step 1: Write the failing check.**
-  The guest's policy check expects the grant, the volume at the home, the
-  home outside `/var`, and no share.
+  The host's policy check expects its facts in `machines.toml`, one drive
+  with an ext4 root and a swap partition, no file system of type `virtiofs`,
+  `nfs`, `nfs4`, `cifs`, `9p` or `fuse` among its `fileSystems`, and the
+  city's account's home on the root.
 - [ ] **Step 2: Run it and see it fail.**
-- [ ] **Step 3: Write the tenant, the guest and its places.**
+- [ ] **Step 3: Write the host, its drive, its facts and the records' lines.**
 - [ ] **Step 4: Run it and see it pass.**
 
-Verify: the repository's checks pass.
+Verify: the repository's checks pass, and `nix build
+.#nixosConfigurations.reference-1.config.system.build.toplevel` builds, as
+does its install configuration's.
 
 #### Task 6.2: the install
 
-**Covers:** 2
+**Covers:** 2, 3
 
 **Files:**
-- Modify: `os/guest/reference/default.nix`
+- Create: `os/host/reference-1/city.nix`
+- Modify: `os/host/reference-1/default.nix`, `docs/recovery.md` (the
+  reference machine's install, by `compute-1`'s procedure)
 - Test: `os/checks.nix`
 
-The guest installs the factory as its front door has a first user install it
+The host installs the factory as its front door has a first user install it
 (weforge-commons ADR 0019 and ADR 0025): the pack's flake's packages, `gc`
 among them, and a city made from the template with no patrol or dispatch
 setting of its own, so that upstream's 30 s and 4 hold. The check reads `gc
-version` from the guest's profile and compares it with the pack's build.
+version` from the host's profile and compares it with the pack's build. The
+procedure in `docs/recovery.md` is `compute-1`'s (The compute box is lost),
+with one step after the first deploy: the drive held the seed's former VPS's
+system, and formatting is not erasure, so the destruction is proved as
+`compute-1`'s was (`docs/evidence/2026-10-compute-pool.md`, The seed key
+copy): the swap, the free space and the reserved clusters overwritten with
+zeros, then every private key header counted on the raw partitions and the
+gaps against the same headers in the live files. The Mayor's install runs
+that procedure, and its record goes to weforge-infra's `docs/evidence/`.
 
 - [ ] **Step 1: Write the failing check.**
 - [ ] **Step 2: Run it and see it fail.**
-- [ ] **Step 3: Write the install.**
+- [ ] **Step 3: Write the install and the procedure.**
 - [ ] **Step 4: Run it and see it pass.**
 
 Verify: the repository's checks pass.
@@ -1879,14 +1958,21 @@ without them.
    kept, dropped or ranked, and any site found inside the demand snapshot or
    `wisp_gc` is described with its invariant for the plan's revision. Task
    3.3's flag and filter are read in a proxied-server scratch store.
-4. **`gc events --since 2m`.** Timed twenty times on the patched build with
-   the memo on, in a scratch city whose supervisor is running, since in such a
-   city the command is answered through the supervisor's API
+4. **`gc events --since` in normal work.** Whether any session or program in
+   normal work runs `gc events` with `--since` (Decision 27), read from what
+   directs and runs that work: the pack's programs, commands, orders and
+   formulas, the city's agents, orders and formulas, Gas City's own prompts,
+   formulas and hooks at the build at hand, and the investigation's process
+   traces. The record names each use found, or says that none was. Where one
+   is found, the form it uses is timed twenty times on the patched build with
+   the memo on, in a scratch city whose supervisor is running, since in such
+   a city the command is answered through the supervisor's API
    (`cmd/gc/cmd_events.go:586`, `internal/api/huma_handlers_events.go`), with
    that city's event log a copy of the live log at its present size (copied
-   with `cp` while the live one is not rotating; it is not a store), and the
-   source reading of Decision 27 confirmed or corrected, the API's reader
-   named.
+   with `cp` while the live one is not rotating; it is not a store); the
+   source reading of the backward walk is confirmed or corrected, the API's
+   reader named, and the reader's fix written as a site for the revision of
+   part 3.
 5. **The benchmark's session** (Decision 17). In a fresh `gc init` scratch
    city, with the safety checks 2 and 5 to 8, each candidate is made and run
    for twenty ticks, then across a supervisor started with no tmux server, and
@@ -1911,24 +1997,28 @@ site is derived.
 | `phase:build` | [The one build](#beside-the-parts-the-one-build), parts 1, 2, 4, 3 and 7, in the order above, each derived and slung by the Mayor |
 | `phase:measure` | [Part 3's step 0](#part-3s-step-0-the-measure-phase), a hand's |
 | `phase:host` | The host reading and the after-deploy reading's decisions, below; then part 5 is derived |
-| `phase:reference` | Part 6, after the operator's decision on where the machine stands; its first reading |
+| `phase:reference` | Part 6, after the operator confirms `gylf` as the machine and that it holds nothing in use; its first reading |
 | `phase:exit` | The spec's "Completion": a timed run at normal load on both machines, every figure and the exit's measure met, the two fixed conditions holding; the operator's call |
 
 **The host reading.** Read-only, on `metal-1`, at normal load on Babbie,
 beside the after-deploy reading: per process, the host's CPU over 60 s split
 into each guest's vCPU threads, each `virtiofsd` and the host's own work
 (`top -b -H -d 5 -n 12` and `/proc/<pid>/task/*/stat`), the vCPU grants against
-the twelve threads, and steal inside Babbie over the same minute. The route is
-the operator's admin login (row 18); the procedure is handed to the operator,
-or to the Mayor where the operator gives it that route, and its output is
-committed to weforge-infra's `docs/evidence/`. The host qualifies for the
-reference machine only if both of the spec's conditions hold; the first does
-not hold under today's grants, and that goes to the operator with the reading.
+the twelve threads, and steal inside Babbie over the same minute. The
+operator takes it, with the liaison, after the deploy, by this procedure, and
+its output is committed to weforge-infra's `docs/evidence/`: the operator's
+decision of 2026-11-21, for which no reason was given. The route is the
+operator's admin login (row 18), and the Mayor is given none. The reading
+shows what Babbie's steal comes from, which the figures on Babbie are read
+beside; it no longer judges `metal-1` as a place for the reference machine,
+which stands elsewhere (part 6).
 
 **The after-deploy reading's tests.** With part 1 delivered, the reading (the
 investigation's `bin/reading.sh` until part 4 is delivered) is taken at normal
-load, and each held decision is settled by the spec's test: part 5 stands
-if what `gc` adds to a bare read on Babbie costs more than 0.26 s; the mount
+load. It is part 1's first reading, whose `gc bd show` sets the bead read's
+figure (Decision 9). Each held decision is settled by the spec's test: part 5
+stands if the one load that `gc` adds to a bare read on Babbie costs more
+than 0.26 s ([part 5](#part-5-weforge-infra-babbies-infrastructure)); the mount
 root's round trip is designed by a revision of this plan if it is a counted
 share of a `gc` call after the files move; part 3's Task 3.2 stands if the
 single load on Babbie is too costly and the pack validation is a counted share
@@ -1956,25 +2046,10 @@ the spec's "The reading that decides" has it.
 **What goes to the operator, through the liaison.** Each is put as positions
 with their trade-offs and a recommendation.
 
-- **The bead read's figure** (Decision 9). Positions: keep the set median of
-  0.7 s and add a patch that departs from upstream's residence rule for
-  work-prefix IDs, which is the kind of departure hardest to retire; set the
-  figure from part 1's first reading of `gc bd show`, about 1 s by the unit
-  costs; or wait for the native store's trial, under which the probe is an
-  in-process read. Recommended: the second, read at part 1's landing, since it
-  keeps upstream's guard and the reading decides the figure on a real
-  measurement.
-- **`gc events --since 2m`'s figure** (Decision 27), after step 0 times it.
-  Positions: add the reader's fix as a seventh patch; or hold the figure only
-  for the `--seq` reads the pack's programs make. Recommended: the second
-  unless step 0 shows a session or program that runs `--since` in normal work.
-- **The reference machine's place**, with the host reading and the grants'
-  finding (memory as well as CPU): reduce Babbie's or other guests' grants by
-  at least 7 GiB of memory, and by four threads where its cores are to be
-  unshared; place it on another machine; or, on `metal-1`, accept shared
-  cores and report steal beside every figure, which still needs the memory.
-  Recommended: another machine, since on `metal-1` the reference shares the
-  host whose steal is the quirk it stands apart from.
+- **That `gylf` is the reference machine and holds nothing in use**, before
+  part 6 is derived: its install wipes the drive and ends its use as the IPv6
+  vantage (part 6). With it, the machine's facts the records do not hold,
+  and at the install the rescue's root password.
 - **The native store**, if step 0's trial calls for it.
 - **Whether Babbie's return to upstream's patrol and dispatch cap is a target**
   of this change, still open.
@@ -1990,7 +2065,7 @@ with their trade-offs and a recommendation.
 | The reference machine's normal load | Part 6's first reading and the exit |
 | The scratch cities of step 0: when they run | Step 0; Tasks 4.3 and 4.5 use fresh scratch cities with no copy of a store, which load the machine little |
 | The quiet run, one per machine per deploy side | Task 4.4's quiet runs |
-| The route to the host for its reading, if it is weforge-infra's | The host reading: it is the operator's admin login (row 18) |
+| The route to the host for its reading, if it is weforge-infra's | Not weforge-infra's: the operator takes the host reading, with the liaison, and the Mayor has no route (row 18) |
 | Starting the order of the watch and the trigger on the live city | Task 4.6's override, after part 2's delivery |
 
 ## The review's round
@@ -2026,8 +2101,7 @@ The weightiest:
    the assignee and the status in one write (Task 4.2).
 7. **The benchmark's bead** is a manual session, which upstream's reap after
    a boot spares; a reading that finds it gone refuses (Decision 17).
-8. **The host lacks the memory** for a 16 GiB guest, as well as the cores
-   (What the plan established; The phases).
+8. **The host lacks the memory** for a 16 GiB guest, as well as the cores.
 9. **The bd binary's inputs** are the config's `[workspace.env]` table, not a
    file, and two resolvers need the cache (Task 3.1, Decision 24).
 10. **The version** keeps one semver build metadata, dot-separated, which

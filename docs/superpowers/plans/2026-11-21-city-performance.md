@@ -6,7 +6,8 @@ the spec leaves to the plan were run (What the plan established),
 revised from its outside review ([The review's round](#the-reviews-round)),
 and revised again for the operator's decisions of 2026-11-21 on the bead
 read's figure, the figure for `gc events`, the reference machine and the
-host reading, each stated where it applies with its reason.
+host reading, each stated where it applies, with its reason where one was
+given.
 Slug: `city-performance`.
 Home: weforge-method, with parts in weforge-infra and one change beside the
 parts in pentaxis93-nix-config.
@@ -112,7 +113,7 @@ practice has it, with the liaison told before it.
 | Part 3 | yes, per site or batched | yes | the operator's decision first if step 0 calls for the native store |
 | Part 4 (after step 0 settles its session) | yes: the new program `weforge-benchmark`, with the delivery's pentaxis93-nix-config commit also adding it to `modules/weforge-method.nix`'s list of programs | yes | the benchmark's session bead created once in the city's store (Task 4.3), a write to the live store, so the Mayor's leave; the watch started by the city's override (Task 4.6); one quiet run per machine per deploy side; the work that gives each reading its normal load |
 | Part 5 | yes: weforge-infra's (the paths' copy runs at Babbie's boot) | no | the host reading, which the operator takes (The phases) |
-| Part 6 | the reference machine's install from OVH's rescue, and its first deploy | no | the operator's confirmation that `gylf` is the machine and holds nothing in use, before the part is derived; the machine's facts that the records do not hold, from the operator's OVH panel, in the part's brief; the rescue's root password, which OVH gives the operator, at the install; its normal load, which spends the city's capacity |
+| Part 6 | the reference machine's install from OVH's rescue, and its first deploy | no | the operator's confirmation that `gylf` is the machine and holds nothing in use, before the part is derived; the rescue's root password, which OVH gives the operator, at the install; the city's making in its account and its sessions' credentials; the showing that the city runs there, before its first reading; its normal load, which spends the city's capacity |
 | Part 7 | no | no | the operator files; nothing is filed by a session |
 
 ## Global Constraints
@@ -373,10 +374,17 @@ can carry them. Each has its reason.
    would mean departing from a deliberate upstream design, and upstream is
    the anchor. That reading's median and p95 of `gc bd show` at normal load
    ([The phases](#the-phases-and-what-the-mayor-holds)) become the measure's
-   median and p95 in `figures.toml` (Decision 16), dated by the reading; the
-   bare `bd show`'s 0.5 s stays. It is a departure from the spec's table of
+   median and p95, as read and with no margin added, since the figure states
+   what the kept design costs, and a later rise past it is a regression the
+   reading and No collapse catch. The hand the Mayor names for that
+   reading's record writes them into `figures.toml` (Decision 16) in the
+   same change, dated by the reading, or into Task 4.4's brief where part 4
+   has not landed, and the operator is told through the liaison. The bare
+   `bd show`'s 0.5 s stays. It is a departure from the spec's table of
    figures, and it answers the spec's open question of whether the bead
-   read's figure stands. The six git processes of the pack validation go
+   read's figure stands. Task 1.6's record is unchanged by it: the trace of
+   these processes and their cost against the spec's 0.7 s is the evidence
+   the decision rests on. The six git processes of the pack validation go
    only with the stamp that is held for the after-deploy reading (Task 3.2).
 
 ### The hook
@@ -1611,8 +1619,12 @@ children are in what `gc` adds wherever the files are, and they alone pass
 0.26 s; the bead read's figure, set from a reading of the kept design, no
 longer leaves a line of its own. So the test weighs the one load, the part a
 file's place moves, against the spec's 0.26 s, the line it drew for a load
-off virtiofs at 0.22 s. That is a departure from the spec's wording, made so
-that the test still asks what the spec asked of it. The
+off virtiofs at 0.22 s. The load's cost is read as Task 3.2's test reads the
+validation's, with the count probe's timer around `LoadWithIncludesOptions`.
+That reading of the test is this plan's, not the operator's, and a departure
+from the spec's wording, made so that the test still asks what the spec
+asked of it; it goes to the operator with the after-deploy reading, who may
+correct it. The
 spec's second held decision, the mount root's round trip, is not designed by
 the spec: where its test holds, this plan is revised with a task for it before
 the part is derived. The third, the pack validation's stamp, is a change of
@@ -1688,22 +1700,28 @@ machine, and `compute-1` stays the compute pool's. It is a VM itself, which
 does not matter, since the city runs on it directly. weforge-infra's records
 name it `gylf` (`docs/operations.md`, The compute pool): 4 vCPU, 8 GB of
 memory, a 75 GB drive and one public IPv4, sitting in OVH's rescue mode with
-its tailnet device deleted.
+its tailnet device deleted; the seed guest's plan records its address,
+`57.131.33.144`, and its rescue hostname, `vps-89f3262b`
+(`docs/superpowers/plans/2026-10-21-seed-guest.md`).
 
 The part is derived only after the operator has confirmed that `gylf` is that
-VPS and that it holds nothing in use, since its install wipes the drive.
-The records name two uses. It is the IPv6 vantage for `verify --ipv6-from`
+VPS and that it holds nothing in use, since its install wipes the drive. The
+records name three holdings. It is the IPv6 vantage for `verify --ipv6-from`
 (`docs/prerequisites.md`), a use that lives only in rescue and ends at the
-install, so that a later `verify` needs another vantage. And it is held as
-the compute pool's second box, which nothing filed asks for. The machine's
-facts that the records do not hold (its address, its rescue hostname and its
-drive's names) come from the operator's OVH panel into the part's brief, and
-the install's guards check them against rescue. Built by the dispatched path.
-Its delivery is the Mayor's: the install from OVH's rescue, whose root
-password OVH gives the operator and the operator gives for the install, and
-its first deploy. Its normal load is the Mayor's to arrange (Left to the
-Mayor). The part is done when its merge is on `main`; its first reading is
-the reference phase's.
+install, so that a later `verify` needs another vantage. It is held as the
+compute pool's second box, which nothing filed asks for. And the
+foundation's design records that it still holds former Babbie data
+(`docs/superpowers/specs/2026-10-03-weforge-infra-foundation-design.md`),
+which the install destroys. Built by the dispatched path. Its delivery is the
+Mayor's: the install from OVH's rescue, whose root password OVH gives the
+operator and the operator gives for the install, the first deploy, and the
+city's making in its account (Task 6.2). The machine is used only if it can
+run the city's install, which the operator's decision makes the condition:
+before its first reading the Mayor shows that the city's supervisor runs
+there, that its ticks complete, and that a session starts and claims work,
+and where it cannot, that goes to the operator with what failed. Its normal
+load is the Mayor's to arrange (Left to the Mayor). The part is done when its
+merge is on `main`; its first reading is the reference phase's.
 
 Three departures from the spec's part 6 follow from the operator's decision.
 The machine's size is the VPS's own, 4 vCPUs and 8 GB, half the 16 GiB the
@@ -1722,11 +1740,12 @@ reading.
 
 1. The reference machine is declared as `compute-1` is, from its own facts,
    with one drive holding an ext4 root and swap, and no virtiofs or network
-   filesystem in any path the city reads or writes.
-2. No copy of the seed's identity survives on its drive after the install,
-   proved as `compute-1`'s was.
-3. Its city is installed as a first user's install takes it, with `gc` from
-   the pack's flake, upstream's 30 s patrol and 4 dispatches per tick.
+   filesystem among its file systems.
+2. After the install, no private key survives on its drive outside its live
+   files, proved as `compute-1`'s was.
+3. Its city is installed in an account of its own as a first user's install
+   takes it, with `gc` from the pack's flake, upstream's 30 s patrol and 4
+   dispatches per tick, every path it reads and writes on the root's ext4.
 4. The records name it as the reference machine, and no longer as the IPv6
    vantage or the compute pool's second box.
 
@@ -1735,71 +1754,87 @@ reading.
 **Covers:** 1, 4
 
 **Files:**
-- Create: `os/host/reference-1/default.nix`, `os/host/reference-1/disk.nix`
-- Modify: `machines.toml` (`[host.reference-1]`), `flake.nix` (the host, its
-  install configuration and its deploy node, as `compute-1`'s),
-  `os/checks.nix`, `docs/operations.md` (the reference machine's section,
-  and the compute pool's line on `gylf`), `docs/prerequisites.md` (the IPv6
+- Create: `os/host/reference-1/default.nix`, `os/host/reference-1/disk.nix`,
+  `tests/reference-policy.nix`
+- Modify: `machines.toml` (`[host.reference-1]`), `flake.nix` (the host's
+  `nixosConfigurations`, its install configuration and the policy check, as
+  `compute-1`'s), `docs/operations.md` (the reference machine's section, and
+  the compute pool's line on `gylf`), `docs/prerequisites.md` (the IPv6
   vantage), `AGENTS.md` (its lines on `gylf`)
-- Test: `os/checks.nix`
+- Test: `tests/reference-policy.nix`
 
 The host is named by its role, as `compute-1` is: `reference-1`. Its
 `default.nix` composes the mixins `compute-1` takes (base, admin, ssh, sops,
 the tailnet for administration, the health ping) and none of the pool's.
-Its `disk.nix` is `compute-1`'s layout: BIOS boot, the EFI system partition,
-4 GiB of swap and an ext4 root, found by partition label, with rescue's
-names for the drive in its install configuration and the installed system's
-in its own, as `compute-1-install` has them. Its `machines.toml` entry holds
-`provider`, `ipv4`, `by_id`, `rescue_by_id` and `rescue_hostname` from the
-brief, with a comment naming the VPS as `gylf`. The city's account has its
-home on the root, so the city, `GC_HOME` and the pack cache are on ext4. The
-records' lines that name `gylf` as the vantage or the pool's second box say
-that it is the reference machine, and that a later `verify --ipv6-from`
-needs another vantage.
+Its `disk.nix` is a copy of `compute-1`'s that reads `host."reference-1"`'s
+facts: BIOS boot, the EFI system partition, 4 GiB of swap and an ext4 root,
+found by partition label, with rescue's names for the drive in the install
+configuration and the installed system's in the host's own. Its
+`machines.toml` entry holds `provider = "ovh"`, the address and the rescue
+hostname above, and `by_id` and `rescue_by_id` as `compute-1`'s, since the
+VPS is the same configuration; the install reads rescue's hostname and
+drive listing and refuses on a difference, which is corrected and committed
+as `docs/recovery.md` has it. A comment names the VPS as `gylf`. The toplevel
+check and the deploy node are not added here: they read `secrets.yaml` and
+the committed host key, which the install's preparation writes, so they come
+with the delivery, as `compute-1`'s did (its plan's ruling 19). The records'
+lines that name `gylf` as the vantage or the pool's second box say that it
+is the reference machine, and that a later `verify --ipv6-from` needs
+another vantage.
 
 - [ ] **Step 1: Write the failing check.**
-  The host's policy check expects its facts in `machines.toml`, one drive
-  with an ext4 root and a swap partition, no file system of type `virtiofs`,
-  `nfs`, `nfs4`, `cifs`, `9p` or `fuse` among its `fileSystems`, and the
-  city's account's home on the root.
+  `tests/reference-policy.nix`, over the host's and the install
+  configuration's evaluations as `tests/compute-policy.nix` takes
+  `compute-1`'s: the facts in `machines.toml`, one drive with an ext4 root
+  and a swap partition, and no file system of type `virtiofs`, `nfs`,
+  `nfs4`, `cifs`, `9p` or `fuse` among its `fileSystems`.
 - [ ] **Step 2: Run it and see it fail.**
 - [ ] **Step 3: Write the host, its drive, its facts and the records' lines.**
 - [ ] **Step 4: Run it and see it pass.**
 
-Verify: the repository's checks pass, and `nix build
-.#nixosConfigurations.reference-1.config.system.build.toplevel` builds, as
-does its install configuration's.
+Verify: the repository's checks pass, the policy check among them, and the
+install configuration evaluates.
 
-#### Task 6.2: the install
+#### Task 6.2: the city's account and the install's procedure
 
 **Covers:** 2, 3
 
 **Files:**
 - Create: `os/host/reference-1/city.nix`
-- Modify: `os/host/reference-1/default.nix`, `docs/recovery.md` (the
-  reference machine's install, by `compute-1`'s procedure)
-- Test: `os/checks.nix`
+- Modify: `os/host/reference-1/default.nix`, `flake.nix` (the input
+  `weforge-method`, the pack's flake), `tests/reference-policy.nix`,
+  `docs/recovery.md` (the reference machine's install)
+- Test: `tests/reference-policy.nix`
 
-The host installs the factory as its front door has a first user install it
-(weforge-commons ADR 0019 and ADR 0025): the pack's flake's packages, `gc`
-among them, and a city made from the template with no patrol or dispatch
-setting of its own, so that upstream's 30 s and 4 hold. The check reads `gc
-version` from the host's profile and compares it with the pack's build. The
-procedure in `docs/recovery.md` is `compute-1`'s (The compute box is lost),
-with one step after the first deploy: the drive held the seed's former VPS's
-system, and formatting is not erasure, so the destruction is proved as
-`compute-1`'s was (`docs/evidence/2026-10-compute-pool.md`, The seed key
-copy): the swap, the free space and the reserved clusters overwritten with
-zeros, then every private key header counted on the raw partitions and the
-gaps against the same headers in the live files. The Mayor's install runs
-that procedure, and its record goes to weforge-infra's `docs/evidence/`.
+The city runs in an account of its own, `city`, whose home is on the root and
+whose user manager lingers, so that the supervisor runs without a login; no
+other account holds anything of the city's. The account's packages are the
+pack's flake's, as a first user's install takes them (weforge-commons ADR
+0019 and ADR 0025): its `gc`, in the wrapped form that sets the factory's own
+supervisor unit, `bd`, `dolt`, the package `weforge-method` with the pack's
+programs, and the provider CLIs it exports. The city itself is not declared:
+a first user makes it, so the Mayor makes it at the delivery, in the
+account's home, with `gc init` from the template and the pack imported by
+`gc import install`, and no patrol or dispatch setting of its own, so that
+upstream's 30 s and 4 hold. The credentials its sessions need are given by
+the Mayor at the delivery and are never in the repository. The procedure in
+`docs/recovery.md` is `compute-1`'s (The compute box is lost) with the
+reference machine's names, and adds, after the first deploy, the toplevel
+check and the deploy node, then the proof that the drive's former contents
+are gone, as `compute-1`'s was (`docs/evidence/2026-10-compute-pool.md`, The
+seed key copy): the swap, the free space and the reserved clusters
+overwritten with zeros, then every private key header counted on the raw
+partitions and in the gaps, against the same headers in the live files. The
+install's record goes to weforge-infra's `docs/evidence/`.
 
 - [ ] **Step 1: Write the failing check.**
+  The policy check expects the account, its home on the root, its lingering,
+  and its profile's `gc version` equal to the pack's build's.
 - [ ] **Step 2: Run it and see it fail.**
-- [ ] **Step 3: Write the install and the procedure.**
+- [ ] **Step 3: Write the account, the input and the procedure.**
 - [ ] **Step 4: Run it and see it pass.**
 
-Verify: the repository's checks pass.
+Verify: the repository's checks pass, the policy check among them.
 
 ### Part 7: weforge-method, the upstream package
 
@@ -1963,8 +1998,9 @@ without them.
    directs and runs that work: the pack's programs, commands, orders and
    formulas, the city's agents, orders and formulas, Gas City's own prompts,
    formulas and hooks at the build at hand, and the investigation's process
-   traces. The record names each use found, or says that none was. Where one
-   is found, the form it uses is timed twenty times on the patched build with
+   traces. The record names each use found, or says that none was, and
+   where none was, the item ends there. Where one is found, the form it uses
+   is timed twenty times on the patched build with
    the memo on, in a scratch city whose supervisor is running, since in such
    a city the command is answered through the supervisor's API
    (`cmd/gc/cmd_events.go:586`, `internal/api/huma_handlers_events.go`), with
@@ -2005,9 +2041,10 @@ beside the after-deploy reading: per process, the host's CPU over 60 s split
 into each guest's vCPU threads, each `virtiofsd` and the host's own work
 (`top -b -H -d 5 -n 12` and `/proc/<pid>/task/*/stat`), the vCPU grants against
 the twelve threads, and steal inside Babbie over the same minute. The
-operator takes it, with the liaison, after the deploy, by this procedure, and
-its output is committed to weforge-infra's `docs/evidence/`: the operator's
-decision of 2026-11-21, for which no reason was given. The route is the
+operator takes it, with the liaison, after the deploy, by this procedure: the
+operator's decision of 2026-11-21, for which no reason was given. The liaison
+passes its output to the Mayor, who names a hand to commit it to
+weforge-infra's `docs/evidence/`, as for any record. The route is the
 operator's admin login (row 18), and the Mayor is given none. The reading
 shows what Babbie's steal comes from, which the figures on Babbie are read
 beside; it no longer judges `metal-1` as a place for the reference machine,
@@ -2047,9 +2084,13 @@ the spec's "The reading that decides" has it.
 with their trade-offs and a recommendation.
 
 - **That `gylf` is the reference machine and holds nothing in use**, before
-  part 6 is derived: its install wipes the drive and ends its use as the IPv6
-  vantage (part 6). With it, the machine's facts the records do not hold,
-  and at the install the rescue's root password.
+  part 6 is derived: its install wipes the drive, with the former Babbie data
+  the records place on it, and ends its use as the IPv6 vantage and its
+  holding as the compute pool's second box (part 6). At the install, the
+  rescue's root password. Where the city cannot run there, what failed.
+- **This plan's reading of part 5's test**, with the after-deploy reading:
+  the one load weighed against 0.26 s, since the bead read's figure no longer
+  leaves a line of its own ([part 5](#part-5-weforge-infra-babbies-infrastructure)).
 - **The native store**, if step 0's trial calls for it.
 - **Whether Babbie's return to upstream's patrol and dispatch cap is a target**
   of this change, still open.

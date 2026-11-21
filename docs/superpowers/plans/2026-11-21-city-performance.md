@@ -7,7 +7,9 @@ revised from its outside review ([The review's round](#the-reviews-round)),
 and revised again for the operator's decisions of 2026-11-21 on the bead
 read's figure, the figure for `gc events`, the reference machine and the
 host reading, each stated where it applies, with its reason where one was
-given.
+given. Part 3, the new part 8, Decisions 12, 17, 24, 26, 27 and 29, Tasks 4.1
+to 4.4 and step 0's safety checks are revised from step 0's record,
+`docs/evidence/2026-11-city-performance-step0.md`, cited as "step 0's record".
 Slug: `city-performance`.
 Home: weforge-method, with parts in weforge-infra and one change beside the
 parts in pentaxis93-nix-config.
@@ -16,7 +18,7 @@ parts in pentaxis93-nix-config.
 (weforge-method). The findings it rests on are
 `docs/evidence/2026-11-city-performance-findings.md`, cited as "the findings".
 
-> **For agentic workers:** parts 1, 2, 3, 4 and 7 are weforge-method rig
+> **For agentic workers:** parts 1, 2, 3, 4, 7 and 8 are weforge-method rig
 > parts, and parts 5 and 6 are weforge-infra rig parts, each built by the
 > dispatched path (`superpowers-build-from-convoy` over one convoy each, slung
 > by the Mayor) from the build inputs `gc weforge-method derive` makes from
@@ -83,22 +85,27 @@ practice has it, with the liaison told before it.
    `nix/gascity.nix`'s test subset, so two convoys at once would conflict at
    every export, and the hook's count of loads assumes the memo. Parts 1 and
    2 may share one deploy.
-4. **Part 4, the benchmark**, is derived once step 0's record has settled
-   the benchmark's session (Decision 17), and may then be slung beside part 1
+4. **Part 4, the benchmark**, may be derived now that step 0's record has
+   settled the benchmark's session (Decision 17), and slung beside part 1
    or 2: it changes only the pack's own Rust and orders. Its reading needs part 2's hook-timeout event
    for the watch, so the watch's order is started by the Mayor only after
    part 2 is delivered (Task 4.6).
-5. **Part 3, the tick's sites and the load patch's held revisions**, is
+5. **Part 8, the store-independent sites**, is slung after part 2 merges, for
+   the same reason part 2 follows part 1, and waits on no reading and on no
+   decision of the operator's: its two sites are needed whichever store the
+   city keeps (Decision 29).
+6. **Part 3, the tick's sites and the load patch's held revision**, is
    derived only after step 0's record has merged and the host phase has taken
    its after-deploy reading, and this plan's part 3 has been revised from
-   both, as the spec's "What step 0 decides" orders. Where step 0 sends the
-   native store to the operator, part 3 waits for the operator's decision.
-6. **Part 5, Babbie's infrastructure**, is derived after the host phase's
+   both, as the spec's "What step 0 decides" orders. Step 0 sends the native
+   store to the operator, so part 3 waits for the operator's decision
+   (Decision 29). The two sites needed on either path are part 8's.
+7. **Part 5, Babbie's infrastructure**, is derived after the host phase's
    reading settles whether it stands (The phases).
-7. **Part 6, the reference machine**, on `gylf`
+8. **Part 6, the reference machine**, on `gylf`
    ([part 6](#part-6-weforge-infra-the-reference-machine)). It waits on no
    reading of Babbie's host, since the machine is not one of its guests.
-8. **Part 7, the upstream package**, after the last patch has landed and its
+9. **Part 7, the upstream package**, after the last patch has landed and its
    reading is kept.
 
 **What each delivery needs from the Mayor.**
@@ -109,7 +116,8 @@ practice has it, with the liaison told before it.
 | Part 1 | yes: the patched `gc` | yes (`nix/` is in `PROGRAM_PATHS`, so the pin waits for the deploy) | the liaison told first; after it, experiment E2 repeated at normal load with the kill switch (The phases) |
 | Step 0 | no | no | when the scratch cities run, so that they never load the machine during a reading; copies of the stores restored from the live backups, which reads them and writes nothing live |
 | Part 2 | yes: the patched `gc` (may share part 1's) | yes | the liaison told first |
-| Part 3 | yes, per site or batched | yes | the operator's decision first if step 0 calls for the native store |
+| Part 3 | yes, per site or batched | yes | the operator's decision on the native store first, which step 0 calls for (Decision 29) |
+| Part 8 | yes: the patched `gc` (may share part 2's) | yes | the liaison told first |
 | Part 4 (after step 0 settles its session) | yes: the new program `weforge-benchmark`, with the delivery's pentaxis93-nix-config commit also adding it to `modules/weforge-method.nix`'s list of programs | yes | the benchmark's session bead created once in the city's store (Task 4.3), a write to the live store, so the Mayor's leave; the watch started by the city's override (Task 4.6); one quiet run per machine per deploy side; the work that gives each reading its normal load |
 | Part 5 | yes: weforge-infra's (the paths' copy runs at Babbie's boot) | no | the host reading, which the operator takes (The phases) |
 | Part 6 | the reference machine's install from OVH's rescue, and its first deploy | no | the rescue's root password, which OVH gives the operator, at the install; the city's making in its account and its sessions' credentials; the showing that the city runs there, before its first reading; its normal load, which spends the city's capacity |
@@ -207,8 +215,8 @@ reviewer's of the task that owns it.
 5. **A hook's timeout ends its clients and never a store's server,** a bd's
    own timeout ends only its own group, and the event never changes the exit
    code (Tasks 2.4, 2.5).
-6. **A site keeps its invariant,** each named in the spec's table, and its
-   test holds it (part 3).
+6. **A site keeps its invariant,** each named in the spec's table or in its
+   task, and its test holds it (parts 3 and 8).
 7. **The reading never runs as a real session,** creates or changes no bead
    but its own, and keeps its own time under its cap (Tasks 4.2 to 4.4).
 8. **A trace that cannot be read is a breach,** never a clear (Task 4.5).
@@ -242,31 +250,34 @@ Gas City are relative to its checkout; line numbers are at that version.
 | 11 | Whether the hook's grandchildren are in the wrapper's process group | No. On Linux every bd sets its own process group and `Pdeathsig: SIGKILL` (`internal/beads/exec_timeout_linux.go:26`), so the group kill reaches a bd only through its parent's death, and bd's own children not at all. bd's timeout kills its own group (`killCommandTree`), so bd cannot join the hook's. A managed Dolt that a hook's recovery path starts leads its own group (`dolt_start_managed.go:1189`) (Decision 13). |
 | 12 | The step of a Gas City bump that takes the bd counts | Task 4.1's `weforge-benchmark counts`, run in a scratch city on the new build, named in `docs/delivery.md`'s bump procedure. |
 | 13 | The hook-timeout event's payload | `hook.timed_out`, payload `command`, `session_id`, `timeout_s` (Decision 14). |
-| 14 | The session identity the reading times the hooks under | A session bead of the benchmark's own, made as upstream makes one, with an alias that matches no configured agent or named session (Decision 17). |
-| 15 | Whether bd can label, set metadata and close in one call; whether `bd query` takes a metadata clause | One `bd update <id> --add-label L --metadata '{...}' -s closed` labels, merges the metadata and closes, but cannot set `close_reason`, which only `bd close --reason` and `bd batch`'s `close` set. `bd close --json` echoes the closed status and its reason. `bd query` has no metadata field; `bd list --include-ephemeral --metadata-field k=v` filters both tiers, ephemeral rows included (read in an embedded scratch store; step 0 reads it again in proxied-server mode). |
+| 14 | The session identity the reading times the hooks under | A session bead of the benchmark's own whose `state` is one the reconciler does not know, with an alias that matches no configured agent or named session, proved in step 0's scratch city (Decision 17). |
+| 15 | Whether bd can label, set metadata and close in one call; whether `bd query` takes a metadata clause | One `bd update <id> --add-label L --metadata '{...}' -s closed` labels, merges the metadata and closes, but cannot set `close_reason`, which only `bd close --reason` and `bd batch`'s `close` set. `bd close --json` echoes the closed status and its reason. `bd query` has no metadata field. `bd list --include-ephemeral --metadata-field k=v` filters both tiers in an embedded store, but step 0 found that in proxied-server mode `bd list --include-ephemeral` returns no ephemeral row at all, so neither command filters the ephemeral tier by metadata in the city's mode. |
 | 16 | The completion sweep's query and its bound | Two queries: every root not closed, and closed roots closed within 24 hours (`bd list --all --closed-after`); the unbounded list stays at a start-up sweep and once a day (Decision 25). |
 | 17 | Which of the snapshot's loads follow a write or a long phase | Eight loads a tick, not six (`cmd/gc/city_runtime.go`): the initial, after the reap and after the drain-ack (each only after a write), after the demand phase (long), after the sync, after a soft reload, the undesired sweep's, and after the reconcile. Two can go: after the sync when it wrote nothing, and after the reconcile, whose carrier upstream already keeps current (`WriteBackReconcileInfos`). Together four bd calls a tick (Decision 26). |
 | 18 | The route to the host | weforge-infra's route to a shell on `metal-1` is the operator's admin login, as its tools use from the workstations. Babbie's own key to the host is admitted only as `restrict,command="nix-daemon --stdio"` (`os/hypervisor/guests.nix`), so no session on Babbie can take the reading. The operator takes it, with the liaison, and the Mayor is given no route to the host (The phases). |
-| 19 | The scratch cities' safety checks | [Step 0's checks](#the-scratch-cities-safety-checks), each a command whose output a task records, with three the spec did not list: the city's own tmux socket, no agent session able to start, and `.gc/site.toml`. |
+| 19 | The scratch cities' safety checks | [Step 0's checks](#the-scratch-cities-safety-checks), each a command whose output a task records, with three the spec did not list: the city's own tmux socket, no agent session able to start, and `.gc/site.toml`; and a ninth that step 0 added, for copied session beads, tmux and bd's metrics. |
 | 20 | Whether the carried build binds another WeForge repository | It does, and the record is already proposed: weforge-commons ADR 0025, Proposed and passing by lazy consensus under its ADR 0016, has the definition's pinned set be the whole factory, Gas City among it, built by one flake with one lock. This change applies it, and the pack's ADR cites it with its status. No second record is proposed; if ADR 0025 is withdrawn, the pack's ADR goes to weforge-commons as a proposal of its own. |
 
 Four facts the traces and the review turned up that the spec does not hold:
 
-- **The supervisor resolves the bd binary with a config load for every bd
-  call it makes, and again on a retry** (`cmd/gc/bd_env.go:1636`, through
-  `workspacePinnedBdBinaryOptional`, `:150`), not once per runner. A tick
-  makes 173 to 272 bd calls. Step 0's count says what that costs (Decision
-  24).
-- **`wisp_gc` runs inside the tick** (`cmd/gc/city_runtime.go:1470`), so its
-  46 s runs twice an hour bear on the tick's p95, and it is a site. The spec
-  names it a site in that case.
+- **The supervisor's runner can resolve the bd binary with a config load for
+  each bd call, and again on a retry** (`cmd/gc/bd_env.go:1636`, through
+  `workspacePinnedBdBinaryOptional`, `:150`). Step 0's count found that it
+  does so only where the environment is not already pinned: the supervisor
+  makes 3 loads a tick, 2 of them this resolution in order dispatch
+  (Decision 24).
+- **`wisp_gc` runs inside the tick** (`cmd/gc/city_runtime.go:1472`), so its
+  runs bear on the tick's p95, and it is a site, as the spec names it in that
+  case. Step 0 read it once an hour at 37 to 66 s on the live city, purging
+  nothing (Task 3.6).
 - **`gc events --since 2m` reads the whole active event log twice** at a 2
   minute window: a backward walk that stops only at 501 matches or the file's
   start, then a forward scan (`cmd/gc/cmd_events.go:1103`,
   `internal/events/reader.go:595`). `activeScanStart` serves only `--seq`
-  reads, which are what the pack's own programs use. The memo cannot make it
-  meet 1 s at 263 MB, so the figure covers `gc events` in the `--seq` form
-  the pack's programs use (Decision 27).
+  reads, which are what the pack's own programs use. Step 0 confirmed it and
+  found three of Gas City's core orders running the `--since` form in normal
+  work; at 250 MB one call spends 9.7 s in the supervisor's reader, which the
+  memo cannot change, so the reader is a site (Decision 27, Task 8.2).
 - **The memo's validation needs four more inputs than the spec lists:**
   `.gc/site.toml`, which every load reads and `gc rig add` and `gc init`
   write; `implicit-import.toml` where present; the absence of a
@@ -384,7 +395,7 @@ can carry them. Each has its reason.
    read's figure stands. Task 1.6's record is unchanged by it: the trace of
    these processes and their cost against the spec's 0.7 s is the evidence
    the decision rests on. The six git processes of the pack validation go
-   only with the stamp that is held for the after-deploy reading (Task 3.2).
+   only with the stamp that is held for the after-deploy reading (Task 3.1).
 
 ### The hook
 
@@ -409,8 +420,10 @@ can carry them. Each has its reason.
     one bd call with an empty queue. Otherwise the alias is tried first, as
     today.
 12. **The unfiltered scans go with the ladder's use.** The fast path makes
-    none. A scan still made on the fallback ladder is narrowed by part 3's
-    Task 3.3 if step 0 keeps it, and not by this part.
+    none. A scan still made on the fallback ladder stays as it is: step 0
+    found that no bd 1.3.2 command filters the ephemeral tier by metadata in
+    proxied-server mode, so the site that would have narrowed it is dropped
+    (step 0's record, section 3).
 13. **Ending a hook's clients.** bd keeps its own process group, since its
     own timeout kills that group and would otherwise kill the hook's child
     with it. `exec.CommandContext` runs the child's `Cancel`, today's group
@@ -455,33 +468,50 @@ can carry them. Each has its reason.
     it judged whether `metal-1` was a fair place for the reference machine,
     which stands elsewhere (part 6), and steal is reported beside every
     figure on every machine.
-17. **The benchmark's session is settled by a scratch proof first.** The
+17. **The benchmark's session is a session bead in a state of its own.** The
     spec asks for one bead made once and kept out of the reconciler's work.
-    Upstream's controller allows no such session bead: it starts a manual
-    session whose template names a configured agent (`ComputeAwakeSet`,
-    `cmd/gc/compute_awake_set.go:306`), and closes any session bead that is
-    neither running nor wanted as orphaned (`cmd/gc/session_reconciler.go:2532`).
-    Without a session bead the `--inject` forms do not take their real path
-    (row 7). So step 0 proves, in its scratch city, an identity that neither
-    path touches and that makes the hooks do their real work, among these
-    candidates: a bead that is not a session bead but resolves as a mailbox
-    for the alias `benchmark`; the hooks' explicit-target forms, where they
-    take the same path as `--inject`; and, if neither does, the smallest
-    guard in the reconciler for a bead labelled `weforge-benchmark`, which
-    would be a patch of the series and a departure of its own. Its record
-    names the choice; this decision and Task 4.3 are revised from it before
-    part 4 is derived. Whatever is chosen holds the spec's rules: it is made
-    once, by the Mayor, in the city's store; it holds no mail; it is never a
-    real session's identity; a reading reads it for `gc bd show` and `bd
-    show`, creates or changes no other bead, and refuses when it is gone,
-    never making a second. Its ID is kept in the pack's state directory,
-    never in a result.
+    Upstream's controller starts a manual session whose template names a
+    configured agent (`ComputeAwakeSet`, `cmd/gc/compute_awake_set.go:306`),
+    and closes any session bead that is neither running nor wanted as
+    orphaned (`cmd/gc/session_reconciler.go:2532`); without a session bead
+    the `--inject` forms do not take their real path (row 7). Every mailbox
+    resolver requires a session bead (type `session`, or the `gc:session`
+    label on an untyped bead), and the reconciler lists exactly those. But
+    the reconciler skips a bead whose `state` is not one it knows, before the
+    orphan close and the start path, and stamps it once
+    (`unknown_state_first_seen`, `unknown_state_value`,
+    `unknown_state_escalated_at`); the resolvers never read `state`. So the
+    benchmark's session is a bead of type `session` with the label
+    `gc:session`, priority 1, no `template` and no `manual_session`, whose
+    metadata holds the alias `benchmark` as `alias` and `session_name`, the
+    state `benchmark-fixture`, and the three stamps already set with that
+    state, so that the reconciler writes nothing to it. Step 0 proved it in a
+    fresh scratch city (step 0's record, section 5): it stayed byte-identical
+    over 30 ticks and a supervisor restart, was never started, and made the
+    mail check resolve it and read its routes and messages, and the nudge
+    drain resolve it and read its step queries. The two other candidates
+    failed: a bead that is not a session bead never resolves, and the
+    hooks' explicit-target forms resolve through the same session beads. The
+    alias `benchmark` must match no configured agent or named session, and the
+    bead is given no work. Priority 1 keeps it out of the reaper's close of
+    beads untouched for 720 hours, which takes priorities above 1; a
+    standalone `gc start` that reconciles without the supervisor would close
+    it, and a reading that finds it closed refuses. It holds the spec's rules:
+    it is made once, by the Mayor, in the city's store; it holds no mail; it
+    is never a real session's identity; a reading reads it for `gc bd show`
+    and `bd show`, creates or changes no other bead, and refuses when it is
+    gone, never making a second. Its ID is kept in the pack's state
+    directory, never in a result. It rests on an upstream behaviour, not on a
+    patch, so a Gas City bump that changes the unknown-state guard is caught
+    by Task 4.3's scratch proof, which `docs/delivery.md`'s bump step runs
+    with the counts.
 18. **The schedule.** A reading runs at least 60 minutes and until every
     measure has its minimum count, to a ceiling of 150 minutes; at the
-    spec's figures the samples need about 620 s of active time, more than 15% of 60
-    minutes, so a run of 60 minutes alone could never be judged near its
-    figures. Its samples are
-    interleaved in a fixed rotation (the four cheap calls, then the card and
+    spec's figures the samples need about 620 s of active time with four cheap
+    calls, and about 720 s with `gc events --since` as the fifth (Decision
+    27), more than 15% of 60 minutes, so a run of 60 minutes alone could never
+    be judged near its figures. Its samples are
+    interleaved in a fixed rotation (the five cheap calls, then the card and
     the hook pair every third round), one call at a time, at evenly spaced
     starts. Before each call it compares its active time so far with 15% of
     the elapsed run, and skips the call if the call's last duration would take
@@ -527,19 +557,32 @@ can carry them. Each has its reason.
 
 ### The tick
 
-24. **The supervisor's loads.** If step 0's count shows the bd binary's
-    resolution to be the material share of the tick's loads, part 1 is revised
-    by narrowing that call site, not by extending the memo to the supervisor:
-    the resolved pin is kept by the inputs it depends on: the
+24. **The supervisor's loads.** Step 0's count found the supervisor making 3
+    config loads a tick (step 0's record, section 1): 2 of them resolve the bd
+    binary for the orders' exec environment in order dispatch, about 3.8 s of
+    an ordinary tick of about 30 s, and its other bd calls take the binary
+    from an environment already pinned. On the bd path the loads are a small
+    share of the tick; on the native store the two resolutions remain, about
+    4 s of a tick of about 8 s, both timed on the scratch layout, which runs
+    longer than the live one. That is the spec's case of loads being a
+    material share of the tick, whose remedy the spec names as extending the
+    memo to the supervisor. This plan departs from that remedy: part 1 is not
+    revised, and Task 8.1 narrows the one call site instead, for the reason
+    that the material loads are all of one value, which a cache of that value
+    serves with no copier and no validation fit for a long-lived process,
+    while the memo would hand the supervisor's reload the whole config. The
+    departure goes to the operator with the native store (What goes to the
+    operator). The resolved pin is kept by the inputs it depends on: the
     `[workspace.env]` table of the composed config, whose sources are
-    validated as Decision 6 validates a load's, the ambient `BD_BIN` and
-    `PATH`, and an executable check of the path at each hit. That keeps one
-    value, not the whole config, so no caller can be handed another's
-    changes, and it needs none of the copier. The spec's load fix narrows a
-    call site where a reading shows a load remaining; the supervisor is that
-    case. The memo is extended only if
-    the count shows other loads to be material, with the validation the spec
-    names and Decision 6's set.
+    validated as Decision 6 validates a load's, the expanded values of
+    `BD_BIN` and `PATH` and of every ambient variable the table's values
+    reference, since `workspacePinnedBdBinaryOptional` expands them
+    (`expandEnvMap`), and an executable check of the path at each hit; an
+    error is never kept.
+    That keeps one value, not the whole config, so no caller can be handed
+    another's changes, and it needs none of the copier. The 34 loads a tick
+    that the orders' one-shot `gc` processes make are each process's own, and
+    part 1's memo is what removes them.
 25. **The completion sweep** reads, in two queries, every workflow root that
     is not closed (`--status open,in_progress,blocked,deferred`) and the
     closed ones closed in the last 24 hours (`--all --closed-after`), since
@@ -548,22 +591,25 @@ can carry them. Each has its reason.
     list stays at a start-up sweep and once a day, so a closed root whose stamp
     write failed is still healed. Facts are deduplicated by journal key, which
     does not depend on which roots are read.
-26. **The snapshot's reloads.** After the sync, the snapshot the sync returns
-    is used in place of a reload when the sync wrote nothing; after the
-    reconcile, the carrier upstream keeps current is used. Every other load
-    stays.
-27. **`gc events` under the 1 s figure.** The figure for a `gc` call's
-    answer covers `gc events` only in the `--seq` form the pack's programs
-    use (`src/wake.rs`), and the reading times `gc events --seq` in place of
-    `gc events --since 2m`: the operator's decision of 2026-11-21, for the
-    reason that the figure exists for the responsiveness of normal work. It
-    is a departure from the spec's sampling rule and its "What each figure
-    covers", which named `--since 2m`. It holds unless step 0 finds normal
-    work using `--since` (step 0's item 4). If it does, the figure covers
-    that form too, the reading times it beside `--seq`, and the reader's fix,
-    which stops the backward walk at the first event older than the window,
-    becomes a site of part 3 in that part's form, written in the revision
-    step 0's record makes.
+26. **The snapshot's reloads are left as they are.** The site would have
+    used the sync's snapshot in place of a reload when the sync wrote nothing,
+    and the reconcile's carrier in place of the last reload. Step 0 read the
+    live trace: the session-snapshot loads cost nothing measurable there,
+    since the caching store serves them, so the site saves nothing and is
+    dropped (step 0's record, section 3).
+27. **`gc events` under the 1 s figure.** The operator decided on
+    2026-11-21 that the figure for a `gc` call's answer covers `gc events` in
+    the `--seq` form the pack's programs use (`src/wake.rs`), unless step 0
+    found normal work using `--since`, for the reason that the figure exists
+    for the responsiveness of normal work. Step 0 found it: three of Gas
+    City's core orders run `gc events --type <t> --since <window>` on every
+    matching event, about 59 times an hour on the live city (step 0's record,
+    section 4). So, by that decision's own condition, the figure covers that
+    form too, and the reading times `gc events --type bead.updated --since 2m`,
+    the form `nudge-on-route` runs, beside `gc events --seq`. Near the event
+    log's rotation size one such call spends 9.7 s in the supervisor's
+    reader, which the memo does not touch, so the reader's fix is part 8's
+    Task 8.2.
 28. **A run's bookkeeping in three calls.** The tracking bead is created
     first and alone, as today. After the run, one `bd update` labels the
     outcome and merges the run's metadata, and one `bd close --reason` closes
@@ -571,6 +617,26 @@ can carry them. Each has its reason.
     that verifies it runs only on the retry path. Two calls, with the close in
     the update, would leave `close_reason` empty, which a city that validates
     on close refuses.
+29. **The native store goes to the operator before any site is built.** On
+    copies of the city's five stores, the native store took the supervisor
+    from 174 bd processes a tick to 1 and the demand snapshot from 12.2 s to
+    1.0 s (step 0's record, section 2), which is the spec's case of the
+    native store removing most of the bd chain. Adopting it is the operator's
+    decision, since it changes how the city's records are served: in
+    `server` mode Gas City 1.5.1 runs one managed Dolt server for the city
+    with every rig's database in the city's data directory, the pack's bridge
+    refuses such scopes, and the stores' held paths and recovery change. The
+    Mayor carries it to the operator with the trial's reading. Part 3 waits
+    for that decision. Part 8 does not: its two sites stay needed on either
+    path, the supervisor's bd binary, whose two loads are about half the
+    native store's tick, and the event log's reader, which no store change
+    touches. If the operator keeps the bd path, part 3 is built
+    as it stands, with Tasks 3.2 and 3.3 kept only on the reading its lead
+    names. If the operator adopts the native store, its adoption is a
+    change of its own, designed from the trial, and part 3 is revised before
+    it is derived: the sites that only save bd processes on the tick's path
+    go, and each remaining site is kept only where a reading on the native
+    store shows its cost.
 
 ---
 
@@ -1059,85 +1125,59 @@ test named `Hook`, so a hook test that needs a real Dolt goes in its
 Verify: `nix flake check` passes, and `nix build .#gc-unwrapped` reports
 `1.5.1+7497.load-once.hook`.
 
-### Part 3: weforge-method, the tick's sites and the load patch's held revisions
+### Part 3: weforge-method, the tick's sites and the load patch's held revision
 
 Repository weforge-method, rig `weforge-method`. Derived only after
-[step 0](#part-3s-step-0-the-measure-phase) has merged its record and the
-host phase has taken its after-deploy reading, and after this part has been
-revised from both: a task whose condition does not hold, or that step 0
-drops, is removed; a site step 0 adds is written in this part's form; and
-the sites are put in step 0's ranking. Built by the dispatched path, one
-convoy over the part's tasks in order. Each site is its own patch and its own
-retirement unit; Tasks 3.1 and 3.2 revise the load patch, as the spec has
-such a change be. Its delivery is a deploy of the patched `gc`, per site or
-batched as the Mayor chooses, before the pin moves; the benchmark reads each
-as it lands. Where step 0 sends the native store to the operator, the part
-waits for the operator's decision. The part is done when its merge is on
-`main` with each kept task and its ledger row.
+[step 0](#part-3s-step-0-the-measure-phase) has merged its record, the host
+phase has taken its after-deploy reading, and the operator has decided on the
+native store, which step 0 sends them (Decision 29). This part is revised from
+step 0's record: Tasks 3.2 to 3.8 are the store path's sites in its ranking,
+inside the tick by their share of the live tick's wall time and then off it by
+the bd time they add beside the tick. The demand snapshot's two sites, Tasks
+3.2 and 3.3, are ranked provisionally and are derived only where a reading of
+the live tick attributes the snapshot's unlabelled remainder to the readiness
+calls they change: upstream's bd trace (`GC_BD_TRACE_JSON`), set on the live
+supervisor at a restart the Mayor plans, names each bd call's callers, and
+without such a reading the two tasks are removed before the part is derived,
+and the part's later tasks, their Covers lines and the citations of their
+numbers renumbered with them.
+The site that would have passed metadata to bd for the ephemeral tier and the
+snapshot's reloads are dropped (Decisions 12 and 26), and the two sites needed
+on either store path are part 8's. Task 3.1 revises the load patch, as the
+spec has such a change be, and stands only where the host phase's test holds.
+Built by the dispatched path, one convoy over the part's tasks in order. Each
+site is its own patch and its own retirement unit. Its delivery is a deploy of
+the patched `gc`, per site or batched as the Mayor chooses, before the pin
+moves; the benchmark reads each as it lands. The part is done when its merge
+is on `main` with each kept task and its ledger row.
 
 **Requirements**
 
-1. Where step 0's count shows the bd binary's resolution to be a material
-   share of the tick's loads, the supervisor keeps the resolved binary by the
-   inputs it depends on and loads no config for it.
-2. Where the host phase's test shows the single load too costly on Babbie
+1. Where the host phase's test shows the single load too costly on Babbie
    with the pack validation a counted share of it, the pack validation is
    skipped while a stamp shows nothing it validates has changed.
-3. A metadata filter on the ephemeral tier reaches bd, so a query by metadata
-   no longer fetches every wisp.
-4. A due order's open-work gate is answered from the tick's own scan where
+2. The demand snapshot's blocker lookup asks the main tier for closed beads
+   whose work outcome is blocked, and the ready verdict is identical.
+3. A demand snapshot rebuilt after its fingerprint reads each routed-demand
+   leg's ready rows once, a snapshot is reused exactly when it is today, and
+   the desired state is unchanged.
+4. The retention watchdog deletes closed order-tracking rows in one batch
+   after one membership check each, with no row deleted while it has an open
+   member and nothing else of the sweep changed.
+5. A due order's open-work gate is answered from the tick's own scan where
    that scan holds the answer.
-5. An order run's bookkeeping takes three bd calls, with the tracking bead
+6. `wisp_gc` runs off the tick in a single-flight lane, with its purge rules
+   unchanged and its closed roots listed once a run.
+7. The completion sweep reads only roots that can still need it, every root
+   is still reconciled, and no completion fact is emitted twice.
+8. An order run's bookkeeping takes three bd calls, with the tracking bead
    still created first and alone, an unapplied close still detected and
    retried, and `close_reason` present.
-6. The demand snapshot's blocker lookup asks for closed beads whose work
-   outcome is blocked, in both tiers, and the ready verdict is identical.
-7. The snapshot's reloads after the sync and after the reconcile are dropped
-   where they follow no write, and no decision is made on a snapshot older
-   than a write the tick made before it.
-8. The completion sweep reads only roots that can still need it, every root
-   is still reconciled, and no completion fact is emitted twice.
 9. Each change is on the ledger, and its tests are in the build's subset.
 
-#### Task 3.1: the supervisor's bd binary, kept by its inputs
+#### Task 3.1: the pack validation's stamp
 
 **Covers:** 1, 9
-
-**Files:**
-- Modify: `cmd/gc/bd_env.go` (`workspacePinnedBdBinaryOptional`,
-  `workspacePinnedBdBinary`, `applyWorkspacePinnedBdBinary`), and
-  `internal/config/load_memo.go` (an exported helper that returns a load's
-  validation set and checks its stats, which the miss path keeps from the
-  provenance that `loadCityConfigWithoutBuiltinPackRefresh` otherwise
-  discards) (in the routine's checkout)
-- Test: `cmd/gc/bd_env_pin_cache_test.go`
-
-Decision 24. The resolved path is kept in a process-wide cache keyed by the
-city's path, validated at each hit by the stats of the last load's validation
-set (Decision 6), the ambient `BD_BIN` and `PATH`, and an executable check of
-the kept path, after `hostedCredentialProbeCache`'s pattern. It serves both
-resolvers, `workspacePinnedBdBinaryOptional` and `workspacePinnedBdBinary`
-(`cmd/gc/bd_env.go:118`). A miss loads the config as today. It revises the
-load patch (`load-once-2`).
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestBdPinIsResolvedOncePerInputs` (a hundred bd runs in one process make
-  one config load, through either resolver), `TestBdPinFollowsAChangedWorkspaceEnv`
-  (a changed `[workspace.env]` table in `city.toml`),
-  `TestBdPinFollowsAChangedPath`, and `TestBdPinRechecksTheBinary` (a kept
-  path made non-executable makes a miss).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass.**
-- [ ] **Step 5: Amend the load patch's commit, rename it in the series file,
-  export, and update its ledger row and the subset.**
-
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
-
-#### Task 3.2: the pack validation's stamp
-
-**Covers:** 2, 9
 
 **Files:**
 - Modify: `internal/config/pack_include.go` (`validateLockedRemoteCache`)
@@ -1155,7 +1195,7 @@ to a tracked file in a cache checkout, which `git status --porcelain`
 own, and an edit there by something else is what the memo also cannot see
 (the spec's "What it cannot see"). That is a departure from upstream's guard,
 stated on the ledger's row with its reason. It revises the load patch, after
-Task 3.1's revision where that stands.
+Task 8.1's revision.
 
 - [ ] **Step 1: Write the failing tests in the routine's checkout.**
   `TestValidationStampSkipsAnUnchangedCache` and
@@ -1169,58 +1209,169 @@ Task 3.1's revision where that stands.
 Verify: the named tests pass and the routine shows no failure outside the
 baseline.
 
-#### Task 3.3: metadata reaches bd for the ephemeral tier
+#### Task 3.2: the blocker lookup, filtered
 
-**Covers:** 3, 9
+**Covers:** 2, 9
 
 **Files:**
-- Modify: `internal/beads/bdstore.go` (`listEphemeral`) (in the routine's
-  checkout)
-- Test: `internal/beads/bdstore_test.go`
+- Modify: `internal/beads/bdstore.go` (`filterReadyByWorkOutcome`)
+- Test: `internal/beads/bdstore_ready_test.go`
 
-A site this plan adds for step 0 to rank, since it is the shared cause behind
-the hook's ladder scans, the blocker lookup's ephemeral half and the
-completion sweep's per-root step reads (row 10, Decision 25). Where a query on
-the ephemeral tier carries metadata, `listEphemeral` asks `bd list
---include-ephemeral --metadata-field k=v ...` and keeps the rows bd marks
-ephemeral; without metadata it is unchanged. A limit is applied in `gc` after
-the tier's rows are kept, with bd called without one, so that a limit means
-what it means today. The task lists, from `grep` in the checkout, every
-caller that passes metadata on the ephemeral tier (the session address
-lookups, the completion sweep's `currentStepRows`, the blocker lookup after
-Task 3.6, and any other) in its commit message. Step 0 first shows, in its
-proxied-server scratch store, that the flag and the filter behave as row 15
-read them and that the row shape is the same. Patch `gascity-ephemeral-filter`.
+The first site by step 0's ranking, which is provisional: the blocker lookup
+runs inside the demand snapshot's readiness calls, in 1.4 of their 3.5 a tick
+(`BdStore.Ready`, `internal/beads/bdstore.go:3266`), and those calls are the
+measured part of the 22.9 s of the live snapshot that the trace leaves outside
+its four named parts (step 0's record, section 3). The task is derived only
+where a reading of the live tick attributes that remainder to these calls. The `ListQuery` of the main tier gains
+`Metadata: {"gc.work_outcome": "blocked"}`, which `bd list --metadata-field`
+filters in proxied-server mode. The ephemeral half stays the full fetch it is
+today, since step 0 found that no bd 1.3.2 command filters the ephemeral tier
+by metadata in that mode. The check in `gc` that acts only on closed and
+blocked beads stays, since the filter returns a superset. Patch
+`gascity-blocker-lookup`.
 
 - [ ] **Step 1: Write the failing tests.**
-  `TestListEphemeralSendsMetadataToBd` (the fake bd's argv carries
-  `--metadata-field` and `--include-ephemeral`), and
-  `TestListEphemeralRowsAreUnchanged` (the rows returned for a fixture equal
-  today's, field for field).
+  `TestBlockerLookupAsksForBlockedOnly` (the main tier's argv carries the
+  metadata filter; the ephemeral tier's is unchanged) and
+  `TestReadyVerdictIsIdentical` (for a fixture of ready rows with closed
+  blockers of each outcome, in both tiers, the verdict equals today's).
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `internal/beads` whole.
+- [ ] **Step 4: Run them and see them pass,** with `-run Ready` whole.
 - [ ] **Step 5: Commit, export, and write its ledger row and subset.**
 
 Verify: the named tests pass and the routine shows no failure outside the
 baseline.
 
-#### Task 3.4: the open-work gate from the tick's scan
+#### Task 3.3: the demand fingerprint's reads, shared with the build
+
+**Covers:** 3, 9
+
+**Files:**
+- Modify: `cmd/gc/city_runtime.go` (`loadDemandSnapshot`,
+  `readyDemandSnapshotFingerprint`), `cmd/gc/build_desired_state.go` (the
+  build takes the assigned-work ready cache it is handed)
+- Test: `cmd/gc/demand_snapshot_budget_test.go`
+
+A site step 0 added, inside the demand snapshot, second in its provisional
+ranking and derived only on the reading Task 3.2 names. On an event-backed patrol
+tick that nothing else forces to rebuild, `loadDemandSnapshot`
+(`cmd/gc/city_runtime.go:3744`) reads one `ReadyLive` over both tiers for each
+leg of the routed-work plan, hashes the rows, and rebuilds the snapshot when
+the hash differs from the cached one. When it rebuilds, `buildDesiredState`
+reads the same legs again through a fresh ready cache
+(`cmd/gc/build_desired_state.go:880`), so every leg is read twice on a refresh
+tick; step 0 counted 3.5 such reads a tick at about 0.5 s on the tick's own
+stack. The fingerprint walk fills the assigned-work ready cache, one live
+snapshot a leg, and hands it to the build as its `assignedReadyCache`. A reuse
+tick reads exactly what it reads today. Patch `gascity-demand-fingerprint`.
+
+The invariant: a snapshot is reused only where a live ready read over exactly
+the routed-demand legs would hash the same, and a leg's stable error still
+hashes stably; and a rebuilt snapshot's desired state is the one today's code
+builds. Before it writes the change, the task shows from the source that no
+write by the tick falls between the fingerprint walk and the build's
+assigned-work pass, as the build's own rule that a snapshot never spans a
+demand-phase write (`build_desired_state.go:873`) requires, and maps each
+fingerprint leg onto the cache's per-store keys; a leg whose shape the cache
+does not share, or a tick that writes between the two, is read by the build as
+today.
+
+- [ ] **Step 1: Write the failing tests.**
+  With `countingReadyStore`: `TestDemandSnapshotRefreshReadsEachLegOnce`,
+  `TestDemandSnapshotRefreshAfterFingerprintMismatchReadsEachLegOnce` and
+  `TestDemandSnapshotRefreshBuildsTheSameDesiredState` (over fixture stores,
+  the desired state with the shared cache equals today's); the
+  existing `TestDemandFingerprintTracksTheBindingTheProbeReads`,
+  `TestDemandFingerprintIssuesZeroLedgerReadsOnASplitCity`,
+  `TestCityRuntimeReadyDemandFingerprintLogsStableStoreError` and
+  `TestCityRuntimeDemandSnapshotPokeDoesNotScanReadyFingerprint` stay.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write it.**
+- [ ] **Step 4: Run them and see them pass,** with `-run 'Demand|Fingerprint'`
+  whole.
+- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
+
+Verify: the named tests pass and the routine shows no failure outside the
+baseline.
+
+#### Task 3.4: the retention watchdog's deletes, batched
 
 **Covers:** 4, 9
+
+**Files:**
+- Modify: `cmd/gc/order_dispatch.go` (`sweepClosedOrderTrackingRetentionBounded`)
+- Test: `cmd/gc/order_dispatch_test.go`
+
+A site step 0 added, inside order dispatch. Every 15 minutes the watchdog
+(`runOrderTrackingRetentionWatchdog`, `cmd/gc/city_runtime.go:1690`) deletes
+up to 100 closed order-tracking rows past the city's retention, each through
+`deleteWorkflowBead`: about 9 bd calls a row, the guard's membership list over
+both tiers, its tree walk and its read, then two dependency reads, the read
+before delete and the delete (step 0's record, section 3). The live
+supervisor deletes 5 to 24 rows a run, so one tick in each 15 minutes carries
+about 45 to 220 bd calls. The order-tracking sweep, which the
+`order-tracking-sweep` order runs every five minutes as `gc order
+sweep-tracking`, deletes through the same per-row path
+(`sweepClosedOrderTrackingRetentionAcrossStores`, `cmd/gc/cmd_order.go:1907`):
+step 0 counted 24 deletes and 32 guard walks a tick there, so the change
+applies to both callers of that path. A tracking bead gets no parent, no dependency and no
+`gc.root_bead_id` reference from the code that makes it (`CreateRun`,
+`internal/orders/store.go:287`), so the sweep collects the eligible rows up to
+the budget, runs for each only the guard's membership check (the first list of
+`storeOpenDescendantIDs`, `cmd/gc/order_dispatch.go:2614`), logs and skips each
+refused row without counting it against the budget, as it does today, and
+deletes the rest in one `DeleteBatch` (`internal/beads/bdstore.go:2781`, one
+`bd delete --force` for each 256 rows, which removes the edges in both
+directions), falling back to today's path on `ErrBatchDeleteUnsupported`
+(`internal/beads/batch_delete.go:39`). Upstream's own batch path,
+`deleteWorkflowBeadsBatch` (`cmd/gc/cmd_convoy_dispatch.go:2554`), is not used,
+since its guard over the whole set aborts the batch at one refusal. The guard's tree walk, which
+finds steps linked to a root by parent alone, is not run for these rows, since
+nothing makes a tracking bead a parent; that narrows upstream's guard for this
+one sweep, and the ledger's row states it with that reason. Patch
+`gascity-retention-batch`.
+
+The invariant: no row is deleted while it has an open member, other than the
+nudge and mail chores the guard already exempts; a refused row is kept, named in
+the log and not counted; the budget of 100, the 15-minute interval, the
+retention age, the newest ten kept and `BulkDeleteSafe` are unchanged; each
+deleted row has exactly one `bead.deleted` event, which may carry only its id
+where the row was not cached, as `DeleteBatch` does today; and a partial batch
+failure reports only the rows deleted.
+
+- [ ] **Step 1: Write the failing tests.**
+  `TestSweepClosedOrderTrackingRetentionBoundedUsesBatchDelete` (bd calls per
+  row, from the fake bd's argv), `TestSweepClosedOrderTrackingRetentionBoundedSkipsRefusedRootWithoutAbortingBatch`,
+  `TestSweepClosedOrderTrackingRetentionBoundedEmitsDeletedEventPerRow` and
+  `TestSweepClosedOrderTrackingRetentionBoundedPartialBatchFailureCountsCommittedOnly`;
+  the existing retention tests stay.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write it.**
+- [ ] **Step 4: Run them and see them pass,** with `-run 'Retention|Tracking'`
+  whole.
+- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
+
+Verify: the named tests pass and the routine shows no failure outside the
+baseline.
+
+#### Task 3.5: the open-work gate from the tick's scan
+
+**Covers:** 5, 9
 
 **Files:**
 - Modify: `cmd/gc/order_dispatch.go` (`entriesForStore`, `hasOpenWork`,
   `wispRootHasOpenWork`)
 - Test: `cmd/gc/order_dispatch_test.go`
 
-The tick's one scan per store already holds every non-closed bead; it also
+Step 0 found the gate's reads in the tick's dispatch: the order cursor's lists
+and the gate's scan, about 8 bd calls a tick. The tick's one scan per store already holds every non-closed bead; it also
 keeps a map from `gc.root_bead_id` to its non-closed members, and
 `storeOpenDescendantIDs`'s first question is answered from it with no bd call
 where it has a member. Where it has none, the walk runs live as today. No
 cross-tick cache is kept. Patch `gascity-order-gate`. The spec's table names
 order dispatch as one site; this plan makes the gate and the runs' bookkeeping
-two patches (Task 3.5), since each retires alone: the gate is in the tick and
+two patches (Task 3.8), since each retires alone: the gate is in the tick and
 the bookkeeping in the run's goroutine, and upstream may take either.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -1235,84 +1386,50 @@ the bookkeeping in the run's goroutine, and upstream may take either.
 Verify: the named tests and `go test ./cmd/gc -run Order` pass, and the
 routine shows no failure outside the baseline.
 
-#### Task 3.5: a run's bookkeeping in three calls
-
-**Covers:** 5, 9
-
-**Files:**
-- Modify: `internal/orders/store.go` (`SetOutcome`),
-  `internal/orders/store_reads.go` (`CloseRuns`),
-  `internal/beads/bdstore.go` (the close's echo)
-- Test: `internal/orders/store_test.go`
-
-Decision 28. Patch `gascity-order-runs`.
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestRunBookkeepingMakesThreeCalls`, `TestTrackingBeadIsCreatedFirstAndAlone`
-  (the create precedes the run and is its own call),
-  `TestRestartMidRunDoesNotFireAgain`, `TestUnappliedCloseIsRetried` (a fake
-  bd whose close echo shows `open` makes the retry path read and close
-  again), and `TestCloseReasonIsPresent`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `internal/orders` whole.
-- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
-
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
-
-#### Task 3.6: the blocker lookup, filtered
+#### Task 3.6: `wisp_gc` off the tick
 
 **Covers:** 6, 9
 
 **Files:**
-- Modify: `internal/beads/bdstore.go` (`filterReadyByWorkOutcome`)
-- Test: `internal/beads/bdstore_ready_test.go`
+- Modify: `cmd/gc/city_runtime.go` (the tick's `wisp_gc` phase), `cmd/gc/wisp_gc.go`
+- Create: `cmd/gc/wisp_gc_lane.go`
+- Test: `cmd/gc/wisp_gc_test.go`, `cmd/gc/city_runtime_test.go`
 
-The `ListQuery` gains `Metadata: {"gc.work_outcome": "blocked"}`; the main
-tier then asks `bd list --metadata-field`, and the ephemeral half goes through
-Task 3.3's path. The check in `gc` that acts only on closed and blocked beads
-stays, since the filter returns a superset. Patch `gascity-blocker-lookup`.
+The spec's conditional site, which step 0 confirmed: `wisp_gc` runs on the
+tick's own goroutine (`cmd/gc/city_runtime.go:1472`), once an hour at the
+city's interval, and took 37 to 66 s in each live run while purging nothing
+(step 0's record, section 3). In the scratch city's run its bd calls were the
+orphan reap's (`reapOrphanedClosedWisps`: a children list pair and a
+dependency read for each aged orphan, 74 of its 133 calls), the repair of
+closed roots' generated members (`closeGeneratedMembersForClosedRoots`, 38)
+and the roots' listing (8). The repair walks every closed root, young ones included, which
+upstream holds deliberately (`TestWispGCClosesGeneratedMembersOnlyForTerminalRoots`),
+so the patch keeps every arm and moves the run off the tick: `runGC` runs in a
+single-flight background lane after the completion lane's model
+(`cmd/gc/completions_lane.go`), started by the tick when due as today, and the
+closed roots are listed once a run, again only where `closeAbandonedRoots`
+closed something. Patch `gascity-wisp-gc-lane`.
+
+The invariant: nothing whose creation is within the TTL is deleted; no open
+descendant is left stranded; only the four root classes in the graph-class
+store are touched; and the lane never overlaps itself.
 
 - [ ] **Step 1: Write the failing tests.**
-  `TestBlockerLookupAsksForBlockedOnly` (argv) and
-  `TestReadyVerdictIsIdentical` (for a fixture of ready rows with closed
-  blockers of each outcome, in both tiers, the verdict equals today's).
+  `TestCityRuntimeTickDoesNotRunWispGCInline`, `TestWispGCLaneIsSingleFlight`,
+  `TestWispGC_ListsClosedRootsOnceWhenNothingAbandoned` and
+  `TestWispGC_RelistsAfterAbandonedRootClosed`; the existing purge, strand
+  and terminal-root tests stay.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `-run Ready` whole.
+- [ ] **Step 4: Run them and see them pass,** with `-run WispGC` whole.
 - [ ] **Step 5: Commit, export, and write its ledger row and subset.**
 
 Verify: the named tests pass and the routine shows no failure outside the
 baseline.
 
-#### Task 3.7: the snapshot's reloads
+#### Task 3.7: the completion sweep's roots
 
 **Covers:** 7, 9
-
-**Files:**
-- Modify: `cmd/gc/city_runtime.go`, `cmd/gc/session_beads.go` (the sync's
-  write count)
-- Test: `cmd/gc/city_runtime_snapshot_test.go`
-
-Decision 26. Patch `gascity-snapshot-reloads`.
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestSyncWithoutWritesReusesItsSnapshot`, `TestSyncWithWritesReloads`,
-  `TestReconcileUsesItsCarrier`, and `TestNoDecisionOnASnapshotOlderThanAWrite`
-  (a tick that writes in the reap phase makes its next decision on a
-  snapshot loaded after that write).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `-run 'Snapshot|Reconcile'` whole.
-- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
-
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
-
-#### Task 3.8: the completion sweep's roots
-
-**Covers:** 8, 9
 
 **Files:**
 - Modify: `internal/executionevent/projector.go` (`ensureStoreRoots`),
@@ -1320,7 +1437,9 @@ baseline.
   `cmd/gc/completions_lane.go` (the daily full sweep)
 - Test: `internal/executionevent/projector_test.go`
 
-Decision 25. Patch `gascity-completion-roots`.
+Decision 25. The first site off the tick by step 0's ranking: about 29 s of bd
+time a tick beside the tick on the same servers (step 0's record, section 3).
+Patch `gascity-completion-roots`.
 
 - [ ] **Step 1: Write the failing tests.**
   `TestSweepReadsUnclosedAndRecentRoots` (two argvs: the status list, and
@@ -1331,6 +1450,33 @@ Decision 25. Patch `gascity-completion-roots`.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write it.**
 - [ ] **Step 4: Run them and see them pass,** with `internal/executionevent` whole.
+- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
+
+Verify: the named tests pass and the routine shows no failure outside the
+baseline.
+
+#### Task 3.8: a run's bookkeeping in three calls
+
+**Covers:** 8, 9
+
+**Files:**
+- Modify: `internal/orders/store.go` (`SetOutcome`),
+  `internal/orders/store_reads.go` (`CloseRuns`),
+  `internal/beads/bdstore.go` (the close's echo)
+- Test: `internal/orders/store_test.go`
+
+Decision 28. Off the tick, second: about 4 s of bd time a tick (step 0's
+record, section 3). Patch `gascity-order-runs`.
+
+- [ ] **Step 1: Write the failing tests.**
+  `TestRunBookkeepingMakesThreeCalls`, `TestTrackingBeadIsCreatedFirstAndAlone`
+  (the create precedes the run and is its own call),
+  `TestRestartMidRunDoesNotFireAgain`, `TestUnappliedCloseIsRetried` (a fake
+  bd whose close echo shows `open` makes the retry path read and close
+  again), and `TestCloseReasonIsPresent`.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write it.**
+- [ ] **Step 4: Run them and see them pass,** with `internal/orders` whole.
 - [ ] **Step 5: Commit, export, write its ledger row and subset, and run `nix
   flake check` detached.**
 
@@ -1339,9 +1485,8 @@ baseline, and `nix flake check` passes.
 
 ### Part 4: weforge-method, the benchmark
 
-Repository weforge-method, rig `weforge-method`. Derived after step 0's
-record settles the benchmark's session and Decision 17 and Task 4.3 are
-revised from it. Built by the dispatched path, one convoy over Tasks 4.1 to
+Repository weforge-method, rig `weforge-method`. Step 0's record has settled
+the benchmark's session, and Decision 17 and Task 4.3 are revised from it. Built by the dispatched path, one convoy over Tasks 4.1 to
 4.6 in order. It
 adds a program, so its delivery is a deploy of the programs before the pin
 moves; the Mayor then makes the benchmark's session bead (Task 4.3) and starts
@@ -1385,7 +1530,10 @@ starts by the ledger's ancestry (Task 4.2); with `--ticks` it counts the
 supervisor's bd children over that many ticks. It prints one line per count,
 `<what> <n>`. `docs/delivery.md` gains, under a Gas City bump, the step: run
 `weforge-benchmark counts --hook --ticks 3` in a scratch city on the new build
-before it is deployed, and compare with the last kept counts.
+before it is deployed, and compare with the last kept counts; in the same
+scratch city, repeat Task 4.3's proof of the benchmark's session, since that
+identity rests on the reconciler skipping a state it does not know (Decision
+17).
 
 - [ ] **Step 1: Write the failing tests.**
   With the double as `gc`, answering with a load line:
@@ -1422,24 +1570,28 @@ session's agent was alive, over the summed wall time of those sessions.
 Processes shorter than one poll are missed, which the result states.
 **Coordination's CPU** is the CPU of the five coordination classes over the
 run, in cores. **The latency from assignment to claim** is, for each bead
-claimed in the run, the time from the first `bd history` version in which it
-is open and routed (`gc.routed_to` set) or assigned, to its `started_at`, read
-with `bd` per store after the run; its median, p95 and count. Gas City routes
-by metadata and `bd update --claim` sets the assignee and the status in one
-write, so the assignee alone would make the latency zero. Dolt's commit
-batching in proxied-server mode can merge versions, which makes a latency
-read this way a lower bound, and the result says so. Step 0 shows, in its
-proxied-server scratch store, that `bd history --json` carries the metadata
-this reads.
+claimed in the run, the time from the first commit in which it is open and
+routed (`gc.routed_to` set) or assigned, to its `started_at`, read after the
+run per store from Dolt's `dolt_history_issues` table through `bd sql`; its
+median, p95 and count. `bd history --json` cannot serve: step 0 found that its
+versions carry no metadata, no assignee and no start time, while
+`dolt_history_issues` carries each commit's status, assignee and metadata in
+proxied-server mode (step 0's record, section 3). Gas City routes by metadata
+and `bd update --claim` sets the assignee and the status in one write, so the
+assignee alone would make the latency zero. Dolt's commit batching in
+proxied-server mode can merge versions, which makes a latency read this way a
+lower bound, and the result says so. `dolt_history_issues` holds the main tier
+only, so a claim of an ephemeral bead is not read; the result counts the claims
+it could not read and says so.
 
 - [ ] **Step 1: Write the failing tests.**
   `a_process_is_attributed_to_its_session_by_ancestry`,
   `a_gc_started_by_a_gc_is_not_counted_twice_in_the_wait`,
   `the_wait_share_is_the_union_over_wall_time`,
   `coordination_cpu_counts_the_five_classes`, and
-  `the_claim_latency_runs_from_routing_to_the_claim` (the double answers `bd
-  history --json`, with a version that routes the bead before the one that
-  claims it, and `bd show --json`).
+  `the_claim_latency_runs_from_routing_to_the_claim` (the double answers the
+  `bd sql` query of `dolt_history_issues`, with a commit that routes the bead
+  before the one that claims it, and `bd show --json`).
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write it.**
 - [ ] **Step 4: Run them and see them pass.**
@@ -1454,32 +1606,44 @@ Verify: `cargo test --test benchmark_ledger` passes, and clippy and fmt pass.
 - Create: `src/benchmark/session.rs`, `tests/benchmark_session.rs`,
   `docs/superpowers/builds/city-performance-plan/benchmark-session.md`
 
-Decision 17 and row 7, as revised from step 0's record before this part is
-derived; the brief below is written for a bead, the first of the candidates.
-`weforge-benchmark session create --city <dir>` makes the bead once and keeps its ID in `<pack state>/benchmark/session`; a second
-call with the file present does nothing; `session env` prints the variables a
-hook pair runs under. How upstream makes a session bead (its type, label and
-metadata) is read from Gas City's source (`internal/session/`) and the command
-makes it the same way through `bd create`. The record states what the scratch
-proof showed.
+Decision 17 and row 7, as step 0's record settled them (section 5).
+`weforge-benchmark session create --city <dir>` makes the bead once, in the
+city's store, through `bd create -t session --labels gc:session --priority 1`
+with the metadata Decision 17 names (the alias `benchmark` as `alias` and
+`session_name`, the state `benchmark-fixture`, `unknown_state_value` set to
+that state, and `unknown_state_first_seen` and `unknown_state_escalated_at`
+both set to the creation time, since the reconciler writes nothing only when
+all three are present), and keeps its ID in `<pack state>/benchmark/session`;
+a second call with the file present does nothing. `session env` prints the
+variables a hook pair runs under: `GC_SESSION_ID` naming the bead,
+`GC_ALIAS=benchmark` and `GC_SESSION_NAME=benchmark`. A reading checks before
+it runs that the bead is open and that its state is still `benchmark-fixture`,
+and refuses otherwise. The record states what the scratch proof showed, and
+that a Gas City bump repeats Step 5 beside the counts, since the identity
+rests on the reconciler skipping a state it does not know.
 
 - [ ] **Step 1: Write the failing tests.**
   `the_session_is_made_once`,
   `its_alias_matches_no_configured_agent` (a fixture city whose config names
   an agent `benchmark` makes the command refuse),
-  `the_env_names_the_bead_and_the_alias`, and `a_gone_bead_is_refused_and_not_remade`.
+  `the_env_names_the_bead_and_the_alias`, `the_bead_is_made_in_a_state_of_its_own`
+  (the double records the `bd create` argv: type `session`, the label
+  `gc:session`, priority 1, no `template`, the stamps preset), and
+  `a_gone_bead_is_refused_and_not_remade` (closed, or in another state).
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write it.**
 - [ ] **Step 4: Run them and see them pass.**
 - [ ] **Step 5: Prove it in a scratch city.**
   A fresh `gc init` scratch city, which holds no copy of a store, with the
-  safety checks 2 and 5 to 8: `session create`, then twenty ticks, then the
+  safety checks 2 and 5 to 9: `session create`, then twenty ticks, then the
   supervisor stopped, its tmux server killed and the supervisor started
   again, then ten more ticks; the bead is unchanged and open (`bd show
   --json` before and after, `updated_at` included), and no tmux session or
   pane starts for it. This repeats step 0's proof on the program's own
-  command. Where part 2 has landed in the build at hand, a hook pair under
-  `session env` makes the bd calls part 2 holds them to. Write the record.
+  command. Each hook's child run directly under `session env` resolves the
+  bead (the mail check prints no "no mail identity resolved"); where part 2
+  has landed in the build at hand, a hook pair under `session env` makes the
+  bd calls part 2 holds them to. Write the record.
 
 Verify: `cargo test --test benchmark_session` passes, clippy and fmt pass, and
 the record holds the scratch proof's readings with no store ID.
@@ -1507,8 +1671,9 @@ claimed bead, and two or three hands with claimed beads; **the quiet run** is
 the Mayor and the liaison alive and no worker or hand with claimed work. A run
 off its load is written as not judged. The cheap calls are `gc version`, `gc
 bd show <the benchmark's bead>`, `bd show <the benchmark's bead>` and `gc
-events --seq` (Decision 27), with `gc events --since 2m` beside it only where
-step 0's record found normal work using it; then `gc weforge-method capacity`; the hook pair is the
+events --seq` with `gc events --type bead.updated --since 2m` beside it, the
+form step 0's record found normal work using (Decision 27); then `gc
+weforge-method capacity`; the hook pair is the
 two `--inject` commands under `gc hook run --timeout 15s --timeout-exit-code
 0`, started together under `session env`, timed from the first start to the
 later finish, a timeout counted where the event appears or the wall reaches
@@ -1566,7 +1731,7 @@ declares its outcome through `outcome::declare`.
 - [ ] **Step 4: Run them and see them pass.**
 - [ ] **Step 5: Show the trace is written unarmed.**
   In a fresh `gc init` scratch city, which holds no copy of a store, with the
-  safety checks 2 and 5 to 8, read that cycle records appear in the trace's segments over three ticks with no
+  safety checks 2 and 5 to 9, read that cycle records appear in the trace's segments over three ticks with no
   `gc trace start`; record it in the benchmark session's record.
 
 Verify: `cargo test --test benchmark_watch` passes, clippy and fmt pass, and
@@ -1618,7 +1783,7 @@ children are in what `gc` adds wherever the files are, and they alone pass
 0.26 s; the bead read's figure, set from a reading of the kept design, no
 longer leaves a line of its own. So the test weighs the one load, the part a
 file's place moves, against the spec's 0.26 s, the line it drew for a load
-off virtiofs at 0.22 s. The load's cost is read as Task 3.2's test reads the
+off virtiofs at 0.22 s. The load's cost is read as Task 3.1's test reads the
 validation's, with the count probe's timer around `LoadWithIncludesOptions`.
 That reading of the test is this plan's, not the operator's, and a departure
 from the spec's wording, made so that the test still asks what the spec
@@ -1627,7 +1792,7 @@ correct it. The
 spec's second held decision, the mount root's round trip, is not designed by
 the spec: where its test holds, this plan is revised with a task for it before
 the part is derived. The third, the pack validation's stamp, is a change of
-the load patch and so weforge-method's (Task 3.2). Built by the dispatched
+the load patch and so weforge-method's (Task 3.1). Built by the dispatched
 path. Its delivery is the Mayor's deploy of `metal-1` (Babbie restarts), whose
 boot copies the moved paths before the operator's user manager starts. The
 part is done when its merge is on `main`.
@@ -1874,6 +2039,115 @@ time to Gas City, patches before issues, and here the operator files.
 Verify: each patch in `nix/gascity-series.txt` after `7497` has one entry,
 the hazard has one, and no entry holds a store ID or a credential.
 
+### Part 8: weforge-method, the store-independent sites
+
+Repository weforge-method, rig `weforge-method`. The two sites step 0 found
+needed on either store path, so that neither waits on the operator's decision
+on the native store (Decision 29): the supervisor's bd binary, whose two
+config loads a tick remain on the native store as about half its tick (Decision
+24), and the event log's reader that `gc events --since` takes (Decision 27).
+Slung after part 2 merges, since it changes the patch series and
+`nix/gascity.nix`'s test subset as parts 1 and 2 do, and before part 3, whose
+load patch revision follows Task 8.1's. Built by the dispatched path, one
+convoy over Tasks 8.1 and 8.2 in order. Its delivery is a deploy of the
+patched `gc` before the pin moves, which may share part 2's. The part is done
+when its merge is on `main` with both tasks and their ledger rows.
+
+**Requirements**
+
+1. The supervisor keeps the resolved bd binary by the inputs it depends on
+   and loads no config for it.
+2. A `gc events --since` read stops at its window and returns exactly the
+   events it returns today.
+3. Each change is on the ledger, and its tests are in the build's subset.
+
+#### Task 8.1: the supervisor's bd binary, kept by its inputs
+
+**Covers:** 1, 3
+
+**Files:**
+- Modify: `cmd/gc/bd_env.go` (`workspacePinnedBdBinaryOptional`,
+  `workspacePinnedBdBinary`, `applyWorkspacePinnedBdBinary`), and
+  `internal/config/load_memo.go` (an exported helper that returns a load's
+  validation set and checks its stats, which the miss path keeps from the
+  provenance that `loadCityConfigWithoutBuiltinPackRefresh` otherwise
+  discards) (in the routine's checkout)
+- Test: `cmd/gc/bd_env_pin_cache_test.go`
+
+Decision 24. The resolved path is kept in a process-wide cache keyed by the
+city's path, validated at each hit by the stats of the last load's validation
+set (Decision 6), the ambient `BD_BIN` and `PATH`, and an executable check of
+the kept path, after `hostedCredentialProbeCache`'s pattern. It serves both
+resolvers, `workspacePinnedBdBinaryOptional` and `workspacePinnedBdBinary`
+(`cmd/gc/bd_env.go:118`). A miss loads the config as today. It revises the
+load patch (`load-once-2`).
+
+- [ ] **Step 1: Write the failing tests.**
+  `TestBdPinIsResolvedOncePerInputs` (a hundred bd runs in one process make
+  one config load, through either resolver), `TestBdPinFollowsAChangedWorkspaceEnv`
+  (a changed `[workspace.env]` table in `city.toml`),
+  `TestBdPinFollowsAChangedPath`, and `TestBdPinRechecksTheBinary` (a kept
+  path made non-executable makes a miss).
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write it.**
+- [ ] **Step 4: Run them and see them pass.**
+- [ ] **Step 5: Amend the load patch's commit, rename it in the series file,
+  export, and update its ledger row and the subset.**
+
+Verify: the named tests pass and the routine shows no failure outside the
+baseline.
+
+#### Task 8.2: `gc events --since` reads only its window
+
+**Covers:** 2, 3
+
+**Files:**
+- Modify: `internal/events/reader.go` (`readFilteredTailFromFile`),
+  `internal/api/huma_handlers_events.go` (`fetchEventPageAscending`)
+- Test: `internal/events/reader_test.go`, `internal/api/huma_handlers_events_test.go`
+
+A site step 0 added, needed on either store path, since it reads the
+supervisor's event log, not a store (Decisions 27 and 29). Three of
+Gas City's core orders run `gc events --type <t> --since <window>` about 59
+times an hour on the live city; through the supervisor's API each call walks
+the active log backward to its start, short of 501 matches, and then reads it
+whole again forward from offset 0 (`internal/events/reader.go:595`,
+`internal/api/huma_handlers_events.go:163`, `activeScanStart` at
+`reader.go:170`). At 250 MB, under the 256 MiB rotation size, that is 9.7 s
+in the reader for one call (step 0's record, section 4). The backward walk
+stops once it reads an event older than `Since` by more than a slack, and
+`fetchEventPageAscending` returns what the walk found without the forward
+read when the walk stopped there, inside the active file. `Record` fills an
+event's `Ts` only when the caller left it zero
+(`internal/events/recorder.go:307`), so events can be appended out of time
+order: the task finds the callers that set `Ts` themselves, sets the slack to
+bound their skew, ten minutes where nothing bounds it, and names both in the
+commit message. A walk that reaches the file's start, a window that reaches
+into a `.rotating-` file, and a `--seq` read take today's path. The local read
+`gc events` makes without a supervisor is held to the same rule where it uses
+the same reader. Patch `gascity-events-since`.
+
+The invariant: a `--since` read returns exactly the events today's read
+returns, in the same order, for any log whose timestamps are out of order by
+less than the slack, including a window that spans a rotation in flight.
+
+- [ ] **Step 1: Write the failing tests.**
+  `TestSinceReadStopsAtTheWindow` (on a fixture log of many events before the
+  window, the reader reads a bounded number of bytes, through a reader seam),
+  `TestSinceReadMatchesTheFullScan` (over fixtures with events out of order
+  within the slack, an empty window and a window larger than the log, the
+  result equals today's), `TestSinceReadAcrossARotationInFlight`, and in
+  `internal/api` `TestEventListSinceSkipsTheForwardScan`.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write it.**
+- [ ] **Step 4: Run them and see them pass,** with `internal/events` and
+  `go test ./internal/api -run Event` whole.
+- [ ] **Step 5: Commit, export, write its ledger row and subset, and run `nix
+  flake check` detached.**
+
+Verify: the named tests pass, the routine shows no failure outside the
+baseline, and `nix flake check` passes.
+
 ## Beside the parts: the one build
 
 pentaxis93-nix-config, `rad:z4CJuBukmtGdmNLCdVSGj5dRAWn5s`, public, default
@@ -1943,8 +2217,14 @@ without them.
    city's.
 2. **Its environment is its own.** It is started from `env -u` of every
    variable `env | grep -E '^(BEADS|GC|BD)_'` lists, with `GC_HOME` set to
-   `<scratch>/gchome`; that `grep` in the starting shell prints only that
-   `GC_HOME`.
+   `<scratch>/gchome`, and with `HOME`, `XDG_RUNTIME_DIR`, `TMUX_TMPDIR` and
+   `TMPDIR` inside the scratch directory; that `grep` in the starting shell
+   prints only that `GC_HOME`. `__NIXOS_SET_ENVIRONMENT_DONE=1` is set, since
+   on NixOS a shell the supervisor starts otherwise reads the system's
+   environment again, putting the system's `gc` first on its `PATH` and
+   setting `GC_SUPERVISOR_SYSTEMD_UNIT` to the live supervisor's unit (step
+   0's record). The same `grep` run through `bash -c` from the starting
+   environment prints only `GC_HOME`.
 3. **Its stores reach nothing live.** In each store, `dolt remote -v` prints
    nothing or only paths under the scratch directory, and `dolt backup -v`
    likewise; every copied `.beads/dolt-backup.json` is removed or rewritten
@@ -1969,8 +2249,39 @@ without them.
    city's capacity or reach the live tmux server.
 8. **It is quiet beside the live city.** Its supervisor runs under `nice -n
    19`; `free -m` shows 2 GiB available before it starts.
+9. **No copied bead can act on a live path, and no session can be made.**
+   Found by step 0, whose first scratch city reached the live liaison's
+   directory through a copied session bead (step 0's record): a copied
+   store carries the live sessions' beads with their commands and work
+   directories, and work assigned to them wakes them whatever their agents'
+   settings. So, in a city holding store copies, every live path inside a
+   copied bead's text (every text column of `issues` and `wisps`, its
+   metadata among them) is rewritten into the scratch directory and every
+   copied session bead is closed in the copy, and a query of each store shows
+   no bead naming a path under the operator's home or the worktrees' root and
+   no open session bead. Step 0's own guard covered the `metadata` column
+   alone; the wider rule is for the next city. In every scratch
+   city, a `tmux` on its `PATH` refuses to create a session, window or pane
+   (`tmux -L <test socket> new-session` fails), and `bd metrics status` in
+   its home reads off, since bd sends usage metrics by default and the live
+   setting is off. A fresh `gc init` city chooses its store's port itself, so
+   check 6 reads that port from its config before the supervisor starts; a
+   city in `server` mode gets one managed Dolt server whose port gc chooses,
+   read from the city's `.gc/runtime/packs/dolt/` before a restart.
 
 ### Its work
+
+Done on 2026-11-21: its record is `docs/evidence/2026-11-city-performance-step0.md`,
+and this plan's parts 3 and 8, Decisions 12, 17, 24, 26, 27 and 29 and Tasks
+4.1 to 4.4 are revised from it. Two items ran otherwise than charged, as the
+record states: item 4 timed `gc events --since` on the build at hand, since
+part 1's memo was not yet built, on a 250 MB log built from the live log's
+last archive beside the live log's own size; item 5's scratch city passed
+checks 2 and 5 to 9; item 2's stores were served by the one managed Dolt
+server that `server` mode makes, not one server each; and item 3 ranked the
+tick's sites by the live city's own trace, read as files, beside the scratch
+probe. Item 3's read of the ephemeral tier's metadata filter is the dropped
+site's, not today's Task 3.3. The items as they were charged:
 
 1. **The count.** A probe build, not carried: the routine's checkout with a
    probe commit that counts `LoadWithIncludesOptions` by caller
@@ -1991,7 +2302,8 @@ without them.
    and their sites; `wisp_gc`'s cost inside the tick and its sites; the
    sites inside the tick ranked by share of the tick's wall time; the callers
    off it, the completion sweep first, ranked by the bd time they add to the
-   same servers. Each of part 3's candidate sites, Task 3.3's among them, is
+   same servers. Each of part 3's candidate sites, the ephemeral tier's
+   metadata filter among them, is
    kept, dropped or ranked, and any site found inside the demand snapshot or
    `wisp_gc` is described with its invariant for the plan's revision. Task
    3.3's flag and filter are read in a proxied-server scratch store.
@@ -2032,7 +2344,7 @@ site is derived.
 
 | Phase | This plan |
 | --- | --- |
-| `phase:build` | [The one build](#beside-the-parts-the-one-build), parts 1, 2, 4, 3 and 7, in the order above, each derived and slung by the Mayor |
+| `phase:build` | [The one build](#beside-the-parts-the-one-build), parts 1, 2, 4, 8, 3 and 7, in the order above, each derived and slung by the Mayor |
 | `phase:measure` | [Part 3's step 0](#part-3s-step-0-the-measure-phase), a hand's |
 | `phase:host` | The host reading and the after-deploy reading's decisions, below; then part 5 is derived |
 | `phase:reference` | Part 6, on `gylf`; its first reading |
@@ -2059,7 +2371,7 @@ figure (Decision 9). Each held decision is settled by the spec's test: part 5
 stands if the one load that `gc` adds to a bare read on Babbie costs more
 than 0.26 s ([part 5](#part-5-weforge-infra-babbies-infrastructure)); the mount
 root's round trip is designed by a revision of this plan if it is a counted
-share of a `gc` call after the files move; part 3's Task 3.2 stands if the
+share of a `gc` call after the files move; part 3's Task 3.1 stands if the
 single load on Babbie is too costly and the pack validation is a counted share
 of it, read with the count probe's timer around `validateLockedRemoteCache`.
 
@@ -2090,7 +2402,11 @@ with their trade-offs and a recommendation.
 - **This plan's reading of part 5's test**, with the after-deploy reading:
   the one load weighed against 0.26 s, since the bead read's figure no longer
   leaves a line of its own ([part 5](#part-5-weforge-infra-babbies-infrastructure)).
-- **The native store**, if step 0's trial calls for it.
+- **The native store**, which step 0's trial calls for (Decision 29), with
+  the trial's reading.
+- **The supervisor's loads narrowed at their call site** in place of the
+  spec's extension of the memo (Decision 24), with the native store, where
+  those loads are a material share of the tick.
 - **Whether Babbie's return to upstream's patrol and dispatch cap is a target**
   of this change, still open.
 - **The exit measure's figure**, from the first reading the process ledger
@@ -2100,7 +2416,7 @@ with their trade-offs and a recommendation.
 
 | The spec's line | Where it falls |
 | --- | --- |
-| Each deploy that carries a patched `gc`, and telling the liaison before it | Parts 1, 2 and 3 (The order's table) |
+| Each deploy that carries a patched `gc`, and telling the liaison before it | Parts 1, 2, 8 and 3 (The order's table) |
 | The work that gives the readings their normal load on Babbie | E2's repeat, the after-deploy reading, each reading part 4's trigger starts, and the exit |
 | The reference machine's normal load | Part 6's first reading and the exit |
 | The scratch cities of step 0: when they run | Step 0; Tasks 4.3 and 4.5 use fresh scratch cities with no copy of a store, which load the machine little |
@@ -2139,17 +2455,18 @@ The weightiest:
    `--closed-after` by AND (Decision 25).
 6. **The claim's latency** runs from the bead's routing, since a claim sets
    the assignee and the status in one write (Task 4.2).
-7. **The benchmark's bead** is a manual session, which upstream's reap after
-   a boot spares; a reading that finds it gone refuses (Decision 17).
+7. **The benchmark's bead** was a manual session, which upstream's reap after
+   a boot spares; a reading that finds it gone refuses. Step 0 later
+   replaced it with a session bead in a state of its own (Decision 17).
 8. **The host lacks the memory** for a 16 GiB guest, as well as the cores.
 9. **The bd binary's inputs** are the config's `[workspace.env]` table, not a
-   file, and two resolvers need the cache (Task 3.1, Decision 24).
+   file, and two resolvers need the cache (Task 8.1, Decision 24).
 10. **The version** keeps one semver build metadata, dot-separated, which
     upstream's release classifier parses (Decision 2).
 
 The others: the copier moved ahead of the memo so that no hit is served a
 shallow copy (Tasks 1.2, 1.3); the stamp's blind spot stated as a departure
-(Task 3.2); the event log's `.rotating-` file and a cursor older than every
+(Task 3.1); the event log's `.rotating-` file and a cursor older than every
 archive (Decision 22); the city's tmux socket (Tasks 4.2, 4.4); a reading
 that runs until its counts are reached (Decision 18); ADR 0025's status
 stated (row 20); fresh scratch cities for the two proofs a convoy runs
@@ -2166,7 +2483,16 @@ child's `Cancel`, before the kill (Decision 13). The whole suite runs from
 Task 1.4, once the memo's validation is whole; the scratch checks catch links
 and absolute paths outside `$HOME`; the boot's copy refuses a path under a
 held ancestor, and the city's config directories move only if the reading
-counts them; the export writes full hashes; and Task 3.1 keeps the sources
+counts them; the export writes full hashes; and Task 8.1 keeps the sources
 the supervisor's loader discards. A last confirmation found no blocking
 finding; its two small gaps were taken: the boot's guard refuses nesting in
 both directions, and step 0's Verify asks for the identity's record.
+
+Step 0's revision went to its own outside review, on Sonnet, by a fresh
+reader given the record, this plan and the raw readings, and then to a second
+reader for the corrected revision. Every finding was taken: the two sites
+needed on either store path became part 8, since a part derives whole; the
+demand snapshot's sites were ranked provisionally; the native store's
+start-up prune was compared with the bd path's; the supervisor's loads were
+named a departure; and the order-tracking sweep's deletes were found beside
+the watchdog's.

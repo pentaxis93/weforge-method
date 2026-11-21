@@ -18,6 +18,9 @@
 //! `watch` is the watch: it tells the Mayor a breach of the tick or the hooks and its
 //! clear, reading only files the city writes.
 //!
+//! `trigger` is the reading's trigger: after the watch it starts one timed reading
+//! where one is due.
+//!
 //! `figures` are the figures a reading is judged against, and `result` is a
 //! reading's kept result.
 
@@ -29,4 +32,5 @@ pub mod reading;
 pub mod result;
 pub mod session;
 pub mod trace;
+pub mod trigger;
 pub mod watch;

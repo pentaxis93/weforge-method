@@ -14,7 +14,7 @@
 //! cursor and the breach it is holding, is `<pack state>/benchmark/watch.json`.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,6 +26,7 @@ use crate::benchmark::counts::patrol;
 use crate::benchmark::events::{self, Cursor};
 use crate::benchmark::ledger::nearest_rank;
 use crate::benchmark::trace::{self, HOUR};
+use crate::benchmark::trigger;
 use crate::clock::Utc;
 use crate::outcome::{self, Outcome};
 use crate::state;
@@ -44,7 +45,13 @@ const LOCK_WAIT: Duration = Duration::from_secs(5);
 /// What the run is for.
 pub struct Args {
     pub city: PathBuf,
+    /// Run as the order does: only where the city's override turns the benchmark
+    /// on, and with the reading's trigger after the watch.
+    pub order: bool,
 }
+
+/// The variable the city's override sets to turn the order on.
+pub const SWITCH: &str = "WEFORGE_BENCHMARK";
 
 /// Why a run found a breach.
 #[derive(Clone, Debug, PartialEq)]
@@ -152,13 +159,44 @@ struct Holding {
 }
 
 pub fn run(args: Args, env: &Env) -> i32 {
-    match watch(&args, env) {
+    if args.order
+        && env
+            .get(OsStr::new(SWITCH))
+            .is_none_or(|value| value != "on")
+    {
+        println!("off: {SWITCH} is not on in this city");
+        return match outcome::declare(
+            env,
+            Outcome::Skipped,
+            "the benchmark is off in this city",
+            &[],
+        ) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("watch: cannot declare the skipped run: {error}");
+                1
+            }
+        };
+    }
+    let mut status = match watch(&args, env) {
         Ok(()) => 0,
         Err(message) => {
             eprintln!("watch: {message}");
             1
         }
+    };
+    // The trigger follows whatever the watch found: a breach it could not tell
+    // does not stop a reading that is due.
+    if args.order {
+        match trigger::run(&args.city, env) {
+            Ok(decision) => println!("{decision}"),
+            Err(message) => {
+                eprintln!("trigger: {message}");
+                status = 1;
+            }
+        }
     }
+    status
 }
 
 fn watch(args: &Args, env: &Env) -> Result<(), String> {

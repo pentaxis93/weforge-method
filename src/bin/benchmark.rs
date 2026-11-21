@@ -68,6 +68,11 @@ enum Verb {
         /// The city whose files are read; else `GC_CITY`.
         #[arg(long, value_name = "DIR")]
         city: Option<PathBuf>,
+        /// Run as the order does: only where `WEFORGE_BENCHMARK` is `on`, and
+        /// with the trigger after the watch, which starts a reading where one is
+        /// due.
+        #[arg(long)]
+        order: bool,
     },
     /// The benchmark's session, the identity a reading runs under.
     Session {
@@ -140,8 +145,8 @@ fn main() -> ExitCode {
                 2
             }
         },
-        Verb::Watch { city } => match find_city(city, &env) {
-            Ok(city) => watch::run(watch::Args { city }, &env),
+        Verb::Watch { city, order } => match find_city(city, &env) {
+            Ok(city) => watch::run(watch::Args { city, order }, &env),
             Err(error) => {
                 eprintln!("watch: {error}");
                 2

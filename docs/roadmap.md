@@ -38,6 +38,13 @@ through merge and delivery.
   `weforge-derive`, `weforge-evidence-check`, `weforge-capacity`, `weforge-pin`,
   `weforge-policy`, `weforge-launch`, `weforge-own-pack`, `weforge-wait` and `weforge-benchmark`, installed by the flake's package
   `weforge-method` and tested by `nix flake check`. The pack calls them by name on `PATH`.
+- The benchmark (`weforge-benchmark`): counts of a command's config loads and of
+  the bd processes a hook and a tick start, a process ledger, a timed reading of
+  the city under normal load that is judged against the figures and kept as one
+  result file, and a watch that tells the Mayor when the tick or the hooks slow
+  and when they recover. The `benchmark` order runs the watch every 15 minutes
+  and, after it, starts a reading once per deploy side and once a week between
+  deploys; it does nothing until the city's override sets `WEFORGE_BENCHMARK=on`.
 - Derived builds: `gc weforge-method derive <plan> --part <n>` re-arranges the
   approved spec and plan's part into upstream's three files outside the checkout,
   runs upstream's bead creation script unmodified, puts the tasks beneath the

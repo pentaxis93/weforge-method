@@ -1,0 +1,18 @@
+# The benchmark's watch and its trigger. The order does nothing until the city
+# turns it on in city.toml; the Mayor does that on the live city after the pack's
+# programs are deployed:
+# [[orders.overrides]]
+# name = "benchmark"
+# [orders.overrides.env]
+# WEFORGE_BENCHMARK = "on"
+# The run reads only files the city writes, but for one `gc version` after a
+# deploy, and tells the Mayor a breach and its clear; then, where a timed
+# reading is due (none judged for the deploy side, or the newest a week old, and
+# none running), it starts one detached, so that the run ends within its timeout.
+[order]
+scope = "city"
+no_work_gate = true
+trigger = "cooldown"
+interval = "15m"
+timeout = "2m"
+exec = 'weforge-benchmark watch --order'

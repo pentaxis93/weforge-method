@@ -210,3 +210,23 @@ fn the_pin_order_runs_the_pin_city_scoped() {
     // The order takes no override of the path it reads the installed build from.
     assert!(text.contains("takes no override"));
 }
+
+#[test]
+fn the_benchmark_order_runs_the_watch_on_a_fifteen_minute_cooldown() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("orders/benchmark.toml");
+    let text = fs::read_to_string(path).expect("benchmark order is missing");
+    let data: Table = text.parse().unwrap();
+    let order = data["order"].as_table().unwrap();
+    assert_eq!(order.len(), 6, "{order:?}");
+    assert_eq!(order["scope"].as_str(), Some("city"));
+    assert_eq!(order["no_work_gate"].as_bool(), Some(true));
+    assert_eq!(order["trigger"].as_str(), Some("cooldown"));
+    assert_eq!(order["interval"].as_str(), Some("15m"));
+    assert_eq!(order["timeout"].as_str(), Some("2m"));
+    assert_eq!(
+        order["exec"].as_str(),
+        Some("weforge-benchmark watch --order")
+    );
+    // The order is off until the city's override turns it on.
+    assert!(text.contains("WEFORGE_BENCHMARK"));
+}

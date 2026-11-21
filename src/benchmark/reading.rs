@@ -429,6 +429,16 @@ fn alive(pid: i32) -> bool {
     found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
+/// Whether a reading is running: its lock names a process that is alive. A lock
+/// left by a process that is gone, or not yet written, is not a running reading.
+pub(crate) fn running(city: &Path) -> bool {
+    let path = state::city_dir(city).join("benchmark").join("lock");
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| text.trim().parse::<i32>().ok())
+        .is_some_and(alive)
+}
+
 fn take_lock(city: &Path) -> Result<Lock, Stop> {
     let path = state::city_dir(city).join("benchmark").join("lock");
     let fail = |error: std::io::Error| Stop::Failed(format!("{}: {error}", path.display()));
@@ -842,7 +852,7 @@ pub fn not_judged(started: Utc, context: Context, quiet: bool, why: String) -> R
 
 /// The pack's pin: the commit `packs.lock` holds for the city's import of the
 /// pack, or `unknown`.
-fn pack_pin(city: &Path) -> String {
+pub(crate) fn pack_pin(city: &Path) -> String {
     let read = |name: &str| {
         fs::read_to_string(city.join(name))
             .ok()
@@ -865,9 +875,8 @@ fn pack_pin(city: &Path) -> String {
     pin.unwrap_or_else(|| "unknown".into())
 }
 
-/// The context a run starts with. The deploy side is `gc version`'s first line
-/// with the pack's pin (Decision 20).
-fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Context, Stop> {
+/// `gc version`'s first line, which the deploy side is made of.
+fn gc_version(env: &Env, city: &Path) -> Result<String, Stop> {
     let argv: Vec<OsString> = ["--city"]
         .iter()
         .map(OsString::from)
@@ -875,13 +884,29 @@ fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Con
         .chain([OsString::from("version")])
         .collect();
     let output = call(env, city, "gc", &argv, &[])?;
-    let gc_version = output
+    Ok(output
         .stdout
         .lines()
         .next()
         .unwrap_or("")
         .trim()
-        .to_string();
+        .to_string())
+}
+
+/// The deploy side: `gc version`'s first line with the pack's pin (Decision 20).
+/// The reading records it, and the trigger asks it, so both make it here.
+pub(crate) fn deploy_side(env: &Env, city: &Path) -> Result<String, Stop> {
+    Ok(side_of(&gc_version(env, city)?, &pack_pin(city)))
+}
+
+fn side_of(gc_version: &str, pack_pin: &str) -> String {
+    format!("{gc_version} | {pack_pin}")
+}
+
+/// The context a run starts with. The deploy side is `gc version`'s first line
+/// with the pack's pin (Decision 20).
+fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Context, Stop> {
+    let gc_version = gc_version(env, city)?;
     let pack_pin = pack_pin(city);
     let machine = fs::read_to_string(root.join("sys/kernel/hostname"))
         .map(|name| name.trim().to_lowercase())
@@ -894,7 +919,7 @@ fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Con
         event_log_bytes: fs::metadata(city.join(".gc/events.jsonl"))
             .ok()
             .map(|m| m.len()),
-        deploy_side: format!("{gc_version} | {pack_pin}"),
+        deploy_side: side_of(&gc_version, &pack_pin),
         gc_version,
         pack_pin,
         machine,

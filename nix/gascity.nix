@@ -3,10 +3,13 @@
 # build and no other, and Gas City is not in nixpkgs. 1.5.1 lets a worker claim
 # a drain item's workflow root, and closing it ends the item; #7497 (upstream
 # commit 2f9b10d5c22e61354b374acbe44ade592d525dfc) keeps expanded latches out
-# of worker claims and demand, and no release carries it. So gc is built from
-# the release's source with the patches of ./gascity-series.txt applied, in
-# the order it lists them, each as ./gascity-<name>.patch, in the release's own
-# form: Go 1.26.10, CGO_ENABLED=0 and so static, and the release's ldflags.
+# of worker claims and demand, and no release carries it; and 1.5.1 loads the
+# whole config at each place that needs it, so one command loads it many times,
+# and the load memo serves a command's later loads from its first. No release
+# carries the memo either. So gc is built from the release's source with the
+# patches of ./gascity-series.txt applied, in the order it lists them, each as
+# ./gascity-<name>.patch, in the release's own form: Go 1.26.10, CGO_ENABLED=0
+# and so static, and the release's ldflags.
 # The build returns to a release's own, fetched by URL and SHA-256, only once
 # every patch in the series has retired: the first release that carries all of
 # them. The routine ./gascity-series.sh applies the series to a checkout of the
@@ -76,14 +79,19 @@ rec {
       tmux
       util-linux
     ];
-    # The patch changes cmd/gc and internal/config. The fix's own tests run by
-    # name, then internal/config whole and cmd/gc's tests of what the patch
-    # changes: hooks, claims, demand, work queries and routing. The rest of
-    # cmd/gc is not run: in the sandbox some fifty of its tests fail, the same
-    # set with the patch and without it, on /usr/bin/env, /bin/echo and
-    # python3, which the sandbox lacks, and on inspecting fake Dolt servers'
-    # processes; the set changed between runs. The two skipped tests match
-    # the selection by name and resolve a provider through /bin/echo.
+    # The series changes cmd/gc and internal/config, and, for the load memo,
+    # the packages that write config and so reset it (internal/configedit,
+    # internal/doctor, internal/importsvc, internal/migrate, internal/packman).
+    # #7497's own tests run by name, then internal/config whole, which holds the
+    # memo's and the copier's tests, and cmd/gc's tests of what the series
+    # changes: hooks, claims, demand, work queries and routing, and the memo's
+    # command tests. The two tests that show a writer resets the memo, in
+    # internal/doctor and internal/migrate, run by name. The rest of cmd/gc is
+    # not run: in the sandbox some fifty of its tests fail, the same set with the
+    # patch and without it, on /usr/bin/env, /bin/echo and python3, which the
+    # sandbox lacks, and on inspecting fake Dolt servers' processes; the set
+    # changed between runs. The two skipped tests match the selection by name
+    # and resolve a provider through /bin/echo.
     checkPhase = ''
       runHook preCheck
       export HOME="$TMPDIR/home"
@@ -91,8 +99,10 @@ rec {
       go test -count=1 -v ./cmd/gc -run '^(TestHookClaimMatchesRouteWorkflowRunTargetFallback|TestHookClaimAndDemandRejectRoutedTopology|TestFilterUnreadyHookCandidatesPreservesOwnedWorkflowAnchor|TestDemandCountsExactlyTheClaimableRows|TestSlotSuffixCollapseIsPersistedForClaimableFormsOnly|TestGoPredicateAndGeneratedQueryAgreeRowByRow)$'
       go test -count=1 -v ./internal/config -run '^(TestEffectivePoolDemandQueryDoesNotCountStructuralLatches|TestWorkQueryGolden)$'
       go test -count=1 -p "$NIX_BUILD_CORES" ./internal/config
+      go test -count=1 -v ./internal/doctor -run '^TestImplicitImportCacheFixResetsTheLoadMemo$'
+      go test -count=1 -v ./internal/migrate -run '^TestApplyResetsTheLoadMemo$'
       go test -count=1 -p "$NIX_BUILD_CORES" ./cmd/gc \
-        -run 'Hook|Claim|Demand|ScaleCheck|NamedSession|WorkQuery|RunTarget|GoPredicate|SlotSuffix|TierThree|ControlRow|Agreement|Routed|Topology|Latch' \
+        -run 'Hook|Claim|Demand|ScaleCheck|NamedSession|WorkQuery|RunTarget|GoPredicate|SlotSuffix|TierThree|ControlRow|Agreement|Routed|Topology|Latch|LoadMemo|MeasuredCommands|MemoNeverBegins|EditThenReadBack|ImportInstallIsSeen|BuiltinRefreshThatWrites|RigAddIsSeen|SupervisorLoadsAsUpstream' \
         -skip '^(TestMaterializeProviderOverlays_SkipsMergeableCodexHook|TestPrepareTemplateResolution_LaterOverlayLayerOverridesManagedHook)$'
       runHook postCheck
     '';

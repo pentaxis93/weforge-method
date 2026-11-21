@@ -337,8 +337,8 @@ fn the_continuity_record_and_its_ledger_stand() {
     let entries = &rows[2..];
     assert_eq!(
         entries.len(),
-        6,
-        "the ledger holds its five first entries and the patch series' first"
+        7,
+        "the ledger holds its five first entries and the patch series' two"
     );
     assert!(
         entries.iter().any(|entry| entry[0].contains("#7497")),

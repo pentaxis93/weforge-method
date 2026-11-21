@@ -5,6 +5,9 @@
 //!
 //! `ledger` is the process ledger: what the city's processes cost it, read from
 //! `/proc`.
+//!
+//! `session` is the benchmark's session: the identity a reading runs under.
 
 pub mod counts;
 pub mod ledger;
+pub mod session;

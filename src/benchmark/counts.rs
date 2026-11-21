@@ -16,6 +16,17 @@
 //! so the count is a lower bound; the same method on each side of a bump makes
 //! the two comparable.
 //!
+//! With `--hook`, the hook pair runs once under the benchmark's session
+//! (`session`): `gc hook run --timeout 15s --timeout-exit-code 0 -- mail check
+//! --inject` and the same with `nudge drain --inject`, started together as a
+//! provider starts them, with `GC_SESSION_ID`, `GC_ALIAS` and `GC_SESSION_NAME`
+//! set as `session env` prints them. The process ledger watches while they run,
+//! and each hook's count is the `bd` processes in its tree by ancestry, a lower
+//! bound for the reason above. A hook that wrote "no mail identity resolved"
+//! ran under no identity, and its count is a different command's: that stops
+//! the run, exit 1. The session must be made (`session create`) and still be
+//! the benchmark's, or the run is refused.
+//!
 //! One line on standard output for each count, `<what> <n>`.
 //!
 //! Exit 0 counted; 1 a command could not run, or no supervisor was running; 2
@@ -27,8 +38,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::benchmark::ledger::Ledger;
+use crate::benchmark::session;
 use crate::close::{Env, call, real, say};
 use crate::hand::Stop;
+use crate::process;
 
 /// The variable that points the ledger at another `/proc`, for a test.
 const PROC: &str = "WEFORGE_BENCHMARK_PROC";
@@ -41,6 +54,19 @@ const SWITCH: &str = "GC_LOAD_COUNT";
 
 /// The prefix of the line `gc` writes to standard error under the switch.
 const LINE: &str = "gc: config loads: ";
+
+/// The longest a hook pair is watched: its own timeout, 15 s, and a margin.
+const HOOK_LIMIT: Duration = Duration::from_secs(25);
+
+/// What `gc mail check` writes when it finds no session for the identity it ran under.
+const NO_IDENTITY: &str = "no mail identity resolved";
+
+/// The two hooks of the pair, as the name each count is printed under and the
+/// words they run after `gc hook run`.
+const HOOKS: [(&str, [&str; 3]); 2] = [
+    ("hook-mail-check-bd", ["mail", "check", "--inject"]),
+    ("hook-nudge-drain-bd", ["nudge", "drain", "--inject"]),
+];
 
 /// What the command was asked for.
 pub struct Args {
@@ -140,12 +166,6 @@ fn count(args: &Args, env: &Env) -> Result<(), Stop> {
     if args.bead.trim().is_empty() {
         return Err(Stop::Refused("the bead is blank".into()));
     }
-    if args.hook {
-        return Err(Stop::Refused(
-            "--hook needs the process ledger and the benchmark's session, which are not built yet"
-                .into(),
-        ));
-    }
     if args.ticks == Some(0) {
         return Err(Stop::Refused("--ticks must be at least 1".into()));
     }
@@ -155,6 +175,14 @@ fn count(args: &Args, env: &Env) -> Result<(), Stop> {
         Some(ticks) => Some((ticks, patrol(&city)? * ticks)),
         None => None,
     };
+    // The benchmark's session is the hooks' identity: it must be made and still
+    // its own, which refuses before the first `gc` call.
+    let session = if args.hook {
+        Some(session::check(&city, env)?)
+    } else {
+        None
+    };
+    let base = env.clone();
     let mut env = env.clone();
     env.insert(SWITCH.into(), "1".into());
     // A command that exits non-zero has still written its line.
@@ -168,8 +196,90 @@ fn count(args: &Args, env: &Env) -> Result<(), Stop> {
             None => say(&format!("{what} unknown")),
         }
     }
+    if let Some(id) = session {
+        hook_pair(&base, &city, &id)?;
+    }
     if let Some((ticks, span)) = window {
         supervisor_children(&env, ticks, span)?;
+    }
+    Ok(())
+}
+
+/// Run the hook pair under the session `id`, and say how many `bd` each hook's
+/// tree started.
+fn hook_pair(env: &Env, city: &Path, id: &str) -> Result<(), Stop> {
+    let mut env = env.clone();
+    for (name, value) in session::variables(id) {
+        env.insert(name.into(), value.into());
+    }
+    let root = env
+        .get(OsStr::new(PROC))
+        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let mut started = Vec::new();
+    for (what, words) in HOOKS {
+        let mut argv: Vec<OsString> = ["--city"].iter().map(OsString::from).collect();
+        argv.push(city.as_os_str().to_owned());
+        argv.extend(
+            [
+                "hook",
+                "run",
+                "--timeout",
+                "15s",
+                "--timeout-exit-code",
+                "0",
+                "--",
+            ]
+            .iter()
+            .chain(words.iter())
+            .map(OsString::from),
+        );
+        match process::start(OsStr::new("gc"), &argv, city, &env) {
+            Ok(hook) => started.push((what, hook, None::<i32>)),
+            Err(error) => {
+                for (_, hook, _) in &mut started {
+                    hook.kill();
+                }
+                return Err(Stop::Failed(error.to_string()));
+            }
+        }
+    }
+    let mut ledger = Ledger::new(root);
+    let finished = ledger.run_while(HOOK_LIMIT, || {
+        for (_, hook, status) in &mut started {
+            if status.is_none() {
+                *status = hook.finished()?;
+            }
+        }
+        Ok(started.iter().any(|(_, _, status)| status.is_none()))
+    });
+    // Stop every hook still running before any result is read, so that an
+    // early return below leaves none behind.
+    for (_, hook, status) in &mut started {
+        if status.is_none() {
+            hook.kill();
+        }
+    }
+    let mut counts = Vec::new();
+    for (what, hook, _) in started {
+        let pid = hook.id();
+        let stderr = hook.stderr();
+        if stderr.contains(NO_IDENTITY) {
+            return Err(Stop::Failed(format!(
+                "{what}: the hook ran under no identity (it wrote \"{NO_IDENTITY}\"), so its count is not the hook's"
+            )));
+        }
+        counts.push((what, ledger.bd_in_tree(pid)));
+    }
+    if !finished
+        .map_err(|error| Stop::Failed(format!("the process table could not be read: {error}")))?
+    {
+        return Err(Stop::Failed(format!(
+            "the hook pair had not finished in {} s: its counts are not read",
+            HOOK_LIMIT.as_secs()
+        )));
+    }
+    for (what, n) in counts {
+        say(&format!("{what} {n}"));
     }
     Ok(())
 }

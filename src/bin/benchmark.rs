@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use weforge_method::benchmark::counts::{Args, run};
+use weforge_method::benchmark::session;
 
 #[derive(Parser)]
 #[command(
@@ -29,7 +30,9 @@ enum Verb {
         /// The bead `gc bd show` reads.
         #[arg(long, value_name = "BEAD")]
         bead: String,
-        /// Also count the bd processes each hook's tree starts (not built yet: refused).
+        /// Also run the hook pair once under the benchmark's session and count
+        /// the bd processes each hook's tree starts, as `hook-mail-check-bd`
+        /// and `hook-nudge-drain-bd`; needs `session create` made first.
         #[arg(long)]
         hook: bool,
         /// Also count the supervisor's bd children over this many patrol
@@ -38,6 +41,28 @@ enum Verb {
         /// within their patrol.
         #[arg(long, value_name = "N")]
         ticks: Option<u32>,
+    },
+    /// The benchmark's session, the identity a reading runs under.
+    Session {
+        #[command(subcommand)]
+        action: SessionAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum SessionAction {
+    /// Make the session's bead once in the city's store and keep its ID; with
+    /// the ID kept, make nothing and check the bead is still there.
+    Create {
+        /// The city whose store holds the bead.
+        #[arg(long, value_name = "DIR")]
+        city: PathBuf,
+    },
+    /// Print the variables a hook pair runs under, one `NAME=value` a line.
+    Env {
+        /// The city whose session is read.
+        #[arg(long, value_name = "DIR")]
+        city: PathBuf,
     },
 }
 
@@ -59,6 +84,13 @@ fn main() -> ExitCode {
             },
             &env,
         ),
+        Verb::Session { action } => {
+            let (city, action) = match action {
+                SessionAction::Create { city } => (city, session::Action::Create),
+                SessionAction::Env { city } => (city, session::Action::Env),
+            };
+            session::run(session::Args { city, action }, &env)
+        }
     };
     ExitCode::from(status as u8)
 }

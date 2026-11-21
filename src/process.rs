@@ -253,6 +253,68 @@ pub fn run_bounded(
     }
 }
 
+/// A program started and not waited for: the caller polls it with [`Started::finished`].
+pub struct Started {
+    child: Child,
+    stderr: Receiver<Vec<u8>>,
+}
+
+impl Started {
+    /// The program's process ID.
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Its exit status once it has exited (-1 when a signal ended it), and
+    /// `None` while it runs.
+    pub fn finished(&mut self) -> std::io::Result<Option<i32>> {
+        Ok(self
+            .child
+            .try_wait()?
+            .map(|status| status.code().unwrap_or(-1)))
+    }
+
+    /// Kill it and everything it started.
+    pub fn kill(&mut self) {
+        kill_group(&mut self.child);
+    }
+
+    /// What it wrote to standard error, after it has exited.
+    pub fn stderr(self) -> String {
+        let bytes = self.stderr.recv_timeout(GRACE).unwrap_or_default();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+/// Start `program` in `cwd` with exactly `env`, in a process group of its own,
+/// with no input and its standard output discarded, and return at once. Its
+/// standard error is kept for [`Started::stderr`]. For a program whose
+/// processes another is watching while it runs.
+pub fn start(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+) -> Result<Started, CommandError> {
+    let mut child = Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| CommandError {
+            program: program.to_string_lossy().into_owned(),
+            status: -1,
+            output: error.to_string(),
+        })?;
+    let stderr = collect(child.stderr.take().expect("piped standard error"));
+    Ok(Started { child, stderr })
+}
+
 /// Read `pipe` to its end on a thread of its own; the bytes arrive on the
 /// returned channel.
 fn collect(mut pipe: impl Read + Send + 'static) -> Receiver<Vec<u8>> {

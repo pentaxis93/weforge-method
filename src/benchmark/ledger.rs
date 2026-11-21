@@ -346,6 +346,28 @@ impl Ledger {
         }
     }
 
+    /// Poll every [`POLL`], and ask `running` after each poll whether the
+    /// watched programs still run; stop when it says no, or at `limit`. True
+    /// when they had finished.
+    pub fn run_while(
+        &mut self,
+        limit: Duration,
+        mut running: impl FnMut() -> io::Result<bool>,
+    ) -> io::Result<bool> {
+        let began = Instant::now();
+        loop {
+            let at = began.elapsed();
+            self.poll(at.as_secs_f64())?;
+            if !running()? {
+                return Ok(true);
+            }
+            if at >= limit {
+                return Ok(false);
+            }
+            std::thread::sleep(POLL.min(limit - at));
+        }
+    }
+
     /// `(parent, CPU in seconds, start)` from a `stat` line. The command name
     /// sits in parentheses and may hold anything, so the fields begin after
     /// the last closing one.
@@ -513,6 +535,23 @@ impl Ledger {
             .filter(|process| {
                 self.parent(process)
                     .is_some_and(|parent| parent.class == Class::Supervisor)
+            })
+            .count()
+    }
+
+    /// The `bd` processes in the tree of `root`: each `bd` seen with `root`
+    /// among its ancestors, at any depth, once. A `root` never seen has none.
+    pub fn bd_in_tree(&self, root: u32) -> usize {
+        let Some(root) = self.process(root) else {
+            return 0;
+        };
+        let (pid, start) = (root.pid, root.start);
+        self.processes
+            .iter()
+            .filter(|process| process.class == Class::Bd)
+            .filter(|process| {
+                self.ancestors(process)
+                    .any(|ancestor| ancestor.pid == pid && ancestor.start == start)
             })
             .count()
     }

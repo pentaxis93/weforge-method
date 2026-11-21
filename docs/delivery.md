@@ -72,21 +72,37 @@ checkout it names.
    while it stands.
 
 A Gas City bump takes the counts before it is deployed. In a scratch city
-(`gc init`, which holds no copy of a store) on the new build, run
+(`gc init`, which holds no copy of a store) on the new build, with its
+supervisor running, make the benchmark's session once and run the counts:
 
-    weforge-benchmark counts --city <scratch city> --bead <any bead> --hook --ticks 3
+    weforge-benchmark session create --city <scratch city>
+    weforge-benchmark counts --city <scratch city> --bead <bead> --hook --ticks 3
 
-and compare its lines with the last kept counts. Each `<what> <n>` is a config
-load count or a bd process count; a count that has risen, or is `unknown`,
-means the bump added a config load or a store question, and the bump waits for
-the cause. `--ticks 3` watches the supervisor for three of the city's patrol
-intervals and counts the bd processes it starts itself; a bd that lives less than
-100 ms is missed, so the count is a lower bound, and the same count on each side
-of the bump is the comparison. In the same scratch city, repeat the proof of the benchmark's session
-(`weforge-benchmark session create`, twenty ticks, a restart of the supervisor
-and its tmux server, ten ticks more, the bead unchanged and no session started
-for it), since that identity rests on the reconciler skipping a state it does
-not know.
+`--bead` names the bead `gc bd show` reads: the benchmark's own, which is the
+`GC_SESSION_ID` that `weforge-benchmark session env --city <scratch city>`
+prints, or any other bead the scratch city holds. `--hook` runs the hook
+pair once under the benchmark's session and refuses when that session is not
+made or is no longer its own. Compare the lines with the last kept counts. Each
+`<what> <n>` is a config load count (`bd-show`, `mail-check`, `nudge-drain`,
+`events`) or a bd process count (`hook-mail-check-bd`, `hook-nudge-drain-bd`,
+`supervisor-bd`, `supervisor-bd-per-tick`). A count that has risen means the
+bump added a config load or a store question, and the bump waits for the cause.
+A load count that is `unknown` means the build prints no load line, which only
+a `gc` carrying the pack's load patch does, so the build under test is not the
+one the counts are kept for. `--ticks 3` watches the supervisor for three of the
+city's patrol intervals and counts the bd processes it starts itself; a bd that
+lives less than 100 ms is missed, so the count is a lower bound, and the same
+count on each side of the bump is the comparison.
+
+In the same scratch city, repeat the proof of the benchmark's session, since
+that identity rests on the reconciler skipping a state it does not know: read
+the bead with `bd show <id> --json`, let twenty ticks pass, stop the supervisor
+and kill its tmux server, start the supervisor again, let ten ticks pass, and
+read the bead again. It is unchanged, `updated_at` included, and open, and no
+tmux session or pane has started for it. Each hook's child run under
+`weforge-benchmark session env`, with its standard input closed, resolves the
+bead. [The proof's record](superpowers/builds/city-performance-plan/benchmark-session.md)
+holds the commands and the readings of the run it was written from.
 
 The gascity packs have a pin of their own. Both packs copy files from
 gascity-packs, and each pack's `upstream.toml` lists its copies with the commit

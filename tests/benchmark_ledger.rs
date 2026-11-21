@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use support::Harness;
 use tempfile::TempDir;
 use weforge_method::benchmark::ledger::{
-    Claim, Class, Ledger, claim_latency, history_query, parse_panes,
+    Claim, Class, Ledger, claim_latency, history_query, parse_panes, socket_of,
 };
 
 /// The recorded tree: the worker's pane (200) and the Mayor's (300), a
@@ -199,6 +199,75 @@ fn the_wait_share_is_the_union_over_wall_time() {
     // The session that held no claimed bead is in the share only when named.
     let idle = ledger.wait_share(&["idle"]);
     assert_eq!((idle.wait, idle.wall, idle.share), (1.0, 5.0, Some(0.2)));
+}
+
+#[test]
+fn a_bd_under_a_tool_the_agent_runs_is_not_the_agents_wait() {
+    let tree = Tree::new();
+    tree.session(10);
+    let mut ledger = Ledger::new(tree.root()).with_panes(parse_panes("10 s1\n21 s2\n"));
+    // s1's agent (11) runs cargo (12), whose test binary (13) starts a double
+    // named bd (14): the test's, not the agent's wait. A make (15) under a
+    // shell (16) starts a gc (17): the same. The agent's own bd (18) is its
+    // wait, from t=0 to t=2.
+    // s2's pane (21) runs the agent directly, with no shell: its gc (22) is its
+    // wait, and so is a bd (24) under a wrapper (23) the agent starts.
+    tree.add(12, 11, &["cargo", "test"], 0);
+    tree.add(13, 12, &["/target/debug/deps/suite"], 0);
+    tree.add(14, 13, &["bd", "list"], 0);
+    tree.add(16, 11, &["sh", "-c", "make"], 0);
+    tree.add(15, 16, &["make", "check"], 0);
+    tree.add(17, 15, &["gc", "version"], 0);
+    tree.add(18, 11, &["bd", "show", "x"], 0);
+    tree.add(21, 1, &["claude"], 0);
+    tree.add(22, 21, &["gc", "mail", "check"], 0);
+    tree.add(23, 21, &["timeout", "5", "bd", "list"], 0);
+    tree.add(24, 23, &["bd", "list"], 0);
+    ledger.poll(0.0).unwrap();
+    ledger.poll(2.0).unwrap();
+
+    let s1 = ledger.wait_share(&["s1"]);
+    assert_eq!((s1.wait, s1.wall), (2.0, 2.0));
+    // Only the agent's own bd is s1's wait; the tools' bd and gc are not.
+    let s2 = ledger.wait_share(&["s2"]);
+    assert_eq!((s2.wait, s2.wall), (2.0, 2.0));
+
+    // The tool under a pane that runs a tool directly is that tool's too: a bd
+    // under cargo (31) under the agent (30) that is the pane's own process.
+    tree.add(30, 1, &["claude"], 0);
+    tree.add(31, 30, &["cargo", "test"], 0);
+    tree.add(32, 31, &["bd", "list"], 0);
+    let mut direct = Ledger::new(tree.root()).with_panes(parse_panes("30 s3\n"));
+    direct.poll(0.0).unwrap();
+    direct.poll(1.0).unwrap();
+    assert_eq!(direct.wait_share(&["s3"]).wait, 0.0);
+}
+
+#[test]
+fn the_socket_is_the_site_bindings_workspace_name_before_the_cities_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let city = dir.path().join("directory-name");
+    fs::create_dir_all(city.join(".gc")).unwrap();
+
+    // Without a config, the directory's name.
+    assert_eq!(socket_of(&city), "directory-name");
+    // The workspace's name in city.toml beats the directory's.
+    fs::write(city.join("city.toml"), "[workspace]\nname = \"in-city\"\n").unwrap();
+    assert_eq!(socket_of(&city), "in-city");
+    // The site binding beats city.toml's workspace name.
+    fs::write(
+        city.join(".gc/site.toml"),
+        "workspace_name = \"site-bound\"\n",
+    )
+    .unwrap();
+    assert_eq!(socket_of(&city), "site-bound");
+    // An explicit [session] socket beats them all.
+    fs::write(
+        city.join("city.toml"),
+        "[session]\nsocket = \"explicit\"\n[workspace]\nname = \"in-city\"\n",
+    )
+    .unwrap();
+    assert_eq!(socket_of(&city), "explicit");
 }
 
 #[test]

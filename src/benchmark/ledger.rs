@@ -23,9 +23,12 @@
 //! `bd` or a hook, over the summed wall time of those sessions. A process is
 //! the agent's wait when it is a `gc` or `bd`, or a pack program run by a
 //! `gc hook`, and the first ancestor that is neither of those nor a wrapper
-//! (`sh`, `bash`, `timeout`, `env` and the like) is the agent: a process of
-//! another class, or a pane's shell. A `gc` that a `gc` started lies inside its
-//! parent's interval, and the union counts it once.
+//! (`sh`, `bash`, `timeout`, `env` and the like) is the agent. The agent is
+//! read from the pane: the process the pane runs, or, when that is a shell, the
+//! first process under it that is not a wrapper. A `gc` or `bd` that a tool
+//! the agent runs (`cargo`, `make`, `python3`) started is that tool's, not the
+//! agent's wait. A `gc` that a `gc` started lies inside its parent's interval,
+//! and the union counts it once.
 //!
 //! **Coordination's CPU** is the CPU of the five coordination classes over the
 //! run, in cores.
@@ -149,24 +152,34 @@ pub fn parse_panes(listing: &str) -> HashMap<u32, String> {
         .collect()
 }
 
-/// The tmux socket of the city: `[session] socket` in its `city.toml`, else its
-/// workspace name (`[workspace] name`), else the name of its directory, as Gas
-/// City defaults it.
+/// The tmux socket of the city, as Gas City names it: `[session] socket` in its
+/// `city.toml`, else the workspace name. The workspace name is `workspace_name`
+/// in the site binding (`.gc/site.toml`), which Gas City reads first, else
+/// `[workspace] name` in `city.toml`, else the name of the city's directory
+/// (`cmd/gc/providers.go:87`, `internal/config/site_binding.go`).
 pub fn socket_of(city: &Path) -> String {
-    let config = fs::read_to_string(city.join("city.toml"))
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok());
-    let text = |table: &str, key: &str| {
-        config
-            .as_ref()
-            .and_then(|config| config.get(table))
-            .and_then(|table| table.get(key))
+    let table = |path: PathBuf| {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|text| text.parse::<toml::Table>().ok())
+    };
+    let text = |config: &Option<toml::Table>, table: Option<&str>, key: &str| {
+        let config = config.as_ref()?;
+        let holder = match table {
+            Some(table) => config.get(table)?.as_table()?,
+            None => config,
+        };
+        holder
+            .get(key)
             .and_then(toml::Value::as_str)
             .filter(|value| !value.is_empty())
             .map(str::to_string)
     };
-    text("session", "socket")
-        .or_else(|| text("workspace", "name"))
+    let city_toml = table(city.join("city.toml"));
+    let site = table(city.join(".gc").join("site.toml"));
+    text(&city_toml, Some("session"), "socket")
+        .or_else(|| text(&site, None, "workspace_name"))
+        .or_else(|| text(&city_toml, Some("workspace"), "name"))
         .or_else(|| {
             city.file_name()
                 .map(|name| name.to_string_lossy().into_owned())
@@ -389,6 +402,25 @@ impl Ledger {
             .map(String::as_str)
     }
 
+    /// Whether `process` is a session's agent: the process its pane runs, or
+    /// the first process under the pane's shell that is not a wrapper.
+    fn is_agent(&self, process: &Process) -> bool {
+        if self.panes.contains_key(&process.pid) {
+            return true;
+        }
+        for ancestor in self.ancestors(process) {
+            if self.panes.contains_key(&ancestor.pid) {
+                // The pane's shell hands the agent to what it starts; any
+                // other program in the pane is the agent itself.
+                return ancestor.wrapper;
+            }
+            if !ancestor.wrapper {
+                return false;
+            }
+        }
+        false
+    }
+
     /// The session whose agent `process` is waiting for, if it is waiting for
     /// one's: a `gc` or `bd`, or a pack program a hook runs, whose first
     /// ancestor that is not a `gc`, a `bd` or a wrapper is the agent.
@@ -402,9 +434,12 @@ impl Ledger {
             match ancestor.class {
                 Class::Gc | Class::Bd => through_hook |= ancestor.hook,
                 Class::Other if ancestor.wrapper && !pane => {}
-                // The agent, or the shell a pane holds.
+                // Not the agent's wait: a pack program no hook runs.
                 Class::Other if process.class == Class::Pack && !through_hook => return None,
-                Class::Other => return self.session_of(ancestor.pid),
+                // The agent, or a shell a pane holds; any other program is a
+                // tool the agent runs, and the wait is that tool's.
+                Class::Other if self.is_agent(ancestor) => return self.session_of(ancestor.pid),
+                Class::Other => return None,
                 // The supervisor, Dolt and the pack's programs wait for
                 // themselves, not for the agent.
                 _ => return None,

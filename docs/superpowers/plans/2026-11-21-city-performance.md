@@ -95,8 +95,7 @@ practice has it, with the liaison told before it.
    native store to the operator, part 3 waits for the operator's decision.
 6. **Part 5, Babbie's infrastructure**, is derived after the host phase's
    reading settles whether it stands (The phases).
-7. **Part 6, the reference machine**, after the operator has confirmed that
-   `gylf` is compute-1's unused twin and that it holds nothing in use
+7. **Part 6, the reference machine**, on `gylf`
    ([part 6](#part-6-weforge-infra-the-reference-machine)). It waits on no
    reading of Babbie's host, since the machine is not one of its guests.
 8. **Part 7, the upstream package**, after the last patch has landed and its
@@ -113,7 +112,7 @@ practice has it, with the liaison told before it.
 | Part 3 | yes, per site or batched | yes | the operator's decision first if step 0 calls for the native store |
 | Part 4 (after step 0 settles its session) | yes: the new program `weforge-benchmark`, with the delivery's pentaxis93-nix-config commit also adding it to `modules/weforge-method.nix`'s list of programs | yes | the benchmark's session bead created once in the city's store (Task 4.3), a write to the live store, so the Mayor's leave; the watch started by the city's override (Task 4.6); one quiet run per machine per deploy side; the work that gives each reading its normal load |
 | Part 5 | yes: weforge-infra's (the paths' copy runs at Babbie's boot) | no | the host reading, which the operator takes (The phases) |
-| Part 6 | the reference machine's install from OVH's rescue, and its first deploy | no | the operator's confirmation that `gylf` is the machine and holds nothing in use, before the part is derived; the rescue's root password, which OVH gives the operator, at the install; the city's making in its account and its sessions' credentials; the showing that the city runs there, before its first reading; its normal load, which spends the city's capacity |
+| Part 6 | the reference machine's install from OVH's rescue, and its first deploy | no | the rescue's root password, which OVH gives the operator, at the install; the city's making in its account and its sessions' credentials; the showing that the city runs there, before its first reading; its normal load, which spends the city's capacity |
 | Part 7 | no | no | the operator files; nothing is filed by a session |
 
 ## Global Constraints
@@ -1704,16 +1703,19 @@ its tailnet device deleted; the seed guest's plan records its address,
 `57.131.33.144`, and its rescue hostname, `vps-89f3262b`
 (`docs/superpowers/plans/2026-10-21-seed-guest.md`).
 
-The part is derived only after the operator has confirmed that `gylf` is that
-VPS and that it holds nothing in use, since its install wipes the drive. The
-records name three holdings. It is the IPv6 vantage for `verify --ipv6-from`
-(`docs/prerequisites.md`), a use that lives only in rescue and ends at the
-install, so that a later `verify` needs another vantage. It is held as the
-compute pool's second box, which nothing filed asks for. And the
-foundation's design records that it still holds former Babbie data
-(`docs/superpowers/specs/2026-10-03-weforge-infra-foundation-design.md`),
-which the install destroys. Built by the dispatched path. Its delivery is the
-Mayor's: the install from OVH's rescue, whose root password OVH gives the
+`gylf` is reinstalled as the reference machine: the operator's decision of
+2026-11-21, for which they gave no reason of their own; the case it was
+chosen with was that it is the twin they named, that nothing live depends on
+it, and that 8 GB is nearer the least cloud machine a first user would run
+than the spec's 16 GiB, so that a finding that the install does not fit is
+one a first user needs. The reinstall ends its use as the IPv6 vantage for
+`verify --ipv6-from` (`docs/prerequisites.md`) and its reserve as the compute
+pool's second box, and nothing is to keep the vantage: a later `verify`
+takes another vantage, such as a server made for the run. It destroys the
+former Babbie data that the foundation's design records on it
+(`docs/superpowers/specs/2026-10-03-weforge-infra-foundation-design.md`).
+
+Built by the dispatched path. Its delivery is the Mayor's: the install from OVH's rescue, whose root password OVH gives the
 operator and the operator gives for the install, the first deploy, and the
 city's making in its account (Task 6.2). The machine is used only if it can
 run the city's install, which the operator's decision makes the condition:
@@ -2033,7 +2035,7 @@ site is derived.
 | `phase:build` | [The one build](#beside-the-parts-the-one-build), parts 1, 2, 4, 3 and 7, in the order above, each derived and slung by the Mayor |
 | `phase:measure` | [Part 3's step 0](#part-3s-step-0-the-measure-phase), a hand's |
 | `phase:host` | The host reading and the after-deploy reading's decisions, below; then part 5 is derived |
-| `phase:reference` | Part 6, after the operator confirms `gylf` as the machine and that it holds nothing in use; its first reading |
+| `phase:reference` | Part 6, on `gylf`; its first reading |
 | `phase:exit` | The spec's "Completion": a timed run at normal load on both machines, every figure and the exit's measure met, the two fixed conditions holding; the operator's call |
 
 **The host reading.** Read-only, on `metal-1`, at normal load on Babbie,
@@ -2083,11 +2085,8 @@ the spec's "The reading that decides" has it.
 **What goes to the operator, through the liaison.** Each is put as positions
 with their trade-offs and a recommendation.
 
-- **That `gylf` is the reference machine and holds nothing in use**, before
-  part 6 is derived: its install wipes the drive, with the former Babbie data
-  the records place on it, and ends its use as the IPv6 vantage and its
-  holding as the compute pool's second box (part 6). At the install, the
-  rescue's root password. Where the city cannot run there, what failed.
+- **For part 6**, at the install, the rescue's root password OVH mails to
+  the operator; and where the city cannot run on `gylf`, what failed.
 - **This plan's reading of part 5's test**, with the after-deploy reading:
   the one load weighed against 0.26 s, since the bead read's figure no longer
   leaves a line of its own ([part 5](#part-5-weforge-infra-babbies-infrastructure)).

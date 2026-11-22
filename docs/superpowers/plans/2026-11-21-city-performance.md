@@ -7,9 +7,15 @@ revised from its outside review ([The review's round](#the-reviews-round)),
 and revised again for the operator's decisions of 2026-11-21 on the bead
 read's figure, the figure for `gc events`, the reference machine and the
 host reading, each stated where it applies, with its reason where one was
-given. Part 3, the new part 8, Decisions 12, 17, 24, 26, 27 and 29, Tasks 4.1
+given. Part 3, Decisions 12, 17, 24, 26, 27 and 29, Tasks 4.1
 to 4.4 and step 0's safety checks are revised from step 0's record,
 `docs/evidence/2026-11-city-performance-step0.md`, cited as "step 0's record".
+Revised again on 2026-11-22 for the operator's decision of 2026-11-21 to move
+the city to a Gas City built from upstream main with the proxied-native lane
+on (gc-main-lane), because it attacks the bottleneck at its root with
+upstream's own code: part 3 shrinks to five tasks and is derived after
+gc-main-lane's stage 2 is judged, and part 8 is dropped, since main carries
+its two fixes (#9091 and #6063).
 Slug: `city-performance`.
 Home: weforge-method, with parts in weforge-infra and one change beside the
 parts in pentaxis93-nix-config.
@@ -18,7 +24,7 @@ parts in pentaxis93-nix-config.
 (weforge-method). The findings it rests on are
 `docs/evidence/2026-11-city-performance-findings.md`, cited as "the findings".
 
-> **For agentic workers:** parts 1, 2, 3, 4, 7 and 8 are weforge-method rig
+> **For agentic workers:** parts 1, 2, 3, 4 and 7 are weforge-method rig
 > parts, and parts 5 and 6 are weforge-infra rig parts, each built by the
 > dispatched path (`superpowers-build-from-convoy` over one convoy each, slung
 > by the Mayor) from the build inputs `gc weforge-method derive` makes from
@@ -45,9 +51,10 @@ routine that applies it to the tag, runs Gas City's own suite against a
 recorded baseline and regenerates the patch files, and Babbie takes its `gc`
 from that build alone. Part 1 adds a per-invocation memo of the composed
 config inside `internal/config`. Part 2 trims the hook's store reads, takes
-the wrapper's load away and records each timeout as an event. Part 3 measures
-the tick in scratch cities first, then builds the store-query sites the
-measurement keeps. Part 4 is the benchmark in the pack: the counts, a timed
+the wrapper's load away and records each timeout as an event. Part 3,
+derived after gc-main-lane's stage 2 is judged, builds on the main series the
+write sites that the main build leaves. Part 4 is the benchmark in the pack:
+the counts, a timed
 reading, and an order that watches the files the city already writes and
 starts the reading once per deploy side. Parts 5 and 6 are Babbie's
 infrastructure and the reference machine, in weforge-infra, each settled by a
@@ -90,22 +97,17 @@ practice has it, with the liaison told before it.
    or 2: it changes only the pack's own Rust and orders. Its reading needs part 2's hook-timeout event
    for the watch, so the watch's order is started by the Mayor only after
    part 2 is delivered (Task 4.6).
-5. **Part 8, the store-independent sites**, is slung after part 2 merges, for
-   the same reason part 2 follows part 1, and waits on no reading and on no
-   decision of the operator's: its two sites are needed whichever store the
-   city keeps (Decision 29).
-6. **Part 3, the tick's sites and the load patch's held revision**, is
-   derived only after step 0's record has merged and the host phase has taken
-   its after-deploy reading, and this plan's part 3 has been revised from
-   both, as the spec's "What step 0 decides" orders. Step 0 sends the native
-   store to the operator, so part 3 waits for the operator's decision
-   (Decision 29). The two sites needed on either path are part 8's.
-7. **Part 5, Babbie's infrastructure**, is derived after the host phase's
+5. **Part 3, the write sites and the load patch's held revision**, follows
+   gc-main-lane's stage 2 and is derived only after that stage is judged
+   (gc-main-lane's plan, Task 5.5), on the main series (`nix/gascity-main/`).
+   The operator chose the proxied-native lane on 2026-11-21 (Decision 29), so
+   the part holds only the sites whose writes remain on main.
+6. **Part 5, Babbie's infrastructure**, is derived after the host phase's
    reading settles whether it stands (The phases).
-8. **Part 6, the reference machine**, on `gylf`
+7. **Part 6, the reference machine**, on `gylf`
    ([part 6](#part-6-weforge-infra-the-reference-machine)). It waits on no
    reading of Babbie's host, since the machine is not one of its guests.
-9. **Part 7, the upstream package**, after the last patch has landed and its
+8. **Part 7, the upstream package**, after the last patch has landed and its
    reading is kept.
 
 **What each delivery needs from the Mayor.**
@@ -116,8 +118,7 @@ practice has it, with the liaison told before it.
 | Part 1 | yes: the patched `gc` | yes (`nix/` is in `PROGRAM_PATHS`, so the pin waits for the deploy) | the liaison told first; after it, experiment E2 repeated at normal load with the kill switch (The phases) |
 | Step 0 | no | no | when the scratch cities run, so that they never load the machine during a reading; copies of the stores restored from the live backups, which reads them and writes nothing live |
 | Part 2 | yes: the patched `gc` (may share part 1's) | yes | the liaison told first |
-| Part 3 | yes, per site or batched | yes | the operator's decision on the native store first, which step 0 calls for (Decision 29) |
-| Part 8 | yes: the patched `gc` (may share part 2's) | yes | the liaison told first |
+| Part 3 | yes, per site or batched | yes | gc-main-lane's stage 2 judged first (its plan, Task 5.5), the liaison told first |
 | Part 4 (after step 0 settles its session) | yes: the new program `weforge-benchmark`, with the delivery's pentaxis93-nix-config commit also adding it to `modules/weforge-method.nix`'s list of programs | yes | the benchmark's session bead created once in the city's store (Task 4.3), a write to the live store, so the Mayor's leave; the watch started by the city's override (Task 4.6); one quiet run per machine per deploy side; the work that gives each reading its normal load |
 | Part 5 | yes: weforge-infra's (the paths' copy runs at Babbie's boot) | no | the host reading, which the operator takes (The phases) |
 | Part 6 | the reference machine's install from OVH's rescue, and its first deploy | no | the rescue's root password, which OVH gives the operator, at the install; the city's making in its account and its sessions' credentials; the showing that the city runs there, before its first reading; its normal load, which spends the city's capacity |
@@ -269,7 +270,7 @@ Four facts the traces and the review turned up that the spec does not hold:
 - **`wisp_gc` runs inside the tick** (`cmd/gc/city_runtime.go:1472`), so its
   runs bear on the tick's p95, and it is a site, as the spec names it in that
   case. Step 0 read it once an hour at 37 to 66 s on the live city, purging
-  nothing (Task 3.6).
+  nothing (Task 3.3).
 - **`gc events --since 2m` reads the whole active event log twice** at a 2
   minute window: a backward walk that stops only at 501 matches or the file's
   start, then a forward scan (`cmd/gc/cmd_events.go:1103`,
@@ -277,7 +278,8 @@ Four facts the traces and the review turned up that the spec does not hold:
   reads, which are what the pack's own programs use. Step 0 confirmed it and
   found three of Gas City's core orders running the `--since` form in normal
   work; at 250 MB one call spends 9.7 s in the supervisor's reader, which the
-  memo cannot change, so the reader is a site (Decision 27, Task 8.2).
+  memo cannot change, so the reader was a site (Decision 27), part 8's, dropped
+  on 2026-11-21 (Decision 29).
 - **The memo's validation needs four more inputs than the spec lists:**
   `.gc/site.toml`, which every load reads and `gc rig add` and `gc init`
   write; `implicit-import.toml` where present; the absence of a
@@ -588,9 +590,10 @@ can carry them. Each has its reason.
     longer than the live one. That is the spec's case of loads being a
     material share of the tick, whose remedy the spec names as extending the
     memo to the supervisor. This plan departs from that remedy: part 1 is not
-    revised, and Task 8.1 narrows the one call site instead, for the reason
-    that the material loads are all of one value, which a cache of that value
-    serves with no copier and no validation fit for a long-lived process,
+    revised, and a task of part 8, since dropped (Decision 29), narrowed the
+    one call site instead, for the reason that the material loads are all of
+    one value, which a cache of that value serves with no copier and no
+    validation fit for a long-lived process,
     while the memo would hand the supervisor's reload the whole config. The
     departure goes to the operator with the native store (What goes to the
     operator). The resolved pin is kept by the inputs it depends on: the
@@ -629,8 +632,8 @@ can carry them. Each has its reason.
     form too, and the reading times `gc events --type bead.updated --since 2m`,
     the form `nudge-on-route` runs, beside `gc events --seq`. Near the event
     log's rotation size one such call spends 9.7 s in the supervisor's
-    reader, which the memo does not touch, so the reader's fix is part 8's
-    Task 8.2.
+    reader, which the memo does not touch, so the reader's fix was part 8's,
+    since dropped (Decision 29).
 28. **A run's bookkeeping in three calls.** The tracking bead is created
     first and alone, as today. After the run, one `bd update` labels the
     outcome and merges the run's metadata, and one `bd close --reason` closes
@@ -647,17 +650,24 @@ can carry them. Each has its reason.
     `server` mode Gas City 1.5.1 runs one managed Dolt server for the city
     with every rig's database in the city's data directory, the pack's bridge
     refuses such scopes, and the stores' held paths and recovery change. The
-    Mayor carries it to the operator with the trial's reading. Part 3 waits
-    for that decision. Part 8 does not: its two sites stay needed on either
+    Mayor carries it to the operator with the trial's reading. Part 3 waited
+    for that decision. Part 8 did not: its two sites stayed needed on either
     path, the supervisor's bd binary, whose two loads are about half the
     native store's tick, and the event log's reader, which no store change
-    touches. If the operator keeps the bd path, part 3 is built
-    as it stands, with Tasks 3.2 and 3.3 kept only on the reading its lead
-    names. If the operator adopts the native store, its adoption is a
+    touches. If the operator kept the bd path, part 3 was built
+    as it stood on 2026-11-21, with its demand-snapshot sites kept only on the
+    reading their lead names. If the operator adopted the native store, its
+    adoption was a
     change of its own, designed from the trial, and part 3 is revised before
     it is derived: the sites that only save bd processes on the tick's path
     go, and each remaining site is kept only where a reading on the native
-    store shows its cost.
+    store shows its cost. The operator decided, on 2026-11-21, to move the
+    city to a Gas City built from upstream main with the proxied-native lane
+    on, every store kept in its stored mode (gc-main-lane), because that lane
+    attacks the bottleneck at its root with upstream's own code: on it the
+    tick's reads are native, and main carries part 8's two fixes (#9091 and
+    #6063), so part 8 is dropped and part 3 keeps five tasks, derived after
+    gc-main-lane's stage 2 is judged.
 
 ---
 
@@ -1150,63 +1160,57 @@ test named `Hook`, so a hook test that needs a real Dolt goes in its
 Verify: `nix flake check` passes, and `nix build .#gc-unwrapped` reports
 `1.5.1+7497.load-once.hook`.
 
-### Part 3: weforge-method, the tick's sites and the load patch's held revision
+### Part 3: weforge-method, the write sites and the load patch's held revision
 
 Repository weforge-method, rig `weforge-method`. Derived only after
-[step 0](#part-3s-step-0-the-measure-phase) has merged its record, the host
-phase has taken its after-deploy reading, and the operator has decided on the
-native store, which step 0 sends them (Decision 29). This part is revised from
-step 0's record: Tasks 3.2 to 3.8 are the store path's sites in its ranking,
-inside the tick by their share of the live tick's wall time and then off it by
-the bd time they add beside the tick. The demand snapshot's two sites, Tasks
-3.2 and 3.3, are ranked provisionally and are derived only where a reading of
-the live tick attributes the snapshot's unlabelled remainder to the readiness
-calls they change: upstream's bd trace (`GC_BD_TRACE_JSON`), set on the live
-supervisor at a restart the Mayor plans, names each bd call's callers, and
-without such a reading the two tasks are removed before the part is derived,
-and the part's later tasks, their Covers lines and the citations of their
-numbers renumbered with them.
-The site that would have passed metadata to bd for the ephemeral tier and the
-snapshot's reloads are dropped (Decisions 12 and 26), and the two sites needed
-on either store path are part 8's. Task 3.1 revises the load patch, as the
-spec has such a change be, and stands only where the host phase's test holds.
-Built by the dispatched path, one convoy over the part's tasks in order. Each
-site is its own patch and its own retirement unit. Its delivery is a deploy of
-the patched `gc`, per site or batched as the Mayor chooses, before the pin
-moves; the benchmark reads each as it lands. The part is done when its merge
-is on `main` with each kept task and its ledger row.
+gc-main-lane's stage 2 is judged (gc-main-lane's plan, Task 5.5), on the main
+series (`nix/gascity-main/`), for the operator's decision of 2026-11-21
+(Decision 29). The plan's Tasks 3.2, 3.3, 3.5 and 3.7 of 2026-11-21 are
+removed, since their reads are native on main with the proxied-native lane on
+(the trial's record,
+`docs/evidence/2026-11-city-performance-proxied-native.md`, "What the figures
+say for part 3"); what remains is the pack validation's stamp, the three write
+sites whose bd processes stay, and a fifth site the trial found, the
+completion sweep's stamps. Task 3.1 revises `load-once` on the main line
+directly, as the spec has such a change be, and stands only where the host
+phase's test holds. Each of the other tasks patches the main line's checkout
+(`nix/gascity-series.sh checkout --line main`). Every task's checkout,
+export and test take `--line main`; its patch file and series entry are in
+`nix/gascity-main/` (`series.txt`), and Task 3.1's rename is in that series.
+The site that would have passed metadata to bd for the ephemeral tier and the snapshot's reloads are
+dropped (Decisions 12 and 26). Built by the dispatched path, one convoy over
+the part's tasks in order. Each site is its own patch and its own retirement
+unit. Its delivery is a deploy of the patched `gc`, per site or batched as
+the Mayor chooses, before the pin moves; the benchmark reads each as it
+lands. The part is done when its merge is on `main` with each task and its
+ledger row.
 
 **Requirements**
 
 1. Where the host phase's test shows the single load too costly on Babbie
    with the pack validation a counted share of it, the pack validation is
    skipped while a stamp shows nothing it validates has changed.
-2. The demand snapshot's blocker lookup asks the main tier for closed beads
-   whose work outcome is blocked, and the ready verdict is identical.
-3. A demand snapshot rebuilt after its fingerprint reads each routed-demand
-   leg's ready rows once, a snapshot is reused exactly when it is today, and
-   the desired state is unchanged.
-4. The retention watchdog deletes closed order-tracking rows in one batch
+2. The retention watchdog deletes closed order-tracking rows in one batch
    after one membership check each, with no row deleted while it has an open
    member and nothing else of the sweep changed.
-5. A due order's open-work gate is answered from the tick's own scan where
-   that scan holds the answer.
-6. `wisp_gc` runs off the tick in a single-flight lane, with its purge rules
+3. `wisp_gc` runs off the tick in a single-flight lane, with its purge rules
    unchanged and its closed roots listed once a run.
-7. The completion sweep reads only roots that can still need it, every root
-   is still reconciled, and no completion fact is emitted twice.
-8. An order run's bookkeeping takes three bd calls, with the tracking bead
+4. An order run's bookkeeping takes three bd calls, with the tracking bead
    still created first and alone, an unapplied close still detected and
    retried, and `close_reason` present.
-9. Each change is on the ledger, and its tests are in the build's subset.
+5. The completion sweep writes each store's convergence stamps and clears in
+   one batched update where the store offers it, each root's stamp ends as it
+   does today, a failed batch heals at the next sweep, and no completion fact
+   is emitted twice.
+6. Each change is on the ledger, and its tests are in the build's subset.
 
 #### Task 3.1: the pack validation's stamp
 
-**Covers:** 1, 9
+**Covers:** 1, 6
 
 **Files:**
 - Modify: `internal/config/pack_include.go` (`validateLockedRemoteCache`)
-  (in the routine's checkout)
+  (in the main line's checkout)
 - Test: `internal/config/pack_include_stamp_test.go`
 
 Where the test holds, the six git processes and the pack cache's stats of
@@ -1219,10 +1223,10 @@ to a tracked file in a cache checkout, which `git status --porcelain`
 (`internal/config/pack_include.go:583`) catches today: the cache is `gc`'s
 own, and an edit there by something else is what the memo also cannot see
 (the spec's "What it cannot see"). That is a departure from upstream's guard,
-stated on the ledger's row with its reason. It revises the load patch, after
-Task 8.1's revision.
+stated on the ledger's row with its reason. It revises `load-once` on the
+main line directly.
 
-- [ ] **Step 1: Write the failing tests in the routine's checkout.**
+- [ ] **Step 1: Write the failing tests in the main line's checkout.**
   `TestValidationStampSkipsAnUnchangedCache` and
   `TestValidationStampRevalidatesAChangedCheckout`.
 - [ ] **Step 2: Run them and see them fail.**
@@ -1234,95 +1238,9 @@ Task 8.1's revision.
 Verify: the named tests pass and the routine shows no failure outside the
 baseline.
 
-#### Task 3.2: the blocker lookup, filtered
+#### Task 3.2: the retention watchdog's deletes, batched
 
-**Covers:** 2, 9
-
-**Files:**
-- Modify: `internal/beads/bdstore.go` (`filterReadyByWorkOutcome`)
-- Test: `internal/beads/bdstore_ready_test.go`
-
-The first site by step 0's ranking, which is provisional: the blocker lookup
-runs inside the demand snapshot's readiness calls, in 1.4 of their 3.5 a tick
-(`BdStore.Ready`, `internal/beads/bdstore.go:3266`), and those calls are the
-measured part of the 22.9 s of the live snapshot that the trace leaves outside
-its four named parts (step 0's record, section 3). The task is derived only
-where a reading of the live tick attributes that remainder to these calls. The `ListQuery` of the main tier gains
-`Metadata: {"gc.work_outcome": "blocked"}`, which `bd list --metadata-field`
-filters in proxied-server mode. The ephemeral half stays the full fetch it is
-today, since step 0 found that no bd 1.3.2 command filters the ephemeral tier
-by metadata in that mode. The check in `gc` that acts only on closed and
-blocked beads stays, since the filter returns a superset. Patch
-`gascity-blocker-lookup`.
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestBlockerLookupAsksForBlockedOnly` (the main tier's argv carries the
-  metadata filter; the ephemeral tier's is unchanged) and
-  `TestReadyVerdictIsIdentical` (for a fixture of ready rows with closed
-  blockers of each outcome, in both tiers, the verdict equals today's).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `-run Ready` whole.
-- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
-
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
-
-#### Task 3.3: the demand fingerprint's reads, shared with the build
-
-**Covers:** 3, 9
-
-**Files:**
-- Modify: `cmd/gc/city_runtime.go` (`loadDemandSnapshot`,
-  `readyDemandSnapshotFingerprint`), `cmd/gc/build_desired_state.go` (the
-  build takes the assigned-work ready cache it is handed)
-- Test: `cmd/gc/demand_snapshot_budget_test.go`
-
-A site step 0 added, inside the demand snapshot, second in its provisional
-ranking and derived only on the reading Task 3.2 names. On an event-backed patrol
-tick that nothing else forces to rebuild, `loadDemandSnapshot`
-(`cmd/gc/city_runtime.go:3744`) reads one `ReadyLive` over both tiers for each
-leg of the routed-work plan, hashes the rows, and rebuilds the snapshot when
-the hash differs from the cached one. When it rebuilds, `buildDesiredState`
-reads the same legs again through a fresh ready cache
-(`cmd/gc/build_desired_state.go:880`), so every leg is read twice on a refresh
-tick; step 0 counted 3.5 such reads a tick at about 0.5 s on the tick's own
-stack. The fingerprint walk fills the assigned-work ready cache, one live
-snapshot a leg, and hands it to the build as its `assignedReadyCache`. A reuse
-tick reads exactly what it reads today. Patch `gascity-demand-fingerprint`.
-
-The invariant: a snapshot is reused only where a live ready read over exactly
-the routed-demand legs would hash the same, and a leg's stable error still
-hashes stably; and a rebuilt snapshot's desired state is the one today's code
-builds. Before it writes the change, the task shows from the source that no
-write by the tick falls between the fingerprint walk and the build's
-assigned-work pass, as the build's own rule that a snapshot never spans a
-demand-phase write (`build_desired_state.go:873`) requires, and maps each
-fingerprint leg onto the cache's per-store keys; a leg whose shape the cache
-does not share, or a tick that writes between the two, is read by the build as
-today.
-
-- [ ] **Step 1: Write the failing tests.**
-  With `countingReadyStore`: `TestDemandSnapshotRefreshReadsEachLegOnce`,
-  `TestDemandSnapshotRefreshAfterFingerprintMismatchReadsEachLegOnce` and
-  `TestDemandSnapshotRefreshBuildsTheSameDesiredState` (over fixture stores,
-  the desired state with the shared cache equals today's); the
-  existing `TestDemandFingerprintTracksTheBindingTheProbeReads`,
-  `TestDemandFingerprintIssuesZeroLedgerReadsOnASplitCity`,
-  `TestCityRuntimeReadyDemandFingerprintLogsStableStoreError` and
-  `TestCityRuntimeDemandSnapshotPokeDoesNotScanReadyFingerprint` stay.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `-run 'Demand|Fingerprint'`
-  whole.
-- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
-
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
-
-#### Task 3.4: the retention watchdog's deletes, batched
-
-**Covers:** 4, 9
+**Covers:** 2, 6
 
 **Files:**
 - Modify: `cmd/gc/order_dispatch.go` (`sweepClosedOrderTrackingRetentionBounded`)
@@ -1355,7 +1273,8 @@ since its guard over the whole set aborts the batch at one refusal. The guard's 
 finds steps linked to a root by parent alone, is not run for these rows, since
 nothing makes a tracking bead a parent; that narrows upstream's guard for this
 one sweep, and the ledger's row states it with that reason. Patch
-`gascity-retention-batch`.
+`gascity-retention-batch`, made in the main line's checkout
+(`nix/gascity-series.sh checkout --line main`).
 
 The invariant: no row is deleted while it has an open member, other than the
 nudge and mail chores the guard already exempts; a refused row is kept, named in
@@ -1380,40 +1299,9 @@ failure reports only the rows deleted.
 Verify: the named tests pass and the routine shows no failure outside the
 baseline.
 
-#### Task 3.5: the open-work gate from the tick's scan
+#### Task 3.3: `wisp_gc` off the tick
 
-**Covers:** 5, 9
-
-**Files:**
-- Modify: `cmd/gc/order_dispatch.go` (`entriesForStore`, `hasOpenWork`,
-  `wispRootHasOpenWork`)
-- Test: `cmd/gc/order_dispatch_test.go`
-
-Step 0 found the gate's reads in the tick's dispatch: the order cursor's lists
-and the gate's scan, about 8 bd calls a tick. The tick's one scan per store already holds every non-closed bead; it also
-keeps a map from `gc.root_bead_id` to its non-closed members, and
-`storeOpenDescendantIDs`'s first question is answered from it with no bd call
-where it has a member. Where it has none, the walk runs live as today. No
-cross-tick cache is kept. Patch `gascity-order-gate`. The spec's table names
-order dispatch as one site; this plan makes the gate and the runs' bookkeeping
-two patches (Task 3.8), since each retires alone: the gate is in the tick and
-the bookkeeping in the run's goroutine, and upstream may take either.
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestOpenWorkGateHitMakesNoBdCall`, `TestOpenWorkGateMissWalksLive`, and
-  `TestNoOrderFiresTwice` (a due order with open work is not dispatched; one
-  without is, once, across two ticks).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `-run Order` whole.
-- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
-
-Verify: the named tests and `go test ./cmd/gc -run Order` pass, and the
-routine shows no failure outside the baseline.
-
-#### Task 3.6: `wisp_gc` off the tick
-
-**Covers:** 6, 9
+**Covers:** 3, 6
 
 **Files:**
 - Modify: `cmd/gc/city_runtime.go` (the tick's `wisp_gc` phase), `cmd/gc/wisp_gc.go`
@@ -1433,7 +1321,8 @@ so the patch keeps every arm and moves the run off the tick: `runGC` runs in a
 single-flight background lane after the completion lane's model
 (`cmd/gc/completions_lane.go`), started by the tick when due as today, and the
 closed roots are listed once a run, again only where `closeAbandonedRoots`
-closed something. Patch `gascity-wisp-gc-lane`.
+closed something. Patch `gascity-wisp-gc-lane`, made in the main line's
+checkout (`nix/gascity-series.sh checkout --line main`).
 
 The invariant: nothing whose creation is within the TTL is deleted; no open
 descendant is left stranded; only the four root classes in the graph-class
@@ -1452,37 +1341,9 @@ store are touched; and the lane never overlaps itself.
 Verify: the named tests pass and the routine shows no failure outside the
 baseline.
 
-#### Task 3.7: the completion sweep's roots
+#### Task 3.4: a run's bookkeeping in three calls
 
-**Covers:** 7, 9
-
-**Files:**
-- Modify: `internal/executionevent/projector.go` (`ensureStoreRoots`),
-  `internal/beads/bdstore.go` (`ListQuery.ClosedAfter` in `listViaBDList`),
-  `cmd/gc/completions_lane.go` (the daily full sweep)
-- Test: `internal/executionevent/projector_test.go`
-
-Decision 25. The first site off the tick by step 0's ranking: about 29 s of bd
-time a tick beside the tick on the same servers (step 0's record, section 3).
-Patch `gascity-completion-roots`.
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestSweepReadsUnclosedAndRecentRoots` (two argvs: the status list, and
-  `--all --closed-after` 24 hours back), `TestStartupAndDailySweepsReadEveryRoot`,
-  `TestEveryRootIsReconciled` (over a fixture of roots in every state and a
-  simulated day of sweeps, each root is visited at least once),
-  `TestNoFactEmittedTwice`, and `TestConvergenceStampIsUnchanged`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `internal/executionevent` whole.
-- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
-
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
-
-#### Task 3.8: a run's bookkeeping in three calls
-
-**Covers:** 8, 9
+**Covers:** 4, 6
 
 **Files:**
 - Modify: `internal/orders/store.go` (`SetOutcome`),
@@ -1490,8 +1351,9 @@ baseline.
   `internal/beads/bdstore.go` (the close's echo)
 - Test: `internal/orders/store_test.go`
 
-Decision 28. Off the tick, second: about 4 s of bd time a tick (step 0's
-record, section 3). Patch `gascity-order-runs`.
+Decision 28. Off the tick: about 4 s of bd time a tick (step 0's
+record, section 3). Patch `gascity-order-runs`, made in the main line's
+checkout (`nix/gascity-series.sh checkout --line main`).
 
 - [ ] **Step 1: Write the failing tests.**
   `TestRunBookkeepingMakesThreeCalls`, `TestTrackingBeadIsCreatedFirstAndAlone`
@@ -1507,6 +1369,41 @@ record, section 3). Patch `gascity-order-runs`.
 
 Verify: the named tests pass, the routine shows no failure outside the
 baseline, and `nix flake check` passes.
+
+#### Task 3.5: the completion sweep's stamps
+
+**Covers:** 5, 6
+
+**Files:**
+- Modify: `internal/executionevent/projector.go` (`applyConvergenceStamp`)
+- Test: `internal/executionevent/projector_test.go`
+
+A site the trial found on main (the trial's record, "What the figures say
+for part 3"): `applyConvergenceStamp` writes each root's
+`gc.completion_facts_converged` stamp alone through `graphStore.SetMetadata`,
+16 bd processes a tick in the trial. The sweep collects, per store, the roots
+it would stamp and the roots it would clear, and writes each set in one
+`UpdateAll(ids, UpdateOpts{Metadata: {key: value}})` where the store offers it
+(a type assertion, as upstream does for batch deletes), falling back to
+today's per-root write on an error. Patch `gascity-completion-stamps`,
+made in the main line's checkout (`nix/gascity-series.sh checkout --line main`).
+
+The invariant: each root's stamp ends as it would today; a failed batch heals
+at the next sweep as a failed single write does; no fact is emitted twice.
+
+- [ ] **Step 1: Write the failing tests.**
+  `TestConvergenceStampsAreBatchedPerStore` (a fake store records one
+  `UpdateAll` for three converged roots), `TestConvergenceClearsAreBatched`
+  and `TestStampBatchFallsBackOnError`; the existing convergence tests stay
+  unchanged.
+- [ ] **Step 2: Run them and see them fail.**
+- [ ] **Step 3: Write it.**
+- [ ] **Step 4: Run them and see them pass,** with `internal/executionevent`
+  whole.
+- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
+
+Verify: the named tests pass and the routine shows no failure outside the
+baseline.
 
 ### Part 4: weforge-method, the benchmark
 
@@ -2064,114 +1961,12 @@ time to Gas City, patches before issues, and here the operator files.
 Verify: each patch in `nix/gascity-series.txt` after `7497` has one entry,
 the hazard has one, and no entry holds a store ID or a credential.
 
-### Part 8: weforge-method, the store-independent sites
+### Part 8: weforge-method, the store-independent sites (dropped)
 
-Repository weforge-method, rig `weforge-method`. The two sites step 0 found
-needed on either store path, so that neither waits on the operator's decision
-on the native store (Decision 29): the supervisor's bd binary, whose two
-config loads a tick remain on the native store as about half its tick (Decision
-24), and the event log's reader that `gc events --since` takes (Decision 27).
-Slung after part 2 merges, since it changes the patch series and
-`nix/gascity.nix`'s test subset as parts 1 and 2 do, and before part 3, whose
-load patch revision follows Task 8.1's. Built by the dispatched path, one
-convoy over Tasks 8.1 and 8.2 in order. Its delivery is a deploy of the
-patched `gc` before the pin moves, which may share part 2's. The part is done
-when its merge is on `main` with both tasks and their ledger rows.
-
-**Requirements**
-
-1. The supervisor keeps the resolved bd binary by the inputs it depends on
-   and loads no config for it.
-2. A `gc events --since` read stops at its window and returns exactly the
-   events it returns today.
-3. Each change is on the ledger, and its tests are in the build's subset.
-
-#### Task 8.1: the supervisor's bd binary, kept by its inputs
-
-**Covers:** 1, 3
-
-**Files:**
-- Modify: `cmd/gc/bd_env.go` (`workspacePinnedBdBinaryOptional`,
-  `workspacePinnedBdBinary`, `applyWorkspacePinnedBdBinary`), and
-  `internal/config/load_memo.go` (an exported helper that returns a load's
-  validation set and checks its stats, which the miss path keeps from the
-  provenance that `loadCityConfigWithoutBuiltinPackRefresh` otherwise
-  discards) (in the routine's checkout)
-- Test: `cmd/gc/bd_env_pin_cache_test.go`
-
-Decision 24. The resolved path is kept in a process-wide cache keyed by the
-city's path, validated at each hit by the stats of the last load's validation
-set (Decision 6), the ambient `BD_BIN` and `PATH`, and an executable check of
-the kept path, after `hostedCredentialProbeCache`'s pattern. It serves both
-resolvers, `workspacePinnedBdBinaryOptional` and `workspacePinnedBdBinary`
-(`cmd/gc/bd_env.go:118`). A miss loads the config as today. It revises the
-load patch (`load-once-2`).
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestBdPinIsResolvedOncePerInputs` (a hundred bd runs in one process make
-  one config load, through either resolver), `TestBdPinFollowsAChangedWorkspaceEnv`
-  (a changed `[workspace.env]` table in `city.toml`),
-  `TestBdPinFollowsAChangedPath`, and `TestBdPinRechecksTheBinary` (a kept
-  path made non-executable makes a miss).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass.**
-- [ ] **Step 5: Amend the load patch's commit, rename it in the series file,
-  export, and update its ledger row and the subset.**
-
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
-
-#### Task 8.2: `gc events --since` reads only its window
-
-**Covers:** 2, 3
-
-**Files:**
-- Modify: `internal/events/reader.go` (`readFilteredTailFromFile`),
-  `internal/api/huma_handlers_events.go` (`fetchEventPageAscending`)
-- Test: `internal/events/reader_test.go`, `internal/api/huma_handlers_events_test.go`
-
-A site step 0 added, needed on either store path, since it reads the
-supervisor's event log, not a store (Decisions 27 and 29). Three of
-Gas City's core orders run `gc events --type <t> --since <window>` about 59
-times an hour on the live city; through the supervisor's API each call walks
-the active log backward to its start, short of 501 matches, and then reads it
-whole again forward from offset 0 (`internal/events/reader.go:595`,
-`internal/api/huma_handlers_events.go:163`, `activeScanStart` at
-`reader.go:170`). At 250 MB, under the 256 MiB rotation size, that is 9.7 s
-in the reader for one call (step 0's record, section 4). The backward walk
-stops once it reads an event older than `Since` by more than a slack, and
-`fetchEventPageAscending` returns what the walk found without the forward
-read when the walk stopped there, inside the active file. `Record` fills an
-event's `Ts` only when the caller left it zero
-(`internal/events/recorder.go:307`), so events can be appended out of time
-order: the task finds the callers that set `Ts` themselves, sets the slack to
-bound their skew, ten minutes where nothing bounds it, and names both in the
-commit message. A walk that reaches the file's start, a window that reaches
-into a `.rotating-` file, and a `--seq` read take today's path. The local read
-`gc events` makes without a supervisor is held to the same rule where it uses
-the same reader. Patch `gascity-events-since`.
-
-The invariant: a `--since` read returns exactly the events today's read
-returns, in the same order, for any log whose timestamps are out of order by
-less than the slack, including a window that spans a rotation in flight.
-
-- [ ] **Step 1: Write the failing tests.**
-  `TestSinceReadStopsAtTheWindow` (on a fixture log of many events before the
-  window, the reader reads a bounded number of bytes, through a reader seam),
-  `TestSinceReadMatchesTheFullScan` (over fixtures with events out of order
-  within the slack, an empty window and a window larger than the log, the
-  result equals today's), `TestSinceReadAcrossARotationInFlight`, and in
-  `internal/api` `TestEventListSinceSkipsTheForwardScan`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write it.**
-- [ ] **Step 4: Run them and see them pass,** with `internal/events` and
-  `go test ./internal/api -run Event` whole.
-- [ ] **Step 5: Commit, export, write its ledger row and subset, and run `nix
-  flake check` detached.**
-
-Verify: the named tests pass, the routine shows no failure outside the
-baseline, and `nix flake check` passes.
+Dropped by the operator's decision of 2026-11-21 (Decision 29): the city moves
+to a Gas City built from upstream main, and main carries the fixes this part
+would have made (#9091 and #6063), so gc-main-lane's readings time both and
+nothing here is built.
 
 ## Beside the parts: the one build
 
@@ -2306,7 +2101,7 @@ checks 2 and 5 to 9; item 2's stores were served by the one managed Dolt
 server that `server` mode makes, not one server each; and item 3 ranked the
 tick's sites by the live city's own trace, read as files, beside the scratch
 probe. Item 3's read of the ephemeral tier's metadata filter is the dropped
-site's, not today's Task 3.3. The items as they were charged:
+site's, not a task of part 3's. The items as they were charged:
 
 1. **The count.** A probe build, not carried: the routine's checkout with a
    probe commit that counts `LoadWithIncludesOptions` by caller
@@ -2330,8 +2125,9 @@ site's, not today's Task 3.3. The items as they were charged:
    same servers. Each of part 3's candidate sites, the ephemeral tier's
    metadata filter among them, is
    kept, dropped or ranked, and any site found inside the demand snapshot or
-   `wisp_gc` is described with its invariant for the plan's revision. Task
-   3.3's flag and filter are read in a proxied-server scratch store.
+   `wisp_gc` is described with its invariant for the plan's revision. The
+   dropped ephemeral-tier site's flag and filter are read in a proxied-server
+   scratch store.
 4. **`gc events --since` in normal work.** Whether any session or program in
    normal work runs `gc events` with `--since` (Decision 27), read from what
    directs and runs that work: the pack's programs, commands, orders and
@@ -2369,7 +2165,7 @@ site is derived.
 
 | Phase | This plan |
 | --- | --- |
-| `phase:build` | [The one build](#beside-the-parts-the-one-build), parts 1, 2, 4, 8, 3 and 7, in the order above, each derived and slung by the Mayor |
+| `phase:build` | [The one build](#beside-the-parts-the-one-build), parts 1, 2, 4, 3 and 7, in the order above, each derived and slung by the Mayor |
 | `phase:measure` | [Part 3's step 0](#part-3s-step-0-the-measure-phase), a hand's |
 | `phase:host` | The host reading and the after-deploy reading's decisions, below; then part 5 is derived |
 | `phase:reference` | Part 6, on `gylf`; its first reading |
@@ -2415,9 +2211,9 @@ for any record.
 **When a reading moves the plan.** Where part 2's landing leaves the hook
 pair's p95 over 5 s, the spec's next step, the hook asking the supervisor, is
 designed by a revision of this plan's part 2 before anything is built. Where
-the timed run after part 3's sites misses the tick's figure on the bd path,
-the native-store trial's reading goes to the operator as its own decision, as
-the spec's "The reading that decides" has it.
+the timed run after gc-main-lane's stage 2 and part 3's sites misses the
+tick's figure, the reading goes to the operator as its own decision, as the
+spec's "The reading that decides" has it.
 
 **What goes to the operator, through the liaison.** Each is put as positions
 with their trade-offs and a recommendation.
@@ -2427,11 +2223,11 @@ with their trade-offs and a recommendation.
 - **This plan's reading of part 5's test**, with the after-deploy reading:
   the one load weighed against 0.26 s, since the bead read's figure no longer
   leaves a line of its own ([part 5](#part-5-weforge-infra-babbies-infrastructure)).
-- **The native store**, which step 0's trial calls for (Decision 29), with
-  the trial's reading.
-- **The supervisor's loads narrowed at their call site** in place of the
-  spec's extension of the memo (Decision 24), with the native store, where
-  those loads are a material share of the tick.
+- **The move to upstream main with the proxied-native lane**, which the
+  operator decided on 2026-11-21 and gc-main-lane carries (Decision 29).
+- **The supervisor's loads**, where they are a material share of the tick:
+  the operator's decision to drop part 8 leaves them to gc-main-lane's
+  readings (Decision 24).
 - **Whether Babbie's return to upstream's patrol and dispatch cap is a target**
   of this change, still open.
 - **The exit measure's figure**, from the first reading the process ledger
@@ -2441,7 +2237,7 @@ with their trade-offs and a recommendation.
 
 | The spec's line | Where it falls |
 | --- | --- |
-| Each deploy that carries a patched `gc`, and telling the liaison before it | Parts 1, 2, 8 and 3 (The order's table) |
+| Each deploy that carries a patched `gc`, and telling the liaison before it | Parts 1, 2 and 3 (The order's table) |
 | The work that gives the readings their normal load on Babbie | E2's repeat, the after-deploy reading, each reading part 4's trigger starts, and the exit |
 | The reference machine's normal load | Part 6's first reading and the exit |
 | The scratch cities of step 0: when they run | Step 0; Tasks 4.3 and 4.5 use fresh scratch cities with no copy of a store, which load the machine little |
@@ -2486,7 +2282,8 @@ The weightiest:
    replaced it with a session bead in a state of its own (Decision 17).
 8. **The host lacks the memory** for a 16 GiB guest, as well as the cores.
 9. **The bd binary's inputs** are the config's `[workspace.env]` table, not a
-   file, and two resolvers need the cache (Task 8.1, Decision 24).
+   file, and two resolvers need the cache (part 8's first task, since
+   dropped, Decision 24).
 10. **The version** keeps one semver build metadata, dot-separated, which
     upstream's release classifier parses (Decision 2).
 
@@ -2509,16 +2306,16 @@ child's `Cancel`, before the kill (Decision 13). The whole suite runs from
 Task 1.4, once the memo's validation is whole; the scratch checks catch links
 and absolute paths outside `$HOME`; the boot's copy refuses a path under a
 held ancestor, and the city's config directories move only if the reading
-counts them; the export writes full hashes; and Task 8.1 keeps the sources
-the supervisor's loader discards. A last confirmation found no blocking
-finding; its two small gaps were taken: the boot's guard refuses nesting in
+counts them; the export writes full hashes; and part 8's first task, since
+dropped (Decision 29), kept the sources the supervisor's loader discards. A
+last confirmation found no blocking finding; its two small gaps were taken: the boot's guard refuses nesting in
 both directions, and step 0's Verify asks for the identity's record.
 
 Step 0's revision went to its own outside review, on Sonnet, by a fresh
 reader given the record, this plan and the raw readings, and then to a second
 reader for the corrected revision. Every finding was taken: the two sites
-needed on either store path became part 8, since a part derives whole; the
-demand snapshot's sites were ranked provisionally; the native store's
-start-up prune was compared with the bd path's; the supervisor's loads were
+needed on either store path became part 8 (since dropped, Decision 29),
+since a part derives whole; the demand snapshot's sites were ranked
+provisionally; the native store's start-up prune was compared with the bd path's; the supervisor's loads were
 named a departure; and the order-tracking sweep's deletes were found beside
 the watchdog's.

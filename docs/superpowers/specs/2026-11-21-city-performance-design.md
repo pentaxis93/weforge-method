@@ -8,7 +8,9 @@ revised from two outside reviews, one by a fresh reader on another model and
 one by another provider's model through the operator's hands. What each
 changed is recorded on the brainstorm's task. The liaison approved it as
 envoy, read whole, under the operator's standing decision of 2026-11-19. The
-figures in it are the operator's own.
+figures in it are the operator's own. Revised on 2026-11-22 with the figures
+the operator set from part 1's full reading: the bead read's and the
+coordination wait share's.
 Home: weforge-method, with parts in weforge-infra and in the city's own
 configuration.
 Slug: `city-performance`. It is the city's single priority, ahead of the rest
@@ -81,6 +83,10 @@ brainstorm's task.
   whose figure the operator sets, and the latency from assignment to claim,
   reported beside it. Both get their baseline at the first reading the
   process ledger attends.
+- **The bead read's figure and the exit's**, set on 2026-11-22 from part 1's
+  full reading, are in [The figures](#the-figures). The bead read through `gc`
+  is held to a `gc` call's figure, and the coordination wait share to 2%. No
+  reason beyond that reading is recorded; both hold on it.
 
 ## What the investigation found
 
@@ -343,7 +349,10 @@ children to their callers, and this part removes those a read does not need.
 Two things return to the operator if the plan confirms them: that those
 processes cannot go, and that the two set figures do not fit together at
 their limits, since a bare read at its own limit of 0.5 s and one load come
-to 0.72 s.
+to 0.72 s. The operator answered both on 2026-11-22, from part 1's full
+reading: the bead read through `gc` is held to a `gc` call's figure, a median
+of 1 s and a p95 of 2 s, and the bare read stays at 0.5 s
+([The figures](#the-figures)).
 
 **If it fails.** A kill switch in the environment turns the memo off. Any
 fault inside the memo falls through to a real load.
@@ -631,7 +640,8 @@ investigation's `bin/supkids.py` did. Nothing runs under `strace`.
 
   The process ledger is this part's first piece of work. Both metrics get
   their baseline at the first reading it attends. The operator sets the
-  first one's figure from it, and the second is reported beside it.
+  first one's figure from it, and the second is reported beside it. The
+  operator set the first one's figure on 2026-11-22 at 2%.
 - **It records its context and keeps its result.** The context is the load
   average, steal, the event log's size, the `gc` build and the pack's pin,
   which together name the side of each deploy, the machine, and whether a
@@ -722,7 +732,7 @@ decides it.
 
 | Decision | The test |
 | --- | --- |
-| Do the city's own config files (`city.toml`, `agents/`, `orders/`, `formulas/`) leave virtiofs too? | Yes, if what `gc` adds to a bare read on Babbie, of which the one load is the main part, costs more than 0.26 s. That is what the tightest figure leaves for it: the bead read's set median of 0.7 s, less the bare read's 0.44 s. A load off virtiofs is 0.22 s, so the margin is thin even there. |
+| Do the city's own config files (`city.toml`, `agents/`, `orders/`, `formulas/`) leave virtiofs too? | Yes, if what `gc` adds to a bare read on Babbie, of which the one load is the main part, costs more than 0.26 s. That is what the tightest figure leaves for it: the bead read's set median of 0.7 s, less the bare read's 0.44 s. A load off virtiofs is 0.22 s, so the margin is thin even there. With the bead read's figure of 2026-11-22, a median of 1 s, the same rule leaves 0.56 s. |
 | Is the round trip that every absolute path pays at the virtiofs mount's root worth removing? | Only if the reading shows it as a counted share of a `gc` call after the files move. |
 
 Also held for that reading: whether the single load is cheap enough on Babbie
@@ -762,7 +772,11 @@ core is provisional until that first reading.
 ## The figures
 
 Set by the operator on 2026-11-20 at 23:56Z, the steal share on 2026-11-21
-at 00:23Z, and the sampling rule on 2026-11-21 at 00:53Z.
+at 00:23Z, the sampling rule on 2026-11-21 at 00:53Z, and the bead read's
+figure and the coordination wait share's on 2026-11-22, from part 1's full
+reading on Babbie. That reading read `gc bd show` at a median of 0.82 s and a
+p95 of 1.79 s, a bare `bd show` at 0.25 s and 0.48 s, and the wait share at
+0.67%.
 
 **The sampling rule.** A reading is:
 
@@ -783,14 +797,14 @@ looser, resting on 30 samples and not 100.
 | Measure | Figure | On Babbie on 2026-11-20 |
 | --- | --- | --- |
 | A `gc` call's answer | median ≤ 1 s, p95 ≤ 2 s | 2 to 105 s |
-| A bead read through `gc` | median ≤ 0.7 s, p95 ≤ 1.5 s; a bare `bd show` ≤ 0.5 s | 20.3 s; bare 0.44 s |
+| A bead read through `gc` | median ≤ 1 s, p95 ≤ 2 s, as a `gc` call; a bare `bd show` median ≤ 0.5 s. Set on 2026-11-22; it replaces median ≤ 0.7 s, p95 ≤ 1.5 s | 20.3 s; bare 0.44 s |
 | The capacity card, `gc weforge-method capacity` | median ≤ 5 s, p95 ≤ 10 s | 106 s |
 | No collapse under load | each median at normal load ≤ 2 times the quiet machine's | `gc version` 2.4 s against 0.22 s off virtiofs |
 | The hooks | zero timeouts counted; the pair's p95 ≤ 5 s | every mail check times out at 15 s |
 | The tick | p95 ≤ 75% of the patrol interval | median 110 s, p90 168 s, against 60 s |
 | Coordination's CPU on Babbie | ≤ 1.5 cores | 3.3 cores |
 | Coordination's CPU on the reference machine | ≤ 1 core, provisional until its first reading | not measured |
-| The exit's measure: the coordination wait share | set by the operator from its first baseline | not measured |
+| The exit's measure: the coordination wait share | ≤ 2%, set on 2026-11-22 | not measured |
 | The latency from assignment to claim | reported beside the exit's measure, no figure | not measured |
 | Steal that makes the host a fair place for the reference machine | under 5% of Babbie's CPU time at normal load | 15 to 26% |
 
@@ -830,8 +844,6 @@ what was achieved and makes the call.
   reading.
 - **Whether Babbie's return to upstream's patrol and dispatch cap is a target
   of this change or a step after its exit.** Not decided by the operator.
-- **The exit measure's figure.** The operator sets it from the first
-  baseline.
 - **The decisions held for the after-deploy reading**, in
   [part 5](#part-5-babbies-infrastructure).
 - **Whether the long-lived store connection is adopted**, if the tick's
@@ -839,9 +851,6 @@ what was achieved and makes the call.
 - **Whether `gc events --since 2m` can meet the 1 s figure** at the event
   log's size. Step 0 times it, and the figure returns to the operator if it
   cannot.
-- **Whether the bead read's figure stands**, if the plan confirms that
-  `gc bd show`'s second bd process and its git children cannot go, or that
-  the bare read's figure and one load do not fit inside it. The operator's.
 
 ## Constraints
 

@@ -42,12 +42,12 @@ fn baseline() -> Reading {
 }
 
 /// The baseline was taken before the fixes, so it breaks every figure it has a
-/// sample for. The bead read has no figure until part 1's first reading sets it
-/// (Decision 9), so the baseline's `gc bd show` and `bd show` are reported and
-/// not judged, and the figure file holds none for them. That it has a sample for each of these is part of the test: a
-/// fixture that dropped a measure would otherwise pass by saying nothing.
-/// Judging a figure is separate from whether the run was judged: the baseline's
-/// counts are far under the sampling rule, and its figures are read all the same.
+/// sample for. That it has a sample for each of these is part of the test: a
+/// fixture that dropped a measure would otherwise pass by saying nothing. The
+/// ledger did not attend it, so it has no wait share and the coordination wait
+/// figure is not in the answer. Judging a figure is separate from whether the
+/// run was judged: the baseline's counts are far under the sampling rule, and
+/// its figures are read all the same.
 #[test]
 fn the_baseline_fails_its_figures() {
     let verdicts = figures().judge(&baseline());
@@ -56,6 +56,7 @@ fn the_baseline_fails_its_figures() {
     assert_eq!(
         names,
         [
+            "bead_read",
             "capacity_card",
             "coordination_cpu",
             "gc_call",
@@ -96,6 +97,64 @@ fn the_reference_machines_cpu_is_judged_on_the_reference_machine() {
         judged("another", 1.2),
         None,
         "no bound is for a machine unnamed"
+    );
+}
+
+/// The bead read's figure, set by the operator on 2026-11-22 from part 1's full
+/// reading: `gc bd show` at a median of at most 1 s and a p95 of at most 2 s, as
+/// a `gc` call, and a bare `bd show` at a median of at most 0.5 s. Part 1's
+/// reading holds it; either read over its bound breaks it.
+#[test]
+fn the_bead_read_is_judged_against_the_operators_figure() {
+    let judged = |gc: (f64, f64), bare: (f64, f64)| {
+        let mut reading = baseline();
+        for (name, (median, p95)) in [("gc_bd_show", gc), ("bd_show", bare)] {
+            let measure = reading.measures.get_mut(name).expect("the baseline has it");
+            measure.median = median;
+            measure.p95 = Some(p95);
+        }
+        figures()
+            .judge(&reading)
+            .into_iter()
+            .find(|judged| judged.name == "bead_read")
+            .map(|judged| judged.verdict)
+    };
+    // Part 1's full reading on Babbie.
+    assert_eq!(judged((0.82, 1.79), (0.25, 0.48)), Some(Verdict::Holds));
+    assert_eq!(judged((1.01, 1.79), (0.25, 0.48)), Some(Verdict::Fails));
+    assert_eq!(judged((0.82, 2.01), (0.25, 0.48)), Some(Verdict::Fails));
+    assert_eq!(judged((0.82, 1.79), (0.51, 0.6)), Some(Verdict::Fails));
+    // The bare read's figure bounds its median alone.
+    assert_eq!(judged((0.82, 1.79), (0.25, 0.9)), Some(Verdict::Holds));
+}
+
+/// The exit's measure, the coordination wait share, is judged from the ledger
+/// against the operator's figure of 2%, set on 2026-11-22 from part 1's full
+/// reading. A reading the ledger gave no share has no sample for it, and the
+/// latency from assignment to claim stays reported with no figure.
+#[test]
+fn the_coordination_wait_share_is_judged_against_two_percent() {
+    let judged = |share: Option<f64>| {
+        let mut reading = baseline();
+        reading.ledger.wait_share = share;
+        reading.ledger.claims = Some(4);
+        reading.ledger.claim_latency_median = Some(600.0);
+        reading.ledger.claim_latency_p95 = Some(3600.0);
+        figures()
+            .judge(&reading)
+            .into_iter()
+            .find(|judged| judged.name == "coordination_wait")
+            .map(|judged| judged.verdict)
+    };
+    // Part 1's full reading on Babbie.
+    assert_eq!(judged(Some(0.0067)), Some(Verdict::Holds));
+    assert_eq!(judged(Some(0.02)), Some(Verdict::Holds));
+    assert_eq!(judged(Some(0.021)), Some(Verdict::Fails));
+    assert_eq!(judged(None), None, "no share, no sample");
+    let text = fs::read_to_string(root().join("assets/benchmark/figures.toml")).unwrap();
+    assert!(
+        !text.contains("measure = \"claim_latency"),
+        "the latency from assignment to claim has no figure"
     );
 }
 
@@ -193,6 +252,9 @@ fn a_mistyped_figures_file_is_refused() {
     // A key the program does not know is not dropped in silence.
     let extra = with("factor = 2.0", "factor = 2.0\nfactr = 3.0");
     assert!(Figures::from_toml(&extra).is_err());
+    // The wait share's statistic, misspelt, applies nothing either.
+    let share = with("share_max = 0.02", "sharemax = 0.02");
+    assert!(Figures::from_toml(&share).is_err());
 }
 
 /// Each timed measure has a required count, so a rename of a probe cannot leave
@@ -319,10 +381,10 @@ fn a_measure_short_of_its_count_is_not_judged() {
         Some("holds"),
         "a measure at its count is judged"
     );
-    // The bead read has no figure until part 1's reading sets one.
+    // The bead read has its figure, so a read at its count is judged.
     assert_eq!(
         reading.measures["gc_bd_show"].verdict.as_deref(),
-        Some("not judged")
+        Some("holds")
     );
     assert_eq!(
         reading.no_collapse.as_deref().map(|text| &text[..10]),

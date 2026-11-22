@@ -59,6 +59,10 @@ pub struct Bound {
     /// Coordination's CPU in cores.
     #[serde(default)]
     pub cores_max: Option<f64>,
+    /// The coordination wait share, as a fraction of the active sessions' wall
+    /// time.
+    #[serde(default)]
+    pub share_max: Option<f64>,
     /// A bound its owner has set but not yet confirmed against a reading; a
     /// verdict that rests on one says so.
     #[serde(default)]
@@ -72,6 +76,7 @@ impl Bound {
             || self.timeouts_max.is_some()
             || self.p95_patrol_share_max.is_some()
             || self.cores_max.is_some()
+            || self.share_max.is_some()
     }
 }
 
@@ -114,7 +119,7 @@ impl Figures {
                 if !bound.names_a_statistic() {
                     return Err(format!(
                         "figure `{}`: the bound on `{}` names no statistic (one of median_max, \
-                         p95_max, timeouts_max, p95_patrol_share_max, cores_max)",
+                         p95_max, timeouts_max, p95_patrol_share_max, cores_max, share_max)",
                         figure.name, bound.measure
                     ));
                 }
@@ -235,6 +240,10 @@ fn breaks(bound: &Bound, reading: &Reading) -> Option<bool> {
     if let Some(max) = bound.cores_max {
         let cores = reading.ledger.coordination_cpu_cores?;
         return Some(cores > max);
+    }
+    if let Some(max) = bound.share_max {
+        let share = reading.ledger.wait_share?;
+        return Some(share > max);
     }
     let measure = reading.measures.get(&bound.measure)?;
     let p95 = measure.p95.unwrap_or(measure.median);

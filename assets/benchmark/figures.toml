@@ -1,18 +1,16 @@
 # The figures a reading is judged against (Decision 16). Each is data with the
 # date its owner set it: a change of a figure is a change of this file and never
 # of code. A figure's bounds name the measures a reading times (`gc_version`,
-# `gc_events_seq`, `gc_events_since`, `capacity_card`, `hook_pair`, `tick`) or
-# read from its ledger (`coordination_cpu`), and the statistic each bounds. A
-# figure's name uses underscores too, since a result is public and a hyphenated
-# name matches the stores' ID pattern. The program refuses a key it does not
-# know and a bound that names no statistic.
+# `gc_bd_show`, `bd_show`, `gc_events_seq`, `gc_events_since`, `capacity_card`,
+# `hook_pair`, `tick`) or reads from its ledger (`coordination_cpu`,
+# `coordination_wait_share`), and the statistic each bounds. A figure's name
+# uses underscores too, since a result is public and a hyphenated name matches
+# the stores' ID pattern. The program refuses a key it does not know and a
+# bound that names no statistic.
 #
 # Not here, on purpose:
-#   - the bead read (`gc bd show`, a bare `bd show`): its figure is set from
-#     part 1's first reading, since the front door's probe is kept (Decision 9);
-#     until then the reading reports it and does not judge it;
-#   - the exit's measure, the coordination wait share: the operator sets it from
-#     its first baseline; the latency from assignment to claim has no figure;
+#   - the latency from assignment to claim: it is reported beside the exit's
+#     measure, with no figure;
 #   - the steal share: it judged whether the host was a fair place for the
 #     reference machine, and steal is reported beside every figure instead.
 #
@@ -55,6 +53,20 @@ measure = "gc_events_since"
 median_max = 1.0
 p95_max = 2.0
 
+# The bead read, set by the operator on 2026-11-22 from part 1's full reading:
+# `gc bd show` held to a `gc` call's figure, and a bare `bd show` to a median of
+# 0.5 s, the figure the bare read had from 2026-11-20.
+[[figure]]
+name = "bead_read"
+date = "2026-11-22"
+[[figure.bound]]
+measure = "gc_bd_show"
+median_max = 1.0
+p95_max = 2.0
+[[figure.bound]]
+measure = "bd_show"
+median_max = 0.5
+
 [[figure]]
 name = "capacity_card"
 date = "2026-11-20"
@@ -96,3 +108,14 @@ measure = "coordination_cpu"
 machine = "gylf"
 cores_max = 1.0
 provisional = true
+
+# The exit's measure: the coordination wait share, from the process ledger, as
+# a share of the active sessions' wall time. Set by the operator on 2026-11-22
+# from part 1's full reading. The ledger misses a process shorter than one
+# poll, so the share it gives is a lower bound.
+[[figure]]
+name = "coordination_wait"
+date = "2026-11-22"
+[[figure.bound]]
+measure = "coordination_wait_share"
+share_max = 0.02

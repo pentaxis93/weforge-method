@@ -50,9 +50,11 @@ says otherwise. `--minutes` below 60 is refused before anything is called.
 6. **Judges and keeps the result.** Each figure in
    `assets/benchmark/figures.toml` is judged on the measures the reading has
    for it, and the result holds its verdict, `holds` or `fails`, marked
-   provisional when a bound it rests on is. Coordination's CPU is a figure, from
-   the ledger, which leaves out the reading's own process and what it starts
-   (its poller and its probes are not the city's). A measure short of its count
+   provisional when a bound it rests on is. Coordination's CPU and the
+   coordination wait share are figures, from the ledger, which leaves out the
+   reading's own process and what it starts (its poller and its probes are not
+   the city's); the latency from assignment to claim is reported with no
+   figure. A measure short of its count
    is recorded with the count it reached and is not judged, and so is one no
    figure names. The tick is every cycle the controller's trace holds for the
    run's own span; a trace that cannot be read, or holds no cycle in the run,

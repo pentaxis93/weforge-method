@@ -595,8 +595,9 @@ can carry them. Each has its reason.
     one value, which a cache of that value serves with no copier and no
     validation fit for a long-lived process,
     while the memo would hand the supervisor's reload the whole config. The
-    departure goes to the operator with the native store (What goes to the
-    operator). The resolved pin is kept by the inputs it depends on: the
+    departure went with part 8, so nothing of it goes to the operator unless
+    gc-main-lane's readings show the loads still a material share of the
+    tick. The resolved pin is kept by the inputs it depends on: the
     `[workspace.env]` table of the composed config, whose sources are
     validated as Decision 6 validates a load's, the expanded values of
     `BD_BIN` and `PATH` and of every ambient variable the table's values
@@ -614,7 +615,10 @@ can carry them. Each has its reason.
     hourly sweeps since the emit and stamp passes are separate. The unbounded
     list stays at a start-up sweep and once a day, so a closed root whose stamp
     write failed is still healed. Facts are deduplicated by journal key, which
-    does not depend on which roots are read.
+    does not depend on which roots are read. The removed Task 3.7 of
+    2026-11-21 was this site's: on main the reads are native (Decision 29),
+    and part 3's Task 3.5 batches only the stamps. The two queries stand
+    here as the design that was dropped.
 26. **The snapshot's reloads are left as they are.** The site would have
     used the sync's snapshot in place of a reload when the sync wrote nothing,
     and the reconcile's carrier in place of the last reload. Step 0 read the
@@ -1364,11 +1368,10 @@ checkout (`nix/gascity-series.sh checkout --line main`).
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Write it.**
 - [ ] **Step 4: Run them and see them pass,** with `internal/orders` whole.
-- [ ] **Step 5: Commit, export, write its ledger row and subset, and run `nix
-  flake check` detached.**
+- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
 
-Verify: the named tests pass, the routine shows no failure outside the
-baseline, and `nix flake check` passes.
+Verify: the named tests pass and the routine shows no failure outside the
+baseline.
 
 #### Task 3.5: the completion sweep's stamps
 
@@ -1400,10 +1403,11 @@ at the next sweep as a failed single write does; no fact is emitted twice.
 - [ ] **Step 3: Write it.**
 - [ ] **Step 4: Run them and see them pass,** with `internal/executionevent`
   whole.
-- [ ] **Step 5: Commit, export, and write its ledger row and subset.**
+- [ ] **Step 5: Commit, export, write its ledger row and subset, and run `nix
+  flake check` detached.**
 
-Verify: the named tests pass and the routine shows no failure outside the
-baseline.
+Verify: the named tests pass, the routine shows no failure outside the
+baseline, and `nix flake check` passes.
 
 ### Part 4: weforge-method, the benchmark
 
@@ -2223,11 +2227,8 @@ with their trade-offs and a recommendation.
 - **This plan's reading of part 5's test**, with the after-deploy reading:
   the one load weighed against 0.26 s, since the bead read's figure no longer
   leaves a line of its own ([part 5](#part-5-weforge-infra-babbies-infrastructure)).
-- **The move to upstream main with the proxied-native lane**, which the
-  operator decided on 2026-11-21 and gc-main-lane carries (Decision 29).
-- **The supervisor's loads**, where they are a material share of the tick:
-  the operator's decision to drop part 8 leaves them to gc-main-lane's
-  readings (Decision 24).
+- **The supervisor's loads**, only where gc-main-lane's readings show them
+  still a material share of the tick (Decision 24).
 - **Whether Babbie's return to upstream's patrol and dispatch cap is a target**
   of this change, still open.
 - **The exit measure's figure**, from the first reading the process ledger

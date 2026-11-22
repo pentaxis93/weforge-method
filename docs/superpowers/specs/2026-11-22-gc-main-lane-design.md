@@ -1,7 +1,7 @@
 # gc-main-lane: the city runs a Gas City built from upstream main, with the proxied-native lane on
 
-Date: 2026-11-22. Status: revised from two reviews, for the liaison's approval
-as envoy. It was written in an envoy brainstorm, with the liaison in the
+Date: 2026-11-22. Status: approved on 2026-11-22 by the liaison as envoy,
+read whole, under the operator's standing decision of 2026-11-19. It was written in an envoy brainstorm, with the liaison in the
 operator's chair: the liaison took each question and each section before the
 next, answered as envoy where the operator's decisions answer, and carried to
 the operator what only they hold. Each answer is recorded on the brainstorm's
@@ -174,9 +174,11 @@ judged reading.
 - A week is not delivered when its rebase conflicts beyond what the patches'
   own intent settles, fails the routine, or fails a check of the proving.
 - A week is not delivered, and goes to the operator through the liaison, when
-  it raises main's bd floor (`deps.env`), the beads library's version or the
-  Go version, or when its proving finds a change to the stores' schema. Each
-  can move the way back out of reach.
+  it raises main's bd floor (`deps.env`) or the beads library's version, or
+  when its proving finds a change to the stores' schema: each touches the
+  stores the way back reads. A week that changes only the Go version is a
+  delivery like any other, since 1.5.1's closure is kept by its GC root,
+  unless its proving finds that it changes something the way back reads.
 - A week not delivered leaves the city on its build. The failure is recorded
   on a bead, and an upstream fault goes to the Mayor's filing. Two skipped in
   a row go to the liaison.

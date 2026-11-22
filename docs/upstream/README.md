@@ -46,6 +46,8 @@ Whichever is filed second is rebased onto the first, keeping both tests.
 | 2 | Superpowers: check paths that resolve to the gascity pack's scripts ([document](superpowers-check-paths.md)) | gascity-packs | Cold review ran on 2026-11-09; its changes are applied, and it is ready for the Mayor to post. |
 | 3 | List `build-from-review-base`'s publish step as a stable override point | gascity-packs | Awaiting its document. |
 | 4 | Document the order of a rig's formula layers and what a rig's roles import carries | gascity-packs and Gas City | Awaiting its document. |
+| 5 | Gas City: native reads return the same Bead as BdStore's, a comment on #9385 and then a pull request ([document](gascity-native-reads.md)) | Gas City | The comment is drafted and awaits its cold review; the pull request awaits its reproduction and patch (gc-main-lane's plan, Task 3.3). |
+| 6 | Gas City: the proxied-native trial's findings on #9206, #9156 and #9173, three comments ([document](gascity-proxied-native-trial.md)) | Gas City | Drafted; awaits its cold review. |
 
 Entries 3 and 4 are older proposals that [the delivery procedure](../delivery.md)
 and [ADR 0018](../adr/0018-the-weforge-pack-is-founded-at-the-repository-s-root.md)

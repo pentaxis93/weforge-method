@@ -106,6 +106,268 @@ fn facts(stores: &Stores) -> Pipeline {
     pipeline(stores, &|_| Ok(None))
 }
 
+#[test]
+fn a_waiting_plan_is_in_merge_named_plan() {
+    let mut stores = build();
+    stores.city[2]["status"] = "in_progress".into();
+    stores.city[3]["status"] = "open".into();
+    stores.city[2]["metadata"] = json!({
+        "weforge.wait.proposal": "plan-proposal",
+        "weforge.wait.repository": "/repos/plan",
+        "weforge.wait.since": "2026-11-12T10:00:00Z"
+    });
+    let json = card_json(facts(&stores));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "merge");
+    assert_eq!(
+        line["wait"],
+        json!({
+            "what": "plan",
+            "since": "2026-11-12T10:00:00Z",
+            "declined": false,
+            "notes": []
+        })
+    );
+    assert!(line["reason"].is_null());
+}
+
+fn card_json(pipeline: Pipeline) -> Value {
+    weforge_method::capacity::card::json(&weforge_method::capacity::card::Card {
+        at: weforge_method::clock::Utc::parse("2026-11-12T12:00:00Z").unwrap(),
+        pipeline,
+        burn: vec![],
+        routes: vec![],
+        warnings: vec![],
+        machine: Default::default(),
+    })
+}
+
+fn card_line(card: &Value) -> (&str, &Value) {
+    card["pipeline"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|stage| {
+            stage["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|line| line["slug"] == "city-capacity")
+                .map(|line| (stage["stage"].as_str().unwrap(), line))
+        })
+        .expect("the change remains visible on the card")
+}
+
+fn waiting_part(tasks: &[&str]) -> Stores {
+    let mut stores = build();
+    rig_part(&mut stores, "waiting-part", "open", tasks);
+    stores.rigs[0].1[0]["metadata"] = json!({
+        "weforge.wait.proposal": "part-proposal",
+        "weforge.wait.repository": "/repos/actual-path",
+        "weforge.wait.since": "2026-11-12T10:00:00Z"
+    });
+    stores
+}
+
+#[test]
+fn a_waiting_part_is_in_merge_named_by_its_repository() {
+    let stores = waiting_part(&["closed"]);
+    let json = card_json(facts(&stores));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "merge");
+    assert_eq!(
+        line["wait"],
+        json!({
+            "what":"part workshop", "since":"2026-11-12T10:00:00Z",
+            "declined":false, "notes":[]
+        })
+    );
+}
+
+#[test]
+fn a_declined_line_with_a_round_s_task_open_is_in_merge() {
+    let mut stores = waiting_part(&["open"]);
+    stores.rigs[0].1[0]["metadata"]["weforge.wait.declined"] = "2026-11-12T11:00:00Z".into();
+    let json = card_json(facts(&stores));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "merge");
+    assert_eq!(line["wait"]["what"], "part workshop");
+    assert_eq!(line["wait"]["declined"], true);
+    assert_eq!(line["wait"]["notes"], json!([]));
+    assert!(line["reason"].is_null());
+}
+
+#[test]
+fn a_line_building_one_part_while_another_waits_is_in_build_with_the_note() {
+    let mut stores = waiting_part(&["closed"]);
+    rig_part(&mut stores, "building-part", "open", &["in_progress"]);
+    stores.rigs[0].1.push(running_build());
+    let json = card_json(pipeline(&stores, &|_| Ok(Some("city-capacity".into()))));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "build");
+    assert_eq!(line["wait"]["what"], "part workshop");
+    assert_eq!(line["wait"]["notes"], json!(["part-waits"]));
+    assert_eq!(json["running"]["builds"], 1);
+}
+
+#[test]
+fn a_merged_line_with_its_round_open_is_in_build_with_the_unsettled_note() {
+    for status in ["open", "in_progress", "blocked", "closed"] {
+        let mut stores = waiting_part(&[status]);
+        stores.rigs[0].1[0]["metadata"]["weforge.wait.merged"] = "a".repeat(40).into();
+        let json = card_json(facts(&stores));
+        let (stage, line) = card_line(&json);
+        assert_eq!(
+            stage,
+            if status == "closed" { "merge" } else { "build" },
+            "{status}"
+        );
+        assert_eq!(line["wait"]["what"], "part workshop");
+        assert_eq!(line["wait"]["notes"], json!(["merged-unsettled"]));
+    }
+}
+
+#[test]
+fn a_waiting_line_is_not_parked_idle_or_running() {
+    for status in ["open", "in_progress", "blocked"] {
+        let mut stores = waiting_part(&["closed"]);
+        stores.city[0]["metadata"] = json!({"weforge.capacity.hold":"owner's decision"});
+        stores.rigs[0].1[0]["status"] = status.into();
+        stores.rigs[0].1[0]["metadata"]["weforge.charge.hand"] = "waiting-hand".into();
+        let json = card_json(facts(&stores));
+        let (stage, line) = card_line(&json);
+        assert_eq!(stage, "merge", "{status}");
+        assert_eq!(line["wait"]["what"], "part workshop");
+        assert_eq!(line["wait"]["notes"], json!([]));
+        assert!(line["reason"].is_null(), "{status}");
+        assert_eq!(
+            json["running"],
+            json!({"builds":0,"rigs":[],"hands":0,"brainstorms":0})
+        );
+    }
+}
+
+#[test]
+fn the_record_s_cases_each_give_their_note() {
+    for (case, code) in [
+        ("unreadable", "unwatchable"),
+        ("cannot-merge", "unwatchable"),
+        ("owner-unnamed", "word-unread"),
+        ("owner-is-factory", "word-unread"),
+        ("merged", "merged"),
+    ] {
+        let mut stores = waiting_part(&["closed"]);
+        stores.rigs[0].1[0]["metadata"]["weforge.wait.reported"] =
+            format!("{case}@2026-11-12T11:00:00Z").into();
+        let json = card_json(facts(&stores));
+        let (stage, line) = card_line(&json);
+        assert_eq!(stage, "merge");
+        assert_eq!(line["wait"]["what"], "part workshop");
+        assert_eq!(line["wait"]["notes"], json!([code]), "{case}");
+    }
+    let mut stores = waiting_part(&["closed"]);
+    stores.rigs[0].1[0]["metadata"]["weforge.wait.unanswered"] = "forge-refused: refused".into();
+    stores.rigs[0].1[0]["metadata"]["weforge.wait.reported"] =
+        "unreadable@2026-11-12T11:00:00Z cannot-merge@2026-11-12T11:00:00Z owner-unnamed@2026-11-12T11:00:00Z owner-is-factory@2026-11-12T11:00:00Z".into();
+    let json = card_json(facts(&stores));
+    assert_eq!(
+        card_line(&json).1["wait"]["notes"],
+        json!(["unwatchable", "word-unread", "unanswered"])
+    );
+}
+
+#[test]
+fn an_open_round_without_a_running_build_keeps_the_line_in_build() {
+    let stores = waiting_part(&["open"]);
+    let json = card_json(facts(&stores));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "build");
+    assert_eq!(line["wait"]["notes"], json!(["part-waits"]));
+}
+
+#[test]
+fn an_old_phase_s_record_does_not_wait_for_a_later_phase() {
+    let mut stores = build();
+    stores.city[2]["metadata"] = json!({"weforge.wait.proposal":"old-plan"});
+    let json = card_json(facts(&stores));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "build");
+    assert!(line["wait"].is_null());
+}
+
+#[test]
+fn several_waiting_parts_keep_their_names_time_and_notes() {
+    let mut stores = waiting_part(&["closed"]);
+    rig_part(&mut stores, "second-part", "open", &["closed"]);
+    stores.rigs[0].1[2]["labels"] = json!(["city-capacity", "member:second-repository"]);
+    stores.rigs[0].1[2]["metadata"] = json!({
+        "weforge.wait.proposal":"second-proposal",
+        "weforge.wait.since":"2026-11-12T09:00:00Z",
+        "weforge.wait.reported":"cannot-merge@2026-11-12T11:00:00Z"
+    });
+    let json = card_json(facts(&stores));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "merge");
+    assert_eq!(
+        line["wait"]["what"],
+        "part second-repository, part workshop"
+    );
+    assert_eq!(line["wait"]["since"], "2026-11-12T09:00:00Z");
+    assert_eq!(line["wait"]["notes"], json!(["unwatchable"]));
+    stores.rigs[0].1.reverse();
+    assert_eq!(
+        card_line(&card_json(facts(&stores))).1["wait"],
+        line["wait"]
+    );
+}
+
+#[test]
+fn a_declined_wait_s_charged_round_is_not_counted_as_running() {
+    let mut stores = waiting_part(&["in_progress"]);
+    stores.rigs[0].1[0]["metadata"]["weforge.wait.declined"] = "2026-11-12T11:00:00Z".into();
+    stores.rigs[0].1[1]["metadata"] = json!({"weforge.charge.hand":"round-hand"});
+    // Another change's hand still counts, including when it shares the rig.
+    let mut other = bead("other-hand", "task", "in_progress", &["other-change"], None);
+    other["metadata"] = json!({"weforge.charge.hand":"other-hand"});
+    stores.rigs[0].1.push(other);
+    let json = card_json(facts(&stores));
+    assert_eq!(card_line(&json).0, "merge");
+    assert_eq!(json["running"]["hands"], 1);
+}
+
+#[test]
+fn a_city_merge_line_s_charged_round_is_not_counted_as_running() {
+    let mut stores = build();
+    let mut part = bead(
+        "cpart",
+        "task",
+        "open",
+        &["member:city"],
+        Some("city-change"),
+    );
+    part["metadata"] = json!({
+        "weforge.wait.proposal":"p",
+        "weforge.wait.since":"2026-11-12T10:00:00Z",
+        "weforge.wait.declined":"2026-11-12T11:00:00Z"
+    });
+    let mut task = bead("cpart.1", "task", "in_progress", &[], Some("cpart"));
+    task["metadata"] = json!({"weforge.charge.hand":"round-hand"});
+    stores.city.extend([part, task]);
+    let json = card_json(facts(&stores));
+    let (stage, line) = card_line(&json);
+    assert_eq!(stage, "merge");
+    assert_eq!(line["wait"]["what"], "part city");
+    assert_eq!(line["wait"]["declined"], true);
+    assert_eq!(json["running"]["hands"], 0);
+
+    // Bead ids are local to a store: the same id in another scope still counts.
+    let mut other = bead("cpart.1", "task", "in_progress", &[], None);
+    other["metadata"] = json!({"weforge.charge.hand":"other-hand"});
+    stores.rigs.push(("workshop".into(), vec![other]));
+    let json = card_json(facts(&stores));
+    assert_eq!(json["running"]["hands"], 1);
+}
+
 fn rig_part(stores: &mut Stores, id: &str, status: &str, tasks: &[&str]) {
     if stores.rigs.is_empty() {
         stores.rigs.push(("workshop".into(), vec![]));

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::Env;
 use crate::process;
+use crate::wait::Record;
 
 /// Read each planning scope once, retaining the scopes that answered.
 ///
@@ -129,6 +130,7 @@ pub enum Stage {
     Queued,
     Plan,
     Build,
+    Merge,
     Deploy,
 }
 
@@ -141,6 +143,7 @@ impl Stage {
             Self::Queued => "queued",
             Self::Plan => "plan",
             Self::Build => "build",
+            Self::Merge => "merge",
             Self::Deploy => "deploy",
         }
     }
@@ -162,6 +165,49 @@ pub struct Line {
     pub tasks: Option<(usize, usize)>,
     pub deploy: Option<(usize, usize)>,
     pub reason: Option<Reason>,
+    pub wait: Option<Wait>,
+}
+
+/// The proposal's wait, with stable note codes shared by the card's views.
+pub struct Wait {
+    pub what: String,
+    pub since: Option<String>,
+    pub declined: bool,
+    pub notes: Vec<&'static str>,
+}
+
+impl Wait {
+    fn read(bead: &Value, what: String, part: bool) -> Option<Self> {
+        let record = Record::read(bead);
+        record.proposal.as_ref()?;
+        let reported: HashSet<_> = record
+            .reported
+            .iter()
+            .filter_map(|entry| entry.split_once('@').map(|(case, _)| case))
+            .collect();
+        let mut notes = Vec::new();
+        if part && record.merged.is_some() {
+            notes.push("merged-unsettled");
+        }
+        if reported.contains("merged") {
+            notes.push("merged");
+        }
+        if reported.contains("unreadable") || reported.contains("cannot-merge") {
+            notes.push("unwatchable");
+        }
+        if reported.contains("owner-unnamed") || reported.contains("owner-is-factory") {
+            notes.push("word-unread");
+        }
+        if record.unanswered.is_some() {
+            notes.push("unanswered");
+        }
+        Some(Self {
+            what,
+            since: record.since,
+            declined: record.declined.is_some(),
+            notes,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -197,7 +243,7 @@ pub fn pipeline(
     let mut active = HashSet::new();
     let mut rigs = BTreeSet::new();
     let mut unreadable = BTreeSet::new();
-    let mut hands = HashSet::new();
+    let mut hands = Vec::new();
     let mut brainstorms = 0;
     for scope in &scopes {
         for bead in scope.rows {
@@ -211,8 +257,9 @@ pub fn pipeline(
                 Some("open" | "in_progress" | "blocked")
             ) && !has_label(bead, "phase:brainstorm")
                 && let Some(hand) = text(&bead["metadata"], "weforge.charge.hand")
+                && Record::read(bead).proposal.is_none()
             {
-                hands.insert(hand);
+                hands.push((hand, bead, scope));
             }
             let metadata = &bead["metadata"];
             let build = !scope.city
@@ -254,13 +301,14 @@ pub fn pipeline(
     }
     let city = &scopes[0];
     let mut lines = Vec::new();
+    let mut merging = HashSet::new();
     for epic in city.rows {
         let Some(slug) = city.line_slug(epic) else {
             continue;
         };
         // A line with every phase closed holds no stage: its epic is open
         // only for its follow-up checks, which are the Mayor's.
-        let Some((stage, note)) = stage(city.children(epic)) else {
+        let Some((mut stage, mut note, phase)) = stage(city.children(epic)) else {
             continue;
         };
         let parts: Vec<_> = scopes
@@ -276,24 +324,62 @@ pub fn pipeline(
                             has_label(part, slug)
                         }
                     })
-                    .map(move |part| (*part, scope.children(part)))
+                    .map(move |part| (scope, *part, scope.children(part)))
             })
             .collect();
+        let mut waits = Vec::new();
+        if let Some(wait) = Wait::read(phase, "plan".into(), false) {
+            waits.push((wait, true));
+        }
+        for (_, part, tasks) in &parts {
+            let Some(repository) = labels(part).find_map(|label| label.strip_prefix("member:"))
+            else {
+                continue;
+            };
+            if let Some(wait) = Wait::read(part, format!("part {repository}"), true) {
+                let ready = wait.declined || tasks.iter().all(|task| task["status"] == "closed");
+                waits.push((wait, ready));
+            }
+        }
+        if !running.contains(slug) && waits.iter().any(|(_, ready)| *ready) {
+            stage = Stage::Merge;
+            note = None;
+        } else if !waits.is_empty() {
+            stage = Stage::Build;
+            note = None;
+        }
+        if stage == Stage::Merge {
+            // Use the same relationships as the line's progress. City parts
+            // need no slug label, and bead ids belong to their own store.
+            for bead in std::iter::once(epic).chain(city.children(epic).iter().copied()) {
+                if let Some(id) = text(bead, "id") {
+                    merging.insert((city.name, id));
+                }
+            }
+            for (scope, part, tasks) in &parts {
+                for bead in std::iter::once(*part).chain(tasks.iter().copied()) {
+                    if let Some(id) = text(bead, "id") {
+                        merging.insert((scope.name, id));
+                    }
+                }
+            }
+        }
+        let wait = combine_waits(waits, stage);
         let part_counts = (
             parts
                 .iter()
-                .filter(|(p, _)| p["status"] == "closed")
+                .filter(|(_, p, _)| p["status"] == "closed")
                 .count(),
             parts.len(),
         );
         let tasks: Vec<_> = parts
             .iter()
-            .filter(|(part, tasks)| {
+            .filter(|(_, part, tasks)| {
                 parts.len() == 1
                     || (part["status"] == "open"
                         && tasks.iter().any(|task| task["status"] != "open"))
             })
-            .flat_map(|(_, tasks)| tasks.iter().copied())
+            .flat_map(|(_, _, tasks)| tasks.iter().copied())
             .collect();
         let task_counts = if parts.len() == 1 || !tasks.is_empty() {
             Some(counts(&tasks))
@@ -332,6 +418,7 @@ pub fn pipeline(
                     None
                 },
                 reason,
+                wait,
             },
             text(epic, "created_at").unwrap_or(""),
         ));
@@ -340,6 +427,13 @@ pub fn pipeline(
         (a.stage, a.priority, at, &a.slug).cmp(&(b.stage, b.priority, bt, &b.slug))
     });
     let lines: Vec<_> = lines.into_iter().map(|(line, _)| line).collect();
+    let hands: HashSet<_> = hands
+        .into_iter()
+        .filter(|(_, bead, scope)| {
+            !text(bead, "id").is_some_and(|id| merging.contains(&(scope.name, id)))
+        })
+        .map(|(hand, _, _)| hand)
+        .collect();
     let queues = (
         lines.iter().filter(|l| l.stage == Stage::Briefed).count(),
         lines.iter().filter(|l| l.stage == Stage::Queued).count(),
@@ -355,6 +449,45 @@ pub fn pipeline(
         },
         unreadable: unreadable.into_iter().collect(),
     }
+}
+
+/// A line can wait on several parts. Keep every repository and note, and
+/// show when the oldest of those waits began, independently of store order.
+fn combine_waits(waits: Vec<(Wait, bool)>, stage: Stage) -> Option<Wait> {
+    if waits.is_empty() {
+        return None;
+    }
+    let what: BTreeSet<_> = waits.iter().map(|(wait, _)| wait.what.as_str()).collect();
+    let since = waits
+        .iter()
+        .filter_map(|(wait, _)| wait.since.as_ref())
+        .min_by_key(|at| crate::clock::Utc::parse(at).ok())
+        .cloned();
+    let mut notes = Vec::new();
+    if stage == Stage::Build
+        && waits
+            .iter()
+            .any(|(wait, _)| !wait.notes.contains(&"merged-unsettled"))
+    {
+        notes.push("part-waits");
+    }
+    for code in [
+        "merged-unsettled",
+        "merged",
+        "unwatchable",
+        "word-unread",
+        "unanswered",
+    ] {
+        if waits.iter().any(|(wait, _)| wait.notes.contains(&code)) {
+            notes.push(code);
+        }
+    }
+    Some(Wait {
+        what: what.into_iter().collect::<Vec<_>>().join(", "),
+        since,
+        declined: waits.iter().any(|(wait, _)| wait.declined),
+        notes,
+    })
 }
 
 /// Relationships stay within one store, indexed once for progress and what is running.
@@ -499,7 +632,7 @@ fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-fn stage(phases: &[&Value]) -> Option<(Stage, Option<&'static str>)> {
+fn stage<'a>(phases: &[&'a Value]) -> Option<(Stage, Option<&'static str>, &'a Value)> {
     for (label, active) in [
         ("phase:brainstorm", Stage::Brainstorm),
         ("phase:plan", Stage::Plan),
@@ -510,7 +643,7 @@ fn stage(phases: &[&Value]) -> Option<(Stage, Option<&'static str>)> {
             .iter()
             .find(|p| has_label(p, label) && p["status"] != "closed")
         {
-            return Some(if phase["status"] == "open" {
+            let (stage, note) = if phase["status"] == "open" {
                 match active {
                     Stage::Brainstorm => (Stage::Briefed, None),
                     Stage::Plan => (Stage::Queued, Some("waits for its plan")),
@@ -519,7 +652,8 @@ fn stage(phases: &[&Value]) -> Option<(Stage, Option<&'static str>)> {
                 }
             } else {
                 (active, None)
-            });
+            };
+            return Some((stage, note, phase));
         }
     }
     None

@@ -19,12 +19,13 @@ use crate::clock::Utc;
 use crate::process;
 use crate::workflow::{self, StoreRead};
 
-const STAGES: [Stage; 6] = [
+const STAGES: [Stage; 7] = [
     Stage::Briefed,
     Stage::Brainstorm,
     Stage::Queued,
     Stage::Plan,
     Stage::Build,
+    Stage::Merge,
     Stage::Deploy,
 ];
 
@@ -183,7 +184,13 @@ pub fn json(card: &Card) -> Value {
                         "parts": counts(line.parts),
                         "tasks": line.tasks.map(counts),
                         "deploy": line.deploy.map(counts),
-                        "reason": reason
+                        "reason": reason,
+                        "wait": line.wait.as_ref().map(|wait| json!({
+                            "what": wait.what,
+                            "since": wait.since,
+                            "declined": wait.declined,
+                            "notes": wait.notes
+                        }))
                     })
                 })
                 .collect();
@@ -288,6 +295,31 @@ fn progress(line: &pipeline::Line) -> String {
     let mut result = Vec::new();
     if let Some(note) = line.note {
         result.push(note.to_owned());
+    }
+    if let Some(wait) = &line.wait {
+        if line.stage == Stage::Merge {
+            let state = if wait.declined {
+                "declined".to_owned()
+            } else {
+                format!(
+                    "waits for the operator's merge since {}",
+                    wait.since.as_deref().unwrap_or("unknown")
+                )
+            };
+            result.push(format!("{} · {state}", wait.what));
+        }
+        result.extend(wait.notes.iter().map(|code| {
+            match *code {
+                "part-waits" => "a proposal waits for the operator's merge",
+                "merged-unsettled" => "merged; a round's work is unsettled",
+                "merged" => "merged",
+                "unwatchable" => "cannot be watched",
+                "word-unread" => "the operator's word is not read here",
+                "unanswered" => "an answer could not be written",
+                _ => code,
+            }
+            .to_string()
+        }));
     }
     let selected = match line.stage {
         Stage::Build if line.parts.1 == 1 => line.tasks.map(|count| (count, "tasks")),

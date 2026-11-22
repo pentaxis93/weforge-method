@@ -28,6 +28,13 @@ struct Cli {
 #[derive(Subcommand)]
 enum Verb {
     /// Print tick and patrol figures and the other phases over an inclusive span.
+    ///
+    /// Count tick cycles of every trigger; cycles without a phase count as ticks
+    /// for older traces. Print `tick <count> median <seconds> p95 <seconds>`,
+    /// `patrol <count> median <seconds>`, then sorted
+    /// `phase <name> <count> <summed seconds> <median seconds>` lines for the
+    /// other phases. An empty set has unknown statistics; an unreadable trace
+    /// exits 1. Both bounds include cycles ending at that time.
     Ticks {
         /// The city whose controller trace is read.
         #[arg(long, value_name = "DIR")]
@@ -41,6 +48,14 @@ enum Verb {
     },
     /// Count the config loads of the measured gc commands, one line each:
     /// `<what> <n>`, or `<what> unknown` for a command that wrote no load line.
+    ///
+    /// With --minutes, read /proc alone and run no gc or bd command. Print
+    /// `supervisor-bd-<kind>-per-minute <rate>` for reads, writes, sql and
+    /// show-query. SQL can read or write; show-query is a subset of reads.
+    /// Count only the supervisor's direct bd children, selected by GC_HOME.
+    /// The 100 ms poll misses shorter processes, so rates are lower bounds.
+    /// An unreadable supervisor environment refuses attribution; no matching
+    /// supervisor fails the count. Example: counts --city <path> --minutes 60.
     Counts {
         /// The city whose commands are run.
         #[arg(long, value_name = "DIR")]
@@ -60,13 +75,17 @@ enum Verb {
         #[arg(long, value_name = "N")]
         ticks: Option<u32>,
         /// Read only /proc for this many minutes and print bd rates by kind.
+        /// Must be finite and greater than zero; needs no --bead and cannot
+        /// be combined with --ticks or --hook.
         #[arg(long, value_name = "N", conflicts_with_all = ["ticks", "hook"])]
         minutes: Option<f64>,
     },
     /// Time the set measures under normal load, judge them against the figures
     /// and keep the result, one file a reading, never overwritten.
     Reading {
-        /// Stop the running reading, retaining its result as not judged.
+        /// Send SIGTERM to the running reading. It keeps its result as not
+        /// judged with the note "stopped" and releases its lock; succeeds
+        /// without a running reading.
         #[arg(long)]
         stop: bool,
         /// The city whose measures are read; else `GC_CITY`.
@@ -83,10 +102,40 @@ enum Verb {
         #[arg(long, value_enum, default_value = "person")]
         by: By,
     },
-    /// Read the controller's trace and the event log's tail, and tell the Mayor
-    /// when the tick or the hooks have slowed, and when they have recovered.
+    /// Report performance breaches and stop rules to the Mayor, and their clears.
+    ///
+    /// Performance breaches are the last hour's tick p95 above 75% of the patrol,
+    /// an unreadable or empty tick trace, hook timeouts since the last run, and
+    /// an unreadable event log or a gap in its history.
+    ///
+    /// Stop rules, each with its own episode and mail key:
+    ///
+    /// - supervisor-exits: two nonclean exits in 24 hours or three in seven
+    ///   days. One exit is reported; a heap free-object fault names #9156.
+    ///
+    /// - tick-stalled: no tick of any trigger in three patrol intervals.
+    ///
+    /// - lane-fallbacks: more than ten proxied_native_head_moved or
+    ///   proxied_native_post_open_unobserved journal lines in an hour, or bd
+    ///   reads per minute above lane_bd_reads_per_minute in
+    ///   assets/benchmark/figures.toml. An unset line leaves the rate not judged.
+    ///
+    /// - metrics-spooled: a file modified since the last run under
+    ///   ~/.gc/product-usage/queue or inflight, or an unreadable spool.
+    ///
+    /// - journal-unreadable: the gascity.service user journal cannot be read;
+    ///   this is a breach, never evidence that journal-based rules cleared.
+    ///
+    /// Each stop mails on entry and clear, independently of a performance breach.
+    /// Read the trace, event tail, journal, spool and one minute of /proc; gc
+    /// calls only deliver notifications. The Mayor acts on stop reports.
+    /// Lane read differences and sessions that cannot work are checked by
+    /// readings and people. The watch does not itself change the lane.
     Watch {
         /// Mark a planned supervisor restart window before the restart.
+        /// Exclude exits from now through this many minutes from the counts.
+        /// Must be greater than zero; records the window without observing,
+        /// sending mail or starting a reading. Cannot be combined with --order.
         #[arg(long, value_name = "MINUTES", conflicts_with = "order")]
         planned_restart: Option<u64>,
         /// The city whose files are read; else `GC_CITY`.

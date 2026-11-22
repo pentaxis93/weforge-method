@@ -82,6 +82,7 @@ pub fn parse(text: &str) -> Result<Journal, String> {
         let identity = [
             "OBJECT_SYSTEMD_INVOCATION_ID",
             "INVOCATION_ID",
+            "USER_INVOCATION_ID",
             "_SYSTEMD_INVOCATION_ID",
             "OBJECT_PID",
             "_PID",
@@ -100,6 +101,7 @@ pub fn parse(text: &str) -> Result<Journal, String> {
                 let identifies_process = [
                     "OBJECT_SYSTEMD_INVOCATION_ID",
                     "INVOCATION_ID",
+                    "USER_INVOCATION_ID",
                     "_SYSTEMD_INVOCATION_ID",
                     "OBJECT_PID",
                 ]

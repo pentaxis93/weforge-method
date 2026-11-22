@@ -126,7 +126,8 @@ fn a_fatal_exit_counts_once() {
     fatal["_SYSTEMD_INVOCATION_ID"] = json!("run-one");
     let mut exit =
         record("gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT");
-    exit["INVOCATION_ID"] = json!("run-one");
+    exit["USER_INVOCATION_ID"] = json!("run-one");
+    exit["_PID"] = json!("100");
     let j = parse(&[fatal, exit]);
     assert_eq!(j.exits.len(), 1);
     assert_eq!(
@@ -162,10 +163,31 @@ fn a_signal_exit_is_counted_and_other_process_fatals_are_not_attached() {
     let mut fatal = record("fatal error: other process");
     fatal["_SYSTEMD_INVOCATION_ID"] = json!("other");
     let mut exit = record("gascity.service: Main process exited, code=killed, status=15/TERM");
-    exit["INVOCATION_ID"] = json!("own");
+    exit["USER_INVOCATION_ID"] = json!("own");
+    exit["_PID"] = json!("100");
     let j = parse(&[fatal, exit]);
     assert_eq!(j.exits.len(), 1);
     assert_eq!(j.exits[0].fatal, None);
+}
+#[test]
+fn a_user_manager_exit_takes_its_own_fatal_from_multiple_invocations() {
+    let mut other = record("fatal error: other process");
+    other["_SYSTEMD_INVOCATION_ID"] = json!("other");
+    other["_PID"] = json!("200");
+    let mut own = record("fatal error: found pointer to free object");
+    own["_SYSTEMD_INVOCATION_ID"] = json!("own");
+    own["_PID"] = json!("300");
+    let mut exit =
+        record("gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT");
+    exit["USER_INVOCATION_ID"] = json!("own");
+    exit["_PID"] = json!("100");
+    let j = parse(&[other, own, exit]);
+    assert_eq!(j.exits.len(), 1);
+    assert_eq!(
+        j.exits[0].fatal.as_deref(),
+        Some("fatal error: found pointer to free object")
+    );
+    assert_eq!(j.incomplete_since, Some(Utc(1_795_253_400)));
 }
 #[test]
 fn a_changed_journal_is_an_error() {

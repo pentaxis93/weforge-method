@@ -1,7 +1,8 @@
 //! The watchdog's run: its conditions, their lines and the dead-man's ping.
 //! `gc` is the test double in answers mode, answering the live shapes of
 //! `session list`, `mail inbox`, `bd list`, `order list` and `order history`;
-//! the check is a `StubEndpoint`, and `WEFORGE_NOW` is fixed.
+//! the check is a `StubEndpoint`, `WEFORGE_NOW` is fixed, and the city's event
+//! log is a file the test writes.
 
 mod support;
 
@@ -387,7 +388,7 @@ fn each_run_keeps_its_printed_condition_lines_and_time() {
     watch.all_hold();
     let first = watch.run();
     let first_lines = first.lines();
-    assert_eq!(first_lines.len(), 4);
+    assert_eq!(first_lines.len(), 5);
     first_lines.iter().for_each(|line| assert_held(line));
     assert_eq!(
         watch.state_file().get("last_lines"),
@@ -501,7 +502,7 @@ fn no_answer_is_not_a_city_starting() {
     watch.all_hold();
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
-    assert_eq!(outcome.lines().len(), 4, "{:?}", outcome.lines());
+    assert_eq!(outcome.lines().len(), 5, "{:?}", outcome.lines());
     assert!(declared(&watch).is_none());
     assert_eq!(
         watch.pings(),
@@ -517,7 +518,7 @@ fn when_every_condition_holds_it_pings_success_once() {
     let outcome = watch.run();
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     let lines = outcome.lines();
-    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(lines.len(), 5, "{lines:?}");
     lines.iter().for_each(|line| assert_held(line));
     assert_eq!(
         watch.pings(),
@@ -1073,4 +1074,477 @@ fn beads_after_the_deadline_are_not_attended_and_the_run_still_fails_in_time() {
         "{commented:?}"
     );
     assert_eq!(commented.len(), 6, "{commented:?}");
+}
+
+// Condition 5: an order whose runs keep failing reaches the Mayor once.
+
+/// The warnings 1.5.1 prints before every command's own output on the live
+/// city, which made the wake's failure on 22 November unreadable.
+const WARNINGS: &str = "named_session \"mayor\": mode \"always\" with wake_mode \"fresh\" on template \"mayor\" starts a fresh provider session after every drain; use only for a deliberate restart-per-cycle actor\nnamed_session \"liaison\": mode \"always\" with wake_mode \"fresh\" on template \"weforge-method.liaison\" starts a fresh provider session after every drain; use only for a deliberate restart-per-cycle actor\n";
+const CAUSE: &str = "gc events: request failed: Get \"http://127.0.0.1:8372/v0/city/weforge/events\": context deadline exceeded";
+
+/// The city's event log, written as Gas City writes it.
+struct Log {
+    path: PathBuf,
+    seq: u64,
+}
+
+impl Log {
+    fn new(watch: &Watch) -> Log {
+        let path = watch.city.join(".gc/events.jsonl");
+        let mut log = Log { path, seq: 0 };
+        // A log a city has run with: the watchdog's first read starts at its end.
+        log.event("controller.started", "2026-11-07T08:00:00.5Z", "", "");
+        log
+    }
+
+    fn event(&mut self, kind: &str, ts: &str, subject: &str, message: &str) {
+        self.seq += 1;
+        let mut event = json!({"seq": self.seq, "type": kind, "ts": ts, "actor": "controller"});
+        if !subject.is_empty() {
+            event["subject"] = json!(subject);
+        }
+        if !message.is_empty() {
+            event["message"] = json!(message);
+        }
+        let mut text = fs::read_to_string(&self.path).unwrap_or_default();
+        text.push_str(&event.to_string());
+        text.push('\n');
+        fs::write(&self.path, text).unwrap();
+    }
+
+    /// The wake failing as it did on 22 November, at `ts`.
+    fn wake_failed(&mut self, ts: &str) {
+        let message = format!("exit status 1: wake: gc exited 1: {WARNINGS}{CAUSE}");
+        self.event("order.failed", ts, "wake-closed", &message);
+    }
+
+    fn completed(&mut self, subject: &str, ts: &str) {
+        self.event("order.completed", ts, subject, "");
+    }
+}
+
+/// The mail about the wake's streak that began at `since`.
+fn wake_mail(watch: &Watch, since: &str, runs: usize, last: &str, ago: &str) -> [String; 3] {
+    let city = watch.city.display();
+    [
+        "weforge-watchdog: the order wake-closed is failing".to_string(),
+        format!(
+            "The order wake-closed has failed every run for {ago}, since {since}: {runs} runs, the last at {last}.\n\nIts last failure said:\nexit status 1: wake: gc exited 1:\n{CAUSE}\n\nIts runs: gc --city {city} order history wake-closed\nEach failure is an order.failed event in {city}/.gc/events.jsonl.\n"
+        ),
+        format!("weforge-watchdog:order:wake-closed:{since}"),
+    ]
+}
+
+impl Watch {
+    /// This mail to the Mayor is answered `code`, once. The city has no
+    /// `city.toml`, so the run reads its store's prefixes from `gc rig list`.
+    fn expect_order_mail(&mut self, mail: &[String; 3], code: i64) {
+        let rigs = json!({"ok": true, "rigs": [
+            {"name": "weforge", "prefix": "wf", "hq": true},
+            {"name": "weforge-method", "prefix": "wm", "hq": false},
+        ]});
+        self.gc(&["rig", "list", "--json"], &rigs.to_string(), "", 0);
+        self.gc(
+            &[
+                "mail",
+                "send",
+                "mayor",
+                "--notify",
+                "--from",
+                "controller",
+                "-s",
+                &mail[0],
+                "-m",
+                &mail[1],
+                "--dedup",
+                &mail[2],
+            ],
+            "",
+            if code == 0 {
+                ""
+            } else {
+                "dolt server unreachable"
+            },
+            code,
+        );
+    }
+
+    /// Every mail sent so far, as `[subject, body, key]`.
+    fn mails_sent(&self) -> Vec<[String; 3]> {
+        self.h
+            .calls()
+            .iter()
+            .filter_map(|call| {
+                let argv: Vec<&str> = call["argv"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if !argv.windows(2).any(|pair| pair == ["mail", "send"]) {
+                    return None;
+                }
+                let after = |flag: &str| {
+                    let at = argv.iter().position(|arg| *arg == flag)?;
+                    argv.get(at + 1).map(|text| text.to_string())
+                };
+                Some([after("-s")?, after("-m")?, after("--dedup")?])
+            })
+            .collect()
+    }
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_order_failing_every_run_is_mailed_once_and_is_quiet_after_a_run_that_passes() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    // The first run starts at the log's end.
+    watch.all_hold();
+    let first = watch.run();
+    assert_eq!(first.code, 0, "{}", first.stderr);
+    assert_held(first.lines()[4]);
+
+    // 22 November's case: the wake fails every run, past the streak of three.
+    let failures = [
+        "2026-11-07T10:00:00.123456789Z",
+        "2026-11-07T10:30:00Z",
+        "2026-11-07T11:00:00Z",
+        "2026-11-07T11:30:00Z",
+        "2026-11-07T11:50:00Z",
+    ];
+    for ts in failures {
+        log.wake_failed(ts);
+    }
+    log.completed("reaper", "2026-11-07T11:51:00Z");
+    let mail = wake_mail(
+        &watch,
+        "2026-11-07T10:00:00Z",
+        5,
+        "2026-11-07T11:50:00Z",
+        "2 hours",
+    );
+    watch.all_hold();
+    watch.expect_order_mail(&mail, 0);
+    let second = watch.run();
+    assert_eq!(second.code, 0, "{}", second.stderr);
+    assert_eq!(
+        second.lines()[4],
+        "5. The orders: held: wake-closed has failed its last 5 runs"
+    );
+    assert_eq!(watch.mails_sent(), vec![mail.clone()]);
+    assert!(!mail[1].contains("named_session"));
+    assert!(!mail[1].contains("wf-"), "the mail names no store ID");
+
+    // It goes on failing: the Mayor is not mailed again.
+    log.wake_failed("2026-11-07T11:55:00Z");
+    log.wake_failed("2026-11-07T11:56:00Z");
+    watch.all_hold();
+    let third = watch.run();
+    assert_eq!(third.code, 0, "{}", third.stderr);
+    assert_eq!(
+        third.lines()[4],
+        "5. The orders: held: wake-closed has failed its last 7 runs"
+    );
+    assert_eq!(watch.mails_sent().len(), 1);
+
+    // A run that passes ends the streak, quietly.
+    log.completed("wake-closed", "2026-11-07T11:57:00Z");
+    watch.all_hold();
+    let fourth = watch.run();
+    assert_eq!(fourth.code, 0, "{}", fourth.stderr);
+    assert_eq!(fourth.lines()[4], "5. The orders: held");
+    assert_eq!(watch.mails_sent().len(), 1);
+    assert_eq!(
+        watch.pings(),
+        vec![("POST".to_string(), Watch::success_path()); 4]
+    );
+
+    // A new streak is a new mail.
+    for ts in [
+        "2026-11-07T11:58:00Z",
+        "2026-11-07T11:58:30Z",
+        "2026-11-07T11:59:00Z",
+    ] {
+        log.wake_failed(ts);
+    }
+    let again = wake_mail(
+        &watch,
+        "2026-11-07T11:58:00Z",
+        3,
+        "2026-11-07T11:59:00Z",
+        "2 minutes",
+    );
+    watch.all_hold();
+    watch.expect_order_mail(&again, 0);
+    let fifth = watch.run();
+    assert_eq!(fifth.code, 0, "{}", fifth.stderr);
+    assert_eq!(watch.mails_sent(), vec![mail, again]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn two_failures_and_a_pass_mail_no_one() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    log.wake_failed("2026-11-07T11:00:00Z");
+    log.wake_failed("2026-11-07T11:10:00Z");
+    log.completed("wake-closed", "2026-11-07T11:20:00Z");
+    log.wake_failed("2026-11-07T11:30:00Z");
+    log.wake_failed("2026-11-07T11:40:00Z");
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.lines()[4], "5. The orders: held");
+    assert!(watch.mails_sent().is_empty());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn failures_just_after_the_controller_starts_are_not_counted() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    // Upstream's rule: for ten minutes after a start, an exec order can fail
+    // only because its pack is still being staged.
+    log.event("controller.started", "2026-11-07T11:00:00Z", "", "");
+    log.wake_failed("2026-11-07T11:01:00Z");
+    log.wake_failed("2026-11-07T11:05:00Z");
+    log.wake_failed("2026-11-07T11:10:00Z");
+    log.wake_failed("2026-11-07T11:20:00Z");
+    log.wake_failed("2026-11-07T11:30:00Z");
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.lines()[4], "5. The orders: held");
+    assert!(watch.mails_sent().is_empty());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn the_watchdogs_own_failures_are_left_to_the_dead_mans_check() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    for ts in [
+        "2026-11-07T11:00:00Z",
+        "2026-11-07T11:05:00Z",
+        "2026-11-07T11:10:00Z",
+    ] {
+        log.event("order.failed", ts, "watchdog", "exit status 1");
+    }
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.lines()[4], "5. The orders: held");
+    assert!(watch.mails_sent().is_empty());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_mail_not_sent_fails_the_condition_and_is_sent_by_the_next_run() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    for ts in [
+        "2026-11-07T11:00:00Z",
+        "2026-11-07T11:10:00Z",
+        "2026-11-07T11:20:00Z",
+    ] {
+        log.wake_failed(ts);
+    }
+    let mail = wake_mail(
+        &watch,
+        "2026-11-07T11:00:00Z",
+        3,
+        "2026-11-07T11:20:00Z",
+        "1 hour",
+    );
+    watch.all_hold();
+    watch.expect_order_mail(&mail, 1);
+    let failed = watch.run();
+    assert_eq!(failed.code, 0, "{}", failed.stderr);
+    assert_eq!(
+        failed.lines()[4],
+        "5. The orders: failed: wake-closed: mailing the Mayor: gc mail send exited 1"
+    );
+    assert_eq!(watch.pings()[1].1, Watch::fail_path());
+
+    watch.all_hold();
+    watch.expect_order_mail(&mail, 0);
+    let sent = watch.run();
+    assert_eq!(sent.code, 0, "{}", sent.stderr);
+    assert_eq!(
+        sent.lines()[4],
+        "5. The orders: held: wake-closed has failed its last 3 runs"
+    );
+    assert_eq!(watch.mails_sent(), vec![mail.clone(), mail]);
+    assert_eq!(watch.pings()[2].1, Watch::success_path());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn an_event_log_that_cannot_be_read_fails_the_condition() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    log.wake_failed("2026-11-07T11:00:00Z");
+    let mut text = fs::read_to_string(&log.path).unwrap();
+    text.push_str("not an event\n");
+    fs::write(&log.path, text).unwrap();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert!(
+        outcome.lines()[4].starts_with("5. The orders: failed: the event log: "),
+        "{:?}",
+        outcome.lines()
+    );
+    assert_eq!(watch.pings()[1].1, Watch::fail_path());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_city_with_no_event_log_yet_holds() {
+    let mut watch = Watch::new();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.lines()[4], "5. The orders: held");
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_store_id_in_a_failure_is_not_mailed() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    for ts in [
+        "2026-11-07T11:00:00Z",
+        "2026-11-07T11:10:00Z",
+        "2026-11-07T11:20:00Z",
+    ] {
+        log.event(
+            "order.failed",
+            ts,
+            "gate-sweep:rig:weforge-method",
+            "exec tracking bead wf-wisp-1twam label failed: closing wm-qmf1m: dolt down",
+        );
+    }
+    let city = watch.city.display().to_string();
+    let mail = [
+        "weforge-watchdog: the order gate-sweep of the rig weforge-method is failing".to_string(),
+        format!(
+            "The order gate-sweep of the rig weforge-method has failed every run for 1 hour, since 2026-11-07T11:00:00Z: 3 runs, the last at 2026-11-07T11:20:00Z.\n\nIts last failure said:\nexec tracking bead label failed: closing a bead: dolt down\n\nIts runs: gc --city {city} order history gate-sweep --rig weforge-method\nEach failure is an order.failed event in {city}/.gc/events.jsonl.\n"
+        ),
+        "weforge-watchdog:order:gate-sweep:rig:weforge-method:2026-11-07T11:00:00Z".to_string(),
+    ];
+    watch.all_hold();
+    watch.expect_order_mail(&mail, 0);
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(watch.mails_sent(), vec![mail]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_gap_in_the_log_starts_every_count_again() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    for ts in [
+        "2026-11-07T10:00:00Z",
+        "2026-11-07T10:10:00Z",
+        "2026-11-07T10:20:00Z",
+    ] {
+        log.wake_failed(ts);
+    }
+    let first = wake_mail(
+        &watch,
+        "2026-11-07T10:00:00Z",
+        3,
+        "2026-11-07T10:20:00Z",
+        "2 hours",
+    );
+    watch.all_hold();
+    watch.expect_order_mail(&first, 0);
+    watch.run();
+
+    // The log is replaced from a later sequence, and nothing holds what came
+    // between: the completion that ended the streak may be lost there.
+    fs::remove_file(&log.path).unwrap();
+    log.seq += 10;
+    for ts in [
+        "2026-11-07T11:30:00Z",
+        "2026-11-07T11:40:00Z",
+        "2026-11-07T11:50:00Z",
+    ] {
+        log.wake_failed(ts);
+    }
+    let after = wake_mail(
+        &watch,
+        "2026-11-07T11:30:00Z",
+        3,
+        "2026-11-07T11:50:00Z",
+        "30 minutes",
+    );
+    watch.all_hold();
+    watch.expect_order_mail(&after, 0);
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(
+        outcome.lines()[4],
+        "5. The orders: held: wake-closed has failed its last 3 runs"
+    );
+    assert_eq!(watch.mails_sent(), vec![first, after]);
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_count_that_cannot_be_kept_fails_the_condition() {
+    let mut watch = Watch::new();
+    let _log = Log::new(&watch);
+    watch.with_unwritable_state_directory();
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let line = outcome.lines()[4];
+    assert!(
+        line.starts_with(
+            "5. The orders: failed: the watchdog keeps no state to count an order's runs ("
+        ),
+        "{line}"
+    );
+    assert_eq!(watch.pings()[0].1, Watch::fail_path());
+}
+
+#[test]
+#[ignore = "needs curl on PATH"]
+fn a_streak_with_no_failure_for_thirty_days_is_dropped() {
+    let mut watch = Watch::new();
+    let mut log = Log::new(&watch);
+    watch.all_hold();
+    watch.run();
+    // An order renamed while it failed records no outcome again, and a
+    // failure 37 days old is not mailed as one that keeps failing.
+    for ts in [
+        "2026-10-01T11:00:00Z",
+        "2026-10-01T11:10:00Z",
+        "2026-10-01T11:20:00Z",
+    ] {
+        log.event("order.failed", ts, "renamed", "exit status 1");
+    }
+    watch.all_hold();
+    let outcome = watch.run();
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.lines()[4], "5. The orders: held");
+    assert!(watch.mails_sent().is_empty());
 }

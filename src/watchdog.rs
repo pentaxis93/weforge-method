@@ -1,5 +1,6 @@
 //! The watchdog: the pack order that reaches the operator when the Mayor
-//! cannot act.
+//! cannot act, and reaches the Mayor when an order keeps failing, since a
+//! failing order cannot report its own failure.
 //!
 //! Each run evaluates the city's conditions in order, prints one line for
 //! each, and pings the dead-man's check: success when every condition holds,
@@ -16,6 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::ORDER_MAIL_SENDER;
@@ -27,6 +29,7 @@ use crate::channel::{
     PROPOSAL, REMIND_AT, REMINDED_AT, REPORTED_THROUGH, SENT_AT, WAITS,
 };
 use crate::clock::{self, Utc};
+use crate::events::{self, Cursor};
 use crate::process::{CommandError, Output, run_bounded};
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
 
@@ -67,10 +70,31 @@ const WAITING_REMINDER_SECS: i64 = 72 * 60 * 60;
 const SCAN_OVERLAP_SECS: u64 = 10 * 60;
 const SCAN_REACH_SECS: u64 = 7 * 24 * 60 * 60;
 
+/// What condition 5 says when its count of an order's runs cannot be kept.
+const ORDERS_UNKEPT: &str = "the watchdog keeps no state to count an order's runs";
+
+/// An order whose last runs all failed, this many or more, is mailed to the
+/// Mayor: upstream's threshold, which counts two in a row as a plausible
+/// transient (`gc doctor`'s `order-outcome-healthy`).
+const STREAK: u64 = 3;
+/// A failure this soon after a controller start, or sooner, is not counted:
+/// upstream's grace for exec orders dispatched before the pack is staged.
+const START_GRACE_SECS: i64 = 10 * 60;
+/// A streak whose last failure is older than this is dropped: its order has
+/// recorded no outcome since, as one renamed or removed while it failed. A
+/// weekly order that fails every week still keeps its streak.
+const STREAK_REACH_SECS: i64 = 30 * 24 * 60 * 60;
+/// The order the dead-man's check watches: its own failures are left to it.
+const OWN_ORDER: &str = "watchdog";
+const ORDER_COMPLETED: &str = "order.completed";
+const ORDER_FAILED: &str = "order.failed";
+const CONTROLLER_STARTED: &str = "controller.started";
+
 const STATE_FILE: &str = "watchdog.json";
 const MAYOR_DOWN_SINCE: &str = "mayor_down_since";
 const LAST_RUN: &str = "last_run";
 const LAST_LINES: &str = "last_lines";
+const ORDERS: &str = "orders";
 
 const RAN_OUT: &str = "not evaluated: the run's time ran out";
 
@@ -270,11 +294,13 @@ pub fn run(env: &Env) -> i32 {
         state.fields.insert(LAST_RUN.into(), now.to_string().into());
     }
     let bridge = bridge(&watch);
+    let (orders, counted) = orders(&watch, &mut state);
     let mut conditions = [
         ("1", "The Mayor", mayor),
         ("2", "The store", store_answers),
         ("3", "The escalations", escalations),
         ("4", "The bridge", bridge),
+        ("5", "The orders", orders),
     ];
     let lines: Vec<String> = conditions
         .iter()
@@ -286,9 +312,21 @@ pub fn run(env: &Env) -> i32 {
     );
     // Save the diagnostics before the ping. A first sighting is a wait only
     // when it was kept; if saving fails, report that failure instead.
-    if let (Some(down), Err(why)) = (first_seen, state.save()) {
-        let mayor = &mut conditions[0].2;
-        *mayor = unkept(mayor.clone(), &down, &why);
+    // Condition 5 counts an order's runs across runs: a count it cannot keep
+    // would start again at the log's end each time and never reach a streak.
+    if let Err(why) = state.save() {
+        if let Some(down) = first_seen {
+            let mayor = &mut conditions[0].2;
+            *mayor = unkept(mayor.clone(), &down, &why);
+        }
+        if counted {
+            let orders = &mut conditions[4].2;
+            let mut reasons = vec![format!("{ORDERS_UNKEPT} ({why})")];
+            if let Verdict::Failed(others) = orders.clone() {
+                reasons.extend(others);
+            }
+            *orders = Verdict::Failed(reasons);
+        }
     }
     let mut failures: Vec<&str> = Vec::new();
     for (number, name, verdict) in &conditions {
@@ -1070,5 +1108,320 @@ fn bridge(watch: &Watch) -> Verdict {
         failed(format!("the bridge last ran {} minutes ago", ago / 60))
     } else {
         Verdict::Held(None)
+    }
+}
+
+/// What condition 5 keeps between runs, under `orders` in the state: where
+/// the read of the event log stopped, the controller's last start before it,
+/// and the streak of each order whose last counted run failed. Times are kept
+/// in the form [`Utc`] prints.
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+struct Orders {
+    cursor: Option<Cursor>,
+    started: Option<String>,
+    streaks: std::collections::BTreeMap<String, Streak>,
+}
+
+/// An order's failures since its last run that completed.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct Streak {
+    /// The first failure counted.
+    since: String,
+    /// The last.
+    last: String,
+    runs: u64,
+    /// What the last failure's event said.
+    message: String,
+    /// The Mayor was mailed of this streak.
+    mailed: bool,
+}
+
+/// Condition 5: no order other than the watchdog fails unreported. The
+/// event log's tail gives each run's outcome, as Gas City records it: an
+/// `order.completed` ends the order's streak, quietly, and an `order.failed`
+/// adds to it unless it came within ten minutes after a controller start.
+/// An order whose streak reaches three is mailed to the Mayor once, with what
+/// its last failure said. The condition fails only when the log cannot be
+/// read or a mail cannot be sent; the mail is then sent by the next run. A
+/// streak that ends before the watchdog's next run is not mailed: the order
+/// works again. With the verdict, whether the condition counted runs, and so
+/// needs its state kept.
+fn orders(watch: &Watch, state: &mut State) -> (Verdict, bool) {
+    let dir = watch.city.join(".gc");
+    let mut kept: Orders = state
+        .fields
+        .get(ORDERS)
+        .cloned()
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    // A city that has recorded no event has run no order.
+    if kept.cursor.is_none() && !dir.join(events::LOG).exists() {
+        return (Verdict::Held(None), false);
+    }
+    if watch.left() < CALL_FLOOR {
+        return (Verdict::Failed(vec![RAN_OUT.into()]), false);
+    }
+    let read = events::read(
+        &dir,
+        kept.cursor.as_ref(),
+        &[ORDER_COMPLETED, ORDER_FAILED, CONTROLLER_STARTED],
+    )
+    .and_then(|tail| {
+        // Events were lost and the read starts again at the log's head: a
+        // streak counted before the gap may have ended in it.
+        if tail.gap {
+            kept.streaks.clear();
+        }
+        // A first read starts at the log's end. Of what the log held, only the
+        // last start counts: a failure after it may still be in its grace.
+        let earlier = tail
+            .earlier
+            .iter()
+            .filter(|event| event.kind == CONTROLLER_STARTED);
+        for event in earlier.chain(&tail.events) {
+            kept.take(event)?;
+        }
+        kept.cursor = Some(tail.cursor);
+        Ok(())
+    });
+    if let Err(error) = read {
+        return (
+            Verdict::Failed(vec![format!("the event log: {error}")]),
+            false,
+        );
+    }
+
+    kept.streaks.retain(|_, streak| {
+        Utc::parse(&streak.last).is_ok_and(|last| watch.now.since(last) <= STREAK_REACH_SECS)
+    });
+    let mut reasons = Vec::new();
+    let mut ids = None;
+    for (subject, streak) in &mut kept.streaks {
+        if streak.runs < STREAK || streak.mailed {
+            continue;
+        }
+        let ids = ids.get_or_insert_with(|| store_ids(watch));
+        match mail_streak(watch, subject, streak, ids.as_ref()) {
+            Ok(()) => streak.mailed = true,
+            Err((_, why)) if why == RAN_OUT => reasons.push(RAN_OUT.to_string()),
+            Err((step, why)) => reasons.push(format!("{}: {step}: {why}", shown(subject))),
+        }
+    }
+    let failing: Vec<String> = kept
+        .streaks
+        .iter()
+        .filter(|(_, streak)| streak.runs >= STREAK)
+        .map(|(subject, streak)| {
+            format!(
+                "{} has failed its last {} runs",
+                shown(subject),
+                streak.runs
+            )
+        })
+        .collect();
+    state.fields.insert(
+        ORDERS.into(),
+        serde_json::to_value(&kept).expect("the orders' state is JSON"),
+    );
+    reasons.dedup();
+    let verdict = if !reasons.is_empty() {
+        Verdict::Failed(reasons)
+    } else if failing.is_empty() {
+        Verdict::Held(None)
+    } else {
+        Verdict::Held(Some(failing.join("; ")))
+    };
+    (verdict, true)
+}
+
+/// The pattern of the city's store IDs, from its rigs' prefixes: read from the
+/// city's files, else from `gc rig list`. `None` when neither answers, and the
+/// mail then loses only an ID that follows the word `bead`.
+fn store_ids(watch: &Watch) -> Option<Regex> {
+    let listing =
+        crate::rigs::listing_or(watch.city, || watch.gc_json(&["rig", "list", "--json"])).ok()?;
+    let prefixes: Vec<String> = listing["rigs"]
+        .as_array()?
+        .iter()
+        .filter_map(|rig| rig["prefix"].as_str())
+        .filter(|prefix| !prefix.trim().is_empty())
+        .map(regex::escape)
+        .collect();
+    if prefixes.is_empty() {
+        return None;
+    }
+    Regex::new(&format!(
+        r"\b(?:{})-(?:wisp-)?[a-z0-9]+(?:\.[0-9]+)*\b",
+        prefixes.join("|")
+    ))
+    .ok()
+}
+
+impl Orders {
+    /// Take one event, in sequence order. An event of no readable time fails
+    /// the read: a log whose form changed is told, never skipped.
+    fn take(&mut self, event: &events::Event) -> Result<(), String> {
+        let at = Utc::parse(&event.ts)
+            .map_err(|error| format!("the event of seq {}: {error}", event.seq))?;
+        match event.kind.as_str() {
+            CONTROLLER_STARTED => self.started = Some(at.to_string()),
+            ORDER_COMPLETED => {
+                self.streaks.remove(&event.subject);
+            }
+            ORDER_FAILED if event.subject != OWN_ORDER => {
+                let started = self
+                    .started
+                    .as_deref()
+                    .and_then(|text| Utc::parse(text).ok());
+                if started.is_some_and(|start| at >= start && at.since(start) <= START_GRACE_SECS) {
+                    return Ok(());
+                }
+                let streak = self
+                    .streaks
+                    .entry(event.subject.clone())
+                    .or_insert_with(|| Streak {
+                        since: at.to_string(),
+                        last: String::new(),
+                        runs: 0,
+                        message: String::new(),
+                        mailed: false,
+                    });
+                streak.runs += 1;
+                streak.last = at.to_string();
+                streak.message = event.message.clone();
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// An order's scoped name as Gas City records it, `<name>` or
+/// `<name>:rig:<rig>`, split.
+fn scoped(subject: &str) -> (&str, Option<&str>) {
+    match subject.split_once(":rig:") {
+        Some((name, rig)) => (name, Some(rig)),
+        None => (subject, None),
+    }
+}
+
+/// An order's name as a reader says it.
+fn shown(subject: &str) -> String {
+    match scoped(subject) {
+        (name, Some(rig)) => format!("{name} of the rig {rig}"),
+        (name, None) => name.to_string(),
+    }
+}
+
+/// Mail the Mayor that the order of `subject` is failing, once for the streak:
+/// the key names the order and the streak's first failure.
+fn mail_streak(
+    watch: &Watch,
+    subject: &str,
+    streak: &Streak,
+    ids: Option<&Regex>,
+) -> Result<(), (&'static str, String)> {
+    let order = shown(subject);
+    let (name, rig) = scoped(subject);
+    let city = watch.city.display();
+    let since = Utc::parse(&streak.since).unwrap_or(watch.now);
+    let said = match said(&streak.message, ids) {
+        text if text.is_empty() => "Its last failure gave no output.".to_string(),
+        text => format!("Its last failure said:\n{text}"),
+    };
+    let history = match rig {
+        Some(rig) => format!("{name} --rig {rig}"),
+        None => name.to_string(),
+    };
+    let body = format!(
+        "The order {order} has failed every run for {}, since {}: {} runs, the last at {}.\n\n{said}\n\nIts runs: gc --city {city} order history {history}\nEach failure is an {ORDER_FAILED} event in {city}/.gc/{}.\n",
+        span(watch.now.since(since)),
+        streak.since,
+        streak.runs,
+        streak.last,
+        events::LOG,
+    );
+    let mail_subject = format!("weforge-watchdog: the order {order} is failing");
+    let key = format!("weforge-watchdog:order:{subject}:{}", streak.since);
+    mail_mayor(watch, &mail_subject, &body, &key)
+}
+
+/// What a failure's event said, less what hid it: the config warnings Gas
+/// City 1.5.1 prints before every command's own output; and less the IDs of
+/// store beads, which the mail does not name: each that `ids` matches, and
+/// any that follows the word `bead`.
+fn said(message: &str, ids: Option<&Regex>) -> String {
+    let warning = Regex::new(r#"named_session "[^"]*": mode "[^"]*" with wake_mode .*$"#)
+        .expect("the warning's pattern");
+    let bead = Regex::new(r"\bbead [a-z0-9]+(?:-[a-z0-9]+)+").expect("the bead's pattern");
+    let lines: Vec<String> = message
+        .lines()
+        .map(|line| warning.replace(line, "").trim_end().to_string())
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let joined = lines.join("\n");
+    let text = bead.replace_all(&joined, "bead");
+    match ids {
+        Some(ids) => ids.replace_all(&text, "a bead").into_owned(),
+        None => text.into_owned(),
+    }
+}
+
+/// A span of seconds in the largest whole unit that reads well: minutes under
+/// an hour, hours under two days, and days.
+fn span(secs: i64) -> String {
+    let count = |n: i64, unit: &str| {
+        if n == 1 {
+            format!("1 {unit}")
+        } else {
+            format!("{n} {unit}s")
+        }
+    };
+    match secs {
+        ..60 => "under a minute".to_string(),
+        60..3600 => count(secs / 60, "minute"),
+        3600..172_800 => count(secs / 3600, "hour"),
+        _ => count(secs / 86_400, "day"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_failure_said_loses_the_warnings_and_store_ids() {
+        let message = "order timeout of 5m0s exceeded: context deadline exceeded: named_session \"mayor\": mode \"always\" with wake_mode \"fresh\" on template \"mayor\" starts a fresh provider session after every drain; use only for a deliberate restart-per-cycle actor\n\nexec tracking bead wf-wisp-1twam label failed: dolt down";
+        assert_eq!(
+            said(message, None),
+            "order timeout of 5m0s exceeded: context deadline exceeded:\nexec tracking bead label failed: dolt down"
+        );
+        let ids = Regex::new(r"\b(?:wf|wm)-(?:wisp-)?[a-z0-9]+(?:\.[0-9]+)*\b").unwrap();
+        assert_eq!(
+            said(
+                "closing wf-wisp-1twam failed; wm-abcde.2 is \"wm-qmf1m\"",
+                Some(&ids)
+            ),
+            "closing a bead failed; a bead is \"a bead\""
+        );
+    }
+
+    #[test]
+    fn a_span_reads_in_its_largest_whole_unit() {
+        assert_eq!(span(30), "under a minute");
+        assert_eq!(span(60), "1 minute");
+        assert_eq!(span(3599), "59 minutes");
+        assert_eq!(span(3600), "1 hour");
+        assert_eq!(span(36 * 3600 + 59), "36 hours");
+        assert_eq!(span(3 * 86_400), "3 days");
+    }
+
+    #[test]
+    fn a_rig_order_is_named_with_its_rig() {
+        assert_eq!(shown("wake-closed"), "wake-closed");
+        assert_eq!(
+            shown("gate-sweep:rig:weforge-method"),
+            "gate-sweep of the rig weforge-method"
+        );
     }
 }

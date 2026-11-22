@@ -2,8 +2,8 @@
 //! reconciler's trace for the tick's durations (Decision 21) and the event
 //! log's tail for hook timeouts (Decision 22).
 //!
-//! The event log's tail is tested here on the library: `benchmark::events` is
-//! the one reader of it. A log is made in a temporary directory from the
+//! The event log's tail is tested here on the library: `events` is the one
+//! reader of it, and the watch asks it for `hook.timed_out`. A log is made in a temporary directory from the
 //! fixtures in `tests/fixtures/benchmark/events/`: `head.jsonl` (sequences 1 to
 //! 10), `before-rotation.jsonl` (11 and 12, the first a `hook.timed_out`) and
 //! `after-rotation.jsonl` (13 and 14, the second a `hook.timed_out`).
@@ -17,8 +17,34 @@ use std::process::{Command, Output};
 use serde_json::{Value, json};
 use support::Harness;
 use tempfile::TempDir;
-use weforge_method::benchmark::events::{self, Cursor};
 use weforge_method::benchmark::watch::{self, Mail, Reason};
+use weforge_method::events::Cursor;
+
+/// The log read as the watch reads it: its timeouts counted.
+mod events {
+    use std::path::Path;
+
+    use weforge_method::events::{self, Cursor, Event};
+
+    pub struct Read {
+        pub cursor: Cursor,
+        pub timeouts: u64,
+        pub gap: bool,
+        pub events: Vec<Event>,
+        pub earlier: Vec<Event>,
+    }
+
+    pub fn read(dir: &Path, cursor: Option<&Cursor>) -> Result<Read, String> {
+        let tail = events::read(dir, cursor, &["hook.timed_out"])?;
+        Ok(Read {
+            cursor: tail.cursor,
+            timeouts: tail.events.len() as u64,
+            gap: tail.gap,
+            events: tail.events,
+            earlier: tail.earlier,
+        })
+    }
+}
 
 fn fixture(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -201,6 +227,36 @@ fn no_event_is_missed_across_a_rotation() {
         assert_eq!(again.timeouts, 0, "none is read twice, with {which}");
         assert!(!again.gap);
     }
+}
+
+/// A read returns the events of the kinds asked for, with their fields, in
+/// sequence order across a rotation; a first read returns none as new, and
+/// gives what the log already held as earlier.
+#[test]
+fn a_read_gives_the_events_of_the_kinds_asked_for() {
+    let log = Log::new();
+    log.append(&event(11, "hook.timed_out"));
+    let first = events::read(&log.dir, None).expect("the first read");
+    assert!(first.events.is_empty(), "a first read finds nothing new");
+    let earlier: Vec<u64> = first.earlier.iter().map(|event| event.seq).collect();
+    assert_eq!(earlier, vec![11], "the timeout the log held is earlier");
+
+    log.append(&event(12, "bead.updated"));
+    let rotating = log.rotate(1, 12);
+    log.append(&fixture("after-rotation.jsonl"));
+    log.compress(&rotating, 1, 12);
+    let second = events::read(&log.dir, Some(&kept(&first.cursor))).expect("the second read");
+    assert!(
+        second.earlier.is_empty(),
+        "only a first read gives earlier events"
+    );
+    assert_eq!(second.events.len(), 1, "{:?}", second.events);
+    let timeout = &second.events[0];
+    assert_eq!(timeout.seq, 14);
+    assert_eq!(timeout.kind, "hook.timed_out");
+    assert_eq!(timeout.ts, "2026-11-21T09:14:00Z");
+    assert_eq!(timeout.subject, "scratch-14");
+    assert_eq!(timeout.message, "", "a field the event lacks is empty");
 }
 
 /// One event line, as the log holds it.

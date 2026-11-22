@@ -23,11 +23,11 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::benchmark::counts::patrol;
-use crate::benchmark::events::{self, Cursor};
 use crate::benchmark::ledger::nearest_rank;
 use crate::benchmark::trace::{self, HOUR};
 use crate::benchmark::trigger;
 use crate::clock::Utc;
+use crate::events::{self, Cursor};
 use crate::outcome::{self, Outcome};
 use crate::state;
 use crate::wake::{self, Wake};
@@ -36,6 +36,9 @@ type Env = HashMap<OsString, OsString>;
 
 /// The key of a breach's mail, the same while the breach holds.
 pub const BREACH_KEY: &str = "weforge.benchmark.breach";
+/// The type of the event a hook's timeout records (city-performance's
+/// Decision 14).
+const TIMED_OUT: &str = "hook.timed_out";
 /// The share of the patrol interval a tick's p95 may take.
 const LINE: f64 = 0.75;
 /// The run's budget for the send and its nudge, inside the order's timeout.
@@ -294,15 +297,15 @@ fn reasons(city: &Path, now: Utc, line: f64, state: &mut State) -> Vec<Reason> {
             }
         }
     }
-    match events::read(&gc, state.cursor.as_ref()) {
+    match events::read(&gc, state.cursor.as_ref(), &[TIMED_OUT]) {
         Err(error) => {
             eprintln!("watch: the event log: {error}");
             reasons.push(Reason::EventLogUnreadable);
         }
         Ok(tail) => {
             state.cursor = Some(tail.cursor);
-            if tail.timeouts > 0 {
-                reasons.push(Reason::HookTimeouts(tail.timeouts));
+            if !tail.events.is_empty() {
+                reasons.push(Reason::HookTimeouts(tail.events.len() as u64));
             }
             if tail.gap {
                 reasons.push(Reason::EventGap);

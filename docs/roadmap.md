@@ -87,7 +87,8 @@ through merge and delivery.
 - The watchdog: the `watchdog` order, which reaches the operator by the same
   carrier when the Mayor cannot act, and runs the lifecycle's clock. It delivers
   a proposal a running liaison has not taken within the bound,
-  `WEFORGE_WATCHDOG_LIAISON_BOUND`, `15m` by default.
+  `WEFORGE_WATCHDOG_LIAISON_BOUND`, `15m` by default. It mails the Mayor once
+  when an order has failed three runs in a row, as the event log records them.
 - The wake: `weforge-wake` and two city-scoped orders. `wake-closed` mails
   for a build that merges or fails outside a retry attempt. A session that
   dies is restarted by the controller. The five-minute `wake-sweep` covers a

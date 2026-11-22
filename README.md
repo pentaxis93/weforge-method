@@ -423,8 +423,9 @@ The `watchdog` order runs `weforge-watchdog` every five minutes, and reaches the
 operator when the Mayor cannot act. Each run checks, in order, that the Mayor's
 session is active with no mail to it unread past an hour and no passed proposal
 left open past an hour; that the city's store answers within a minute; that
-every escalation bead is attended; and that the bridge, when enabled, ran within
-45 minutes, three of its periods. Attending the escalations is the lifecycle's
+every escalation bead is attended; that the bridge, when enabled, ran within
+45 minutes, three of its periods; and that every order failing run after run
+has been reported to the Mayor. Attending the escalations is the lifecycle's
 clock: it delivers a proposal whose ping failed and one that a running liaison
 has not taken within the bound, reminds the operator, mails the Mayor what the
 operator commented or closed, mails the Mayor when a proposal passed, and keeps
@@ -441,6 +442,31 @@ there rather than in `GC_PACK_STATE_DIR`, which Gas City names by a pinned
 pack's cache and so changes at every move of the pin; the watchdog and the
 wake take up the newest copy an earlier pin's directory holds, once. If the city itself is down, nothing pings and
 Healthchecks alerts after its grace.
+
+When an order's run fails, Gas City records an `order.failed` event in the
+city's event log, `<city>/.gc/events.jsonl`, and tells no one. From 21 to 22
+November the wake failed this way for more than 35 hours, and the operator
+found it only by seeing that no hand was running. The watchdog's fifth
+condition reads each run's outcome from the log's tail, by the rule of `gc
+doctor`'s `order-outcome-healthy` check: an `order.completed` ends the order's
+streak of failures, and an `order.failed` adds to it, unless it comes within
+ten minutes after a controller start, when an order can fail only because its
+pack is still being staged.
+
+When an order's streak reaches three, the Mayor is mailed once for that
+streak. The mail names the order, how long it has failed, where to read its
+runs (`gc order history <name>`) and what its last failure said, with Gas
+City's configuration warnings and the IDs of store beads removed. An order
+that goes on failing is not mailed again; after a completed run, a new streak
+is mailed anew. A streak that ends before the watchdog's next run is not
+mailed, because the order works again. The watchdog's own order is left to
+the dead-man's check. The condition fails the ping only when the log cannot
+be read, a mail cannot be sent (the next run sends it) or the watchdog cannot
+keep its count, which it keeps in `watchdog.json` under `orders`. A streak
+with no failure for 30 days is dropped, since an order renamed or removed
+while it failed records no outcome again.
+[ADR 0035](docs/adr/0035-an-order-that-keeps-failing-reaches-the-mayor-by-the-watchdog-s-read-of-the-event-log.md)
+records the design.
 
 The bound on a liaison's first refusal is `WEFORGE_WATCHDOG_LIAISON_BOUND`, a
 duration of the watchdog order's environment in `<n>s`, `<n>m` or `<n>h`, `15m`

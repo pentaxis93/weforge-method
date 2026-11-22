@@ -5,6 +5,7 @@ pub mod channel;
 pub mod clock;
 pub mod close;
 pub mod derive;
+pub mod events;
 pub mod evidence;
 pub mod forge;
 pub mod hand;

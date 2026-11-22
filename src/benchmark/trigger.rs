@@ -8,12 +8,14 @@
 //! and the next run tries again. None is due while a reading's lock is held by a
 //! live process.
 //!
-//! The deploy side is `gc version`'s first line with the pack's pin, which no file
+//! The deploy side is `gc version`'s first line with the pack's pin and the
+//! supervisor's proxied-native lane, which no file
 //! the city writes holds. `gc version` loads the whole city config, so the order
 //! does not ask it at every run: it keeps the side it last asked beside the watch
 //! state, keyed to the `gc` binary on `PATH` (its resolved path, size and
-//! modification time) and the pack's pin in `packs.lock`, both read without a
-//! process, and asks again only where either has changed, which a deploy does.
+//! modification time), the pack's pin in `packs.lock`, and the supervisor's
+//! pid and start time. These are read without starting a process; a deploy or
+//! supervisor restart causes a fresh ask, including after a lane change.
 //!
 //! The reading is started by name on `PATH`, as the pack starts its programs, in a
 //! session of its own with its standard streams closed, so that the order's run
@@ -27,6 +29,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::benchmark::ledger;
 use crate::benchmark::reading;
 use crate::benchmark::result::{self, Reading};
 use crate::clock::Utc;
@@ -122,13 +125,17 @@ pub fn decide(city: &Path, env: &Env, now: Utc) -> Result<Decision, String> {
 }
 
 /// The signals that a deploy changes, read without a process: the `gc` binary
-/// `PATH` resolves to, and the pack's pin.
+/// `PATH` resolves to, the pack's pin and the supervisor's identity.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Key {
     gc: String,
     size: u64,
     modified: u64,
     pack_pin: String,
+    // Required fields invalidate a cache written before supervisor identity
+    // became part of the key. Zero means no matching supervisor was seen.
+    supervisor_pid: u32,
+    supervisor_start: u64,
 }
 
 /// The side last asked, with the signals it was asked under.
@@ -158,16 +165,29 @@ fn key(city: &Path, env: &Env) -> Option<Key> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
+    let root = proc_root(env);
+    let home = env
+        .get(OsStr::new("GC_HOME"))
+        .map(|home| home.to_string_lossy());
+    let (supervisor_pid, supervisor_start) =
+        ledger::supervisor_in(&root, home.as_deref()).unwrap_or((0, 0));
     Some(Key {
         gc: resolved.display().to_string(),
         size: meta.len(),
         modified,
         pack_pin: reading::pack_pin(city),
+        supervisor_pid,
+        supervisor_start,
     })
 }
 
-/// The deploy side the city is on: the one last asked where the `gc` binary and
-/// the pin are as they were, and otherwise `gc version`'s, kept for the next run.
+fn proc_root(env: &Env) -> PathBuf {
+    env.get(OsStr::new("WEFORGE_BENCHMARK_PROC"))
+        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from)
+}
+
+/// The deploy side the city is on: reuse the last ask while the binary, pin and
+/// supervisor identity are unchanged, otherwise ask and keep the new side.
 /// A side that cannot be asked is an error and starts nothing. A cache that
 /// cannot be read or kept costs one more ask, not a failure.
 fn deploy_side(city: &Path, env: &Env) -> Result<String, String> {
@@ -181,7 +201,8 @@ fn deploy_side(city: &Path, env: &Env) -> Result<String, String> {
     {
         return Ok(asked.side);
     }
-    let side = reading::deploy_side(env, city).map_err(|stop| match stop {
+    let root = proc_root(env);
+    let side = reading::deploy_side(env, city, &root).map_err(|stop| match stop {
         crate::hand::Stop::Refused(message) | crate::hand::Stop::Failed(message) => {
             format!("the deploy side cannot be read: {message}")
         }

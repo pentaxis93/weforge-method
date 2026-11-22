@@ -13,7 +13,8 @@ mod support;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use regex::Regex;
 use serde_json::Value;
@@ -381,6 +382,7 @@ fn run_of(counts: &[(Probe, usize)], timeouts: u64) -> Run {
         samples.insert(*probe, (0..*n).map(|i| 0.5 + i as f64 * 0.001).collect());
     }
     Run {
+        stopped: false,
         samples,
         failed: BTreeMap::new(),
         timeouts,
@@ -654,7 +656,9 @@ esac
 const GC: &str = r#"
 echo "gc $* [GC_SESSION_ID=${GC_SESSION_ID-} GC_ALIAS=${GC_ALIAS-}]" >> "$BD_LOG"
 case "$*" in
-    *"version"*) echo "gc v1.5.1 (test)" ;;
+    *"version"*)
+        if [ -e "$BD_LOG.version-fails" ]; then exit 1; fi
+        echo "gc v1.5.1 (test)" ;;
     *"hook run"*) sleep 0.1 ;;
 esac
 "#;
@@ -693,7 +697,7 @@ impl City {
         City { h, city, log }
     }
 
-    fn run(&self, claimed: &str, args: &[&str]) -> Output {
+    fn command(&self, claimed: &str, args: &[&str]) -> Command {
         let mut env: HashMap<String, String> = self.h.env();
         env.insert("BD_LOG".into(), self.log.display().to_string());
         env.insert(
@@ -704,19 +708,40 @@ impl City {
                 .to_string(),
         );
         env.insert("CLAIMED".into(), claimed.into());
+        env.insert("GC_HOME".into(), self.city.display().to_string());
         env.insert("WEFORGE_NOW".into(), "2026-11-21T10:00:00Z".into());
         let proc = self.h.root.path().join("proc");
         fs::create_dir_all(&proc).unwrap();
         env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.display().to_string());
-        Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"));
+        command
             .args(args)
             .arg("--city")
             .arg(&self.city)
             .current_dir(self.h.root.path())
             .env_clear()
-            .envs(env)
-            .output()
-            .unwrap()
+            .envs(env);
+        command
+    }
+
+    fn run(&self, claimed: &str, args: &[&str]) -> Output {
+        self.command(claimed, args).output().unwrap()
+    }
+
+    fn supervisor(&self, lane: Option<&str>) {
+        let dir = self.h.root.path().join("proc/400");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("stat"),
+            "400 (gc) S 1 400 400 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 100 1 1 0\n",
+        )
+        .unwrap();
+        fs::write(dir.join("cmdline"), b"gc\0supervisor\0run\0").unwrap();
+        let mut environ = format!("GC_HOME={}\0", self.city.display());
+        if let Some(lane) = lane {
+            environ.push_str(&format!("GC_BEADS_PROXIED_NATIVE={lane}\0"));
+        }
+        fs::write(dir.join("environ"), environ).unwrap();
     }
 
     fn readings(&self) -> Vec<PathBuf> {
@@ -745,13 +770,13 @@ fn a_run_off_normal_load_is_not_judged() {
     assert_eq!(kept["judged"], false);
     assert!(kept["not_judged_because"].is_string());
     assert_eq!(kept["measures"], serde_json::json!({}), "nothing was timed");
-    // Nothing was timed: of `gc`, only `version` ran, for the deploy side.
+    // Nothing was timed: only `version` ran, for the start and end sides.
     let calls = city.calls();
     let gc: Vec<&str> = calls
         .lines()
         .filter(|line| line.starts_with("gc "))
         .collect();
-    assert_eq!(gc.len(), 1, "{gc:?}");
+    assert_eq!(gc.len(), 2, "{gc:?}");
     assert!(gc[0].contains("version"));
     // The load was read by bd and tmux, never through gc.
     assert!(calls.contains("bd list") && calls.contains("tmux -L"));
@@ -767,6 +792,181 @@ fn kept(city: &City) -> Value {
     let files = city.readings();
     assert_eq!(files.len(), 1, "one result was kept");
     serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap()
+}
+
+#[test]
+fn the_side_names_the_lane_on() {
+    let city = City::new();
+    city.supervisor(Some("1"));
+
+    // An off-load run keeps its start context without taking timed samples.
+    let output = city.run("claimed-none.json", &["reading"]);
+    assert!(output.status.success(), "{output:?}");
+    let reading = kept(&city);
+    assert_eq!(reading["context"]["lane"], "on");
+    assert_eq!(
+        reading["context"]["deploy_side"],
+        "gc v1.5.1 (test) | unknown | lane=on"
+    );
+}
+
+#[test]
+fn a_reading_records_its_end_side_when_the_load_check_ends_it() {
+    let city = City::new();
+    city.supervisor(Some("1"));
+    assert!(city.run("claimed-none.json", &["reading"]).status.success());
+    let reading = kept(&city);
+    assert_eq!(
+        reading["context"]["deploy_side_end"],
+        reading["context"]["deploy_side"]
+    );
+}
+
+#[test]
+fn the_side_names_the_lane_off_when_unset() {
+    for lane in [None, Some(""), Some("0"), Some("true")] {
+        let city = City::new();
+        city.supervisor(lane);
+        let output = city.run("claimed-none.json", &["reading"]);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(kept(&city)["context"]["lane"], "off");
+        assert_eq!(
+            kept(&city)["context"]["deploy_side"],
+            "gc v1.5.1 (test) | unknown | lane=off"
+        );
+    }
+}
+
+#[test]
+fn the_side_is_unknown_without_a_supervisor() {
+    let city = City::new();
+    assert!(city.run("claimed-none.json", &["reading"]).status.success());
+    assert_eq!(kept(&city)["context"]["lane"], "unknown");
+    assert_eq!(
+        kept(&city)["context"]["deploy_side"],
+        "gc v1.5.1 (test) | unknown | lane=unknown"
+    );
+}
+
+#[test]
+fn an_unreadable_supervisor_environment_leaves_the_lane_unknown() {
+    let city = City::new();
+    city.supervisor(Some("1"));
+    fs::remove_file(city.h.root.path().join("proc/400/environ")).unwrap();
+    assert!(city.run("claimed-none.json", &["reading"]).status.success());
+    assert_eq!(kept(&city)["context"]["lane"], "unknown");
+}
+
+#[test]
+fn a_side_changed_during_a_run_is_not_judged() {
+    let mut taken = outcome(run_of(&FULL, 0), false);
+    let mut context = serde_json::to_value(&taken.context).unwrap();
+    context["deploy_side_end"] = Value::String("gc changed | unknown | lane=on".into());
+    taken.context = serde_json::from_value(context).unwrap();
+    let reading = assemble(&figures(), taken, None);
+    assert!(!reading.judged);
+    assert!(reading.not_judged_because.is_some());
+    assert!(reading.figures.is_empty());
+    assert!(
+        reading
+            .measures
+            .values()
+            .all(|measure| measure.verdict.is_none())
+    );
+    assert_eq!(reading.measures["gc_version"].count, 100);
+}
+
+#[test]
+fn stop_without_a_reading_does_nothing() {
+    let city = City::new();
+    for stale in [None, Some("2147483646\n"), Some("0\n"), Some("-1\n")] {
+        let lock = city
+            .city
+            .join(".gc/runtime/packs/weforge-method/benchmark/lock");
+        if let Some(pid) = stale {
+            fs::write(&lock, pid).unwrap();
+        }
+        let output = city.run("claimed-none.json", &["reading", "--stop"]);
+        assert!(output.status.success(), "{output:?}");
+        assert!(city.readings().is_empty());
+        assert!(city.calls().is_empty(), "stopping runs no probe");
+    }
+}
+
+#[test]
+fn a_stopped_reading_keeps_its_result_not_judged() {
+    let city = City::new();
+    let reading = stopped_reading(&city, false);
+    assert!(reading["context"]["deploy_side_end"].is_string());
+}
+
+#[test]
+fn a_stopped_reading_is_kept_when_its_end_side_cannot_be_read() {
+    let city = City::new();
+    let reading = stopped_reading(&city, true);
+    assert!(reading["context"]["deploy_side_end"].is_null());
+    assert!(!reading["notes"].as_array().unwrap().is_empty());
+}
+
+fn stopped_reading(city: &City, fail_end_side: bool) -> Value {
+    city.supervisor(Some("1"));
+    let mut child = city
+        .command("claimed-normal.json", &["reading"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(55);
+    // The next probe starts only after the first version sample was retained.
+    while !city
+        .calls()
+        .lines()
+        .any(|line| line.starts_with("gc ") && line.contains(" bd show "))
+    {
+        if Instant::now() >= until || child.try_wait().unwrap().is_some() {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "the reading did not reach its first sample: {}",
+                city.calls()
+            );
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if fail_end_side {
+        fs::write(city.log.with_extension("log.version-fails"), "").unwrap();
+    }
+    let output = city.run("claimed-none.json", &["reading", "--stop"]);
+    if !output.status.success() {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("stop failed: {output:?}");
+    }
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(status.success(), "{status:?}");
+            break;
+        }
+        if Instant::now() >= until {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("stop did not interrupt the reading's wait");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let reading = kept(city);
+    assert_eq!(reading["judged"], false);
+    assert!(reading["not_judged_because"].is_string());
+    assert_eq!(reading["figures"], Value::Null);
+    assert!(reading["measures"]["gc_version"]["count"].as_u64().unwrap() >= 1);
+    assert!(
+        !city
+            .city
+            .join(".gc/runtime/packs/weforge-method/benchmark/lock")
+            .exists()
+    );
+    reading
 }
 
 #[test]
@@ -951,6 +1151,14 @@ fn an_old_reading_has_no_patrol_or_mix_samples() {
     assert_eq!(reading.tick_patrol_count, 0);
     assert_eq!(reading.tick_patrol_median, None);
     assert!(reading.cycle_mix.is_empty());
+}
+
+#[test]
+fn an_old_reading_without_lane_and_end_side_still_reads() {
+    let reading = baseline();
+    assert!(reading.context.lane.is_empty());
+    assert!(reading.context.deploy_side_end.is_none());
+    assert!(!reading.context.deploy_side.contains("lane="));
 }
 
 /// A normal run whose context sets the patrol to `patrol` seconds and whose

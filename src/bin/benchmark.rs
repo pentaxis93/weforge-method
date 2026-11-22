@@ -63,6 +63,9 @@ enum Verb {
     /// Time the set measures under normal load, judge them against the figures
     /// and keep the result, one file a reading, never overwritten.
     Reading {
+        /// Stop the running reading, retaining its result as not judged.
+        #[arg(long)]
+        stop: bool,
         /// The city whose measures are read; else `GC_CITY`.
         #[arg(long, value_name = "DIR")]
         city: Option<PathBuf>,
@@ -211,11 +214,13 @@ fn main() -> ExitCode {
             &env,
         ),
         Verb::Reading {
+            stop,
             city,
             minutes,
             quiet,
             by,
         } => match find_city(city, &env) {
+            Ok(city) if stop => reading::stop(&city),
             Ok(city) => reading::run(
                 reading::Args {
                     city,

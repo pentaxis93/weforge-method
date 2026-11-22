@@ -168,14 +168,31 @@ fn classify(args: &[String]) -> (Class, bool, bool) {
 
 /// The `GC_HOME` of the process whose environment is the file `environ`.
 fn home_of(environ: &Path) -> Home {
-    let Ok(raw) = fs::read(environ) else {
-        return Home::Unreadable;
-    };
-    raw.split(|&byte| byte == 0)
-        .find_map(|entry| entry.strip_prefix(b"GC_HOME="))
-        .map_or(Home::Unset, |home| {
-            Home::At(String::from_utf8_lossy(home).into_owned())
-        })
+    match variable_of(environ, "GC_HOME") {
+        Ok(Some(home)) => Home::At(home),
+        Ok(None) => Home::Unset,
+        Err(_) => Home::Unreadable,
+    }
+}
+
+/// One variable from a process's NUL-delimited environment; absence differs
+/// from an unreadable environment.
+pub(crate) fn variable_of(environ: &Path, name: &str) -> io::Result<Option<String>> {
+    let raw = fs::read(environ)?;
+    let prefix = format!("{name}=");
+    Ok(raw
+        .split(|&byte| byte == 0)
+        .find_map(|entry| entry.strip_prefix(prefix.as_bytes()))
+        .map(|value| String::from_utf8_lossy(value).into_owned()))
+}
+
+/// The pid and start time of the supervisor whose environment names `home`.
+/// A fresh ledger keeps this a snapshot, rather than a history of old pids.
+pub(crate) fn supervisor_in(root: &Path, home: Option<&str>) -> Option<(u32, u64)> {
+    let mut ledger = Ledger::new(root);
+    ledger.poll(0.0).ok()?;
+    let process = ledger.supervisor(home)?;
+    Some((process.pid, process.start))
 }
 
 /// The pane shells of a `list-panes` listing: the pid of each and its session.
@@ -631,6 +648,13 @@ impl Ledger {
         self.processes
             .iter()
             .any(|process| process.class == Class::Supervisor && process.home.is(home))
+    }
+
+    /// The supervisor of `home` in this snapshot, if its home was readable.
+    pub(crate) fn supervisor(&self, home: Option<&str>) -> Option<&Process> {
+        self.processes
+            .iter()
+            .find(|process| process.class == Class::Supervisor && process.home.is(home))
     }
 
     /// Whether a supervisor was seen whose home could not be read: it may be the

@@ -23,7 +23,7 @@ use weforge_method::benchmark::trigger::{self, Cause, Decision};
 
 /// The deploy side the stand-in `gc` gives: its `version` line, a ` | `, and the
 /// pack's pin, which a city with no `packs.lock` gives as `unknown`.
-const SIDE: &str = "gc v1.5.1 (test) | unknown";
+const SIDE: &str = "gc v1.5.1 (test) | unknown | lane=unknown";
 const NOW: &str = "2026-11-21T10:00:00Z";
 
 const GC: &str = r#"
@@ -66,6 +66,10 @@ impl City {
         let mut env: HashMap<String, String> = self.h.env();
         env.insert("TRIGGER_LOG".into(), self.log.display().to_string());
         env.insert("WEFORGE_NOW".into(), NOW.into());
+        let proc = self.h.root.path().join("proc");
+        fs::create_dir_all(&proc).unwrap();
+        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.display().to_string());
+        env.insert("GC_HOME".into(), self.city.display().to_string());
         env.into_iter()
             .map(|(key, value)| (key.into(), value.into()))
             .collect()
@@ -85,7 +89,9 @@ impl City {
                 event_log_bytes: None,
                 gc_version: side.split(" | ").next().unwrap().into(),
                 pack_pin: side.split(" | ").nth(1).unwrap().into(),
+                lane: "unknown".into(),
                 deploy_side: side.into(),
+                deploy_side_end: None,
                 machine: "babbie".into(),
                 patrol_seconds: Some(60.0),
                 started_by: "order".into(),
@@ -152,6 +158,56 @@ fn started_a_reading(calls: &[String]) -> bool {
     calls
         .iter()
         .any(|call| call.contains("reading") && call.contains("--by order"))
+}
+
+#[test]
+fn a_restarted_supervisor_makes_the_trigger_ask_again() {
+    let city = City::new();
+    let supervisor = city.h.root.path().join("proc/400");
+    fs::create_dir_all(&supervisor).unwrap();
+    fs::write(supervisor.join("cmdline"), b"gc\0supervisor\0run\0").unwrap();
+    let restart = |start: u64, lane: &str| {
+        fs::write(
+            supervisor.join("stat"),
+            format!("400 (gc) S 1 400 400 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 {start} 1 1 0\n"),
+        )
+        .unwrap();
+        fs::write(
+            supervisor.join("environ"),
+            format!(
+                "GC_HOME={}\0GC_BEADS_PROXIED_NATIVE={lane}\0",
+                city.city.display()
+            ),
+        )
+        .unwrap();
+    };
+    restart(100, "0");
+    city.keep(
+        "2026-11-19T10:00:00Z",
+        "gc v1.5.1 (test) | unknown | lane=off",
+        true,
+    );
+    assert_eq!(city.decide(), Decision::Leave(Cause::SideJudged));
+    assert_eq!(city.decide(), Decision::Leave(Cause::SideJudged));
+    let asks = || {
+        city.calls()
+            .iter()
+            .filter(|call| call.contains("version"))
+            .count()
+    };
+    assert_eq!(asks(), 1);
+    // Same binary, pin and pid; a new start identifies a new supervisor.
+    restart(200, "1");
+    assert_eq!(city.decide(), Decision::Start(Cause::NewSide));
+    assert_eq!(asks(), 2);
+    assert!(started_a_reading(&city.started()));
+}
+
+#[test]
+fn an_old_side_without_a_lane_matches_no_new_side() {
+    let city = City::new();
+    city.keep("2026-11-19T10:00:00Z", "gc v1.5.1 (test) | unknown", true);
+    assert_eq!(city.decide(), Decision::Start(Cause::NewSide));
 }
 
 /// A judged reading of the deploy side the city is on, taken two days ago,

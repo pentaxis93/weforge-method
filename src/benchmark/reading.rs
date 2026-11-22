@@ -66,6 +66,46 @@ const HOOK_BOUND: Duration = Duration::from_secs(15);
 /// A call that answers in no time at all is never longer than this.
 const CALL_BOUND: Duration = Duration::from_secs(300);
 
+// The handler only sets a flag. Scheduling, child cleanup and result writes
+// happen in normal code, outside signal context.
+static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn request_stop(_: libc::c_int) {
+    STOP_REQUESTED.store(true, Ordering::Relaxed);
+}
+
+struct TermHandler(libc::sigaction);
+
+impl TermHandler {
+    fn install() -> Result<Self, Stop> {
+        STOP_REQUESTED.store(false, Ordering::Relaxed);
+        // SAFETY: both sigactions are initialized before use; the handler has
+        // C signal-handler ABI and only stores a lock-free atomic flag.
+        unsafe {
+            let mut action: libc::sigaction = std::mem::zeroed();
+            let mut previous: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = request_stop as *const () as usize;
+            libc::sigemptyset(&mut action.sa_mask);
+            if libc::sigaction(libc::SIGTERM, &action, &mut previous) == -1 {
+                return Err(Stop::Failed(format!(
+                    "cannot handle SIGTERM: {}",
+                    std::io::Error::last_os_error()
+                )));
+            }
+            Ok(Self(previous))
+        }
+    }
+}
+
+impl Drop for TermHandler {
+    fn drop(&mut self) {
+        // SAFETY: this restores the action returned by sigaction at install.
+        unsafe {
+            libc::sigaction(libc::SIGTERM, &self.0, std::ptr::null_mut());
+        }
+    }
+}
+
 /// Who started the reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Starter {
@@ -139,6 +179,10 @@ pub struct Timed {
 
 /// The clock and the calls of a reading.
 pub trait World {
+    /// Whether a stop request should end the schedule and retain its samples.
+    fn stopped(&self) -> bool {
+        false
+    }
     /// Seconds since the run began.
     fn elapsed(&mut self) -> f64;
     /// Wait until `seconds` into the run.
@@ -149,6 +193,7 @@ pub trait World {
 
 /// What the schedule took.
 pub struct Run {
+    pub stopped: bool,
     pub samples: BTreeMap<Probe, Vec<f64>>,
     pub failed: BTreeMap<Probe, u64>,
     pub timeouts: u64,
@@ -171,6 +216,7 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
     let ceiling = sampling.ceiling_minutes.max(minutes) as f64 * 60.0;
     let spacing = minimum / sampling.cheap_samples as f64;
     let mut run = Run {
+        stopped: false,
         samples: BTreeMap::new(),
         failed: BTreeMap::new(),
         timeouts: 0,
@@ -180,6 +226,9 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
     let mut last: HashMap<Probe, f64> = HashMap::new();
     let mut round: u64 = 0;
     loop {
+        if world.stopped() {
+            break;
+        }
         let counted = |run: &Run| {
             Probe::CHEAP
                 .iter()
@@ -191,6 +240,9 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
             break;
         }
         world.wait_until(start);
+        if world.stopped() {
+            break;
+        }
         let probes: Vec<Probe> = if round.is_multiple_of(3) {
             Probe::CHEAP
                 .iter()
@@ -201,6 +253,9 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
             Probe::CHEAP.to_vec()
         };
         for probe in probes {
+            if world.stopped() {
+                break;
+            }
             let elapsed = world.elapsed();
             // The call's last duration would take the active time over its share.
             if run.active + last.get(&probe).copied().unwrap_or(0.0)
@@ -221,6 +276,7 @@ pub fn schedule(world: &mut dyn World, sampling: &Sampling, minutes: u64) -> Run
         round += 1;
     }
     run.elapsed = world.elapsed();
+    run.stopped = world.stopped();
     run
 }
 
@@ -431,6 +487,34 @@ fn alive(pid: i32) -> bool {
     found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
+/// Ask the running reading to retain its samples and stop. A missing, stale
+/// or invalid lock names no running reading; never signal a process group.
+pub fn stop(city: &Path) -> i32 {
+    let path = state::city_dir(city).join("benchmark").join("lock");
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return 0,
+        Err(error) => {
+            eprintln!("reading: cannot read {}: {error}", path.display());
+            return 1;
+        }
+    };
+    let Some(pid) = text.trim().parse::<i32>().ok().filter(|pid| *pid > 0) else {
+        return 0;
+    };
+    // SAFETY: a positive pid names one process, and SIGTERM is handled by
+    // the reading in normal code after the atomic stop flag is set.
+    if unsafe { libc::kill(pid, libc::SIGTERM) } == 0 {
+        return 0;
+    }
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::ESRCH) {
+        return 0;
+    }
+    eprintln!("reading: cannot stop process {pid}: {error}");
+    1
+}
+
 /// Whether a reading is running: its lock names a process that is alive. A lock
 /// left by a process that is gone, or not yet written, is not a running reading.
 pub(crate) fn running(city: &Path) -> bool {
@@ -584,18 +668,27 @@ impl RealWorld {
 
     fn run_one_in(&self, program: &str, argv: &[OsString], env: &Env) -> Timed {
         let began = Instant::now();
-        let result = process::run_bounded(
-            OsStr::new(program),
-            argv,
-            &self.city,
-            env,
-            &[],
-            None,
-            CALL_BOUND,
-        );
+        let answered = match process::start(OsStr::new(program), argv, &self.city, env) {
+            Ok(mut child) => loop {
+                match child.finished() {
+                    Ok(Some(status)) => break status == 0,
+                    Ok(None)
+                        if !STOP_REQUESTED.load(Ordering::Relaxed)
+                            && began.elapsed() < CALL_BOUND =>
+                    {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    _ => {
+                        child.kill();
+                        break false;
+                    }
+                }
+            },
+            Err(_) => false,
+        };
         Timed {
             seconds: began.elapsed().as_secs_f64(),
-            answered: result.is_ok(),
+            answered,
             timeouts: 0,
         }
     }
@@ -639,6 +732,15 @@ impl RealWorld {
         // when the wall reaches its own timeout counts as a timeout.
         let mut timeouts = 0;
         while started.iter().any(|(_, status)| status.is_none()) {
+            if STOP_REQUESTED.load(Ordering::Relaxed) {
+                for (hook, status) in &mut started {
+                    if status.is_none() {
+                        hook.kill();
+                        *status = Some(-1);
+                    }
+                }
+                break;
+            }
             if began.elapsed() >= HOOK_BOUND + Duration::from_secs(1) {
                 for (hook, status) in &mut started {
                     if status.is_none() {
@@ -676,14 +778,20 @@ impl RealWorld {
 }
 
 impl World for RealWorld {
+    fn stopped(&self) -> bool {
+        STOP_REQUESTED.load(Ordering::Relaxed)
+    }
     fn elapsed(&mut self) -> f64 {
         self.began.elapsed().as_secs_f64()
     }
 
     fn wait_until(&mut self, seconds: f64) {
-        let wait = seconds - self.elapsed();
-        if wait > 0.0 {
-            thread::sleep(Duration::from_secs_f64(wait));
+        while !self.stopped() {
+            let wait = seconds - self.elapsed();
+            if wait <= 0.0 {
+                break;
+            }
+            thread::sleep(Duration::from_secs_f64(wait).min(Duration::from_millis(50)));
         }
     }
 
@@ -849,8 +957,17 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
         active_seconds: Some(run.active),
     };
     let over = run.active > figures.sampling.active_share * run.elapsed;
-    if quiet {
-        reading.not_judged_because = Some("the quiet run gives the no-collapse medians".into());
+    if run.stopped {
+        reading.not_judged_because = Some("stopped".into());
+    } else if reading
+        .context
+        .deploy_side_end
+        .as_ref()
+        .is_some_and(|end| end != &reading.context.deploy_side)
+    {
+        reading.not_judged_because = Some("the deploy side changed during the run".into());
+    } else if quiet {
+        reading.not_judged_because = Some(QUIET_REASON.into());
     } else if over {
         reading.not_judged_because =
             Some("the reading's own active time passed its share of the run".into());
@@ -966,21 +1083,44 @@ fn gc_version(env: &Env, city: &Path) -> Result<String, Stop> {
         .to_string())
 }
 
-/// The deploy side: `gc version`'s first line with the pack's pin (Decision 20).
+/// The deploy side: version, pack pin and the supervisor's own lane.
 /// The reading records it, and the trigger asks it, so both make it here.
-pub(crate) fn deploy_side(env: &Env, city: &Path) -> Result<String, Stop> {
-    Ok(side_of(&gc_version(env, city)?, &pack_pin(city)))
+pub(crate) fn deploy_side(env: &Env, city: &Path, root: &Path) -> Result<String, Stop> {
+    Ok(side_of(
+        &gc_version(env, city)?,
+        &pack_pin(city),
+        &lane(env, root),
+    ))
 }
 
-fn side_of(gc_version: &str, pack_pin: &str) -> String {
-    format!("{gc_version} | {pack_pin}")
+fn side_of(gc_version: &str, pack_pin: &str, lane: &str) -> String {
+    format!("{gc_version} | {pack_pin} | lane={lane}")
 }
 
-/// The context a run starts with. The deploy side is `gc version`'s first line
-/// with the pack's pin (Decision 20).
+fn lane(env: &Env, root: &Path) -> String {
+    let home = env
+        .get(OsStr::new("GC_HOME"))
+        .map(|home| home.to_string_lossy());
+    let value = ledger::supervisor_in(root, home.as_deref()).and_then(|(pid, _)| {
+        ledger::variable_of(
+            &root.join(pid.to_string()).join("environ"),
+            "GC_BEADS_PROXIED_NATIVE",
+        )
+        .ok()
+    });
+    match value {
+        Some(Some(value)) if value == "1" => "on",
+        Some(_) => "off",
+        None => "unknown",
+    }
+    .into()
+}
+
+/// The context a run starts with, including the side it will be judged on.
 fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Context, Stop> {
     let gc_version = gc_version(env, city)?;
     let pack_pin = pack_pin(city);
+    let lane = lane(env, root);
     let machine = fs::read_to_string(root.join("sys/kernel/hostname"))
         .map(|name| name.trim().to_lowercase())
         .ok()
@@ -992,7 +1132,9 @@ fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Con
         event_log_bytes: fs::metadata(city.join(".gc/events.jsonl"))
             .ok()
             .map(|m| m.len()),
-        deploy_side: side_of(&gc_version, &pack_pin),
+        deploy_side: side_of(&gc_version, &pack_pin, &lane),
+        deploy_side_end: None,
+        lane,
         gc_version,
         pack_pin,
         machine,
@@ -1001,6 +1143,20 @@ fn start_context(env: &Env, city: &Path, root: &Path, by: Starter) -> Result<Con
             .map(|interval| interval.as_secs_f64()),
         started_by: by.name().to_string(),
     })
+}
+
+/// Keep the end side where it can be read. Losing that context prevents a
+/// verdict, but must not discard measurements already taken, especially on stop.
+fn end_context(context: &mut Context, env: &Env, city: &Path, root: &Path) -> Option<String> {
+    match deploy_side(env, city, root) {
+        Ok(side) => {
+            context.deploy_side_end = Some(side);
+            None
+        }
+        Err(Stop::Refused(why) | Stop::Failed(why)) => Some(format!(
+            "the deploy side at the end could not be read: {why}"
+        )),
+    }
 }
 
 /// The beads claimed since `since`, from the city's store and each rig's.
@@ -1048,6 +1204,7 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
         )));
     }
     let city = real(&std::path::absolute(&args.city).unwrap_or_else(|_| args.city.clone()));
+    let _signals = TermHandler::install()?;
     let _lock = take_lock(&city)?;
     let bead = session::check(&city, env)?;
     let root = env
@@ -1060,9 +1217,15 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
     let problems = load_problems(&rows, args.quiet);
     let dir = result::directory(&city);
     if !problems.is_empty() {
+        let end_error = end_context(&mut context, env, &city, &root);
         let kind = if args.quiet { "quiet" } else { "normal" };
-        let why = format!("the load is not {kind}: {}", problems.join("; "));
-        let reading = not_judged(started, context, args.quiet, why.clone());
+        let why = if STOP_REQUESTED.load(Ordering::Relaxed) {
+            "stopped".into()
+        } else {
+            format!("the load is not {kind}: {}", problems.join("; "))
+        };
+        let mut reading = not_judged(started, context, args.quiet, why.clone());
+        reading.notes.extend(end_error);
         let path = keep(&dir, &reading)?;
         say(&format!("not judged: {why}"));
         say(&format!("result {}", path.display()));
@@ -1070,7 +1233,7 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
     }
     let panes = ledger::read_panes(env, &city, &socket)?;
     let mut world = RealWorld::new(env, &city, &bead, panes);
-    let run = schedule(&mut world, &figures.sampling, args.minutes);
+    let mut run = schedule(&mut world, &figures.sampling, args.minutes);
     let ledger = world.finish();
     context.steal_percent = world.steal_percent();
     let active: Vec<&str> = rows
@@ -1079,6 +1242,7 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
         .map(|row| row.name.as_str())
         .collect();
     let ended = Utc::now(env).map_err(|error| Stop::Failed(error.to_string()))?;
+    let end_error = end_context(&mut context, env, &city, &root);
     let ticks = trace::cycles_between(&city.join(".gc").join(trace::ROOT), started, ended);
     let mut notes = Vec::new();
     let latency = match ledger::claim_latency(env, &claims_since(env, &city, started)) {
@@ -1105,7 +1269,8 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
         claims_unreadable: latency.as_ref().map(|l| l.unreadable as u64),
     };
     let quiet_run = newest_quiet(&dir, &context);
-    let reading = assemble(
+    run.stopped |= STOP_REQUESTED.load(Ordering::Relaxed);
+    let mut reading = assemble(
         &figures,
         Outcome {
             started,
@@ -1118,6 +1283,16 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
         },
         quiet_run.as_ref(),
     );
+    if let Some(why) = end_error {
+        reading.notes.push(why.clone());
+        reading.judged = false;
+        reading.not_judged_because.get_or_insert(why);
+        reading.figures.clear();
+        reading.no_collapse = None;
+        for measure in reading.measures.values_mut() {
+            measure.verdict = None;
+        }
+    }
     let path = keep(&dir, &reading)?;
     say(&if reading.judged {
         "judged".to_string()
@@ -1131,10 +1306,20 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The newest quiet run on this machine and deploy side.
+const QUIET_REASON: &str = "the quiet run gives the no-collapse medians";
+
+/// The newest completed quiet run on this machine and deploy side. Interrupted
+/// runs retain their samples, but cannot supply another reading's verdict.
 fn newest_quiet(dir: &Path, context: &Context) -> Option<Reading> {
     result::read_all(dir).ok()?.into_iter().rfind(|reading| {
         reading.quiet
+            && reading.not_judged_because.as_deref() == Some(QUIET_REASON)
+            && reading.context.deploy_side_end.as_ref().map_or_else(
+                // Older results had neither lane nor end side. New results
+                // need their end side: its absence means it could not be read.
+                || reading.context.lane.is_empty(),
+                |end| end == &reading.context.deploy_side,
+            )
             && reading.context.machine == context.machine
             && reading.context.deploy_side == context.deploy_side
             && !reading.measures.is_empty()
@@ -1148,4 +1333,101 @@ fn keep(dir: &Path, reading: &Reading) -> Result<PathBuf, Stop> {
             dir.display()
         ))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn quiet_outcome() -> Outcome {
+        let mut context = Reading::from_json(include_str!(
+            "../../tests/fixtures/benchmark/r0/reading.json"
+        ))
+        .unwrap()
+        .context;
+        context.lane = "off".into();
+        context.deploy_side = "gc test | test pin | lane=off".into();
+        context.deploy_side_end = Some(context.deploy_side.clone());
+        Outcome {
+            started: Utc::parse("2026-11-21T10:00:00Z").unwrap(),
+            context,
+            quiet: true,
+            run: Run {
+                stopped: false,
+                samples: BTreeMap::from([(Probe::GcVersion, vec![0.1; 100])]),
+                failed: BTreeMap::new(),
+                timeouts: 0,
+                active: 10.0,
+                elapsed: 3700.0,
+            },
+            ledger: Default::default(),
+            ticks: Err("no trace in this test".into()),
+            notes: Vec::new(),
+        }
+    }
+
+    fn after_quiet(quiet: &Reading) -> Reading {
+        let dir = tempfile::tempdir().unwrap();
+        result::write(dir.path(), quiet).unwrap();
+        let kept = result::read_all(dir.path()).unwrap();
+        assert_eq!(kept.as_slice(), std::slice::from_ref(quiet));
+        let mut normal = quiet_outcome();
+        normal.quiet = false;
+        normal.context = quiet.context.clone();
+        normal.context.deploy_side_end = Some(normal.context.deploy_side.clone());
+        let selected = newest_quiet(dir.path(), &normal.context);
+        let figures = Figures::from_toml(FIGURES).unwrap();
+        let reading = assemble(&figures, normal, selected.as_ref());
+        assert!(reading.judged);
+        reading
+    }
+
+    fn interrupted_quiet_run(interruption: &str) {
+        let figures = Figures::from_toml(FIGURES).unwrap();
+        let mut quiet = quiet_outcome();
+        match interruption {
+            "changed" => quiet.context.deploy_side_end = Some("another side".into()),
+            "stopped" => quiet.run.stopped = true,
+            "unreadable" => quiet.context.deploy_side_end = None,
+            _ => unreachable!(),
+        }
+        let quiet = assemble(&figures, quiet, None);
+        let reading = after_quiet(&quiet);
+        assert!(
+            reading
+                .no_collapse
+                .as_deref()
+                .unwrap()
+                .starts_with("not judged"),
+            "{interruption}: {:?}",
+            reading.no_collapse
+        );
+    }
+
+    #[test]
+    fn a_side_changed_quiet_run_cannot_supply_a_later_verdict() {
+        interrupted_quiet_run("changed");
+    }
+
+    #[test]
+    fn a_stopped_quiet_run_cannot_supply_a_later_verdict() {
+        interrupted_quiet_run("stopped");
+    }
+
+    #[test]
+    fn a_quiet_run_without_its_end_side_cannot_supply_a_later_verdict() {
+        interrupted_quiet_run("unreadable");
+    }
+
+    #[test]
+    fn a_completed_quiet_run_still_supplies_a_later_verdict() {
+        let figures = Figures::from_toml(FIGURES).unwrap();
+        let quiet = assemble(&figures, quiet_outcome(), None);
+        assert_eq!(after_quiet(&quiet).no_collapse.as_deref(), Some("holds"));
+        let mut older = quiet;
+        older.context.lane.clear();
+        older.context.deploy_side = "old side without a lane".into();
+        older.context.deploy_side_end = None;
+        assert_eq!(after_quiet(&older).no_collapse.as_deref(), Some("holds"));
+    }
 }

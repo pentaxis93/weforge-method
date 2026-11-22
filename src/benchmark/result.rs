@@ -27,8 +27,14 @@ pub struct Context {
     pub gc_version: String,
     /// The pack's pin in `packs.lock`.
     pub pack_pin: String,
-    /// The pair of `gc version`'s line and the pin (Decision 20).
+    /// The supervisor's proxied-native lane: `on`, `off` or `unknown`.
+    #[serde(default)]
+    pub lane: String,
+    /// `gc version`'s line, the pin and the supervisor's lane.
     pub deploy_side: String,
+    /// The side read again when the reading ended, including at its load check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy_side_end: Option<String>,
     pub machine: String,
     /// The city's patrol interval, which the tick's figure is a share of.
     #[serde(default, skip_serializing_if = "Option::is_none")]

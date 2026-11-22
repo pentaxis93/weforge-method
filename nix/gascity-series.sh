@@ -120,8 +120,10 @@ export_series() {
   i=1
   for name in $names; do
     commit=$(printf '%s\n' "$commits" | sed -n "${i}p")
+    # --text: Gas City marks its generated client -diff, which git would write
+    # as a binary delta, and the build's patch(1) cannot apply one.
     git_in "$dir" format-patch --stdout --no-signature --zero-commit \
-      --no-numbered --full-index -1 "$commit" >"$here/gascity-$name.patch"
+      --no-numbered --full-index --text -1 "$commit" >"$here/gascity-$name.patch"
     i=$((i + 1))
   done
 }

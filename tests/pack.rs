@@ -337,12 +337,19 @@ fn the_continuity_record_and_its_ledger_stand() {
     let entries = &rows[2..];
     assert_eq!(
         entries.len(),
-        7,
-        "the ledger holds its five first entries and the patch series' two"
+        8,
+        "the ledger holds its five first entries and the patch series' three"
     );
     assert!(
         entries.iter().any(|entry| entry[0].contains("#7497")),
         "the ledger lists #7497, the series' first patch"
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry[0].contains("hook.timed_out")
+                && entry[3].contains("gascity-hook.patch")),
+        "the ledger lists the hook patch, the series' third, and names it as what retires it"
     );
     for entry in entries {
         assert_eq!(entry.len(), 4, "a ledger row has four cells: {entry:?}");

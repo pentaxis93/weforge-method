@@ -2228,32 +2228,190 @@ index 5388a438603a6f6cade6bcf1be50ddec9b19cd70..b964213a395c77380ed918e36c7239df
 +}
 diff --git a/internal/api/genclient/client_gen.go b/internal/api/genclient/client_gen.go
 index beae13a90c1ca8555c66c20c8edddc8339a587eb..aba03819767474dbda208ff6e4888d08295071ea 100644
-GIT binary patch
-delta 1512
-zcmbO~rSjW>%7!hBO}gA3`T5x)nYpPc{-u)xw@Ira@k;^{D|7M_Q}nn>DhpB-kYpww
-zTp`TroS&PUIK3d2NrW>Q#LP=kN|+wc$Y{jL2{JIhv?O@?y&6VI#^Ux$UB>oGU8e1o
-zy3Es#av=<wUf{)|%Y)#TmP~iN!Yq#}^0AQl9kMgG3r4XTGfhumWf7kqkjBN)F8!H#
-zyYy$4v$K#@O`rIf)d<y~g=bh)QAD;Ieq&K*MAii|+lOho!CD@k>C&H>C8j%=vr0m^
-z$@;9S5LWGHX4mNpN?9LmZ<x&*%{2YMH)eT=!Uq#sxu^gA#>_K4U!PTS`h$tAJlj`3
-zWl>{<s=V-vnR|NaFJ^Iw@`61)T+<7FF|$lx`-_=py1^_~We}Hj`t4uLF32`)DCOdr
-zuK5q<o`O9*0_`fZSld-*v29nG#eOIn*$>k{er30v9`K2sg##21DgLD;(-&T5S5QI@
-zXK2)FXewwR2~St7<&Z@&YvT%bACxegzHtq^7mAX=@9ZjyNQS_YjYb)Al9?{JhdmJ0
-zq=$#uBhgJ#nC@_kos|gV5(PLGw?F&J-u~<>$M$DmIXUxCj9Pe-M{~MEKc^w8l^Y|u
-zY*Ey0OyNfL@I@J3>FEYFoWdx|96LE&r!T1Clt50rikiH-(;LjWY*3Ukrg1x>TAH|?
-zQyN9dMg?9m-i-YGY`qdt&Wq14oqq8wkNot4bDY+wS{dhXmZ4~6OygFa-mr{Q7F8XQ
-zR?M7Uu!mC^oQm6jCv$E8oy;9-!iVCLlIas?a%-TN-tIPod%N2Vo+2R>rz||llZK*h
-zy5bXVPgIeQhq;wdG+mV8H9--8gzOP+Ikb>1MK$PP7LN~#zJ-T*QBB4bs23!7(Bk9b
-zBAzBx(+y2{e919=^YjnNT*lJ{Ht;xti=ycXDO`Nh6)JhGL1E0>-o2V<d-rNyB|r2q
-ze)xh{57h~7Gq`o8Z}`LuE^T<*zy1VazV@#_`P;w#6lnkYQ?UK(Poeg&KZV=B{uF8d
-r`ct(1>rb)vuRq1xzy6eH|N2w1{p(Mu_OCys+rR#l+5YvXtX2R3y*fpI
-
-delta 217
-zcmex%pmP3{%7!hBO}gy~dW`J}dQ96B^q6~(PM=W9#WTHp8mq+g12>q3!QA${-<h}H
-z{mwFN7KB?qjkUde8r$~rY3!fU+Yd8xv>#^V+<usmi!%?Rptpo;dv6JMsL6B|0Y0Vn
-zfR)_a16K0534vv&_m*&JOuulI$8p*ZW{!5NgFM@<4)Rv`wX+EDwX+EDx3dTcw6h2Z
-zwzCKbwX+Bax3dU{w6h3^wzCL`wX+C_x3dUHw6h3EwzCLGwX+CFx3dVyw6h4vZf6mY
-HD+&MrH`hlf
-
+--- a/internal/api/genclient/client_gen.go
++++ b/internal/api/genclient/client_gen.go
+@@ -2223,6 +2223,13 @@ type HookClaimReclaimedStalePayload struct {
+ 	PreviousOwner string `json:"previous_owner"`
+ }
+ 
++// HookTimedOutPayload defines model for HookTimedOutPayload.
++type HookTimedOutPayload struct {
++	Command   string  `json:"command"`
++	SessionId *string `json:"session_id,omitempty"`
++	TimeoutS  int64   `json:"timeout_s"`
++}
++
+ // InboundEventPayload defines model for InboundEventPayload.
+ type InboundEventPayload struct {
+ 	Actor          string  `json:"actor"`
+@@ -6201,6 +6208,22 @@ type TypedEventStreamEnvelopeHookClaimReclaimedStale struct {
+ 	Workflow         *WorkflowEventProjection       `json:"workflow,omitempty"`
+ }
+ 
++// TypedEventStreamEnvelopeHookTimedOut defines model for TypedEventStreamEnvelopeHookTimedOut.
++type TypedEventStreamEnvelopeHookTimedOut struct {
++	Actor            string                   `json:"actor"`
++	DependsOnStepIds *[]string                `json:"depends_on_step_ids,omitempty"`
++	Message          *string                  `json:"message,omitempty"`
++	Payload          HookTimedOutPayload      `json:"payload"`
++	RunId            *string                  `json:"run_id,omitempty"`
++	Seq              int64                    `json:"seq"`
++	SessionId        *string                  `json:"session_id,omitempty"`
++	StepId           *string                  `json:"step_id,omitempty"`
++	Subject          *string                  `json:"subject,omitempty"`
++	Ts               time.Time                `json:"ts"`
++	Type             string                   `json:"type"`
++	Workflow         *WorkflowEventProjection `json:"workflow,omitempty"`
++}
++
+ // TypedEventStreamEnvelopeMailArchived defines model for TypedEventStreamEnvelopeMailArchived.
+ type TypedEventStreamEnvelopeMailArchived struct {
+ 	Actor            string                   `json:"actor"`
+@@ -7901,6 +7924,23 @@ type TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale struct {
+ 	Workflow         *WorkflowEventProjection       `json:"workflow,omitempty"`
+ }
+ 
++// TypedTaggedEventStreamEnvelopeHookTimedOut defines model for TypedTaggedEventStreamEnvelopeHookTimedOut.
++type TypedTaggedEventStreamEnvelopeHookTimedOut struct {
++	Actor            string                   `json:"actor"`
++	City             string                   `json:"city"`
++	DependsOnStepIds *[]string                `json:"depends_on_step_ids,omitempty"`
++	Message          *string                  `json:"message,omitempty"`
++	Payload          HookTimedOutPayload      `json:"payload"`
++	RunId            *string                  `json:"run_id,omitempty"`
++	Seq              int64                    `json:"seq"`
++	SessionId        *string                  `json:"session_id,omitempty"`
++	StepId           *string                  `json:"step_id,omitempty"`
++	Subject          *string                  `json:"subject,omitempty"`
++	Ts               time.Time                `json:"ts"`
++	Type             string                   `json:"type"`
++	Workflow         *WorkflowEventProjection `json:"workflow,omitempty"`
++}
++
+ // TypedTaggedEventStreamEnvelopeMailArchived defines model for TypedTaggedEventStreamEnvelopeMailArchived.
+ type TypedTaggedEventStreamEnvelopeMailArchived struct {
+ 	Actor            string                   `json:"actor"`
+@@ -10980,6 +11020,32 @@ func (t *EventPayload) MergeHookClaimReclaimedStalePayload(v HookClaimReclaimedS
+ 	return err
+ }
+ 
++// AsHookTimedOutPayload returns the union data inside the EventPayload as a HookTimedOutPayload
++func (t EventPayload) AsHookTimedOutPayload() (HookTimedOutPayload, error) {
++	var body HookTimedOutPayload
++	err := json.Unmarshal(t.union, &body)
++	return body, err
++}
++
++// FromHookTimedOutPayload overwrites any union data inside the EventPayload as the provided HookTimedOutPayload
++func (t *EventPayload) FromHookTimedOutPayload(v HookTimedOutPayload) error {
++	b, err := json.Marshal(v)
++	t.union = b
++	return err
++}
++
++// MergeHookTimedOutPayload performs a merge with any union data inside the EventPayload, using the provided HookTimedOutPayload
++func (t *EventPayload) MergeHookTimedOutPayload(v HookTimedOutPayload) error {
++	b, err := json.Marshal(v)
++	if err != nil {
++		return err
++	}
++
++	merged, err := runtime.JSONMerge(t.union, b)
++	t.union = merged
++	return err
++}
++
+ // AsInboundEventPayload returns the union data inside the EventPayload as a InboundEventPayload
+ func (t EventPayload) AsInboundEventPayload() (InboundEventPayload, error) {
+ 	var body InboundEventPayload
+@@ -14931,6 +14997,34 @@ func (t *TypedEventStreamEnvelope) MergeTypedEventStreamEnvelopeHookClaimReclaim
+ 	return err
+ }
+ 
++// AsTypedEventStreamEnvelopeHookTimedOut returns the union data inside the TypedEventStreamEnvelope as a TypedEventStreamEnvelopeHookTimedOut
++func (t TypedEventStreamEnvelope) AsTypedEventStreamEnvelopeHookTimedOut() (TypedEventStreamEnvelopeHookTimedOut, error) {
++	var body TypedEventStreamEnvelopeHookTimedOut
++	err := json.Unmarshal(t.union, &body)
++	return body, err
++}
++
++// FromTypedEventStreamEnvelopeHookTimedOut overwrites any union data inside the TypedEventStreamEnvelope as the provided TypedEventStreamEnvelopeHookTimedOut
++func (t *TypedEventStreamEnvelope) FromTypedEventStreamEnvelopeHookTimedOut(v TypedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	t.union = b
++	return err
++}
++
++// MergeTypedEventStreamEnvelopeHookTimedOut performs a merge with any union data inside the TypedEventStreamEnvelope, using the provided TypedEventStreamEnvelopeHookTimedOut
++func (t *TypedEventStreamEnvelope) MergeTypedEventStreamEnvelopeHookTimedOut(v TypedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	if err != nil {
++		return err
++	}
++
++	merged, err := runtime.JSONMerge(t.union, b)
++	t.union = merged
++	return err
++}
++
+ // AsTypedEventStreamEnvelopeMailArchived returns the union data inside the TypedEventStreamEnvelope as a TypedEventStreamEnvelopeMailArchived
+ func (t TypedEventStreamEnvelope) AsTypedEventStreamEnvelopeMailArchived() (TypedEventStreamEnvelopeMailArchived, error) {
+ 	var body TypedEventStreamEnvelopeMailArchived
+@@ -16635,6 +16729,8 @@ func (t TypedEventStreamEnvelope) ValueByDiscriminator() (interface{}, error) {
+ 		return t.AsTypedEventStreamEnvelopeGcStoreMaintenanceFailed()
+ 	case "hook.claim.reclaimed_stale":
+ 		return t.AsTypedEventStreamEnvelopeHookClaimReclaimedStale()
++	case "hook.timed_out":
++		return t.AsTypedEventStreamEnvelopeHookTimedOut()
+ 	case "mail.archived":
+ 		return t.AsTypedEventStreamEnvelopeMailArchived()
+ 	case "mail.deleted":
+@@ -18050,6 +18146,34 @@ func (t *TypedTaggedEventStreamEnvelope) MergeTypedTaggedEventStreamEnvelopeHook
+ 	return err
+ }
+ 
++// AsTypedTaggedEventStreamEnvelopeHookTimedOut returns the union data inside the TypedTaggedEventStreamEnvelope as a TypedTaggedEventStreamEnvelopeHookTimedOut
++func (t TypedTaggedEventStreamEnvelope) AsTypedTaggedEventStreamEnvelopeHookTimedOut() (TypedTaggedEventStreamEnvelopeHookTimedOut, error) {
++	var body TypedTaggedEventStreamEnvelopeHookTimedOut
++	err := json.Unmarshal(t.union, &body)
++	return body, err
++}
++
++// FromTypedTaggedEventStreamEnvelopeHookTimedOut overwrites any union data inside the TypedTaggedEventStreamEnvelope as the provided TypedTaggedEventStreamEnvelopeHookTimedOut
++func (t *TypedTaggedEventStreamEnvelope) FromTypedTaggedEventStreamEnvelopeHookTimedOut(v TypedTaggedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	t.union = b
++	return err
++}
++
++// MergeTypedTaggedEventStreamEnvelopeHookTimedOut performs a merge with any union data inside the TypedTaggedEventStreamEnvelope, using the provided TypedTaggedEventStreamEnvelopeHookTimedOut
++func (t *TypedTaggedEventStreamEnvelope) MergeTypedTaggedEventStreamEnvelopeHookTimedOut(v TypedTaggedEventStreamEnvelopeHookTimedOut) error {
++	v.Type = "hook.timed_out"
++	b, err := json.Marshal(v)
++	if err != nil {
++		return err
++	}
++
++	merged, err := runtime.JSONMerge(t.union, b)
++	t.union = merged
++	return err
++}
++
+ // AsTypedTaggedEventStreamEnvelopeMailArchived returns the union data inside the TypedTaggedEventStreamEnvelope as a TypedTaggedEventStreamEnvelopeMailArchived
+ func (t TypedTaggedEventStreamEnvelope) AsTypedTaggedEventStreamEnvelopeMailArchived() (TypedTaggedEventStreamEnvelopeMailArchived, error) {
+ 	var body TypedTaggedEventStreamEnvelopeMailArchived
+@@ -19754,6 +19878,8 @@ func (t TypedTaggedEventStreamEnvelope) ValueByDiscriminator() (interface{}, err
+ 		return t.AsTypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed()
+ 	case "hook.claim.reclaimed_stale":
+ 		return t.AsTypedTaggedEventStreamEnvelopeHookClaimReclaimedStale()
++	case "hook.timed_out":
++		return t.AsTypedTaggedEventStreamEnvelopeHookTimedOut()
+ 	case "mail.archived":
+ 		return t.AsTypedTaggedEventStreamEnvelopeMailArchived()
+ 	case "mail.deleted":
 diff --git a/internal/api/openapi.json b/internal/api/openapi.json
 index 8f85e2d726ad6b9e58ef0502db13bccdd5ce4f88..76c0b7223c1bf0fc48ee73ff13690a8b70c42e1d 100644
 --- a/internal/api/openapi.json

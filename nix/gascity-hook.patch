@@ -1,17 +1,31 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
 Date: Sat, 21 Nov 2026 23:06:20 +0000
-Subject: [PATCH] cmd/gc: the hook wrapper loads nothing
+Subject: [PATCH] cmd/gc: the hook wrapper loads nothing, and mail check
+ resolves its session once
 
 gc hook run re-executes gc as a child and uses no config of its own, so the
 root's pack-command discovery, whose load nothing in the wrapper reads, is
 skipped for hook, as for the other built-ins that cannot resolve to a pack
 binding.
+
+gc mail check resolved its mailbox through a ladder that made sixteen bd calls,
+four of them scans of the whole ephemeral tier. Where GC_SESSION_ID names one
+open session bead that has no alias history and whose alias is GC_ALIAS when
+that is set, the bead's own routes are every route the ladder reaches, so the
+check reads that bead once and the messages once for all its routes
+(beadmail.Provider.CheckRoutes): three bd calls. Every other case keeps the
+ladder.
 ---
- cmd/gc/cmd_hook_test.go  | 34 ++++++++++++++++++++++++++++++++++
- cmd/gc/root_argv.go      |  2 +-
- cmd/gc/root_argv_test.go |  3 +++
- 3 files changed, 38 insertions(+), 1 deletion(-)
+ cmd/gc/cmd_hook_test.go                 |  34 ++++
+ cmd/gc/cmd_mail.go                      |  52 ++++-
+ cmd/gc/cmd_mail_test.go                 | 248 ++++++++++++++++++++++++
+ cmd/gc/providers.go                     |  16 +-
+ cmd/gc/root_argv.go                     |   2 +-
+ cmd/gc/root_argv_test.go                |   3 +
+ internal/mail/beadmail/beadmail.go      |  34 +++-
+ internal/mail/beadmail/beadmail_test.go |  36 ++++
+ 8 files changed, 419 insertions(+), 6 deletions(-)
 
 diff --git a/cmd/gc/cmd_hook_test.go b/cmd/gc/cmd_hook_test.go
 index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a30b319d9 100644
@@ -62,6 +76,382 @@ index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a
 +		t.Errorf("gc hook run made %d real config load(s) in the wrapper, want 0", loads)
 +	}
 +}
+diff --git a/cmd/gc/cmd_mail.go b/cmd/gc/cmd_mail.go
+index 5689483a632c98d0aa7e54ee5468bf48cc7e50af..341f1744e0bbb03796ca56d9213ec5a80b3ad9c9 100644
+--- a/cmd/gc/cmd_mail.go
++++ b/cmd/gc/cmd_mail.go
+@@ -699,9 +699,44 @@ func formatMailCheckPartialDegradedNotice() string {
+ 	return "<system-reminder>\n" + mailCheckPartialDegradedNotice + "\n</system-reminder>\n"
+ }
+ 
++// routeMailChecker is a mail provider that reads the unread messages for
++// routes it is handed, without resolving them.
++type routeMailChecker interface {
++	CheckRoutes(routes []string) ([]mail.Message, error)
++}
++
++// mailCheckSessionTarget is the mail check's fast path to its own mailbox. Where
++// GC_SESSION_ID names one session bead that is open, has no alias history, and
++// has the alias GC_ALIAS names when GC_ALIAS is set, that bead is the whole
++// answer: its addresses are the target, and its own routes
++// (session.RecipientRoutesFromInfo) are every route the ladder's resolution
++// would reach, because the ladder resolves each of those addresses back to this
++// one bead. A history alias is the case where it would not: another live
++// session may own it now, which only the ladder sorts out. Every other case
++// reports false and keeps the ladder.
++func mailCheckSessionTarget(sessions *session.Store) (resolvedMailTarget, []string, bool) {
++	id := strings.TrimSpace(os.Getenv("GC_SESSION_ID"))
++	if id == "" || sessions == nil {
++		return resolvedMailTarget{}, nil, false
++	}
++	info, err := sessions.Get(id)
++	if err != nil || info.Closed || len(info.AliasHistory) > 0 {
++		return resolvedMailTarget{}, nil, false
++	}
++	if alias := strings.TrimSpace(os.Getenv("GC_ALIAS")); alias != "" && alias != info.Alias {
++		return resolvedMailTarget{}, nil, false
++	}
++	addresses := session.MailboxAddressesFromInfo(info)
++	routes := session.RecipientRoutesFromInfo(info)
++	if len(addresses) == 0 || len(routes) == 0 {
++		return resolvedMailTarget{}, nil, false
++	}
++	return resolvedMailTarget{display: addresses[0], recipients: addresses}, routes, true
++}
++
+ // doMailCheckFallback is the direct-bd path for `gc mail check`.
+ func doMailCheckFallback(args []string, inject bool, hookFormat string, stdout, stderr io.Writer) int {
+-	mp, code := openCityMailProvider(stderr, "gc mail check")
++	mp, sessions, code := openCityMailProviderWithSessions(stderr, "gc mail check")
+ 	if mp == nil {
+ 		if inject {
+ 			return 0 // --inject always exits 0
+@@ -709,6 +744,15 @@ func doMailCheckFallback(args []string, inject bool, hookFormat string, stdout,
+ 		return code
+ 	}
+ 
++	if len(args) == 0 {
++		if checker, ok := mp.(routeMailChecker); ok {
++			if target, routes, ok := mailCheckSessionTarget(sessions); ok {
++				messages, err := checker.CheckRoutes(routes)
++				return finishMailCheck(mp, target, messages, err, inject, hookFormat, stdout, stderr)
++			}
++		}
++	}
++
+ 	target, ok := resolveMailTargetFromArgs(args, stderr, "gc mail check")
+ 	if !ok {
+ 		if inject {
+@@ -733,6 +777,12 @@ func doMailCheckTarget(mp mail.Provider, target resolvedMailTarget, inject bool,
+ 
+ func doMailCheckTargetWithFormat(mp mail.Provider, target resolvedMailTarget, inject bool, hookFormat string, stdout, stderr io.Writer) int {
+ 	messages, err := collectMailMessages(mp.Check, target.recipients)
++	return finishMailCheck(mp, target, messages, err, inject, hookFormat, stdout, stderr)
++}
++
++// finishMailCheck reports the messages a mail check read, or its error, and
++// archives what an inject delivered.
++func finishMailCheck(mp mail.Provider, target resolvedMailTarget, messages []mail.Message, err error, inject bool, hookFormat string, stdout, stderr io.Writer) int {
+ 	if err != nil {
+ 		if inject {
+ 			fmt.Fprintf(stderr, "gc mail check: %v\n", err) //nolint:errcheck // best-effort stderr
+diff --git a/cmd/gc/cmd_mail_test.go b/cmd/gc/cmd_mail_test.go
+index 3daf6a5c2ee81da39f45d5daa606fdc6993f9a49..f19eef219c7900720251068ba94293c2b5b15f11 100644
+--- a/cmd/gc/cmd_mail_test.go
++++ b/cmd/gc/cmd_mail_test.go
+@@ -5222,3 +5222,251 @@ func TestCmdMailSendAllFlagBodyWinsOverPositional(t *testing.T) {
+ 		t.Errorf("Description = %q, want %q (--all -m flag body should win over positional)", msg.Description, "flag body")
+ 	}
+ }
++
++// The mail check's fast path (city-performance, Decision 11). These tests run
++// `gc mail check`'s fallback against a bd on PATH that logs each call, one
++// line per call, so a test counts the bd calls the check makes.
++
++type mailCheckBdSession struct {
++	id      string
++	alias   string
++	name    string
++	history string // comma-joined alias_history, as the session bead stores it
++}
++
++type mailCheckBdMessage struct {
++	id       string
++	assignee string
++	labels   []string
++}
++
++// mailCheckBdFake sets up a city and a bd on PATH, and returns the log's path.
++// The fake answers a read of the session by ID, a lookup of its alias and of
++// its session name, a read of each message by ID, and a list of the messages;
++// every other call answers an empty list.
++func mailCheckBdFake(t *testing.T, sess mailCheckBdSession, msgs []mailCheckBdMessage) string {
++	t.Helper()
++	clearGCEnv(t)
++	disableManagedDoltRecoveryForTest(t)
++	cityDir := t.TempDir()
++	if err := os.MkdirAll(filepath.Join(cityDir, ".gc"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(cityDir, "city.toml"), []byte("[workspace]\nname = \"test-city\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("GC_CITY", cityDir)
++
++	fakeDir := t.TempDir()
++	write := func(name string, v any) {
++		t.Helper()
++		data, err := json.Marshal(v)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(filepath.Join(fakeDir, name), data, 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}
++	metadata := map[string]string{"alias": sess.alias, "session_name": sess.name}
++	if sess.history != "" {
++		metadata["alias_history"] = sess.history
++	}
++	write("session.json", []map[string]any{{
++		"id": sess.id, "title": sess.id, "status": "open", "issue_type": session.BeadType,
++		"labels": []string{session.LabelSession}, "metadata": metadata,
++		"created_at": "2026-11-22T00:00:00Z",
++	}})
++	var all []map[string]any
++	var showCases strings.Builder
++	for _, m := range msgs {
++		one := map[string]any{
++			"id": m.id, "title": "mail " + m.id, "status": "open", "issue_type": "message",
++			"assignee": m.assignee, "labels": m.labels, "created_at": "2026-11-22T00:00:00Z",
++		}
++		all = append(all, one)
++		write("msg-"+m.id+".json", []map[string]any{one})
++		fmt.Fprintf(&showCases, "  \"show --json %s\") cat %q ;;\n", m.id, filepath.Join(fakeDir, "msg-"+m.id+".json"))
++	}
++	write("messages.json", all)
++
++	logPath := filepath.Join(fakeDir, "bd.log")
++	script := fmt.Sprintf(`#!/bin/sh
++printf '%%s\n' "$*" >> %[1]q
++case "$*" in
++  "show --json %[2]s") cat %[3]q ;;
++%[4]s  list*"--metadata-field alias=%[5]s") cat %[3]q ;;
++  list*"--metadata-field session_name=%[6]s") cat %[3]q ;;
++  list*"--type=message"*) cat %[7]q ;;
++  *) printf '[]' ;;
++esac
++`, logPath, sess.id, filepath.Join(fakeDir, "session.json"), showCases.String(),
++		sess.alias, sess.name, filepath.Join(fakeDir, "messages.json"))
++	if err := os.WriteFile(filepath.Join(fakeDir, "bd"), []byte(script), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("PATH", fakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	return logPath
++}
++
++func mailCheckBdCalls(t *testing.T, logPath string) []string {
++	t.Helper()
++	data, err := os.ReadFile(logPath)
++	if err != nil {
++		if os.IsNotExist(err) {
++			return nil
++		}
++		t.Fatal(err)
++	}
++	return strings.Split(strings.TrimRight(string(data), "\n"), "\n")
++}
++
++// mailCheckHasScan reports whether a call is the unfiltered scan of the
++// ephemeral tier, `query --json ephemeral=true --limit 0`, which the ladder's
++// lookups each make.
++func mailCheckHasScan(calls []string) bool {
++	return slices.Contains(calls, "query --json ephemeral=true --limit 0")
++}
++
++var mailCheckSession = mailCheckBdSession{id: "mc-sess", alias: "worker-1", name: "s-mc-sess"}
++
++func TestMailCheckFullEnvironmentResolvesOnce(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{{id: "mc-1", assignee: "worker-1"}})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0 (one unread message); stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if mailCheckHasScan(calls) {
++		t.Errorf("the check scanned the whole ephemeral tier; calls:\n%s", strings.Join(calls, "\n"))
++	}
++	if len(calls) != 3 {
++		t.Errorf("the check made %d bd calls, want 3 (the session's show, the messages' list and their wisp query); calls:\n%s", len(calls), strings.Join(calls, "\n"))
++	}
++	if want := "1 unread message(s) for worker-1"; strings.TrimSpace(stdout.String()) != want {
++		t.Errorf("stdout = %q, want %q", stdout.String(), want)
++	}
++}
++
++// The fast path is taken only under its conditions. Each test below fails one
++// condition and holds that the ladder ran: its scan of the ephemeral tier is in
++// the calls, and the mail is still found.
++func TestMailCheckPartialEnvironmentKeepsTheLadder(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{{id: "mc-1", assignee: "worker-1"}})
++	t.Setenv("GC_ALIAS", "worker-1") // no GC_SESSION_ID
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if !mailCheckHasScan(calls) {
++		t.Errorf("the ladder did not run without GC_SESSION_ID: no scan of the ephemeral tier; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++func TestMailCheckAliasMismatchKeepsTheLadder(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{{id: "mc-1", assignee: "mc-sess"}})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "someone-else") // the bead's alias is worker-1
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if !mailCheckHasScan(calls) {
++		t.Errorf("the ladder did not run where GC_ALIAS differs from the bead's alias; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++func TestMailCheckAliasHistoryKeepsTheLadder(t *testing.T) {
++	sess := mailCheckSession
++	sess.history = "old-worker"
++	logPath := mailCheckBdFake(t, sess, []mailCheckBdMessage{{id: "mc-1", assignee: "worker-1"}})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, false, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if !mailCheckHasScan(calls) {
++		t.Errorf("the ladder did not run for a bead with alias history; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++// The routes the fast path reads are the union the ladder reads: mail
++// addressed to the session's ID, alias or session name arrives, and mail to
++// another does not, whichever path ran.
++func TestMailCheckRoutesAreUnchanged(t *testing.T) {
++	msgs := []mailCheckBdMessage{
++		{id: "mc-by-id", assignee: "mc-sess"},
++		{id: "mc-by-alias", assignee: "worker-1"},
++		{id: "mc-by-name", assignee: "s-mc-sess"},
++		{id: "mc-other", assignee: "worker-2"},
++	}
++	inject := func(t *testing.T, env map[string]string) []string {
++		t.Helper()
++		mailCheckBdFake(t, mailCheckSession, msgs)
++		for k, v := range env {
++			t.Setenv(k, v)
++		}
++		var stdout, stderr bytes.Buffer
++		if code := doMailCheckFallback(nil, true, "", &stdout, &stderr); code != 0 {
++			t.Fatalf("doMailCheckFallback = %d, want 0; stderr=%q", code, stderr.String())
++		}
++		var got []string
++		for _, m := range msgs {
++			if strings.Contains(stdout.String(), m.id) {
++				got = append(got, m.id)
++			}
++		}
++		return got
++	}
++	ladder := inject(t, map[string]string{"GC_ALIAS": "worker-1"})
++	fast := inject(t, map[string]string{"GC_SESSION_ID": "mc-sess", "GC_ALIAS": "worker-1"})
++	want := []string{"mc-by-id", "mc-by-alias", "mc-by-name"}
++	if !slices.Equal(ladder, want) {
++		t.Fatalf("the ladder read mail for %v, want %v", ladder, want)
++	}
++	if !slices.Equal(fast, ladder) {
++		t.Errorf("the fast path read mail for %v, the ladder for %v; the routes must be the same", fast, ladder)
++	}
++}
++
++func TestMailCheckInjectStillInjectsAndArchives(t *testing.T) {
++	handoff := []string{mail.AutoHandoffLabel, mail.ArchiveAfterInjectLabel}
++	logPath := mailCheckBdFake(t, mailCheckSession, []mailCheckBdMessage{
++		{id: "mc-handoff", assignee: "worker-1", labels: handoff},
++		{id: "mc-plain", assignee: "worker-1"},
++	})
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	if code := doMailCheckFallback(nil, true, "", &stdout, &stderr); code != 0 {
++		t.Fatalf("doMailCheckFallback = %d, want 0; stderr=%q", code, stderr.String())
++	}
++	for _, id := range []string{"mc-handoff", "mc-plain"} {
++		if !strings.Contains(stdout.String(), id) {
++			t.Errorf("injected output is missing %s:\n%s", id, stdout.String())
++		}
++	}
++	var archived bool
++	for _, call := range mailCheckBdCalls(t, logPath) {
++		if strings.HasPrefix(call, "close ") && strings.Contains(call, "mc-handoff") {
++			archived = true
++		}
++		if strings.HasPrefix(call, "close ") && strings.Contains(call, "mc-plain") {
++			t.Errorf("a plain message was closed by the inject: %s", call)
++		}
++	}
++	if !archived {
++		t.Errorf("the auto handoff was injected but not archived; calls:\n%s", strings.Join(mailCheckBdCalls(t, logPath), "\n"))
++	}
++}
+diff --git a/cmd/gc/providers.go b/cmd/gc/providers.go
+index 87b3d3346e9eb9fe401b9b7bb4deb80a53857b1d..257d5ab38f1a13cf8337e386418afbc7f88d63af 100644
+--- a/cmd/gc/providers.go
++++ b/cmd/gc/providers.go
+@@ -881,15 +881,25 @@ func newMailProviderNamedWithSessionStore(v string, msgStore, sessStore beads.St
+ // (newCityMailProvider, class_store.go). Byte-identical until a class backend is
+ // configured (both resolvers are identity at the single-store bd backend).
+ func openCityMailProvider(stderr io.Writer, cmdName string) (mail.Provider, int) {
++	mp, _, code := openCityMailProviderWithSessions(stderr, cmdName)
++	return mp, code
++}
++
++// openCityMailProviderWithSessions is openCityMailProvider that also returns
++// the session front door over the same session-class store the provider
++// resolves recipients through, so a caller that already knows one session
++// reads its bead without a second open. The front door is nil where the
++// provider has no city store (exec: and test doubles).
++func openCityMailProviderWithSessions(stderr io.Writer, cmdName string) (mail.Provider, *session.Store, int) {
+ 	// For exec: and test doubles, no store needed.
+ 	v := mailProviderName()
+ 	if strings.HasPrefix(v, "exec:") || v == "fake" || v == "fail" {
+-		return newCommandMailProvider(nil), 0
++		return newCommandMailProvider(nil), nil, 0
+ 	}
+ 
+ 	store, cityPath, code := openCityStoreWithPath(stderr, cmdName)
+ 	if store == nil {
+-		return nil, code
++		return nil, nil, code
+ 	}
+ 	// The no-refresh cfg loader matches the other hot CLI roots (cmd_prime,
+ 	// completion): loadCityConfig's builtin-pack refresh is inappropriate here. A
+@@ -899,7 +909,7 @@ func openCityMailProvider(stderr io.Writer, cmdName string) (mail.Provider, int)
+ 	cfg, _ := loadCityConfigWithoutBuiltinPackRefresh(cityPath, io.Discard)
+ 	msgStore := resolveMailMessagesStore(cliStorageRoutes(cityPath), store, cfg, cityPath, nil)
+ 	sessStore := cliSessionStore(store, cfg, cityPath)
+-	return newMailProviderWithSessionStore(msgStore, sessStore), 0
++	return newMailProviderWithSessionStore(msgStore, sessStore), session.NewStore(beads.SessionStore{Store: sessStore}), 0
+ }
+ 
+ // eventsProviderName returns the events provider name.
 diff --git a/cmd/gc/root_argv.go b/cmd/gc/root_argv.go
 index 0c76f6bfefe44b67b51bd0c6560723faaa9ee8a9..22e35eb7db1fa1e8e460f68e84bf7460eb309383 100644
 --- a/cmd/gc/root_argv.go
@@ -89,3 +479,99 @@ index cfe440048012e1f45d48641493939b2f503da587..e36d786592621ae3a911f0143b392509
  		{name: "ordinary", args: []string{"status"}},
  		{name: "metrics is city value", args: []string{"--city", "metrics", "status"}},
  		{name: "bd is city value", args: []string{"--city", "bd", "status"}},
+diff --git a/internal/mail/beadmail/beadmail.go b/internal/mail/beadmail/beadmail.go
+index cab984d92408e3a1212f5765775e8e525082d1fb..bee3325e63b18fe74bd679cf7c60e6d29fa41068 100644
+--- a/internal/mail/beadmail/beadmail.go
++++ b/internal/mail/beadmail/beadmail.go
+@@ -631,6 +631,33 @@ func (p *Provider) Check(recipient string) ([]mail.Message, error) {
+ 	return p.filterMessages(recipient, false)
+ }
+ 
++// CheckRoutes returns unread messages assigned to any of routes, in one read of
++// the messages. The routes are taken as given: a caller that holds a session's
++// own addresses (session.RecipientRoutesFromInfo) passes them here and skips the
++// resolution Check does for each recipient. No routes read nothing, never every
++// message, so a caller whose routes came out empty cannot widen the check.
++func (p *Provider) CheckRoutes(routes []string) ([]mail.Message, error) {
++	var unique []string
++	for _, route := range routes {
++		unique = appendRecipientRoute(unique, route)
++	}
++	if len(unique) == 0 {
++		return nil, nil
++	}
++	messages, err := p.filterMessagesForRoutes(unique, false)
++	if err != nil {
++		return nil, err
++	}
++	// Oldest first, as the mail check orders what it reads across recipients.
++	sort.Slice(messages, func(i, j int) bool {
++		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
++			return messages[i].ID < messages[j].ID
++		}
++		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
++	})
++	return messages, nil
++}
++
+ // CheckAutoHandoffs returns unread continuation mail carrying both labels that
+ // opt it into automatic SessionStart delivery. It deliberately excludes normal
+ // mail so a recycle does not duplicate the UserPromptSubmit inbox injection.
+@@ -880,7 +907,12 @@ func (p *Provider) filterMessages(recipient string, includeRead bool) ([]mail.Me
+ // filterMessagesForRecipients returns open message beads assigned to any
+ // recipient route represented by recipients. Empty recipients mean all routes.
+ func (p *Provider) filterMessagesForRecipients(recipients []string, includeRead bool) ([]mail.Message, error) {
+-	routes := p.recipientRoutesForAll(recipients)
++	return p.filterMessagesForRoutes(p.recipientRoutesForAll(recipients), includeRead)
++}
++
++// filterMessagesForRoutes is filterMessagesForRecipients for routes already
++// resolved. Empty routes mean all routes.
++func (p *Provider) filterMessagesForRoutes(routes []string, includeRead bool) ([]mail.Message, error) {
+ 	candidates, err := p.messageCandidatesForRoutes(routes)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("beadmail: listing beads: %w", err)
+diff --git a/internal/mail/beadmail/beadmail_test.go b/internal/mail/beadmail/beadmail_test.go
+index bc76c60344d8223d11f554fef62c33b15edbc278..571031834c367efe7d64edfbbb4a1fef024aba9b 100644
+--- a/internal/mail/beadmail/beadmail_test.go
++++ b/internal/mail/beadmail/beadmail_test.go
+@@ -3095,3 +3095,39 @@ var (
+ 	_ mail.Provider    = (*Provider)(nil)
+ 	_ mail.DedupSender = (*Provider)(nil)
+ )
++
++// CheckRoutes reads the unread messages assigned to any of the routes in one
++// read, with the routes given and no resolution of them: the caller has the
++// session's own addresses already.
++func TestCheckRoutesReadsUnreadMessagesForTheGivenRoutes(t *testing.T) {
++	store := beads.NewMemStore()
++	p := New(store)
++	create := func(assignee string, labels ...string) beads.Bead {
++		t.Helper()
++		b, err := store.Create(beads.Bead{Type: "message", Title: "to " + assignee, Assignee: assignee, From: "mayor", Labels: labels})
++		if err != nil {
++			t.Fatal(err)
++		}
++		return b
++	}
++	byID := create("sess-1")
++	byAlias := create("worker-1")
++	byName := create("s-sess-1")
++	create("worker-2")
++	create("worker-1", "read")
++
++	got, err := p.CheckRoutes([]string{"sess-1", "worker-1", "s-sess-1"})
++	if err != nil {
++		t.Fatalf("CheckRoutes: %v", err)
++	}
++	var ids []string
++	for _, m := range got {
++		ids = append(ids, m.ID)
++	}
++	want := []string{byID.ID, byAlias.ID, byName.ID}
++	slices.Sort(ids)
++	slices.Sort(want)
++	if !slices.Equal(ids, want) {
++		t.Errorf("CheckRoutes read %v, want the three unread messages for the routes %v", ids, want)
++	}
++}

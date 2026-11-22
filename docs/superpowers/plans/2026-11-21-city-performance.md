@@ -396,6 +396,10 @@ can carry them. Each has its reason.
    these processes and their cost against the spec's 0.7 s is the evidence
    the decision rests on. The six git processes of the pack validation go
    only with the stamp that is held for the after-deploy reading (Task 3.1).
+   On 2026-11-22 the operator set the figure from part 1's full reading
+   (`gc bd show` at 0.82 s and 1.79 s) at a `gc` call's own, a median of 1 s
+   and a p95 of 2 s, in place of the reading's numbers, and the bare read's
+   median of 0.5 s stays; `figures.toml` judges it.
 
 ### The hook
 
@@ -467,7 +471,9 @@ can carry them. Each has its reason.
     that file and never of code. The spec's steal share of 5% is not in it:
     it judged whether `metal-1` was a fair place for the reference machine,
     which stands elsewhere (part 6), and steal is reported beside every
-    figure on every machine.
+    figure on every machine. Both absent figures were set on 2026-11-22 and
+    are in the file; the wait share's took a statistic of its own,
+    `share_max`, read from the ledger as `cores_max` is.
 17. **The benchmark's session is a session bead in a state of its own.** The
     spec asks for one bead made once and kept out of the reconciler's work.
     Upstream's controller starts a manual session whose template names a

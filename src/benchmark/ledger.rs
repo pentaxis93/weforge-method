@@ -109,12 +109,32 @@ impl Home {
     }
 }
 
+/// Direct bd children counted once per process identity. Show/query is a subset of reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BdKinds {
+    pub reads: usize,
+    pub writes: usize,
+    pub sql: usize,
+    pub show_query: usize,
+}
+
+/// The observed bd counts per minute over the ledger's span.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BdRates {
+    pub reads: f64,
+    pub writes: f64,
+    pub sql: f64,
+    pub show_query: f64,
+}
+
 /// One process, as the ledger saw it.
 #[derive(Debug, Clone)]
 pub struct Process {
     pub pid: u32,
     pub ppid: u32,
     pub class: Class,
+    /// The bd verb, including the subcommand for dep and config.
+    pub verb: Option<String>,
     /// A `gc hook ...`.
     pub hook: bool,
     /// A shell or another program that only starts a program.
@@ -164,6 +184,26 @@ fn classify(args: &[String]) -> (Class, bool, bool) {
         }
         _ => (Class::Other, false, false),
     }
+}
+
+/// The bd command words, without global flags, their values or paths.
+fn bd_verb(args: &[String]) -> Option<String> {
+    let mut args = args.iter().skip(1);
+    let mut words = Vec::new();
+    while let Some(arg) = args.next() {
+        if matches!(arg.as_str(), "--db" | "--actor" | "--lock-timeout") {
+            args.next();
+            continue;
+        }
+        if arg.starts_with('-') || arg.contains('=') || arg.contains('/') {
+            continue;
+        }
+        words.push(arg.as_str());
+        if words.len() == 2 || !matches!(words[0], "dep" | "config") {
+            break;
+        }
+    }
+    (!words.is_empty()).then(|| words.join(" "))
 }
 
 /// The `GC_HOME` of the process whose environment is the file `environ`.
@@ -387,6 +427,7 @@ impl Ledger {
                 pid,
                 ppid,
                 class,
+                verb: (class == Class::Bd).then(|| bd_verb(&args)).flatten(),
                 hook,
                 wrapper,
                 home,
@@ -616,14 +657,57 @@ impl Ledger {
     /// (none for the default). Another city's supervisor on the host is not
     /// counted.
     pub fn supervisor_bd_children(&self, home: Option<&str>) -> usize {
+        self.supervisor_bd(home).count()
+    }
+
+    fn supervisor_bd<'a>(&'a self, home: Option<&'a str>) -> impl Iterator<Item = &'a Process> {
         self.processes
             .iter()
             .filter(|process| process.class == Class::Bd)
-            .filter(|process| {
+            .filter(move |process| {
                 self.parent(process)
                     .is_some_and(|parent| parent.class == Class::Supervisor && parent.home.is(home))
             })
-            .count()
+    }
+
+    /// Direct children by verb; SQL can read or write, so it is counted apart.
+    pub fn supervisor_bd_by_kind(&self, home: Option<&str>) -> BdKinds {
+        let mut counts = BdKinds::default();
+        for process in self.supervisor_bd(home) {
+            match process.verb.as_deref() {
+                Some("sql") => counts.sql += 1,
+                Some("show" | "query") => {
+                    counts.reads += 1;
+                    counts.show_query += 1;
+                }
+                Some(
+                    "list" | "ready" | "search" | "count" | "stats" | "blocked" | "version"
+                    | "dep list" | "dep tree" | "config get" | "config list",
+                ) => counts.reads += 1,
+                _ => counts.writes += 1,
+            }
+        }
+        counts
+    }
+
+    /// Rates are unavailable without a positive span and an identifiable supervisor.
+    pub fn supervisor_bd_per_minute(&self, home: Option<&str>) -> Option<BdRates> {
+        let span = self.span();
+        if !span.is_finite()
+            || span <= 0.0
+            || self.saw_supervisor_of_unknown_home()
+            || !self.saw_supervisor(home)
+        {
+            return None;
+        }
+        let counts = self.supervisor_bd_by_kind(home);
+        let rate = |count| count as f64 * 60.0 / span;
+        Some(BdRates {
+            reads: rate(counts.reads),
+            writes: rate(counts.writes),
+            sql: rate(counts.sql),
+            show_query: rate(counts.show_query),
+        })
     }
 
     /// The `bd` processes in the tree of `root`: each `bd` seen with `root`

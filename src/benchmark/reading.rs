@@ -1260,7 +1260,18 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
             None
         }
     };
+    let home = env
+        .get(OsStr::new("GC_HOME"))
+        .map(|home| home.to_string_lossy());
+    let bd_rates = ledger.supervisor_bd_per_minute(home.as_deref());
+    if bd_rates.is_none() {
+        notes.push("the supervisor's bd rates could not be read: a positive ledger span and readable matching supervisor are needed".into());
+    }
     let figs = LedgerFigures {
+        supervisor_bd_reads_per_minute: bd_rates.map(|rates| rates.reads),
+        supervisor_bd_writes_per_minute: bd_rates.map(|rates| rates.writes),
+        supervisor_bd_sql_per_minute: bd_rates.map(|rates| rates.sql),
+        supervisor_bd_show_query_per_minute: bd_rates.map(|rates| rates.show_query),
         coordination_cpu_cores: Some(ledger.coordination_cpu()),
         wait_share: ledger.wait_share(&active).share,
         claims: latency.as_ref().map(|l| l.count as u64),

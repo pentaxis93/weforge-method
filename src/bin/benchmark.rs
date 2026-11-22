@@ -46,8 +46,8 @@ enum Verb {
         #[arg(long, value_name = "DIR")]
         city: PathBuf,
         /// The bead `gc bd show` reads.
-        #[arg(long, value_name = "BEAD")]
-        bead: String,
+        #[arg(long, value_name = "BEAD", required_unless_present = "minutes")]
+        bead: Option<String>,
         /// Also run the hook pair once under the benchmark's session and count
         /// the bd processes each hook's tree starts, as `hook-mail-check-bd`
         /// and `hook-nudge-drain-bd`; needs `session create` made first.
@@ -59,6 +59,9 @@ enum Verb {
         /// within their patrol.
         #[arg(long, value_name = "N")]
         ticks: Option<u32>,
+        /// Read only /proc for this many minutes and print bd rates by kind.
+        #[arg(long, value_name = "N", conflicts_with_all = ["ticks", "hook"])]
+        minutes: Option<f64>,
     },
     /// Time the set measures under normal load, judge them against the figures
     /// and keep the result, one file a reading, never overwritten.
@@ -204,12 +207,14 @@ fn main() -> ExitCode {
             bead,
             hook,
             ticks,
+            minutes,
         } => run(
             Args {
                 city,
                 bead,
                 hook,
                 ticks,
+                minutes,
             },
             &env,
         ),

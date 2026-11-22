@@ -1299,3 +1299,37 @@ fn the_bd_show_probe_reads_the_citys_own_store() {
     assert_eq!(shows.len(), 1, "{shows:?}");
     assert!(shows[0].ends_with(&want), "{shows:?} should end {want}");
 }
+
+#[test]
+fn a_reading_reports_bd_per_minute() {
+    let city = City::new();
+    let proc = city.h.root.path().join("proc");
+    for (pid, verb) in [
+        (410, "list"),
+        (411, "show"),
+        (412, "update"),
+        (413, "close"),
+        (414, "sql"),
+    ] {
+        let dir = proc.join(pid.to_string());
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("stat"),
+            format!("{pid} (bd) S 400 {pid} {pid} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 {pid} 1 1 0\n"),
+        )
+        .unwrap();
+        fs::write(dir.join("cmdline"), format!("bd\0{verb}\0")).unwrap();
+    }
+    let reading = stopped_reading(&city, false);
+    let ledger = &reading["ledger"];
+    let reads = ledger["supervisor_bd_reads_per_minute"]
+        .as_f64()
+        .expect("reading carries bd rates");
+    assert!(reads > 0.0 && reads.is_finite());
+    assert_eq!(ledger["supervisor_bd_writes_per_minute"], reads);
+    assert_eq!(ledger["supervisor_bd_sql_per_minute"], reads / 2.0);
+    assert_eq!(ledger["supervisor_bd_show_query_per_minute"], reads / 2.0);
+    Reading::from_json(&reading.to_string()).unwrap();
+    let old = serde_json::to_value(baseline()).unwrap();
+    assert!(old["ledger"]["supervisor_bd_reads_per_minute"].is_null());
+}

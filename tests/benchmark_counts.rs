@@ -375,3 +375,108 @@ fn a_supervisor_that_cannot_be_told_apart_is_refused() {
         "{output:?}"
     );
 }
+
+impl Fixture {
+    fn minutes(&self, proc_root: &str, minutes: &str, extra: &[&str]) -> Output {
+        let mut args = vec!["counts", "--city", &self.city, "--minutes", minutes];
+        args.extend_from_slice(extra);
+        let mut env = self.h.env();
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc_root.into());
+        Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+            .args(args)
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .envs(env)
+            .output()
+            .unwrap()
+    }
+}
+
+#[test]
+fn counts_minutes_needs_no_bead_and_calls_nothing() {
+    let f = Fixture::new();
+    let output = f.minutes(&recorded_proc(), "0.001", &[]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(f.h.calls().is_empty(), "{:?}", f.h.calls());
+    assert!(
+        !stdout(&output)
+            .lines()
+            .any(|line| line.starts_with("bd-show ")),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn counts_minutes_prints_each_rate() {
+    let f = Fixture::new();
+    let proc = f.h.root.path().join("rates-proc");
+    fs::create_dir(&proc).unwrap();
+    add_process(&proc, 10, 1, 1, &["gc", "supervisor", "run"], Some(""));
+    for (pid, verb) in [
+        (11, "list"),
+        (12, "show"),
+        (13, "update"),
+        (14, "close"),
+        (15, "sql"),
+    ] {
+        add_process(&proc, pid, 10, pid, &["bd", verb], None);
+    }
+    let output = f.minutes(&proc.display().to_string(), "0.005", &[]);
+    assert!(output.status.success(), "{output:?}");
+    let text = stdout(&output);
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), 4, "{text}");
+    for (line, (kind, expected)) in lines.iter().zip([
+        ("reads", 400.0),
+        ("writes", 400.0),
+        ("sql", 200.0),
+        ("show-query", 200.0),
+    ]) {
+        let (name, value) = line.split_once(' ').unwrap();
+        assert_eq!(name, format!("supervisor-bd-{kind}-per-minute"));
+        let rate: f64 = value.parse().unwrap();
+        assert!((rate - expected).abs() < expected * 0.15, "{text}");
+    }
+    assert!(f.h.calls().is_empty());
+}
+
+#[test]
+fn counts_minutes_refuses_invalid_or_conflicting_options_before_calls() {
+    let f = Fixture::new();
+    for (minutes, extra) in [
+        ("0", vec![]),
+        ("NaN", vec![]),
+        ("inf", vec![]),
+        ("-1", vec![]),
+        ("0.001", vec!["--ticks", "1"]),
+        ("0.001", vec!["--hook"]),
+    ] {
+        let output = f.minutes(&recorded_proc(), minutes, &extra);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+    }
+    assert!(f.h.calls().is_empty());
+}
+
+#[test]
+fn counts_minutes_requires_a_readable_matching_supervisor() {
+    let f = Fixture::new();
+    let proc = f.h.root.path().join("missing-proc");
+    fs::create_dir(&proc).unwrap();
+    let run = || f.minutes(&proc.display().to_string(), "0.001", &[]);
+    assert_eq!(run().status.code(), Some(1));
+    add_process(
+        &proc,
+        10,
+        1,
+        1,
+        &["gc", "supervisor", "run"],
+        Some("GC_HOME=/other"),
+    );
+    assert_eq!(run().status.code(), Some(1));
+    fs::remove_file(proc.join("10/environ")).unwrap();
+    let output = run();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(!stdout(&output).contains("supervisor-bd"));
+    assert!(f.h.calls().is_empty());
+}

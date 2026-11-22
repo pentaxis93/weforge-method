@@ -72,11 +72,13 @@ const HOOKS: [(&str, [&str; 3]); 2] = [
 pub struct Args {
     pub city: PathBuf,
     /// The bead `gc bd show` reads.
-    pub bead: String,
+    pub bead: Option<String>,
     /// Count the bd processes each hook's tree starts.
     pub hook: bool,
     /// Count the supervisor's bd children over this many ticks.
     pub ticks: Option<u32>,
+    /// Poll the ledger alone for this many minutes.
+    pub minutes: Option<f64>,
 }
 
 /// The measured commands, as the name each count is printed under and the
@@ -163,7 +165,22 @@ pub fn run(args: Args, env: &Env) -> i32 {
 
 fn count(args: &Args, env: &Env) -> Result<(), Stop> {
     // Every refusal comes before the first call.
-    if args.bead.trim().is_empty() {
+    if let Some(minutes) = args.minutes {
+        if args.hook || args.ticks.is_some() {
+            return Err(Stop::Refused(
+                "--minutes conflicts with --hook and --ticks".into(),
+            ));
+        }
+        let span = Duration::try_from_secs_f64(minutes * 60.0)
+            .ok()
+            .filter(|span| !span.is_zero())
+            .ok_or_else(|| {
+                Stop::Refused("--minutes must be finite and greater than zero".into())
+            })?;
+        return supervisor_rates(env, span);
+    }
+    let bead = args.bead.as_deref().unwrap_or_default();
+    if bead.trim().is_empty() {
         return Err(Stop::Refused("the bead is blank".into()));
     }
     if args.ticks == Some(0) {
@@ -187,7 +204,7 @@ fn count(args: &Args, env: &Env) -> Result<(), Stop> {
     env.insert(SWITCH.into(), "1".into());
     // A command that exits non-zero has still written its line.
     let any_status: Vec<i32> = (1..=255).collect();
-    for (what, rest) in measured(&args.bead) {
+    for (what, rest) in measured(bead) {
         let mut argv: Vec<OsString> = vec!["--city".into(), city.as_os_str().to_owned()];
         argv.extend(rest.iter().map(OsString::from));
         let output = call(&env, &city, "gc", &argv, &any_status)?;
@@ -317,5 +334,36 @@ fn supervisor_children(env: &Env, ticks: u32, span: Duration) -> Result<(), Stop
         "supervisor-bd-per-tick {:.1}",
         children as f64 / f64::from(ticks)
     ));
+    Ok(())
+}
+
+/// Passive sampling shares the ledger's attribution and elapsed-span rates with readings.
+fn supervisor_rates(env: &Env, span: Duration) -> Result<(), Stop> {
+    let root = env
+        .get(OsStr::new(PROC))
+        .map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let mut ledger = Ledger::new(root);
+    ledger
+        .run_for(span)
+        .map_err(|error| Stop::Failed(format!("the process table could not be read: {error}")))?;
+    let home = env
+        .get(OsStr::new("GC_HOME"))
+        .map(|home| home.to_string_lossy());
+    if ledger.saw_supervisor_of_unknown_home() {
+        return Err(Stop::Refused(
+            "a supervisor's environment could not be read, so this city's cannot be told from another's: nothing is counted".into(),
+        ));
+    }
+    let rates = ledger.supervisor_bd_per_minute(home.as_deref()).ok_or_else(|| Stop::Failed(
+        "no supervisor process of this GC_HOME was running over the span: there is nothing to count".into(),
+    ))?;
+    for (kind, rate) in [
+        ("reads", rates.reads),
+        ("writes", rates.writes),
+        ("sql", rates.sql),
+        ("show-query", rates.show_query),
+    ] {
+        say(&format!("supervisor-bd-{kind}-per-minute {rate:.1}"));
+    }
     Ok(())
 }

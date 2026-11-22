@@ -74,6 +74,14 @@ pub struct LedgerFigures {
     pub claim_latency_median: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claim_latency_p95: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervisor_bd_reads_per_minute: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervisor_bd_writes_per_minute: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervisor_bd_sql_per_minute: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervisor_bd_show_query_per_minute: Option<f64>,
     /// Claims in the run whose latency could not be read, and so are not in
     /// the median or the p95.
     #[serde(default, skip_serializing_if = "Option::is_none")]

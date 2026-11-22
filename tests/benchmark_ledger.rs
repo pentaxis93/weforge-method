@@ -105,6 +105,28 @@ impl Tree {
 }
 
 #[test]
+fn a_bd_verb_is_its_first_word() {
+    let tree = Tree::new();
+    tree.add(
+        10,
+        1,
+        &[
+            "/bin/bd",
+            "--json",
+            "--db=/scratch/beads.db",
+            "show",
+            "bead-1",
+        ],
+        0,
+    );
+    tree.add(20, 1, &["gc", "bd", "show", "bead-1"], 0);
+    let ledger = polled(tree.root());
+
+    assert_eq!(ledger.process(10).unwrap().verb.as_deref(), Some("show"));
+    assert_eq!(ledger.process(20).unwrap().verb, None);
+}
+
+#[test]
 fn a_process_is_attributed_to_its_session_by_ancestry() {
     let ledger = polled(&recorded());
 
@@ -580,4 +602,106 @@ fn the_claim_latency_reads_each_store_by_its_own_beads_dir() {
             "{call}"
         );
     }
+}
+
+#[test]
+fn dep_list_is_a_read_and_dep_add_a_write() {
+    let tree = Tree::new();
+    tree.add(10, 1, &["gc", "supervisor", "run"], 0);
+    tree.environ(10, &[]);
+    for (pid, args, verb) in [
+        (
+            11,
+            vec!["bd", "--actor", "sam", "dep", "list", "bead-1"],
+            "dep list",
+        ),
+        (12, vec!["bd", "dep", "add", "bead-1", "bead-2"], "dep add"),
+        (13, vec!["bd", "config", "get", "key"], "config get"),
+        (14, vec!["bd", "config", "list"], "config list"),
+        (
+            15,
+            vec!["bd", "config", "set", "key", "value"],
+            "config set",
+        ),
+    ] {
+        tree.add(pid, 10, &args, 0);
+        assert_eq!(
+            polled(tree.root()).process(pid).unwrap().verb.as_deref(),
+            Some(verb)
+        );
+    }
+    let counts = polled(tree.root()).supervisor_bd_by_kind(None);
+    assert_eq!(
+        (counts.reads, counts.writes, counts.sql, counts.show_query),
+        (3, 2, 0, 0)
+    );
+}
+
+#[test]
+fn sql_is_its_own_kind() {
+    let tree = Tree::new();
+    tree.add(10, 1, &["gc", "supervisor", "run"], 0);
+    tree.environ(10, &[]);
+    tree.add(11, 10, &["bd", "sql", "SELECT 1"], 0);
+    tree.add(
+        12,
+        10,
+        &["bd", "sql", "UPDATE issues SET status = 'closed'"],
+        0,
+    );
+    let counts = polled(tree.root()).supervisor_bd_by_kind(None);
+    assert_eq!(
+        (counts.reads, counts.writes, counts.sql, counts.show_query),
+        (0, 0, 2, 0)
+    );
+}
+
+#[test]
+fn the_supervisors_bd_children_are_counted_by_kind() {
+    let tree = Tree::new();
+    tree.add(10, 1, &["gc", "supervisor", "run"], 0);
+    tree.environ(10, &["GC_HOME=/scratch/gchome"]);
+    for (pid, verb) in [
+        (11, "list"),
+        (12, "show"),
+        (13, "update"),
+        (14, "close"),
+        (15, "sql"),
+    ] {
+        tree.add(pid, 10, &["bd", verb], 0);
+    }
+    tree.session(20);
+    tree.add(22, 21, &["bd", "list"], 0);
+    tree.add(30, 1, &["gc", "supervisor", "run"], 0);
+    tree.environ(30, &[]);
+    tree.add(31, 30, &["bd", "query"], 0);
+    let mut ledger = polled(tree.root());
+    ledger.poll(120.0).unwrap();
+    let counts = ledger.supervisor_bd_by_kind(Some("/scratch/gchome"));
+    assert_eq!(
+        (counts.reads, counts.writes, counts.sql, counts.show_query),
+        (2, 2, 1, 1)
+    );
+    let rates = ledger
+        .supervisor_bd_per_minute(Some("/scratch/gchome"))
+        .unwrap();
+    assert_eq!(
+        (rates.reads, rates.writes, rates.sql, rates.show_query),
+        (1.0, 1.0, 0.5, 0.5)
+    );
+    let other = ledger.supervisor_bd_by_kind(None);
+    assert_eq!((other.reads, other.show_query), (1, 1));
+    assert!(ledger.supervisor_bd_per_minute(Some("/missing")).is_none());
+}
+
+#[test]
+fn bd_rates_need_a_span_and_a_readable_supervisor() {
+    let tree = Tree::new();
+    tree.add(10, 1, &["gc", "supervisor", "run"], 0);
+    tree.environ(10, &[]);
+    let mut ledger = polled(tree.root());
+    assert!(ledger.supervisor_bd_per_minute(None).is_none());
+    tree.add(20, 1, &["gc", "supervisor", "run"], 0);
+    ledger.poll(60.0).unwrap();
+    assert!(ledger.supervisor_bd_per_minute(None).is_none());
 }

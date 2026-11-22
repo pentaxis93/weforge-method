@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Sat, 21 Nov 2026 23:06:20 +0000
+Subject: [PATCH] cmd/gc: the hook wrapper loads nothing
+
+gc hook run re-executes gc as a child and uses no config of its own, so the
+root's pack-command discovery, whose load nothing in the wrapper reads, is
+skipped for hook, as for the other built-ins that cannot resolve to a pack
+binding.
+---
+ cmd/gc/cmd_hook_test.go  | 34 ++++++++++++++++++++++++++++++++++
+ cmd/gc/root_argv.go      |  2 +-
+ cmd/gc/root_argv_test.go |  3 +++
+ 3 files changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/cmd/gc/cmd_hook_test.go b/cmd/gc/cmd_hook_test.go
+index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a30b319d9 100644
+--- a/cmd/gc/cmd_hook_test.go
++++ b/cmd/gc/cmd_hook_test.go
+@@ -15,6 +15,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/config"
+ 	"github.com/gastownhall/gascity/internal/dispatch"
+ 	"github.com/gastownhall/gascity/internal/events"
+ )
+@@ -3160,3 +3161,36 @@ func TestFilterUnreadyHookCandidatesExcludesClosedBeadsFromReworkDrift(t *testin
+ 		t.Fatalf("filterUnreadyHookCandidates returned %d items for closed bead, want 0; got %q", len(items), got)
+ 	}
+ }
++
++// TestHookRunMakesNoLoad pins that the wrapper itself composes no city config:
++// gc hook run only re-executes gc as a child, so the pack-command discovery at
++// the root, whose load nothing in the wrapper uses, must not run for it. The
++// city is hydrated and holds a pack command, so a discovery would load it; the
++// child is a stand-in process whose loads are not this process's.
++func TestHookRunMakesNoLoad(t *testing.T) {
++	cityDir, _ := measuredSessionCity(t)
++	resetCLIStorageRoutes(t)
++	captureCLIStorageStderr(t)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_COUNT", "")
++	resetBuiltinRuntimeReadyCacheFor(cityDir)
++
++	exe, err := exec.LookPath("true")
++	if err != nil {
++		t.Skipf("no true on PATH: %v", err)
++	}
++	original := hookRunExecutable
++	t.Cleanup(func() { hookRunExecutable = original })
++	hookRunExecutable = func() (string, error) { return exe, nil }
++
++	var stdout, stderr bytes.Buffer
++	before := config.LoadMemoRealLoads()
++	code := run([]string{"--city", cityDir, "hook", "run", "--timeout", "5s", "--", "version"}, &stdout, &stderr)
++	loads := config.LoadMemoRealLoads() - before
++	if code != 0 {
++		t.Fatalf("gc hook run exited %d, want 0 (the child must run for the count to mean anything); stderr=%q", code, stderr.String())
++	}
++	if loads != 0 {
++		t.Errorf("gc hook run made %d real config load(s) in the wrapper, want 0", loads)
++	}
++}
+diff --git a/cmd/gc/root_argv.go b/cmd/gc/root_argv.go
+index 0c76f6bfefe44b67b51bd0c6560723faaa9ee8a9..22e35eb7db1fa1e8e460f68e84bf7460eb309383 100644
+--- a/cmd/gc/root_argv.go
++++ b/cmd/gc/root_argv.go
+@@ -27,7 +27,7 @@ func rootCommandOptionsForArgs(args []string) rootCommandOptions {
+ // resolution when it runs.
+ func rootCommandSkipsPackDiscovery(command string) bool {
+ 	switch command {
+-	case "metrics", "bd", "git-credential", "dolt-state", "dolt-config", "bd-store-bridge":
++	case "metrics", "bd", "git-credential", "dolt-state", "dolt-config", "bd-store-bridge", "hook":
+ 		return true
+ 	default:
+ 		return false
+diff --git a/cmd/gc/root_argv_test.go b/cmd/gc/root_argv_test.go
+index cfe440048012e1f45d48641493939b2f503da587..e36d786592621ae3a911f0143b392509aee12a53 100644
+--- a/cmd/gc/root_argv_test.go
++++ b/cmd/gc/root_argv_test.go
+@@ -80,6 +80,9 @@ func TestRootCommandOptionsSkipPackDiscoveryForBuiltinCommands(t *testing.T) {
+ 		{name: "dolt state helper", args: []string{"dolt-state", "allocate-port", "--city", "/tmp/city"}, skip: true},
+ 		{name: "scoped dolt config helper", args: []string{"--city", "/tmp/city", "dolt-config", "normalize-scope"}, skip: true},
+ 		{name: "beads store bridge helper", args: []string{"bd-store-bridge", "--dir", "/tmp/rig", "list"}, skip: true},
++		{name: "hook run", args: []string{"hook", "run", "--timeout", "5s", "--", "mail", "check"}, skip: true},
++		{name: "scoped hook run", args: []string{"--city", "/tmp/city", "hook", "run", "--", "nudge", "drain", "--inject"}, skip: true},
++		{name: "hook is city value", args: []string{"--city", "hook", "status"}},
+ 		{name: "ordinary", args: []string{"status"}},
+ 		{name: "metrics is city value", args: []string{"--city", "metrics", "status"}},
+ 		{name: "bd is city value", args: []string{"--city", "bd", "status"}},

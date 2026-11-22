@@ -2,7 +2,8 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
 Date: Sat, 21 Nov 2026 23:06:20 +0000
 Subject: [PATCH] cmd/gc: the hook wrapper loads nothing, mail check and nudge
- drain resolve their session once, and a timeout ends the hook's clients
+ drain resolve their session once, and a timeout ends the hook's clients and
+ records one event
 
 gc hook run re-executes gc as a child and uses no config of its own, so the
 root's pack-command discovery, whose load nothing in the wrapper reads, is
@@ -33,31 +34,129 @@ session (a store's proxy), if its argv is city infrastructure (gc's managed Dolt
 scope watchdog and bd's db-proxy-child, by proctable.IsCityInfrastructureArgv),
 or if it is the store's server (named dolt). Off Linux the read returns nothing
 and the group kill stands alone.
+
+A timeout left no record in the city, only a line on the provider's stderr.
+gc hook run now records one hook.timed_out in the city's events log when its
+deadline fires, after the child and its clients are ended: the wrapped
+command, the session (GC_SESSION_ID) and the timeout in whole seconds. The
+record is made in a goroutine the wrapper waits for no more than 250 ms, so a
+failed or slow write changes neither the exit code nor more than that bound of
+the hook's time; a hook that finishes records nothing. The city is found
+without a config load (resolveCityForDiscovery), also where GC_RIG is unset.
+The generated spec and client are regenerated.
 ---
- cmd/gc/cmd_hook.go                      |  15 +
- cmd/gc/cmd_hook_test.go                 |  34 ++
- cmd/gc/cmd_hook_timeout_linux_test.go   | 439 ++++++++++++++++++++++++
+ cmd/gc/cmd_hook.go                      |  82 ++++
+ cmd/gc/cmd_hook_test.go                 | 269 +++++++++++++
+ cmd/gc/cmd_hook_timeout_linux_test.go   | 493 ++++++++++++++++++++++++
  cmd/gc/cmd_mail.go                      |  52 ++-
- cmd/gc/cmd_mail_test.go                 | 248 +++++++++++++
+ cmd/gc/cmd_mail_test.go                 | 248 ++++++++++++
  cmd/gc/cmd_nudge.go                     |  26 +-
- cmd/gc/cmd_nudge_test.go                | 119 +++++++
- cmd/gc/hook_descendants_linux.go        | 121 +++++++
+ cmd/gc/cmd_nudge_test.go                | 119 ++++++
+ cmd/gc/hook_descendants_linux.go        | 121 ++++++
  cmd/gc/hook_descendants_other.go        |  10 +
  cmd/gc/providers.go                     |  16 +-
  cmd/gc/root_argv.go                     |   2 +-
  cmd/gc/root_argv_test.go                |   3 +
+ docs/reference/schema/openapi.json      | 151 ++++++++
+ docs/reference/schema/openapi.txt       | 151 ++++++++
+ internal/api/event_payloads.go          |   3 +
+ internal/api/event_payloads_test.go     |  52 +++
+ internal/api/genclient/client_gen.go    | Bin 1985055 -> 1990774 bytes
+ internal/api/openapi.json               | 151 ++++++++
+ internal/events/events.go               |   9 +
+ internal/events/payloads.go             |  13 +
  internal/mail/beadmail/beadmail.go      |  34 +-
  internal/mail/beadmail/beadmail_test.go |  36 ++
- 14 files changed, 1148 insertions(+), 7 deletions(-)
+ 22 files changed, 2034 insertions(+), 7 deletions(-)
  create mode 100644 cmd/gc/cmd_hook_timeout_linux_test.go
  create mode 100644 cmd/gc/hook_descendants_linux.go
  create mode 100644 cmd/gc/hook_descendants_other.go
 
 diff --git a/cmd/gc/cmd_hook.go b/cmd/gc/cmd_hook.go
-index fee3fa8725d9110fba2491476c36f41ffe02cd76..2a03584a6587e8a31d162d5b7a9f8109d587c75e 100644
+index fee3fa8725d9110fba2491476c36f41ffe02cd76..666df1fe640fd6fbe4ef2f0982eb3144c9eff558 100644
 --- a/cmd/gc/cmd_hook.go
 +++ b/cmd/gc/cmd_hook.go
-@@ -163,6 +163,21 @@ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, std
+@@ -18,6 +18,7 @@ import (
+ 	"github.com/gastownhall/gascity/internal/beadmeta"
+ 	"github.com/gastownhall/gascity/internal/beads"
+ 	"github.com/gastownhall/gascity/internal/config"
++	"github.com/gastownhall/gascity/internal/events"
+ 	"github.com/gastownhall/gascity/internal/fsys"
+ 	"github.com/gastownhall/gascity/internal/session"
+ )
+@@ -102,6 +103,71 @@ type hookRunOptions struct {
+ 
+ var hookRunExecutable = os.Executable
+ 
++// hookTimeoutEventClock is the clock the time the timeout event adds is read
++// by: recordHookTimedOut reads it once before it starts the record and once
++// after its wait returns, in its own frame, so a test can read the time the
++// record added to a timed-out hook, whether the record finished or the wait
++// gave up on it. Production leaves it at time.Now.
++var hookTimeoutEventClock = time.Now
++
++// hookTimeoutEventBound is the most the timeout event's record may add to a
++// timed-out hook. The hook has already spent its whole budget; a slow or hung
++// events log must not spend more than this of it.
++const hookTimeoutEventBound = 250 * time.Millisecond
++
++// recordHookTimedOut records one hook.timed_out in the city's events log, after
++// the child's group and clients have been ended. The record is made in a
++// goroutine that the caller waits for no longer than hookTimeoutEventBound, so a
++// failed or slow write changes neither the exit code nor more than that bound
++// of the hook's time; the goroutine may outlive the wait, which is safe because
++// gc hook run exits right after. The city is found by resolveCityForDiscovery,
++// which reads no config where resolveCity would, for a session that has no
++// GC_RIG, compose the whole city to look for the rig the directory is in; that
++// load is the cost that times a hook out, and a record that paid it could
++// outlast its own wait. A hook run outside a city records nothing. The
++// recorder's own warnings go nowhere: the goroutine can outlive the caller's
++// writers.
++func recordHookTimedOut(args []string, timeout time.Duration) {
++	clock := hookTimeoutEventClock
++	command := strings.Join(args, " ")
++	sessionID := strings.TrimSpace(os.Getenv("GC_SESSION_ID"))
++	actor := eventActor()
++	done := make(chan struct{})
++	clock()
++	defer clock()
++	go func() {
++		defer close(done)
++		cityPath, err := resolveCityForDiscovery()
++		if err != nil {
++			return
++		}
++		payload, err := json.Marshal(events.HookTimedOutPayload{
++			Command:        command,
++			SessionID:      sessionID,
++			TimeoutSeconds: int(timeout.Round(time.Second) / time.Second),
++		})
++		if err != nil {
++			return
++		}
++		rec := openCityRecorderAt(cityPath, io.Discard)
++		if closer, ok := rec.(interface{ Close() error }); ok {
++			defer closer.Close() //nolint:errcheck // best-effort event recorder cleanup
++		}
++		rec.Record(events.Event{
++			Type:    events.HookTimedOut,
++			Actor:   actor,
++			Subject: command,
++			Payload: payload,
++		})
++	}()
++	timer := time.NewTimer(hookTimeoutEventBound)
++	defer timer.Stop()
++	select {
++	case <-done:
++	case <-timer.C:
++	}
++}
++
+ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, stderr io.Writer) int {
+ 	if len(args) == 0 {
+ 		fmt.Fprintln(stderr, "gc hook run: missing gc command arguments") //nolint:errcheck
+@@ -163,6 +229,21 @@ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, std
  	cmd.Stderr = stderr
  	cmd.WaitDelay = 2 * time.Second
  	prepareProviderOpCommand(cmd)
@@ -79,11 +178,24 @@ index fee3fa8725d9110fba2491476c36f41ffe02cd76..2a03584a6587e8a31d162d5b7a9f8109
  	disableProductMetricsForChild(cmd)
  
  	err = cmd.Run()
+@@ -176,6 +257,7 @@ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, std
+ 		// Timed out: the child was killed mid-flight, so any buffered output is
+ 		// partial. Discard it and return the configured fail-open code.
+ 		fmt.Fprintf(stderr, "gc hook run: command timed out after %s\n", timeout) //nolint:errcheck
++		recordHookTimedOut(args, timeout)
+ 		return opts.TimeoutExitCode
+ 	}
+ 	// The child exited on its own with a non-zero status: its output is
 diff --git a/cmd/gc/cmd_hook_test.go b/cmd/gc/cmd_hook_test.go
-index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a30b319d9 100644
+index cbf5fa2633b460011491c1ea6af40d706cb2f109..dd0d5465c54f393bf6623fa889726c26d65f7829 100644
 --- a/cmd/gc/cmd_hook_test.go
 +++ b/cmd/gc/cmd_hook_test.go
-@@ -15,6 +15,7 @@ import (
+@@ -11,10 +11,12 @@ import (
+ 	"os/exec"
+ 	"path/filepath"
+ 	"strings"
++	"sync"
+ 	"testing"
  	"time"
  
  	"github.com/gastownhall/gascity/internal/beads"
@@ -91,7 +203,7 @@ index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a
  	"github.com/gastownhall/gascity/internal/dispatch"
  	"github.com/gastownhall/gascity/internal/events"
  )
-@@ -3160,3 +3161,36 @@ func TestFilterUnreadyHookCandidatesExcludesClosedBeadsFromReworkDrift(t *testin
+@@ -3160,3 +3162,270 @@ func TestFilterUnreadyHookCandidatesExcludesClosedBeadsFromReworkDrift(t *testin
  		t.Fatalf("filterUnreadyHookCandidates returned %d items for closed bead, want 0; got %q", len(items), got)
  	}
  }
@@ -128,12 +240,246 @@ index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a
 +		t.Errorf("gc hook run made %d real config load(s) in the wrapper, want 0", loads)
 +	}
 +}
++
++// hookTimeoutEventCity makes a city for the timeout event's tests and points
++// the process at it the way a managed hook is: GC_CITY, GC_SESSION_ID and
++// GC_ALIAS set. It returns the city's path and its events log's path.
++func hookTimeoutEventCity(t *testing.T) (cityDir, eventsPath string) {
++	t.Helper()
++	cityDir = t.TempDir()
++	if err := os.MkdirAll(filepath.Join(cityDir, ".gc"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(cityDir, "city.toml"), []byte("[workspace]\nname = \"test-city\"\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("GC_CITY", cityDir)
++	t.Setenv("GC_SESSION_ID", "sess-timeout-1")
++	t.Setenv("GC_ALIAS", "worker-alias")
++	return cityDir, filepath.Join(cityDir, ".gc", "events.jsonl")
++}
++
++// hookTimedOutRecords reads the events log at path as raw JSON lines and
++// returns the ones whose type is hook.timed_out. It names the type by its
++// string and decodes by hand, so the test reads what a consumer of the log
++// reads and does not depend on the type the change adds. A log that does not
++// exist holds none.
++func hookTimedOutRecords(t *testing.T, path string) []events.Event {
++	t.Helper()
++	data, err := os.ReadFile(path)
++	if os.IsNotExist(err) {
++		return nil
++	}
++	if err != nil {
++		t.Fatal(err)
++	}
++	var out []events.Event
++	for _, line := range strings.Split(string(data), "\n") {
++		if strings.TrimSpace(line) == "" {
++			continue
++		}
++		var e events.Event
++		if err := json.Unmarshal([]byte(line), &e); err != nil {
++			t.Fatalf("events log line %q: %v", line, err)
++		}
++		if e.Type == "hook.timed_out" {
++			out = append(out, e)
++		}
++	}
++	return out
++}
++
++// TestHookTimeoutRecordsOneEvent holds that a hook that reaches its deadline
++// records one hook.timed_out in the city's events log, with the wrapped
++// command, the session and the timeout in whole seconds, and that the exit code
++// is still the timeout's.
++func TestHookTimeoutRecordsOneEvent(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++
++	var stdout, stderr bytes.Buffer
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++
++	got := hookTimedOutRecords(t, eventsPath)
++	if len(got) != 1 {
++		t.Fatalf("hook.timed_out records in %s = %d, want 1", eventsPath, len(got))
++	}
++	rec := got[0]
++	if rec.Subject != "-c sleep 10" {
++		t.Errorf("Subject = %q, want the wrapped command %q", rec.Subject, "-c sleep 10")
++	}
++	if rec.Actor != "worker-alias" {
++		t.Errorf("Actor = %q, want eventActor's %q", rec.Actor, "worker-alias")
++	}
++	var payload map[string]any
++	if err := json.Unmarshal(rec.Payload, &payload); err != nil {
++		t.Fatalf("payload %s: %v", rec.Payload, err)
++	}
++	want := map[string]any{"command": "-c sleep 10", "session_id": "sess-timeout-1", "timeout_s": float64(1)}
++	if len(payload) != len(want) {
++		t.Errorf("payload = %v, want exactly the fields %v", payload, want)
++	}
++	for k, v := range want {
++		if payload[k] != v {
++			t.Errorf("payload[%q] = %v, want %v", k, payload[k], v)
++		}
++	}
++}
++
++// hookTimeoutEventReads replaces hookTimeoutEventClock with a clock that logs
++// every read, and returns a function that gives the reads so far. The deadline
++// branch reads the clock in recordHookTimedOut's own frame, once before the
++// record starts and once after the wait for it returns, so the last read less
++// the first is the time the record added to the hook.
++func hookTimeoutEventReads(t *testing.T) func() []time.Time {
++	t.Helper()
++	var (
++		mu    sync.Mutex
++		reads []time.Time
++	)
++	orig := hookTimeoutEventClock
++	hookTimeoutEventClock = func() time.Time {
++		now := orig()
++		mu.Lock()
++		reads = append(reads, now)
++		mu.Unlock()
++		return now
++	}
++	t.Cleanup(func() { hookTimeoutEventClock = orig })
++	return func() []time.Time {
++		mu.Lock()
++		defer mu.Unlock()
++		return append([]time.Time(nil), reads...)
++	}
++}
++
++// TestHookTimeoutEventWriteFailureChangesNothing holds that a failed record
++// changes neither the exit code nor more than 250 ms of the hook's time. The
++// events log is a directory, so it cannot be written; the time the record adds
++// is read through hookTimeoutEventClock, which the deadline branch reads before
++// the record starts and after the wait for it returns.
++func TestHookTimeoutEventWriteFailureChangesNothing(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++	if err := os.MkdirAll(eventsPath, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	reads := hookTimeoutEventReads(t)
++
++	var stdout, stderr bytes.Buffer
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d with an unwritable events log, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++	if stdout.Len() != 0 {
++		t.Errorf("stdout = %q, want empty", stdout.String())
++	}
++
++	got := reads()
++	if len(got) != 2 {
++		t.Fatalf("hookTimeoutEventClock read %d time(s), want 2 (before the record starts, after the wait returns)", len(got))
++	}
++	if added := got[1].Sub(got[0]); added > 250*time.Millisecond {
++		t.Errorf("the failed record added %s to the hook, want at most 250ms", added)
++	}
++}
++
++// TestHookTimeoutRecordMakesNoLoad holds that the timeout's record finds the
++// city without composing its config, also where GC_RIG is unset, as it is for
++// every city-scoped session: the load is the cost that times a hook out, and a
++// record that paid it could outlast its own 250 ms wait and be lost.
++func TestHookTimeoutRecordMakesNoLoad(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	cityDir, _ := measuredSessionCity(t)
++	resetCLIStorageRoutes(t)
++	captureCLIStorageStderr(t)
++	t.Setenv("GC_NO_LOAD_MEMO", "")
++	t.Setenv("GC_LOAD_COUNT", "")
++	t.Setenv("GC_RIG", "")
++	t.Setenv("GC_SESSION_ID", "sess-timeout-noload")
++	resetBuiltinRuntimeReadyCacheFor(cityDir)
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++
++	var stdout, stderr bytes.Buffer
++	before := config.LoadMemoRealLoads()
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	loads := config.LoadMemoRealLoads() - before
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++	if loads != 0 {
++		t.Errorf("a timed-out gc hook run made %d real config load(s) in the wrapper with GC_RIG unset, want 0", loads)
++	}
++	if got := hookTimedOutRecords(t, filepath.Join(cityDir, ".gc", "events.jsonl")); len(got) != 1 {
++		t.Errorf("hook.timed_out records = %d, want 1 (the count of loads means something only if the event was recorded)", len(got))
++	}
++}
++
++// TestHookFinishedRecordsNoEvent holds that only the deadline records: a hook
++// that finishes, whether it exits 0 or non-zero, leaves no hook.timed_out, and
++// does not read the clock the event's write is timed by.
++func TestHookFinishedRecordsNoEvent(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++
++	reads := hookTimeoutEventReads(t)
++
++	for _, tc := range []struct {
++		script string
++		want   int
++	}{
++		{"printf ok", 0},
++		{"exit 7", 7},
++	} {
++		var stdout, stderr bytes.Buffer
++		code := cmdHookRun([]string{"-c", tc.script}, hookRunOptions{
++			Timeout:         5 * time.Second,
++			TimeoutExitCode: 124,
++		}, nil, &stdout, &stderr)
++		if code != tc.want {
++			t.Fatalf("cmdHookRun(%q) = %d, want %d; stderr=%s", tc.script, code, tc.want, stderr.String())
++		}
++	}
++	if got := hookTimedOutRecords(t, eventsPath); len(got) != 0 {
++		t.Fatalf("hook.timed_out records after hooks that finished = %d, want 0", len(got))
++	}
++	if got := reads(); len(got) != 0 {
++		t.Errorf("hookTimeoutEventClock read %d time(s) by hooks that finished, want 0", len(got))
++	}
++}
 diff --git a/cmd/gc/cmd_hook_timeout_linux_test.go b/cmd/gc/cmd_hook_timeout_linux_test.go
 new file mode 100644
-index 0000000000000000000000000000000000000000..2b1bead3ad73b6a97d251400c22a1e2c4899deb5
+index 0000000000000000000000000000000000000000..7e3b753752fd93a010cf0c6dae5be302a01b892c
 --- /dev/null
 +++ b/cmd/gc/cmd_hook_timeout_linux_test.go
-@@ -0,0 +1,439 @@
+@@ -0,0 +1,493 @@
 +//go:build linux
 +
 +package main
@@ -571,6 +917,60 @@ index 0000000000000000000000000000000000000000..2b1bead3ad73b6a97d251400c22a1e2c
 +	case <-done:
 +	case <-time.After(10 * time.Second):
 +		t.Fatal("gc hook run did not return after its child ended")
++	}
++}
++
++// TestHookTimeoutEventSlowRecordIsWaitedForNoLongerThanTheBound holds that a
++// record that does not return changes neither the exit code nor more than the
++// 250 ms bound of the hook's time. The events log is a FIFO with no reader, so
++// the recorder's open blocks for as long as the test lets it; the time the wait
++// adds is read through hookTimeoutEventClock around the wait itself, so a wait
++// without the bound would hang the test and a wait shorter than the bound would
++// not show a record that was slow.
++func TestHookTimeoutEventSlowRecordIsWaitedForNoLongerThanTheBound(t *testing.T) {
++	if _, err := exec.LookPath("sh"); err != nil {
++		t.Skip("sh not available")
++	}
++	restore := setHookRunExecutableForTest(t)
++	defer restore()
++	_, eventsPath := hookTimeoutEventCity(t)
++	if err := syscall.Mkfifo(eventsPath, 0o600); err != nil {
++		t.Skipf("no FIFO: %v", err)
++	}
++	// Release the recorder's blocked open when the test ends, so that its
++	// goroutine is released.
++	t.Cleanup(func() {
++		f, err := os.OpenFile(eventsPath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
++		if err == nil {
++			time.Sleep(50 * time.Millisecond)
++			f.Close() //nolint:errcheck,gosec
++		}
++	})
++	reads := hookTimeoutEventReads(t)
++
++	var stdout, stderr bytes.Buffer
++	code := cmdHookRun([]string{"-c", "sleep 10"}, hookRunOptions{
++		Timeout:         time.Second,
++		TimeoutExitCode: 124,
++	}, nil, &stdout, &stderr)
++	if code != 124 {
++		t.Fatalf("cmdHookRun timeout code = %d with a record that does not return, want the timeout's 124; stderr=%s", code, stderr.String())
++	}
++	if stdout.Len() != 0 {
++		t.Errorf("stdout = %q, want empty", stdout.String())
++	}
++
++	got := reads()
++	if len(got) != 2 {
++		t.Fatalf("hookTimeoutEventClock read %d time(s), want 2 (before the record starts, after the wait returns)", len(got))
++	}
++	added := got[1].Sub(got[0])
++	if added < 250*time.Millisecond {
++		t.Errorf("the wait added %s, want the whole 250ms bound: the record was to be slow, and a wait that returned sooner was not waiting for it", added)
++	}
++	// A small allowance over the bound for the timer and the scheduler.
++	if added > 250*time.Millisecond+200*time.Millisecond {
++		t.Errorf("a record that did not return added %s to the hook, want at most the 250ms bound plus a small allowance", added)
 +	}
 +}
 diff --git a/cmd/gc/cmd_mail.go b/cmd/gc/cmd_mail.go
@@ -1304,6 +1704,832 @@ index cfe440048012e1f45d48641493939b2f503da587..e36d786592621ae3a911f0143b392509
  		{name: "ordinary", args: []string{"status"}},
  		{name: "metrics is city value", args: []string{"--city", "metrics", "status"}},
  		{name: "bd is city value", args: []string{"--city", "bd", "status"}},
+diff --git a/docs/reference/schema/openapi.json b/docs/reference/schema/openapi.json
+index 8f85e2d726ad6b9e58ef0502db13bccdd5ce4f88..76c0b7223c1bf0fc48ee73ff13690a8b70c42e1d 100644
+--- a/docs/reference/schema/openapi.json
++++ b/docs/reference/schema/openapi.json
+@@ -2667,6 +2667,9 @@
+           {
+             "$ref": "#/components/schemas/HookClaimReclaimedStalePayload"
+           },
++          {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
+           {
+             "$ref": "#/components/schemas/InboundEventPayload"
+           },
+@@ -3985,6 +3988,26 @@
+         ],
+         "type": "object"
+       },
++      "HookTimedOutPayload": {
++        "additionalProperties": false,
++        "properties": {
++          "command": {
++            "type": "string"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "timeout_s": {
++            "format": "int64",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "command",
++          "timeout_s"
++        ],
++        "type": "object"
++      },
+       "InboundEventPayload": {
+         "additionalProperties": false,
+         "properties": {
+@@ -12554,6 +12577,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedEventStreamEnvelopeMailMarkedRead",
+@@ -12752,6 +12776,9 @@
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeMailArchived"
+           },
+@@ -14307,6 +14334,7 @@
+                 "bead.claim_rejected",
+                 "bead.claim_released",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -15708,6 +15736,63 @@
+         "title": "TypedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload"
++        ],
++        "title": "TypedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+@@ -18950,6 +19035,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailMarkedRead",
+@@ -19148,6 +19234,9 @@
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived"
+           },
+@@ -20798,6 +20887,7 @@
+                 "bead.claim_rejected",
+                 "bead.claim_released",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -22292,6 +22382,67 @@
+         "title": "TypedTaggedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedTaggedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "city": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload",
++          "city"
++        ],
++        "title": "TypedTaggedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedTaggedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+diff --git a/docs/reference/schema/openapi.txt b/docs/reference/schema/openapi.txt
+index 8f85e2d726ad6b9e58ef0502db13bccdd5ce4f88..76c0b7223c1bf0fc48ee73ff13690a8b70c42e1d 100644
+--- a/docs/reference/schema/openapi.txt
++++ b/docs/reference/schema/openapi.txt
+@@ -2667,6 +2667,9 @@
+           {
+             "$ref": "#/components/schemas/HookClaimReclaimedStalePayload"
+           },
++          {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
+           {
+             "$ref": "#/components/schemas/InboundEventPayload"
+           },
+@@ -3985,6 +3988,26 @@
+         ],
+         "type": "object"
+       },
++      "HookTimedOutPayload": {
++        "additionalProperties": false,
++        "properties": {
++          "command": {
++            "type": "string"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "timeout_s": {
++            "format": "int64",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "command",
++          "timeout_s"
++        ],
++        "type": "object"
++      },
+       "InboundEventPayload": {
+         "additionalProperties": false,
+         "properties": {
+@@ -12554,6 +12577,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedEventStreamEnvelopeMailMarkedRead",
+@@ -12752,6 +12776,9 @@
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeMailArchived"
+           },
+@@ -14307,6 +14334,7 @@
+                 "bead.claim_rejected",
+                 "bead.claim_released",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -15708,6 +15736,63 @@
+         "title": "TypedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload"
++        ],
++        "title": "TypedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+@@ -18950,6 +19035,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailMarkedRead",
+@@ -19148,6 +19234,9 @@
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived"
+           },
+@@ -20798,6 +20887,7 @@
+                 "bead.claim_rejected",
+                 "bead.claim_released",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -22292,6 +22382,67 @@
+         "title": "TypedTaggedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedTaggedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "city": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload",
++          "city"
++        ],
++        "title": "TypedTaggedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedTaggedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+diff --git a/internal/api/event_payloads.go b/internal/api/event_payloads.go
+index e0bc668b39cf1c2389693c55b5c0a81ddba315fe..6d4c19154c4d9bc24e727b7be1c4105079808939 100644
+--- a/internal/api/event_payloads.go
++++ b/internal/api/event_payloads.go
+@@ -749,4 +749,7 @@ func init() {
+ 	// gc.store.disk_* — ENOSPC pre-flight events emitted before CALL DOLT_GC.
+ 	events.RegisterPayload(events.StoreDiskWarn, events.StoreDiskWarnPayload{})
+ 	events.RegisterPayload(events.StoreDiskCritical, events.StoreDiskCriticalPayload{})
++
++	// hook.timed_out — gc hook run reached its deadline.
++	events.RegisterPayload(events.HookTimedOut, events.HookTimedOutPayload{})
+ }
+diff --git a/internal/api/event_payloads_test.go b/internal/api/event_payloads_test.go
+index 5388a438603a6f6cade6bcf1be50ddec9b19cd70..b964213a395c77380ed918e36c7239df21f8dda9 100644
+--- a/internal/api/event_payloads_test.go
++++ b/internal/api/event_payloads_test.go
+@@ -150,3 +150,55 @@ func TestDecodeBeadEventPayloadCoercesNonStringMetadata(t *testing.T) {
+ 		t.Fatalf("wake_attempts = %q, want 0", payload.Bead.Metadata["wake_attempts"])
+ 	}
+ }
++
++// TestHookTimedOutPayloadIsRegisteredWithItsThreeFields holds that hook.timed_out
++// decodes through the registry as a payload that keeps exactly the fields
++// command, session_id and timeout_s. The type is named by its string, so the
++// test reads what a consumer of the event stream reads.
++func TestHookTimedOutPayloadIsRegisteredWithItsThreeFields(t *testing.T) {
++	raw := json.RawMessage(`{"command":"nudge drain --inject","session_id":"sess-1","timeout_s":15}`)
++	got, registered, err := events.DecodePayload("hook.timed_out", raw)
++	if err != nil {
++		t.Fatalf("DecodePayload: %v", err)
++	}
++	if !registered {
++		t.Fatal(`hook.timed_out is not registered with a payload`)
++	}
++	back, err := json.Marshal(got)
++	if err != nil {
++		t.Fatalf("Marshal(%T): %v", got, err)
++	}
++	var fields map[string]any
++	if err := json.Unmarshal(back, &fields); err != nil {
++		t.Fatalf("payload %s: %v", back, err)
++	}
++	want := map[string]any{"command": "nudge drain --inject", "session_id": "sess-1", "timeout_s": float64(15)}
++	if len(fields) != len(want) {
++		t.Errorf("payload = %v, want exactly the fields %v", fields, want)
++	}
++	for k, v := range want {
++		if fields[k] != v {
++			t.Errorf("payload[%q] = %v, want %v", k, fields[k], v)
++		}
++	}
++}
++
++// TestHookTimedOutPayloadOmitsAnEmptySessionID holds that a hook run outside a
++// session records no session_id field, and keeps command and timeout_s.
++func TestHookTimedOutPayloadOmitsAnEmptySessionID(t *testing.T) {
++	raw := json.RawMessage(`{"command":"mail check","timeout_s":3}`)
++	got, registered, err := events.DecodePayload("hook.timed_out", raw)
++	if err != nil {
++		t.Fatalf("DecodePayload: %v", err)
++	}
++	if !registered {
++		t.Fatal(`hook.timed_out is not registered with a payload`)
++	}
++	back, err := json.Marshal(got)
++	if err != nil {
++		t.Fatalf("Marshal(%T): %v", got, err)
++	}
++	if string(back) != `{"command":"mail check","timeout_s":3}` {
++		t.Errorf("payload = %s, want only command and timeout_s", back)
++	}
++}
+diff --git a/internal/api/genclient/client_gen.go b/internal/api/genclient/client_gen.go
+index beae13a90c1ca8555c66c20c8edddc8339a587eb..aba03819767474dbda208ff6e4888d08295071ea 100644
+GIT binary patch
+delta 1512
+zcmbO~rSjW>%7!hBO}gA3`T5x)nYpPc{-u)xw@Ira@k;^{D|7M_Q}nn>DhpB-kYpww
+zTp`TroS&PUIK3d2NrW>Q#LP=kN|+wc$Y{jL2{JIhv?O@?y&6VI#^Ux$UB>oGU8e1o
+zy3Es#av=<wUf{)|%Y)#TmP~iN!Yq#}^0AQl9kMgG3r4XTGfhumWf7kqkjBN)F8!H#
+zyYy$4v$K#@O`rIf)d<y~g=bh)QAD;Ieq&K*MAii|+lOho!CD@k>C&H>C8j%=vr0m^
+z$@;9S5LWGHX4mNpN?9LmZ<x&*%{2YMH)eT=!Uq#sxu^gA#>_K4U!PTS`h$tAJlj`3
+zWl>{<s=V-vnR|NaFJ^Iw@`61)T+<7FF|$lx`-_=py1^_~We}Hj`t4uLF32`)DCOdr
+zuK5q<o`O9*0_`fZSld-*v29nG#eOIn*$>k{er30v9`K2sg##21DgLD;(-&T5S5QI@
+zXK2)FXewwR2~St7<&Z@&YvT%bACxegzHtq^7mAX=@9ZjyNQS_YjYb)Al9?{JhdmJ0
+zq=$#uBhgJ#nC@_kos|gV5(PLGw?F&J-u~<>$M$DmIXUxCj9Pe-M{~MEKc^w8l^Y|u
+zY*Ey0OyNfL@I@J3>FEYFoWdx|96LE&r!T1Clt50rikiH-(;LjWY*3Ukrg1x>TAH|?
+zQyN9dMg?9m-i-YGY`qdt&Wq14oqq8wkNot4bDY+wS{dhXmZ4~6OygFa-mr{Q7F8XQ
+zR?M7Uu!mC^oQm6jCv$E8oy;9-!iVCLlIas?a%-TN-tIPod%N2Vo+2R>rz||llZK*h
+zy5bXVPgIeQhq;wdG+mV8H9--8gzOP+Ikb>1MK$PP7LN~#zJ-T*QBB4bs23!7(Bk9b
+zBAzBx(+y2{e919=^YjnNT*lJ{Ht;xti=ycXDO`Nh6)JhGL1E0>-o2V<d-rNyB|r2q
+ze)xh{57h~7Gq`o8Z}`LuE^T<*zy1VazV@#_`P;w#6lnkYQ?UK(Poeg&KZV=B{uF8d
+r`ct(1>rb)vuRq1xzy6eH|N2w1{p(Mu_OCys+rR#l+5YvXtX2R3y*fpI
+
+delta 217
+zcmex%pmP3{%7!hBO}gy~dW`J}dQ96B^q6~(PM=W9#WTHp8mq+g12>q3!QA${-<h}H
+z{mwFN7KB?qjkUde8r$~rY3!fU+Yd8xv>#^V+<usmi!%?Rptpo;dv6JMsL6B|0Y0Vn
+zfR)_a16K0534vv&_m*&JOuulI$8p*ZW{!5NgFM@<4)Rv`wX+EDwX+EDx3dTcw6h2Z
+zwzCKbwX+Bax3dU{w6h3^wzCL`wX+C_x3dUHw6h3EwzCLGwX+CFx3dVyw6h4vZf6mY
+HD+&MrH`hlf
+
+diff --git a/internal/api/openapi.json b/internal/api/openapi.json
+index 8f85e2d726ad6b9e58ef0502db13bccdd5ce4f88..76c0b7223c1bf0fc48ee73ff13690a8b70c42e1d 100644
+--- a/internal/api/openapi.json
++++ b/internal/api/openapi.json
+@@ -2667,6 +2667,9 @@
+           {
+             "$ref": "#/components/schemas/HookClaimReclaimedStalePayload"
+           },
++          {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
+           {
+             "$ref": "#/components/schemas/InboundEventPayload"
+           },
+@@ -3985,6 +3988,26 @@
+         ],
+         "type": "object"
+       },
++      "HookTimedOutPayload": {
++        "additionalProperties": false,
++        "properties": {
++          "command": {
++            "type": "string"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "timeout_s": {
++            "format": "int64",
++            "type": "integer"
++          }
++        },
++        "required": [
++          "command",
++          "timeout_s"
++        ],
++        "type": "object"
++      },
+       "InboundEventPayload": {
+         "additionalProperties": false,
+         "properties": {
+@@ -12554,6 +12577,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedEventStreamEnvelopeMailMarkedRead",
+@@ -12752,6 +12776,9 @@
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedEventStreamEnvelopeMailArchived"
+           },
+@@ -14307,6 +14334,7 @@
+                 "bead.claim_rejected",
+                 "bead.claim_released",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -15708,6 +15736,63 @@
+         "title": "TypedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload"
++        ],
++        "title": "TypedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+@@ -18950,6 +19035,7 @@
+             "gc.store.maintenance.done": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceDone",
+             "gc.store.maintenance.failed": "#/components/schemas/TypedTaggedEventStreamEnvelopeGcStoreMaintenanceFailed",
+             "hook.claim.reclaimed_stale": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale",
++            "hook.timed_out": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut",
+             "mail.archived": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived",
+             "mail.deleted": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailDeleted",
+             "mail.marked_read": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailMarkedRead",
+@@ -19148,6 +19234,9 @@
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookClaimReclaimedStale"
+           },
++          {
++            "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeHookTimedOut"
++          },
+           {
+             "$ref": "#/components/schemas/TypedTaggedEventStreamEnvelopeMailArchived"
+           },
+@@ -20798,6 +20887,7 @@
+                 "bead.claim_rejected",
+                 "bead.claim_released",
+                 "hook.claim.reclaimed_stale",
++                "hook.timed_out",
+                 "bead.dead_assignee_reopened",
+                 "execution.work_associated",
+                 "execution.run_anchored",
+@@ -22292,6 +22382,67 @@
+         "title": "TypedTaggedEventStreamEnvelope hook.claim.reclaimed_stale",
+         "type": "object"
+       },
++      "TypedTaggedEventStreamEnvelopeHookTimedOut": {
++        "additionalProperties": false,
++        "properties": {
++          "actor": {
++            "type": "string"
++          },
++          "city": {
++            "type": "string"
++          },
++          "depends_on_step_ids": {
++            "items": {
++              "type": "string"
++            },
++            "type": "array"
++          },
++          "message": {
++            "type": "string"
++          },
++          "payload": {
++            "$ref": "#/components/schemas/HookTimedOutPayload"
++          },
++          "run_id": {
++            "type": "string"
++          },
++          "seq": {
++            "format": "int64",
++            "minimum": 0,
++            "type": "integer"
++          },
++          "session_id": {
++            "type": "string"
++          },
++          "step_id": {
++            "type": "string"
++          },
++          "subject": {
++            "type": "string"
++          },
++          "ts": {
++            "format": "date-time",
++            "type": "string"
++          },
++          "type": {
++            "const": "hook.timed_out",
++            "type": "string"
++          },
++          "workflow": {
++            "$ref": "#/components/schemas/WorkflowEventProjection"
++          }
++        },
++        "required": [
++          "seq",
++          "type",
++          "ts",
++          "actor",
++          "payload",
++          "city"
++        ],
++        "title": "TypedTaggedEventStreamEnvelope hook.timed_out",
++        "type": "object"
++      },
+       "TypedTaggedEventStreamEnvelopeMailArchived": {
+         "additionalProperties": false,
+         "properties": {
+diff --git a/internal/events/events.go b/internal/events/events.go
+index 3ca1715a6a340781d5474968f77239c28b4647fc..45875214a051448ef17831f66f63b3240b5de3b2 100644
+--- a/internal/events/events.go
++++ b/internal/events/events.go
+@@ -62,6 +62,14 @@ const (
+ 	// of only ever observing the fresh claim with no story for how the prior
+ 	// assignee's abandoned work moved.
+ 	HookClaimReclaimedStale = "hook.claim.reclaimed_stale"
++	// HookTimedOut fires when gc hook run reaches its deadline: the wrapped
++	// command (and the clients it started) was ended and the wrapper returns its
++	// timeout exit code. The payload names the wrapped command, the session it
++	// ran for and the timeout in whole seconds, so a breach of the hook's bound
++	// is a record in the city's log and not only a line on the provider's
++	// stderr. Written by the deadline branch alone; a hook that finishes,
++	// whatever its exit code, records nothing.
++	HookTimedOut = "hook.timed_out"
+ 	// ExecutionClaimWindowExpired fires when gc hook --claim reaches a claim
+ 	// mutation after its invocation window has elapsed — the signature of a
+ 	// claim command that outlived the agent turn that invoked it (an abandoned
+@@ -488,6 +496,7 @@ var KnownEventTypes = []string{
+ 	BeadWorktreeReaped, BeadWorktreeReapSkipped,
+ 	BeadClaimRejected, BeadClaimReleased,
+ 	HookClaimReclaimedStale,
++	HookTimedOut,
+ 	BeadDeadAssigneeReopened,
+ 	ExecutionWorkAssociated, ExecutionRunAnchored, ExecutionStepDefined, ExecutionStepStarted, ExecutionStepCompleted,
+ 	ExecutionClaimWindowExpired,
+diff --git a/internal/events/payloads.go b/internal/events/payloads.go
+index cf0bf1905963e2b2f481e694685079393469ed40..23af0be8b1501938047b3521e52ef77861b1337c 100644
+--- a/internal/events/payloads.go
++++ b/internal/events/payloads.go
+@@ -105,6 +105,19 @@ type HookClaimReclaimedStalePayload struct {
+ // IsEventPayload marks HookClaimReclaimedStalePayload as an events.Payload variant.
+ func (HookClaimReclaimedStalePayload) IsEventPayload() {}
+ 
++// HookTimedOutPayload is the typed payload for hook.timed_out events. Emitted by
++// gc hook run when its deadline fires: Command is the wrapped gc argv, SessionID
++// the session the hook ran for (omitted outside one), and TimeoutSeconds the
++// hook's bound in whole seconds.
++type HookTimedOutPayload struct {
++	Command        string `json:"command"`
++	SessionID      string `json:"session_id,omitempty"`
++	TimeoutSeconds int    `json:"timeout_s"`
++}
++
++// IsEventPayload marks HookTimedOutPayload as an events.Payload variant.
++func (HookTimedOutPayload) IsEventPayload() {}
++
+ func init() {
+ 	RegisterPayload(BeadWorktreeReaped, BeadWorktreeReapedPayload{})
+ 	RegisterPayload(BeadWorktreeReapSkipped, BeadWorktreeReapSkippedPayload{})
 diff --git a/internal/mail/beadmail/beadmail.go b/internal/mail/beadmail/beadmail.go
 index cab984d92408e3a1212f5765775e8e525082d1fb..bee3325e63b18fe74bd679cf7c60e6d29fa41068 100644
 --- a/internal/mail/beadmail/beadmail.go

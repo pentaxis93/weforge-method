@@ -6,9 +6,12 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use weforge_method::benchmark::counts::{Args, run};
+use weforge_method::benchmark::ledger::{median, nearest_rank};
 use weforge_method::benchmark::reading::{self, Starter};
 use weforge_method::benchmark::session;
+use weforge_method::benchmark::trace;
 use weforge_method::benchmark::watch;
+use weforge_method::clock::Utc;
 use weforge_method::close::find_city;
 
 #[derive(Parser)]
@@ -24,6 +27,18 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Verb {
+    /// Print tick and patrol figures and the other phases over an inclusive span.
+    Ticks {
+        /// The city whose controller trace is read.
+        #[arg(long, value_name = "DIR")]
+        city: PathBuf,
+        /// The first cycle end time to include, as RFC3339.
+        #[arg(long, value_name = "TIME", value_parser = parse_bound)]
+        from: Utc,
+        /// The last cycle end time to include, as RFC3339.
+        #[arg(long, value_name = "TIME", value_parser = parse_bound)]
+        to: Utc,
+    },
     /// Count the config loads of the measured gc commands, one line each:
     /// `<what> <n>`, or `<what> unknown` for a command that wrote no load line.
     Counts {
@@ -104,10 +119,83 @@ enum SessionAction {
     },
 }
 
+/// Normalize a command bound's RFC3339 offset without changing the trace clock.
+fn parse_bound(text: &str) -> Result<Utc, String> {
+    let text = text.replace('t', "T").replace('z', "Z");
+    if text.ends_with('Z') {
+        return Utc::parse(&text).map_err(|error| error.to_string());
+    }
+    let invalid = || format!("not an RFC3339 time: {text:?}");
+    let at = text
+        .rfind(['+', '-'])
+        .filter(|at| *at >= 19)
+        .ok_or_else(invalid)?;
+    let offset = &text.as_bytes()[at..];
+    if offset.len() != 6
+        || offset[3] != b':'
+        || ![offset[1], offset[2], offset[4], offset[5]]
+            .iter()
+            .all(u8::is_ascii_digit)
+    {
+        return Err(invalid());
+    }
+    let hours = u64::from(offset[1] - b'0') * 10 + u64::from(offset[2] - b'0');
+    let minutes = u64::from(offset[4] - b'0') * 10 + u64::from(offset[5] - b'0');
+    if hours > 23 || minutes > 59 {
+        return Err(invalid());
+    }
+    let local = Utc::parse(&format!("{}Z", &text[..at])).map_err(|error| error.to_string())?;
+    let seconds = hours * 3600 + minutes * 60;
+    let utc = if offset[0] == b'+' {
+        local.0.checked_sub(seconds)
+    } else {
+        local.0.checked_add(seconds)
+    };
+    utc.map(Utc).ok_or_else(invalid)
+}
+
+fn number(value: Option<f64>) -> String {
+    value.map_or_else(|| "unknown".into(), |value| value.to_string())
+}
+
+fn ticks(city: PathBuf, from: Utc, to: Utc) -> i32 {
+    let mut cycles = match trace::cycles_between(&city.join(".gc").join(trace::ROOT), from, to) {
+        Ok(cycles) => cycles,
+        Err(error) => {
+            eprintln!("ticks: {error}");
+            return 1;
+        }
+    };
+    cycles.tick.sort_by(f64::total_cmp);
+    cycles.patrol.sort_by(f64::total_cmp);
+    println!(
+        "tick {} median {} p95 {}",
+        cycles.tick.len(),
+        number(median(&cycles.tick)),
+        number(nearest_rank(&cycles.tick, 0.95))
+    );
+    println!(
+        "patrol {} median {}",
+        cycles.patrol.len(),
+        number(median(&cycles.patrol))
+    );
+    for (name, mut phase) in cycles.mix {
+        phase.durations.sort_by(f64::total_cmp);
+        println!(
+            "phase {name} {} {} {}",
+            phase.count,
+            phase.seconds,
+            number(median(&phase.durations))
+        );
+    }
+    0
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let env = std::env::vars_os().collect::<HashMap<_, _>>();
     let status = match cli.verb {
+        Verb::Ticks { city, from, to } => ticks(city, from, to),
         Verb::Counts {
             city,
             bead,

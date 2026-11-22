@@ -900,12 +900,68 @@ fn the_help_exists() {
 
 // The tick and the ledger's limits, which a result states.
 
+#[test]
+fn the_patrol_figure_is_reported_beside_the_tick() {
+    let tmp = tempfile::tempdir().unwrap();
+    let day = tmp.path().join("segments/2026/11/21");
+    fs::create_dir_all(&day).unwrap();
+    let records = [
+        ("tick", "patrol", 20_000),
+        ("tick", "poke", 10_000),
+        ("orders", "", 120_000),
+        ("orders", "", 60_000),
+        ("startup", "", 90_000),
+    ];
+    let text: String = records
+        .iter()
+        .map(|(phase, trigger, millis)| {
+            format!(
+                "{}\n",
+                serde_json::json!({
+                    "record_type": "cycle_result", "ts": "2026-11-21T09:30:00Z",
+                    "duration_ms": millis, "fields": {"phase": phase, "trigger": trigger}
+                })
+            )
+        })
+        .collect();
+    fs::write(day.join("segment-000001.jsonl"), text).unwrap();
+    let mut outcome = outcome(run_of(&FULL, 0), false);
+    outcome.ticks = weforge_method::benchmark::trace::cycles_between(
+        tmp.path(),
+        Utc::parse("2026-11-21T09:00:00Z").unwrap(),
+        Utc::parse("2026-11-21T10:00:00Z").unwrap(),
+    );
+    let reading = assemble(&figures(), outcome, None);
+    let kept: Value = serde_json::from_str(&reading.to_json()).unwrap();
+    assert_eq!(kept["tick_patrol_count"], 1);
+    assert_eq!(kept["tick_patrol_median"], 20.0);
+    assert_eq!(kept["cycle_mix"]["orders"]["count"], 2);
+    assert_eq!(kept["cycle_mix"]["orders"]["seconds"], 180.0);
+    assert_eq!(kept["cycle_mix"]["orders"]["median"], 90.0);
+    assert_eq!(kept["cycle_mix"]["startup"]["count"], 1);
+    assert_eq!(kept["cycle_mix"]["startup"]["seconds"], 90.0);
+    assert_eq!(kept["measures"]["tick"]["count"], 2);
+    assert_eq!(kept["measures"]["tick"]["median"], 15.0);
+    assert_eq!(Reading::from_json(&reading.to_json()).unwrap(), reading);
+}
+
+#[test]
+fn an_old_reading_has_no_patrol_or_mix_samples() {
+    let reading = baseline();
+    assert_eq!(reading.tick_patrol_count, 0);
+    assert_eq!(reading.tick_patrol_median, None);
+    assert!(reading.cycle_mix.is_empty());
+}
+
 /// A normal run whose context sets the patrol to `patrol` seconds and whose
 /// trace gave `ticks`.
 fn with_ticks(ticks: Result<Vec<f64>, String>, patrol: f64) -> Reading {
     let mut outcome = outcome(run_of(&FULL, 0), false);
     outcome.context.patrol_seconds = Some(patrol);
-    outcome.ticks = ticks;
+    outcome.ticks = ticks.map(|tick| weforge_method::benchmark::trace::Cycles {
+        tick,
+        ..Default::default()
+    });
     assemble(&figures(), outcome, None)
 }
 
@@ -967,7 +1023,7 @@ fn the_trace_is_read_over_the_runs_own_span() {
         at("2026-11-21T10:30:00Z"),
     )
     .unwrap();
-    assert_eq!(inside, [20.0, 30.0, 45.0]);
+    assert_eq!(inside.tick, [20.0, 30.0, 45.0]);
     // A run that crosses midnight reads both days; the one with no segments is
     // not an error.
     let across = weforge_method::benchmark::trace::cycles_between(
@@ -976,7 +1032,7 @@ fn the_trace_is_read_over_the_runs_own_span() {
         at("2026-11-21T08:45:00Z"),
     )
     .unwrap();
-    assert_eq!(across, [90.0]);
+    assert_eq!(across.tick, [90.0]);
 }
 
 #[test]

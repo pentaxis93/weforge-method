@@ -84,6 +84,14 @@ pub struct FigureResult {
     pub provisional: bool,
 }
 
+/// The time spent in a phase other than the tick, over the reading's span.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CyclePhase {
+    pub count: u64,
+    pub seconds: f64,
+    pub median: f64,
+}
+
 /// One reading.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {
@@ -103,6 +111,13 @@ pub struct Reading {
     pub no_collapse: Option<String>,
     pub context: Context,
     pub measures: BTreeMap<String, Measure>,
+    /// Patrol ticks alone, reported beside the tick figure, which uses all triggers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tick_patrol_median: Option<f64>,
+    #[serde(default)]
+    pub tick_patrol_count: u64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cycle_mix: BTreeMap<String, CyclePhase>,
     /// Each figure the reading has a sample for, judged; empty when the run was
     /// not judged. A figure with no sample (the tick, when the trace could
     /// not be read or held no cycle) is absent, not judged, and a note says why.

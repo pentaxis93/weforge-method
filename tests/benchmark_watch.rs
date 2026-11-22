@@ -354,6 +354,65 @@ fn the_hours_cycles_are_read_from_the_segments() {
     assert!(later.is_empty(), "no cycle ended in the hour before 11:30");
 }
 
+#[test]
+fn a_trace_that_names_phases_counts_tick_cycles_alone() {
+    let tmp = tempfile::tempdir().expect("temporary trace");
+    let day = tmp.path().join("segments/2026/11/21");
+    fs::create_dir_all(&day).expect("the day's directory");
+    let records = [
+        ("tick", "patrol", 20_000),
+        ("tick", "poke", 10_000),
+        ("orders", "", 120_000),
+        ("startup", "", 90_000),
+    ];
+    let segment: String = records
+        .iter()
+        .map(|(phase, trigger, millis)| {
+            format!(
+                "{}\n",
+                json!({
+                    "record_type": "cycle_result",
+                    "ts": "2026-11-21T09:30:00Z",
+                    "duration_ms": millis,
+                    "fields": {"phase": phase, "trigger": trigger}
+                })
+            )
+        })
+        .collect();
+    fs::write(day.join("segment-000001.jsonl"), segment).expect("a segment");
+
+    let mut cycles =
+        trace::cycles(tmp.path(), at("2026-11-21T10:00:00Z")).expect("the tick cycles");
+    cycles.sort_by(f64::total_cmp);
+    assert_eq!(cycles, [10.0, 20.0]);
+    let cycles = trace::cycles_between(
+        tmp.path(),
+        at("2026-11-21T09:00:00Z"),
+        at("2026-11-21T10:00:00Z"),
+    )
+    .unwrap();
+    assert_eq!(cycles.patrol, [20.0]);
+    assert_eq!(cycles.mix["orders"].count, 1);
+    assert_eq!(cycles.mix["orders"].seconds, 120.0);
+    assert_eq!(cycles.mix["orders"].durations, [120.0]);
+    assert_eq!(cycles.mix["startup"].count, 1);
+    assert_eq!(cycles.mix["startup"].seconds, 90.0);
+}
+
+#[test]
+fn a_trace_without_phases_counts_every_cycle() {
+    let mut cycles = trace::cycles_between(
+        &recorded(),
+        at("2026-11-21T09:00:00Z"),
+        at("2026-11-21T10:00:00Z"),
+    )
+    .unwrap();
+    cycles.tick.sort_by(f64::total_cmp);
+    assert_eq!(cycles.tick, [20.0, 30.0, 45.0]);
+    assert!(cycles.patrol.is_empty());
+    assert!(cycles.mix.is_empty());
+}
+
 /// A trace that is missing, or a record that no longer has the fields the watch
 /// reads, is an error and never an empty hour: a Gas City bump can change the
 /// form without notice, and an error is told as a breach.
@@ -542,6 +601,33 @@ fn slow() -> Mail {
         p95: 50.0,
         line: 22.5,
     }])
+}
+
+#[test]
+fn the_watch_judges_the_tick_p95() {
+    let t = Watch::new();
+    let write = |poke| {
+        let records = [
+            json!({"record_type": "cycle_result", "ts": "2026-11-21T09:30:00Z", "duration_ms": 10_000, "fields": {"phase": "tick", "trigger": "patrol"}}),
+            json!({"record_type": "cycle_result", "ts": "2026-11-21T09:40:00Z", "duration_ms": poke, "fields": {"phase": "tick", "trigger": "poke"}}),
+            json!({"record_type": "cycle_result", "ts": "2026-11-21T09:50:00Z", "duration_ms": 120_000, "fields": {"phase": "orders"}}),
+        ];
+        let text: String = records.iter().map(|record| format!("{record}\n")).collect();
+        fs::write(t.segment(), text).unwrap();
+    };
+    write(12_000);
+    t.run("2026-11-21T10:00:00Z");
+    assert!(
+        t.keys().is_empty(),
+        "orders must not breach the tick figure"
+    );
+    write(40_000);
+    t.answer(&watch::breach_mail(&[Reason::TickOverLine {
+        p95: 40.0,
+        line: 22.5,
+    }]));
+    t.run("2026-11-21T10:00:00Z");
+    assert_eq!(t.keys(), [watch::BREACH_KEY], "poke ticks must enter p95");
 }
 
 /// While a breach holds, each run sends the same mail under one key; gc's dedup

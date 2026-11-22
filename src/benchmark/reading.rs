@@ -43,7 +43,9 @@ use serde_json::Value;
 
 use crate::benchmark::figures::{Figures, Sampling, Verdict};
 use crate::benchmark::ledger::{self, Claim, Ledger, median, nearest_rank};
-use crate::benchmark::result::{self, Context, FigureResult, LedgerFigures, Measure, Reading};
+use crate::benchmark::result::{
+    self, Context, CyclePhase, FigureResult, LedgerFigures, Measure, Reading,
+};
 use crate::benchmark::session;
 use crate::benchmark::trace;
 use crate::clock::Utc;
@@ -744,9 +746,9 @@ pub struct Outcome {
     pub quiet: bool,
     pub run: Run,
     pub ledger: LedgerFigures,
-    /// The durations of the cycles the run spanned, from the trace; why not, when
+    /// The cycles the run spanned, from the trace; why not, when
     /// it could not be read.
-    pub ticks: Result<Vec<f64>, String>,
+    pub ticks: Result<trace::Cycles, String>,
     /// What else the run could not read, to be kept with the ledger's limits.
     pub notes: Vec<String>,
 }
@@ -789,25 +791,43 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
             },
         );
     }
-    // The tick is every cycle the run spanned, from the trace; a trace that
-    // cannot be read, or holds no cycle, leaves it unjudged, and says why.
+    let mut tick_patrol_median = None;
+    let mut tick_patrol_count = 0;
+    let mut cycle_mix = BTreeMap::new();
+    // All tick triggers enter the figure; patrol and other phases are reported
+    // beside it. An unreadable trace or absent tick leaves the tick unjudged.
     match ticks {
-        Ok(cycles) if !cycles.is_empty() => {
-            if let Some(median) = median_of(&cycles) {
+        Ok(cycles) => {
+            tick_patrol_median = median_of(&cycles.patrol);
+            tick_patrol_count = cycles.patrol.len() as u64;
+            for (name, phase) in cycles.mix {
+                if let Some(median) = median_of(&phase.durations) {
+                    cycle_mix.insert(
+                        name,
+                        CyclePhase {
+                            count: phase.count,
+                            seconds: phase.seconds,
+                            median,
+                        },
+                    );
+                }
+            }
+            if let Some(median) = median_of(&cycles.tick) {
                 measures.insert(
                     "tick".to_string(),
                     Measure {
-                        count: cycles.len() as u64,
+                        count: cycles.tick.len() as u64,
                         median,
-                        p95: percentile(&cycles, 0.95),
+                        p95: percentile(&cycles.tick, 0.95),
                         timeouts: None,
                         failed: None,
                         verdict: None,
                     },
                 );
+            } else {
+                notes.push("the tick was not judged: the trace holds no cycle in the run".into());
             }
         }
-        Ok(_) => notes.push("the tick was not judged: the trace holds no cycle in the run".into()),
         Err(why) => notes.push(format!(
             "the tick was not judged: the trace was not read: {why}"
         )),
@@ -820,6 +840,9 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
         no_collapse: None,
         context,
         measures,
+        tick_patrol_median,
+        tick_patrol_count,
+        cycle_mix,
         figures: BTreeMap::new(),
         ledger,
         notes,
@@ -890,6 +913,9 @@ pub fn not_judged(started: Utc, context: Context, quiet: bool, why: String) -> R
         no_collapse: None,
         context,
         measures: BTreeMap::new(),
+        tick_patrol_median: None,
+        tick_patrol_count: 0,
+        cycle_mix: BTreeMap::new(),
         figures: BTreeMap::new(),
         ledger: LedgerFigures::default(),
         notes: Vec::new(),

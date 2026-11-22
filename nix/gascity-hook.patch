@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
 Date: Sat, 21 Nov 2026 23:06:20 +0000
-Subject: [PATCH] cmd/gc: the hook wrapper loads nothing, and mail check
- resolves its session once
+Subject: [PATCH] cmd/gc: the hook wrapper loads nothing, and mail check and
+ nudge drain resolve their session once
 
 gc hook run re-executes gc as a child and uses no config of its own, so the
 root's pack-command discovery, whose load nothing in the wrapper reads, is
@@ -16,16 +16,24 @@ that is set, the bead's own routes are every route the ladder reaches, so the
 check reads that bead once and the messages once for all its routes
 (beadmail.Provider.CheckRoutes): three bd calls. Every other case keeps the
 ladder.
+
+gc nudge drain resolved its target by looking GC_ALIAS up before reading the
+bead GC_SESSION_ID names, which made eight bd calls on an empty queue. With no
+argument, where both variables are set and the open bead GC_SESSION_ID names
+carries GC_ALIAS, the drain's target is that bead, read once: one bd call.
+Every other case resolves as before, the alias first.
 ---
  cmd/gc/cmd_hook_test.go                 |  34 ++++
  cmd/gc/cmd_mail.go                      |  52 ++++-
  cmd/gc/cmd_mail_test.go                 | 248 ++++++++++++++++++++++++
+ cmd/gc/cmd_nudge.go                     |  26 ++-
+ cmd/gc/cmd_nudge_test.go                | 119 ++++++++++++
  cmd/gc/providers.go                     |  16 +-
  cmd/gc/root_argv.go                     |   2 +-
  cmd/gc/root_argv_test.go                |   3 +
  internal/mail/beadmail/beadmail.go      |  34 +++-
  internal/mail/beadmail/beadmail_test.go |  36 ++++
- 8 files changed, 419 insertions(+), 6 deletions(-)
+ 10 files changed, 563 insertions(+), 7 deletions(-)
 
 diff --git a/cmd/gc/cmd_hook_test.go b/cmd/gc/cmd_hook_test.go
 index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a30b319d9 100644
@@ -409,6 +417,191 @@ index 3daf6a5c2ee81da39f45d5daa606fdc6993f9a49..f19eef219c7900720251068ba94293c2
 +	}
 +	if !archived {
 +		t.Errorf("the auto handoff was injected but not archived; calls:\n%s", strings.Join(mailCheckBdCalls(t, logPath), "\n"))
++	}
++}
+diff --git a/cmd/gc/cmd_nudge.go b/cmd/gc/cmd_nudge.go
+index fde01e44b8165c989e96036dd63195ec714599c5..e5bf4e41bdbc562c347a58b8a5073a9c6347ac4f 100644
+--- a/cmd/gc/cmd_nudge.go
++++ b/cmd/gc/cmd_nudge.go
+@@ -718,7 +718,15 @@ func cmdNudgeDrainWithFormat(args []string, inject bool, hookFormat string, stdo
+ 		return 1
+ 	}
+ 
+-	target, err := resolveNudgeTarget(targetID, stderr)
++	// With no argument, a session that names itself by both GC_SESSION_ID and
++	// GC_ALIAS is resolved by reading its own bead once (see
++	// resolveNudgeTargetWithSession); an argument is always resolved as given.
++	var ownSessionID, ownAlias string
++	if len(args) == 0 {
++		ownSessionID = strings.TrimSpace(os.Getenv("GC_SESSION_ID"))
++		ownAlias = strings.TrimSpace(os.Getenv("GC_ALIAS"))
++	}
++	target, err := resolveNudgeTargetWithSession(targetID, ownSessionID, ownAlias, stderr)
+ 	if err != nil {
+ 		if inject {
+ 			injectPrefix += contextInjectLine(contextHookInput)
+@@ -1686,6 +1694,17 @@ func sendMailNotifyWithWorker(target nudgeTarget, store beads.Store, sp runtime.
+ }
+ 
+ func resolveNudgeTarget(identifier string, warningWriter ...io.Writer) (nudgeTarget, error) {
++	return resolveNudgeTargetWithSession(identifier, "", "", warningWriter...)
++}
++
++// resolveNudgeTargetWithSession is resolveNudgeTarget with one shortcut for a
++// session that names itself. Where ownSessionID and ownAlias are both given and
++// the open bead ownSessionID names carries that alias, the target is that bead, read
++// once: the resolution that follows would look the alias up (which finds this
++// same bead) and read it twice more. Any other case (either empty, the bead
++// unreadable or closed, its alias different) resolves identifier as before, so
++// the alias is tried first.
++func resolveNudgeTargetWithSession(identifier, ownSessionID, ownAlias string, warningWriter ...io.Writer) (nudgeTarget, error) {
+ 	cityPath, err := resolveCity()
+ 	if err != nil {
+ 		return nudgeTarget{}, err
+@@ -1700,6 +1719,11 @@ func resolveNudgeTarget(identifier string, warningWriter ...io.Writer) (nudgeTar
+ 		// reads the session bead; both route through the session-class store
+ 		// (identity today) while the raw store remains the nudge-queue currency.
+ 		sessStore := cliSessionStore(store.Store, cfg, cityPath)
++		if ownSessionID != "" && ownAlias != "" {
++			if info, getErr := sessionFrontDoor(sessStore).Get(ownSessionID); getErr == nil && !info.Closed && strings.TrimSpace(info.Alias) == ownAlias {
++				return resolveNudgeTargetFromSessionInfo(cityPath, cfg, info), nil
++			}
++		}
+ 		sessionID, err := resolveSessionIDMaterializingNamed(cityPath, cfg, sessStore, identifier)
+ 		if err == nil {
+ 			info, getErr := sessionFrontDoor(sessStore).Get(sessionID)
+diff --git a/cmd/gc/cmd_nudge_test.go b/cmd/gc/cmd_nudge_test.go
+index 32281e0e18a62ab17c11e6b5ed16714d63a34d55..5e3108b2b77f6bd9de53e6216363da8b911b24df 100644
+--- a/cmd/gc/cmd_nudge_test.go
++++ b/cmd/gc/cmd_nudge_test.go
+@@ -9,6 +9,7 @@ import (
+ 	"os"
+ 	"os/exec"
+ 	"path/filepath"
++	"slices"
+ 	"strings"
+ 	"testing"
+ 	"time"
+@@ -6338,3 +6339,121 @@ func TestTryDeliverQueuedNudgesByPollerKeepsNudgeQueuedBehindPermissionPrompt(t
+ 		t.Fatalf("deliver after = %v, want a later pass while the prompt waits for an answer", pending[0].DeliverAfter)
+ 	}
+ }
++
++// The nudge drain's fast path (city-performance, Decision 11). The first two
++// tests drain against a bd on PATH that logs each call (mailCheckBdFake, which
++// the mail check's tests use), so a test counts the bd calls the drain makes.
++
++// Where GC_SESSION_ID and GC_ALIAS name the same session, the drain reads that
++// bead once and makes no other bd call on an empty queue.
++func TestNudgeDrainFullEnvironmentReadsOnce(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, nil)
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "worker-1")
++
++	var stdout, stderr bytes.Buffer
++	// An empty queue: the plain drain reports nothing to deliver with exit 1.
++	if code := cmdNudgeDrainWithFormat(nil, false, "", &stdout, &stderr); code != 1 {
++		t.Fatalf("cmdNudgeDrainWithFormat = %d, want 1 (an empty queue); stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	if strings.Contains(stderr.String(), "gc nudge drain:") {
++		t.Errorf("stderr = %q, want no drain failure", stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	if want := []string{"show --json mc-sess"}; !slices.Equal(calls, want) {
++		t.Errorf("the drain made %d bd calls, want 1 (the session's show); calls:\n%s", len(calls), strings.Join(calls, "\n"))
++	}
++}
++
++// Where GC_ALIAS differs from the alias the bead carries, the fast path is not
++// taken: the alias is tried first, as today. Nothing carries "someone-else", so
++// the drain fails on that alias and not on GC_SESSION_ID's bead.
++func TestNudgeDrainMismatchTriesTheAliasFirst(t *testing.T) {
++	logPath := mailCheckBdFake(t, mailCheckSession, nil)
++	t.Setenv("GC_SESSION_ID", "mc-sess")
++	t.Setenv("GC_ALIAS", "someone-else") // the bead's alias is worker-1
++
++	var stdout, stderr bytes.Buffer
++	if code := cmdNudgeDrainWithFormat(nil, false, "", &stdout, &stderr); code != 1 {
++		t.Fatalf("cmdNudgeDrainWithFormat = %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
++	}
++	if !strings.Contains(stderr.String(), `"someone-else"`) {
++		t.Errorf("stderr = %q, want the failure to name the alias someone-else", stderr.String())
++	}
++	calls := mailCheckBdCalls(t, logPath)
++	tried := false
++	for _, call := range calls {
++		if strings.Contains(call, "someone-else") {
++			tried = true
++		}
++	}
++	if !tried {
++		t.Errorf("the alias someone-else was never looked up; calls:\n%s", strings.Join(calls, "\n"))
++	}
++}
++
++// A queued nudge is injected and the queue emptied as before, whether the
++// target comes from the fast path (both variables set and agreeing) or not.
++func TestNudgeDrainInjectStillDelivers(t *testing.T) {
++	for _, tc := range []struct {
++		name  string
++		alias func(id string) string // GC_ALIAS, given the bead's ID
++	}{
++		{name: "fast_path", alias: func(string) string { return "worker-alias" }},
++		{name: "session_id_only", alias: func(string) string { return "" }},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			clearGCEnv(t)
++			disableManagedDoltRecoveryForTest(t)
++			t.Setenv("GC_BEADS", "file")
++
++			cityDir := t.TempDir()
++			writeNamedSessionCityTOML(t, cityDir)
++			t.Setenv("GC_CITY", cityDir)
++
++			store, err := openCityStoreAt(cityDir)
++			if err != nil {
++				t.Fatalf("openCityStoreAt: %v", err)
++			}
++			created, err := store.Create(beads.Bead{
++				Title:  "Session: worker",
++				Type:   session.BeadType,
++				Status: "open",
++				Labels: []string{session.LabelSession},
++				Metadata: map[string]string{
++					"session_name": "worker-session",
++					"alias":        "worker-alias",
++					"agent_name":   "worker",
++					"template":     "worker",
++					"state":        string(session.StateActive),
++				},
++			})
++			if err != nil {
++				t.Fatalf("store.Create session: %v", err)
++			}
++			item := newQueuedNudgeWithOptions("worker", "check hook output", "session", time.Now().Add(-time.Minute), queuedNudgeOptions{
++				SessionID: created.ID,
++			})
++			if err := enqueueQueuedNudgeWithStore(cityDir, beads.NudgesStore{Store: store}, item); err != nil {
++				t.Fatalf("enqueueQueuedNudgeWithStore: %v", err)
++			}
++			t.Setenv("GC_SESSION_ID", created.ID)
++			t.Setenv("GC_ALIAS", tc.alias(created.ID))
++
++			var stdout, stderr bytes.Buffer
++			if code := cmdNudgeDrainWithFormat(nil, true, "", &stdout, &stderr); code != 0 {
++				t.Fatalf("cmdNudgeDrainWithFormat = %d, want 0; stderr=%s", code, stderr.String())
++			}
++			if !strings.Contains(stdout.String(), "check hook output") {
++				t.Fatalf("stdout = %q, want the queued nudge injected", stdout.String())
++			}
++			pending, inFlight, dead, err := listQueuedNudges(cityDir, "worker", time.Now())
++			if err != nil {
++				t.Fatalf("listQueuedNudges: %v", err)
++			}
++			if len(pending)+len(inFlight)+len(dead) != 0 {
++				t.Errorf("queue after the drain: %d pending, %d in flight, %d dead; want it empty", len(pending), len(inFlight), len(dead))
++			}
++		})
 +	}
 +}
 diff --git a/cmd/gc/providers.go b/cmd/gc/providers.go

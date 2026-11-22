@@ -13,8 +13,8 @@
 //!
 //! `trace` is the tick's durations: the one reader of the controller's trace.
 //!
-//! `watch` is the watch: it tells the Mayor a breach of the tick or the hooks and its
-//! clear, reading only files the city writes.
+//! `watch` reports performance and stop episodes to the Mayor. `journal` is
+//! the sole reader of supervisor exits, fallbacks and order failures.
 //!
 //! `trigger` is the reading's trigger: after the watch it starts one timed reading
 //! where one is due.
@@ -28,6 +28,7 @@ use crate::close::Env;
 
 pub mod counts;
 pub mod figures;
+pub mod journal;
 pub mod ledger;
 pub mod reading;
 pub mod result;

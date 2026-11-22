@@ -93,6 +93,8 @@ pub struct Figure {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Figures {
+    #[serde(default)]
+    pub lane_bd_reads_per_minute: Option<f64>,
     pub sampling: Sampling,
     pub no_collapse: NoCollapse,
     #[serde(rename = "figure")]
@@ -114,6 +116,12 @@ impl Figures {
     /// that applied nothing would let a figure hold whatever was measured.
     pub fn from_toml(text: &str) -> Result<Figures, String> {
         let figures: Figures = toml::from_str(text).map_err(|error| error.to_string())?;
+        if figures
+            .lane_bd_reads_per_minute
+            .is_some_and(|line| !line.is_finite() || line < 0.0)
+        {
+            return Err("lane_bd_reads_per_minute must be finite and nonnegative".into());
+        }
         for figure in &figures.figures {
             for bound in &figure.bounds {
                 if !bound.names_a_statistic() {

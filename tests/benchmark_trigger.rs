@@ -56,6 +56,7 @@ impl City {
         fs::write(city.join("city.toml"), "[workspace]\nname = \"city\"\n").unwrap();
         let city = city.canonicalize().unwrap();
         support::stand_in(&h.bin.join("gc"), GC);
+        support::stand_in(&h.bin.join("journalctl"), "exit 0\n");
         support::stand_in(&h.bin.join("bd"), BD);
         support::stand_in(&h.bin.join("weforge-benchmark"), BENCHMARK);
         let log = h.root.path().join("trigger.log");
@@ -64,6 +65,11 @@ impl City {
 
     fn env(&self) -> HashMap<OsString, OsString> {
         let mut env: HashMap<String, String> = self.h.env();
+        env.insert("HOME".into(), self.h.root.path().display().to_string());
+        env.insert(
+            "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
+            "0.001".into(),
+        );
         env.insert("TRIGGER_LOG".into(), self.log.display().to_string());
         env.insert("WEFORGE_NOW".into(), NOW.into());
         let proc = self.h.root.path().join("proc");
@@ -78,6 +84,8 @@ impl City {
     /// Keep a reading started `started`, on `side`, judged or not.
     fn keep(&self, started: &str, side: &str, judged: bool) {
         let reading = Reading {
+            order_failures: BTreeMap::new(),
+            wake_order_failures: BTreeMap::new(),
             started: started.into(),
             judged,
             not_judged_because: (!judged).then(|| "the load is not normal".to_string()),

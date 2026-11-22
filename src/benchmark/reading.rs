@@ -941,6 +941,8 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
         )),
     }
     let mut reading = Reading {
+        order_failures: BTreeMap::new(),
+        wake_order_failures: BTreeMap::new(),
         started: started.to_string(),
         judged: false,
         not_judged_because: None,
@@ -1023,6 +1025,8 @@ pub fn assemble(figures: &Figures, outcome: Outcome, quiet_run: Option<&Reading>
 /// A reading that timed nothing, written as not judged with the reason.
 pub fn not_judged(started: Utc, context: Context, quiet: bool, why: String) -> Reading {
     Reading {
+        order_failures: BTreeMap::new(),
+        wake_order_failures: BTreeMap::new(),
         started: started.to_string(),
         judged: false,
         not_judged_because: Some(why),
@@ -1226,6 +1230,8 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
         };
         let mut reading = not_judged(started, context, args.quiet, why.clone());
         reading.notes.extend(end_error);
+        let ended = Utc::now(env).map_err(|e| Stop::Failed(e.to_string()))?;
+        record_order_failures(&mut reading, env, started, ended);
         let path = keep(&dir, &reading)?;
         say(&format!("not judged: {why}"));
         say(&format!("result {}", path.display()));
@@ -1304,6 +1310,7 @@ fn reading(args: &Args, env: &Env) -> Result<(), Stop> {
             measure.verdict = None;
         }
     }
+    record_order_failures(&mut reading, env, started, ended);
     let path = keep(&dir, &reading)?;
     say(&if reading.judged {
         "judged".to_string()
@@ -1344,6 +1351,25 @@ fn keep(dir: &Path, reading: &Reading) -> Result<PathBuf, Stop> {
             dir.display()
         ))
     })
+}
+
+fn record_order_failures(reading: &mut Reading, env: &Env, started: Utc, ended: Utc) {
+    match crate::benchmark::journal::read(env, started) {
+        Ok(journal) => {
+            for (at, name) in journal.order_failures {
+                if at < started || at > ended {
+                    continue;
+                }
+                *reading.order_failures.entry(name.clone()).or_default() += 1;
+                if matches!(name.as_str(), "wake-crashed" | "wake-closed") {
+                    *reading.wake_order_failures.entry(name).or_default() += 1;
+                }
+            }
+        }
+        Err(error) => reading
+            .notes
+            .push(format!("order failures were not read: {error}")),
+    }
 }
 
 #[cfg(test)]

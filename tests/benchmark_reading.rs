@@ -689,6 +689,7 @@ impl City {
         support::stand_in(&h.bin.join("bd"), BD);
         support::stand_in(&h.bin.join("tmux"), TMUX);
         support::stand_in(&h.bin.join("gc"), GC);
+        support::stand_in(&h.bin.join("journalctl"), "exit 0\n");
         // The benchmark's session is made: its ID is kept.
         let kept = city.join(".gc/runtime/packs/weforge-method/benchmark");
         fs::create_dir_all(&kept).unwrap();
@@ -1327,9 +1328,84 @@ fn a_reading_reports_bd_per_minute() {
         .expect("reading carries bd rates");
     assert!(reads > 0.0 && reads.is_finite());
     assert_eq!(ledger["supervisor_bd_writes_per_minute"], reads);
-    assert_eq!(ledger["supervisor_bd_sql_per_minute"], reads / 2.0);
-    assert_eq!(ledger["supervisor_bd_show_query_per_minute"], reads / 2.0);
+    // The rates round-trip through JSON independently; the rational ratio
+    // need not retain the same last bit as dividing the parsed read rate.
+    for key in [
+        "supervisor_bd_sql_per_minute",
+        "supervisor_bd_show_query_per_minute",
+    ] {
+        let rate = ledger[key].as_f64().expect("a saved numeric rate");
+        assert!(
+            (rate - reads / 2.0).abs() <= reads * 1e-12,
+            "{key}: {rate} versus {reads}/2"
+        );
+    }
     Reading::from_json(&reading.to_string()).unwrap();
     let old = serde_json::to_value(baseline()).unwrap();
     assert!(old["ledger"]["supervisor_bd_reads_per_minute"].is_null());
+}
+
+#[test]
+fn a_reading_reports_order_failures_by_name() {
+    let city = City::new();
+    let records = [
+        (
+            "2026-11-21T09:59:59Z",
+            "gc: order exec outside failed: timeout",
+        ),
+        (
+            "2026-11-21T10:00:00Z",
+            "gc: order exec wake-crashed failed: timeout",
+        ),
+        (
+            "2026-11-21T10:00:00Z",
+            "gc: order exec wake-closed failed: timeout",
+        ),
+        (
+            "2026-11-21T10:00:00Z",
+            "gc: order exec other failed: exit status 1",
+        ),
+        (
+            "2026-11-21T10:00:00Z",
+            "gc: order exec other failed: exit status 1",
+        ),
+        (
+            "2026-11-21T10:00:01Z",
+            "gc: order exec after failed: timeout",
+        ),
+    ];
+    let text: String=records.iter().map(|(at,msg)|format!("{}\n",serde_json::json!({"__REALTIME_TIMESTAMP":(Utc::parse(at).unwrap().0*1_000_000).to_string(),"MESSAGE":msg}))).collect();
+    let fixture = city.h.root.path().join("journal.jsonl");
+    fs::write(&fixture, text).unwrap();
+    support::stand_in(
+        &city.h.bin.join("journalctl"),
+        &format!("cat '{}'\n", fixture.display()),
+    );
+    let reading = stopped_reading(&city, false);
+    assert_eq!(
+        reading["order_failures"],
+        serde_json::json!({"wake-crashed":1,"wake-closed":1,"other":2})
+    );
+    assert_eq!(
+        reading["wake_order_failures"],
+        serde_json::json!({"wake-crashed":1,"wake-closed":1})
+    );
+    let old = baseline();
+    let serialized = serde_json::to_value(old).unwrap();
+    assert!(
+        serialized["order_failures"].is_null()
+            || serialized["order_failures"] == serde_json::json!({})
+    );
+}
+
+#[test]
+fn a_lane_read_limit_must_be_finite_and_nonnegative() {
+    let original = fs::read_to_string(root().join("assets/benchmark/figures.toml")).unwrap();
+    for value in ["-1", "nan", "inf"] {
+        assert!(
+            Figures::from_toml(&format!("lane_bd_reads_per_minute = {value}\n{original}")).is_err(),
+            "{value}"
+        );
+    }
+    assert!(Figures::from_toml(&format!("lane_bd_reads_per_minute = 0\n{original}")).is_ok());
 }

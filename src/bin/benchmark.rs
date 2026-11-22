@@ -86,6 +86,9 @@ enum Verb {
     /// Read the controller's trace and the event log's tail, and tell the Mayor
     /// when the tick or the hooks have slowed, and when they have recovered.
     Watch {
+        /// Mark a planned supervisor restart window before the restart.
+        #[arg(long, value_name = "MINUTES", conflicts_with = "order")]
+        planned_restart: Option<u64>,
         /// The city whose files are read; else `GC_CITY`.
         #[arg(long, value_name = "DIR")]
         city: Option<PathBuf>,
@@ -243,8 +246,24 @@ fn main() -> ExitCode {
                 2
             }
         },
-        Verb::Watch { city, order } => match find_city(city, &env) {
-            Ok(city) => watch::run(watch::Args { city, order }, &env),
+        Verb::Watch {
+            city,
+            order,
+            planned_restart,
+        } => match find_city(city, &env) {
+            Ok(city) => match planned_restart {
+                Some(minutes) => match watch::planned_restart(&city, &env, minutes) {
+                    Ok(()) => {
+                        println!("planned: restart window {minutes} minutes");
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("watch: {error}");
+                        1
+                    }
+                },
+                None => watch::run(watch::Args { city, order }, &env),
+            },
             Err(error) => {
                 eprintln!("watch: {error}");
                 2

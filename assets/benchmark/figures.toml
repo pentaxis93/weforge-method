@@ -1,3 +1,6 @@
+# The lane's bd-read line stays unset until the Mayor has R1's measured rate.
+# lane_bd_reads_per_minute = <half of R1, then twice R2 after qualification>
+
 # The figures a reading is judged against (Decision 16). Each is data with the
 # date its owner set it: a change of a figure is a change of this file and never
 # of code. A figure's bounds name the measures a reading times (`gc_version`,

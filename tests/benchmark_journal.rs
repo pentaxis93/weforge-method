@@ -1,0 +1,199 @@
+//! The supervisor journal is read through the command double, never the host.
+mod support;
+
+use std::fs;
+
+use serde_json::json;
+use std::process::Command;
+use support::Harness;
+use weforge_method::clock::Utc;
+use weforge_method::state;
+
+#[test]
+fn an_exit_with_a_status_is_counted() {
+    let h = Harness::new();
+    h.link("journalctl");
+    let since = Utc::parse("2026-11-14T10:00:00Z").unwrap();
+    let at = Utc::parse("2026-11-21T09:30:00Z").unwrap();
+    let key = json!([
+        "journalctl",
+        [
+            "--user",
+            "-u",
+            "gascity",
+            "-o",
+            "json",
+            "--since",
+            since.to_string(),
+            "--no-pager"
+        ]
+    ])
+    .to_string();
+    let line = json!({
+        "__REALTIME_TIMESTAMP": (at.0 * 1_000_000).to_string(),
+        "MESSAGE": "gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT"
+    });
+    let fixture = h.root.path().join("answers.json");
+    fs::write(
+        &fixture,
+        json!({key: [{"stdout": format!("{line}\n")}]}).to_string(),
+    )
+    .unwrap();
+    let city = h.root.path().join("city");
+    let gc = city.join(".gc");
+    let segment =
+        gc.join("runtime/session-reconciler-trace/segments/2026/11/21/segment-000001.jsonl");
+    fs::create_dir_all(segment.parent().unwrap()).unwrap();
+    fs::write(
+        &segment,
+        format!(
+            "{}\n",
+            json!({
+                "record_type": "cycle_result", "ts": "2026-11-21T09:59:50Z",
+                "duration_ms": 10_000, "fields": {"phase": "tick", "trigger": "patrol"}
+            })
+        ),
+    )
+    .unwrap();
+    fs::write(gc.join("events.jsonl"), "").unwrap();
+    let mut env = h.env();
+    env.insert(
+        "WEFORGE_BENCHMARK_PROC".into(),
+        h.root.path().display().to_string(),
+    );
+    env.insert(
+        "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
+        "0.001".into(),
+    );
+    env.insert("GC_CITY".into(), city.display().to_string());
+    env.insert("HOME".into(), h.root.path().display().to_string());
+    env.insert("WEFORGE_NOW".into(), "2026-11-21T10:00:00Z".into());
+    env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+    env.insert("STUB_LOG".into(), h.log.display().to_string());
+    h.link("gc");
+    h.link("bd");
+    let _output = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+        .arg("watch")
+        .env_clear()
+        .envs(env)
+        .current_dir(h.root.path())
+        .output()
+        .unwrap();
+    let state: serde_json::Value = serde_json::from_slice(
+        &fs::read(state::city_dir(&city).join("benchmark/watch.json")).unwrap(),
+    )
+    .unwrap();
+    let exits = state["exits"].as_array().cloned().unwrap_or_default();
+    assert_eq!(
+        exits.len(),
+        1,
+        "a nonzero journal exit must be retained by the watch"
+    );
+    assert_eq!(exits[0]["at"], at.to_string());
+    assert_eq!(exits[0]["status"], "2/INVALIDARGUMENT");
+    assert!(exits[0]["fatal"].is_null());
+    assert_eq!(
+        h.calls()
+            .iter()
+            .filter(|call| call["tool"] == "journalctl")
+            .count(),
+        1
+    );
+}
+
+fn record(message: &str) -> serde_json::Value {
+    json!({"MESSAGE":message,"__REALTIME_TIMESTAMP":"1795253400000000"})
+}
+fn parse(records: &[serde_json::Value]) -> weforge_method::benchmark::journal::Journal {
+    weforge_method::benchmark::journal::parse(
+        &records.iter().map(|r| format!("{r}\n")).collect::<String>(),
+    )
+    .unwrap()
+}
+#[test]
+fn a_clean_stop_is_not_an_exit() {
+    assert!(
+        parse(&[record(
+            "gascity.service: Main process exited, code=exited, status=0/SUCCESS"
+        )])
+        .exits
+        .is_empty()
+    );
+}
+#[test]
+fn a_fatal_exit_counts_once() {
+    let mut fatal = record("fatal error: found pointer to free object");
+    fatal["_SYSTEMD_INVOCATION_ID"] = json!("run-one");
+    let mut exit =
+        record("gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT");
+    exit["INVOCATION_ID"] = json!("run-one");
+    let j = parse(&[fatal, exit]);
+    assert_eq!(j.exits.len(), 1);
+    assert_eq!(
+        j.exits[0].fatal.as_deref(),
+        Some("fatal error: found pointer to free object")
+    );
+}
+#[test]
+fn a_fallback_token_is_found_inside_the_message() {
+    let j = parse(&[
+        record("2026/11/21 16:11:44 WARN proxied_native_head_moved site=open"),
+        record("WARN proxied_native_post_open_unobserved site=read"),
+        record("proxied_native_success"),
+    ]);
+    assert_eq!(j.fallbacks.len(), 2);
+}
+#[test]
+fn an_order_failure_is_read_by_name() {
+    let j = parse(&[
+        record("gc: order exec wake-crashed failed: timeout"),
+        record("gc: order exec other failed: exit status 1"),
+    ]);
+    assert_eq!(
+        j.order_failures
+            .iter()
+            .map(|(_, n)| n.as_str())
+            .collect::<Vec<_>>(),
+        ["wake-crashed", "other"]
+    );
+}
+#[test]
+fn a_signal_exit_is_counted_and_other_process_fatals_are_not_attached() {
+    let mut fatal = record("fatal error: other process");
+    fatal["_SYSTEMD_INVOCATION_ID"] = json!("other");
+    let mut exit = record("gascity.service: Main process exited, code=killed, status=15/TERM");
+    exit["INVOCATION_ID"] = json!("own");
+    let j = parse(&[fatal, exit]);
+    assert_eq!(j.exits.len(), 1);
+    assert_eq!(j.exits[0].fatal, None);
+}
+#[test]
+fn a_changed_journal_is_an_error() {
+    use weforge_method::benchmark::journal;
+    assert!(journal::parse("not json\n").is_err());
+    assert!(
+        journal::parse(&json!({"MESSAGE":"WARN proxied_native_head_moved"}).to_string()).is_err()
+    );
+    assert!(journal::parse("{\"MESSAGE\":3}\n").is_err());
+}
+
+#[test]
+fn an_unmatched_fatal_keeps_the_next_reads_start_before_it() {
+    let j = parse(&[record("fatal error: found pointer to free object")]);
+    assert!(j.exits.is_empty());
+    assert_eq!(j.incomplete_since, Some(Utc(1_795_253_400)));
+}
+
+#[test]
+fn a_systemd_manager_pid_is_not_the_exited_process_pid() {
+    let mut fatal = record("fatal error: found pointer to free object");
+    fatal["_PID"] = json!("200");
+    let mut exit =
+        record("gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT");
+    exit["_PID"] = json!("100");
+    let j = parse(&[fatal, exit]);
+    assert_eq!(
+        j.exits[0].fatal.as_deref(),
+        Some("fatal error: found pointer to free object")
+    );
+}

@@ -475,6 +475,27 @@ impl Watch {
         let h = Harness::new();
         h.link("gc");
         h.link("bd");
+        support::stand_in(&h.bin.join("journalctl"), "exit 0\n");
+        let legacy = h.root.path().join("legacy");
+        fs::create_dir(&legacy).unwrap();
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_weforge-test-double"), legacy.join("gc"))
+            .unwrap();
+        fs::remove_file(h.bin.join("gc")).unwrap();
+        // These fixtures exercise the performance episode. New stop mails are
+        // accepted separately and are asserted by the stop-rule fixtures below.
+        support::stand_in(
+            &h.bin.join("gc"),
+            &format!(
+                r#"
+case "$*" in
+    *"--dedup weforge.benchmark.stop."*|*"--dedup weforge.benchmark.report."*)
+        printf '%s\n' '{{"id":"stop-notice","notified":true}}' ;;
+    *) exec '{}' "$@" ;;
+esac
+"#,
+                legacy.join("gc").display()
+            ),
+        );
         let city = h.root.path().join("city");
         fs::create_dir_all(city.join(".gc")).unwrap();
         let city = city.canonicalize().unwrap();
@@ -560,6 +581,14 @@ impl Watch {
 
     fn run_raw(&self, now: &str) -> Output {
         let mut env = self.h.env();
+        env.insert("HOME".into(), self.h.root.path().display().to_string());
+        let proc = self.h.root.path().join("proc");
+        fs::create_dir_all(&proc).unwrap();
+        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.display().to_string());
+        env.insert(
+            "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
+            "0.001".into(),
+        );
         env.insert("GC_CITY".into(), self.city.display().to_string());
         env.insert("WEFORGE_NOW".into(), now.into());
         env.insert(
@@ -797,4 +826,472 @@ fn a_breach_not_told_is_told_at_the_next_run() {
     t.answer(&watch::breach_mail(&[Reason::HookTimeouts(1)]));
     t.run("2026-11-21T10:30:00Z");
     assert_eq!(t.keys(), [watch::BREACH_KEY, watch::BREACH_KEY]);
+}
+
+// The stop rules get their own temporary city and mail log. Existing tests
+// above continue to exercise the performance episode independently.
+struct Stops {
+    h: Harness,
+    city: PathBuf,
+}
+impl Stops {
+    fn new() -> Self {
+        let h = Harness::new();
+        h.link("journalctl");
+        support::stand_in(
+            &h.bin.join("gc"),
+            r#"
+if [ -n "$STUB_MAIL_LOG" ]; then printf '%s\0' "$@" >> "$STUB_MAIL_LOG"; fi
+printf '%s\n' '{"id":"notice","notified":true}'
+"#,
+        );
+        let city = h.root.path().join("city");
+        fs::create_dir_all(city.join(".gc")).unwrap();
+        fs::write(city.join(".gc/events.jsonl"), "").unwrap();
+        Self { h, city }
+    }
+    fn state(&self) -> Value {
+        let path = weforge_method::state::city_dir(&self.city).join("benchmark/watch.json");
+        fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or(json!({}))
+    }
+    fn tick(&self, now: &str, phase: &str, trigger: &str, millis: u64) {
+        let path = self.city.join(format!(
+            ".gc/runtime/session-reconciler-trace/segments/{}/segment-000001.jsonl",
+            now[..10].replace('-', "/")
+        ));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, format!("{}\n", json!({"record_type":"cycle_result", "ts":now,"duration_ms":millis,"fields":{"phase":phase,"trigger":trigger}}))).unwrap();
+    }
+    fn run(&self, now: &str, records: &[Value]) -> Output {
+        let since = self.state()["journal_since"]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| Utc(at(now).0 - 7 * 86400).to_string());
+        let key = json!([
+            "journalctl",
+            [
+                "--user",
+                "-u",
+                "gascity",
+                "-o",
+                "json",
+                "--since",
+                since.as_str(),
+                "--no-pager"
+            ]
+        ])
+        .to_string();
+        let text: String = records.iter().map(|r| format!("{r}\n")).collect();
+        let fixture = self.h.root.path().join("answers.json");
+        fs::write(&fixture, json!({key:[{"stdout":text}]}).to_string()).unwrap();
+        let mut env = self.h.env();
+        let proc = self.h.root.path().join("proc");
+        fs::create_dir_all(&proc).unwrap();
+        env.insert("WEFORGE_BENCHMARK_PROC".into(), proc.display().to_string());
+        env.insert(
+            "WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS".into(),
+            "0.001".into(),
+        );
+        env.insert("GC_CITY".into(), self.city.display().to_string());
+        env.insert("HOME".into(), self.h.root.path().display().to_string());
+        env.insert("WEFORGE_NOW".into(), now.into());
+        env.insert(
+            "STUB_MAIL_LOG".into(),
+            self.h.root.path().join("mail-args").display().to_string(),
+        );
+        env.insert("STUB_FIXTURE".into(), fixture.display().to_string());
+        env.insert("STUB_LOG".into(), self.h.log.display().to_string());
+        Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+            .arg("watch")
+            .env_clear()
+            .envs(env)
+            .current_dir(self.h.root.path())
+            .output()
+            .unwrap()
+    }
+    fn keys(&self) -> Vec<String> {
+        let bytes = fs::read(self.h.root.path().join("mail-args")).unwrap_or_default();
+        let args: Vec<_> = bytes
+            .split(|b| *b == 0)
+            .map(|s| String::from_utf8_lossy(s).to_string())
+            .collect();
+        args.windows(2)
+            .filter(|pair| pair[0] == "--dedup")
+            .map(|pair| pair[1].clone())
+            .collect()
+    }
+    fn healthy(&self, now: &str, records: &[Value]) -> Output {
+        self.tick(now, "tick", "patrol", 10_000);
+        self.run(now, records)
+    }
+}
+fn journal_line(time: &str, message: &str) -> Value {
+    json!({"__REALTIME_TIMESTAMP":(at(time).0*1_000_000).to_string(),"MESSAGE":message})
+}
+fn exit(time: &str) -> Value {
+    journal_line(
+        time,
+        "gascity.service: Main process exited, code=exited, status=2/INVALIDARGUMENT",
+    )
+}
+fn stdout(output: Output) -> String {
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+#[test]
+fn one_exit_is_reported_not_stopped() {
+    let t = Stops::new();
+    let out = stdout(t.healthy("2026-11-21T10:00:00Z", &[exit("2026-11-21T09:30:00Z")]));
+    assert!(out.contains("report: supervisor-exits"));
+    assert!(t.state()["stops"]["supervisor-exits"].is_null());
+}
+#[test]
+fn two_exits_in_a_day_stop() {
+    let t = Stops::new();
+    let out = stdout(t.healthy(
+        "2026-11-21T10:00:00Z",
+        &[exit("2026-11-21T09:00:00Z"), exit("2026-11-21T09:30:00Z")],
+    ));
+    assert!(out.contains("stop: supervisor-exits"));
+}
+#[test]
+fn three_exits_in_a_week_stop_across_runs() {
+    let t = Stops::new();
+    stdout(t.healthy("2026-11-17T10:00:00Z", &[exit("2026-11-17T09:00:00Z")]));
+    stdout(t.healthy("2026-11-19T10:00:00Z", &[exit("2026-11-19T09:00:00Z")]));
+    let out = stdout(t.healthy("2026-11-21T10:00:00Z", &[exit("2026-11-21T09:00:00Z")]));
+    assert!(out.contains("stop: supervisor-exits"));
+    assert_eq!(t.state()["exits"].as_array().unwrap().len(), 3);
+}
+#[test]
+fn a_planned_restart_is_not_counted() {
+    let t = Stops::new();
+    let mut env = t.h.env();
+    env.insert("WEFORGE_NOW".into(), "2026-11-21T09:00:00Z".into());
+    let out = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+        .args([
+            "watch",
+            "--city",
+            t.city.to_str().unwrap(),
+            "--planned-restart",
+            "60",
+        ])
+        .env_clear()
+        .envs(env)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(t.h.calls().is_empty());
+    let out = stdout(t.healthy(
+        "2026-11-21T10:00:01Z",
+        &[exit("2026-11-21T09:30:00Z"), exit("2026-11-21T09:45:00Z")],
+    ));
+    assert!(!out.contains("stop: supervisor-exits"));
+    assert!(t.state()["exits"].as_array().unwrap().is_empty());
+}
+#[test]
+fn a_stop_rule_wakes_while_the_tick_breach_holds() {
+    let t = Stops::new();
+    t.tick("2026-11-21T10:00:00Z", "tick", "patrol", 50_000);
+    stdout(t.run("2026-11-21T10:00:00Z", &[]));
+    let out = stdout(t.run(
+        "2026-11-21T10:00:30Z",
+        &[exit("2026-11-21T10:00:01Z"), exit("2026-11-21T10:00:02Z")],
+    ));
+    assert!(out.contains("stop: supervisor-exits"));
+    assert!(t.state()["holding"].is_object());
+    assert!(t.state()["stops"]["supervisor-exits"].is_object());
+}
+#[test]
+fn no_tick_in_three_intervals_stops() {
+    let t = Stops::new();
+    t.tick("2026-11-21T09:58:29Z", "tick", "patrol", 1000);
+    assert!(stdout(t.run("2026-11-21T10:00:00Z", &[])).contains("stop: tick-stalled"));
+}
+#[test]
+fn poke_ticks_keep_the_tick_alive() {
+    for trigger in ["poke", "startup-poke"] {
+        let t = Stops::new();
+        t.tick("2026-11-21T10:00:00Z", "tick", trigger, 1000);
+        assert!(!stdout(t.run("2026-11-21T10:00:00Z", &[])).contains("stop: tick-stalled"));
+    }
+}
+#[test]
+fn ten_fallbacks_do_not_stop_and_eleven_do() {
+    let t = Stops::new();
+    let lines = vec![
+        journal_line(
+            "2026-11-21T09:59:59Z",
+            "WARN proxied_native_head_moved site=open"
+        );
+        10
+    ];
+    assert!(!stdout(t.healthy("2026-11-21T10:00:00Z", &lines)).contains("stop: lane-fallbacks"));
+    assert!(
+        stdout(t.healthy(
+            "2026-11-21T10:01:00Z",
+            &[journal_line(
+                "2026-11-21T10:00:30Z",
+                "WARN proxied_native_post_open_unobserved site=open"
+            )]
+        ))
+        .contains("stop: lane-fallbacks")
+    );
+}
+#[test]
+fn a_file_in_the_spool_stops() {
+    let t = Stops::new();
+    let now = Utc::now(&std::collections::HashMap::new())
+        .unwrap()
+        .to_string();
+    let queue = t.h.root.path().join(".gc/product-usage/queue");
+    fs::create_dir_all(&queue).unwrap();
+    fs::write(queue.join("usage.json"), "{}").unwrap();
+    assert!(stdout(t.healthy(&now, &[])).contains("stop: metrics-spooled"));
+}
+#[test]
+fn an_unreadable_journal_is_a_breach() {
+    let t = Stops::new();
+    t.tick("2026-11-21T10:00:00Z", "tick", "patrol", 1000);
+    // The strict command double has no fixture; journal failure must be heard.
+    let out = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+        .args(["watch", "--city", t.city.to_str().unwrap()])
+        .env_clear()
+        .envs(t.h.env())
+        .env("WEFORGE_NOW", "2026-11-21T10:00:00Z")
+        .env("HOME", t.h.root.path())
+        .env("WEFORGE_BENCHMARK_PROC", t.h.root.path())
+        .env("WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS", "0.001")
+        .output()
+        .unwrap();
+    assert!(stdout(out).contains("stop: journal-unreadable"));
+}
+#[test]
+fn a_heap_fault_names_9156_in_the_mail() {
+    let t = Stops::new();
+    let out = stdout(t.healthy(
+        "2026-11-21T10:00:00Z",
+        &[
+            journal_line(
+                "2026-11-21T09:59:58Z",
+                "fatal error: found pointer to free object",
+            ),
+            exit("2026-11-21T09:59:59Z"),
+        ],
+    ));
+    assert!(out.contains("#9156"));
+}
+
+#[test]
+fn bd_reads_over_the_line_stop() {
+    assert!(watch::lane_fallback_reason(0, Some(20.1), Some(20.0)).is_some());
+    assert!(watch::lane_fallback_reason(0, Some(20.0), Some(20.0)).is_none());
+}
+#[test]
+fn an_unset_line_is_not_judged() {
+    assert!(watch::lane_fallback_reason(0, Some(500.0), None).is_none());
+    assert!(watch::lane_fallback_reason(0, None, Some(20.0)).is_none());
+    let t = Stops::new();
+    assert!(stdout(t.healthy("2026-11-21T10:00:00Z", &[])).contains("not judged: lane bd reads"));
+}
+
+#[test]
+fn an_inclusive_journal_boundary_is_not_counted_twice() {
+    let t = Stops::new();
+    let line = exit("2026-11-21T10:00:00Z");
+    stdout(t.healthy("2026-11-21T10:00:00Z", std::slice::from_ref(&line)));
+    let out = stdout(t.healthy("2026-11-21T10:01:00Z", &[line]));
+    assert!(!out.contains("stop: supervisor-exits"));
+    assert_eq!(t.state()["exits"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_fatal_boundary_reread_preserves_annotation_and_exit_multiplicity() {
+    for count in [1, 2] {
+        let t = Stops::new();
+        let fatal = "fatal error: found pointer to free object";
+        let line = exit("2026-11-21T10:00:00Z");
+        let mut first = vec![journal_line("2026-11-21T09:59:59Z", fatal)];
+        first.extend(vec![line.clone(); count]);
+        stdout(t.healthy("2026-11-21T10:00:00Z", &first));
+        assert_eq!(t.state()["journal_since"], "2026-11-21T10:00:00Z");
+
+        let out = stdout(t.healthy("2026-11-21T10:01:00Z", &vec![line; count]));
+        let state = t.state();
+        assert_eq!(state["exits"].as_array().unwrap().len(), count);
+        assert_eq!(state["exits"][0]["fatal"], fatal);
+        assert_eq!(out.contains("stop: supervisor-exits"), count == 2);
+    }
+}
+
+#[test]
+fn each_stop_mails_once_on_entry_and_once_on_clear() {
+    let t = Stops::new();
+    let lines = vec![journal_line("2026-11-21T09:59:59Z", "WARN proxied_native_head_moved"); 11];
+    stdout(t.healthy("2026-11-21T10:00:00Z", &lines));
+    stdout(t.healthy("2026-11-21T10:01:00Z", &[]));
+    assert_eq!(
+        t.keys(),
+        ["weforge.benchmark.stop.lane-fallbacks.2026-11-21T10:00:00Z"]
+    );
+    stdout(t.healthy("2026-11-21T11:00:01Z", &[]));
+    stdout(t.healthy("2026-11-21T11:01:00Z", &[]));
+    assert_eq!(
+        t.keys(),
+        [
+            "weforge.benchmark.stop.lane-fallbacks.2026-11-21T10:00:00Z",
+            "weforge.benchmark.stop.lane-fallbacks.2026-11-21T10:00:00Z.clear"
+        ]
+    );
+}
+#[test]
+fn a_journal_failure_cannot_clear_a_stop_or_advance_its_cursor() {
+    let t = Stops::new();
+    stdout(t.healthy(
+        "2026-11-21T10:00:00Z",
+        &[exit("2026-11-21T09:00:00Z"), exit("2026-11-21T09:30:00Z")],
+    ));
+    t.tick("2026-11-29T10:00:00Z", "tick", "poke", 1000);
+    // A failed command with no fixture, after all retained exits have aged out.
+    let output = Command::new(env!("CARGO_BIN_EXE_weforge-benchmark"))
+        .args(["watch", "--city", t.city.to_str().unwrap()])
+        .env_clear()
+        .envs(t.h.env())
+        .env("HOME", t.h.root.path())
+        .env("WEFORGE_NOW", "2026-11-29T10:00:00Z")
+        .env("WEFORGE_BENCHMARK_PROC", t.h.root.path())
+        .env("WEFORGE_BENCHMARK_WATCH_SAMPLE_SECONDS", "0.001")
+        .output()
+        .unwrap();
+    stdout(output);
+    assert!(t.state()["stops"]["supervisor-exits"].is_object());
+    assert_eq!(t.state()["journal_since"], "2026-11-21T10:00:00Z");
+}
+
+#[test]
+fn a_pending_clear_waits_until_the_journal_is_readable_again() {
+    let t = Stops::new();
+    let lines = vec![journal_line("2026-11-21T09:59:59Z", "WARN proxied_native_head_moved"); 11];
+    stdout(t.healthy("2026-11-21T10:00:00Z", &lines));
+    let gc = t.h.bin.join("gc");
+    let mail_script = fs::read_to_string(support::stand_in_script(&gc)).unwrap();
+    support::stand_in(&gc, "exit 1\n");
+    assert_eq!(
+        t.healthy("2026-11-21T11:00:01Z", &[]).status.code(),
+        Some(1)
+    );
+    let pending = t.state()["stops"]["lane-fallbacks"]["pending"].clone();
+    assert!(pending["dedup"].as_str().unwrap().ends_with(".clear"));
+
+    support::stand_in(&gc, &mail_script);
+    let out = stdout(t.healthy("2026-11-21T11:01:00Z", &[json!({})]));
+    assert!(out.contains("stop: journal-unreadable"));
+    assert_eq!(t.state()["stops"]["lane-fallbacks"]["pending"], pending);
+    assert!(!t.keys().iter().any(|key| key.ends_with(".clear")));
+
+    stdout(t.healthy("2026-11-21T11:02:00Z", &[]));
+    assert!(t.state()["stops"]["lane-fallbacks"].is_null());
+    assert_eq!(
+        t.keys()
+            .iter()
+            .filter(|key| **key == pending["dedup"].as_str().unwrap())
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_pending_entry_is_retried_while_the_journal_is_unreadable() {
+    let t = Stops::new();
+    let gc = t.h.bin.join("gc");
+    let mail_script = fs::read_to_string(support::stand_in_script(&gc)).unwrap();
+    support::stand_in(&gc, "exit 1\n");
+    let lines = vec![journal_line("2026-11-21T09:59:59Z", "WARN proxied_native_head_moved"); 11];
+    assert_eq!(
+        t.healthy("2026-11-21T10:00:00Z", &lines).status.code(),
+        Some(1)
+    );
+    let pending = t.state()["stops"]["lane-fallbacks"]["pending"].clone();
+    assert!(!pending["dedup"].as_str().unwrap().ends_with(".clear"));
+
+    support::stand_in(&gc, &mail_script);
+    stdout(t.healthy("2026-11-21T11:01:00Z", &[json!({})]));
+    assert!(t.state()["stops"]["lane-fallbacks"].is_object());
+    assert!(t.state()["stops"]["lane-fallbacks"]["pending"].is_null());
+    assert!(
+        t.keys()
+            .iter()
+            .any(|key| key == pending["dedup"].as_str().unwrap())
+    );
+}
+
+#[test]
+fn a_pending_clear_waits_until_the_tick_trace_is_readable_again() {
+    let t = Stops::new();
+    t.tick("2026-11-21T09:58:29Z", "tick", "patrol", 1000);
+    stdout(t.run("2026-11-21T10:00:00Z", &[]));
+    assert!(t.state()["stops"]["tick-stalled"].is_object());
+    let gc = t.h.bin.join("gc");
+    let mail_script = fs::read_to_string(support::stand_in_script(&gc)).unwrap();
+    support::stand_in(&gc, "exit 1\n");
+    assert_eq!(
+        t.healthy("2026-11-21T10:01:00Z", &[]).status.code(),
+        Some(1)
+    );
+    let pending = t.state()["stops"]["tick-stalled"]["pending"].clone();
+    assert!(pending["dedup"].as_str().unwrap().ends_with(".clear"));
+
+    support::stand_in(&gc, &mail_script);
+    fs::write(
+        t.city
+            .join(".gc/runtime/session-reconciler-trace/segments/2026/11/21/segment-000001.jsonl"),
+        "unreadable\n",
+    )
+    .unwrap();
+    stdout(t.run("2026-11-21T10:02:00Z", &[]));
+    assert_eq!(t.state()["stops"]["tick-stalled"]["pending"], pending);
+    assert!(!t.keys().iter().any(|key| key.ends_with(".clear")));
+
+    stdout(t.healthy("2026-11-21T10:03:00Z", &[]));
+    assert!(t.state()["stops"]["tick-stalled"].is_null());
+    assert!(
+        t.keys()
+            .iter()
+            .any(|key| key == pending["dedup"].as_str().unwrap())
+    );
+}
+
+#[test]
+fn a_fatal_and_its_exit_can_arrive_in_separate_runs() {
+    let t = Stops::new();
+    stdout(t.healthy(
+        "2026-11-21T10:00:00Z",
+        &[journal_line(
+            "2026-11-21T09:59:59Z",
+            "fatal error: found pointer to free object",
+        )],
+    ));
+    assert_eq!(t.state()["journal_since"], "2026-11-21T09:59:59Z");
+    stdout(t.healthy(
+        "2026-11-21T10:01:00Z",
+        &[
+            journal_line(
+                "2026-11-21T09:59:59Z",
+                "fatal error: found pointer to free object",
+            ),
+            exit("2026-11-21T10:00:01Z"),
+        ],
+    ));
+    assert_eq!(
+        t.state()["exits"][0]["fatal"],
+        "fatal error: found pointer to free object"
+    );
 }

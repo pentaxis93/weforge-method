@@ -109,6 +109,12 @@ pub struct CyclePhase {
 /// One reading.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {
+    /// Supervisor-reported order failures during this reading, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub order_failures: BTreeMap<String, u64>,
+    /// The wake orders are also kept apart for the move's gates.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wake_order_failures: BTreeMap<String, u64>,
     /// The UTC start, `2026-11-20T21:29:58Z`.
     pub started: String,
     /// Whether the run was judged against the figures.

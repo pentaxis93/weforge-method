@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: WeForge Gas City series <series@weforge.invalid>
 Date: Sat, 21 Nov 2026 23:06:20 +0000
-Subject: [PATCH] cmd/gc: the hook wrapper loads nothing, and mail check and
- nudge drain resolve their session once
+Subject: [PATCH] cmd/gc: the hook wrapper loads nothing, mail check and nudge
+ drain resolve their session once, and a timeout ends the hook's clients
 
 gc hook run re-executes gc as a child and uses no config of its own, so the
 root's pack-command discovery, whose load nothing in the wrapper reads, is
@@ -22,19 +22,63 @@ bead GC_SESSION_ID names, which made eight bd calls on an empty queue. With no
 argument, where both variables are set and the open bead GC_SESSION_ID names
 carries GC_ALIAS, the drain's target is that bead, read once: one bd call.
 Every other case resolves as before, the alias first.
+
+A hook's timeout ended the child's process group, but the bd the child runs
+leads a group of its own, and Pdeathsig ends only that bd, not what it started,
+so bd's children outlived the timeout. Before the group is killed, the
+wrapper now reads the child's descendants from /proc, and after it ends each
+by PID, never by group, since bd's wrapper script can leave a server in bd's own
+group. A process is never ended, nor anything below it, if it leads its own
+session (a store's proxy), if its argv is city infrastructure (gc's managed Dolt
+scope watchdog and bd's db-proxy-child, by proctable.IsCityInfrastructureArgv),
+or if it is the store's server (named dolt). Off Linux the read returns nothing
+and the group kill stands alone.
 ---
- cmd/gc/cmd_hook_test.go                 |  34 ++++
- cmd/gc/cmd_mail.go                      |  52 ++++-
- cmd/gc/cmd_mail_test.go                 | 248 ++++++++++++++++++++++++
- cmd/gc/cmd_nudge.go                     |  26 ++-
- cmd/gc/cmd_nudge_test.go                | 119 ++++++++++++
+ cmd/gc/cmd_hook.go                      |  15 +
+ cmd/gc/cmd_hook_test.go                 |  34 ++
+ cmd/gc/cmd_hook_timeout_linux_test.go   | 439 ++++++++++++++++++++++++
+ cmd/gc/cmd_mail.go                      |  52 ++-
+ cmd/gc/cmd_mail_test.go                 | 248 +++++++++++++
+ cmd/gc/cmd_nudge.go                     |  26 +-
+ cmd/gc/cmd_nudge_test.go                | 119 +++++++
+ cmd/gc/hook_descendants_linux.go        | 121 +++++++
+ cmd/gc/hook_descendants_other.go        |  10 +
  cmd/gc/providers.go                     |  16 +-
  cmd/gc/root_argv.go                     |   2 +-
  cmd/gc/root_argv_test.go                |   3 +
- internal/mail/beadmail/beadmail.go      |  34 +++-
- internal/mail/beadmail/beadmail_test.go |  36 ++++
- 10 files changed, 563 insertions(+), 7 deletions(-)
+ internal/mail/beadmail/beadmail.go      |  34 +-
+ internal/mail/beadmail/beadmail_test.go |  36 ++
+ 14 files changed, 1148 insertions(+), 7 deletions(-)
+ create mode 100644 cmd/gc/cmd_hook_timeout_linux_test.go
+ create mode 100644 cmd/gc/hook_descendants_linux.go
+ create mode 100644 cmd/gc/hook_descendants_other.go
 
+diff --git a/cmd/gc/cmd_hook.go b/cmd/gc/cmd_hook.go
+index fee3fa8725d9110fba2491476c36f41ffe02cd76..2a03584a6587e8a31d162d5b7a9f8109d587c75e 100644
+--- a/cmd/gc/cmd_hook.go
++++ b/cmd/gc/cmd_hook.go
+@@ -163,6 +163,21 @@ func cmdHookRun(args []string, opts hookRunOptions, stdin io.Reader, stdout, std
+ 	cmd.Stderr = stderr
+ 	cmd.WaitDelay = 2 * time.Second
+ 	prepareProviderOpCommand(cmd)
++	endChildGroup := cmd.Cancel
++	cmd.Cancel = func() error {
++		// The clients the child started (bd and gc, and what they started) may
++		// lead process groups of their own, which the kill of the child's
++		// group does not reach. Read them before that kill, which reparents
++		// what it leaves behind, and end them after it. What a store runs for
++		// every caller is never among them: hookClientDescendants says which.
++		var clients []int
++		if cmd.Process != nil {
++			clients = hookClientDescendants(cmd.Process.Pid)
++		}
++		err := endChildGroup()
++		endHookClients(clients)
++		return err
++	}
+ 	disableProductMetricsForChild(cmd)
+ 
+ 	err = cmd.Run()
 diff --git a/cmd/gc/cmd_hook_test.go b/cmd/gc/cmd_hook_test.go
 index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a30b319d9 100644
 --- a/cmd/gc/cmd_hook_test.go
@@ -82,6 +126,451 @@ index cbf5fa2633b460011491c1ea6af40d706cb2f109..c28a860e47fa103b66083437bf9d9a6a
 +	}
 +	if loads != 0 {
 +		t.Errorf("gc hook run made %d real config load(s) in the wrapper, want 0", loads)
++	}
++}
+diff --git a/cmd/gc/cmd_hook_timeout_linux_test.go b/cmd/gc/cmd_hook_timeout_linux_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b1bead3ad73b6a97d251400c22a1e2c4899deb5
+--- /dev/null
++++ b/cmd/gc/cmd_hook_timeout_linux_test.go
+@@ -0,0 +1,439 @@
++//go:build linux
++
++package main
++
++import (
++	"bytes"
++	"context"
++	"fmt"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"syscall"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	proctable "github.com/gastownhall/gascity/internal/runtime/proctable"
++)
++
++// The fixture for the tests below. `gc hook run` starts this test binary as the
++// hook's child (hookRunExecutable), and the child, TestHookTimeoutHelperProcess,
++// stands in for what a real hook's `gc` command does: it runs a fake `bd`
++// through upstream's bd runner (so that bd leads a process group of its own,
++// with Pdeathsig, and starts a sleeping child), starts a fake `dolt` through the
++// managed-start path as production starts it, under gc's scope watchdog (the
++// watchdog and the server lead process groups of their own, and the watchdog
++// leads no session), starts a fake proxy that leads a session of its own, and
++// starts a fake bd db-proxy-child that leads a group of its own and no session.
++// The fake bd also starts, as bd's wrapper script's fallback does, a fake dolt
++// that stays in bd's group below bd, where no watchdog stands above it. Each
++// process records its PID in the fixture's directory; the test reads them after
++// the hook's timeout.
++//
++// No real dolt or bd runs, so the tests pass in the build's sandbox.
++const (
++	hookTimeoutDirEnv  = "HOOKTIMEOUT_FIXTURE_DIR"
++	hookTimeoutModeEnv = "HOOKTIMEOUT_FIXTURE_MODE"
++
++	hookTimeoutModeClients    = "clients"
++	hookTimeoutModeBdDeadline = "bd-deadline"
++
++	// hookTimeoutBound is how long the hook may run. It is long enough for the
++	// helper, a Go test binary, to start everything on a busy host.
++	hookTimeoutBound = 3 * time.Second
++	// hookTimeoutSettle is how long after the timeout a process may still be
++	// found alive: the plan's "3 s after the timeout".
++	hookTimeoutSettle = 3 * time.Second
++)
++
++const fakeBdScript = `#!/bin/sh
++echo $$ > "$HOOKTIMEOUT_FIXTURE_DIR/bd.pid.tmp"
++mv "$HOOKTIMEOUT_FIXTURE_DIR/bd.pid.tmp" "$HOOKTIMEOUT_FIXTURE_DIR/bd.pid"
++if [ "$HOOKTIMEOUT_FIXTURE_MODE" = clients ]; then
++	# bd's wrapper script's fallback start: a server in bd's own group, below bd.
++	nohup sh -c 'echo $$ > "$HOOKTIMEOUT_FIXTURE_DIR/bddolt.pid.tmp"; mv "$HOOKTIMEOUT_FIXTURE_DIR/bddolt.pid.tmp" "$HOOKTIMEOUT_FIXTURE_DIR/bddolt.pid"; exec dolt' >/dev/null 2>&1 &
++fi
++sleep 300 &
++echo $! > "$HOOKTIMEOUT_FIXTURE_DIR/bdchild.pid.tmp"
++mv "$HOOKTIMEOUT_FIXTURE_DIR/bdchild.pid.tmp" "$HOOKTIMEOUT_FIXTURE_DIR/bdchild.pid"
++wait
++`
++
++// fakeDoltScript blocks in a shell builtin, so the fake server has no child of
++// its own, and is run as "dolt" so that its command name is the real one's.
++const fakeDoltScript = `#!/bin/sh
++read -r _ <> "$HOOKTIMEOUT_FIXTURE_DIR/dolt.fifo"
++`
++
++func writeHookTimeoutPID(t *testing.T, dir, name string, pid int) {
++	t.Helper()
++	tmp := filepath.Join(dir, name+".pid.tmp")
++	if err := os.WriteFile(tmp, []byte(strconv.Itoa(pid)), 0o600); err != nil {
++		t.Fatalf("write %s pid: %v", name, err)
++	}
++	if err := os.Rename(tmp, filepath.Join(dir, name+".pid")); err != nil {
++		t.Fatalf("record %s pid: %v", name, err)
++	}
++}
++
++// readHookTimeoutPID returns the PID a fixture process recorded, or 0 when it
++// recorded none within a second.
++func readHookTimeoutPID(dir, name string) int {
++	deadline := time.Now().Add(time.Second)
++	for {
++		raw, err := os.ReadFile(filepath.Join(dir, name+".pid"))
++		if err == nil {
++			if pid, convErr := strconv.Atoi(strings.TrimSpace(string(raw))); convErr == nil && pid > 1 {
++				return pid
++			}
++		}
++		if time.Now().After(deadline) {
++			return 0
++		}
++		time.Sleep(10 * time.Millisecond)
++	}
++}
++
++// hookTimeoutProcessAlive reports whether pid is a live process. A zombie is
++// dead: it has ended and only awaits a parent's reap.
++func hookTimeoutProcessAlive(pid int) bool {
++	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
++	if err != nil {
++		return false
++	}
++	stat := string(raw)
++	end := strings.LastIndexByte(stat, ')')
++	if end < 0 || end+2 >= len(stat) {
++		return false
++	}
++	state := stat[end+2]
++	return state != 'Z' && state != 'X'
++}
++
++// hookTimeoutSession returns pid's session ID from /proc, or 0, read by the
++// code under test.
++func hookTimeoutSession(pid int) int {
++	proc, ok := readHookProcess(pid)
++	if !ok {
++		return 0
++	}
++	return proc.sid
++}
++
++// waitHookTimeoutGone polls until pid is gone or the deadline passes.
++func waitHookTimeoutGone(pid int, within time.Duration) bool {
++	deadline := time.Now().Add(within)
++	for {
++		if !hookTimeoutProcessAlive(pid) {
++			return true
++		}
++		if time.Now().After(deadline) {
++			return false
++		}
++		time.Sleep(20 * time.Millisecond)
++	}
++}
++
++type hookTimeoutFixture struct {
++	dir string
++}
++
++// newHookTimeoutFixture puts the fake bd and dolt first on PATH, points `gc hook
++// run`'s child at this test binary's helper, and arranges that no process the
++// fixture started outlives the test.
++func newHookTimeoutFixture(t *testing.T, mode string) *hookTimeoutFixture {
++	t.Helper()
++	dir := t.TempDir()
++	binDir := filepath.Join(dir, "bin")
++	if err := os.MkdirAll(binDir, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	for name, script := range map[string]string{"bd": fakeBdScript, "dolt": fakeDoltScript} {
++		if err := os.WriteFile(filepath.Join(binDir, name), []byte(script), 0o755); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if err := syscall.Mkfifo(filepath.Join(dir, "dolt.fifo"), 0o600); err != nil {
++		t.Fatalf("mkfifo: %v", err)
++	}
++	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	t.Setenv(hookTimeoutDirEnv, dir)
++	t.Setenv(hookTimeoutModeEnv, mode)
++
++	exe, err := os.Executable()
++	if err != nil {
++		t.Fatal(err)
++	}
++	orig := hookRunExecutable
++	hookRunExecutable = func() (string, error) { return exe, nil }
++	t.Cleanup(func() { hookRunExecutable = orig })
++
++	f := &hookTimeoutFixture{dir: dir}
++	t.Cleanup(func() {
++		// Never leak the reproduction: end whatever the fixture recorded, by
++		// PID, whatever the test found.
++		for _, name := range []string{"helper", "bd", "bdchild", "dolt", "bddolt", "watchdog", "proxy", "proxychild"} {
++			if raw, err := os.ReadFile(filepath.Join(dir, name+".pid")); err == nil {
++				if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 1 {
++					_ = syscall.Kill(pid, syscall.SIGKILL)
++				}
++			}
++		}
++	})
++	return f
++}
++
++// runHook runs `gc hook run` with the bound over the helper and returns its exit
++// code and what the helper wrote, which a failing fixture is read by.
++func (f *hookTimeoutFixture) runHook(timeout time.Duration) (int, string) {
++	args := []string{"-test.run=^TestHookTimeoutHelperProcess$", "-test.v", "-test.timeout=2m"}
++	var out, errOut bytes.Buffer
++	code := cmdHookRun(args, hookRunOptions{Timeout: timeout, TimeoutExitCode: 124},
++		strings.NewReader(""), &out, &errOut)
++	return code, out.String() + errOut.String()
++}
++
++// pid returns a recorded PID or fails the test: a missing PID means the fixture
++// did not reach that process, not that the hook left it behind.
++func (f *hookTimeoutFixture) pid(t *testing.T, name string) int {
++	t.Helper()
++	pid := readHookTimeoutPID(f.dir, name)
++	if pid == 0 {
++		t.Fatalf("the fixture never recorded the %s's PID: it did not start it within the hook's %s bound", name, hookTimeoutBound)
++	}
++	return pid
++}
++
++// TestHookTimeoutHelperProcess is the re-exec target of the tests above; it is
++// the hook's child. It does nothing when run as an ordinary test.
++func TestHookTimeoutHelperProcess(t *testing.T) {
++	dir := os.Getenv(hookTimeoutDirEnv)
++	if dir == "" {
++		t.Skip("helper process")
++	}
++	writeHookTimeoutPID(t, dir, "helper", os.Getpid())
++	// The test binary's own start-up puts stub bd and gc commands ahead of PATH;
++	// the fixture's fakes go ahead of those.
++	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
++
++	switch os.Getenv(hookTimeoutModeEnv) {
++	case hookTimeoutModeClients:
++		// bd, through upstream's runner: its own group, with Pdeathsig. It
++		// blocks, as a bd stuck on a loaded store does.
++		go func() {
++			runner := beads.ExecCommandRunnerWithEnvContext(context.Background(), nil)
++			_, _ = runner(dir, "bd", "show", "fixture")
++		}()
++		if readHookTimeoutPID(dir, "bdchild") == 0 {
++			t.Fatal("the fake bd never started its child")
++		}
++
++		// dolt, through the managed-start path, outside the test mode that
++		// would spare it its own group and with the scope watchdog on, which is
++		// how production starts it: the watchdog is a re-exec of this binary
++		// (init dispatches its verb), and the server is its child. The scope
++		// is the config file, so it must exist for the watchdog to stay.
++		t.Setenv(managedDoltTestModeEnv, "")
++		t.Setenv(managedDoltScopeWatchdogEnv, "1")
++		withManagedDoltTestMode(t, false)
++		configPath := filepath.Join(dir, "dolt.yaml")
++		if err := os.WriteFile(configPath, []byte("log_level: debug\n"), 0o600); err != nil {
++			t.Fatal(err)
++		}
++		logPath := filepath.Join(dir, "dolt.log")
++		logFile, err := os.Create(logPath)
++		if err != nil {
++			t.Fatal(err)
++		}
++		defer logFile.Close() //nolint:errcheck
++		started, err := startManagedDoltSQLServer(dir, configPath, logPath, logFile)
++		if err != nil {
++			t.Fatalf("start the fake dolt: %v", err)
++		}
++		if started.WatchdogPID == 0 {
++			t.Fatal("the managed start did not run the fake dolt under the scope watchdog: the fixture is not production's")
++		}
++		writeHookTimeoutPID(t, dir, "dolt", started.PID)
++		writeHookTimeoutPID(t, dir, "watchdog", started.WatchdogPID)
++
++		// The store's proxy leads a session of its own.
++		proxy := exec.Command("sleep", "300")
++		proxy.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
++		if err := proxy.Start(); err != nil {
++			t.Fatalf("start the fake proxy: %v", err)
++		}
++		go func() { _ = proxy.Wait() }()
++		writeHookTimeoutPID(t, dir, "proxy", proxy.Process.Pid)
++
++		// bd's db-proxy-child leads a group of its own, no session, and is
++		// known by its argv alone: `sh db-proxy-child`, a shell running a file
++		// of that name, so that the verb is argv[1] as in the real re-exec (a
++		// script run by its path would put the path there).
++		if err := os.WriteFile(filepath.Join(dir, proctable.BDProxyChildVerb), []byte("read -r _ <> \"$HOOKTIMEOUT_FIXTURE_DIR/dolt.fifo\"\n"), 0o600); err != nil {
++			t.Fatal(err)
++		}
++		proxyChild := exec.Command("sh", proctable.BDProxyChildVerb)
++		proxyChild.Dir = dir
++		proxyChild.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
++		if err := proxyChild.Start(); err != nil {
++			t.Fatalf("start the fake db-proxy-child: %v", err)
++		}
++		go func() { _ = proxyChild.Wait() }()
++		writeHookTimeoutPID(t, dir, "proxychild", proxyChild.Process.Pid)
++
++	case hookTimeoutModeBdDeadline:
++		// A bd that times out inside a hook's child: the runner's own kill,
++		// on a deadline of its own, before the hook's.
++		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
++		defer cancel()
++		runner := beads.ExecCommandRunnerWithEnvContext(ctx, nil)
++		_, _ = runner(dir, "bd", "show", "fixture")
++		writeHookTimeoutPID(t, dir, "bdtimedout", os.Getpid())
++
++	default:
++		t.Fatalf("unknown fixture mode %q", os.Getenv(hookTimeoutModeEnv))
++	}
++	writeHookTimeoutPID(t, dir, "ready", os.Getpid())
++
++	// Hold, as a hung hook does, until the hook's timeout ends this process.
++	time.Sleep(time.Minute)
++}
++
++// TestHookTimeoutLeavesNoClient: a timeout ends the hook's clients. No fake bd,
++// no child of it and no gc process the hook started is alive 3 s after the
++// timeout. The bd leads a group of its own, which the kill of the child's group
++// does not reach; Pdeathsig reaches the bd but not what the bd started.
++func TestHookTimeoutLeavesNoClient(t *testing.T) {
++	f := newHookTimeoutFixture(t, hookTimeoutModeClients)
++
++	if code, out := f.runHook(hookTimeoutBound); code != 124 {
++		t.Fatalf("gc hook run exit code = %d, want the timeout's 124; the helper wrote:\n%s", code, out)
++	}
++
++	helper := f.pid(t, "helper")
++	bd := f.pid(t, "bd")
++	bdChild := f.pid(t, "bdchild")
++	f.pid(t, "ready")
++
++	var survivors []string
++	for name, pid := range map[string]int{
++		"gc process the hook started": helper,
++		"fake bd":                     bd,
++		"child of the fake bd":        bdChild,
++	} {
++		if !waitHookTimeoutGone(pid, hookTimeoutSettle) {
++			survivors = append(survivors, fmt.Sprintf("%s (pid %d)", name, pid))
++		}
++	}
++	if len(survivors) > 0 {
++		t.Fatalf("alive %s after the hook's timeout: %s", hookTimeoutSettle, strings.Join(survivors, ", "))
++	}
++}
++
++// TestHookTimeoutNeverReachesAStoreServer: the fake server, the scope watchdog
++// that supervises it (as production starts the server), a fake dolt that bd
++// started in its own group (its wrapper script's fallback), a fake proxy that
++// leads its own session and a fake db-proxy-child that leads a group of its own
++// are alive after the timeout. They serve every other caller of the store, so a
++// hook's timeout is never to end them.
++func TestHookTimeoutNeverReachesAStoreServer(t *testing.T) {
++	f := newHookTimeoutFixture(t, hookTimeoutModeClients)
++
++	if code, out := f.runHook(hookTimeoutBound); code != 124 {
++		t.Fatalf("gc hook run exit code = %d, want the timeout's 124; the helper wrote:\n%s", code, out)
++	}
++
++	dolt := f.pid(t, "dolt")
++	bdDolt := f.pid(t, "bddolt")
++	bd := f.pid(t, "bd")
++	watchdog := f.pid(t, "watchdog")
++	proxy := f.pid(t, "proxy")
++	proxyChild := f.pid(t, "proxychild")
++	f.pid(t, "ready")
++
++	// The server must be what the test says it is: the leader of a group of its
++	// own, not the hook's, and the proxy the leader of a session of its own.
++	if pgid, err := syscall.Getpgid(dolt); err != nil || pgid != dolt {
++		t.Fatalf("fake dolt (pid %d) is in group %d (%v), want its own group: the fixture is not the live city's", dolt, pgid, err)
++	}
++	if sid := hookTimeoutSession(proxy); sid != proxy {
++		t.Fatalf("fake proxy (pid %d) is in session %d, want its own session: the fixture is not the live city's", proxy, sid)
++	}
++
++	// The fallback's server sits in bd's group, below bd and below no watchdog,
++	// and leads no session: only its name tells it from a client, and a group
++	// kill of bd's group would end it. Its shape is checked only while it is
++	// alive; a dead one fails the survival check below, not the fixture.
++	if hookTimeoutProcessAlive(bdDolt) {
++		if pgid, err := syscall.Getpgid(bdDolt); err != nil || pgid != bd {
++			t.Fatalf("fake bd-started dolt (pid %d) is in group %d (%v), want bd's group %d: the fixture is not bd's fallback", bdDolt, pgid, err, bd)
++		}
++		if sid := hookTimeoutSession(bdDolt); sid == bdDolt {
++			t.Fatalf("fake bd-started dolt (pid %d) leads its own session: the fixture would not see the name rule", bdDolt)
++		}
++	}
++
++	// The watchdog leads no session and is not named dolt: only its argv tells
++	// it from a client, and a fixture where it were a session leader would not
++	// see the rule.
++	if sid := hookTimeoutSession(watchdog); sid == watchdog {
++		t.Fatalf("fake scope watchdog (pid %d) leads its own session: the fixture is not production's", watchdog)
++	}
++	if sid := hookTimeoutSession(proxyChild); sid == proxyChild {
++		t.Fatalf("fake db-proxy-child (pid %d) leads its own session: the fixture would not see the argv rule", proxyChild)
++	}
++
++	time.Sleep(hookTimeoutSettle)
++	if !hookTimeoutProcessAlive(dolt) {
++		t.Errorf("the fake dolt server (pid %d) did not survive the hook's timeout", dolt)
++	}
++	if !hookTimeoutProcessAlive(bdDolt) {
++		t.Errorf("the dolt that bd started in its own group (pid %d) did not survive the hook's timeout", bdDolt)
++	}
++	if !hookTimeoutProcessAlive(proxy) {
++		t.Errorf("the fake store proxy (pid %d) did not survive the hook's timeout", proxy)
++	}
++	if !hookTimeoutProcessAlive(watchdog) {
++		t.Errorf("the managed dolt's scope watchdog (pid %d) did not survive the hook's timeout", watchdog)
++	}
++	if !hookTimeoutProcessAlive(proxyChild) {
++		t.Errorf("the fake db-proxy-child (pid %d) did not survive the hook's timeout", proxyChild)
++	}
++}
++
++// TestBdTimeoutKillsOnlyItsGroup: a bd that times out inside a hook's child
++// ends its own group, with its child, and leaves the hook's child running.
++func TestBdTimeoutKillsOnlyItsGroup(t *testing.T) {
++	f := newHookTimeoutFixture(t, hookTimeoutModeBdDeadline)
++
++	done := make(chan struct{})
++	go func() { f.runHook(30 * time.Second); close(done) }()
++
++	deadline := time.Now().Add(20 * time.Second)
++	for readHookTimeoutPID(f.dir, "bdtimedout") == 0 {
++		if time.Now().After(deadline) {
++			t.Fatal("the bd's own deadline never ended it inside the helper")
++		}
++	}
++
++	helper := f.pid(t, "helper")
++	bd := f.pid(t, "bd")
++	bdChild := f.pid(t, "bdchild")
++	if !waitHookTimeoutGone(bd, 3*time.Second) || !waitHookTimeoutGone(bdChild, 3*time.Second) {
++		t.Errorf("the bd (pid %d) or its child (pid %d) outlived the bd's own timeout", bd, bdChild)
++	}
++	if !hookTimeoutProcessAlive(helper) {
++		t.Errorf("the hook's child (pid %d) did not survive its bd's timeout", helper)
++	}
++
++	// End the helper now; the hook's own bound is far off.
++	_ = syscall.Kill(helper, syscall.SIGKILL)
++	select {
++	case <-done:
++	case <-time.After(10 * time.Second):
++		t.Fatal("gc hook run did not return after its child ended")
 +	}
 +}
 diff --git a/cmd/gc/cmd_mail.go b/cmd/gc/cmd_mail.go
@@ -604,6 +1093,149 @@ index 32281e0e18a62ab17c11e6b5ed16714d63a34d55..5e3108b2b77f6bd9de53e6216363da8b
 +		})
 +	}
 +}
+diff --git a/cmd/gc/hook_descendants_linux.go b/cmd/gc/hook_descendants_linux.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..8160b2c35a4719f4654a4fe0844f0f5bce0e38c8
+--- /dev/null
++++ b/cmd/gc/hook_descendants_linux.go
+@@ -0,0 +1,121 @@
++package main
++
++import (
++	"bytes"
++	"os"
++	"strconv"
++	"strings"
++	"syscall"
++
++	"github.com/gastownhall/gascity/internal/runtime/proctable"
++)
++
++// hookStoreServerCommand is the command name of a store's server. The managed
++// start leads it in a group of its own, and it serves every caller of the store,
++// so a hook's timeout never ends it.
++const hookStoreServerCommand = "dolt"
++
++type hookProcess struct {
++	pid, ppid, sid int
++	comm           string
++}
++
++// hookClientDescendants returns the processes below root that a hook's timeout
++// ends: the bd and gc clients the hook's child started, and what they started.
++// The bd runner puts each bd in a process group of its own, so the kill of the
++// child's group does not reach it, and Pdeathsig reaches only the bd itself,
++// not what the bd started. It must be read before that kill, which reparents
++// what the dead leave behind.
++//
++// What a store runs for every caller is never returned, nor is anything below
++// it: a process that leads a session of its own (a store's proxy), one whose
++// argv is city infrastructure (proctable.IsCityInfrastructureArgv: gc's managed
++// Dolt scope watchdog, which leads a group but no session and is not named
++// dolt, and bd's db-proxy-child), and one named dolt (the store's server). Each
++// serves every other caller, and ending the watchdog or the proxy takes the
++// city's store down with it.
++func hookClientDescendants(root int) []int {
++	if root <= 1 {
++		return nil
++	}
++	entries, err := os.ReadDir("/proc")
++	if err != nil {
++		return nil
++	}
++	children := map[int][]hookProcess{}
++	for _, entry := range entries {
++		pid, err := strconv.Atoi(entry.Name())
++		if err != nil || pid <= 1 {
++			continue
++		}
++		proc, ok := readHookProcess(pid)
++		if !ok {
++			continue
++		}
++		children[proc.ppid] = append(children[proc.ppid], proc)
++	}
++	var clients []int
++	queue := []int{root}
++	for len(queue) > 0 {
++		parent := queue[0]
++		queue = queue[1:]
++		for _, child := range children[parent] {
++			if child.sid == child.pid || child.comm == hookStoreServerCommand || hookInfrastructure(child.pid) {
++				continue
++			}
++			clients = append(clients, child.pid)
++			queue = append(queue, child.pid)
++		}
++	}
++	return clients
++}
++
++// hookInfrastructure reports whether pid's argv, read from /proc/<pid>/cmdline,
++// is city infrastructure. A process whose argv cannot be read, or that has gone,
++// is not.
++func hookInfrastructure(pid int) bool {
++	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
++	if err != nil || len(raw) == 0 {
++		return false
++	}
++	var argv []string
++	for _, arg := range bytes.Split(bytes.TrimSuffix(raw, []byte{0}), []byte{0}) {
++		argv = append(argv, string(arg))
++	}
++	return proctable.IsCityInfrastructureArgv(argv)
++}
++
++// readHookProcess reads one process's parent, session and command name from
++// /proc/<pid>/stat. A process that has gone is not found.
++func readHookProcess(pid int) (hookProcess, bool) {
++	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
++	if err != nil {
++		return hookProcess{}, false
++	}
++	stat := string(raw)
++	// The command name is in parentheses and may hold spaces and parentheses,
++	// so the fields are read from the last ')'.
++	open, end := strings.IndexByte(stat, '('), strings.LastIndexByte(stat, ')')
++	if open < 0 || end < open {
++		return hookProcess{}, false
++	}
++	// After the command: state, ppid, pgrp, session.
++	fields := strings.Fields(stat[end+1:])
++	if len(fields) < 4 {
++		return hookProcess{}, false
++	}
++	ppid, errPPID := strconv.Atoi(fields[1])
++	sid, errSID := strconv.Atoi(fields[3])
++	if errPPID != nil || errSID != nil {
++		return hookProcess{}, false
++	}
++	return hookProcess{pid: pid, ppid: ppid, sid: sid, comm: stat[open+1 : end]}, true
++}
++
++// endHookClients ends each process by PID, never by group: a group may hold a
++// process a hook's timeout must not end.
++func endHookClients(pids []int) {
++	for _, pid := range pids {
++		_ = syscall.Kill(pid, syscall.SIGKILL)
++	}
++}
+diff --git a/cmd/gc/hook_descendants_other.go b/cmd/gc/hook_descendants_other.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8c8f559a7b9c01241839b703f7c17ee147f6630
+--- /dev/null
++++ b/cmd/gc/hook_descendants_other.go
+@@ -0,0 +1,10 @@
++//go:build !linux
++
++package main
++
++// hookClientDescendants reads nothing off Linux, where there is no /proc to
++// read: the timeout ends the child's process group alone.
++func hookClientDescendants(int) []int { return nil }
++
++// endHookClients ends nothing off Linux.
++func endHookClients([]int) {}
 diff --git a/cmd/gc/providers.go b/cmd/gc/providers.go
 index 87b3d3346e9eb9fe401b9b7bb4deb80a53857b1d..257d5ab38f1a13cf8337e386418afbc7f88d63af 100644
 --- a/cmd/gc/providers.go

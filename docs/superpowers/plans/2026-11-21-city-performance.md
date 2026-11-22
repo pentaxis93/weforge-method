@@ -433,13 +433,23 @@ can carry them. Each has its reason.
     with it. `exec.CommandContext` runs the child's `Cancel`, today's group
     kill from `prepareProviderOpCommand`, inside `Run` the moment the deadline
     passes, so the read must happen there: `cmdHookRun` wraps `Cancel` so
-    that it first reads, from `/proc`, every descendant of its child whose
-    program is `bd` or `gc` and that does not lead its own session, then
+    that it first reads, from `/proc`, every descendant of its child, then
     kills the child's group as today, then kills each process it read by its
-    own group. A store's proxy and a managed Dolt
-    server lead a session of their own (the proxy) or are not `bd` or `gc`
-    (the server), so neither is ever read, and a test holds that. bd's own
-    children, which `Pdeathsig` does not reach, end with bd's group.
+    own PID, never by group. It kills by PID because bd's wrapper script can
+    leave a store's server in bd's own group (its fallback start,
+    `nohup sh -c '... exec dolt sql-server ...' &`,
+    `examples/bd/assets/scripts/gc-beads-bd.sh`), so a kill of bd's group
+    would end the server. The read skips, with everything below it, a process
+    that leads its own session (a store's proxy), a process whose argv is city
+    infrastructure (`proctable.IsCityInfrastructureArgv`, read from
+    `/proc/<pid>/cmdline`: gc's managed Dolt scope watchdog, which production
+    starts by default and which leads a group but no session, and bd's
+    `db-proxy-child`), and a process named `dolt` (the server). Ending the
+    watchdog or the proxy takes the city's store down, so none is ever read,
+    and a test holds that with the watchdog on. bd's own children, which
+    `Pdeathsig` does not reach, are read as descendants and ended by PID. The
+    rule is a denylist, so a store process of a kind none of these names would
+    be ended; the live city has no other.
 14. **The event.** `events.HookTimedOut = "hook.timed_out"`, beside
     `hook.claim.reclaimed_stale`, in `KnownEventTypes`, with
     `HookTimedOutPayload{Command string "command"; SessionID string
@@ -2455,8 +2465,9 @@ The weightiest:
    message.
 4. **bd cannot join the hook's group,** since its own timeout kills its group;
    and the file the plan named is not compiled on Linux. The wrapper now reads
-   its child's `bd` and `gc` descendants from `/proc` before it kills, and
-   ends each by its own group, never a session leader (Decision 13).
+   its child's descendants from `/proc` before it kills, and ends each by PID,
+   never a session leader, city infrastructure or the store's server
+   (Decision 13).
 5. **The completion sweep's query** is two queries, since bd joins status and
    `--closed-after` by AND (Decision 25).
 6. **The claim's latency** runs from the bead's routing, since a claim sets

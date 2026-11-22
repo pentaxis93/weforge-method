@@ -3,11 +3,12 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::ops::ControlFlow;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -251,6 +252,121 @@ pub fn run_bounded(
             output: format!("{}{}", output.stdout, output.stderr),
         })
     }
+}
+
+/// How a program read by [`run_lines`] came to an end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// The caller had read enough, and the program was killed.
+    Stopped,
+    /// The timeout passed first, and the program was killed.
+    TimedOut,
+    /// The program exited by itself, with this status (-1 for a signal).
+    Exited(i32),
+}
+
+/// How a program read line by line ended, and what it wrote to standard error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lines {
+    pub ended: Ended,
+    pub stderr: String,
+}
+
+/// Run `program` as [`run_bounded`] does, with no input, and hand each line of
+/// its standard output to `line` as it arrives, until `line` breaks, the
+/// program exits or the timeout passes. A program that has not exited is then
+/// killed with its whole process group. A last line without its newline is not
+/// handed on, for the program may have been cut off inside it. For a program
+/// that streams without end, of which the caller reads what it can in the time.
+pub fn run_lines(
+    program: &OsStr,
+    args: &[OsString],
+    cwd: &Path,
+    env: &HashMap<OsString, OsString>,
+    timeout: Duration,
+    mut line: impl FnMut(&str) -> ControlFlow<()>,
+) -> Result<Lines, CommandError> {
+    let deadline = Instant::now() + timeout;
+    let mut child = Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| CommandError {
+            program: program.to_string_lossy().into_owned(),
+            status: -1,
+            output: error.to_string(),
+        })?;
+    let lines = split(child.stdout.take().expect("piped standard output"));
+    let stderr = collect(child.stderr.take().expect("piped standard error"));
+    let ended = loop {
+        // Asked before each line, for lines already waiting are received
+        // at once whatever the time left.
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break Ended::TimedOut;
+        }
+        match lines.recv_timeout(left) {
+            Ok(text) => {
+                if line(&text).is_break() {
+                    break Ended::Stopped;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => break Ended::TimedOut,
+            // Its output is closed: wait, within the time, for it to exit.
+            Err(RecvTimeoutError::Disconnected) => {
+                break loop {
+                    match child.try_wait() {
+                        Ok(Some(status)) => break Ended::Exited(status.code().unwrap_or(-1)),
+                        Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
+                        _ => break Ended::TimedOut,
+                    }
+                };
+            }
+        }
+    };
+    if !matches!(ended, Ended::Exited(_)) {
+        kill_group(&mut child);
+    }
+    let stderr = stderr.recv_timeout(GRACE).unwrap_or_default();
+    Ok(Lines {
+        ended,
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    })
+}
+
+/// How many lines a program may write ahead of its reader, which then holds
+/// it back.
+const AHEAD: usize = 1024;
+
+/// Read `pipe` on a thread of its own; each whole line, without its newline,
+/// arrives on the returned channel, which closes at the pipe's end. The thread
+/// ends when the receiver is dropped.
+fn split(pipe: impl Read + Send + 'static) -> Receiver<String> {
+    let (sender, receiver) = mpsc::sync_channel(AHEAD);
+    thread::spawn(move || {
+        let mut pipe = BufReader::new(pipe);
+        let mut bytes = Vec::new();
+        loop {
+            bytes.clear();
+            match pipe.read_until(b'\n', &mut bytes) {
+                Ok(_) if bytes.last() == Some(&b'\n') => {
+                    bytes.pop();
+                    let text = String::from_utf8_lossy(&bytes).into_owned();
+                    if sender.send(text).is_err() {
+                        return;
+                    }
+                }
+                _ => return,
+            }
+        }
+    });
+    receiver
 }
 
 /// A program started and not waited for: the caller polls it with [`Started::finished`].

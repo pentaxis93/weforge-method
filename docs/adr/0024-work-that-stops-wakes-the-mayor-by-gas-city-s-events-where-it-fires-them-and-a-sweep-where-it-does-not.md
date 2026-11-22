@@ -56,12 +56,25 @@ event orders among them, a few a tick in rotation; with the city's two dozen
 orders, a failed close's mail came four minutes late in the drill of 12
 November against a bound of one minute. A condition whose check passes is
 outside that budget. The check, `weforge-wake <case> --due`, holds the order's
-state lock, reads the head and then the events after the cursor, moves the
-cursor past those that end no build, or to the head when none of its kind
-follows, so that each read stays short, and passes when one may; a check that fails passes too, so
+state lock, reads the head and then the events after the cursor, of every
+kind and in order, moves the cursor past those that end no build, and passes
+when one may; a check that fails passes too, so
 that the failure shows in the order's run rather than silencing it. Raising
 the city's budget would only move the point at which the rotation starves
 again.
+
+The check and the run read the events from gc's stream, which replays them up
+from the cursor, and each read has a bound: one cut short by it moves the
+cursor over what it read, and the next read goes on from there, so a cursor
+far behind the head catches up over several reads. gc's listing of the events
+after a sequence number walks down from the head and prints nothing until it
+reaches the number. Its cost grows with the gap, so a cursor that fell further
+behind than one bounded read could walk was never read again, and every run of
+the order failed while no close reached the Mayor. A read that gets no event
+fails, and its reason in the order's output leads with gc's own error. The
+stream leaves out an event the server cannot encode, which no read of gc's can
+give; the wake names such a gap in the order's output and reads on, for
+waiting at it would stop the cursor for good.
 
 The wake reads the city's events log, and Gas City rotates it: by size,
 256 MiB unless `[events.rotation] max_size_bytes` says otherwise, or on `gc

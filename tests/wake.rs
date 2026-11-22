@@ -302,27 +302,45 @@ fn a_failed_head_query_creates_no_cursor() {
 }
 
 #[test]
-fn a_failed_watch_keeps_the_cursor() {
+fn a_failed_read_keeps_the_cursor_and_says_gc_s_reason_first() {
     let mut t = WakeTest::new();
     closed_cursor(&t, 10);
+    head(&mut t, 15);
+    // gc's configuration warnings come before its error, and a journal that
+    // keeps a line's start keeps only them.
     t.answer(
-        &[
-            "events",
-            "--watch",
-            "--type",
-            "bead.closed",
-            "--after",
-            "10",
-            "--timeout",
-            "5s",
-        ],
-        json!({"code": 1, "stderr": "watch unavailable\n"}),
+        &["events", "--follow", "--after", "10"],
+        json!({"code": 1, "stderr": "named_session \"mayor\": a warning\ngc events: stream unavailable\n"}),
     );
     let output = run_closed(&t);
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("watch unavailable"));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "wake: cannot read the events after 10: gc exited 1: gc events: stream unavailable\n"
+    );
     assert_eq!(closed_state(&t)["last_seq"], 10);
-    assert_eq!(t.calls().len(), 1);
+    assert_eq!(t.calls().len(), 2);
+}
+
+#[test]
+fn a_read_that_gets_nothing_in_its_bound_fails_with_gc_s_reason() {
+    // gc's stream retries a connection it cannot make, without end.
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    head(&mut t, 15);
+    t.answer(
+        &["events", "--follow", "--after", "10"],
+        json!({"stderr": "gc events: connect failed, retrying: refused\n", "sleep_after_secs": 60}),
+    );
+    let started = Instant::now();
+    let output = run_closed(&t);
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "wake: cannot read the events after 10: no event arrived within 20s: gc events: connect failed, retrying: refused\n"
+    );
+    assert_eq!(closed_state(&t)["last_seq"], 10);
 }
 
 #[test]
@@ -356,6 +374,44 @@ fn an_explicit_city_overrides_the_environment() {
 }
 
 #[test]
+fn an_event_the_stream_leaves_out_is_named_and_passed() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    let pass = |seq| closed_event(seq, bead("wm-a", json!({"gc.outcome":"pass"})), true);
+    closed_watch(&mut t, 10, &[pass(11), pass(14)]);
+    let output = run_closed(&t);
+    success(&output);
+    assert_eq!(
+        stdout(&output),
+        "gap: gc's stream has no event 12 to 13\nquiet: nothing stopped\n"
+    );
+    assert_eq!(closed_state(&t)["last_seq"], 14);
+}
+
+#[test]
+fn a_stream_that_breaks_after_some_events_keeps_them_and_says_why() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    head(&mut t, 15);
+    let pass = closed_event(11, bead("wm-a", json!({"gc.outcome":"pass"})), true);
+    t.answer(
+        &["events", "--follow", "--after", "10"],
+        json!({
+            "stdout": format!("{pass}\n"),
+            "stderr": "named_session \"mayor\": a warning\ngc events: connect failed, retrying: refused\n",
+            "sleep_after_secs": 60,
+        }),
+    );
+    let output = run_closed(&t);
+    success(&output);
+    assert_eq!(
+        stdout(&output),
+        "cut short: gc events: connect failed, retrying: refused\nbehind: read through 11, the head is 15\nquiet: nothing stopped\n"
+    );
+    assert_eq!(closed_state(&t)["last_seq"], 11);
+}
+
+#[test]
 fn a_held_lock_makes_a_second_run_busy() {
     let mut t = WakeTest::new();
     closed_cursor(&t, 10);
@@ -369,18 +425,10 @@ fn a_held_lock_makes_a_second_run_busy() {
     );
     // Each call stays within its bound, while together they hold the lock
     // for longer than the second run's 30-second wait.
+    head(&mut t, 11);
     t.answer(
-        &[
-            "events",
-            "--watch",
-            "--type",
-            "bead.closed",
-            "--after",
-            "10",
-            "--timeout",
-            "5s",
-        ],
-        json!({"stdout": failed.to_string(), "sleep_secs": 17}),
+        &["events", "--follow", "--after", "10"],
+        json!({"stdout": format!("{failed}\n"), "sleep_secs": 17}),
     );
     t.answer(
         &["rig", "list", "--json"],
@@ -397,11 +445,11 @@ fn a_held_lock_makes_a_second_run_busy() {
     while t.h.calls().is_empty() {
         assert!(
             first.try_wait().unwrap().is_none(),
-            "first run exited before its watch"
+            "first run exited before its read"
         );
         assert!(
             Instant::now() < deadline,
-            "first run did not reach its watch"
+            "first run did not reach its read"
         );
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -415,11 +463,11 @@ fn a_held_lock_makes_a_second_run_busy() {
         10,
         "busy run writes no cursor"
     );
-    // The double logs a call before it sleeps, so the holder's watch and rig
-    // list are the two calls; a busy run that called anything would make three.
+    // The double logs a call before it sleeps, so the holder's head, read and
+    // rig list are the three calls; a busy run that called anything would make four.
     assert_eq!(
         t.calls().len(),
-        2,
+        3,
         "busy run calls no command: {:?}",
         t.calls()
     );
@@ -453,19 +501,25 @@ fn closed_state(t: &WakeTest) -> Value {
     serde_json::from_slice(&fs::read(t.state.join("wake-closed.json")).unwrap()).unwrap()
 }
 
+/// A run's read: the head, the last of `events` or the cursor itself, and
+/// the events after the cursor, which the read takes when the head is past it.
 fn closed_watch(t: &mut WakeTest, after: u64, events: &[Value]) {
+    let last = events
+        .iter()
+        .filter_map(|event| event["seq"].as_u64())
+        .max();
+    let seq = last.unwrap_or(after).max(after);
+    head(t, seq);
+    if seq > after {
+        stream(t, after, events);
+    }
+}
+
+/// The stream of the events after `after`, which ends after the last.
+fn stream(t: &mut WakeTest, after: u64, events: &[Value]) {
     t.answer(
-        &[
-            "events",
-            "--watch",
-            "--type",
-            "bead.closed",
-            "--after",
-            &after.to_string(),
-            "--timeout",
-            "5s",
-        ],
-        json!({"stdout": events.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")}),
+        &["events", "--follow", "--after", &after.to_string()],
+        json!({"stdout": events.iter().map(|event| format!("{event}\n")).collect::<String>()}),
     );
 }
 
@@ -783,7 +837,8 @@ fn an_attempt_skip_or_cancel_is_not_an_incident() {
     success(&t.command().arg("closed").output().unwrap());
     assert!(sent(&t).is_empty());
     assert_eq!(closed_state(&t)["last_seq"], 16);
-    assert_eq!(t.calls().len(), 1);
+    // The head and the read: no event led to a store read.
+    assert_eq!(t.calls().len(), 2);
 }
 
 fn helper_merge(t: &mut WakeTest, after: u64, seq: u64, build: Value) {
@@ -890,6 +945,129 @@ fn failed_build() -> WakeTest {
         mail_ok(),
     );
     t
+}
+
+/// A backlog of events after seq 10, of many kinds, longer than one of gc's
+/// pages of five hundred, ending in a failed build's close at 1210.
+fn backlog() -> Vec<Value> {
+    let mut events = (11..1210)
+        .map(|seq| match seq % 7 {
+            0 => closed_event(
+                seq,
+                bead(&format!("wm-q{seq}"), json!({"gc.outcome":"pass"})),
+                true,
+            ),
+            _ => json!({"seq": seq, "type": "order.completed", "payload": {}}),
+        })
+        .collect::<Vec<_>>();
+    events.push(closed_event(
+        1210,
+        bead(
+            "wm-t2",
+            json!({"gc.outcome":"fail","gc.root_bead_id":"wm-t1"}),
+        ),
+        true,
+    ));
+    events
+}
+
+/// A stream that gives the backlog after any cursor at forty events a second,
+/// so that the whole of it takes thirty seconds, longer than one read may.
+fn slow_stream(t: &mut WakeTest) {
+    t.answer(
+        &["events", "--follow", "--after", "*"],
+        json!({"events": backlog(), "line_ms": 25, "sleep_after_secs": 60}),
+    );
+}
+
+/// The cursor a read cut short by its bound left, after more than a page and
+/// short of the head.
+fn cut_short(t: &WakeTest) -> u64 {
+    let through = closed_state(t)["last_seq"].as_u64().unwrap();
+    assert!((510..1210).contains(&through), "read through {through}");
+    through
+}
+
+#[test]
+fn a_run_far_behind_the_head_catches_up_over_its_runs() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    for _ in 0..2 {
+        head(&mut t, 1210);
+        slow_stream(&mut t);
+    }
+    for _ in 0..8 {
+        rigs(&mut t);
+    }
+    let root = bead(
+        "wm-t1",
+        json!({"gc.kind":"workflow","weforge.publish.slug":"loop-in-city"}),
+    );
+    show(&mut t, "wm-t1", root.clone());
+    show(&mut t, "wm-t1", root);
+    closed_mail(
+        &mut t,
+        "wm-t1",
+        "failed",
+        1210,
+        Some("loop-in-city"),
+        mail_ok(),
+    );
+    // The first run reads what its bound allows, moves its cursor over it,
+    // and says how far behind it is.
+    let output = run_closed(&t);
+    success(&output);
+    let through = cut_short(&t);
+    assert_eq!(
+        stdout(&output),
+        format!("behind: read through {through}, the head is 1210\nquiet: nothing stopped\n")
+    );
+    assert!(sent(&t).is_empty());
+    // The next goes on from there, reaches the head and mails the failure.
+    let output = run_closed(&t);
+    success(&output);
+    assert!(
+        t.calls().contains(
+            &["events", "--follow", "--after", &through.to_string()]
+                .map(String::from)
+                .to_vec()
+        ),
+        "{:?}",
+        t.calls()
+    );
+    assert!(
+        stdout(&output).contains("mailed: build-failed weforge-method"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(sent(&t).len(), 1);
+    assert_eq!(closed_state(&t)["last_seq"], 1210);
+}
+
+#[test]
+fn a_check_far_behind_the_head_catches_up_over_its_checks() {
+    let mut t = WakeTest::new();
+    closed_cursor(&t, 10);
+    for _ in 0..2 {
+        head(&mut t, 1210);
+        slow_stream(&mut t);
+    }
+    // The first check is not due: it read only closes that end no build.
+    let output = due(&t, "closed");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let through = cut_short(&t);
+    // The second reads on to the failure and is due, its cursor before it.
+    let output = due(&t, "closed");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert!(
+        t.calls().contains(
+            &["events", "--follow", "--after", &through.to_string()]
+                .map(String::from)
+                .to_vec()
+        )
+    );
+    assert_eq!(closed_state(&t)["last_seq"], 1209);
 }
 
 #[test]
@@ -1581,7 +1759,8 @@ fn a_failed_ancestry_lookup_keeps_the_closed_event_for_retry() {
 fn the_closed_state_survives_a_bad_later_event_and_ignores_old_sequences() {
     let mut t = WakeTest::new();
     closed_cursor(&t, 10);
-    closed_watch(
+    head(&mut t, 12);
+    stream(
         &mut t,
         10,
         &[
@@ -3308,20 +3487,9 @@ fn the_output_names_no_subject_and_no_id() {
 
 // The orders' condition checks: whether a run has an event to report.
 
-fn due_watch(t: &mut WakeTest, kind: &str, after: u64, events: &[Value]) {
-    t.answer(
-        &[
-            "events",
-            "--watch",
-            "--type",
-            kind,
-            "--after",
-            &after.to_string(),
-            "--timeout",
-            "1s",
-        ],
-        json!({"stdout": events.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")}),
-    );
+/// A check's read of the events after `after`, once it has read the head.
+fn due_watch(t: &mut WakeTest, after: u64, events: &[Value]) {
+    stream(t, after, events);
 }
 
 fn head(t: &mut WakeTest, seq: u64) {
@@ -3428,7 +3596,7 @@ fn the_closed_check_moves_past_closes_that_end_no_build_and_stops_at_one_that_ma
         ),
     ];
     head(&mut t, 12);
-    due_watch(&mut t, "bead.closed", 10, &quiet);
+    due_watch(&mut t, 10, &quiet);
     let output = due(&t, "closed");
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert_eq!(closed_state(&t)["last_seq"], 12);
@@ -3446,7 +3614,6 @@ fn the_closed_check_moves_past_closes_that_end_no_build_and_stops_at_one_that_ma
     head(&mut t, 14);
     due_watch(
         &mut t,
-        "bead.closed",
         12,
         &[
             closed_event(13, bead("wm-c", json!({"gc.outcome":"pass"})), true),
@@ -3461,7 +3628,6 @@ fn the_closed_check_moves_past_closes_that_end_no_build_and_stops_at_one_that_ma
     head(&mut t, 21);
     due_watch(
         &mut t,
-        "bead.closed",
         20,
         &[closed_event(
             21,
@@ -3483,17 +3649,8 @@ fn a_check_that_fails_is_due_so_that_the_run_shows_the_failure() {
     closed_cursor(&t, 10);
     head(&mut t, 15);
     t.answer(
-        &[
-            "events",
-            "--watch",
-            "--type",
-            "bead.closed",
-            "--after",
-            "10",
-            "--timeout",
-            "1s",
-        ],
-        json!({"code": 1, "stderr": "api unavailable\n"}),
+        &["events", "--follow", "--after", "10"],
+        json!({"code": 1, "stderr": "gc events: api unavailable\n"}),
     );
     let output = due(&t, "closed");
     assert_eq!(output.status.code(), Some(0));
@@ -3512,7 +3669,6 @@ fn a_check_that_finds_the_head_below_its_cursor_reads_the_log_from_its_start() {
         json!({"last_seq": 365000, "last_at": "2026-11-16T22:00:00.5Z"}).to_string(),
     )
     .unwrap();
-    due_watch(&mut t, "bead.closed", 365000, &[]);
     t.answer(&["events", "--seq"], json!({"stdout": "40\n"}));
     assert_eq!(due(&t, "closed").status.code(), Some(0));
     // gc reads after a sequence number above zero only.
@@ -3521,7 +3677,6 @@ fn a_check_that_finds_the_head_below_its_cursor_reads_the_log_from_its_start() {
     // A head at or past the cursor is the same log.
     t.answers.clear();
     closed_cursor(&t, 40);
-    due_watch(&mut t, "bead.closed", 40, &[]);
     t.answer(&["events", "--seq"], json!({"stdout": "40\n"}));
     assert_eq!(due(&t, "closed").status.code(), Some(1));
     assert_eq!(closed_state(&t)["last_seq"], 40);
@@ -3547,7 +3702,7 @@ fn a_check_after_a_restart_moves_past_the_events_recorded_before_it() {
     );
     old["ts"] = json!("2026-11-15T10:00:00Z");
     head(&mut t, 9);
-    due_watch(&mut t, "bead.closed", 1, &[old]);
+    due_watch(&mut t, 1, &[old]);
     assert_eq!(due(&t, "closed").status.code(), Some(1));
     assert_eq!(closed_state(&t)["last_seq"], 7);
 }

@@ -16,6 +16,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
+use std::ops::ControlFlow;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -30,7 +31,7 @@ use crate::capacity::{burn, readings, table};
 use crate::channel::carrier;
 use crate::clock::Utc;
 use crate::outcome::{self, Outcome};
-use crate::process;
+use crate::process::{self, Ended};
 use crate::standing;
 use crate::state;
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
@@ -50,6 +51,10 @@ const INBOX_BOUND: Duration = Duration::from_secs(45);
 // nudge alone 14 to 18 s.
 const MAIL_BOUND: Duration = Duration::from_secs(60);
 const LOCK_WAIT: Duration = Duration::from_secs(30);
+/// The longest a run or a check reads the events after its cursor. gc's
+/// stream replayed about nine hundred events a second on Babbie's city on
+/// 2026-11-22, and began a gap of sixty thousand in four seconds.
+const READ_BOUND: Duration = Duration::from_secs(20);
 // A condition check has its order's check_timeout, thirty seconds: a gc call,
 // a short wait for a run's lock, and the time to save.
 const CHECK_BUDGET: Duration = Duration::from_secs(25);
@@ -1119,42 +1124,27 @@ impl Wake<'_> {
 
     fn closed(&self, state: &mut State) -> Result<(), String> {
         let Some(after) = state.last_seq else {
-            let head = self.gc(&["events", "--seq"])?;
-            let seq = head
-                .trim()
-                .parse::<u64>()
-                .map_err(|_| "events --seq did not return a sequence number")?;
+            let seq = self.head()?;
             state.last_seq = Some(seq);
             state.last_at = Some(self.now()?);
             println!("seeded: bead.closed at {seq}");
             return Ok(());
         };
-        let events = self.gc(&[
-            "events",
-            "--watch",
-            "--type",
-            "bead.closed",
-            "--after",
-            &after.to_string(),
-            "--timeout",
-            "5s",
-        ])?;
+        let head = self.head()?;
+        // A head below the cursor is a log replaced by hand, which the check
+        // reads again from its start.
+        let read = match head > after {
+            true => self.read_after(after, head, |_| false)?,
+            false => Read::default(),
+        };
         let mut rigs = None;
         let mut incident = false;
-        for line in events.lines().filter(|line| !line.trim().is_empty()) {
-            let event: Value =
-                serde_json::from_str(line).map_err(|_| "bead.closed event is not JSON")?;
-            let seq = event["seq"]
-                .as_u64()
-                .ok_or("bead.closed event has no sequence number")?;
-            if state.skip(seq, &event) {
+        for event in &read.events {
+            let seq = event["seq"].as_u64().expect("read events have a seq");
+            if state.skip(seq, event) {
                 continue;
             }
-            let payload = event
-                .get("payload")
-                .ok_or("bead.closed event has no payload")?;
-            let bead = payload.get("bead").unwrap_or(payload);
-            if let Some(merged) = closed_case(bead) {
+            if let Some((bead, merged)) = closed_of(event) {
                 let listing = match &rigs {
                     Some(listing) => listing,
                     None => rigs.insert(crate::rigs::listing_or(self.city, || {
@@ -1163,7 +1153,11 @@ impl Wake<'_> {
                 };
                 incident |= self.closed_incident(bead, seq, merged, listing, state)?;
             }
-            state.handled(seq, &event);
+            state.handled(seq, event);
+        }
+        read.finish(after)?;
+        if let Some(through) = state.last_seq.filter(|through| *through < head) {
+            println!("behind: read through {through}, the head is {head}");
         }
         if !incident {
             println!("quiet: nothing stopped");
@@ -1172,70 +1166,147 @@ impl Wake<'_> {
     }
 
     /// Whether the order has anything to do, for its condition trigger. The
-    /// cursor moves past the closes that end no build, so that the run, and
-    /// the next check, read only from the first that may.
+    /// cursor moves past the events that end no build, so that the run, and
+    /// the next check, read only from the first that may. A cursor far behind
+    /// the head moves by what each check can read, until it catches up.
     fn due(&self, command: &Command, state: &mut State) -> Result<bool, String> {
         let Some(after) = state.last_seq else {
             // A first run seeds the cursor.
             return Ok(true);
         };
-        let kind = match command {
-            Command::Closed => "bead.closed",
-            Command::Sweep => return Ok(true),
-        };
-        // The head is read before the events, so that the cursor moves only
-        // to a place every event before it was read from.
-        let head = self.gc(&["events", "--seq"])?;
-        let head = head
-            .trim()
-            .parse::<u64>()
-            .map_err(|_| "events --seq did not return a sequence number")?;
-        let events = self.gc(&[
-            "events",
-            "--watch",
-            "--type",
-            kind,
-            "--after",
-            &after.to_string(),
-            "--timeout",
-            "1s",
-        ])?;
-        for line in events.lines().filter(|line| !line.trim().is_empty()) {
-            let event: Value =
-                serde_json::from_str(line).map_err(|_| format!("{kind} event is not JSON"))?;
-            let seq = event["seq"]
-                .as_u64()
-                .ok_or_else(|| format!("{kind} event has no sequence number"))?;
-            if state.skip(seq, &event) {
+        if let Command::Sweep = command {
+            return Ok(true);
+        }
+        let head = self.head()?;
+        if head < after {
+            // Gas City keeps sequence numbers across its own rotations, and
+            // past every archive it keeps. A head below the cursor means the
+            // log was replaced by hand: what it holds now is read from its
+            // start, but for any event recorded no later than the last one
+            // handled. gc reads after a sequence number above zero only, so
+            // the log's first event is lost.
+            state.since = state.last_at.clone().or(state.since.take());
+            state.last_seq = Some(1);
+            return Ok(true);
+        }
+        if head == after {
+            return Ok(false);
+        }
+        let read = self.read_after(after, head, |event| closed_of(event).is_some())?;
+        for event in &read.events {
+            let seq = event["seq"].as_u64().expect("read events have a seq");
+            if state.skip(seq, event) {
                 continue;
             }
-            let payload = event.get("payload").unwrap_or(&Value::Null);
-            let bead = payload.get("bead").unwrap_or(payload);
-            if closed_case(bead).is_some() {
+            if closed_of(event).is_some() {
                 return Ok(true);
             }
-            state.handled(seq, &event);
+            state.handled(seq, event);
         }
-        if events.trim().is_empty() {
-            if head < after {
-                // Gas City keeps sequence numbers across its own rotations,
-                // and past every archive it keeps. A head below the cursor
-                // means the log was replaced by hand: what it holds now is
-                // read from its start, but for any event recorded no later
-                // than the last one handled. gc reads after a sequence
-                // number above zero only, so the log's first event is lost.
-                state.since = state.last_at.clone().or(state.since.take());
-                state.last_seq = Some(1);
-                return Ok(true);
-            }
-            // Nothing of the kind follows the cursor up to the head: the next
-            // check reads from there, so that its read stays short.
-            if head > after {
-                state.last_seq = Some(head);
-                state.last_at = Some(self.now()?);
-            }
-        }
+        read.finish(after)?;
         Ok(false)
+    }
+
+    /// The event head: the sequence number of the newest event.
+    fn head(&self) -> Result<u64, String> {
+        self.gc(&["events", "--seq"])?
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| "events --seq did not return a sequence number".into())
+    }
+
+    /// Read the events after `after`, of every kind, in order, until one
+    /// reaches `head`, `stop` takes one, or the read's bound passes.
+    ///
+    /// gc's `--watch` lists the events after a sequence number from the head
+    /// down, a page at a time, and prints none until it reaches the number:
+    /// its cost grows with the gap, so a cursor further behind than one bound
+    /// can read was never read again. gc's stream replays from the cursor up,
+    /// so a read cut short by its bound still moves the cursor over what it
+    /// read, and the next read goes on from there.
+    fn read_after(
+        &self,
+        after: u64,
+        head: u64,
+        stop: impl Fn(&Value) -> bool,
+    ) -> Result<Read, String> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err("the wake's time ran out".into());
+        }
+        let bound = READ_BOUND.min(left);
+        let mut args = vec!["--city".into(), self.city.as_os_str().to_owned()];
+        let after_text = after.to_string();
+        args.extend(
+            ["events", "--follow", "--after", after_text.as_str()]
+                .iter()
+                .map(OsString::from),
+        );
+        let mut read = Read::default();
+        let lines = process::run_lines(
+            OsStr::new("gc"),
+            &args,
+            self.city,
+            self.env,
+            bound,
+            |line| {
+                if line.trim().is_empty() {
+                    return ControlFlow::Continue(());
+                }
+                let event = serde_json::from_str::<Value>(line)
+                    .ok()
+                    .filter(|event| event["seq"].as_u64().is_some());
+                let Some(event) = event else {
+                    read.fault = Some("gc wrote a line that is not an event".into());
+                    return ControlFlow::Break(());
+                };
+                let seq = event["seq"].as_u64().unwrap_or_default();
+                let through = read.through().unwrap_or(after);
+                if seq <= through {
+                    return ControlFlow::Continue(());
+                }
+                // gc's stream leaves out an event the server cannot encode,
+                // which no read of gc's can give. Waiting for it would stop
+                // the cursor for good; the order's output names it instead.
+                if seq > through + 1 {
+                    let missing = match seq - through {
+                        2 => format!("{}", through + 1),
+                        _ => format!("{} to {}", through + 1, seq - 1),
+                    };
+                    println!("gap: gc's stream has no event {missing}");
+                }
+                let done = seq >= head || stop(&event);
+                read.events.push(event);
+                match done {
+                    true => ControlFlow::Break(()),
+                    false => ControlFlow::Continue(()),
+                }
+            },
+        )
+        .map_err(|error| error.to_string())?;
+        if read.fault.is_none() {
+            read.fault = match lines.ended {
+                Ended::Stopped | Ended::Exited(0) => None,
+                Ended::TimedOut if !read.events.is_empty() => {
+                    // What was read stands; a stream that broke on the way
+                    // says why, and the next read goes on.
+                    let reason = gc_reason(&lines.stderr);
+                    if reason != NO_REASON {
+                        println!("cut short: {reason}");
+                    }
+                    None
+                }
+                Ended::TimedOut => Some(format!(
+                    "no event arrived within {}s: {}",
+                    bound.as_secs(),
+                    gc_reason(&lines.stderr)
+                )),
+                Ended::Exited(code) => {
+                    Some(format!("gc exited {code}: {}", gc_reason(&lines.stderr)))
+                }
+            };
+        }
+        Ok(read)
     }
 
     /// The time now, as an event's time is written.
@@ -1408,6 +1479,56 @@ impl StoreRead for Wake<'_> {
         }
         Ok(value)
     }
+}
+
+/// What a read of the events after a cursor gave: the events, in order, and
+/// why it could not read on, where it could not.
+#[derive(Default)]
+struct Read {
+    events: Vec<Value>,
+    fault: Option<String>,
+}
+
+impl Read {
+    /// The last event read.
+    fn through(&self) -> Option<u64> {
+        self.events.last().and_then(|event| event["seq"].as_u64())
+    }
+
+    /// The read's failure, once the events it did read are handled.
+    fn finish(&self, after: u64) -> Result<(), String> {
+        match &self.fault {
+            None => Ok(()),
+            Some(fault) => Err(format!(
+                "cannot read the events after {}: {fault}",
+                self.through().unwrap_or(after)
+            )),
+        }
+    }
+}
+
+/// gc's own word for why it failed: the last line of its standard error that
+/// is gc's, as its configuration's warnings come first.
+fn gc_reason(stderr: &str) -> String {
+    stderr
+        .lines()
+        .map(str::trim)
+        .rfind(|line| line.starts_with("gc ") || line.starts_with("gc:"))
+        .unwrap_or(NO_REASON)
+        .to_owned()
+}
+
+const NO_REASON: &str = "gc gave no reason";
+
+/// A `bead.closed` event's bead, and whether it may end a build, by
+/// [`closed_case`]: `None` for any other event.
+fn closed_of(event: &Value) -> Option<(&Value, bool)> {
+    if event["type"] != "bead.closed" {
+        return None;
+    }
+    let payload = event.get("payload")?;
+    let bead = payload.get("bead").unwrap_or(payload);
+    closed_case(bead).map(|merged| (bead, merged))
 }
 
 /// Whether a closed bead may end a build: `Some(true)` a merge, `Some(false)`

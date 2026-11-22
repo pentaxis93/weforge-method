@@ -203,11 +203,25 @@ fn answers(tool: &str, args: &[String]) {
         gc_mail_sender(args);
     }
     let key = serde_json::to_string(&(tool, args)).expect("a key");
-    let answer = fixture
-        .get_mut(&key)
-        .and_then(Value::as_array_mut)
-        .filter(|answers| !answers.is_empty())
-        .map(|answers| answers.remove(0));
+    // A stream resumed after a cursor may be answered for any cursor: the key
+    // names the cursor `*`, and the answer's `events` are given from after it.
+    let after = args
+        .windows(2)
+        .position(|pair| pair[0] == "--after")
+        .filter(|_| args.iter().any(|arg| arg == "--follow"));
+    let streamed = after.map(|at| {
+        let mut any = args.to_vec();
+        any[at + 1] = "*".into();
+        serde_json::to_string(&(tool, any)).expect("a key")
+    });
+    let mut pop = |key: &str| {
+        fixture
+            .get_mut(key)
+            .and_then(Value::as_array_mut)
+            .filter(|answers| !answers.is_empty())
+            .map(|answers| answers.remove(0))
+    };
+    let answer = pop(&key).or_else(|| streamed.as_deref().and_then(&mut pop));
     let Some(answer) = answer else {
         eprintln!("Unexpected command: {key}");
         exit(99);
@@ -259,6 +273,20 @@ fn answers(tool: &str, args: &[String]) {
     );
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().flush();
+    // A stream's events: each one after the cursor, a line at a time, every
+    // `line_ms` milliseconds.
+    if let (Some(events), Some(at)) = (answer.get("events").and_then(Value::as_array), after) {
+        let cursor: u64 = args[at + 1].parse().expect("a numeric cursor");
+        let pause = answer.get("line_ms").and_then(Value::as_u64).unwrap_or(0);
+        for event in events
+            .iter()
+            .filter(|event| event["seq"].as_u64() > Some(cursor))
+        {
+            std::thread::sleep(std::time::Duration::from_millis(pause));
+            println!("{event}");
+            let _ = std::io::stdout().flush();
+        }
+    }
     // Some children make progress before they stall, rather than before answering.
     if let Some(secs) = answer.get("sleep_after_secs").and_then(Value::as_u64) {
         std::thread::sleep(std::time::Duration::from_secs(secs));

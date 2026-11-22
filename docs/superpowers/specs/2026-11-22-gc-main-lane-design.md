@@ -96,10 +96,15 @@ design found:
   default (`internal/buildcfg`), so that clean record is of 1.26.10's runtime
   and the lane-off code, not of another collector.
 - **The divergence is wider than the trial saw.** Besides the update time,
-  P2 and the metadata sender, `beadFromNativeIssue` sets no `Ref`, `Needs` or
-  `IsBlocked`, takes `ParentID` by a different rule from BdStore's `toBead`,
-  and does not truncate `CreatedAt` to seconds. `IsBlocked` feeds demand's
-  claimability and the wake's bridge.
+  P2 and the metadata sender, `beadFromNativeIssue` does not truncate
+  `CreatedAt` to seconds as BdStore's `toBead` does, and sets no `IsBlocked`,
+  which upstream fills for a caching store
+  (`enrichReadyProjectionForCache`) and which demand's stale-stamp check and
+  the awake bridge read. An earlier draft pull request upstream, #6693, sets
+  `UpdatedAt` at full precision, where `toBead` truncates it. (Corrected on
+  2026-11-22 from the plan's cold review of the upstream drafts: `Ref` and
+  `Needs` are absent from bd's JSON too, and `ParentID`'s two rules give the
+  same result.)
 - **`spawn-storm-detect` also reads the update time** the lane drops, beside
   rejecting `gc ready --unassigned`'s output on main in both lanes.
 - **The wake orders do not read by `--since`.** `weforge-wake` reads with
@@ -347,7 +352,7 @@ again.
 | Rule | Line | Action at stage 1 | Action at stage 2 and after |
 | --- | --- | --- | --- |
 | The supervisor's fatal exits | two in any 24 hours, three in any 7 days, or any that loses a session; a single one is recorded and reported, and a heap fault is reported on #9156 | back to 1.5.1 | the lane off; if exits go on with it off, back to the last build that ran clean, or to 1.5.1 |
-| The tick's liveness | no patrol cycle completes in three patrol intervals | back to 1.5.1 | the lane off |
+| The tick's liveness | no tick cycle completes in three patrol intervals | back to 1.5.1 | the lane off |
 | Sessions | a session that cannot claim, receive mail or a nudge, or run its hooks within their bound | back to 1.5.1 | the lane off |
 | Reads | any bead read seen to differ between the lanes | | the lane off |
 | The lane's fallbacks | `head_moved` and other fallbacks to the bd path, from the supervisor's journal, more than ten in any hour, or a scope served by bd for an hour | | the lane off |
@@ -402,8 +407,11 @@ cheap call and 30 of the capacity card and the hook pair. The plan changes the
 benchmark in three ways before R1:
 
 - its deploy side names the lane, as above;
-- its tick is the controller's patrol cycles alone, read by their trigger in
-  the trace, with the mix of other cycles recorded beside it; on main the
+- its tick is the controller's tick cycles, of whatever trigger, read by
+  their phase in the trace, with the patrol-only figure and the mix of other
+  cycles recorded beside it (the liaison's reading as envoy on 2026-11-22,
+  since patrol cycles alone come minutes apart on main and poke ticks do the
+  same work); on main the
   orders lane runs off the tick, so each reading also reports the orders
   lane's passes, their count and time, beside the tick;
 - it records the supervisor's bd processes per minute over the run, reads
@@ -432,7 +440,7 @@ by-id forks; and whether the metrics spool was written.
 
 - every timed measure's median is at most 1.2 times R0's, and the hooks have
   no more timeouts than R0's;
-- the patrol cycle's median is at most R0's tick median;
+- the tick's median is at most R0's tick median;
 - the supervisor's bd processes per minute are at most C0's;
 - `wake-crashed` and `wake-closed` time out on no run;
 - `spawn-storm-detect` fails on no run;
@@ -443,7 +451,7 @@ by-id forks; and whether the metrics spool was written.
 - the supervisor's bd reads per minute are at most a tenth of R1's, and all
   its bd processes per minute at most a third of R1's (in the trial, reads
   fell to none on the tick and all processes from 164 a tick to 22);
-- the patrol cycle's median is at most 60% of R1's, and its p95 at most R1's;
+- the tick's median is at most 60% of R1's, and its p95 at most R1's;
   the trial's tick work fell to 44%, and live sessions add work the trial had
   none of, hence the margin;
 - every other timed measure's median is at most 1.2 times R1's, and the hook
@@ -458,7 +466,7 @@ by-id forks; and whether the metrics spool was written.
   forks are counted and reported.
 
 **What the move achieved** is a finding for the report, not a gate: R2
-against R0 and C0, the patrol cycle's median and the supervisor's bd
+against R0 and C0, the tick's median and the supervisor's bd
 processes per minute. The design expects the median at most half of R0's
 tick and the bd processes at most a fifth of C0's. If both stages pass and R2
 falls short of either, the city stays on the move and the shortfall goes to
@@ -559,7 +567,7 @@ arguments and record text. The same holds for each upstream filing.
   lines it writes into `docs/delivery.md`.
 - city-performance's plan, revised.
 
-## Not this change's
+## Non-goals
 
 - When it opens, which is the Mayor's.
 - Upstream's fixes of #9206's forks and #9156's demotions.

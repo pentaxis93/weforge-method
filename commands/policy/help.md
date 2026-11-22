@@ -1,13 +1,16 @@
-# Show and resolve the city's model policy
+# The city's model policy
 
 Use the city's capacity table to see which provider, model and effort each
 kind of work runs on, and why, and to write them into the routes fragment. A
 city's policy takes effect when its `capacity.toml` holds `[policy]`; until then
 the program says so and changes nothing.
+The Mayor or a person at a terminal can also move the next agent of a kind one
+tier for a particular piece of work, with a recorded reason.
 
 ```sh
 gc weforge-method policy show [--city <path>]
 gc weforge-method policy resolve <kind> [--provider <provider>] [--city <path>]
+gc weforge-method policy move <kind> <up|down> --reason <text> [--city <path>]
 gc weforge-method policy apply [--city <path>]
 gc weforge-method policy check [--city <path>]
 ```
@@ -35,6 +38,26 @@ The same name in two scopes is two agents.
 kind of work. `--provider` names the provider of the session the work runs in,
 which an agent keeps whatever its kind's tie. A kind with no model at its tier
 on the provider it needs is refused.
+
+## Move
+
+`move` records a one-tier move for the next agent of the named kind. It is
+allowed from the Mayor's session (`GC_ALIAS=mayor`) or a terminal with no
+`GC_ALIAS`; another session is refused. A reason containing more than
+whitespace is required. The kind must exist and a class beyond its tier must
+hold a model on the caller's provider: the session's `GC_PROVIDER`, or the
+workspace provider when that variable is absent. A kind's provider tie does
+not change the provider of an agent inside a session.
+
+The command reports the kind, direction and ten-minute validity. Each move is
+used once, by the oldest pending move of that kind first. One made more than
+ten minutes ago lapses; reading the move history records that lapse once.
+Making a move starts no agent.
+
+The resolver keeps `moves.jsonl` beside the capacity readings, in the table's
+`dir`, with `made`, `used` and `lapsed` events. It never prunes that history.
+Its `policy.jsonl` file of policy events is appended under a lock and keeps
+the same 56 days as the readings.
 
 ## Apply
 
@@ -91,7 +114,7 @@ Exit `0` is level, `1` a warning, `2` a failure.
 ## Exit status
 
 `0` done, and also for a city whose table is in today's shape, where the
-program says the city has no policy yet; `1` a resolution refused, a role
+program says the city has no policy yet; `1` a resolution or move refused, a role
 that matches two agents of one scope, or an `apply` that could not list,
 write or reload; `2` a table that cannot be read whole,
 whose message names `capacity.toml` and the line, or invalid arguments.
@@ -101,4 +124,4 @@ be read whole is `2` as for the others, and a table of today's shape is the
 warning `no-policy`, `1`.
 
 `show`, `resolve` and `check` only read the city's configuration; `apply`
-writes the fragment and asks gc to reload.
+writes the fragment and asks gc to reload. `move` writes the move history.

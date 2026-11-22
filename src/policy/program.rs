@@ -1,4 +1,4 @@
-//! The `weforge-policy` program's forms: `show`, `apply` and `resolve`.
+//! The `weforge-policy` program: read and act on the city's model policy.
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
@@ -10,15 +10,25 @@ use serde::Deserialize;
 use crate::capacity::routes;
 use crate::capacity::table::{self, Shape, Table};
 use crate::capacity::{self, Env};
+use crate::clock::Utc;
 use crate::process::{Output, run_bounded};
 
 use super::check;
 use super::fragment::{self, Providers};
+use super::record;
 use super::resolve::{self, resolve};
 use super::{HAND, KINDS, ambiguous_roles, matches_role, tier_name};
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
+    /// Move the next agent of a kind one tier, valid for ten minutes.
+    Move {
+        kind: String,
+        #[arg(value_enum)]
+        direction: resolve::Move,
+        #[arg(long)]
+        reason: String,
+    },
     /// Print the table as resolved, and name each agent no kind lists.
     Show,
     /// Write the routes fragment from the table and the live listing of
@@ -68,6 +78,24 @@ pub fn run(args: Args, env: &Env) -> i32 {
         return 0;
     }
     match args.command {
+        Command::Move {
+            kind,
+            direction,
+            reason,
+        } => match make_move(&table, &city, env, &kind, direction, &reason) {
+            Ok(()) => {
+                let way = match direction {
+                    resolve::Move::Up => "up",
+                    resolve::Move::Down => "down",
+                };
+                println!("moved: {kind} {way} for the next agent, within ten minutes");
+                0
+            }
+            Err(error) => {
+                eprintln!("policy: {error}");
+                1
+            }
+        },
         Command::Show => show(&table, &city, env),
         Command::Apply => apply(&table, &city, env),
         Command::Check => unreachable!("check is answered before the shape is read"),
@@ -91,6 +119,38 @@ pub fn run(args: Args, env: &Env) -> i32 {
             }
         }
     }
+}
+
+fn make_move(
+    table: &Table,
+    city: &Path,
+    env: &Env,
+    kind: &str,
+    direction: resolve::Move,
+    reason: &str,
+) -> Result<(), String> {
+    if env
+        .get(OsStr::new("GC_ALIAS"))
+        .is_some_and(|alias| alias != "mayor")
+    {
+        return Err("only the Mayor or a person at a terminal may make a move".into());
+    }
+    if reason.trim().is_empty() {
+        return Err("a move needs a non-empty reason".into());
+    }
+    let provider = match env.get(OsStr::new("GC_PROVIDER")) {
+        Some(provider) => provider
+            .to_str()
+            .filter(|name| !name.is_empty())
+            .ok_or("GC_PROVIDER must name the caller's provider")?
+            .to_owned(),
+        None => resolve::city_provider(city)?,
+    };
+    resolve(table, city, kind, Some(&provider), Some(direction))?;
+    let now = Utc::now(env).map_err(|error| error.to_string())?;
+    record::make(&table.dir(city), kind, direction, reason, &provider, now)
+        .map_err(|error| format!("cannot record the move: {error}"))?;
+    Ok(())
 }
 
 fn show(table: &Table, city: &Path, env: &Env) -> i32 {

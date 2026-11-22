@@ -8,7 +8,10 @@ use crate::capacity::table::{Class, ModelName, Shape, Table};
 use super::{KINDS, TIERS, default_of, short_name, tier_name};
 
 /// A move of one tier, up or down, from a kind's tier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Move {
     Up,
     Down,

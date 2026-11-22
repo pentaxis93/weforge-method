@@ -13,6 +13,7 @@ pub mod check;
 pub mod fragment;
 pub mod hands;
 pub mod program;
+pub mod record;
 pub mod resolve;
 
 /// The kinds of work, the pack's fixed vocabulary. A city sets a kind's tier,

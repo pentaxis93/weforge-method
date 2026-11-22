@@ -2416,7 +2416,7 @@ with their trade-offs and a recommendation.
 - **Whether Babbie's return to upstream's patrol and dispatch cap is a target**
   of this change, still open.
 - **The exit measure's figure**, from the first reading the process ledger
-  attends.
+  attends. The operator set it on 2026-11-22 at 2%.
 
 **Left to the Mayor, as the spec lists it, and where each falls here.**
 

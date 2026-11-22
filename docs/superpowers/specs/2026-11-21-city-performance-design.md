@@ -732,7 +732,7 @@ decides it.
 
 | Decision | The test |
 | --- | --- |
-| Do the city's own config files (`city.toml`, `agents/`, `orders/`, `formulas/`) leave virtiofs too? | Yes, if what `gc` adds to a bare read on Babbie, of which the one load is the main part, costs more than 0.26 s. That is what the tightest figure leaves for it: the bead read's set median of 0.7 s, less the bare read's 0.44 s. A load off virtiofs is 0.22 s, so the margin is thin even there. With the bead read's figure of 2026-11-22, a median of 1 s, the same rule leaves 0.56 s. |
+| Do the city's own config files (`city.toml`, `agents/`, `orders/`, `formulas/`) leave virtiofs too? | Yes, if what `gc` adds to a bare read on Babbie, of which the one load is the main part, costs more than 0.26 s. That is what the tightest figure leaves for it: the bead read's set median of 0.7 s, less the bare read's 0.44 s. A load off virtiofs is 0.22 s, so the margin is thin even there. |
 | Is the round trip that every absolute path pays at the virtiofs mount's root worth removing? | Only if the reading shows it as a counted share of a `gc` call after the files move. |
 
 Also held for that reading: whether the single load is cheap enough on Babbie

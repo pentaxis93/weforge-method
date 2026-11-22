@@ -203,6 +203,49 @@ fn a_judged_reading_records_each_figures_verdict() {
     assert!(text.contains("\"coordination_cpu\""), "{text}");
 }
 
+/// The two figures set on 2026-11-22 are judged on the path the program takes
+/// and kept in the result: the bead read from the timed reads, and the wait
+/// share from the ledger. A reading the ledger gave no share holds no verdict
+/// for it, and the latency from assignment to claim is kept with no verdict.
+#[test]
+fn a_judged_reading_records_the_bead_read_and_the_wait_share() {
+    let judged = |gc: f64, bare: f64, share: Option<f64>| {
+        let mut taken = outcome(run_of(&FULL, 0), false);
+        taken.run.samples.insert(Probe::GcBdShow, vec![gc; 100]);
+        taken.run.samples.insert(Probe::BdShow, vec![bare; 100]);
+        taken.ledger.wait_share = share;
+        taken.ledger.claims = Some(3);
+        taken.ledger.claim_latency_median = Some(600.0);
+        taken.ledger.claim_latency_p95 = Some(3600.0);
+        assemble(&figures(), taken, None)
+    };
+    let reading = judged(0.82, 0.25, Some(0.0067));
+    assert!(reading.judged);
+    assert_eq!(reading.figures["bead_read"].verdict, "holds");
+    assert_eq!(reading.figures["coordination_wait"].verdict, "holds");
+    assert_eq!(
+        reading.measures["bd_show"].verdict.as_deref(),
+        Some("holds")
+    );
+    assert_eq!(reading.ledger.claim_latency_median, Some(600.0));
+    let names: Vec<&str> = reading.figures.keys().map(String::as_str).collect();
+    assert!(
+        names.iter().all(|name| !name.contains("claim")),
+        "the claim latency has no figure: {names:?}"
+    );
+    let text = reading.to_json();
+    assert!(text.contains("\"coordination_wait\""), "{text}");
+    assert!(text.contains("\"bead_read\""), "{text}");
+
+    let slow = judged(1.2, 0.6, Some(0.03));
+    assert_eq!(slow.figures["bead_read"].verdict, "fails");
+    assert_eq!(slow.figures["coordination_wait"].verdict, "fails");
+    assert_eq!(slow.measures["bd_show"].verdict.as_deref(), Some("fails"));
+
+    let unread = judged(0.82, 0.25, None);
+    assert!(!unread.figures.contains_key("coordination_wait"));
+}
+
 /// A figure is judged on the measures that reached their count only.
 #[test]
 fn a_figure_is_judged_only_on_measures_at_their_count() {

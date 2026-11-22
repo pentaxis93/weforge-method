@@ -28,6 +28,54 @@ and the head under `src/`, `Cargo.toml`, `Cargo.lock`, `flake.nix`,
 `flake.lock`, `nix/` and `rust-toolchain.toml`, the constant `PROGRAM_PATHS` in
 `src/pin.rs`. A build that prints no commit differs.
 
+## Readings, deploys and lane changes
+
+A reading judges one configuration. Its deploy side names `gc version`'s
+first line, the pack's pin and the lane read from the supervisor's environment.
+The reading records that side at its start and at its end; if it changed, the
+reading is kept, marked not judged. A deploy, a lane change, a move of the
+pack's pin and a restart's start-up completion sweep must therefore settle
+before the next reading begins.
+
+Before a deploy or a lane change, the Mayor suspends the `benchmark` order so
+that its trigger cannot start a reading during the change. In the city's
+`city.toml`, set `WEFORGE_BENCHMARK = "off"` in the `[orders.overrides.env]`
+table of the `[[orders.overrides]]` entry named `benchmark`. This also turns
+off the order's watch and its stop-rule reports until the order is resumed.
+On Babbie, set `GC_CITY` to the city's path, or pass `--city <city>` to each
+benchmark command. Confirm that no reading holds the lock
+at `<city>/.gc/runtime/packs/weforge-method/benchmark/lock`: a lock naming a
+live process means a reading still runs; a stale file alone does not. When the
+deploy runs from Oreb or Mani, read the lock on Babbie over ssh. An ordinary
+change waits for the reading to end, so it can judge the configuration it
+started with.
+
+Once the lock is free, mark the planned restart just before it happens:
+
+    weforge-benchmark watch --planned-restart <minutes>
+
+The window starts when this command runs. Choose enough minutes to cover the
+restart, so the watch keeps it out of the supervisor's unexpected-exit count.
+
+A stop rule's action does not wait for a reading. Stop it on Babbie with
+`weforge-benchmark reading --stop`, with the city set as above. The reading
+keeps its samples, marked not judged with the note `stopped`, and releases its
+lock. Confirm that release before changing the configuration; sending the
+signal alone does not mean the reading has finished.
+
+Resume the order by setting `WEFORGE_BENCHMARK = "on"` in that same table once
+the supervisor is up, its start-up completion sweep has ended and
+`gc weforge-method pin --check` prints `level:`. These checks keep
+start-up work and a pending pin move out of the next reading. The order's next
+run then takes the new side's reading.
+
+The heavy work of a rebase, its suite, build and scratch city, and
+weforge-infra's VM tests on metal-1 never run while a reading runs: their load
+would enter the figures used to judge the city. The Mayor schedules that work
+and chooses the rebase's day so its deploy does not fall on the week's other
+readings. Run heavy work detached, as the deploy procedure below does for its
+deploy, and read its log, so it can finish after the launching session ends.
+
 ## Procedure
 
 Delivery follows the merge, as ship's final step. Run each command from the
@@ -44,8 +92,10 @@ checkout it names.
 
        bin/nix flake lock --update-input pentaxis93-nix-config
 
-   Check the result with `tests/run --check guest-babbie`. Then deploy the
-   target `.#metal-1`, of which Babbie is a guest. A deploy that restarts Babbie
+   Check the result with `tests/run --check guest-babbie`, outside a reading
+   under [Readings, deploys and lane changes](#readings-deploys-and-lane-changes)
+   above. Follow that section's checks before and after the deploy. Then deploy
+   the target `.#metal-1`, of which Babbie is a guest. A deploy that restarts Babbie
    runs from Oreb or Mani, not from inside the guest, because deploy-guard
    refuses it there:
 

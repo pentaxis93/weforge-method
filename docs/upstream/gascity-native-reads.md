@@ -45,10 +45,11 @@ shows and makes no claim it did not test.
 ## 2. The pull request
 
 **State:** drafted on 2026-11-23, with its reproduction, its patch and its
-text; awaiting its cold review by a session that wrote none of it, whose
-result sets its state in [the README's](README.md) table. Whether it is offered
+text; its cold review ran the same day, and the verdict is approve, with no
+change to the draft required (see its review below). Ready for the Mayor to
+post, once the comment above has had its response. Whether it is offered
 upstream as the city's own pull request, or as a contribution to #6693 with its
-author, is settled when it is ready: the comment above promises neither.
+author, is settled when it is posted: the comment above promises neither.
 
 **Its base.** Upstream main at `ffd9f6b0c`, the pack's pinned main. #6693's
 change to `UpdatedAt`, taken with credit, with the value truncated to seconds
@@ -150,7 +151,33 @@ truncated to the second. `NativeDoltStore.CreatedForm`'s comment says the same.
 > Checked: `go test ./internal/beads/...` passes. We have not run the rest of
 > the suite against a live proxied-native city.
 
-**Its review.** By a session that wrote none of it; pending.
+**Its review.** Ran on 2026-11-23, by a session that wrote none of this
+document, the patch or the implementation, in gc-main-lane's review of Task 3.3.
+Verdict: approve. It read section 2 at the pack's commit `d6ca5281` against the
+conversion functions, the conformance case, the fixture adapter, the commit
+message, the exported patch and the preserved verification logs, and found that
+the section describes the actual patch: the same-row mismatch, the base, the
+reproduction command, the named differences, the whole-`Bead` comparison, the
+corpus, `IsBlocked` after enrichment, the unexercised-field exceptions and the
+two changed upstream tests. The #6693 credit and the truncation qualification
+are in both the draft and the commit, and nothing in it claims the pull request
+has been posted.
+
+Its limits, which the Mayor should know before posting:
+
+- The reproduction on the base is observed evidence recorded in the build's
+  notes; the review read that record and did not run the base again. The final
+  green behavior is supported by two preserved runs of the main line, the Nix
+  build's check phase and the routine's test.
+- The review did not consult upstream, so it does not know whether #9385,
+  #6693 or the code has changed since the draft was prepared. Check the base
+  against upstream main before posting.
+- Both new files are listed in their `BUILD.bazel` by hand, because
+  `make bazel-sync` could not run on the build host (Bazel's Go standard
+  library action found no `cc`). Upstream's generator and CI have not
+  validated the registrations; do not describe them as a successful sync.
+- Only `./internal/beads/...` and the routine's main-line tests were run. The
+  patch has not run against a live proxied-native city.
 
 ## Filing
 

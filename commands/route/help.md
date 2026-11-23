@@ -10,6 +10,7 @@ gc weforge-method route show
 gc weforge-method route set <group|role> <model> --reason <text> [--rig <rig>]
 gc weforge-method route prove --rig <rig|city> <group>=<model> [<group>=<model> ...]
 gc weforge-method route proved <task> --merge <commit>
+gc weforge-method route proved <task> --proposal <id>
 gc weforge-method route failed <task> --reason <text>
 ```
 
@@ -61,14 +62,19 @@ ends; the command prints the sling instruction for the Mayor to carry out.
 Other rigs retain their routes.
 
 End a successful proving part with `proved <task> --merge <commit>`, naming
-its full forty-hex merge. Use `failed <task> --reason <text>` when it fails.
+its full forty-hex merge, or with `proved <task> --proposal <id>`, naming the
+build's reviewed proposal when the proof passes at `proposed`, before any owner
+merges it. Exactly one of `--merge`, `--run` and `--proposal` is taken. The
+proposal's identifier is kept whole and is never stored as a merge; `show`
+prints `proven by proposal <id>`. Use `failed <task> --reason <text>` when it fails.
 Both record the result before closing the task, remove that proof's entries
 and reload, exposing the routes beneath them again. A metadata or close
 failure retains the proof's entries so the operation can be retried.
 
 The janitor alone can prove in `--rig city`, by a completed order run. End it
 with `proved <task> --run <text>` instead of `--merge`; the text names the run
-without a meter figure. `--run` is refused for other proofs. A janitor city
+without a meter figure. `--run` is refused for other proofs, and the janitor's city proof takes no
+`--proposal`. A janitor city
 proof renders its `dog` entry without a rig selector.
 
 `show` warns when a proof's task is closed but its temporary entries remain.

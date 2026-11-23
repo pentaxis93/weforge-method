@@ -1058,6 +1058,219 @@ fn proved_closes_removes_and_reloads() {
 }
 
 #[test]
+fn a_proof_passes_at_a_proposal() {
+    let mut r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    r.reads(json!([proof("implement", "claude-sonnet-5-5")]));
+    r.answer(
+        &[
+            "bd",
+            "update",
+            "proof-example",
+            "--set-metadata",
+            "weforge.capacity.proof.result=proved",
+            "--set-metadata",
+            "weforge.capacity.proof.proposal=42",
+        ],
+        json!({}),
+    );
+    r.answer(
+        &[
+            "bd",
+            "close",
+            "proof-example",
+            "--reason",
+            "Proved by the proposal 42",
+        ],
+        json!({}),
+    );
+    r.answer(&["reload", "--soft"], json!({}));
+    let text = r.run(&["proved", "proof-example", "--proposal", "42"], 0);
+    assert!(r.saved()["proofs"].as_object().unwrap().is_empty());
+    assert!(!r.fragment().contains("# proof"));
+    assert!(
+        text.contains("closed: route-proof proof-example proved")
+            && text.contains("removed: proof entries in workshop"),
+        "{text}"
+    );
+    assert_eq!(r.gc_calls()[1]["argv"][3], "update");
+    assert_eq!(r.gc_calls()[2]["argv"][3], "close");
+    assert!(
+        r.gc_calls()
+            .iter()
+            .all(|call| !call["argv"].to_string().contains("proof.merge")),
+        "a proposal is never stored in proof.merge"
+    );
+}
+
+const PROPOSAL: &str = "7f3a9c1e5b2d48a06c9e1f3b5d7a9c0e2f4a6b8d";
+
+fn proposal_proof(group: &str, model: &str) -> Value {
+    let mut p = proof(group, model);
+    let metadata = p["metadata"].as_object_mut().unwrap();
+    metadata.remove("weforge.capacity.proof.merge");
+    metadata.insert("weforge.capacity.proof.proposal".into(), PROPOSAL.into());
+    p
+}
+
+#[test]
+fn a_proof_at_a_proposal_is_standing_and_shown_as_proven() {
+    use std::collections::BTreeMap;
+    use weforge_method::capacity::routes::standing;
+    let mut r = Routes::new();
+    let table = table::load(&r.city).unwrap();
+    let map = standing(
+        &table,
+        &[proposal_proof("implement", "claude-sonnet-5-5")],
+        &BTreeMap::new(),
+    );
+    let pair = &map[&("implement".into(), "claude-sonnet-5-5".into())];
+    assert_eq!(pair.proposal.as_deref(), Some(PROPOSAL));
+    assert_eq!(pair.merge, None, "a proposal is never taken for a merge");
+    assert!(pair.due.is_empty());
+
+    r.reads(json!([proposal_proof("implement", "claude-sonnet-5-5")]));
+    let text = r.run(&["show"], 0);
+    assert!(
+        text.lines().any(|line| line.starts_with(&format!(
+            "  claude-sonnet-5-5@high  proven by proposal {PROPOSAL}"
+        ))),
+        "the proposal is shown whole: {text}"
+    );
+}
+
+#[test]
+fn route_set_accepts_a_pair_proven_at_a_proposal() {
+    let mut r = Routes::new();
+    r.set_answers("implement", "claude-sonnet-5-5", None, json!({}), true);
+    r.reads(json!([proposal_proof("implement", "claude-sonnet-5-5")]));
+    let text = r.run(
+        &[
+            "set",
+            "implement",
+            "claude-sonnet-5-5",
+            "--reason",
+            "city-capacity swap",
+        ],
+        0,
+    );
+    assert_eq!(r.saved()["city"]["implement"], "claude-sonnet-5-5");
+    assert!(text.contains("reloaded: soft"), "{text}");
+}
+
+#[test]
+fn exactly_one_of_merge_run_and_proposal_is_taken() {
+    // Zero and every combination of more than one are refused before any
+    // command, with the proof's entries kept.
+    let r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    let merge = ["--merge", MERGE];
+    let run = ["--run", "city-capacity order"];
+    let proposal = ["--proposal", PROPOSAL];
+    let combinations: [Vec<&str>; 5] = [
+        vec![],
+        [merge, proposal].concat(),
+        [run, proposal].concat(),
+        [merge, run].concat(),
+        [merge, run, proposal].concat(),
+    ];
+    for flags in combinations {
+        let mut args = vec!["proved", "proof-example"];
+        args.extend(flags.iter());
+        r.run(&args, 2);
+        assert!(r.gc_calls().is_empty(), "{flags:?}");
+        assert!(r.saved()["proofs"].get("proof-example").is_some());
+    }
+
+    // Each evidence alone is taken.
+    for (flag, value, key) in [
+        ("--merge", MERGE, "merge"),
+        ("--proposal", PROPOSAL, "proposal"),
+    ] {
+        let mut r = Routes::new();
+        r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+        r.reads(json!([]));
+        r.answer(
+            &[
+                "bd",
+                "update",
+                "proof-example",
+                "--set-metadata",
+                "weforge.capacity.proof.result=proved",
+                "--set-metadata",
+                &format!("weforge.capacity.proof.{key}={value}"),
+            ],
+            json!({}),
+        );
+        r.answer(
+            &[
+                "bd",
+                "close",
+                "proof-example",
+                "--reason",
+                &format!("Proved by the {key} {value}"),
+            ],
+            json!({}),
+        );
+        r.answer(&["reload", "--soft"], json!({}));
+        r.run(&["proved", "proof-example", flag, value], 0);
+        assert!(
+            r.saved()["proofs"].as_object().unwrap().is_empty(),
+            "{flag}"
+        );
+    }
+
+    // A janitor's city proof still requires --run, and takes no proposal.
+    let r = Routes::new();
+    r.state(active("city", "janitor", "claude-sonnet-5-5"));
+    for flags in [
+        vec!["--proposal", PROPOSAL],
+        vec!["--run", "city-capacity order", "--proposal", PROPOSAL],
+    ] {
+        let mut args = vec!["proved", "proof-example"];
+        args.extend(flags.iter());
+        r.run(&args, 2);
+        assert!(r.gc_calls().is_empty(), "{flags:?}");
+        assert!(r.saved()["proofs"].get("proof-example").is_some());
+    }
+}
+
+#[test]
+fn a_blank_proposal_is_refused_before_anything_is_written() {
+    use std::collections::BTreeMap;
+    use weforge_method::capacity::routes::standing;
+    let r = Routes::new();
+    r.state(active("workshop", "implement", "claude-sonnet-5-5"));
+    let before = fs::read_to_string(r.city.join("state/routes.json")).unwrap();
+    for blank in ["", "   "] {
+        let text = r.run(&["proved", "proof-example", "--proposal", blank], 2);
+        assert!(
+            text.contains("refused:") && text.contains("proposal"),
+            "{text}"
+        );
+        assert!(
+            r.gc_calls().is_empty(),
+            "no external mutation for {blank:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(r.city.join("state/routes.json")).unwrap(),
+            before,
+            "routes state is untouched for {blank:?}"
+        );
+        assert!(!r.city.join("state/routes.toml").exists());
+    }
+
+    // A blank stored proposal establishes no standing.
+    let table = table::load(&r.city).unwrap();
+    for blank in ["", "   "] {
+        let mut p = proposal_proof("implement", "claude-sonnet-5-5");
+        p["metadata"]["weforge.capacity.proof.proposal"] = blank.into();
+        let map = standing(&table, &[p], &BTreeMap::new());
+        assert!(map.is_empty(), "{blank:?}");
+    }
+}
+
+#[test]
 fn failed_closes_with_its_reason() {
     let mut r = Routes::new();
     r.state(active("workshop", "implement", "claude-sonnet-5-5"));

@@ -35,6 +35,7 @@ use crate::process::{self, Ended};
 use crate::standing;
 use crate::state;
 use crate::supervisor_api::{Readiness, city_ready, skip_for_start};
+use crate::wait;
 use crate::workflow::{self, StoreRead, rig_of};
 
 type Env = HashMap<OsString, OsString>;
@@ -590,7 +591,8 @@ impl Wake<'_> {
     }
 
     /// Tell the Mayor of each charged hand that has not started, is quiet or
-    /// is gone, and of each charge the sweep cannot read.
+    /// is gone, and of each charge the sweep cannot read. A hand whose charged
+    /// bead records a proposal waiting for its owner is passed over.
     fn hands(&self, sweep: &Sweep, state: &mut State, path: &Path) -> Result<bool, String> {
         let (rigs, sessions, beads) = (sweep.rigs()?, sweep.sessions()?, &sweep.beads()?.all);
         let run = sweep.run()?;
@@ -603,6 +605,13 @@ impl Wake<'_> {
                 continue;
             };
             if !charged.insert(alias.to_owned()) {
+                continue;
+            }
+            // A hand whose proposal waits for its owner holds nothing, and the
+            // sweep reports it neither quiet nor gone. Its alias stays charged,
+            // so that what the sweep saw of the hand outlasts the wait. The
+            // record's problems are the patrol's to report.
+            if wait::Record::parse(bead).0.proposal.is_some() {
                 continue;
             }
             let Some((charge, at)) = text(metadata, "weforge.charge.at")

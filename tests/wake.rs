@@ -2247,6 +2247,66 @@ fn a_hand_in_a_stopped_state_is_gone() {
     }
 }
 
+/// A hand whose proposal waits for its owner: its charged bead carries the
+/// wait's record, and its session has ended.
+fn wait_on_proposal(t: &mut SweepTest) {
+    t.beads[0]["metadata"]["weforge.wait.proposal"] = json!("42");
+}
+
+#[test]
+fn a_charged_bead_with_a_record_is_neither_quiet_nor_gone() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    // The hand was seen, its charge is older than the limit, and its session
+    // is now closed: any other bead is reported gone.
+    t.session("active", "2026-11-11T05:59:00Z");
+    success(&t.run(None));
+    t.sessions[0]["closed"] = json!(true);
+    wait_on_proposal(&mut t);
+    t.now = "2026-11-11T08:00:00Z".into();
+
+    success(&t.run(None));
+    success(&t.run(None));
+
+    assert_eq!(t.mails(), 0);
+}
+
+#[test]
+fn a_charged_bead_with_no_record_whose_hand_is_quiet_is_reported_quiet() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:30:00Z");
+    // Only the proposal's key makes a wait: another of the record's keys alone
+    // leaves the hand to the sweep.
+    t.beads[0]["metadata"]["weforge.wait.repository"] = json!("/repository");
+
+    success(&t.run(Some("hand-quiet")));
+
+    assert_eq!(t.mails(), 1);
+}
+
+#[test]
+fn a_record_removed_returns_the_bead_to_the_sweep() {
+    let mut t = SweepTest::new();
+    t.charge("open");
+    t.session("active", "2026-11-11T05:59:00Z");
+    success(&t.run(None));
+    t.sessions[0]["closed"] = json!(true);
+    wait_on_proposal(&mut t);
+    success(&t.run(None));
+    assert_eq!(t.mails(), 0);
+
+    // The Mayor removes the record: the hand is gone, as it was seen to be
+    // before the wait, and the mail is the sweep's own.
+    t.beads[0]["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("weforge.wait.proposal");
+    success(&t.run(Some("hand-gone")));
+
+    assert_eq!(t.mails(), 1);
+}
+
 #[test]
 fn a_hand_still_starting_is_not_gone_and_has_not_started_only_past_the_limit() {
     // Gas City lists a session it has reserved or is creating as start-pending

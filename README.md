@@ -18,6 +18,16 @@ records that the pack is the Method, and
 [ADR 0022](docs/adr/0022-the-weforge-pack-names-no-methodology-and-a-methodology-s-integration-is-a-pack-beside-it.md)
 records that it names no methodology.
 
+## Source
+
+This repository's source is on Radicle, at `rad:z2LuffJQq988nTwt4xePkdaD8kpYE`;
+read it at
+<https://weforge.build/nodes/seed.weforge.build/rad:z2LuffJQq988nTwt4xePkdaD8kpYE>.
+GitHub holds a read-only mirror of its main branch and tags at
+<https://github.com/pentaxis93/weforge-method>. GitHub is not the forge this
+repository is developed with: it takes no issues or pull requests. Propose a
+change, or report a problem, with a patch or an issue on Radicle.
+
 ## Working with a methodology
 
 A city imports its methodology at city scope and in every rig. In a city that

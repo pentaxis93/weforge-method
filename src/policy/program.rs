@@ -17,12 +17,20 @@ use super::check;
 use super::fragment::{self, Providers};
 use super::record;
 use super::resolve::{self, resolve};
-use super::{HAND, KINDS, ambiguous_roles, matches_role, tier_name};
+use super::{HAND, KINDS, ambiguous_roles, matches_role, privileged, tier_name};
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Command {
     /// Read a harness hook event from stdin and admit or audit it.
     Admit,
+    /// Start another harness at the named kind's model and effort.
+    Run {
+        kind: String,
+        #[arg(long)]
+        provider: String,
+        #[arg(last = true, allow_hyphen_values = true)]
+        arguments: Vec<OsString>,
+    },
     /// Move the next agent of a kind one tier, valid for ten minutes.
     Move {
         kind: String,
@@ -79,11 +87,26 @@ pub fn run(args: Args, env: &Env) -> i32 {
         return found.code();
     }
     if table.shape() == Shape::Groups {
+        if matches!(args.command, Command::Run { .. }) {
+            eprintln!("the city has no policy yet: capacity.toml is in today's shape");
+            return 2;
+        }
         println!("the city has no policy yet: capacity.toml is in today's shape");
         return 0;
     }
     match args.command {
         Command::Admit => unreachable!("admit has its own fail-open table loading"),
+        Command::Run {
+            kind,
+            provider,
+            arguments,
+        } => match super::run::run(&table, &city, env, &kind, &provider, &arguments) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("policy: {error}");
+                1
+            }
+        },
         Command::Move {
             kind,
             direction,
@@ -135,10 +158,7 @@ fn make_move(
     direction: resolve::Move,
     reason: &str,
 ) -> Result<(), String> {
-    if env
-        .get(OsStr::new("GC_ALIAS"))
-        .is_some_and(|alias| alias != "mayor")
-    {
+    if !privileged(env) {
         return Err("only the Mayor or a person at a terminal may make a move".into());
     }
     if reason.trim().is_empty() {

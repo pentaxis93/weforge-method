@@ -1,0 +1,385 @@
+//! Launch a second harness through the real policy command and temporary doubles.
+mod support;
+
+use serde_json::Value;
+use std::fs;
+use std::process::{Command, Output};
+use support::{Harness, stand_in};
+use weforge_method::{
+    capacity::table,
+    clock::Utc,
+    policy::{record, resolve::Move},
+};
+
+const POLICY: &str = r#"dir = "state"
+target = 95
+ahead = 97
+behind = 90
+stale_hours = 2
+mayor_provider = "claude"
+brainstorm_cost = 2
+[providers.claude]
+reader = "claude-oauth-usage"
+[providers.codex]
+reader = "codex-session-files"
+[classes.heavyweight]
+claude = { id = "claude-opus-test", name = "Opus", effort = "xhigh" }
+codex = { id = "gpt-heavy-test", name = "Heavy", effort = "xhigh" }
+[classes.middleweight]
+claude = { id = "claude-sonnet-test", name = "Sonnet", effort = "high" }
+codex = { id = "gpt-middle-test", name = "Middle", effort = "high" }
+[classes.lightweight]
+claude = { id = "claude-haiku-test", name = "Haiku", effort = "medium" }
+codex = { id = "gpt-light-test", name = "Light", effort = "medium" }
+[policy]
+speed = "standard"
+second = "none"
+"#;
+
+struct City {
+    h: Harness,
+}
+impl City {
+    fn new() -> Self {
+        let h = Harness::new();
+        fs::write(h.root.path().join("capacity.toml"), POLICY).unwrap();
+        fs::write(
+            h.root.path().join("city.toml"),
+            "[workspace]\nprovider = \"claude\"\n",
+        )
+        .unwrap();
+        table::load(h.root.path()).unwrap();
+        for provider in ["claude", "codex"] {
+            stand_in(
+                &h.bin.join(provider),
+                r#"
+printf '%s\n' "$@" > "$RUN_ARGV"
+printf '%s\n' "${CLAUDE_CODE_SUBAGENT_MODEL-}" "${CLAUDE_CODE_SUBAGENT_EFFORT-}" "${ANTHROPIC_DEFAULT_SONNET_MODEL-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL-}" "${CLAUDE_CODE_DISABLE_FAST_MODE-}" "${CLAUDE_CODE_DISABLE_ADVISOR_TOOL-}" > "$RUN_ENV"
+exit 7
+"#,
+            );
+        }
+        Self { h }
+    }
+    fn run(&self, kind: &str, provider: &str, alias: Option<&str>, args: &[&str]) -> Output {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_weforge-policy"));
+        cmd.arg("--city")
+            .arg(self.h.root.path())
+            .args(["run", kind, "--provider", provider, "--"])
+            .args(args)
+            .current_dir(self.h.root.path())
+            .env_clear()
+            .env("PATH", &self.h.bin)
+            .env("GC_SESSION_ID", "run-session")
+            .env("WEFORGE_NOW", "2026-11-22T20:00:00Z")
+            .env("RUN_ARGV", self.h.root.path().join("argv"))
+            .env("RUN_ENV", self.h.root.path().join("env"));
+        if let Some(alias) = alias {
+            cmd.env("GC_ALIAS", alias);
+        }
+        cmd.output().unwrap()
+    }
+    fn argv(&self) -> Vec<String> {
+        fs::read_to_string(self.h.root.path().join("argv"))
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+    fn records(&self) -> Vec<Value> {
+        fs::read_to_string(self.h.root.path().join("state/policy.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+}
+
+#[test]
+fn claude_run_sets_model_effort_environment_and_records_before_exec() {
+    let city = City::new();
+    let output = city.run(
+        "implement",
+        "claude",
+        Some("liaison"),
+        &["-c", "-p", "hello world"],
+    );
+    assert_eq!(output.status.code(), Some(7), "{output:?}");
+    assert!(
+        output.stdout.is_empty() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    assert_eq!(
+        city.argv(),
+        [
+            "--model",
+            "claude-sonnet-test",
+            "--effort",
+            "high",
+            "-c",
+            "-p",
+            "hello world"
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(city.h.root.path().join("env")).unwrap(),
+        "claude-sonnet-test\nhigh\nclaude-sonnet-test\nclaude-opus-test\n1\n1\n"
+    );
+    let lines = city.records();
+    assert_eq!(lines.len(), 1);
+    for (key, value) in [
+        ("door", "run"),
+        ("session", "run-session"),
+        ("alias", "liaison"),
+        ("kind", "implement"),
+        ("provider", "claude"),
+        ("tier", "middleweight"),
+        ("model", "claude-sonnet-test"),
+        ("effort", "high"),
+    ] {
+        assert_eq!(lines[0][key], value);
+    }
+}
+
+#[test]
+fn codex_run_places_policy_options_before_exec_and_stages_hooks_and_agent_types() {
+    let city = City::new();
+    let output = city.run("implement", "codex", Some("liaison"), &["exec", "hi"]);
+    assert_eq!(output.status.code(), Some(7), "{output:?}");
+    let args = city.argv();
+    assert_eq!(&args[args.len() - 2..], ["exec", "hi"]);
+    let model = args.iter().position(|arg| arg == "--model").unwrap();
+    assert_eq!(args[model + 1], "gpt-middle-test");
+    assert!(args.contains(&"--dangerously-bypass-hook-trust".into()));
+    let mut settings = Vec::new();
+    for pair in args.windows(2).filter(|pair| pair[0] == "-c") {
+        let value: toml::Table = toml::from_str(&pair[1]).expect("each Codex setting is TOML");
+        settings.push(value);
+    }
+    let has = |text: &str| args.iter().any(|arg| arg == text);
+    assert!(has("model_reasoning_effort=\"high\"") || has("model_reasoning_effort=high"));
+    assert!(
+        has("agents.default_subagent_model=\"gpt-middle-test\"")
+            || has("agents.default_subagent_model=gpt-middle-test")
+    );
+    assert!(
+        has("agents.default_subagent_reasoning_effort=\"high\"")
+            || has("agents.default_subagent_reasoning_effort=high")
+    );
+    assert!(has("features.fast_mode=false"));
+    for event in ["SessionStart", "PreToolUse", "SubagentStart"] {
+        let hooks = settings
+            .iter()
+            .find_map(|value| value.get("hooks").and_then(|hooks| hooks.get(event)))
+            .expect("required hook event");
+        for entry in hooks.as_array().unwrap() {
+            let hook = &entry["hooks"][0];
+            assert_eq!(hook["command"].as_str(), Some("weforge-policy admit"));
+            assert_eq!(hook["timeout"].as_integer(), Some(10));
+        }
+    }
+    for kind in weforge_method::policy::KINDS {
+        assert!(
+            settings.iter().any(|value| value
+                .get("agents")
+                .and_then(|agents| agents.get(format!("weforge-method-{kind}")))
+                .and_then(|agent| agent.get("description"))
+                .is_some()),
+            "{kind}"
+        );
+    }
+    assert_eq!(city.records()[0]["door"], "run");
+}
+
+#[test]
+fn run_refuses_model_effort_and_settings_overrides_without_starting_a_child() {
+    for provider in ["claude", "codex"] {
+        let mut cases = vec![
+            vec!["--model", "x"],
+            vec!["--model=x"],
+            vec!["-m", "x"],
+            vec!["-mx"],
+            vec!["--effort", "max"],
+            vec!["--effort=max"],
+        ];
+        if provider == "claude" {
+            cases.extend([
+                vec!["--fallback-model", "x"],
+                vec!["--fallback-model=x"],
+                vec!["--settings", "{}"],
+                vec!["--agents", "{}"],
+            ]);
+        } else {
+            cases.extend([
+                vec!["-c", "model='x'"],
+                vec!["-cmodel='x'"],
+                vec!["--config", "model='x'"],
+                vec!["--config=model='x'"],
+                vec!["-c", "model_reasoning_effort='max'"],
+                vec!["-c", "review_model='x'"],
+                vec!["--profile", "x"],
+                vec!["--profile=x"],
+                vec!["-p", "x"],
+                vec!["-px"],
+            ]);
+        }
+        for args in cases {
+            let city = City::new();
+            let output = city.run("implement", provider, Some("mayor"), &args);
+            assert_eq!(
+                output.status.code(),
+                Some(1),
+                "{provider} {args:?}: {output:?}"
+            );
+            assert!(!output.stderr.is_empty(), "{args:?}");
+            assert!(!city.h.root.path().join("argv").exists(), "{args:?}");
+        }
+    }
+}
+
+#[test]
+fn claude_continue_does_not_hide_model_effort_or_settings_overrides() {
+    for args in [
+        ["-c", "--model", "x"],
+        ["-c", "--effort", "max"],
+        ["-c", "--fallback-model", "x"],
+        ["-c", "--settings", "{}"],
+        ["-c", "--agents", "{}"],
+    ] {
+        let city = City::new();
+        let output = city.run("implement", "claude", Some("liaison"), &args);
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("policy run refuses"),
+            "{args:?}: {output:?}"
+        );
+        assert!(!city.h.root.path().join("argv").exists(), "{args:?}");
+        assert!(!city.h.root.path().join("state/policy.jsonl").exists());
+    }
+}
+
+#[test]
+fn run_kind_authorization_covers_every_kind_and_caller_in_both_harnesses() {
+    for provider in ["claude", "codex"] {
+        for (kind, ordinary_allowed) in [
+            ("research", true),
+            ("implement", true),
+            ("review", true),
+            ("critique", true),
+            ("design", false),
+            ("plan", false),
+            ("orchestrate", false),
+            ("upkeep", false),
+            ("deploy", false),
+        ] {
+            for alias in [
+                Some("liaison"),
+                Some(""),
+                Some("rig/mayor"),
+                Some("mayor"),
+                None,
+            ] {
+                let city = City::new();
+                let output = city.run(kind, provider, alias, &[]);
+                let allowed = ordinary_allowed || matches!(alias, Some("mayor") | None);
+                assert_eq!(
+                    output.status.code(),
+                    Some(if allowed { 7 } else { 1 }),
+                    "{provider}, {kind}, {alias:?}: {output:?}"
+                );
+                if allowed {
+                    assert_eq!(city.records()[0]["kind"], kind);
+                } else {
+                    assert!(!city.h.root.path().join("argv").exists());
+                    assert!(!city.h.root.path().join("state/policy.jsonl").exists());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn run_limits_kinds_and_rejects_missing_provider_model_and_legacy_policy() {
+    let city = City::new();
+    let output = city.run("design", "claude", Some("liaison"), &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    for alias in [Some("mayor"), None] {
+        let output = city.run("design", "claude", alias, &[]);
+        assert_eq!(output.status.code(), Some(7), "{output:?}");
+        assert_eq!(city.argv()[1], "claude-opus-test");
+    }
+    let city = City::new();
+    let output = city.run("implement", "absent", Some("liaison"), &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!city.h.root.path().join("argv").exists());
+    fs::write(
+        city.h.root.path().join("capacity.toml"),
+        POLICY.split("[policy]").next().unwrap(),
+    )
+    .unwrap();
+    let output = city.run("implement", "claude", Some("liaison"), &[]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(!city.h.root.path().join("argv").exists());
+}
+
+#[test]
+fn run_uses_the_mayors_move_once_and_keeps_it_on_refusal() {
+    let city = City::new();
+    record::make(
+        &city.h.root.path().join("state"),
+        "implement",
+        Move::Up,
+        "hard work",
+        "claude",
+        Utc::parse("2026-11-22T20:00:00Z").unwrap(),
+    )
+    .unwrap();
+    let refused = city.run("implement", "claude", Some("mayor"), &["--model", "x"]);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    let first = city.run("implement", "claude", Some("mayor"), &["-p", "hi"]);
+    assert_eq!(first.status.code(), Some(7), "{first:?}");
+    assert_eq!(city.argv()[1], "claude-opus-test");
+    assert_eq!(city.records()[0]["moved"], "up");
+    let second = city.run("implement", "claude", Some("mayor"), &["-p", "hi"]);
+    assert_eq!(second.status.code(), Some(7), "{second:?}");
+    assert_eq!(city.argv()[1], "claude-sonnet-test");
+}
+
+#[test]
+fn run_refuses_a_provider_missing_the_kinds_tier() {
+    let city = City::new();
+    fs::write(
+        city.h.root.path().join("capacity.toml"),
+        POLICY.replace(
+            "codex = { id = \"gpt-middle-test\", name = \"Middle\", effort = \"high\" }",
+            "",
+        ),
+    )
+    .unwrap();
+    let output = city.run("implement", "codex", Some("liaison"), &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("no model on codex"));
+    assert!(!city.h.root.path().join("argv").exists());
+}
+
+#[test]
+fn run_ignores_a_lapsed_move() {
+    let city = City::new();
+    record::make(
+        &city.h.root.path().join("state"),
+        "implement",
+        Move::Up,
+        "hard work",
+        "claude",
+        Utc::parse("2026-11-22T19:49:00Z").unwrap(),
+    )
+    .unwrap();
+    let output = city.run("implement", "claude", Some("mayor"), &[]);
+    assert_eq!(output.status.code(), Some(7), "{output:?}");
+    assert_eq!(city.argv()[1], "claude-sonnet-test");
+    assert!(
+        fs::read_to_string(city.h.root.path().join("state/moves.jsonl"))
+            .unwrap()
+            .contains("lapsed")
+    );
+}

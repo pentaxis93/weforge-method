@@ -15,7 +15,7 @@ use crate::capacity::{self, Env};
 use crate::clock::Utc;
 
 use super::resolve::{self, Resolved};
-use super::{EFFORTS, KINDS, SHORT_NAMES, record, short_name, tier_name};
+use super::{EFFORTS, KINDS, SHORT_NAMES, may_give, privileged, record, short_name, tier_name};
 
 const CODEX_EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -102,6 +102,26 @@ fn evaluate(
     let now = Utc::now(env).map_err(|error| error.to_string())?;
     let tool = event["tool_name"].as_str().unwrap_or("");
     let (answer, line) = match event["hook_event_name"].as_str() {
+        Some("PreToolUse") if tool == "Bash" => {
+            let command = event["tool_input"]["command"]
+                .as_str()
+                .ok_or("Bash has no command text")?;
+            let Some(provider) = super::shell::harness(command) else {
+                return Ok(None);
+            };
+            let mut line = base_record(&event, env, now, "refused");
+            line["provider"] = provider.into();
+            denial(line, "start a harness with gc weforge-method policy run <kind> --provider <provider> -- <arguments>".into())
+        }
+        Some("PreToolUse") if tool == "Workflow" => {
+            return workflow(&table, &city, env, now, &event);
+        }
+        Some("PreModelSwitch") => {
+            let mut line = base_record(&event, env, now, "switch");
+            line["from_model"] = event["from_model"].clone();
+            line["to_model"] = event["to_model"].clone();
+            (None, line)
+        }
         Some("PreToolUse") if tool == "Agent" || tool.ends_with("spawn_agent") => {
             let provider = if tool == "Agent" { "claude" } else { "codex" };
             return admit_and_record(&table, &city, env, now, &event, provider);
@@ -138,6 +158,70 @@ fn evaluate(
 
 fn env_text<'a>(env: &'a Env, key: &str) -> Option<&'a str> {
     env.get(OsStr::new(key)).and_then(|value| value.to_str())
+}
+
+fn workflow(
+    table: &Table,
+    city: &Path,
+    env: &Env,
+    now: Utc,
+    event: &Value,
+) -> Result<Option<Value>, String> {
+    let script = event["tool_input"]["script"]
+        .as_str()
+        .ok_or("Workflow has no script text")?;
+    let literals = regex::Regex::new(r#"\b(model|effort)\s*:\s*(?:'([^']*)'|"([^"]*)")"#)
+        .expect("fixed workflow literal pattern");
+    let provider = env_text(env, "GC_PROVIDER").unwrap_or("claude");
+    let floor = resolve::resolve(table, city, "research", Some(provider), None)?;
+    let mut models = Vec::new();
+    let mut efforts = Vec::new();
+    let mut exceeds = false;
+    for captures in literals.captures_iter(script) {
+        let value = captures
+            .get(2)
+            .or_else(|| captures.get(3))
+            .unwrap()
+            .as_str();
+        if &captures[1] == "model" {
+            models.push(value);
+            exceeds |=
+                model_class(table, provider, value, true).is_none_or(|class| class > floor.tier);
+        } else {
+            efforts.push(value);
+            exceeds |= EFFORTS
+                .iter()
+                .position(|effort| *effort == value)
+                .is_none_or(|index| {
+                    index
+                        > EFFORTS
+                            .iter()
+                            .position(|effort| *effort == floor.effort)
+                            .unwrap()
+                });
+        }
+    }
+    if models.is_empty() && efforts.is_empty() {
+        return Ok(None);
+    }
+    let mut line = base_record(event, env, now, "workflow");
+    line["models"] = json!(models);
+    line["efforts"] = json!(efforts);
+    line["provider"] = provider.into();
+    line["kind"] = "research".into();
+    line["tier"] = tier_name(floor.tier).into();
+    let (answer, line) = if exceeds && !privileged(env) {
+        deny(
+            line,
+            &floor,
+            city,
+            "start work of another kind with the Agent tool and its weforge-method-<kind> type",
+        )
+    } else {
+        (None, line)
+    };
+    record::append(&table.dir(city), &[line], now).map_err(|error| error.to_string())?;
+    Ok(answer)
 }
 
 fn base_record(event: &Value, env: &Env, now: Utc, door: &str) -> Value {
@@ -180,20 +264,13 @@ fn admit(
         .strip_prefix("weforge-method-")
         .filter(|kind| KINDS.contains(kind));
     let kind = pack_kind.unwrap_or("research");
-    let alias = env_text(env, "GC_ALIAS");
-    let privileged = !env.contains_key(OsStr::new("GC_ALIAS")) || alias == Some("mayor");
     let mut resolved = resolve::resolve(table, city, kind, Some(provider), None)?;
     let mut line = base_record(event, env, now, "agent");
     line["kind"] = kind.into();
     line["tier"] = tier_name(resolved.tier).into();
     line["provider"] = provider.into();
-    if !privileged && !["research", "implement", "review", "critique"].contains(&kind) {
-        return Ok(deny(
-            line,
-            &resolved,
-            city,
-            "this session may give only research, implement, review or critique",
-        ));
+    if let Err(reason) = may_give(env, kind) {
+        return Ok(deny(line, &resolved, city, reason));
     }
     if let Some(moved) = moved {
         resolved = resolve::resolve(table, city, kind, Some(provider), Some(moved.direction))?;
@@ -325,13 +402,17 @@ fn admit_and_record(
     }
 }
 
-fn deny(mut line: Value, resolved: &Resolved, city: &Path, why: &str) -> (Option<Value>, Value) {
+fn deny(line: Value, resolved: &Resolved, city: &Path, why: &str) -> (Option<Value>, Value) {
     let reason = format!(
         "kind {} takes the {} tier in {}; {why}. The Mayor has the one-tier move.",
         resolved.kind,
         tier_name(resolved.tier),
         city.join("capacity.toml").display()
     );
+    denial(line, reason)
+}
+
+fn denial(mut line: Value, reason: String) -> (Option<Value>, Value) {
     line["door"] = "refused".into();
     line["reason"] = reason.clone().into();
     (

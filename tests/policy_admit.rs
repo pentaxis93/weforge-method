@@ -208,6 +208,37 @@ fn input_keys(provider: &str) -> (&str, &str) {
 }
 
 #[test]
+fn bash_direct_harness_launch_is_denied_with_policy_run_guidance() {
+    for provider in ["claude", "codex"] {
+        let city = City::new();
+        let mut event = city.event(provider);
+        event["tool_name"] = "Bash".into();
+        event["tool_input"] = json!({"command": "codex exec hi"});
+
+        let output = city.run(provider, Some("liaison"), &event);
+        assert!(output.status.success(), "{provider}: {output:?}");
+        assert!(output.stderr.is_empty(), "{provider}: {output:?}");
+        assert!(
+            !output.stdout.is_empty(),
+            "{provider}: a direct harness launch must receive a denial, not silent admission"
+        );
+        let answer: Value = serde_json::from_slice(&output.stdout).expect("hook decision JSON");
+        let decision = &answer["hookSpecificOutput"];
+        assert_eq!(decision["hookEventName"], "PreToolUse");
+        assert_eq!(decision["permissionDecision"], "deny");
+        assert!(
+            decision["permissionDecisionReason"]
+                .as_str()
+                .expect("denial reason")
+                .contains(
+                    "gc weforge-method policy run <kind> --provider <provider> -- <arguments>"
+                ),
+            "{provider}: {answer}"
+        );
+    }
+}
+
+#[test]
 fn both_harnesses_default_and_keep_equal_or_lower_models_and_efforts() {
     for provider in ["claude", "codex"] {
         let (_, effort_key) = input_keys(provider);
@@ -337,6 +368,44 @@ fn both_harnesses_admit_unknown_types_as_research_and_limit_privileged_kinds() {
                     "design"
                 }
             );
+        }
+    }
+}
+
+#[test]
+fn agent_kind_authorization_covers_every_kind_and_caller_in_both_harnesses() {
+    for provider in ["claude", "codex"] {
+        let (kind_key, _) = input_keys(provider);
+        for (kind, ordinary_allowed) in [
+            ("research", true),
+            ("implement", true),
+            ("review", true),
+            ("critique", true),
+            ("design", false),
+            ("plan", false),
+            ("orchestrate", false),
+            ("upkeep", false),
+            ("deploy", false),
+        ] {
+            for alias in [
+                Some("liaison"),
+                Some(""),
+                Some("rig/mayor"),
+                Some("mayor"),
+                None,
+            ] {
+                let city = City::new();
+                let mut event = city.event(provider);
+                event["tool_input"][kind_key] = format!("weforge-method-{kind}").into();
+                let answer = city.answer(provider, alias, &event);
+                let allowed = ordinary_allowed || matches!(alias, Some("mayor") | None);
+                assert_eq!(
+                    answer["permissionDecision"],
+                    if allowed { "allow" } else { "deny" },
+                    "{provider}, {kind}, {alias:?}"
+                );
+                assert_eq!(city.records()[0]["kind"], kind);
+            }
         }
     }
 }
@@ -871,4 +940,138 @@ fn malformed_json_and_unwritable_audit_logs_fail_open() {
     assert!(output.status.success());
     assert!(output.stdout.is_empty());
     assert!(!output.stderr.is_empty());
+}
+
+#[test]
+fn bash_checks_only_direct_programs_and_unquoted_separators() {
+    for provider in ["claude", "codex"] {
+        for command in [
+            "claude -p x",
+            "cd /tmp && codex",
+            "FOO=1 claude",
+            "echo ok; /opt/bin/codex exec hi",
+            "false || codex",
+            "echo ok | codex",
+            "echo ok & codex",
+            "echo ok\ncodex",
+            "A='x y' B=2 /bin/claude",
+        ] {
+            let city = City::new();
+            let mut event = city.event(provider);
+            event["tool_name"] = "Bash".into();
+            event["tool_input"] = json!({"command": command});
+            let answer = city.answer(provider, Some("liaison"), &event);
+            assert_eq!(answer["permissionDecision"], "deny", "{command}");
+        }
+        for command in [
+            "codex --version",
+            "claude --help",
+            "codex login status",
+            "claude auth status",
+            "claude -v",
+            "codex -V",
+            "codex -h",
+            "grep codex notes.md",
+            "echo claude",
+            "bash -c 'codex exec hi'",
+            "echo 'x; codex'",
+            "echo \"x && claude\"",
+            "echo codex --model foo",
+            "echo a\\;codex",
+            "echo 'a\ncodex'",
+        ] {
+            let city = City::new();
+            let mut event = city.event(provider);
+            event["tool_name"] = "Bash".into();
+            event["tool_input"] = json!({"command": command});
+            let output = city.run(provider, Some("liaison"), &event);
+            assert!(output.status.success(), "{command}: {output:?}");
+            assert!(output.stdout.is_empty(), "{command}: {output:?}");
+            assert!(output.stderr.is_empty(), "{command}: {output:?}");
+            assert!(city.records().is_empty(), "{command}");
+        }
+    }
+}
+
+#[test]
+fn workflow_bounds_quoted_literals_and_respects_privileged_callers() {
+    for script in ["agent({model: 'opus'})", "agent({effort: \"max\"})"] {
+        let city = City::new();
+        let mut event = city.event("claude");
+        event["tool_name"] = "Workflow".into();
+        event["tool_input"] = json!({"script": script});
+        let answer = city.answer("claude", Some("liaison"), &event);
+        assert_eq!(answer["permissionDecision"], "deny", "{script}");
+        assert!(
+            answer["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .contains("Agent")
+        );
+        assert_eq!(city.records()[0]["door"], "refused");
+    }
+    for script in [
+        "agent({model: 'sonnet', effort: 'high'})",
+        "agent({})",
+        "agent({model: variable})",
+    ] {
+        let city = City::new();
+        let mut event = city.event("claude");
+        event["tool_name"] = "Workflow".into();
+        event["tool_input"] = json!({"script": script});
+        let output = city.run("claude", Some("liaison"), &event);
+        assert!(
+            output.status.success() && output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+    }
+    for alias in [Some("mayor"), None] {
+        let city = City::new();
+        let mut event = city.event("claude");
+        event["tool_name"] = "Workflow".into();
+        event["tool_input"] = json!({"script": "agent({model: 'opus', effort: 'max'})"});
+        let output = city.run("claude", alias, &event);
+        assert!(
+            output.status.success() && output.stdout.is_empty() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+        let lines = city.records();
+        assert_eq!(lines[0]["door"], "workflow");
+        assert_eq!(lines[0]["models"], json!(["opus"]));
+    }
+}
+
+#[test]
+fn model_switch_records_both_models_without_a_decision() {
+    let city = City::new();
+    let event = json!({"hook_event_name": "PreModelSwitch", "session_id": "switch-session", "from_model": "sonnet", "to_model": "opus"});
+    let output = city.run("claude", Some("liaison"), &event);
+    assert!(
+        output.status.success() && output.stdout.is_empty() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    let lines = city.records();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["door"], "switch");
+    assert_eq!(lines[0]["session"], "switch-session");
+    assert_eq!(lines[0]["from_model"], "sonnet");
+    assert_eq!(lines[0]["to_model"], "opus");
+}
+
+#[test]
+fn bash_denies_direct_harness_even_without_its_research_model() {
+    let city = City::new();
+    fs::write(
+        city.0.path().join("capacity.toml"),
+        POLICY_TABLE.replace(
+            "codex = { id = \"gpt-6.1-terra\", name = \"Terra\", effort = \"high\" }",
+            "",
+        ),
+    )
+    .unwrap();
+    let mut event = city.event("claude");
+    event["tool_name"] = "Bash".into();
+    event["tool_input"] = json!({"command": "codex exec hi"});
+    let answer = city.answer("claude", Some("liaison"), &event);
+    assert_eq!(answer["permissionDecision"], "deny");
 }

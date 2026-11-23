@@ -3,10 +3,12 @@
 //! work into a provider, a model and an effort.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
 
+use crate::capacity::Env;
 use crate::capacity::table::{Class, Table};
 
 pub mod admit;
@@ -16,6 +18,8 @@ pub mod hands;
 pub mod program;
 pub mod record;
 pub mod resolve;
+pub mod run;
+pub mod shell;
 
 /// The kinds of work, the pack's fixed vocabulary. A city sets a kind's tier,
 /// reason, tie and roles, and adds no kind of its own.
@@ -30,6 +34,23 @@ pub const KINDS: [&str; 9] = [
     "upkeep",
     "deploy",
 ];
+
+const ORDINARY_KINDS: [&str; 4] = ["research", "implement", "review", "critique"];
+
+/// The Mayor and a person at a terminal may give any kind of work or make a move.
+pub(super) fn privileged(env: &Env) -> bool {
+    env.get(OsStr::new("GC_ALIAS"))
+        .is_none_or(|alias| alias == "mayor")
+}
+
+/// Apply the caller's kind permissions at both the agent tool and `policy run`.
+pub(super) fn may_give(env: &Env, kind: &str) -> Result<(), &'static str> {
+    if privileged(env) || ORDINARY_KINDS.contains(&kind) {
+        Ok(())
+    } else {
+        Err("this session may give only research, implement, review or critique")
+    }
+}
 
 /// The efforts a class may take, lowest first: the five Claude Code takes and
 /// the five Codex's catalog lists for every model the city names.

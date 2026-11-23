@@ -12,6 +12,7 @@ gc weforge-method policy show [--city <path>]
 gc weforge-method policy resolve <kind> [--provider <provider>] [--city <path>]
 gc weforge-method policy move <kind> <up|down> --reason <text> [--city <path>]
 gc weforge-method policy admit [--city <path>]
+gc weforge-method policy run <kind> --provider <provider> [--city <path>] -- <arguments>
 gc weforge-method policy apply [--city <path>]
 gc weforge-method policy check [--city <path>]
 ```
@@ -92,6 +93,50 @@ lets the session continue when the hook itself fails. A missing
 `capacity.toml` or a table of today's shape is completely silent and writes
 nothing. `admit` always exits `0`; its deny decision is what refuses a call.
 
+The Bash hook refuses commands that directly start `claude` or `codex`, and
+points to `policy run`. It reads each command's program, including after shell
+separators and leading environment assignments. Version, help and login-status
+queries pass silently. Names inside quoted arguments or another program's
+arguments are not inspected further.
+
+For Workflow, the hook reads quoted `model:` and `effort:` literals in the
+script. A session other than the Mayor or a terminal cannot exceed research's
+model or effort; the refusal directs it to the Agent tool with the kind's pack
+type. The Mayor and a terminal may name higher models, and the workflow record
+keeps the models named. A script naming neither is passed through.
+`PreModelSwitch` records the session's `from_model` and `to_model` and returns
+no decision.
+
+## Run
+
+`run` starts a second harness on the named kind's model and effort at the
+chosen provider. The provider is `claude` or `codex` and must offer a model at
+that tier. The same kind permissions as the Agent tool apply, and a pending
+Mayor's move applies once. Arguments after `--` are passed to the harness.
+For example, a session can run implementation work on Codex with:
+
+```sh
+gc weforge-method policy run implement --provider codex -- exec 'Implement the approved task'
+```
+
+The command refuses model and effort overrides: `--model`, `-m`, `--effort`,
+and `-c` or `--config` settings for `model`, `model_reasoning_effort` or
+`review_model`. It also refuses Claude's `--fallback-model`, `--settings` and
+`--agents`, and Codex's `--profile` and `-p`, including attached flag values.
+Name the work's kind instead of supplying those settings.
+
+Before replacing itself with the harness, `run` records the model, effort,
+kind, provider and move in `policy.jsonl`. It gives Claude the research floor,
+short names and policy switches. Codex receives the research floor, speed
+setting, pack hooks and agent types, and `--dangerously-bypass-hook-trust` so
+those hooks can run. That flag also lets project hooks in the session's
+directory run without a trust hash. Policy options precede user arguments,
+including a Codex subcommand such as `exec`.
+
+A legacy table starts no harness and exits `2`, reporting that the city has
+no policy. A refused launch exits `1`; after a successful replacement, the
+harness supplies the exit status.
+
 ## Apply
 
 `apply` writes the routes fragment that `city.toml` includes, so that no agent
@@ -159,4 +204,4 @@ warning `no-policy`, `1`.
 
 `show`, `resolve` and `check` only read the city's configuration; `apply`
 writes the fragment and asks gc to reload. `move` writes the move history.
-`admit` writes policy events and consumes the Mayor's pending moves.
+`admit` and `run` write policy events and consume the Mayor's pending moves.

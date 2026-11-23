@@ -1,2 +1,3 @@
 load-once
 hook
+native-reads

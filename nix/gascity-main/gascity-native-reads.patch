@@ -1,0 +1,735 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WeForge Gas City series <series@weforge.invalid>
+Date: Mon, 23 Nov 2026 17:53:57 +0000
+Subject: [PATCH] beads: return the same Bead from native and bd reads (#9385)
+
+beadFromNativeIssue, the native store's conversion of a stored row, differed
+from BdStore's toBead for the same row. The native path left UpdatedAt zero,
+kept CreatedAt at full precision where toBead truncates both times to the
+second Dolt stores, read the default priority P2 as no priority where bd's JSON
+carries 2 and BdStore returns &2, and took the sender from its column alone
+where toBead falls back to metadata["from"]. A caching store's
+enrichReadyProjectionForCache fills IsBlocked; the conversion alone cannot.
+
+Set UpdatedAt, taking draft #6693's change with credit, but truncated to the
+second as toBead does; truncate CreatedAt the same way; return the stored
+priority, P2 included; and read the sender from metadata when its column is
+empty, the column keeping precedence.
+
+Add a conformance case in internal/beads/beadstest that reads one set of rows
+through a NativeDoltStore and a BdStore and compares the whole Bead per id.
+The rows cover a bead at each priority, a molecule root with steps, a wisp, a
+closed bead with its reason, a deferred bead, a message whose sender is only in
+its metadata, a message with its sender column, a bead with no history, and a
+blocker with a blocked bead and its child. IsBlocked is compared after the
+caching store's enrichment. A second case fails on any Bead field that every
+fixture leaves zero through both stores, unless the case names it with a reason.
+Both new files are listed in their BUILD.bazel.
+
+Two upstream tests asserted the old contract and change with it:
+TestNativeDoltStoreConvertsDefaultPriorityAsUnset is renamed
+TestNativeDoltStoreConvertsDefaultPriorityAsP2 and expects P2, and
+TestNativeDoltCreatedFormFollowsTheStore expects P2 and CreatedAt truncated to
+the second.
+
+Credit: the UpdatedAt change is draft pull request #6693's, taken here and truncated to the second.
+---
+ internal/beads/BUILD.bazel                    |   1 +
+ internal/beads/beadstest/BUILD.bazel          |   1 +
+ .../native_read_parity_conformance.go         | 357 ++++++++++++++++++
+ internal/beads/export_test.go                 | 155 +++++++-
+ internal/beads/native_dolt_store.go           |  21 +-
+ .../beads/native_dolt_store_batch_create.go   |   7 +-
+ .../native_dolt_store_batch_create_test.go    |   6 +-
+ internal/beads/native_dolt_store_test.go      |   6 +-
+ .../native_read_parity_conformance_test.go    |  18 +
+ 9 files changed, 554 insertions(+), 18 deletions(-)
+ create mode 100644 internal/beads/beadstest/native_read_parity_conformance.go
+ create mode 100644 internal/beads/native_read_parity_conformance_test.go
+
+diff --git a/internal/beads/BUILD.bazel b/internal/beads/BUILD.bazel
+index c9ed9eefd39ba5a79fe92f09fba0b09b451da6c9..a656d6afa5ae8af24fe6f48641d42c233f057f62 100644
+--- a/internal/beads/BUILD.bazel
++++ b/internal/beads/BUILD.bazel
+@@ -272,6 +272,7 @@ go_test(
+         "native_list_plan_test.go",
+         "native_list_pushdown_integration_test.go",
+         "native_list_pushdown_test.go",
++        "native_read_parity_conformance_test.go",
+         "native_step_topology_test.go",
+         "native_transport_test.go",
+         "parent_projection_wait_test.go",
+diff --git a/internal/beads/beadstest/BUILD.bazel b/internal/beads/beadstest/BUILD.bazel
+index d52913e93b45471c3e9a17e331a13306ec33e78d..bfd9d9fe204e9567250639dbe6363bba1b2791b7 100644
+--- a/internal/beads/beadstest/BUILD.bazel
++++ b/internal/beads/beadstest/BUILD.bazel
+@@ -22,6 +22,7 @@ go_library(
+         "guarded_batch_conformance.go",
+         "identity_guard.go",
+         "metadata_cas_conformance.go",
++        "native_read_parity_conformance.go",
+         "op_recording_store.go",
+         "pinned_id_duplicate_conformance.go",
+         "pinned_id_fence_conformance.go",
+diff --git a/internal/beads/beadstest/native_read_parity_conformance.go b/internal/beads/beadstest/native_read_parity_conformance.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..00351d465753dd4f8cbcfb8bdb9c0509eee75f03
+--- /dev/null
++++ b/internal/beads/beadstest/native_read_parity_conformance.go
+@@ -0,0 +1,357 @@
++package beadstest
++
++import (
++	"context"
++	"fmt"
++	"reflect"
++	"slices"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/gastownhall/gascity/internal/beads"
++)
++
++// NativeReadParityHarness supplies the two doors a stored row can be read
++// through, which the beads.Store interface cannot reach.
++type NativeReadParityHarness struct {
++	// Open returns two stores over the same stored rows: native reads them
++	// the way the proxied-native lane does, bd the way BdStore does through
++	// the bd CLI. Each row is a stored row, so Priority is always set (the
++	// column is never absent; P2 is stored as 2) and CreatedAt and UpdatedAt
++	// carry their sub-second part, which the stores may or may not keep. A
++	// row's IsBlocked is the stored is_blocked column, which both stores answer
++	// through their ready projection and neither carries on a bare read.
++	Open func(t *testing.T, rows []beads.Bead) (native, bd beads.Store)
++}
++
++// nativeReadParityListQuery reads every row of both tiers, closed ones too.
++var nativeReadParityListQuery = beads.ListQuery{AllowScan: true, IncludeClosed: true, TierMode: beads.TierBoth}
++
++// RunNativeReadParityConformance checks that one set of stored rows reads as
++// the same Bead whether it is read natively or through bd: the whole Bead,
++// per id, so that a field one conversion forgets to set cannot hide.
++//
++// IsBlocked is compared too, after the caching store's enrichment
++// (enrichReadyProjectionForCache) fills it, since neither conversion can set it
++// from the row alone. A nil and a false are the same there, as the plan's
++// Decision 14 says; a true against either is not.
++func RunNativeReadParityConformance(t *testing.T, name string, h NativeReadParityHarness) {
++	t.Helper()
++	t.Run(name+"/NativeReadParity", func(t *testing.T) {
++		t.Run("Fixtures", func(t *testing.T) {
++			rows := nativeReadParityRows()
++			native, bd := h.Open(t, rows)
++			compareNativeReadParity(t, rows, listByID(t, "native", native), listByID(t, "bd", bd))
++		})
++		// IsBlocked is the column a bare read leaves nil and a caching store
++		// fills from the ready projection: the same rows, read through a
++		// primed CachingStore over each door, must agree on it too, and on the
++		// value the stored column holds.
++		t.Run("IsBlockedAfterEnrichment", func(t *testing.T) {
++			rows := nativeReadParityRows()
++			native, bd := h.Open(t, rows)
++			nativeBeads := listByID(t, "native cache", primeParityCache(t, native))
++			bdBeads := listByID(t, "bd cache", primeParityCache(t, bd))
++			compareNativeReadParity(t, rows, nativeBeads, bdBeads)
++			blocked := 0
++			for _, row := range rows {
++				want := nativeReadParityEnriched(row)
++				if want != nil && *want {
++					blocked++
++				}
++				for door, got := range map[string]map[string]beads.Bead{"native": nativeBeads, "bd": bdBeads} {
++					if g := got[row.ID].IsBlocked; !sameBlocked(g, want) {
++						t.Errorf("%s (%s): %s read after enrichment has IsBlocked %s, the stored column says %s", row.ID, row.Title, door, showField(g), showField(want))
++					}
++				}
++			}
++			if blocked == 0 {
++				t.Fatal("no fixture row is blocked in the stored column; this case needs one, or a broken enrichment that drops true passes")
++			}
++		})
++		// The comparison above is only worth its name if it sees a field that
++		// no fixture sets. Every fixture leaves Ref and Needs zero, so a
++		// comparison that named its fields and forgot these would pass; and it
++		// must tell a true IsBlocked from a false or a nil one, and a false
++		// from a nil one not at all.
++		t.Run("SeesAFieldNoFixtureSets", func(t *testing.T) {
++			native, _ := h.Open(t, nativeReadParityRows())
++			got := listByID(t, "native", native)
++			for id, b := range got {
++				for _, field := range []string{"Ref", "Needs"} {
++					if !reflect.ValueOf(b).FieldByName(field).IsZero() {
++						t.Fatalf("%s: fixture sets %s; this case needs a field every fixture leaves zero", id, field)
++					}
++					changed := b
++					switch field {
++					case "Ref":
++						changed.Ref = "step-1"
++					case "Needs":
++						changed.Needs = []string{"step-0"}
++					}
++					if diff := diffBeads(b, changed); !slices.Equal(diff, []string{field + fieldDiffSuffix(b, changed, field)}) {
++						t.Errorf("%s: comparing a bead with %s changed reports %q, want exactly %s", id, field, diff, field)
++					}
++				}
++				yes, no := true, false
++				withTrue, withFalse, withNil := b, b, b
++				withTrue.IsBlocked, withFalse.IsBlocked, withNil.IsBlocked = &yes, &no, nil
++				for _, other := range []beads.Bead{withFalse, withNil} {
++					if diff := diffBeads(withTrue, other); len(diff) != 1 || !strings.HasPrefix(diff[0], "IsBlocked: ") {
++						t.Errorf("%s: comparing IsBlocked true with %s reports %q, want exactly IsBlocked", id, showField(other.IsBlocked), diff)
++					}
++				}
++				if diff := diffBeads(withFalse, withNil); len(diff) != 0 {
++					t.Errorf("%s: comparing IsBlocked false with nil reports %q, want no difference", id, diff)
++				}
++				return
++			}
++			t.Fatal("native store read no rows")
++		})
++		// A field Bead gains later must be carried by both conversions before
++		// this suite lets it through: a field that every fixture leaves zero
++		// through both stores compares equal whatever either conversion does
++		// with it, so the case fails until a fixture sets it or the field is
++		// named in nativeReadParityUnexercised with the reason it cannot be.
++		t.Run("EveryFieldIsExercised", func(t *testing.T) {
++			rows := nativeReadParityRows()
++			native, bd := h.Open(t, rows)
++			doors := map[string][]map[string]beads.Bead{
++				"native": {listByID(t, "native", native), listByID(t, "native cache", primeParityCache(t, native))},
++				"bd":     {listByID(t, "bd", bd), listByID(t, "bd cache", primeParityCache(t, bd))},
++			}
++			typ := reflect.TypeOf(beads.Bead{})
++			for i := 0; i < typ.NumField(); i++ {
++				field := typ.Field(i)
++				if !field.IsExported() {
++					continue
++				}
++				var unset []string
++				for _, door := range []string{"native", "bd"} {
++					if !anyFieldSet(doors[door], field.Name) {
++						unset = append(unset, door)
++					}
++				}
++				reason, listed := nativeReadParityUnexercised[field.Name]
++				switch {
++				case len(unset) > 0 && !listed:
++					t.Errorf("Bead.%s is zero in every fixture row read through %s: set it in nativeReadParityRows so both conversions are compared on it, or name it in nativeReadParityUnexercised with the reason no fixture can", field.Name, strings.Join(unset, " and "))
++				case len(unset) == 0 && listed:
++					t.Errorf("Bead.%s is set by the fixtures through both stores, so nativeReadParityUnexercised must stop excusing it (%s)", field.Name, reason)
++				}
++			}
++			for name := range nativeReadParityUnexercised {
++				if _, ok := typ.FieldByName(name); !ok {
++					t.Errorf("nativeReadParityUnexercised names %s, which Bead no longer has", name)
++				}
++			}
++		})
++	})
++}
++
++// nativeReadParityUnexercised names the Bead fields no fixture can set
++// through both stores, each with the reason. A field here is a deliberate
++// treatment, not an omission: neither conversion reads it from a stored row.
++var nativeReadParityUnexercised = map[string]string{
++	"Ref":        "a formula step's ref is written by the formula compiler, not stored as a row column",
++	"Needs":      "a formula step's needs are written by the formula compiler, not stored as a row column",
++	"ClaimFence": "the ownership fence is kept by the Mem and File stores; bd emits no claim_fence yet and the native row read has no source for it",
++}
++
++func anyFieldSet(reads []map[string]beads.Bead, field string) bool {
++	for _, read := range reads {
++		for _, b := range read {
++			if !reflect.ValueOf(b).FieldByName(field).IsZero() {
++				return true
++			}
++		}
++	}
++	return false
++}
++
++// primeParityCache wraps s in a CachingStore and primes it, so that a read
++// returns each row as the cache holds it: with the ready projection's
++// is_blocked filled in by enrichReadyProjectionForCache.
++func primeParityCache(t *testing.T, s beads.Store) *beads.CachingStore {
++	t.Helper()
++	cache := beads.NewCachingStoreForTest(s, nil)
++	if err := cache.Prime(context.Background()); err != nil {
++		t.Fatalf("Prime: %v", err)
++	}
++	return cache
++}
++
++// nativeReadParityEnriched is the IsBlocked a row reads with after
++// enrichment: its stored column for an active row, and nil for the rows the
++// enrichment leaves alone, closed ones and messages (see
++// skipBDReadyProjectionEnrichment).
++func nativeReadParityEnriched(row beads.Bead) *bool {
++	if row.Status == "closed" || row.Type == "message" {
++		return nil
++	}
++	blocked := row.IsBlocked != nil && *row.IsBlocked
++	return &blocked
++}
++
++func sameBlocked(a, b *bool) bool {
++	return (a != nil && *a) == (b != nil && *b)
++}
++
++// compareNativeReadParity compares every row's whole Bead between the two
++// reads.
++func compareNativeReadParity(t *testing.T, rows []beads.Bead, nativeBeads, bdBeads map[string]beads.Bead) {
++	t.Helper()
++	for _, row := range rows {
++		n, okN := nativeBeads[row.ID]
++		b, okB := bdBeads[row.ID]
++		if !okN || !okB {
++			t.Errorf("%s: read by native = %v, by bd = %v; want both", row.ID, okN, okB)
++			continue
++		}
++		if diff := diffBeads(n, b); len(diff) > 0 {
++			t.Errorf("%s (%s): native and bd reads differ in %s", row.ID, row.Title, strings.Join(diff, "; "))
++		}
++	}
++	if len(nativeBeads) != len(bdBeads) {
++		t.Errorf("native read %d rows, bd read %d", len(nativeBeads), len(bdBeads))
++	}
++}
++
++func fieldDiffSuffix(a, b beads.Bead, field string) string {
++	return fmt.Sprintf(": %v != %v", reflect.ValueOf(a).FieldByName(field).Interface(), reflect.ValueOf(b).FieldByName(field).Interface())
++}
++
++func listByID(t *testing.T, door string, s beads.Store) map[string]beads.Bead {
++	t.Helper()
++	list, err := s.List(nativeReadParityListQuery)
++	if err != nil {
++		t.Fatalf("%s List: %v", door, err)
++	}
++	out := make(map[string]beads.Bead, len(list))
++	for _, b := range list {
++		out[b.ID] = b
++	}
++	return out
++}
++
++// diffBeads names each field of the whole Bead on which a and b differ, with
++// both values. An empty slice and a nil one are equal: a store has no way to
++// tell them apart on the wire. So are a nil IsBlocked and a false one, since a
++// store that has no projection and one that projects "not blocked" both leave
++// the bead ready.
++func diffBeads(a, b beads.Bead) []string {
++	if a.IsBlocked != nil && !*a.IsBlocked {
++		a.IsBlocked = nil
++	}
++	if b.IsBlocked != nil && !*b.IsBlocked {
++		b.IsBlocked = nil
++	}
++	var diff []string
++	av, bv := reflect.ValueOf(a), reflect.ValueOf(b)
++	for i := 0; i < av.NumField(); i++ {
++		af, bf := av.Field(i), bv.Field(i)
++		if !af.CanInterface() {
++			continue
++		}
++		x, y := af.Interface(), bf.Interface()
++		if af.Kind() == reflect.Slice || af.Kind() == reflect.Map {
++			if af.Len() == 0 && bf.Len() == 0 {
++				continue
++			}
++		}
++		if reflect.DeepEqual(x, y) {
++			continue
++		}
++		diff = append(diff, fmt.Sprintf("%s: %s != %s", av.Type().Field(i).Name, showField(x), showField(y)))
++	}
++	return diff
++}
++
++func showField(v any) string {
++	switch p := v.(type) {
++	case *int:
++		if p == nil {
++			return "nil"
++		}
++		return fmt.Sprintf("&%d", *p)
++	case *bool:
++		if p == nil {
++			return "nil"
++		}
++		return fmt.Sprintf("&%t", *p)
++	}
++	return fmt.Sprintf("%v", v)
++}
++
++// nativeReadParityRows is the corpus: a bead at each priority, a molecule
++// root with its steps, a wisp, a closed bead with its reason, a deferred bead
++// a message whose sender is only in its metadata, a no-history bead, and a blocked bead with a
++// child of it, whose stored is_blocked column is true. Times carry nanoseconds.
++func nativeReadParityRows() []beads.Bead {
++	created := time.Date(2026, 3, 4, 5, 6, 7, 123456789, time.UTC)
++	updated := created.Add(90*time.Minute + 987654321*time.Nanosecond)
++	deferUntil := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
++	pri := func(p int) *int { return &p }
++	// Every row carries its own nonzero revision, the stored row_lock token: a
++	// conversion that drops it, or reads another row's, is compared on a real
++	// value. Odd revisions reach the BdStore as a JSON integer, as older bd
++	// printed them, and even ones as a decimal string, as current bd does.
++	revision := int64(100)
++	row := func(id, title string, p int) beads.Bead {
++		revision++
++		return beads.Bead{ID: id, Title: title, Status: "open", Type: "task", Priority: pri(p), CreatedAt: created, UpdatedAt: updated, Revision: revision}
++	}
++	rows := []beads.Bead{
++		row("np-p0", "priority 0", 0),
++		row("np-p1", "priority 1", 1),
++		row("np-p2", "priority 2", 2),
++		row("np-p3", "priority 3", 3),
++		row("np-p4", "priority 4", 4),
++	}
++	root := row("np-mol", "molecule root", 2)
++	root.Type = "molecule"
++	root.Labels = []string{"workflow"}
++	rows = append(rows, root)
++	for _, step := range []string{"np-mol.1", "np-mol.2"} {
++		s := row(step, "step "+step, 2)
++		s.Assignee = "worker"
++		s.Description = "instructions for " + step
++		s.Dependencies = []beads.Dep{{IssueID: step, DependsOnID: "np-mol", Type: "parent-child"}}
++		rows = append(rows, s)
++	}
++	durable := row("np-nohistory", "durable without history", 2)
++	durable.NoHistory = true
++	rows = append(rows, durable)
++	wisp := row("np-wisp", "a wisp", 2)
++	wisp.Ephemeral = true
++	rows = append(rows, wisp)
++	closed := row("np-closed", "closed with a reason", 1)
++	closed.Status = "closed"
++	closed.CloseReason = "done"
++	rows = append(rows, closed)
++	deferred := row("np-deferred", "deferred", 3)
++	deferred.Status = "deferred"
++	deferred.DeferUntil = &deferUntil
++	rows = append(rows, deferred)
++	mail := row("np-mail", "message", 2)
++	mail.Type = "message"
++	mail.Metadata = beads.StringMap{"from": "alice"}
++	rows = append(rows, mail)
++	column := row("np-mail-column", "message with its sender column", 2)
++	column.Type = "message"
++	column.From = "bob"
++	rows = append(rows, column)
++	blocker := row("np-blocker", "open blocker", 2)
++	blocked := row("np-blocked", "blocked by an open bead", 2)
++	blocked.Dependencies = []beads.Dep{{IssueID: "np-blocked", DependsOnID: "np-blocker", Type: "blocks"}}
++	blocked.IsBlocked = boolPtr(true)
++	// is_blocked propagates down parent-child edges, so the child's column is
++	// true with no blocking edge of its own.
++	blockedChild := row("np-blocked-child", "child of a blocked bead", 2)
++	blockedChild.Dependencies = []beads.Dep{{IssueID: "np-blocked-child", DependsOnID: "np-blocked", Type: "parent-child"}}
++	blockedChild.IsBlocked = boolPtr(true)
++	return append(rows, blocker, blocked, blockedChild)
++}
++
++func boolPtr(b bool) *bool { return &b }
+diff --git a/internal/beads/export_test.go b/internal/beads/export_test.go
+index 331d6a77277ba10588640a75ffc2c130fea8ce57..d248c774b001cc231bde3102b6f00df5cf3878f6 100644
+--- a/internal/beads/export_test.go
++++ b/internal/beads/export_test.go
+@@ -1,6 +1,15 @@
+ package beads
+ 
+-import "time"
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"strconv"
++	"strings"
++	"time"
++
++	beadslib "github.com/steveyegge/beads"
++)
+ 
+ // NewNativeDoltStoreForConformance returns a NativeDoltStore backed by the
+ // in-memory native storage fixture for the external conformance suite.
+@@ -125,3 +134,147 @@ func (s *BdStore) SetTxProjectionTimeoutForTest(d time.Duration) {
+ // BdListAssigneeFanOutLimitForTest is bdListAssigneeFanOutLimit, the most
+ // per-assignee bd list reads a fanned-out BdStore List runs at once.
+ const BdListAssigneeFanOutLimitForTest = bdListAssigneeFanOutLimit
++
++// NewNativeReadParityStoresForConformance returns a native store and a BdStore
++// over the same stored rows, for beadstest.RunNativeReadParityConformance.
++//
++// A row is kept as the storage holds it, not as a Bead is stored: nothing here
++// goes through nativeIssueFromBead or a MemStore, which round the times, drop
++// the update time or fill a missing priority on the way in, and a fixture that
++// did would hide the very differences the suite looks for. The native store
++// reads the rows from a search hook, the BdStore from a runner answering bd's
++// list and query with the same rows as bd's JSON.
++//
++// A row's IsBlocked is the stored is_blocked column. Neither read carries it;
++// both stores answer it through their ready projection, which a CachingStore
++// over either calls on prime: the native one through IsBlockedBatch, the
++// BdStore through `bd sql`, each from the same column.
++func NewNativeReadParityStoresForConformance(t testingT, rows []Bead) (native, bd Store) {
++	t.Helper()
++	issues := make([]*beadslib.Issue, 0, len(rows))
++	column := make(map[string]bool, len(rows))
++	wire := make([]map[string]any, 0, len(rows))
++	for _, row := range rows {
++		metadata, err := metadataRawFromMap(row.Metadata)
++		if err != nil {
++			t.Fatalf("row %s metadata: %v", row.ID, err)
++		}
++		issue := &beadslib.Issue{
++			ID: row.ID, Title: row.Title, Description: row.Description,
++			Status: beadslib.Status(row.Status), IssueType: beadslib.IssueType(row.Type),
++			Assignee: row.Assignee, Sender: row.From, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
++			Labels: row.Labels, Ephemeral: row.Ephemeral, NoHistory: row.NoHistory,
++			DeferUntil: row.DeferUntil, CloseReason: row.CloseReason, Metadata: metadata,
++			RowVersion: row.Revision,
++		}
++		if row.Priority != nil {
++			issue.Priority = *row.Priority
++		}
++		deps := make([]map[string]any, 0, len(row.Dependencies))
++		for _, dep := range row.Dependencies {
++			issue.Dependencies = append(issue.Dependencies, &beadslib.Dependency{
++				IssueID: dep.IssueID, DependsOnID: dep.DependsOnID, Type: beadslib.DependencyType(dep.Type),
++			})
++			deps = append(deps, map[string]any{"issue_id": dep.IssueID, "depends_on_id": dep.DependsOnID, "type": dep.Type})
++		}
++		issues = append(issues, issue)
++		column[row.ID] = row.IsBlocked != nil && *row.IsBlocked
++		// bd's JSON, as bd prints a row: no is_blocked, which only bd's ready
++		// projection carries.
++		entry := map[string]any{
++			"id": row.ID, "title": row.Title, "status": row.Status, "issue_type": row.Type,
++			"created_at": row.CreatedAt, "updated_at": row.UpdatedAt, "assignee": row.Assignee,
++			"from": row.From, "description": row.Description, "labels": row.Labels, "metadata": row.Metadata,
++			"dependencies": deps, "ephemeral": row.Ephemeral, "no_history": row.NoHistory,
++			"close_reason": row.CloseReason,
++		}
++		if row.Priority != nil {
++			entry["priority"] = *row.Priority
++		}
++		if row.Revision != 0 {
++			// bd's revision is a decimal string now and was a JSON integer in
++			// older versions; the decoder takes both, so the fixture sends both.
++			if row.Revision%2 == 0 {
++				entry["revision"] = strconv.FormatInt(row.Revision, 10)
++			} else {
++				entry["revision"] = row.Revision
++			}
++		}
++		if row.DeferUntil != nil {
++			entry["defer_until"] = *row.DeferUntil
++		}
++		wire = append(wire, entry)
++	}
++	storage := &nativeReadParityStorage{
++		nativeDoltStorageSpy: &nativeDoltStorageSpy{
++			searchIssues: func(context.Context, string, beadslib.IssueFilter) ([]*beadslib.Issue, error) {
++				out := make([]*beadslib.Issue, 0, len(issues))
++				for _, issue := range issues {
++					out = append(out, cloneNativeIssueForTest(issue))
++				}
++				return out, nil
++			},
++		},
++		column: column,
++	}
++	runner := func(_, _ string, args ...string) ([]byte, error) {
++		if len(args) == 0 {
++			return nil, fmt.Errorf("bd called with no subcommand")
++		}
++		switch args[0] {
++		case "version":
++			return []byte("bd version 1.3.2\n"), nil
++		case "sql":
++			// The ready projection: the stored column of every active row.
++			out := []map[string]any{}
++			for _, row := range rows {
++				if row.Status != "closed" {
++					out = append(out, map[string]any{"id": row.ID, "is_blocked": column[row.ID]})
++				}
++			}
++			return json.Marshal(out)
++		case "list", "query":
++			wantEphemeral := args[0] == "query"
++			out := []map[string]any{}
++			for _, issue := range wire {
++				if issue["ephemeral"] == wantEphemeral {
++					out = append(out, issue)
++				}
++			}
++			return json.Marshal(out)
++		}
++		return nil, fmt.Errorf("bd %s: not part of the read parity fixture", strings.Join(args, " "))
++	}
++	return newNativeDoltStoreForTest(storage), NewBdStore("/parity-bd", runner)
++}
++
++// nativeReadParityStorage is the native read fixture's storage: the search
++// hook's rows, and the stored is_blocked column behind IsBlockedBatch, which
++// is what a native store's ready projection reads.
++type nativeReadParityStorage struct {
++	*nativeDoltStorageSpy
++	column map[string]bool
++}
++
++// IsBlocked answers the stored column for one id.
++func (s *nativeReadParityStorage) IsBlocked(_ context.Context, id string) (bool, []string, error) {
++	return s.column[id], nil, nil
++}
++
++// IsBlockedBatch answers the stored column for each id the fixture holds.
++func (s *nativeReadParityStorage) IsBlockedBatch(_ context.Context, ids []string) (map[string]bool, error) {
++	out := make(map[string]bool, len(ids))
++	for _, id := range ids {
++		if blocked, ok := s.column[id]; ok {
++			out[id] = blocked
++		}
++	}
++	return out, nil
++}
++
++// testingT is the part of *testing.T the parity fixture uses; export_test.go
++// does not import testing.
++type testingT interface {
++	Helper()
++	Fatalf(format string, args ...any)
++}
+diff --git a/internal/beads/native_dolt_store.go b/internal/beads/native_dolt_store.go
+index d1b5ac50919f5a5fd06e7961e237b17f05423a8d..6d76d1d4d2024ebfc80a038a4be8b28962216c4f 100644
+--- a/internal/beads/native_dolt_store.go
++++ b/internal/beads/native_dolt_store.go
+@@ -3390,15 +3390,23 @@ func beadFromNativeIssue(issue *beadslib.Issue) (Bead, error) {
+ 		return Bead{}, fmt.Errorf("parsing metadata for bead %q: %w: %w", issue.ID, errNativeIssueMetadataParse, err)
+ 	}
+ 	status, indefinitelyDeferred := normalizedBdReadState(string(issue.Status))
++	from := issue.Sender
++	if from == "" {
++		from = metadata["from"]
++	}
++	// The same Bead BdStore's toBead returns for the same row: both times
++	// truncated to the second Dolt stores them at, and the sender read from
++	// metadata when its column is empty.
+ 	b := Bead{
+ 		ID:                   issue.ID,
+ 		Title:                issue.Title,
+ 		Status:               status,
+ 		Type:                 string(issue.IssueType),
+ 		Priority:             nativePriorityFromIssue(issue),
+-		CreatedAt:            issue.CreatedAt,
++		CreatedAt:            issue.CreatedAt.Truncate(time.Second),
++		UpdatedAt:            issue.UpdatedAt.Truncate(time.Second),
+ 		Assignee:             issue.Assignee,
+-		From:                 issue.Sender,
++		From:                 from,
+ 		Description:          issue.Description,
+ 		Labels:               append([]string(nil), issue.Labels...),
+ 		Metadata:             metadata,
+@@ -3432,12 +3440,9 @@ func isNativeIssueMetadataParseError(err error) bool {
+ }
+ 
+ func nativePriorityFromIssue(issue *beadslib.Issue) *int {
+-	// Upstream beads stores omitted priority as P2. Gas City's Store surface
+-	// represents that unset/default state as nil, matching BdStore's sparse
+-	// JSON decode semantics for callers that distinguish unset from explicit.
+-	if issue.Priority == 2 {
+-		return nil
+-	}
++	// The priority column is never absent: upstream beads stores an omitted
++	// priority as P2, and bd's JSON carries it as 2, so BdStore returns
++	// &2. Return it the same way rather than reading the default as unset.
+ 	priority := issue.Priority
+ 	return &priority
+ }
+diff --git a/internal/beads/native_dolt_store_batch_create.go b/internal/beads/native_dolt_store_batch_create.go
+index 6c4bbf6d47a359c54b99ba631125e1ccea859569..2354edea23cb82581457e4f5e1d45fcf22c35171 100644
+--- a/internal/beads/native_dolt_store_batch_create.go
++++ b/internal/beads/native_dolt_store_batch_create.go
+@@ -196,9 +196,10 @@ func nativeCreateBatchDeadline(rows int) time.Duration {
+ // does not hold (the step ref, updated_at, which the store stamps itself) and
+ // normalizes what it does (an unset priority reads as the default, the close
+ // reason as the store derives it, and a row of one of bd's infra types lands
+-// in the wisp tables). Times are kept as they are: the batch create truncates
+-// them to the second Dolt stores, which is the second a copy compares at. The parent is the parent-child edge the copy adds, not
+-// a field. It satisfies CreatedFormer.
++// in the wisp tables). CreatedAt reads back truncated to the second Dolt
++// stores, as every native read returns it, which is the second a copy compares
++// at; the other times are kept as they are. The parent is the parent-child
++// edge the copy adds, not a field. It satisfies CreatedFormer.
+ func (s *NativeDoltStore) CreatedForm(b Bead) (Bead, error) {
+ 	parent := b.ParentID
+ 	b.Dependencies, b.Needs, b.ParentID = nil, nil, ""
+diff --git a/internal/beads/native_dolt_store_batch_create_test.go b/internal/beads/native_dolt_store_batch_create_test.go
+index 3c530e44272f2028de33c16f0bf4781ea1a32d6d..51bc4f28de6c938163cbf1b72f67ba1e24671276 100644
+--- a/internal/beads/native_dolt_store_batch_create_test.go
++++ b/internal/beads/native_dolt_store_batch_create_test.go
+@@ -34,10 +34,10 @@ func TestNativeDoltCreatedFormFollowsTheStore(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if got.Ref != "" || !got.UpdatedAt.IsZero() || got.Priority != nil || got.ParentID != "gcg-0" {
++	if got.Ref != "" || !got.UpdatedAt.IsZero() || got.Priority == nil || *got.Priority != 2 || got.ParentID != "gcg-0" {
+ 		t.Fatalf("created form = %+v", got)
+ 	}
+-	if !got.CreatedAt.Equal(created) || !got.DeferUntil.Equal(created) {
+-		t.Fatalf("created form times = %v, %v, want %v as given (compared at the second)", got.CreatedAt, got.DeferUntil, created)
++	if !got.CreatedAt.Equal(created.Truncate(time.Second)) || !got.DeferUntil.Equal(created) {
++		t.Fatalf("created form times = %v, %v, want %v truncated to the second and %v as given", got.CreatedAt, got.DeferUntil, created.Truncate(time.Second), created)
+ 	}
+ }
+diff --git a/internal/beads/native_dolt_store_test.go b/internal/beads/native_dolt_store_test.go
+index 8f26f0045fdd890284f53352780ddae6f2c125df..a30a779cacbf745a6c312f329c6b322a4659fe88 100644
+--- a/internal/beads/native_dolt_store_test.go
++++ b/internal/beads/native_dolt_store_test.go
+@@ -208,7 +208,7 @@ func TestNativeDoltStoreGetPropagatesUpstreamError(t *testing.T) {
+ 	}
+ }
+ 
+-func TestNativeDoltStoreConvertsDefaultPriorityAsUnset(t *testing.T) {
++func TestNativeDoltStoreConvertsDefaultPriorityAsP2(t *testing.T) {
+ 	bead, err := beadFromNativeIssue(&beadslib.Issue{
+ 		ID:        "gc-unset-priority",
+ 		Title:     "unset priority",
+@@ -219,8 +219,8 @@ func TestNativeDoltStoreConvertsDefaultPriorityAsUnset(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatalf("beadFromNativeIssue: %v", err)
+ 	}
+-	if bead.Priority != nil {
+-		t.Fatalf("Priority = %v, want nil for upstream default priority", *bead.Priority)
++	if bead.Priority == nil || *bead.Priority != 2 {
++		t.Fatalf("Priority = %v, want P2, as BdStore reads bd's priority 2", bead.Priority)
+ 	}
+ 
+ 	bead, err = beadFromNativeIssue(&beadslib.Issue{
+diff --git a/internal/beads/native_read_parity_conformance_test.go b/internal/beads/native_read_parity_conformance_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5e9d2804dd7f549b1be675d1a10112ff213b12b
+--- /dev/null
++++ b/internal/beads/native_read_parity_conformance_test.go
+@@ -0,0 +1,18 @@
++package beads_test
++
++import (
++	"testing"
++
++	"github.com/gastownhall/gascity/internal/beads"
++	"github.com/gastownhall/gascity/internal/beads/beadstest"
++)
++
++// TestNativeReadParityConformance reads one set of stored rows through the
++// native store and through BdStore and compares the whole Bead per id.
++func TestNativeReadParityConformance(t *testing.T) {
++	beadstest.RunNativeReadParityConformance(t, "native-vs-bd", beadstest.NativeReadParityHarness{
++		Open: func(t *testing.T, rows []beads.Bead) (beads.Store, beads.Store) {
++			return beads.NewNativeReadParityStoresForConformance(t, rows)
++		},
++	})
++}

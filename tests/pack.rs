@@ -904,3 +904,408 @@ fn the_adr_is_found_by_its_title() {
         "a record under docs/adr must name the patch series in its title line"
     );
 }
+
+fn judge_fixture(log: &str, baseline: &str, must_pass: &str) -> std::process::Output {
+    let fixtures = Path::new(ROOT).join("tests/fixtures/gascity-series");
+    std::process::Command::new("bash")
+        .arg(Path::new(ROOT).join("nix/gascity-series.sh"))
+        .arg("judge")
+        .arg("--baseline")
+        .arg(fixtures.join(baseline))
+        .arg("--must-pass")
+        .arg(fixtures.join(must_pass))
+        .arg(fixtures.join(log))
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn judge_passes_a_log_whose_failures_are_all_in_the_baseline() {
+    let output = judge_fixture("known-failure.json", "baseline.txt", "empty.txt");
+    assert!(
+        output.status.success(),
+        "a recorded failure must pass judgment: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn judge_strips_a_reason_before_comparing() {
+    let output = judge_fixture("known-failure.json", "baseline-reason.txt", "empty.txt");
+    assert!(output.status.success(), "{output:?}");
+}
+
+fn judge_rejects(log: &str, baseline: &str, must_pass: &str, failure: &str) {
+    let output = judge_fixture(log, baseline, must_pass);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(failure),
+        "judgment must identify {failure}: {output:?}"
+    );
+}
+
+#[test]
+fn judge_fails_a_failure_the_baseline_lacks() {
+    judge_rejects(
+        "known-failure.json",
+        "empty.txt",
+        "empty.txt",
+        "example.org/city/internal/fixture TestKnown",
+    );
+}
+
+#[test]
+fn judge_fails_a_must_pass_test_that_failed_though_in_the_baseline() {
+    judge_rejects(
+        "known-failure.json",
+        "baseline.txt",
+        "must-pass-test.txt",
+        "must-pass failure: example.org/city/internal/fixture TestKnown",
+    );
+}
+
+#[test]
+fn judge_fails_a_must_pass_package_that_did_not_build() {
+    judge_rejects(
+        "build-failure.json",
+        "package-baseline.txt",
+        "must-pass-package.txt",
+        "must-pass failure: example.org/city/internal/fixture",
+    );
+}
+
+#[test]
+fn judge_matches_a_subtest_to_its_test_entry() {
+    judge_rejects(
+        "subtest-failure.json",
+        "subtest-baseline.txt",
+        "must-pass-test.txt",
+        "must-pass failure: example.org/city/internal/fixture TestKnown/subtest",
+    );
+}
+
+#[test]
+fn judge_fails_a_baseline_line_a_must_pass_entry_matches() {
+    judge_rejects(
+        "pass.json",
+        "baseline-reason.txt",
+        "must-pass-test.txt",
+        "must-pass baseline entry: example.org/city/internal/fixture TestKnown",
+    );
+}
+
+#[test]
+fn judge_matches_test_and_package_boundaries_exactly() {
+    let output = judge_fixture("known-failure.json", "baseline.txt", "must-pass-nearby.txt");
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn judge_requires_a_test_result() {
+    let output = judge_fixture("empty.txt", "empty.txt", "empty.txt");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+}
+
+#[test]
+fn the_routine_knows_line_base_base_test_and_judge() {
+    let output = std::process::Command::new("bash")
+        .arg(Path::new(ROOT).join("nix/gascity-series.sh"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let usage = String::from_utf8_lossy(&output.stderr);
+    for command in ["--line", "base", "base-test", "judge"] {
+        assert!(
+            usage.split_whitespace().any(|word| word == command),
+            "usage lacks {command}: {usage}"
+        );
+    }
+}
+
+struct SeriesRoutine {
+    temp: tempfile::TempDir,
+}
+
+impl SeriesRoutine {
+    fn new() -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("nix/gascity-main")).unwrap();
+        fs::create_dir(root.join("bin")).unwrap();
+        fs::copy(
+            Path::new(ROOT).join("nix/gascity-series.sh"),
+            root.join("nix/gascity-series.sh"),
+        )
+        .unwrap();
+        for file in [
+            "gascity-series.txt",
+            "gascity-test-baseline.txt",
+            "gascity-main/series.txt",
+            "gascity-main/test-baseline.txt",
+            "gascity-main/must-pass.txt",
+        ] {
+            fs::write(root.join("nix").join(file), "").unwrap();
+        }
+        fs::create_dir(root.join("source")).unwrap();
+        fs::write(root.join("source/tree.txt"), "base\n").unwrap();
+        fs::write(
+            root.join("go.json"),
+            fs::read(Path::new(ROOT).join("tests/fixtures/gascity-series/known-failure.json"))
+                .unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            root.join("bin/nix"),
+            r#"#!/bin/sh
+set -eu
+printf '%s\n' "$@" >> "$FIXTURE_ROOT/calls"
+case "$1" in
+  build) echo "$FIXTURE_ROOT/source" ;;
+  flake) echo '{"hash":"sha256-fixture"}' ;;
+  shell)
+    pwd >> "$FIXTURE_ROOT/calls"
+    cat tree.txt >> "$FIXTURE_ROOT/calls"
+    cat "$FIXTURE_ROOT/go.json"
+    exit "${FIXTURE_GO_STATUS:-1}" ;;
+  *) exit 2 ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(root.join("bin/nix"), fs::Permissions::from_mode(0o755)).unwrap();
+        Self { temp }
+    }
+
+    fn path(&self) -> &Path {
+        self.temp.path()
+    }
+
+    fn run(&self, args: &[&str]) -> std::process::Output {
+        std::process::Command::new("bash")
+            .arg(self.path().join("nix/gascity-series.sh"))
+            .args(args)
+            .env(
+                "PATH",
+                std::env::join_paths(
+                    std::iter::once(self.path().join("bin"))
+                        .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+                )
+                .unwrap(),
+            )
+            .env("FIXTURE_ROOT", self.path())
+            .env(
+                "FIXTURE_GO_STATUS",
+                fs::read_to_string(self.path().join("go.status"))
+                    .unwrap_or_else(|_| "1".into())
+                    .trim(),
+            )
+            .env("GIT_CONFIG_COUNT", "1")
+            .env(
+                "GIT_CONFIG_KEY_0",
+                "url.file://".to_owned()
+                    + self.path().join("upstream").to_str().unwrap()
+                    + ".insteadOf",
+            )
+            .env(
+                "GIT_CONFIG_VALUE_0",
+                "https://github.com/gastownhall/gascity.git",
+            )
+            .env("TMPDIR", self.path())
+            .output()
+            .unwrap()
+    }
+
+    fn git(&self, dir: &Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=Series fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .env("GIT_AUTHOR_DATE", "2026-11-20T23:30:00-02:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-20T23:30:00-02:00")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    fn checkout(&self) -> std::path::PathBuf {
+        let checkout = self.path().join("checkout");
+        let output = self.run(&["--line", "main", "checkout", checkout.to_str().unwrap()]);
+        assert!(output.status.success(), "{output:?}");
+        checkout
+    }
+}
+
+#[test]
+fn series_base_reports_the_commit_time_hash_and_next_semver_patch() {
+    let routine = SeriesRoutine::new();
+    let upstream = routine.path().join("upstream");
+    fs::create_dir(&upstream).unwrap();
+    routine.git(&upstream, &["init", "--quiet"]);
+    routine.git(&upstream, &["commit", "--allow-empty", "-m", "Base"]);
+    let base = routine.git(&upstream, &["rev-parse", "HEAD"]);
+    routine.git(&upstream, &["tag", "v1.9.9"]);
+    routine.git(&upstream, &["commit", "--allow-empty", "-m", "Later"]);
+    routine.git(&upstream, &["tag", "v1.10.2"]);
+    routine.git(&upstream, &["tag", "v2.0.0-rc.1"]);
+    let output = routine.run(&["base", &base]);
+    assert!(output.status.success(), "{output:?}");
+    let values: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        values,
+        serde_json::json!({
+            "rev": base, "hash": "sha256-fixture", "commitTime": "2026-11-21T01:30:00Z",
+            "commitDate": "20261121", "nextPatch": "1.10.3"
+        })
+    );
+    let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
+    assert!(
+        calls.contains(&format!("github:gastownhall/gascity/{base}")),
+        "{calls}"
+    );
+    assert!(fs::read_dir(routine.path()).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("gascity-base.")
+    }));
+}
+
+#[test]
+fn series_main_checkout_and_export_use_the_main_line() {
+    let routine = SeriesRoutine::new();
+    fs::write(routine.path().join("nix/gascity-line.txt"), "main\n").unwrap();
+    let checkout = routine.path().join("checkout");
+    let output = routine.run(&["checkout", checkout.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
+    assert!(calls.contains("#gc-unwrapped-main.src"), "{calls}");
+    fs::write(checkout.join("tree.txt"), "patched\n").unwrap();
+    routine.git(&checkout, &["commit", "-am", "Change the tree"]);
+    fs::write(
+        routine.path().join("nix/gascity-main/series.txt"),
+        "fixture\n",
+    )
+    .unwrap();
+    let output = routine.run(&["export", checkout.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        routine
+            .path()
+            .join("nix/gascity-main/gascity-fixture.patch")
+            .is_file()
+    );
+    assert!(!routine.path().join("nix/gascity-fixture.patch").exists());
+    let reapplied = routine.path().join("reapplied");
+    let output = routine.run(&["checkout", reapplied.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        fs::read_to_string(reapplied.join("tree.txt")).unwrap(),
+        "patched\n"
+    );
+}
+
+#[test]
+fn series_base_test_uses_the_base_without_must_pass_and_cleans_its_worktree() {
+    let routine = SeriesRoutine::new();
+    let checkout = routine.checkout();
+    fs::write(checkout.join("tree.txt"), "patched\n").unwrap();
+    routine.git(&checkout, &["commit", "-am", "Change the tree"]);
+    let head = routine.git(&checkout, &["rev-parse", "HEAD"]);
+    fs::write(checkout.join("tree.txt"), "dirty\n").unwrap();
+    for file in ["test-baseline.txt", "must-pass.txt"] {
+        fs::copy(
+            Path::new(ROOT).join("tests/fixtures/gascity-series/baseline.txt"),
+            routine.path().join("nix/gascity-main").join(file),
+        )
+        .unwrap();
+    }
+    let output = routine.run(&["--line", "main", "base-test", checkout.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
+    assert!(calls.contains("#gascity-go-main"), "{calls}");
+    assert!(calls.contains("\nbase\n"), "{calls}");
+    assert_eq!(routine.git(&checkout, &["rev-parse", "HEAD"]), head);
+    assert_eq!(
+        fs::read_to_string(checkout.join("tree.txt")).unwrap(),
+        "dirty\n"
+    );
+    assert_eq!(
+        routine
+            .git(&checkout, &["worktree", "list", "--porcelain"])
+            .matches("worktree ")
+            .count(),
+        1
+    );
+    let output = routine.run(&["--line", "main", "test", checkout.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("must-pass failure: example.org/city/internal/fixture TestKnown"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn series_base_test_reports_new_failures_and_cleans_up_after_failure() {
+    let routine = SeriesRoutine::new();
+    let checkout = routine.checkout();
+    let output = routine.run(&["--line", "main", "base-test", checkout.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("example.org/city/internal/fixture TestKnown"),
+        "{output:?}"
+    );
+    assert_eq!(
+        routine
+            .git(&checkout, &["worktree", "list", "--porcelain"])
+            .matches("worktree ")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn series_explicit_release_overrides_the_selected_main_line() {
+    let routine = SeriesRoutine::new();
+    fs::write(routine.path().join("nix/gascity-line.txt"), "main\n").unwrap();
+    let checkout = routine.path().join("checkout");
+    let output = routine.run(&["--line", "release", "checkout", checkout.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    fs::write(
+        routine.path().join("go.json"),
+        fs::read(Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json")).unwrap(),
+    )
+    .unwrap();
+    let output = routine.run(&["--line", "release", "test", checkout.to_str().unwrap()]);
+    assert!(output.status.success(), "{output:?}");
+    let calls = fs::read_to_string(routine.path().join("calls")).unwrap();
+    for attr in ["#gc-unwrapped-release.src", "#gascity-go-release"] {
+        assert!(calls.contains(attr), "{calls}");
+    }
+}
+
+#[test]
+fn series_rejects_an_aborted_suite_even_after_a_passing_result() {
+    let routine = SeriesRoutine::new();
+    let checkout = routine.checkout();
+    fs::write(
+        routine.path().join("go.json"),
+        fs::read(Path::new(ROOT).join("tests/fixtures/gascity-series/pass.json")).unwrap(),
+    )
+    .unwrap();
+    fs::write(routine.path().join("go.status"), "2").unwrap();
+    let output = routine.run(&["--line", "main", "test", checkout.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+}

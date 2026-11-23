@@ -1,0 +1,3 @@
+{"Action":"run","Package":"example.org/city/internal/fixture","Test":"TestKnown"}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Test":"TestKnown","Elapsed":0.01}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Elapsed":0.02}

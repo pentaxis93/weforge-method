@@ -1,0 +1,2 @@
+{"Action":"output","Package":"example.org/city/internal/fixture","Output":"FAIL [build failed]\n"}
+{"Action":"fail","Package":"example.org/city/internal/fixture","Elapsed":0}

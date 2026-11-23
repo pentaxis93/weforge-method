@@ -63,6 +63,7 @@
         nativeCheckInputs = [
           pkgs.curl
           pkgs.git
+          pkgs.jq
           beads.bd
           beads.dolt
         ];
@@ -229,6 +230,7 @@
             ];
           })
           pkgs.git
+          pkgs.jq
           beads.bd
           beads.dolt
         ];

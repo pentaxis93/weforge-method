@@ -1,0 +1,2 @@
+# Failures of the unpatched base.
+example.org/city/internal/fixture TestKnown  # requires an unavailable service

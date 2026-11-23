@@ -35,6 +35,79 @@ pub const KINDS: [&str; 9] = [
     "deploy",
 ];
 
+/// The pack's harness agent types. Claude's hand-authored overlay files and
+/// Codex's declarations use these names and descriptions, leaving model and
+/// effort to the city's policy.
+pub const AGENT_TYPES: [(&str, &str); 9] = [
+    (
+        "weforge-method-design",
+        "Work of kind design. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-plan",
+        "Work of kind plan. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-critique",
+        "Work of kind critique. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-orchestrate",
+        "Work of kind orchestrate. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-implement",
+        "Work of kind implement. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-review",
+        "Work of kind review. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-research",
+        "Work of kind research. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-upkeep",
+        "Work of kind upkeep. The city's policy sets its model.",
+    ),
+    (
+        "weforge-method-deploy",
+        "Work of kind deploy. The city's policy sets its model.",
+    ),
+];
+
+fn quote(text: &str) -> String {
+    toml::Value::String(text.to_owned()).to_string()
+}
+
+/// Codex's admission hooks and agent types, shared by session fragments and
+/// `policy run`. Each caller also supplies the hook-trust bypass flag.
+fn codex_policy_settings() -> Vec<String> {
+    let mut settings = Vec::new();
+    let hook = r#"{type="command",command="weforge-policy admit",timeout=10}"#;
+    for (event, matchers) in [
+        ("SessionStart", vec![None]),
+        ("PreToolUse", vec![Some(".*spawn_agent"), Some("Bash")]),
+        ("SubagentStart", vec![None]),
+    ] {
+        let entries: Vec<_> = matchers
+            .iter()
+            .map(|matcher| {
+                let matcher = matcher
+                    .map(|value| format!("matcher={},", quote(value)))
+                    .unwrap_or_default();
+                format!("{{{matcher}hooks=[{hook}]}}")
+            })
+            .collect();
+        settings.push(format!("hooks.{event}=[{}]", entries.join(",")));
+    }
+    for (name, description) in AGENT_TYPES {
+        settings.push(format!("agents.{name}.description={}", quote(description)));
+    }
+    settings
+}
+
 const ORDINARY_KINDS: [&str; 4] = ["research", "implement", "review", "critique"];
 
 /// The Mayor and a person at a terminal may give any kind of work or make a move.

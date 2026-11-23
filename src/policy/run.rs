@@ -13,7 +13,7 @@ use crate::capacity::table::Table;
 use crate::clock::Utc;
 
 use super::resolve::{self, Resolved};
-use super::{KINDS, SHORT_NAMES, may_give, record, tier_name};
+use super::{SHORT_NAMES, codex_policy_settings, may_give, quote, record, tier_name};
 
 /// Validate and audit the launch, then replace this process with the harness.
 pub fn run(
@@ -150,33 +150,8 @@ fn launch(table: &Table, city: &Path, env: &Env, resolved: &Resolved) -> Result<
         if policy.speed == "standard" {
             command.args(["-c", "features.fast_mode=false"]);
         }
-        let hook = r#"{type="command",command="weforge-policy admit",timeout=10}"#;
-        for (event, matchers) in [
-            ("SessionStart", vec![None]),
-            ("PreToolUse", vec![Some(".*spawn_agent"), Some("Bash")]),
-            ("SubagentStart", vec![None]),
-        ] {
-            let entries: Vec<_> = matchers
-                .iter()
-                .map(|matcher| {
-                    let matcher = matcher
-                        .map(|value| format!("matcher={},", quote(value)))
-                        .unwrap_or_default();
-                    format!("{{{matcher}hooks=[{hook}]}}")
-                })
-                .collect();
-            command.args(["-c", &format!("hooks.{event}=[{}]", entries.join(","))]);
-        }
-        for kind in KINDS {
-            command.args([
-                "-c",
-                &format!(
-                    "agents.weforge-method-{kind}.description={}",
-                    quote(&format!(
-                        "Work of kind {kind}. The city's policy sets its model."
-                    ))
-                ),
-            ]);
+        for setting in codex_policy_settings() {
+            command.args(["-c", &setting]);
         }
         command.args([
             "--model",
@@ -186,8 +161,4 @@ fn launch(table: &Table, city: &Path, env: &Env, resolved: &Resolved) -> Result<
         ]);
     }
     Ok(command)
-}
-
-fn quote(value: &str) -> String {
-    toml::Value::String(value.to_owned()).to_string()
 }

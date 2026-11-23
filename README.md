@@ -387,8 +387,34 @@ effort in place of the ones Gas City passed, and on what Gas City passed where
 there is no record or no policy. `close hand` removes the record. The pack's
 `policy` check warns of a city with no policy, an agent no kind lists and a
 fragment out of date, and fails a second model above its tier and the
-subagent model's force variable. The
-`models-current` check warns of newer models, unknown configured models and a
+subagent model's force variable.
+
+Every Claude session the city starts receives the pack's overlay: hooks for
+session starts, agent calls, shell commands, workflows and model switches,
+and an agent type `weforge-method-<kind>` for each of the nine kinds. Each type
+leaves its model and effort to the city's policy. In the new shape, the routes
+fragment gives each provider the research tier as its unnamed agents' floor,
+the policy's speed settings, and Claude's short names and second-model switch.
+It also gives Codex its agent types and session, agent and shell hooks through
+its arguments. Codex takes `--dangerously-bypass-hook-trust` because its pack
+hooks otherwise cannot run without a project's trust hash. The flag also lets
+other project hooks in the session's directory run without that hash; the
+city's sessions already bypass approvals and the sandbox. Codex receives
+these hooks, types and trust flag together only in the new shape.
+
+An agent call names its kind and keeps the session's provider. The hook sets
+its model and effort, keeps a lower choice and refuses a higher or unknown
+one. Every session may give research, implement, review or critique work; the
+Mayor or a person at a terminal may give any kind. A shell command that directly
+starts another harness is refused with the route through
+`gc weforge-method policy run <kind> --provider <provider> -- <arguments>`.
+An ordinary session's workflow cannot name a model or effort above research.
+Session starts, the model that ran and model switches are recorded. A hook
+that cannot answer lets the call through and reports the failure; in a city
+with no policy the hooks are silent. The [policy help](commands/policy/help.md)
+describes these doors and the Mayor's recorded one-tier move.
+
+The `models-current` check warns of newer models, unknown configured models and a
 stale model list. The program reports facts;
 the Mayor decides what to lift, hold or swap
 ([ADR 0026](docs/adr/0026-a-city-s-capacity-is-its-subscriptions-burn-read-by-a-meter-shown-by-a-card-and-steered-by-the-mayor.md)).

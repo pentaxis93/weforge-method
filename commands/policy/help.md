@@ -63,6 +63,23 @@ the same 56 days as the readings.
 
 ## Admit
 
+The pack stages Claude Code's hooks and nine agent types through its overlay
+at each session's start. Each `weforge-method-<kind>` type describes the work
+and leaves model and effort to the city's policy. Its settings file registers
+the same command, `weforge-policy admit`, for `SessionStart`, `PreToolUse`
+on `Agent`, `Bash` and `Workflow`, `PostToolUse` on `Agent`, and
+`PreModelSwitch`, with a ten-second hook timeout.
+
+For a city whose table holds `[policy]`, `apply` adds Codex's types and hooks
+to the routes fragment's provider arguments. The hooks cover `SessionStart`,
+`PreToolUse` on `.*spawn_agent` and `Bash`, and `SubagentStart`, with the same
+command and timeout. The arguments also include
+`--dangerously-bypass-hook-trust`: the pack's hooks cannot otherwise run
+without a project's trust hash. The flag lets other project hooks in the
+session's directory run without that hash too. The city's sessions already
+bypass approvals and the sandbox. No Codex overlay file is staged; a city
+with a table of today's shape receives none of these Codex additions.
+
 `admit` reads one harness hook event as JSON from standard input. For Claude
 Code's `Agent` and Codex's `spawn_agent`, it sets the model and effort of the
 kind named by `weforge-method-<kind>`. Other agent types take research. Every

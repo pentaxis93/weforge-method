@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Agent", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] },
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] },
+      { "matcher": "Workflow", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Agent", "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
+    ],
+    "PreModelSwitch": [
+      { "hooks": [{ "type": "command", "command": "weforge-policy admit", "timeout": 10 }] }
+    ]
+  }
+}

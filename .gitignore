@@ -7,6 +7,8 @@ target/
 !.beads/identity.toml
 .gc/
 .claude/
+# The pack's Claude overlay is source, not the rig's staged settings.
+!/overlay/per-provider/claude/.claude/
 # A link to the rig's worktrees, which the directory pattern worktrees/
 # would not match.
 /worktrees

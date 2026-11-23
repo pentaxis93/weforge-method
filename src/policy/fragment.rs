@@ -10,7 +10,7 @@ use crate::capacity::routes::{self, State};
 use crate::capacity::table::{Shape, Table};
 
 use super::resolve::{Resolved, resolve_with};
-use super::{HAND, SHORT_NAMES, matches_role, tier_name};
+use super::{HAND, SHORT_NAMES, codex_policy_settings, matches_role, quote, tier_name};
 
 /// The provider the hand's agent is written on: the `hand` provider's base,
 /// whose launcher starts a hand in Claude Code.
@@ -49,10 +49,6 @@ impl Providers {
             .ok_or("gc config show --json holds no .config.Providers")?;
         Ok(Self::new(workspace, providers.keys().map(String::as_str)))
     }
-}
-
-fn quote(text: &str) -> String {
-    toml::Value::String(text.to_owned()).to_string()
 }
 
 /// The fragment for `table`.
@@ -149,9 +145,9 @@ fn sections(table: &Table, providers: &Providers, text: &mut String) -> Result<(
                 if policy.speed == "standard" {
                     args.push("features.fast_mode=false".to_owned());
                 }
-                let args: Vec<String> = args
-                    .iter()
-                    .flat_map(|arg| [quote("-c"), quote(arg)])
+                args.extend(codex_policy_settings());
+                let args: Vec<String> = std::iter::once(quote("--dangerously-bypass-hook-trust"))
+                    .chain(args.iter().flat_map(|arg| [quote("-c"), quote(arg)]))
                     .collect();
                 patches.push_str(&format!(
                     "\n[[patches.providers]]\nname = \"codex\"\nargs_append = [{}]\n",

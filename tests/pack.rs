@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use toml::Table;
+use weforge_method::policy::{AGENT_TYPES, KINDS};
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 // gc 1.5.1: internal/config/revision.go (conventionDiscoveryDirNames),
@@ -122,6 +123,7 @@ fn no_pack_directory_shadows_a_method_directory() {
         "orders",
         "skills",
         "template-fragments",
+        "overlay",
     ];
     for entry in fs::read_dir(ROOT).unwrap() {
         let entry = entry.unwrap();
@@ -133,6 +135,71 @@ fn no_pack_directory_shadows_a_method_directory() {
             );
         }
     }
+}
+
+#[test]
+fn the_claude_overlay_registers_the_policy_doors_with_one_command() {
+    let settings: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(
+            Path::new(ROOT).join("overlay/per-provider/claude/.claude/settings.json"),
+        )
+        .expect("Claude's policy settings must be staged by the pack"),
+    )
+    .unwrap();
+    assert_eq!(settings.as_object().unwrap().len(), 1);
+    let hooks = settings["hooks"].as_object().unwrap();
+    assert_eq!(hooks.len(), 4);
+    for (event, matchers) in [
+        ("SessionStart", vec![None]),
+        (
+            "PreToolUse",
+            vec![Some("Agent"), Some("Bash"), Some("Workflow")],
+        ),
+        ("PostToolUse", vec![Some("Agent")]),
+        ("PreModelSwitch", vec![None]),
+    ] {
+        let entries = hooks[event].as_array().unwrap();
+        assert_eq!(entries.len(), matchers.len(), "{event}");
+        for (entry, matcher) in entries.iter().zip(matchers) {
+            assert_eq!(entry.get("matcher").and_then(|v| v.as_str()), matcher);
+            assert_eq!(
+                entry["hooks"],
+                serde_json::json!([{
+                    "type": "command", "command": "weforge-policy admit", "timeout": 10
+                }])
+            );
+        }
+    }
+}
+
+#[test]
+fn the_claude_overlay_names_every_kind_without_a_model_or_effort() {
+    let agents = Path::new(ROOT).join("overlay/per-provider/claude/.claude/agents");
+    assert_eq!(fs::read_dir(&agents).unwrap().count(), KINDS.len());
+    assert_eq!(AGENT_TYPES.len(), KINDS.len());
+    for ((name, expected_description), kind) in AGENT_TYPES.into_iter().zip(KINDS) {
+        assert_eq!(name, format!("weforge-method-{kind}"));
+        let text = fs::read_to_string(agents.join(format!("{name}.md"))).unwrap();
+        let (front, body) = text
+            .strip_prefix("---\n")
+            .unwrap()
+            .split_once("\n---\n")
+            .unwrap();
+        let fields: std::collections::BTreeMap<_, _> = front
+            .lines()
+            .map(|line| line.split_once(':').unwrap())
+            .map(|(key, value)| (key, value.trim()))
+            .collect();
+        assert_eq!(
+            fields.keys().copied().collect::<Vec<_>>(),
+            ["description", "name"]
+        );
+        assert_eq!(fields["name"], name);
+        let description: String = serde_json::from_str(fields["description"]).unwrap();
+        assert_eq!(description, expected_description);
+        assert_eq!(body.trim(), description);
+    }
+    assert!(!Path::new(ROOT).join("overlay/per-provider/codex").exists());
 }
 
 #[test]

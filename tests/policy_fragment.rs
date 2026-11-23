@@ -392,6 +392,106 @@ fn the_codex_patch_holds_the_floors_keys_and_the_fast_mode_switch() {
 }
 
 #[test]
+fn the_codex_patch_enables_the_pack_hooks_without_a_project_trust_hash() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    let patch = fragment["patches"]["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|patch| patch["name"] == "codex")
+        .unwrap();
+    let args = patch["args_append"].as_array().unwrap();
+    assert_eq!(
+        args.iter()
+            .filter(|arg| arg.as_str() == Some("--dangerously-bypass-hook-trust"))
+            .count(),
+        1,
+        "Codex must receive the hook trust flag exactly once: {args:?}"
+    );
+}
+
+fn codex_settings(fragment: &Value) -> BTreeMap<String, toml::Value> {
+    let patches = fragment["patches"]["providers"].as_array().unwrap();
+    let patch = patches
+        .iter()
+        .find(|patch| patch["name"] == "codex")
+        .unwrap();
+    let args = patch["args_append"].as_array().unwrap();
+    args.windows(2)
+        .filter(|pair| pair[0] == "-c")
+        .filter(|pair| {
+            let setting = pair[1].as_str().unwrap();
+            setting.starts_with("hooks.") || setting.starts_with("agents.weforge-method-")
+        })
+        .map(|pair| {
+            let setting = pair[1].as_str().unwrap();
+            let (key, _) = setting.split_once('=').unwrap();
+            let parsed: toml::Value = setting.parse().expect("valid TOML setting");
+            let value = key.split('.').fold(&parsed, |table, name| &table[name]);
+            (key.to_owned(), value.clone())
+        })
+        .collect()
+}
+
+#[test]
+fn the_codex_patch_registers_the_policy_doors_with_the_claude_command() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    let settings = codex_settings(&fragment);
+    let events: BTreeSet<_> = settings
+        .keys()
+        .filter_map(|key| key.strip_prefix("hooks."))
+        .collect();
+    assert_eq!(
+        events,
+        BTreeSet::from(["SessionStart", "PreToolUse", "SubagentStart"])
+    );
+    let claude: Value = serde_json::from_str(
+        &fs::read_to_string(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("overlay/per-provider/claude/.claude/settings.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let command = &claude["hooks"]["SessionStart"][0]["hooks"][0]["command"];
+    assert_eq!(command, "weforge-policy admit");
+    for (event, matchers) in [
+        ("SessionStart", vec![None]),
+        ("PreToolUse", vec![Some(".*spawn_agent"), Some("Bash")]),
+        ("SubagentStart", vec![None]),
+    ] {
+        let entries = settings[&format!("hooks.{event}")].as_array().unwrap();
+        assert_eq!(entries.len(), matchers.len(), "{event}");
+        for (entry, matcher) in entries.iter().zip(matchers) {
+            assert_eq!(entry.get("matcher").and_then(toml::Value::as_str), matcher);
+            let hooks = entry["hooks"].as_array().unwrap();
+            assert_eq!(hooks.len(), 1);
+            assert_eq!(hooks[0]["type"].as_str(), Some("command"));
+            assert_eq!(hooks[0]["command"].as_str(), command.as_str());
+            assert_eq!(hooks[0]["timeout"].as_integer(), Some(10));
+        }
+    }
+}
+
+#[test]
+fn the_codex_patch_declares_every_kind_with_the_policy_description() {
+    let fragment = render(POLICY_TABLE, &AGENTS, &BOTH);
+    let settings = codex_settings(&fragment);
+    let descriptions: BTreeMap<_, _> = settings
+        .iter()
+        .filter(|(key, _)| key.starts_with("agents.weforge-method-"))
+        .collect();
+    assert_eq!(
+        descriptions.len(),
+        weforge_method::policy::AGENT_TYPES.len()
+    );
+    for (name, description) in weforge_method::policy::AGENT_TYPES {
+        let key = format!("agents.{name}.description");
+        assert_eq!(settings[&key].as_str(), Some(description));
+    }
+}
+
+#[test]
 fn no_provider_section_is_written_for_a_provider_the_configuration_lacks() {
     let fragment = render(POLICY_TABLE, &AGENTS, &["claude"]);
     assert!(fragment["providers"].get("codex").is_none(), "{fragment}");
